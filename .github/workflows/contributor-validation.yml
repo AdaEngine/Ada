@@ -73,9 +73,21 @@ jobs:
       - name: Determine External Asset Library coverage
         id: external_assets
         run: |
-          enabled="$(jq 'any(.[]; startswith("Plugins/ExternalAssetLibrary/") or
-            test("^Editor/Sources/AdaEditor/StudioTools/(EditorExternalAsset|EditorStudioPlugin).*\\.swift$"))' +            .build-tools/contribution/ci-paths.json)"
-          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          prefixes = (
+              "Plugins/ExternalAssetLibrary/",
+              "Editor/Sources/AdaEditor/StudioTools/EditorExternalAsset",
+              "Editor/Sources/AdaEditor/StudioTools/EditorStudioPlugin",
+          )
+          paths = json.loads(Path(".build-tools/contribution/ci-paths.json").read_text(encoding="utf-8"))
+          enabled = any(path.startswith(prefixes) for path in paths)
+          with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+              print(f"enabled={str(enabled).lower()}", file=output)
+          PY
       - name: Check out the pinned local MCP dependency
         if: steps.scope.outputs.swift == 'true'
         uses: actions/checkout@v4
