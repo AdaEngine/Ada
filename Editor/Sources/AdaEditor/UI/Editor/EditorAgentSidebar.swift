@@ -471,13 +471,14 @@ struct EditorAgentSidebar: View {
             .frame(minWidth: 0, maxWidth: .infinity)
             .frame(height: 34)
             if viewModel.isSending {
-                EditorFlipLoadingIndicator(size: 12, color: theme.editorColors.blue)
-                    .accessibilityIdentifier("AdaEditor.Agent.SendingFlip")
                 EditorSceneToolbarButton(
                     title: "Stop",
                     symbol: "\u{E047}",
                     identifier: "AdaEditor.Agent.Stop",
+                    isEnabled: viewModel.canInterrupt,
                     compact: compact,
+                    tint: theme.editorColors.danger,
+                    restingFill: theme.editorColors.danger.opacity(0.30),
                     action: { viewModel.interrupt() }
                 )
             } else {

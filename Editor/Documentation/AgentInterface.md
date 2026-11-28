@@ -86,6 +86,18 @@ rows and A2UI display text own their observation state, so a growing reply does 
 invalidate older messages or the composer. Bottom following preserves the reading
 position when the user scrolls into history.
 
+In desktop Studio, select text within a paragraph of an assistant reply and use
+**Add to chat** to quote it in the current draft. You can select across wrapped
+rows. The quote goes at the draft caret, replaces the current draft selection,
+or appends when there is no caret. Edit the quote and add a follow-up before
+pressing **Send**. With the reply focused, use **Select All** to select its text
+block. **Shift+F10** opens the action for an existing selection, and **Escape**
+dismisses it. Mentions inside the quote remain literal text.
+
+During a response, three dots below the latest transcript content show that the
+open conversation is still running. Use the red **Stop** button by the draft to
+interrupt the response.
+
 After a successfully saved reply, **What next?** shows up to three concrete next
 messages authored by the connected agent using that turn's task, project context
 and tool results. The agent returns them in a hidden `ada-next` JSON fence during

@@ -9,6 +9,9 @@ import Testing
 extension EditorAgentChatUITests {
     @Test("Send shows a partial ACP reply before completion and restores the composer on success or failure", arguments: [false, true])
     func sendStreamsReply(fails: Bool) async throws {
+        #if os(macOS) && canImport(SAGAMetal)
+        let capture = EditorUISnapshot.enabled ? try EditorUISnapshotRenderer() : nil
+        #endif
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("AgentReply-\(UUID())")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -36,6 +39,7 @@ extension EditorAgentChatUITests {
         let sendIdentifier = "AdaEditor.Agent.Send"
         let send = UINodeSelector.accessibilityIdentifier(sendIdentifier)
         let stop = UINodeSelector.accessibilityIdentifier("AdaEditor.Agent.Stop")
+        let working = UINodeSelector.accessibilityIdentifier("AdaEditor.Agent.Transcript.Working")
         let prompt = "Say hello"
         let firstReply = "Hello"
         let intermediateReply = "Hello, Ada"
@@ -52,7 +56,15 @@ extension EditorAgentChatUITests {
             try #require(await waitForChat(in: container) { chatLabels(in: container).contains(firstReply) }, "The first delta appeared in the open chat")
             #expect(chatLabels(in: container).contains(prompt))
             #expect(try container.uiNode(matching: stop).isInteractable)
+            #expect(container.uiFindNodes(matching: working).count == 1, "A working indicator must be visible in the transcript")
             #expect(container.uiFindNodes(matching: send).isEmpty)
+            #if os(macOS) && canImport(SAGAMetal)
+            if let capture, !fails, let output = ProcessInfo.processInfo.environment["ADAEDITOR_CHAT_SNAPSHOTS_OUTPUT"] {
+                let directory = URL(fileURLWithPath: output, isDirectory: true)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try await capture.render(container).writePNG(to: directory.appendingPathComponent("active-response.png"))
+            }
+            #endif
 
             let assistantID = try #require(model.activeSession?.events.first { $0.message?.role == .assistant }?.id)
             let reply = UINodeSelector.accessibilityIdentifier("AdaEditor.Agent.Event.\(assistantID)")
@@ -74,6 +86,7 @@ extension EditorAgentChatUITests {
             try #require(finished, "The final transcript and Send appeared after the ACP turn")
             #expect(try container.uiNode(matching: reply).runtimeId == firstNode.runtimeId)
             #expect(container.uiFindNodes(matching: stop).isEmpty)
+            #expect(container.uiFindNodes(matching: working).isEmpty)
             let sendNode = try #require(chatNode(in: container, identifier: sendIdentifier))
             let sendButton = try #require(sendNode.uiCollectNodes { $0 is ButtonViewNode }.first)
             #expect(!sendButton.canBecomeFocused)

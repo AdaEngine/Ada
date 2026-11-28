@@ -81,7 +81,7 @@ final class EditorAgentViewModel {
     private(set) var lastActivityID: String?
     @ObservationIgnored private var notificationSessionID: String?
     @ObservationIgnored private var runningSession: EditorAgentSession?
-    @ObservationIgnored private var runningActivityID: String?
+    private var runningActivityID: String?
     @ObservationIgnored private var permissionActivityIDs: [String: String] = [:]
     @ObservationIgnored let notifications: EditorNotificationCenter
     var agentEnabled: Bool {
@@ -696,6 +696,13 @@ final class EditorAgentViewModel {
         }
     }
 
+    var canInterrupt: Bool {
+        guard let runningActivityID else {
+            return false
+        }
+        return notifications.activities.active.contains { $0.id == runningActivityID }
+    }
+
     func openNotificationSession(_ id: String) {
         notificationSessionID = id
         Task {
@@ -990,11 +997,11 @@ final class EditorAgentViewModel {
         let sceneContextsToSend = inlineItems.compactMap(\.scene)
         let sceneContextToSend = AdaEngineStyleLayoutSpec.usesCompactWorkspace ? sceneContextsToSend.last : sceneContext
         if a2uiSubmission == nil { codeSelection = nil }
+        runningSession = session
+        runningSessionID = session.id
         isSending = true
         connectionState = .connecting
         await saveActiveSession()
-        runningSession = session
-        runningSessionID = session.id
         let ui = a2ui.restoreIfNeeded(session)
         ui.beginRun(agentIdentity: session.agentTargetIdentity)
         let sessionID = session.id

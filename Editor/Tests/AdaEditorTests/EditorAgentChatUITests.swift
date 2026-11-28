@@ -10,6 +10,38 @@ import Testing
 @Suite("Editor agent chat UI", .serialized)
 @MainActor
 struct EditorAgentChatUITests {
+    @Test func selectedReplyCanBeAddedAsAnEditableDraft() async throws {
+        let service = FakeEditorAgentService()
+        let model = EditorAgentViewModel(project: nil, settings: EditorAgentSettingsStore(), service: service)
+        let user = EditorAgentEvent(kind: .message, message: .init(role: .user, segments: [.init(kind: .text, text: "Test the scene.")]))
+        let reply = EditorAgentEvent(
+            kind: .message,
+            message: .init(role: .assistant, segments: [.init(kind: .text, text: "**First** line.  \nВторая строка с @DESIGN.md и @skill:demo")])
+        )
+        model.activeSession = EditorAgentSession(id: "quote", events: [user, reply])
+        model.prompt = "Проверь"
+        let container = makeContainer(model)
+        let text = try #require(container.viewTree.rootNode.uiCollectNodes { $0 is TextViewNode }
+            .compactMap { $0 as? TextViewNode }.first { $0.selectableText.hasPrefix("First line.") })
+        let frame = text.visualAbsoluteFrame()
+        let position = Point(frame.minX + 3, frame.midY)
+        var menu: ContextMenuPresentation?
+        let previous = ContextMenuPresentationCenter.present
+        ContextMenuPresentationCenter.present = { menu = $0 }
+        defer { ContextMenuPresentationCenter.present = previous }
+        for phase in [MouseEvent.Phase.began, .ended] {
+            container.onMouseEvent(.init(window: .empty, button: .left, mousePosition: position, phase: phase, modifierKeys: [], time: 0))
+        }
+        container.onKeyEvent(.init(window: .empty, keyCode: .a, modifiers: [.main], status: .down, time: 1, isRepeated: false))
+        let action = try #require(menu?.items.first { $0.title == L10n.text("Add to chat") }?.action,
+                                  "Selection actions must be presented for an assistant reply")
+        #expect(menu?.avoidanceBounds != nil)
+        action()
+        #expect(model.prompt == "Проверь\n\n> First line.\n> Вторая строка с @DESIGN.md и @skill:demo\n\n")
+        #expect(EditorAgentPathTokens.attachmentPaths(in: model.prompt + "@Selected.md") == ["Selected.md"])
+        #expect(await service.recordedRequest() == nil)
+    }
+
     @Test("Enter submits the prompt, while Shift Enter preserves multiline input")
     func enterSendsPrompt() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("AgentEnter-\(UUID())")
