@@ -32,7 +32,12 @@ enum EditorAgentAuthoringMCPTools {
                 }
                 guard !dirty else { throw AuthoringError("Save the target document before editing its asset file with a tool.") }
             }
-            let result = try await execute(name: name, arguments: arguments, projectURL: projectURL)
+            var toolArguments = arguments
+            var imageRouting = EditorImageRouting()
+            if name == "editor.image.generate" {
+                imageRouting = await desktopImageRouting(projectURL: projectURL, arguments: &toolArguments)
+            }
+            let result = try await execute(name: name, arguments: toolArguments, projectURL: projectURL, imageRouting: imageRouting)
             if tool.annotations?.readOnlyHint != true { viewModel.refreshProjectFiles(logsRefresh: false) }
             return result
         } catch {
@@ -40,7 +45,12 @@ enum EditorAgentAuthoringMCPTools {
         }
     }
 
-    static func execute(name: String, arguments: [String: Value], projectURL: URL) async throws -> CallTool.Result {
+    static func execute(
+        name: String,
+        arguments: [String: Value],
+        projectURL: URL,
+        imageRouting: EditorImageRouting = .init()
+    ) async throws -> CallTool.Result {
         let payload: [String: Any]
         if name.hasPrefix("editor.animation."), let viewModel = EditorAgentMCPTools.shared.activeViewModel {
             payload = try await EditorAgentAnimationTools.execute(name: name, arguments: arguments, viewModel: viewModel)
@@ -49,11 +59,51 @@ enum EditorAgentAuthoringMCPTools {
         } else if EditorAgentKnowledgeTools.tools().contains(where: { $0.name == name }) {
             payload = try EditorAgentKnowledge.query(name: name, arguments: arguments)
         } else {
-            payload = try await EditorAgentAssetToolService(projectURL: projectURL).execute(name: name, arguments: arguments)
+            payload = try await EditorAgentAssetToolService(
+                projectURL: projectURL,
+                imageClient: EditorImageHTTPClient(session: EditorCodexImageGeneration.makeSession()),
+                imageRouting: imageRouting
+            ).execute(name: name, arguments: arguments)
         }
         let data = try name.hasPrefix("editor.animation.") ? EditorAnimationAuthoringService.responseData(payload)
             : JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
         return .init(content: [.text(text: try EditorAgentToolEncoding.string(data), annotations: nil, _meta: nil)], isError: false)
+    }
+
+    static func desktopAgentProvider(_ agent: EditorAgentViewModel) -> EditorImageProvider? {
+        let target = agent.settings.configuration.target
+        let usesCodex = agent.catalog.installed.contains { $0.id == "codex-acp" && $0.target == target }
+            || EditorImageRouting.isCodexCommand(target.command)
+        return usesCodex ? .codex : nil
+    }
+
+    private static func desktopImageRouting(projectURL: URL, arguments: inout [String: Value]) async -> EditorImageRouting {
+        #if os(macOS) || os(Windows) || os(Linux)
+            let activeProvider: EditorImageProvider?
+            let followedAccount: (@Sendable (Bool) async throws -> EditorCodexImageAccount?)?
+            #if os(macOS) || os(Windows)
+                let scopeID = arguments.removeValue(forKey: EditorAgentImageScopes.toolArgument)?.stringValue
+                if let scope = await EditorAgentImageScopes.shared.scope(scopeID, project: projectURL) {
+                    activeProvider = .codex
+                    followedAccount = { forceRefresh in
+                        try await EditorCodexImageAccount.desktop(forceRefresh: forceRefresh, codexHome: scope.codexHome, preferredModel: scope.model)
+                    }
+                } else {
+                    activeProvider = nil
+                    followedAccount = nil
+                }
+            #else
+                activeProvider = nil
+                followedAccount = nil
+            #endif
+            return EditorImageRouting(
+                activeProvider: activeProvider,
+                codexAccount: { try await EditorCodexImageAccount.desktop(forceRefresh: $0) },
+                followedCodexAccount: followedAccount
+            )
+        #else
+            return EditorImageRouting()
+        #endif
     }
 
     private struct AuthoringError: LocalizedError {

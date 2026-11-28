@@ -38,7 +38,10 @@ enum AdaApplicationEntry {
         #endif
         #if os(macOS) || os(Windows)
             if CommandLine.arguments.contains(EditorAgentMCPConnection.bridgeArgument) {
-                try await EditorAgentMCPStdioBridge(endpoint: URL(string: EditorMCPServerAddress.url)).run()
+                try await EditorAgentMCPStdioBridge(
+                    endpoint: URL(string: EditorMCPServerAddress.url),
+                    imageScope: ProcessInfo.processInfo.environment[EditorAgentMCPConnection.imageScopeEnvironment]
+                ).run()
                 return
             }
         #endif
@@ -91,7 +94,14 @@ struct AdaEditorApp: App {
         EditorAchievementBootstrap.install()
         EditorCloudSettingsView.installSync()
         let notifications = EditorNotificationCenter.shared
-        notifications.onAction = { EditorNotificationRouter.shared.receive($0) }
+        notifications.onAction = { action in
+            #if os(iOS)
+                if MobileEditorPresentation.shared.openProject(for: action) {
+                    return
+                }
+            #endif
+            EditorNotificationRouter.shared.receive(action)
+        }
         #if os(macOS) || os(iOS)
             EditorSystemNotifications.shared.install(on: notifications)
         #endif
@@ -104,7 +114,7 @@ struct AdaEditorApp: App {
                 Task { @MainActor in
                     for _ in 0..<100 {
                         if UIWindowManager.shared?.activeWindow != nil {
-                            MobileEditorWindowLauncher.open()
+                            MobileEditorPresentation.open()
                             return
                         }
                         try? await Task.sleep(for: .milliseconds(100))
@@ -123,7 +133,7 @@ struct AdaEditorApp: App {
                 ProjectOpeningView()
             }
             #elseif os(iOS)
-            MobileEditorHomeTabs(studio: ProjectOpeningView())
+            MobileEditorPadShell()
             #else
             ProjectOpeningView()
             #endif
@@ -141,7 +151,7 @@ struct AdaEditorApp: App {
                 dragRegionHeight: EditorWindowSafeAreaPolicy.dragRegionHeight
             )
         )
-        #if os(macOS)
+        #if os(macOS) || os(Windows) || os(Linux)
             .windowTrafficLightOffset(
                 x: 0,
                 y: launchProject == nil ? ProjectOpeningLayout.trafficLightOffsetY : ProjectEditorLauncher.trafficLightOffsetY

@@ -9,17 +9,20 @@ final class EditorAgentAssetToolService {
     private let projectURL: URL
     private let credentials: any EditorImageCredentialProviding
     private let imageClient: any EditorImageGenerationHTTPClient
+    private let imageRouting: EditorImageRouting
     private let analyzeImage: (@MainActor ([URL], String) async throws -> String)?
 
     init(
         projectURL: URL,
         credentials: any EditorImageCredentialProviding = EditorOpenAIImageCredentialStore(),
         imageClient: any EditorImageGenerationHTTPClient = EditorImageHTTPClient(),
+        imageRouting: EditorImageRouting = .init(),
         analyzeImage: (@MainActor ([URL], String) async throws -> String)? = nil
     ) {
         self.projectURL = projectURL.resolvingSymlinksInPath().standardizedFileURL
         self.credentials = credentials
         self.imageClient = imageClient
+        self.imageRouting = imageRouting
         self.analyzeImage = analyzeImage
     }
 
@@ -42,8 +45,11 @@ final class EditorAgentAssetToolService {
         switch name {
         case "editor.image.generate":
             let project = try ProjectSystem.loadProject(at: projectURL)
+            try EditorImageProviderAuthorization.validate(project.ai.imageGeneration, projectURL: projectURL)
             let target = try assetURL(path)
-            let generator = EditorAgentImageToolService(project: project, projectURL: projectURL, credentials: credentials, httpClient: imageClient)
+            let generator = EditorAgentImageToolService(
+                project: project, projectURL: projectURL, credentials: credentials, httpClient: imageClient, routing: imageRouting
+            )
             let destination = relative(target, to: try assetsURL())
             let prompt = try required("prompt", arguments)
             let result: EditorGeneratedImageAsset

@@ -1005,7 +1005,8 @@ final class EditorAgentViewModel {
                     a2uiAction: a2uiSubmission?.event,
                     a2uiFeedback: Array(ui.eventErrors.values.sorted().prefix(4)),
                     a2uiEnabled: true,
-                    sceneAnnotations: annotationsToSend
+                    sceneAnnotations: annotationsToSend,
+                    usesManagedCodex: EditorAgentAuthoringMCPTools.desktopAgentProvider(self) == .codex
                 ),
                 onEvent: { [weak self] event in
                     await MainActor.run {
@@ -1128,7 +1129,8 @@ final class EditorAgentViewModel {
                     sceneContext: nil,
                     codeSelection: nil,
                     skills: [],
-                    availableSkills: availableSkills
+                    availableSkills: availableSkills,
+                    usesManagedCodex: EditorAgentAuthoringMCPTools.desktopAgentProvider(self) == .codex
                 ),
                 onEvent: { [weak self] event in
                     await MainActor.run {

@@ -88,6 +88,12 @@
         ]
       },
       {
+        "kind": "text",
+        "text": "For provider-backed image generation and reference edits, see the\n[image generation guide](MobileAgentTools.md#images-and-game-resources).",
+        "level": 0,
+        "links": []
+      },
+      {
         "kind": "heading",
         "text": "Asset Store",
         "level": 2,

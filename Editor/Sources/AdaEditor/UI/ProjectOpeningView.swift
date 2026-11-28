@@ -240,7 +240,7 @@ struct ProjectOpeningView: View {
 
             #if os(iOS)
                 LauncherSidebarTooltipButton("Mobile agent") {
-                    MobileEditorWindowLauncher.open()
+                    MobileEditorPresentation.open()
                 } label: {
                     Text("\u{E65F}")
                         .font(AdaEditorMaterialSymbolFont.font(size: 22))

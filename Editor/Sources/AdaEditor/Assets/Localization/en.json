@@ -3322,5 +3322,22 @@
   "Ada AI can use up to 32 selected local MCP tools.": "Ada AI can use up to 32 selected local MCP tools.",
   "The MCP call did not finish. The server may already have acted. Check before retrying.": "The MCP call did not finish. The server may already have acted. Check before retrying.",
   "The local MCP server is still finishing another request.": "The local MCP server is still finishing another request.",
-  "The local MCP server could not complete the request.": "The local MCP server could not complete the request."
+  "The local MCP server could not complete the request.": "The local MCP server could not complete the request.",
+  "Follow agent": "Follow agent",
+  "Enable image generation": "Enable image generation",
+  "OpenAI API": "OpenAI API",
+  "Connect Codex": "Connect Codex",
+  "Change image API key": "Change image API key",
+  "Open a project to select its image provider.": "Open a project to select its image provider.",
+  "Uses your connected Codex account.": "Uses your connected Codex account.",
+  "Sign in to the local Codex CLI to generate images.": "Sign in to the local Codex CLI to generate images.",
+  "Connect Codex to generate images.": "Connect Codex to generate images.",
+  "Uses your OpenAI API key.": "Uses your OpenAI API key.",
+  "Set an image API key or OPENAI_API_KEY.": "Set an image API key or OPENAI_API_KEY.",
+  "Uses the provider of the current agent turn. Choose a provider explicitly for other agents.": "Uses the provider of the current agent turn. Choose a provider explicitly for other agents.",
+  "Copy Codex sign-in command": "Copy Codex sign-in command",
+  "Open OpenAI API keys": "Open OpenAI API keys",
+  "Codex sign-in command copied": "Codex sign-in command copied",
+  "Confirm image provider": "Confirm image provider",
+  "Sign in with the Codex home configured for this agent.": "Sign in with the Codex home configured for this agent."
 }

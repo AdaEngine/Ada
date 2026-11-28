@@ -38,7 +38,13 @@
                 } else {
                     try await runtime.configureOpenAI(apiKey: settings.apiKey, model: settings.model, apiURL: settings.apiURL)
                 }
-                let tools = await EditorMobileAgentToolService(projectURL: request.projectURL)
+                let tools = await EditorMobileAgentToolService(
+                    projectURL: request.projectURL,
+                    imageRouting: .mobile(
+                        activeProvider: settings.provider == .codex ? .codex : URL(string: settings.apiURL)?.host == "api.openai.com" ? .openAI : nil,
+                        preferredCodexModel: settings.provider == .codex ? settings.model : nil
+                    )
+                )
                 let streamID = UUID().uuidString
                 do {
                     let prompt = EditorAgentPromptContext.text(for: request)

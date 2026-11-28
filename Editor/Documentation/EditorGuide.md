@@ -32,6 +32,9 @@ Ask the Studio agent for a pixel sprite or a short animation. The
 [pixel art guide](AgentPixelArt.md) covers palettes, saved AdaScript recipes,
 animation sheets and GIF previews in the chat.
 
+For provider-backed image generation and reference edits, see the
+[image generation guide](MobileAgentTools.md#images-and-game-resources).
+
 ## Asset Store
 
 On Windows or macOS, open the **Ada Asset Store** tab in the workbench to browse the

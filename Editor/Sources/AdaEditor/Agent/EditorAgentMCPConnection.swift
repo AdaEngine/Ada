@@ -8,16 +8,18 @@ import FoundationNetworking
 
     enum EditorAgentMCPConnection {
         static let bridgeArgument = "--editor-mcp-stdio"
+        static let imageScopeEnvironment = "ADA_EDITOR_IMAGE_SCOPE"
 
         static func servers(
             enabled: Bool,
             supportsHTTP: Bool,
+            imageScope: String? = nil,
             executablePath: String = Bundle.main.executableURL?.path ?? CommandLine.arguments[0]
         ) -> [MCPServerConfig] {
             guard enabled else {
                 return []
             }
-            if supportsHTTP {
+            if supportsHTTP, imageScope == nil {
                 return [.http(.init(name: "AdaEditor", url: EditorMCPServerAddress.url, headers: []))]
             }
             // ACP requires stdio support. Reuse this executable as a bridge to the live
@@ -27,9 +29,42 @@ import FoundationNetworking
                     name: "AdaEditor",
                     command: executablePath,
                     args: [bridgeArgument, "--mcp-port=\(EditorMCPServerAddress.port)"],
-                    env: []
+                    env: imageScope.map { [.init(name: imageScopeEnvironment, value: $0)] } ?? []
                 ))
             ]
+        }
+    }
+
+    actor EditorAgentImageScopes {
+        struct Scope: Sendable {
+            let project: URL
+            let codexHome: URL?
+            var model: String?
+        }
+
+        static let shared = EditorAgentImageScopes()
+        static let toolArgument = "_adaStudioImageScope"
+        private var scopes: [String: Scope] = [:]
+
+        func register(project: URL, codexHome: URL? = nil) -> String {
+            let token = UUID().uuidString
+            scopes[token] = Scope(project: project.resolvingSymlinksInPath().standardizedFileURL, codexHome: codexHome)
+            return token
+        }
+
+        func remove(_ token: String?) {
+            if let token { scopes.removeValue(forKey: token) }
+        }
+
+        func updateModel(_ model: String?, token: String?) {
+            if let token { scopes[token]?.model = model }
+        }
+
+        func scope(_ token: String?, project: URL) -> Scope? {
+            guard let token, let scope = scopes[token], scope.project == project.resolvingSymlinksInPath().standardizedFileURL else {
+                return nil
+            }
+            return scope
         }
     }
 
@@ -38,11 +73,13 @@ import FoundationNetworking
     actor EditorAgentMCPStdioBridge {
         private let endpoint: URL?
         private let session: URLSession
+        private let imageScope: String?
         private var sessionID: String?
         private var protocolVersion: String?
 
-        init(endpoint: URL?) {
+        init(endpoint: URL?, imageScope: String? = nil) {
             self.endpoint = endpoint
+            self.imageScope = imageScope
             let configuration = URLSessionConfiguration.ephemeral
             configuration.httpCookieStorage = nil
             configuration.urlCache = nil
@@ -84,7 +121,7 @@ import FoundationNetworking
             var requestID: Any?
             do {
                 guard data.count <= 16 * 1024 * 1024,
-                    let message = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+                    var message = try JSONSerialization.jsonObject(with: data) as? [String: Any]
                 else { throw BridgeError.invalidMessage }
                 requestID = message["id"]
                 guard let endpoint else { throw BridgeError.invalidEndpoint }
@@ -93,7 +130,16 @@ import FoundationNetworking
                 }
                 var request = URLRequest(url: endpoint)
                 request.httpMethod = "POST"
-                request.httpBody = data
+                if let imageScope, message["method"] as? String == "tools/call",
+                    var parameters = message["params"] as? [String: Any], parameters["name"] as? String == "editor.image.generate" {
+                    var arguments = parameters["arguments"] as? [String: Any] ?? [:]
+                    arguments[EditorAgentImageScopes.toolArgument] = imageScope
+                    parameters["arguments"] = arguments
+                    message["params"] = parameters
+                    request.httpBody = try JSONSerialization.data(withJSONObject: message)
+                } else {
+                    request.httpBody = data
+                }
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
                 request.setValue(sessionID, forHTTPHeaderField: "MCP-Session-Id")

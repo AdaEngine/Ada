@@ -8,6 +8,7 @@ enum EditorSettingsPage {
     static let studioTools = "STUDIO TOOLS"
     static let blenderMCP = "BLENDER MCP"
     static let localMCP = "LOCAL MCP SERVERS"
+    static let imageGeneration = "IMAGE GENERATION"
 
     @MainActor static func title(_ page: String) -> String {
         if page == blenderMCP {
@@ -15,6 +16,9 @@ enum EditorSettingsPage {
         }
         if page == localMCP {
             return L10n.tr("Local MCP servers")
+        }
+        if page == imageGeneration {
+            return L10n.tr("Image generation")
         }
         return L10n.tr(EditorBuildPlatform(rawValue: page)?.title ?? page.localizedCapitalized)
     }
@@ -53,13 +57,19 @@ extension EditorSettingsWindowViewModel {
             }
             return pages
         case .agent:
+            var pages = ["AGENTS"]
             #if os(Windows)
-            return ["AGENTS", EditorSettingsPage.localMCP, EditorSettingsPage.blenderMCP, "ACP CONNECTION", "PERMISSIONS", "CONTEXT"]
+            pages += [EditorSettingsPage.localMCP, EditorSettingsPage.blenderMCP]
             #elseif os(macOS)
-            return ["AGENTS", EditorSettingsPage.localMCP, "ACP CONNECTION", "PERMISSIONS", "CONTEXT"]
-            #else
-            return ["AGENTS", "ACP CONNECTION", "PERMISSIONS", "CONTEXT"]
+            pages.append(EditorSettingsPage.localMCP)
             #endif
+            pages.append("ACP CONNECTION")
+            #if os(macOS) || os(Windows) || os(Linux)
+            if agent.projectURL != nil {
+                pages.append(EditorSettingsPage.imageGeneration)
+            }
+            #endif
+            return pages + ["PERMISSIONS", "CONTEXT"]
         case .achievements,
             .notifications:
             return []
