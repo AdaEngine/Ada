@@ -66,8 +66,11 @@ linking are checked; the bindings' runtime and Studio UI still need a Linux run.
 Agent Chat includes transcript/session persistence,
 attachments, context selection, permissions, skills and agent settings.
 Shared native transcripts render Markdown code blocks, quotes and tables with
-native block layout, selectable text and clickable links. Parsing is cached per
-mounted message. Text deltas and snapshots coalesce for up to 33 ms and flush before control or
+native block layout and selectable text. In the desktop chat, open web links
+or click links to project-relative documents and captures, such as `DESIGN.md`
+and `.ada/workspace/agent-captures/example.gif`. Local links open in the
+system's associated app. Parsing is cached per mounted message.
+Text deltas and snapshots coalesce for up to 33 ms and flush before control or
 terminal events; transcript rows and A2UI display text use per-message observation.
 Keep session chrome independent of the observed event array. Coverage:
 `EditorAgentTranscriptTests`, `EditorAgentEventBatcherTests` and `TextMarkdownBlockTests`.

@@ -6,7 +6,6 @@
 //
 
 import AdaInput
-import Foundation
 import AdaText
 import AdaUtils
 import Math
@@ -17,6 +16,9 @@ final class TextViewNode: ViewNode {
     var selectionHead: String.Index?
     var selectionIsDragging = false
     var selectionIsFocused = false
+    var selectionAction: Text.SelectionAction?
+    private var selectionActionIsPresented = false
+    private var pressedLink: String?
     var drawnTextOffset: Point = .zero
     var selectableText: String { textContainer.text.text }
     var selectionLayout: TextLayoutManager { drawLayoutManager }
@@ -47,6 +49,7 @@ final class TextViewNode: ViewNode {
         self.drawLayoutManager.setTextContainer(self.textContainer)
         self.textRenderer = inputs.environment.textRenderer ?? DefaultRichTextRenderer()
         self.selectionEnabled = content.storage.selectionEnabled
+        self.selectionAction = content.storage.selectionAction
 
         super.init(content: content)
         self.applyResolvedEnvironmentSilently(inputs.environment)
@@ -160,7 +163,9 @@ final class TextViewNode: ViewNode {
 
         self.textRenderer = textNode.textRenderer
         self.selectionEnabled = textNode.selectionEnabled
+        self.selectionAction = textNode.selectionAction
         if self.selectableText != textNode.selectableText {
+            dismissSelectionAction()
             self.selectionAnchor = nil
             self.selectionHead = nil
         }
@@ -188,31 +193,51 @@ final class TextViewNode: ViewNode {
 
     override func onFocusChanged(isFocused: Bool) {
         selectionIsFocused = isFocused
-        if !isFocused { selectionIsDragging = false }
+        if !isFocused {
+            selectionIsDragging = false
+            pressedLink = nil
+        }
         invalidateSelection()
     }
 
     override func onMouseEvent(_ event: MouseEvent) {
-        guard selectionEnabled, environment.isEnabled else { return }
+        guard selectionEnabled, environment.isEnabled else {
+            return
+        }
         owner?.window?.windowManager.setCursorShape(.iBeam)
-        guard event.button == .left || selectionIsDragging else { return }
-        let index = closestTextIndex(to: selectionPointFromRoot(event.mousePosition))
+        if event.button == .right, event.phase == .began {
+            presentSelectionAction(explicit: true)
+            return
+        }
+        guard event.button == .left || selectionIsDragging else {
+            return
+        }
+        let point = selectionPointFromRoot(event.mousePosition)
+        let index = closestTextIndex(to: point)
         switch event.phase {
         case .began:
             selectionIsDragging = true
+            pressedLink = event.modifierKeys.contains(.shift) ? nil : link(at: point)
             if !event.modifierKeys.contains(.shift) || selectionAnchor == nil { selectionAnchor = index }
             selectionHead = index
         case .changed:
-            guard selectionIsDragging else { return }
+            guard selectionIsDragging else {
+                return
+            }
             selectionHead = index
         case .ended, .cancelled:
-            guard selectionIsDragging else { return }
+            guard selectionIsDragging else {
+                return
+            }
             selectionHead = index
             selectionIsDragging = false
+            let destination = pressedLink
+            pressedLink = nil
             if event.phase == .ended, selectedSourceRange == nil,
-               let link = link(at: index), let url = URL(string: link),
-               ["https", "http", "mailto"].contains(url.scheme?.lowercased() ?? "") {
-                environment.openURL(url)
+               let destination, destination == link(at: point) {
+                environment.openURL.openTextLink(destination)
+            } else if event.phase == .ended {
+                presentSelectionAction()
             }
         }
         invalidateSelection()
@@ -229,15 +254,78 @@ final class TextViewNode: ViewNode {
             case .a:
                 selectionAnchor = selectableText.startIndex
                 selectionHead = selectableText.endIndex
+                presentSelectionAction()
             case .c:
                 if let range = selectedSourceRange { UIClipboard.setString(String(selectableText[range])) }
             default: return
             }
+        } else if event.keyCode == .f10, event.modifiers.contains(.shift) {
+            presentSelectionAction(explicit: true)
         } else if event.keyCode == .escape {
+            dismissSelectionAction()
             selectionAnchor = nil
             selectionHead = nil
         }
         invalidateSelection()
+    }
+
+    private func presentSelectionAction(explicit: Bool = false) {
+        guard selectionIsFocused, let action = selectionAction, let range = selectedSourceRange,
+              let present = ContextMenuPresentationCenter.present else {
+            return
+        }
+        let text = String(selectableText[range])
+        guard text.contains(where: { !$0.isWhitespace }) else {
+            return
+        }
+        let visible = calculateVisibleFrame()
+        guard let geometry = selectionGeometry(for: range), visible.width > 0, visible.height > 0 else {
+            return
+        }
+        let selection = geometry.bounds.intersection(visible)
+        guard selection.width > 0, selection.height > 0, explicit || geometry.head.intersects(visible) else {
+            return
+        }
+        let container = owner?.containerView
+        let window = owner?.window
+        func convertToWindow(_ point: Point) -> Point { container?.convert(point, to: window) ?? point }
+
+        var viewport = visible
+        var ancestor = parent
+        while let node = ancestor {
+            if node is ScrollViewNode {
+                viewport = node.calculateVisibleFrame()
+                break
+            }
+            ancestor = node.parent
+        }
+        let bounds = Rect(origin: convertToWindow(viewport.origin), size: viewport.size)
+        let location = convertToWindow(Point(geometry.head.midX, selection.maxY + 4))
+        dismissSelectionAction()
+        selectionActionIsPresented = true
+        let item = ContextMenuPresentation.Item(id: 0, title: action.title, action: { [weak self] in
+            guard let self, let current = selectedSourceRange, String(selectableText[current]) == text else {
+                return
+            }
+            action.perform(text)
+        })
+        present(.init(
+            sourceWindow: window,
+            location: location,
+            items: [item],
+            onDismiss: { [weak self] in self?.selectionActionIsPresented = false },
+            isSelectionMenu: true,
+            placementBounds: bounds,
+            avoidanceBounds: explicit ? nil : Rect(origin: convertToWindow(selection.origin), size: selection.size)
+        ))
+    }
+
+    private func dismissSelectionAction() {
+        guard selectionActionIsPresented else {
+            return
+        }
+        selectionActionIsPresented = false
+        ContextMenuPresentationCenter.dismissForViewportChange?(owner?.window)
     }
 
     private func refreshTextContainer() {

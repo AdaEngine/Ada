@@ -31,7 +31,7 @@ struct EditorTopToolbar: View {
             HStack(spacing: compact ? 6 : 12) {
                 #if os(macOS)
                 Color.clear
-                    .frame(width: metrics.toolbarWindowControlClearance, height: 1)
+                    .frame(width: metrics.toolbarWindowControlClearance + (compact ? 8 : 0), height: 1)
                 #endif
                 projectSwitcherButton
                 #if os(macOS) || os(Windows) || os(Linux) || os(visionOS)
@@ -286,17 +286,18 @@ struct EditorProjectSearchResultsLayout {
 
 private struct EditorToolbarSearchBarStyle: SearchBarStyle {
     let theme: Theme
+    private let cornerRadius: Float = 7
 
     func makeBody(configuration: Configuration) -> some View {
         if AdaEngineStyleLayoutSpec.usesCompactWorkspace {
             searchContent(configuration)
                 .frame(height: 26)
                 .background {
-                    RoundedRectangleShape(cornerRadius: AdaEngineStyleLayoutSpec.workspaceControlRadius)
+                    RoundedRectangleShape(cornerRadius: cornerRadius)
                         .fill(theme.editorColors.surfaceElevated)
                 }
                 .overlay {
-                    RoundedRectangleShape(cornerRadius: AdaEngineStyleLayoutSpec.workspaceControlRadius)
+                    RoundedRectangleShape(cornerRadius: cornerRadius)
                         .stroke(theme.editorColors.border, lineWidth: 1)
                         .allowsHitTesting(false)
                 }

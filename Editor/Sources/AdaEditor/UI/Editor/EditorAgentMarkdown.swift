@@ -1,4 +1,6 @@
 @_spi(AdaEngine) import AdaEngine
+@_spi(Internal) import AdaUI
+import Foundation
 import Math
 
 /// Per-mounted-message parsing cache. Parent reconciliation does not reparse history.
@@ -20,16 +22,35 @@ final class EditorAgentMarkdownCache {
 struct EditorAgentMarkdown: View {
     let source: String
     var fontSize: Double = 14
+    var onAddExcerpt: ((String) -> Void)?
     @State private var cache = EditorAgentMarkdownCache()
 
     var body: some View {
-        EditorAgentMarkdownBlocks(blocks: cache.document(source), fontSize: fontSize)
+        EditorAgentMarkdownBlocks(blocks: cache.document(source), fontSize: fontSize, onAddExcerpt: onAddExcerpt)
+    }
+
+    /// Agent-authored links may open documents and captures inside the active project.
+    static func projectFileURL(for link: URL, in projectURL: URL) -> URL? {
+        let path = link.path
+        guard link.scheme == nil, link.host == nil, link.query == nil, !path.isEmpty, !path.hasPrefix("/"), !path.contains("\\") else {
+            return nil
+        }
+        let root = projectURL.standardizedFileURL.resolvingSymlinksInPath()
+        let file = root.appendingPathComponent(path).standardizedFileURL.resolvingSymlinksInPath()
+        guard file.pathComponents.count > root.pathComponents.count,
+              file.pathComponents.starts(with: root.pathComponents),
+              ["gif", "jpg", "jpeg", "md", "markdown", "pdf", "png", "txt", "webp"].contains(file.pathExtension.lowercased()),
+              (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else {
+            return nil
+        }
+        return file
     }
 }
 
 private struct EditorAgentMarkdownBlocks: View {
     let blocks: [TextMarkdownBlock]
     let fontSize: Double
+    let onAddExcerpt: ((String) -> Void)?
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -45,7 +66,7 @@ private struct EditorAgentMarkdownBlocks: View {
     private func blockView(_ content: TextMarkdownBlock.Content) -> some View {
         switch content {
         case let .text(text):
-            styledText(text)
+            styledText(text, excerptAction: onAddExcerpt)
         case let .code(code, language):
             VStack(alignment: .leading, spacing: 6) {
                 if let language, !language.isEmpty {
@@ -69,7 +90,7 @@ private struct EditorAgentMarkdownBlocks: View {
         case let .quote(children):
             HStack(alignment: .top, spacing: 10) {
                 RectangleShape().fill(theme.editorColors.blue.opacity(0.5)).frame(width: 3)
-                AnyView(Self(blocks: children, fontSize: fontSize))
+                AnyView(Self(blocks: children, fontSize: fontSize, onAddExcerpt: onAddExcerpt))
             }
             .accessibilityIdentifier("AdaEditor.Agent.Markdown.Quote")
         case let .table(header, rows):
@@ -96,11 +117,12 @@ private struct EditorAgentMarkdownBlocks: View {
         }
     }
 
-    private func styledText(_ text: AttributedText) -> some View {
+    private func styledText(_ text: AttributedText, excerptAction: ((String) -> Void)? = nil) -> some View {
         Text(text)
             .font(.system(size: fontSize))
             .foregroundColor(theme.editorColors.text)
             .textSelection(.enabled)
+            .textSelectionAction(L10n.text("Add to chat"), perform: excerptAction)
             .lineLimit(nil)
             .fixedSize(horizontal: false, vertical: true)
     }

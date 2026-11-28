@@ -18,6 +18,20 @@ When the first user message appears, dock the composer at the bottom, directly a
 
 Reuse existing ACP, skill and project context completion results. Anchor slash and mention completion near the editor caret, bounded by the available panel. Open toward available space and scroll long result lists. Use existing keyboard selection, acceptance, Escape dismissal and focus return. Insert the selected project file at the current mention, with the draft still editable before sending.
 
+## Add an assistant reply excerpt to the chat
+
+Status **Accepted on 2026-11-29.**
+
+In the desktop sidebar and Agent workspace, show a compact **Add to chat** button near the end of a nonempty text selection in an assistant reply. Show it when the user finishes selecting with the mouse or keyboard. Keep it inside the visible transcript and outside the selected text. Use the existing Studio button style, text roles, focus treatment, and English and Russian localization.
+
+The button inserts the selected visible text as an editable quote in the current conversation's draft. Use the draft caret or replacement range, or append when the draft has no caret. Preserve line breaks and surrounding draft text, then focus the composer. The user sends the completed draft through the existing Send action. The transcript owns selection and button presentation. The composer owns draft insertion and focus.
+
+Dismiss the button when the selection clears, the chat switches, Escape is pressed, or a click lands elsewhere. Hide it while its anchor is outside the scroll viewport. Offer the same action in the transcript's keyboard-accessible selection menu. Inline presentation keeps the action discoverable at the moment of selection. The menu provides access when the floating control is out of view. An editable quote lets the user trim the excerpt before sending.
+
+The first release covers selection within an assistant Markdown text block, including wrapped rows. Separate blocks, table cells, and individual replies retain their existing selection boundaries. Cover macOS, Windows and Linux desktop Studio. The existing web and touch interfaces have separate interaction models.
+
+Verify forward and reverse selection, a narrow transcript, selection after scrolling, English and Russian, keyboard access, dismissal, session switches, and insertion into an existing draft with attachments. The example should select two rendered rows of an assistant reply, add them to a draft, edit the resulting quote, and send it only when ready. Update **Sessions and execution** in `Editor/Documentation/AgentInterface.md` and retain its existing guide navigation. Regenerate and check the offline documentation catalog with `Editor/scripts/update-offline-documentation.py --check`.
+
 ## Acceptance and documentation
 
 Verify the initial draft, the transition on first send, the separate user message block, the docked draft during streaming and after reopening, long and streamed transcripts, both workspace widths, English and Russian, attachment creation and removal, keyboard and pointer navigation, connection errors, permission and A2UI interactions, and disabled or running states. Confirm session drafts and open documents continue to survive mode switching. Exercise the existing transcript, suggestion and workspace tests with the changed rendering. Update the user guide in Editor/Documentation/AgentInterface.md and the discoverable editor-guide navigation. Use the native desktop Studio on the supported desktop platforms for visual checks.

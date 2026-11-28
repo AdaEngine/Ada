@@ -77,6 +77,17 @@ extension Text {
         storage.selectionEnabled = behavior == .enabled
         return self
     }
+
+    @_spi(Internal)
+    public func textSelectionAction(_ title: String, perform: ((String) -> Void)?) -> Text {
+        storage.selectionAction = perform.map { SelectionAction(title: title, perform: $0) }
+        return self
+    }
+
+    struct SelectionAction {
+        let title: String
+        let perform: (String) -> Void
+    }
 }
 
 public enum TextSelectionBehavior: Sendable {
@@ -176,6 +187,7 @@ extension Text {
         var lineBreakMode: LineBreakMode?
         var multilineTextAlignment: TextAlignment?
         var selectionEnabled = false
+        var selectionAction: SelectionAction?
 
         init(string: String) {
             self.text = AttributedText(string)

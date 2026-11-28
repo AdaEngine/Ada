@@ -40,6 +40,32 @@ extension EditorAgentViewModel {
         return promptSelection ?? offset..<offset
     }
 
+    func insertTranscriptExcerpt(_ selectedText: String, sessionID: String) {
+        guard activeSessionID == sessionID, selectedText.contains(where: { !$0.isWhitespace }) else {
+            return
+        }
+        let selection = promptInsertionRange
+        let start = prompt.index(prompt.startIndex, offsetBy: min(max(0, selection.lowerBound), prompt.count))
+        let end = prompt.index(prompt.startIndex, offsetBy: min(max(0, selection.upperBound), prompt.count))
+        let before = prompt[..<start]
+        let after = prompt[end...]
+        let quote = selectedText.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { "> " + $0 }.joined(separator: "\n")
+        let separator = before.isEmpty || before.hasSuffix("\n\n") ? "" : (before.hasSuffix("\n") ? "\n" : "\n\n")
+        let insertion = separator + quote + "\n\n"
+        let previous = (text: prompt, selection: selection)
+        let caret = before.count + insertion.count
+        prompt = before + insertion + after
+        inlineEditRevision &+= 1
+        inlineUndoOnMount = previous
+        promptSelection = nil
+        positionPromptCaret(at: caret)
+        dismissCompletions()
+        Task { @MainActor in
+            if activeSessionID == sessionID { focusCompletionPrompt() }
+        }
+    }
+
     func insertInline(_ item: EditorAgentInlineDraft.Item, replacing range: Range<Int>? = nil) {
         let previousState = (text: prompt, selection: promptInsertionRange)
         var text = prompt

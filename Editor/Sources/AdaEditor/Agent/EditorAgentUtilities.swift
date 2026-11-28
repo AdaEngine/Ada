@@ -32,9 +32,23 @@ enum EditorAgentPathTokens {
         var result: [Token] = []
         var tokenStart: String.Index?
         var index = text.startIndex
+        var startsLine = true
+        var isQuote = false
 
         while index < end {
             let character = text[index]
+            if character.isNewline {
+                startsLine = true
+                isQuote = false
+            } else if startsLine, !character.isWhitespace {
+                startsLine = false
+                isQuote = character == ">"
+                if isQuote { tokenStart = nil }
+            }
+            if isQuote {
+                index = text.index(after: index)
+                continue
+            }
             if let start = tokenStart {
                 if character.isWhitespace && !isEscapedTokenWhitespace(in: text, at: index, end: end) {
                     if includeClosedTokens {

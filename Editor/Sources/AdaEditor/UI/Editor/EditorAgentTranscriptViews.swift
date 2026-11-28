@@ -162,7 +162,7 @@ struct EditorAgentEventCard: View {
                     .font(.system(size: 14))
                     .foregroundColor(.red)
             } else {
-                EditorAgentMarkdown(source: segment.text ?? "")
+                EditorAgentMarkdown(source: segment.text ?? "", onAddExcerpt: addExcerpt)
             }
         case .thinking:
             EditorAgentMarkdown(source: segment.text ?? "", fontSize: 12)
@@ -176,6 +176,17 @@ struct EditorAgentEventCard: View {
                 .foregroundColor(theme.editorColors.purple)
                 .lineLimit(1)
         }
+    }
+
+    private var addExcerpt: ((String) -> Void)? {
+        #if os(macOS) || os(Windows) || os(Linux)
+            guard event.message?.role == .assistant, let viewModel, let sessionID = viewModel.activeSessionID else {
+                return nil
+            }
+            return { [weak viewModel] text in viewModel?.insertTranscriptExcerpt(text, sessionID: sessionID) }
+        #else
+            return nil
+        #endif
     }
 
     private func toolCallView(_ toolCall: EditorAgentToolCall) -> some View {

@@ -2481,6 +2481,18 @@
       },
       {
         "kind": "text",
+        "text": "In desktop Studio, select text within a paragraph of an assistant reply and use\n**Add to chat** to quote it in the current draft. You can select across wrapped\nrows. The quote goes at the draft caret, replaces the current draft selection,\nor appends when there is no caret. Edit the quote and add a follow-up before\npressing **Send**. With the reply focused, use **Select All** to select its text\nblock. **Shift+F10** opens the action for an existing selection, and **Escape**\ndismisses it. Mentions inside the quote remain literal text.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "During a response, three dots below the latest transcript content show that the\nopen conversation is still running. Use the red **Stop** button by the draft to\ninterrupt the response.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
         "text": "After a successfully saved reply, **What next?** shows up to three concrete next\nmessages authored by the connected agent using that turn's task, project context\nand tool results. The agent returns them in a hidden `ada-next` JSON fence during\nthe ordinary reply; this requires no second model request. Missing or invalid\nsuggestions leave the area empty. Clicking a suggestion only fills the editable\ndraft. Suggestions remain attached to the latest completed turn after reopening\nthe chat; a new user turn clears them.",
         "level": 0,
         "links": []

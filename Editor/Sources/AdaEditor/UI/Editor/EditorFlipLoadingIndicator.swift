@@ -30,7 +30,7 @@ struct EditorFlipLoadingIndicator: View {
         }
     }
 
-    private static var reduceMotion: Bool {
+    static var reduceMotion: Bool {
         #if os(macOS)
             NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         #elseif canImport(UIKit)
