@@ -95,7 +95,24 @@
       },
       {
         "kind": "text",
-        "text": "The **External Asset Library** is an optional desktop plugin for Windows and macOS.\nInstall its Ada Asset Store ZIP under **Project Settings → Studio Tools → Install Plugin ZIP**.\nReview its access, enable it, then choose **Open External Asset Library** from the Studio Tools sidebar.",
+        "text": "On Windows or macOS, open the **Ada Asset Store** tab in the workbench to browse the\npublic catalog. Search, choose a category, and sort the results. Select a cover to see\nthe author, license, and other gallery images. Use **Download ZIP** to save the\npackage into a folder you choose. To inspect a model, extract the archive and use\n**Preview local GLB** to open a compatible file. Tools with Studio plugin packages\ncan be added using **Install local plugin ZIP** and the usual project permissions.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The **External Asset Library** is an optional Studio plugin for Windows, macOS, and iPad.\nInstall its Ada Asset Store ZIP under **Project Settings → Studio Tools → Install Plugin ZIP**.\nUse the same command to install a newer ZIP and review its access. API 3 packages run\ntheir library rules from the installed script. See Studio Tools\nfor the package format and source example.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Studio Tools",
+            "destination": "StudioTools"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "On iPad, choose the same ZIP in Files. Review its access, enable it, and choose\n**Open External Asset Library** from the Studio Tools sidebar. In the gallery, use\n**Add GLB from Files**, drag to orbit, and pinch or use the zoom controls. **Import into project** places the\nmodel under the project's Assets root. To let Ada AI search the library, enable\n**Allow Ada AI to use this plugin** under Studio Tools for that project.",
         "level": 0,
         "links": []
       },
@@ -107,13 +124,13 @@
       },
       {
         "kind": "text",
-        "text": "For a Fab model, open the listing and get the asset through Fab. In the Fab launcher,\nchoose GLB and export it using **Custom (disk location)**, or download a GLB when it is available\non the listing. Use **Add local model** in the gallery to attach the self-contained GLB\n(up to 32 MiB). The gallery generates a still thumbnail and lets you inspect the selected\nmodel in 3D. Use **Import into project** to create a project asset that can be placed in a scene.\nExpand **Local files** to replace the model, attach a PNG or JPEG cover, or remove the local copy.\n**Remove local copy** clears the plugin's managed model and its generated preview. The original\nfile, the imported project asset and any separately attached cover are kept.",
+        "text": "For a Fab model, open the listing and get the asset through Fab. In the Fab launcher,\nchoose GLB and export it using **Custom (disk location)**, or download a GLB when it is available\non the listing. Use **Add local model** in the gallery to attach the self-contained GLB\n(up to 32 MiB). The gallery generates a still thumbnail and lets you inspect the selected\nmodel in 3D. Use **Import into project** to create a project asset that can be placed in a scene.\nExpand **Local files** to replace the model, attach a PNG or JPEG cover, or remove the local copy.\nFor Fab, you can also choose **Select Fab export folder** and choose a GLB inside it.\n**Remove local copy** clears the plugin's managed model and its generated preview. The original\nfile, the imported project asset and any separately attached cover are kept.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
-        "text": "For Unity Asset Store listings, obtain the file through Unity and export a compatible GLB\nwhere the asset's license permits. See Studio Tools for plugin installation\nand Ada AI for enabling AI search of the saved library.",
+        "text": "For Unity Asset Store listings, obtain the package through Unity Package Manager. Where the\nlicense permits, use Unity glTFast to export the selected model as glTF-Binary (.glb) and\nattach it as a local model. See Studio Tools for plugin installation\nand Ada AI for enabling AI search of the saved library.",
         "level": 0,
         "links": [
           {
@@ -3755,12 +3772,53 @@
       },
       {
         "kind": "text",
-        "text": "Open **Project Settings → Studio Tools → Install Plugin ZIP**, select the downloaded ZIP,\nand review access before enabling the plugin. Supported packages contain a root\n`plugin.json` manifest and an AdaScript `@tool` declaration for the same ID.\nThe package may include AdaScript sources and `.ui` files at its root.\nSee the External Asset Library walkthrough.",
+        "text": "In the **Ada Asset Store** tab, browse the **Tools** category and save the tool's\nZIP with **Download ZIP**. Select that archive with **Install local plugin ZIP**\nto add the package to the open project.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open **Project Settings → Studio Tools → Install Plugin ZIP**, select the downloaded ZIP,\nand review access before enabling the plugin. On iPad, the button opens the system Files\npicker. A package contains a root `plugin.json` manifest and an AdaScript `@tool` declaration\nfor the same ID. Put the package's `.ada` and `.ui` files in `Sources/` and use that prefix\nfor its workbench file in the manifest. Studio also accepts legacy flat ZIPs on the desktop\nplatforms they declare.\nSee the External Asset Library walkthrough.",
         "level": 0,
         "links": [
           {
             "title": "External Asset Library walkthrough",
             "destination": "EditorGuide"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Register an asset gallery",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Studio Tools API 3 adds the `assetGallery` workbench template. A version 2 package\nsets `workbench` to its `.ui` declaration, such as `Sources/AssetLibrary.ui`. The declaration chooses the template,\nsets the localized tab title, lists store choices, and names callbacks in the AdaScript\ntool. Studio mounts the responsive gallery and runs a callback with detached records\nwhen the user searches, adds a listing, or requests a change to a local attachment.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For example, a filter callback receives `rows`, `query` and `store` and returns a list\nof asset IDs from those rows. The script can update its search rules in a subsequent\nZIP. The host checks returned IDs, handles the file picker and GLB importer, and stores\neach plugin's library under `.ada-plugin-data/<plugin-id>/` in the current project.\nThe script receives asset IDs and local availability flags. Studio keeps file paths\nand preview rendering in the host.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Version 2 package AI handlers receive the same detached row data and the validated\ntool arguments. Their callbacks return maps or lists through the restricted runtime.\nStudio still requires project AI access and validates the returned data before the\nmodel sees it. This also applies on iPad when the connected Ada AI provider supports\nStudio plugin tools. Install a higher package version through **Install Plugin ZIP** and\nreview its access. Existing External Asset Library records are adopted on activation.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Browse the External Asset Library example\nfor a complete layout, script, and package builder.",
+        "level": 0,
+        "links": [
+          {
+            "title": "External Asset Library example",
+            "destination": "https://github.com/AdaEngine/ExternalAssetsPlugin"
           }
         ]
       },
@@ -3772,13 +3830,13 @@
       },
       {
         "kind": "text",
-        "text": "A version 1 manifest can declare `actions`. Each action has a unique ID, localized title,\n`read` effect and implementation binding. The studio-defined `assetSearch` intent has a\nfixed schema. A custom `tool` action declares its input and output JSON object schemas\nwith `additionalProperties` set to `false`. Studio validates both the request and the result.\nTools that accept an asset reference declare its input field with `assetReferenceInput`.\nStudio resolves only references issued to that plugin during the current Ada AI turn.",
+        "text": "A version 1 manifest can declare `actions`. Each action has a unique ID, localized title,\n`read` effect and implementation binding. A localized `description` tells Ada AI when\nto use the action. Provide English and Russian text of up to 480 UTF-8 bytes each.\nStudio continues to load version 1 manifests that omit the description. The studio-defined\n`assetSearch` intent has a fixed schema. A custom `tool` action declares its input and output JSON object schemas\nwith `additionalProperties` set to `false`. Studio validates both the request and the result.\nTools that accept an asset reference declare its input field with `assetReferenceInput`.\nStudio resolves only references issued to that plugin during the current Ada AI turn.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
-        "text": "Copy the [AI Example](Examples/StudioTools/AIExample) folder into the project's `Tools/`\ndirectory, enable the plugin and turn on **Allow Ada AI to use this plugin**.\nWith a compatible Ada AI connection, ask it to run the example status tool. The tool\nreturns a structured object containing a `status` property with value `ready`.\nThe AdaScript binding is synchronous. It receives a validated JSON string and returns a JSON\nobject string. It runs in a fresh restricted runtime without the editor context.\nSee Ada AI permissions.",
+        "text": "Copy the [AI Example](Examples/StudioTools/AIExample) folder into the project's `Tools/`\ndirectory, enable the plugin and turn on **Allow Ada AI to use this plugin**.\nWith a compatible Ada AI connection, ask it to run the example status tool. The tool\nreturns a structured object containing a `status` property with value `ready`.\nThe version 1 AdaScript binding is synchronous. It receives a validated JSON string and returns a JSON\nobject string. It runs in a fresh restricted runtime without the editor context.\nSee Ada AI permissions.",
         "level": 0,
         "links": [
           {
@@ -3891,7 +3949,7 @@
       },
       {
         "kind": "text",
-        "text": "The static language catalog includes planned command/menu/formatter/settings/event\nAPIs. Those registrations are not implemented by this panel host. iPadOS tools,\nAdaScript `@view` panels, async tool callbacks and distribution/marketplace support\nare not part of API 1's current macOS implementation.",
+        "text": "The static language catalog includes planned command/menu/formatter/settings/event\nAPIs. Those registrations are not implemented by this panel host. The original iPadOS sidebar tools,\nAdaScript `@view` panels, async tool callbacks and distribution/marketplace support\nare not part of API 1's current macOS implementation.",
         "level": 0,
         "links": []
       },
@@ -3996,6 +4054,18 @@
       {
         "kind": "text",
         "text": "The desktop agent can edit animation drafts, run project tests, and replay Play\nscenarios. Mobile offers isolated simulation and scene validation. Web can\napply a project transaction or import a bundled example. Native hosts can\nsearch and fetch public web references, and approved Build actions can download\nassets. The external agent and Web BYOK catalogs use their own contracts.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Find assets in Ada Studio",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "With a compatible Ada Cloud connection on Windows or macOS, ask Ada AI to find a\npublic Ada Asset Store listing and report its title, author, and license. Open the\n**Ada Asset Store** tab to download a ZIP yourself. For saved Fab or Unity listings,\nenable the External Asset Library and grant it AI access in Studio Tools.",
         "level": 0,
         "links": []
       },

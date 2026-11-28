@@ -16,6 +16,7 @@ struct EditorExternalAssetGallery: View {
     @State private var source = ""
     @State private var selected: UUID?
     @State private var compactDetails = false
+    @State private var restoreFocus: UUID?
     @State private var showsLocalFiles = false
     @State private var isAdding = false
     @State private var title = ""
@@ -29,6 +30,13 @@ struct EditorExternalAssetGallery: View {
 
     private var active: Item? { items.first { $0.id == selected } }
     private var page: ArraySlice<Item> { items.dropFirst(start).prefix(24) }
+    private var stores: [Store] {
+        library.controller?.layout.stores.compactMap { Store(rawValue: $0.id) } ?? Store.allCases
+    }
+
+    private func storeTitle(_ store: Store) -> String {
+        library.controller?.layout.stores.first { $0.id == store.rawValue }?.title ?? store.title
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -38,10 +46,12 @@ struct EditorExternalAssetGallery: View {
             let gridWidth = wide && active != nil ? contentWidth - inspectorWidth - 16 : contentWidth
             let showingCompactDetails = !wide && compactDetails && active != nil
             VStack(alignment: .leading, spacing: 0) {
-                filters(width: contentWidth)
-                    .padding(.horizontal, 14)
-                    .padding(.top, 14)
-                    .padding(.bottom, 12)
+                if !showingCompactDetails || !EditorStudioToolsPlatform.usesTouchLayout {
+                    filters(width: contentWidth)
+                        .padding(.horizontal, 14)
+                        .padding(.top, 14)
+                        .padding(.bottom, 12)
+                }
                 if isAdding {
                     form.frame(width: contentWidth).padding(.horizontal, 14).padding(.bottom, 12)
                 }
@@ -49,33 +59,7 @@ struct EditorExternalAssetGallery: View {
                     Text(L10n.tr(message)).font(.system(size: 12)).foregroundColor(theme.editorColors.text)
                         .padding(.horizontal, 14).padding(.bottom, 12)
                 }
-                ScrollView(.vertical, showsIndicators: true) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if showingCompactDetails, let active {
-                            action("Back to assets") {
-                                compactDetails = false
-                                showsLocalFiles = false
-                                confirmRemoval = nil
-                            }
-                            .accessibilityIdentifier("studio.external-assets.back")
-                            details(active, width: contentWidth)
-                        } else if items.isEmpty {
-                            empty
-                        } else {
-                            HStack(alignment: .top, spacing: 16) {
-                                assetGrid(width: gridWidth, showsInspector: wide && active != nil)
-                                if wide, let active {
-                                    details(active, width: inspectorWidth)
-                                }
-                            }
-                        }
-                    }
-                    .frame(width: contentWidth, alignment: .topLeading)
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 14)
-                }
-                .id(showingCompactDetails)
-                .frame(maxHeight: .infinity)
+                results(width: contentWidth, gridWidth: gridWidth, inspectorWidth: inspectorWidth, wide: wide, compact: showingCompactDetails)
             }
             .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
         }
@@ -92,6 +76,40 @@ struct EditorExternalAssetGallery: View {
         .onChange(of: query) { _, _ in start = 0; refresh() }
         .onChange(of: source) { _, _ in start = 0; refresh() }
         .accessibilityIdentifier("studio.external-assets.gallery")
+    }
+
+    private func results(width: Float, gridWidth: Float, inspectorWidth: Float, wide: Bool, compact: Bool) -> some View {
+        ScrollViewReader { scroll in
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(alignment: .leading, spacing: 12) {
+                    if compact, let active {
+                        EditorAssetGalleryFocus(requested: EditorStudioToolsPlatform.usesTouchLayout) {
+                            action("Back to assets", symbol: "\u{E5C4}") {
+                                restoreFocus = active.id
+                                compactDetails = false
+                                showsLocalFiles = false
+                                confirmRemoval = nil
+                            }
+                            .accessibilityIdentifier("studio.external-assets.back")
+                        }
+                        details(active, width: width, compact: true)
+                    } else if items.isEmpty {
+                        empty
+                    } else {
+                        HStack(alignment: .top, spacing: 16) {
+                            assetGrid(width: gridWidth, showsInspector: wide && active != nil, scroll: scroll)
+                            if wide, let active { details(active, width: inspectorWidth) }
+                        }
+                    }
+                }
+                .frame(width: width, alignment: .topLeading)
+                .padding(.horizontal, 14)
+                .padding(.top, compact && EditorStudioToolsPlatform.usesTouchLayout ? 12 : 0)
+                .padding(.bottom, 14)
+            }
+            .id(compact)
+            .frame(maxHeight: .infinity)
+        }
     }
 
     private func filters(width: Float) -> some View {
@@ -131,11 +149,11 @@ struct EditorExternalAssetGallery: View {
             caption("Store")
             DropDown(
                 selection: $source,
-                options: [.init(label: L10n.text("All stores"), value: "")] + Store.allCases.map { .init(label: $0.title, value: $0.rawValue) },
+                options: [.init(label: L10n.text("All stores"), value: "")] + stores.map { .init(label: storeTitle($0), value: $0.rawValue) },
                 identifier: "studio.external-assets.store"
             ) {
                 HStack(spacing: 5) {
-                    Text(Store(rawValue: source)?.title ?? L10n.text("All stores")).font(.system(size: 12)).lineLimit(1)
+                    Text(Store(rawValue: source).map(storeTitle) ?? L10n.text("All stores")).font(.system(size: 12)).lineLimit(1)
                     Spacer(minLength: 0)
                     symbol("\u{E5CF}", size: 15)
                 }
@@ -150,7 +168,7 @@ struct EditorExternalAssetGallery: View {
             .accessibilityIdentifier("studio.external-assets.add")
     }
 
-    private func assetGrid(width: Float, showsInspector: Bool) -> some View {
+    private func assetGrid(width: Float, showsInspector: Bool, scroll: ScrollViewProxy) -> some View {
         let spacing: Float = 10
         let minimumCard: Float = showsInspector ? 194 : 155
         let columns = max(1, Int((width + spacing) / (minimumCard + spacing)))
@@ -158,7 +176,15 @@ struct EditorExternalAssetGallery: View {
         let previewHeight = min(184, max(110, cardWidth * 0.69))
         return VStack(spacing: 12) {
             Grid(columns: columns, horizontalSpacing: spacing, verticalSpacing: spacing) {
-                ForEach(Array(page)) { item in card(item, previewHeight: previewHeight) }
+                ForEach(Array(page)) { item in
+                    EditorAssetGalleryFocus(requested: restoreFocus == item.id, beforeFocus: {
+                        scroll.scrollTo(item.id, anchor: .center)
+                        restoreFocus = nil
+                    }) {
+                        card(item, previewHeight: previewHeight)
+                    }
+                    .id(item.id)
+                }
             }
             if start > 0 || items.count > start + 24 {
                 HStack {
@@ -200,8 +226,11 @@ struct EditorExternalAssetGallery: View {
             if query.isEmpty, source.isEmpty {
                 Text(L10n.text("Save a store listing to start your asset library."))
                 HStack {
-                    ForEach(Store.allCases, id: \.rawValue) { store in
-                        action(store.title) { if let home = store.home { open(home) } }
+                    ForEach(stores, id: \.rawValue) { store in
+                        action(storeTitle(store)) {
+                            let homepage = library.controller?.layout.stores.first { $0.id == store.rawValue }?.homepage ?? store.home
+                            if let homepage { open(homepage) }
+                        }
                     }
                 }
             } else {
@@ -241,7 +270,7 @@ struct EditorExternalAssetGallery: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     HStack(spacing: 3) {
-                        Text(item.store.title).lineLimit(1)
+                        Text(storeTitle(item.store)).lineLimit(1)
                         Spacer(minLength: 0)
                         Text(hasFile ? "GLB" : L10n.text("No file")).fixedSize()
                     }
@@ -258,20 +287,21 @@ struct EditorExternalAssetGallery: View {
         .accessibilityIdentifier("studio.external-assets.item." + item.id.uuidString)
     }
 
-    private func details(_ item: Item, width: Float) -> some View {
+    private func details(_ item: Item, width: Float, compact: Bool = false) -> some View {
         let hasFile = models[item.id] != nil
+        let showsControls = EditorStudioToolsPlatform.usesTouchLayout
         return VStack(alignment: .leading, spacing: 10) {
             Text(item.title).font(.system(size: 16, weight: .semibold))
             HStack {
-                Text(item.store.title)
+                Text(storeTitle(item.store))
                 Spacer()
                 Text(hasFile ? "GLB" : L10n.text("No local file"))
             }
             .font(.system(size: 11))
             .foregroundColor(theme.editorColors.muted)
             if let file = models[item.id], let revision = item.model {
-                EditorExternalAssetModelView(file: file, interactive: true)
-                    .frame(height: min(310, max(222, (width - 24) * 0.85)))
+                EditorExternalAssetModelView(file: file, interactive: true, showsTouchControls: showsControls)
+                    .frame(height: min(310, max(222, (width - 24) * 0.85)) + (showsControls ? 70 : 0))
                     .id(revision)
                 action("Import into project", primary: true, fillsWidth: true) {
                     guard let destination = host.externalAssetDestination else {
@@ -288,11 +318,15 @@ struct EditorExternalAssetGallery: View {
                     }
                 }
                 .disabled(operation != nil)
+                if showsControls && compact {
+                    action("Replace GLB from Files", symbol: "\u{E2C7}", fillsWidth: true) { attach(item, cover: false) }
+                        .disabled(operation != nil)
+                }
             } else {
                 if let image = thumbnails[item.id] {
                     image.resizable().scaledToFit().frame(height: 160)
                 }
-                action("Add local model", primary: true, fillsWidth: true) { attach(item, cover: false) }
+                action(showsControls ? "Add GLB from Files" : "Add local model", primary: true, fillsWidth: true) { attach(item, cover: false) }
                     .disabled(operation != nil)
             }
             action("Open in store", fillsWidth: true) { open(item.url) }
@@ -311,7 +345,7 @@ struct EditorExternalAssetGallery: View {
             .buttonStyle(EditorExternalAssetActionStyle(theme: theme, primary: false))
             .accessibilityIdentifier("studio.external-assets.local-files")
             if showsLocalFiles {
-                localFileActions(item, hasFile: hasFile)
+                localFileActions(item, hasFile: hasFile, showsReplace: !(showsControls && compact))
             }
         }
         .padding(12)
@@ -320,12 +354,17 @@ struct EditorExternalAssetGallery: View {
         .overlay { border(radius: 6) }
     }
 
-    private func localFileActions(_ item: Item, hasFile: Bool) -> some View {
+    private func localFileActions(_ item: Item, hasFile: Bool, showsReplace: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            if hasFile {
-                action("Replace model", fillsWidth: true) { attach(item, cover: false) }.disabled(operation != nil)
+            if hasFile && showsReplace {
+                let title = EditorStudioToolsPlatform.usesTouchLayout ? "Replace GLB from Files" : "Replace model"
+                action(title, fillsWidth: true) { attach(item, cover: false) }.disabled(operation != nil)
             }
             action("Add cover image", fillsWidth: true) { attach(item, cover: true) }.disabled(operation != nil)
+            if library.controller?.layout.stores.first(where: { $0.id == item.store.rawValue })?.folderImport ?? (item.store == .fab) {
+                action("Select Fab export folder", fillsWidth: true) { attach(item, cover: false, chooseExportFolder: true) }
+                    .disabled(operation != nil)
+            }
             if hasFile {
                 if confirmRemoval == item.id {
                     Text(L10n.text("Remove the local model copy for \(item.title)?")).font(.system(size: 12))
@@ -357,7 +396,9 @@ struct EditorExternalAssetGallery: View {
         Button(action: run) {
             HStack(spacing: 6) {
                 if let glyph { symbol(glyph, size: 15) }
-                Text(L10n.tr(title)).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                Text(L10n.tr(title))
+                    .font(.system(size: EditorStudioToolsPlatform.usesTouchLayout ? 14 : 12, weight: .semibold))
+                    .lineLimit(EditorStudioToolsPlatform.usesTouchLayout ? 2 : 1)
             }
             .frame(maxWidth: fillsWidth ? .infinity : nil)
         }
@@ -376,7 +417,7 @@ struct EditorExternalAssetGallery: View {
                     .accessibilityIdentifier(identifier)
             }
             .padding(.horizontal, 9)
-            .frame(height: 32)
+            .frame(height: EditorStudioToolsPlatform.usesTouchLayout ? 44 : 32)
             .background(RoundedRectangleShape(cornerRadius: 4).fill(theme.editorColors.surfaceElevated))
             .overlay { border(radius: 4) }
         }
@@ -398,21 +439,32 @@ struct EditorExternalAssetGallery: View {
         if Application.shared?.openURL(url) != true { message = "Could not open the store." }
     }
 
-    private func attach(_ item: Item, cover: Bool) {
+    private func attach(_ item: Item, cover: Bool, chooseExportFolder: Bool = false) {
         perform {
+            let folder: URL?
+            if chooseExportFolder {
+                guard let chosen = await EditorStudioPluginPicker.pickFolder(title: "Select Fab export folder") else {
+                    return
+                }
+                folder = chosen
+            } else {
+                folder = nil
+            }
+            let finishFolderAccess = folder.map(EditorStudioPluginPicker.openAccess)
+            defer { finishFolderAccess?() }
             guard let file = await EditorStudioPluginPicker.pick(
                 title: cover ? "Add cover image" : "Add local model",
-                extensions: cover ? ["png", "jpg", "jpeg"] : ["glb"]
+                extensions: cover ? ["png", "jpg", "jpeg"] : ["glb"],
+                directory: folder
             ) else {
                 return
             }
-            try Task.checkCancellation()
-            guard host.externalAssets === library else {
-                return
+            try await EditorStudioPluginPicker.withReadableFile(file, limit: EditorExternalAssetLibrary.attachmentLimit(cover: cover)) { staged in
+                guard host.externalAssets === library else {
+                    return
+                }
+                try await library.attach(staged, listing: item.id, cover: cover)
             }
-            let finishAccess = EditorStudioPluginPicker.openAccess(file)
-            defer { finishAccess() }
-            try await library.attach(file, listing: item.id, cover: cover)
         }
     }
 
@@ -486,6 +538,7 @@ struct EditorExternalAssetGallery: View {
     }
 
     private func select(_ item: Item?) {
+        restoreFocus = nil
         selected = item?.id
         compactDetails = item != nil
         showsLocalFiles = false
@@ -499,7 +552,7 @@ struct EditorExternalAssetGallery: View {
     }
 }
 
-private struct EditorExternalAssetActionStyle: ButtonStyle {
+struct EditorExternalAssetActionStyle: ButtonStyle {
     let theme: Theme
     let primary: Bool
 
@@ -509,19 +562,20 @@ private struct EditorExternalAssetActionStyle: ButtonStyle {
         let hovered = configuration.isHighlighted
         let focused = configuration.state.contains(.focused)
         let shape = RoundedRectangleShape(cornerRadius: 4)
-        let fill = primary ? colors.blue.opacity(pressed ? 0.8 : hovered ? 0.67 : 0.52)
+        let isTouch = EditorStudioToolsPlatform.usesTouchLayout
+        let fill = primary ? colors.blue.opacity(isTouch ? (pressed ? 0.74 : 0.94) : (pressed ? 0.8 : hovered ? 0.67 : 0.52))
             : pressed ? colors.border : hovered ? colors.border.opacity(0.74) : colors.surface
         return configuration.label
             .foregroundColor(colors.text)
             .padding(.horizontal, 8)
-            .frame(height: 32)
+            .frame(height: isTouch ? 44 : 32)
             .background(shape.fill(fill))
             .overlay { shape.stroke(focused || primary ? colors.blue : colors.border, lineWidth: focused ? 2 : 1).allowsHitTesting(false) }
             .opacity(configuration.state.isEnabled ? 1 : 0.42)
     }
 }
 
-private struct EditorExternalAssetCardStyle: ButtonStyle {
+struct EditorExternalAssetCardStyle: ButtonStyle {
     let theme: Theme
     let selected: Bool
 
@@ -541,9 +595,10 @@ private struct EditorExternalAssetCardStyle: ButtonStyle {
     }
 }
 
-private struct EditorExternalAssetModelView: View {
+struct EditorExternalAssetModelView: View {
     let file: URL
     let interactive: Bool
+    var showsTouchControls = false
     var capture: ((Image) -> Void)?
     var onFailure: (() -> Void)?
     @State private var model = EditorModelAssetPreviewModel()
@@ -552,18 +607,9 @@ private struct EditorExternalAssetModelView: View {
     @State private var readback: Task<Void, Never>?
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                if model.asset != nil {
-                    EditorModelPreviewViewport(model: model, camera: camera, isInteractive: interactive, onFrameRendered: capture == nil ? nil : completed)
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                } else if model.error != nil {
-                    Text(L10n.text("Preview unavailable"))
-                } else {
-                    Text(L10n.text("Loading preview…"))
-                }
-            }
-            .frame(width: geometry.size.width, height: geometry.size.height)
+        VStack(alignment: .leading, spacing: 5) {
+            viewport
+            if showsTouchControls { touchControls }
         }
         .onAppear {
             camera.showsGrid = interactive
@@ -577,6 +623,46 @@ private struct EditorExternalAssetModelView: View {
         }
         .onChange(of: model.error) { _, error in if error != nil { onFailure?() } }
         .accessibilityIdentifier("studio.external-assets.model-preview")
+    }
+
+    private var viewport: some View {
+        GeometryReader { geometry in
+            ZStack {
+                if model.asset != nil {
+                    EditorModelPreviewViewport(model: model, camera: camera, isInteractive: interactive, onFrameRendered: capture == nil ? nil : completed)
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                } else if model.error != nil {
+                    Text(L10n.text("Preview unavailable"))
+                } else {
+                    Text(L10n.text("Loading preview…"))
+                }
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+    }
+
+    @Environment(\.theme) private var theme
+
+    private var touchControls: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(L10n.text("Drag to orbit · Pinch to zoom"))
+                .font(.system(size: 12)).foregroundColor(theme.editorColors.muted)
+            HStack(spacing: 6) {
+                cameraButton("Zoom out", id: "zoom-out") { camera.zoom(by: -2.5) }
+                cameraButton("Reset view", id: "reset") { camera.reset() }
+                cameraButton("Zoom in", id: "zoom-in") { camera.zoom(by: 2.5) }
+            }
+            .disabled(model.asset == nil)
+        }
+    }
+
+    private func cameraButton(_ title: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(L10n.tr(title)).font(.system(size: 12)).lineLimit(2)
+                .frame(minWidth: 28, maxWidth: .infinity)
+        }
+        .buttonStyle(EditorExternalAssetActionStyle(theme: theme, primary: false))
+        .accessibilityIdentifier("studio.external-assets.preview-" + id)
     }
 
     private func completed(_ texture: Texture2D) {

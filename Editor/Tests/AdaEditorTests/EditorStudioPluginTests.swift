@@ -5,6 +5,29 @@ import Testing
 
 @Suite("Studio plugin packages")
 struct EditorStudioPluginTests {
+    @Test func acceptsLegacyAndSourcesLayoutsAndRejectsAliases() throws {
+        let legacy = try manifest(workbench: "Gallery.ui")
+        try legacy.validatePackagePaths(["plugin.json", "Example.ada", "Gallery.ui"])
+        let nested = try manifest(workbench: "Sources/Gallery.ui")
+        try nested.validatePackagePaths(["plugin.json", "Sources/Example.ada", "Sources/Gallery.ui"])
+
+        for invalid in ["Sources/../Gallery.ui", "Sources/Other/Gallery.ui", "sources/Gallery.ui", "Sources\\Gallery.ui", "Sources/CON.ui"] {
+            #expect(throws: EditorStudioPluginManifest.Failure.self) { try manifest(workbench: invalid) }
+        }
+        for invalid in [
+            ["plugin.json", "Example.ada", "Sources/Gallery.ui"],
+            ["plugin.json", "Sources/Example.ada", "Sources/example.ada", "Sources/Gallery.ui"],
+            ["plugin.json", "Sources/Example.ada", "Sources/Other.ui"]
+        ] {
+            #expect(throws: EditorStudioPluginManifest.Failure.self) { try nested.validatePackagePaths(invalid) }
+        }
+    }
+
+    private func manifest(workbench: String) throws -> EditorStudioPluginManifest {
+        let object: [String: Any] = ["id": "studio.layout-test", "version": 2, "actions": [], "workbench": workbench]
+        return try EditorStudioPluginManifest.decode(JSONSerialization.data(withJSONObject: object))
+    }
+
     @Test func capabilityChangesInvalidateTheDiscoveredRevision() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let folder = root.appendingPathComponent("Tools/example", isDirectory: true)

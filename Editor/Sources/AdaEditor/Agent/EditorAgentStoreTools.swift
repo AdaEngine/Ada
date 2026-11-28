@@ -3,6 +3,37 @@ import MCP
 
 /// Public search never changes the project or increments download counters.
 enum EditorAgentStoreTools {
+    static func hostedTools(client: EditorAssetStoreClient = .init()) -> [EditorCloudAgentTool] {
+        [
+            .init(name: "editor_store_search", definition: [:], readOnly: true, invoke: { arguments in
+                guard let query = arguments["query"].string else { throw EditorAIError.invalidResponse }
+                let category = arguments["category"].string
+                guard category.map(EditorAssetStoreClient.categoryIDs.contains) != false else { throw EditorAIError.invalidResponse }
+                let page = try await client.page(query: query, category: category, sort: "popular", limit: 12)
+                return try EditorAgentToolEncoding.string(JSONEncoder().encode(EditorCloudValue.object([
+                    "assets": .array(page.items.map { hostedMetadata($0, client: client) }),
+                    "total": .integer(Int64(page.total))
+                ])))
+            }),
+            .init(name: "editor_store_details", definition: [:], readOnly: true, invoke: { arguments in
+                guard let value = arguments["id"].string, let id = UUID(uuidString: value) else { throw EditorAIError.invalidResponse }
+                let item = try await client.asset(id: id)
+                return try EditorAgentToolEncoding.string(JSONEncoder().encode(hostedMetadata(item, client: client)))
+            })
+        ]
+    }
+
+    private static func hostedMetadata(_ asset: EditorAssetStoreClient.Asset, client: EditorAssetStoreClient) -> EditorCloudValue {
+        [
+            "id": .string(asset.id.uuidString.lowercased()),
+            "title": .string(asset.title),
+            "author": .string(asset.authorName),
+            "category": .string(asset.category),
+            "license": .string(asset.license),
+            "url": client.listingURL(asset.id).map { .string($0.absoluteString) } ?? .null
+        ]
+    }
+
     static func tools() -> [Tool] {
         let string: Value = .object(["type": "string"])
         return [

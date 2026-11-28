@@ -24,6 +24,11 @@ image attachments, screenshot markup and voice input. Dictation uses on-device
 `SpeechAnalyzer`/`SpeechTranscriber` on iOS/visionOS 26+ (language model downloads on
 first use) and falls back to `SFSpeechRecognizer` on older systems or unsupported locales. The shared workspace and
 mobile flow have separate implementations and tests.
+iPad uses the full editor's Studio Tools host for approved packaged galleries. It
+opens ZIP and GLB files with the system document picker, uses the shared model preview,
+and uses the full-editor Ada AI contract for plugin search and details. The iPhone
+workspace and its mobile tool catalog remain separate.
+
 The iPhone project home and iPad launcher use Studio/Community tabs. Catalog,
 search, sorting, details, screenshots and navigation are shared AdaUI views under
 `UI/Community`, with no SwiftUI/UIKit dependency. The public client requests PNG

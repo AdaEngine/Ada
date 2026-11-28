@@ -6,6 +6,10 @@
       "id": "status",
       "kind": "tool",
       "title": {"en": "Read the example plugin status", "ru": "Узнать состояние примера"},
+      "description": {
+        "en": "Returns whether the example plugin is ready. Takes no arguments and makes no changes.",
+        "ru": "Возвращает состояние готовности примера. Не принимает аргументы и ничего не изменяет."
+      },
       "binding": "status",
       "effect": "read",
       "input": {"type": "object", "additionalProperties": false},

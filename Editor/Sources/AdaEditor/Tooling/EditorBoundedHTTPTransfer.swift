@@ -21,11 +21,13 @@ final class EditorBoundedHTTPTransfer: NSObject, URLSessionDataDelegate, Sendabl
     private let maximumBytes: Int
     private let followRedirects: Bool
     private let output: FileHandle?
+    private let progress: (@Sendable (Int64, Int64?) -> Void)?
 
-    private init(maximumBytes: Int, followRedirects: Bool, output: FileHandle?) {
+    private init(maximumBytes: Int, followRedirects: Bool, output: FileHandle?, progress: (@Sendable (Int64, Int64?) -> Void)?) {
         self.maximumBytes = maximumBytes
         self.followRedirects = followRedirects
         self.output = output
+        self.progress = progress
     }
 
     static func load(
@@ -33,9 +35,10 @@ final class EditorBoundedHTTPTransfer: NSObject, URLSessionDataDelegate, Sendabl
         configuration: URLSessionConfiguration,
         maximumBytes: Int,
         followRedirects: Bool = true,
-        output: FileHandle? = nil
+        output: FileHandle? = nil,
+        progress: (@Sendable (Int64, Int64?) -> Void)? = nil
     ) async throws -> (Data, URLResponse) {
-        let transfer = EditorBoundedHTTPTransfer(maximumBytes: maximumBytes, followRedirects: followRedirects, output: output)
+        let transfer = EditorBoundedHTTPTransfer(maximumBytes: maximumBytes, followRedirects: followRedirects, output: output, progress: progress)
         return try await withTaskCancellationHandler {
             try Task.checkCancellation()
             return try await withCheckedThrowingContinuation { continuation in
@@ -88,22 +91,23 @@ final class EditorBoundedHTTPTransfer: NSObject, URLSessionDataDelegate, Sendabl
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        let failed = state.withLock { state in
-            guard state.failure == nil, !state.cancelled else { return true }
+        let update: (Int64, Int64?)? = state.withLock { state in
+            guard state.failure == nil, !state.cancelled else { return nil }
             guard data.count <= maximumBytes - state.receivedBytes else {
                 state.failure = EditorWebToolError("Response exceeds the \(maximumBytes)-byte limit.")
-                return true
+                return nil
             }
             do {
                 if let output { try output.write(contentsOf: data) } else { state.data.append(data) }
                 state.receivedBytes += data.count
-                return false
+                let total = state.response?.expectedContentLength
+                return (Int64(state.receivedBytes), total.flatMap { $0 > 0 ? $0 : nil })
             } catch {
                 state.failure = error
-                return true
+                return nil
             }
         }
-        if failed { dataTask.cancel() }
+        if let update { progress?(update.0, update.1) } else { dataTask.cancel() }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {

@@ -192,7 +192,7 @@ struct EditorCloudAgentTests {
         let actions = selection.families.flatMap(\.actions)
         let names = actions.compactMap { $0.bindings[platform.rawValue] }
         #expect(names.count == Set(names).count)
-        #expect(Set(names) == Set(tools.map(\.name)))
+        #expect(Set(names) == Set(tools.map(\.name).filter { !$0.hasPrefix("editor_store_") }))
         for action in actions {
             let tool = try #require(tools.first { $0.name == action.bindings[platform.rawValue] })
             #expect(action.approval == !tool.readOnly)
@@ -209,6 +209,21 @@ struct EditorCloudAgentTests {
         ])
         #expect(edit.approval)
         #expect(try edit.legacyArguments()["material"].int == 0)
+    }
+
+    @Test func storeCatalogOnlyExposesReadOnlyDesktopActions() throws {
+        let version = EditorCloudToolCatalog.storeVersion
+        let catalog = try EditorCloudToolCatalog.load(version: version, hasStudioPluginTools: true)
+        let selection = catalog.selection(host: .desktop, planning: true)
+        let query: EditorCloudValue = ["action": "search", "arguments": ["query": "bench", "category": "3d"]]
+        let search = try selection.resolve(name: "editor_store", input: query)
+        #expect(search.legacyName == "editor_store_search")
+        #expect(!search.approval)
+        #expect(selection.families.contains { $0.name == "editor_plugins" })
+        #expect(!catalog.selection(host: .mobile, planning: true).families.contains { $0.name == "editor_store" })
+        #expect(throws: (any Error).self) {
+            _ = try selection.resolve(name: "editor_store", input: ["action": "download", "arguments": [:]])
+        }
     }
 
     @Test func groupedProjectAndSceneResultsHaveCommonFields() throws {

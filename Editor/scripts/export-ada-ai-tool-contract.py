@@ -8,13 +8,14 @@ from pathlib import Path
 CATALOG = Path(__file__).resolve().parents[1] / "Sources/AdaEditor/Assets/AdaAIToolContract.json"
 EXTERNAL_CATALOG = CATALOG.with_name("AdaAIExternalToolContract.json")
 PLUGIN_CATALOG = CATALOG.with_name("AdaAIStudioPluginContract.json")
+STORE_CATALOG = CATALOG.with_name("AdaAIAssetStoreContract.json")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--check", action="store_true")
-    parser.add_argument("--version", type=int, choices=(2, 3, 4), default=2)
+    parser.add_argument("--version", type=int, choices=(2, 3, 4, 5), default=2)
     args = parser.parse_args()
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
     if args.version >= 3:
@@ -23,6 +24,10 @@ def main():
         catalog["families"] += addition["families"]
     if args.version >= 4:
         addition = json.loads(PLUGIN_CATALOG.read_text(encoding="utf-8"))
+        catalog["version"] = addition["version"]
+        catalog["families"] += addition["families"]
+    if args.version >= 5:
+        addition = json.loads(STORE_CATALOG.read_text(encoding="utf-8"))
         catalog["version"] = addition["version"]
         catalog["families"] += addition["families"]
     raw = json.dumps(catalog, ensure_ascii=False, separators=(",", ":"))

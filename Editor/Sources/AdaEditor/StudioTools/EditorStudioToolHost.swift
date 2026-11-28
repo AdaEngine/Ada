@@ -3,6 +3,26 @@ import AdaScriptCompilerCore
 import Crypto
 import Foundation
 import Observation
+#if os(iOS)
+import UIKit
+#endif
+
+@MainActor
+enum EditorStudioToolsPlatform {
+    static var current: AdaScriptToolPlatform? {
+        #if os(Windows)
+        .windows
+        #elseif os(macOS)
+        .macOS
+        #elseif os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad ? .iPadOS : nil
+        #else
+        nil
+        #endif
+    }
+
+    static var usesTouchLayout: Bool { current == .iPadOS }
+}
 
 @MainActor
 @Observable
@@ -15,7 +35,9 @@ final class EditorStudioToolHost {
     private(set) var permissionRequest: EditorStudioToolPermissionRequest?
     private(set) var enabledIDs: Set<String> = []
     private(set) var pluginAIIDs: Set<String> = []
-    private(set) var externalAssets: EditorExternalAssetLibrary?
+    private(set) var assetGalleries: [String: EditorExternalAssetLibrary] = [:]
+    private(set) var selectedAssetGalleryID: String?
+    var externalAssets: EditorExternalAssetLibrary? { selectedAssetGalleryID.flatMap { assetGalleries[$0] } }
     var showsExternalAssets = false
     private(set) var projectGeneration = UUID()
     @ObservationIgnored private var signatures: [String: String] = [:]
@@ -115,8 +137,23 @@ final class EditorStudioToolHost {
     private func install(_ definition: EditorStudioToolDefinition, projectURL: URL, overrides: [String: String]) throws {
         if let reason = unavailabilityReason(definition) { throw EditorStudioToolDiscovery.Failure(reason) }
         let id = definition.schema.id
-        if definition.manifest?.view == .externalAssets {
-            if externalAssets == nil { externalAssets = EditorExternalAssetLibrary(project: projectURL) }
+        if let manifest = definition.manifest, manifest.view == .externalAssets || manifest.workbench != nil {
+            if signatures[id] == definition.signature, assetGalleries[id] != nil {
+                return
+            }
+            let controller = manifest.workbench == nil ? nil : try EditorStudioAssetGalleryController(definition: definition)
+            if controller != nil {
+                let storage = try EditorStudioPluginStorage(project: projectURL, plugin: id)
+                if let previous = assetGalleries[id], previous.controller == nil {
+                    try previous.access.commit(retiring: true) { try storage.adoptLegacyLibraryIfNeeded() }
+                } else {
+                    try storage.adoptLegacyLibraryIfNeeded()
+                }
+            }
+            assetGalleries[id]?.access.retire()
+            assetGalleries[id] = EditorExternalAssetLibrary(project: projectURL, controller: controller, pluginID: id)
+            if selectedAssetGalleryID == nil { selectedAssetGalleryID = id }
+            signatures[id] = definition.signature
             return
         }
         let keepsRuntime = signatures[id] == definition.signature && runtimes[id]?.isFailed == false
@@ -175,9 +212,10 @@ final class EditorStudioToolHost {
         enabledIDs.remove(id)
         pluginAIIDs.remove(id)
         pluginGrants[id] = nil
-        if id == EditorStudioPluginManifest.assetLibraryID {
+        assetGalleries.removeValue(forKey: id)?.access.retire()
+        if id == selectedAssetGalleryID {
             showsExternalAssets = false
-            externalAssets = nil
+            selectedAssetGalleryID = assetGalleries.keys.min()
         }
         if !panels.contains(where: { $0.id == selectedPanelID }) { selectedPanelID = panels.first?.id }
     }
@@ -411,12 +449,8 @@ extension EditorStudioToolHost {
     }
 
     func unavailabilityReason(_ definition: EditorStudioToolDefinition) -> String? {
-        #if os(Windows)
-        let platform = AdaScriptToolPlatform.windows
-        #else
-        let platform = AdaScriptToolPlatform.macOS
-        #endif
-        guard [1, 2].contains(definition.schema.apiVersion), definition.schema.platforms.contains(platform) else {
+        guard let platform = EditorStudioToolsPlatform.current, [1, 2, 3].contains(definition.schema.apiVersion),
+              definition.schema.platforms.contains(platform), platform != .iPadOS || definition.manifest?.version == 2 else {
             return "This tool requires an unsupported Studio API or platform."
         }
         let supported = AdaScriptToolRuntime.supportedPermissions(apiVersion: definition.schema.apiVersion)
@@ -460,12 +494,33 @@ extension EditorStudioToolHost {
 }
 
 extension EditorStudioToolHost {
+    func galleryTitle(_ id: String) -> String {
+        guard let title = assetGalleries[id]?.controller?.layout.title else {
+            return L10n.text("External Asset Library")
+        }
+        return EditorLocalization.shared.language == .russian ? title.ru : title.en
+    }
+
+    func openAssetGallery(_ id: String) {
+        guard assetGalleries[id] != nil else {
+            return
+        }
+        selectedAssetGalleryID = id
+        showsExternalAssets = true
+    }
+
     func installPlugin(_ archive: URL, generation: UUID) {
         guard let projectURL, projectGeneration == generation else {
             return
         }
         do {
-            _ = try EditorStudioPluginInstaller.install(archive, in: projectURL)
+            _ = try EditorStudioPluginInstaller.install(archive, in: projectURL) { id, publish in
+                if let library = self.assetGalleries[id] {
+                    try library.access.commit(retiring: true, publish)
+                } else {
+                    try publish()
+                }
+            }
             reload()
         } catch { self.error = error.localizedDescription }
     }

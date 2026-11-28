@@ -2,17 +2,50 @@
 
 ## Install a packaged plugin
 
+In the **Ada Asset Store** tab, browse the **Tools** category and save the tool's
+ZIP with **Download ZIP**. Select that archive with **Install local plugin ZIP**
+to add the package to the open project.
+
 Open **Project Settings → Studio Tools → Install Plugin ZIP**, select the downloaded ZIP,
-and review access before enabling the plugin. Supported packages contain a root
-`plugin.json` manifest and an AdaScript `@tool` declaration for the same ID.
-The package may include AdaScript sources and `.ui` files at its root.
+and review access before enabling the plugin. On iPad, the button opens the system Files
+picker. A package contains a root `plugin.json` manifest and an AdaScript `@tool` declaration
+for the same ID. Put the package's `.ada` and `.ui` files in `Sources/` and use that prefix
+for its workbench file in the manifest. Studio also accepts legacy flat ZIPs on the desktop
+platforms they declare.
 See the [External Asset Library walkthrough](EditorGuide.md#asset-store).
+
+### Register an asset gallery
+
+Studio Tools API 3 adds the `assetGallery` workbench template. A version 2 package
+sets `workbench` to its `.ui` declaration, such as `Sources/AssetLibrary.ui`. The declaration chooses the template,
+sets the localized tab title, lists store choices, and names callbacks in the AdaScript
+tool. Studio mounts the responsive gallery and runs a callback with detached records
+when the user searches, adds a listing, or requests a change to a local attachment.
+
+For example, a filter callback receives `rows`, `query` and `store` and returns a list
+of asset IDs from those rows. The script can update its search rules in a subsequent
+ZIP. The host checks returned IDs, handles the file picker and GLB importer, and stores
+each plugin's library under `.ada-plugin-data/<plugin-id>/` in the current project.
+The script receives asset IDs and local availability flags. Studio keeps file paths
+and preview rendering in the host.
+
+Version 2 package AI handlers receive the same detached row data and the validated
+tool arguments. Their callbacks return maps or lists through the restricted runtime.
+Studio still requires project AI access and validates the returned data before the
+model sees it. This also applies on iPad when the connected Ada AI provider supports
+Studio plugin tools. Install a higher package version through **Install Plugin ZIP** and
+review its access. Existing External Asset Library records are adopted on activation.
+
+Browse the [External Asset Library example](https://github.com/AdaEngine/ExternalAssetsPlugin)
+for a complete layout, script, and package builder.
 
 ### Offer read-only actions to Ada AI
 
 A version 1 manifest can declare `actions`. Each action has a unique ID, localized title,
-`read` effect and implementation binding. The studio-defined `assetSearch` intent has a
-fixed schema. A custom `tool` action declares its input and output JSON object schemas
+`read` effect and implementation binding. A localized `description` tells Ada AI when
+to use the action. Provide English and Russian text of up to 480 UTF-8 bytes each.
+Studio continues to load version 1 manifests that omit the description. The studio-defined
+`assetSearch` intent has a fixed schema. A custom `tool` action declares its input and output JSON object schemas
 with `additionalProperties` set to `false`. Studio validates both the request and the result.
 Tools that accept an asset reference declare its input field with `assetReferenceInput`.
 Studio resolves only references issued to that plugin during the current Ada AI turn.
@@ -21,7 +54,7 @@ Copy the [AI Example](Examples/StudioTools/AIExample) folder into the project's 
 directory, enable the plugin and turn on **Allow Ada AI to use this plugin**.
 With a compatible Ada AI connection, ask it to run the example status tool. The tool
 returns a structured object containing a `status` property with value `ready`.
-The AdaScript binding is synchronous. It receives a validated JSON string and returns a JSON
+The version 1 AdaScript binding is synchronous. It receives a validated JSON string and returns a JSON
 object string. It runs in a fresh restricted runtime without the editor context.
 See [Ada AI permissions](CloudAI.md#studio-plugin-intents-and-tools).
 
@@ -118,7 +151,7 @@ This is an in-process scripting profile, not OS process isolation. The supported
 permissions in this first slice are document read/write; other requests fail.
 
 The static language catalog includes planned command/menu/formatter/settings/event
-APIs. Those registrations are not implemented by this panel host. iPadOS tools,
+APIs. Those registrations are not implemented by this panel host. The original iPadOS sidebar tools,
 AdaScript `@view` panels, async tool callbacks and distribution/marketplace support
 are not part of API 1's current macOS implementation.
 

@@ -25,6 +25,7 @@ extension AdaScriptToolPermission {
         case .clipboardRead: "Read the clipboard"
         case .clipboardWrite: "Write to the clipboard"
         case .network: "Access the network"
+        case .pluginLibrary: "Manage this plugin's asset library"
         case .process: "Run external processes"
         }
     }
@@ -36,6 +37,7 @@ extension AdaScriptToolPermission {
         case .animationPreview: "Open animation library previews and seek their viewport."
         case .documentRead: "Read the active scene's path, revision and entity count."
         case .documentWrite: "Create entities in the active scene through its Undo history."
+        case .pluginLibrary: "Save listings and manage the model and cover files selected for this plugin."
         default: "This capability is not available to Studio tools in this version."
         }
     }
@@ -105,19 +107,12 @@ struct EditorStudioToolPermissionDialog: View {
     }
 
     private func dialogButton(title: String, isPrimary: Bool, action: @escaping () -> Void) -> some View {
-        Button(L10n.tr(title), action: action)
-            .font(.system(size: 12))
-            .foregroundColor(isPrimary ? theme.editorColors.text : theme.editorColors.muted)
-            .padding(.horizontal, 14)
-            .frame(height: 30)
-            .background(
-                RoundedRectangleShape(cornerRadius: 6)
-                    .fill(isPrimary ? theme.editorColors.blue.opacity(0.28) : theme.editorColors.background)
-            )
-            .overlay {
-                RoundedRectangleShape(cornerRadius: 6)
-                    .stroke(isPrimary ? theme.editorColors.blue.opacity(0.72) : theme.editorColors.border, lineWidth: 1)
-            }
+        Button(action: action) {
+            Text(L10n.tr(title))
+                .font(.system(size: 12))
+                .padding(.horizontal, 6)
+        }
+        .buttonStyle(EditorExternalAssetActionStyle(theme: theme, primary: isPrimary))
     }
 }
 

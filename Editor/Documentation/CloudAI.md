@@ -53,6 +53,13 @@ apply a project transaction or import a bundled example. Native hosts can
 search and fetch public web references, and approved Build actions can download
 assets. The external agent and Web BYOK catalogs use their own contracts.
 
+## Find assets in Ada Studio
+
+With a compatible Ada Cloud connection on Windows or macOS, ask Ada AI to find a
+public Ada Asset Store listing and report its title, author, and license. Open the
+**Ada Asset Store** tab to download a ZIP yourself. For saved Fab or Unity listings,
+enable the External Asset Library and grant it AI access in Studio Tools.
+
 ## Connect a local MCP server
 
 On Windows or macOS, open **Settings → Agents → Local MCP servers** and choose

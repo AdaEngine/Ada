@@ -6,6 +6,7 @@ struct EditorCloudAIConnection: Sendable {
     let toolContract: Int64?
     var supportsExternalTools = false
     var supportsStudioPluginTools = false
+    var supportsAssetStoreTools = false
     let generate: EditorCloudAITransport
 }
 

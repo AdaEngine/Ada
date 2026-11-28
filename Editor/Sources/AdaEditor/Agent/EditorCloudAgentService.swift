@@ -69,27 +69,28 @@ actor EditorCloudAgentService: EditorAgentServicing {
 
     @MainActor private static func defaultTools(projectURL: URL) throws -> [EditorCloudAgentTool] {
         let native = try EditorCloudToolHost(projectURL: projectURL).tools()
-        #if os(macOS) || os(Windows)
+        guard EditorStudioToolsPlatform.current != nil else {
+            return native
+        }
         let root = projectURL.resolvingSymlinksInPath().standardizedFileURL
         let workspaceGeneration = EditorAgentMCPTools.shared.workspaceGeneration
         let isCurrentProject: @Sendable () async -> Bool = {
             await EditorAgentMCPTools.shared.isCurrentWorkspace(root, generation: workspaceGeneration)
         }
-        let mayInvoke: @Sendable () async -> Bool = {
-            await EditorAgentMCPTools.shared.allowsExternalInvocations
-        }
+        #if os(macOS) || os(Windows)
+        let mayInvoke: @Sendable () async -> Bool = { await EditorAgentMCPTools.shared.allowsExternalInvocations }
         #if os(Windows)
         let preset = EditorBlenderMCPSettings.shared.tools(projectURL: root, isCurrentProject: isCurrentProject, mayInvoke: mayInvoke)
         #else
         let preset: [EditorCloudAgentTool] = []
         #endif
         let local = EditorLocalMCPSettings.shared.cloudTools(preset: preset, isCurrentProject: isCurrentProject, mayInvoke: mayInvoke)
+        #else
+        let local: [EditorCloudAgentTool] = []
+        #endif
         guard EditorAgentMCPTools.shared.isCurrentWorkspace(root, generation: workspaceGeneration),
               let studioTools = EditorAgentMCPTools.shared.activeViewModel?.studioTools else { return native + local }
         return native + local + EditorStudioPluginTurn(host: studioTools, isCurrentWorkspace: isCurrentProject).tools()
-        #else
-        return native
-        #endif
     }
     private func run(
         _ request: EditorAgentRunRequest,
@@ -106,9 +107,13 @@ actor EditorCloudAgentService: EditorAgentServicing {
         let baseVersion = EditorCloudToolCatalog.currentVersion
         let externalVersion = EditorCloudToolCatalog.externalVersion
         let pluginVersion = EditorCloudToolCatalog.pluginVersion
+        let storeVersion = EditorCloudToolCatalog.storeVersion
         let hasStudioPluginTools = host == .desktop && availableTools.contains { $0.name.hasPrefix("editor_plugins_") }
+        let hasAssetStoreTools = host == .desktop && availableTools.contains { $0.name == "editor_store_search" }
         let version: Int?
-        if host == .desktop, connection.toolContract == Int64(pluginVersion) || (hasStudioPluginTools && connection.supportsStudioPluginTools) {
+        if hasAssetStoreTools, connection.supportsAssetStoreTools || connection.toolContract == Int64(storeVersion) {
+            version = storeVersion
+        } else if host == .desktop, connection.toolContract == Int64(pluginVersion) || (hasStudioPluginTools && connection.supportsStudioPluginTools) {
             version = pluginVersion
         } else if host == .desktop, connection.toolContract == Int64(externalVersion) || (hasExternalTools && connection.supportsExternalTools) {
             version = externalVersion
@@ -121,10 +126,13 @@ actor EditorCloudAgentService: EditorAgentServicing {
         }
         let tools = availableTools.filter {
             if $0.name.hasPrefix("editor_external_") {
-                return (version == externalVersion || version == pluginVersion) && hasExternalTools
+                return (version ?? 0) >= externalVersion && hasExternalTools
             }
             if $0.name.hasPrefix("editor_plugins_") {
-                return version == pluginVersion && hasStudioPluginTools
+                return (version ?? 0) >= pluginVersion && hasStudioPluginTools
+            }
+            if $0.name.hasPrefix("editor_store_") {
+                return version == storeVersion
             }
             if selection != nil {
                 return true

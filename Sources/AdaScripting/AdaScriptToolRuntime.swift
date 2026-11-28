@@ -55,7 +55,9 @@ public final class AdaScriptToolRuntime {
         guard try AdaScriptSchemaParser.parseTools(sources: sources).first(where: { $0.id == schema.id }) == schema else {
             throw AdaScriptError.invalidManifest("Tool metadata does not match its sources.")
         }
-        guard [1, 2].contains(schema.apiVersion), schema.platforms.contains(.macOS) || schema.platforms.contains(.windows) else {
+        let supportedPlatform = schema.platforms.contains(.macOS) || schema.platforms.contains(.windows) ||
+            (schema.apiVersion == 3 && schema.platforms.contains(.iPadOS))
+        guard [1, 2, 3].contains(schema.apiVersion), supportedPlatform else {
             throw AdaScriptError.invalidManifest("This tool requires an unsupported Studio API or platform.")
         }
         let supported = Self.supportedPermissions(apiVersion: schema.apiVersion)
@@ -156,6 +158,24 @@ public final class AdaScriptToolRuntime {
         }
     }
 
+    /// Runs an API 3 controller with detached data and no editor access.
+    public func performControllerAction(_ action: String, input: UIValue) throws -> UIValue {
+        guard schema.apiVersion == 3, readOnlyTool, !isFailed, try JSONEncoder().encode(input).count <= 4_000_000 else {
+            throw AdaScriptError.invalidManifest("The Studio controller is unavailable or its input is too large.")
+        }
+        try validateAction(action)
+        return try AdaScriptRuntimeCoordinator.lock.withLock {
+            budget.reset()
+            let errorCount = delegate.errors.count
+            let argument = AdaScriptUIValueBridge.make(input, in: virtualMachine)
+            guard let native = instance.callMethod(named: action, with: [argument]), delegate.errors.count == errorCount,
+                  let result = AdaScriptUIValueBridge.detached(native, maximumNodes: 8_192, maximumStringBytes: 262_144) else {
+                throw AdaScriptError.invalidManifest("The Studio controller returned unsupported or oversized data.")
+            }
+            return result
+        }
+    }
+
     /// Inputs are copied into exported fields before the action. Failed callbacks
     /// discard their queued edits; UI rendering itself never invokes the VM.
     public func perform(_ action: String, inputs: [String: AdaScriptSchemaField.Value], scene: AdaScriptToolScene?) throws -> [AdaScriptToolEntity] {
@@ -209,6 +229,9 @@ public final class AdaScriptToolRuntime {
         }
         if apiVersion == 2 {
             return [.documentRead, .documentWrite, .animationRead, .animationWrite, .animationPreview]
+        }
+        if apiVersion == 3 {
+            return [.documentRead, .documentWrite, .pluginLibrary]
         }
         return []
     }

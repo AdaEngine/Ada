@@ -28,7 +28,7 @@ final class EditorCloudToolHost {
             ? EditorMobileAgentTools.tools() + [MobileEditorTool.build]
             : EditorAgentMCPTools.tools() + EditorAgentWorkspaceMCPTools.tools() + EditorAgentGravityMCPTools.tools()
                 + EditorAgentAuthoringMCPTools.tools() + EditorAgentWebTools.tools()
-        return try (Self.fileTools + inventory).filter {
+        let nativeTools = try (Self.fileTools + inventory).filter {
             // Publishing and provider-backed image operations require their own explicit flows.
             !["editor.community.submit", "editor.image.read", "editor.image.generate", "editor.image.edit"].contains($0.name)
         }.map { tool in
@@ -41,6 +41,11 @@ final class EditorCloudToolHost {
                 readOnly: tool.annotations?.readOnlyHint == true,
                 invoke: { [self] arguments in try await invoke(toolName, arguments: arguments) })
         }
+        #if os(macOS) || os(Windows)
+        return isMobile ? nativeTools : nativeTools + EditorAgentStoreTools.hostedTools()
+        #else
+        return nativeTools
+        #endif
     }
     private func invoke(_ name: String, arguments: EditorCloudValue) async throws -> String {
         try Task.checkCancellation()

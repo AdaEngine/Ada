@@ -1,4 +1,5 @@
 import AdaEngine
+import AdaStudioCore
 import Foundation
 import Testing
 
@@ -53,6 +54,97 @@ struct EditorExternalAssetLibraryTests {
     }
 
     @Test @MainActor
+    func newerArchiveDrivesSearchAndPreservesLegacyLibrary() async throws {
+        let root = try makeProject()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let original = EditorExternalAssetLibrary(project: root)
+        let saved = try await original.add(title: "Park bench", link: Self.fab)
+        let plugin = EditorStudioPluginManifest.assetLibraryID
+        let manifest = Data(#"{"version":1,"id":"studio.external-asset-library","view":"externalAssets","actions":[]}"#.utf8)
+        let entrypoint = Data("""
+            @tool(id: "studio.external-asset-library", version: "1.0.0", api: 1, platforms: ["macos", "windows"], permissions: [])
+            class Legacy { func activate(editor) {} }
+            """.utf8)
+        let old = root.appendingPathComponent("old.zip")
+        try writePluginZIP([.init(path: "plugin.json", data: manifest), .init(path: "Legacy.ada", data: entrypoint)], to: old)
+        _ = try EditorStudioPluginInstaller.install(old, in: root)
+
+        let pluginSources = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Plugins/ExternalAssetLibrary")
+        let names = ["plugin.json", "Sources/AssetLibrary.ui", "Sources/ExternalAssetLibrary.ada", "Sources/LibraryController.ada"]
+        let files = try names.map { name in StudioFile(path: name, data: try Data(contentsOf: pluginSources.appendingPathComponent(name))) }
+        let current = root.appendingPathComponent("current.zip")
+        try writePluginZIP(files, to: current)
+        _ = try EditorStudioPluginInstaller.install(current, in: root)
+
+        let storage = try EditorStudioPluginStorage(project: root, plugin: plugin)
+        try storage.adoptLegacyLibraryIfNeeded()
+        let definition = try #require(EditorStudioToolDiscovery.discover(at: root).first)
+        let controller = try EditorStudioAssetGalleryController(definition: definition)
+        let library = EditorExternalAssetLibrary(project: root, controller: controller)
+        #expect(try await library.search("BENCH", store: .fab) == [saved])
+        #expect(try await library.search("bench", store: .unity).isEmpty)
+        #expect(try await library.add(title: "Duplicate", link: Self.fab + "?tracking=1") == saved)
+        _ = try await library.add(title: "Unity bench", link: "https://assetstore.unity.com/packages/3d/bench-500")
+        #expect(try await library.search("bench", store: .unity).count == 1)
+        _ = try await library.add(title: "Éclair", link: "https://assetstore.unity.com/packages/3d/eclair-501")
+        #expect(try await library.search("e\u{301}clair").count == 1)
+
+        let new = root.appendingPathComponent("update.zip")
+        let updated = try files.map { file in
+            guard file.path == "Sources/ExternalAssetLibrary.ada" else {
+                return file
+            }
+            let source = try #require(String(data: file.data, encoding: .utf8))
+                .replacingOccurrences(of: "2.1.0", with: "2.1.1")
+                .replacingOccurrences(of: "return matches;", with: "return [];")
+            return StudioFile(path: file.path, data: Data(source.utf8))
+        }
+        try writePluginZIP(updated, to: new)
+        _ = try EditorStudioPluginInstaller.install(new, in: root)
+        let next = try #require(EditorStudioToolDiscovery.discover(at: root).first)
+        #expect(EditorStudioPluginInstaller.isManaged(next))
+        let updatedLibrary = EditorExternalAssetLibrary(project: root, controller: try EditorStudioAssetGalleryController(definition: next))
+        #expect(try await updatedLibrary.search("bench", store: .fab).isEmpty)
+        #expect(try await updatedLibrary.listing(id: saved.id) == saved)
+        controller.access.retire()
+        await #expect(throws: EditorStudioPluginManifest.Failure.self) { try await library.search() }
+        #expect(throws: EditorStudioPluginManifest.Failure.self) { try controller.access.commit { true } }
+        try EditorStudioPluginInstaller.uninstall(next, in: root)
+        #expect(try EditorStudioToolDiscovery.discover(at: root).isEmpty)
+        #expect(try await updatedLibrary.listing(id: saved.id) == saved)
+    }
+
+    private func writePluginZIP(_ files: [StudioFile], to url: URL) throws {
+        let staging = url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: staging) }
+        for file in files {
+            let url = staging.appendingPathComponent(file.path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try file.data.write(to: url)
+        }
+        let process = Process()
+        #if os(Windows)
+        process.executableURL = URL(fileURLWithPath: EditorHostTools.executable("python"))
+        #else
+        process.executableURL = URL(fileURLWithPath: EditorHostTools.executable("python3"))
+        #endif
+        process.currentDirectoryURL = staging
+        let archiveScript = """
+            import sys, zipfile
+            with zipfile.ZipFile(sys.argv[1], "x") as archive:
+                for path in sys.argv[2:]:
+                    archive.write(path, path)
+            """
+        process.arguments = ["-c", archiveScript, url.path] + files.map(\.path)
+        try process.run()
+        process.waitUntilExit()
+        try #require(process.terminationStatus == 0)
+    }
+
+    @Test @MainActor
     func activatesBothPluginKindsAndRevokesCapturedAITurns() async throws {
         let root = try makeProject()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -81,6 +173,9 @@ struct EditorExternalAssetLibraryTests {
         let library = try #require(host.externalAssets)
         _ = try await library.add(title: "Park bench", link: Self.fab)
         let turn = EditorStudioPluginTurn(host: host, isCurrentWorkspace: { true })
+        let describe = try #require(turn.tools().first { $0.name == "editor_plugins_describe" })
+        let description = try await json(describe, ["id": "studio.ai-example/status"])
+        #expect(description["description"] == "Returns whether the example plugin is ready. Takes no arguments and makes no changes.")
         let tool = try #require(turn.tools().first { $0.name == "editor_plugins_invoke" })
         let example: EditorCloudValue = ["id": "studio.ai-example/status", "input": [:]]
         let status = try await json(tool, example)

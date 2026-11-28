@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "template": "assetGallery",
+  "title": {"en": "External Asset Library", "ru": "Внешние ассеты"},
+  "stores": [
+    {"id": "fab", "title": "Fab", "homepage": "https://www.fab.com", "folderImport": true},
+    {"id": "unity", "title": "Unity Asset Store", "homepage": "https://assetstore.unity.com"}
+  ],
+  "actions": {
+    "filter": "filter_assets",
+    "identify": "identify_listing",
+    "attachment": "change_attachment"
+  }
+}

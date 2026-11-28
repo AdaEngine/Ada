@@ -573,10 +573,12 @@ final class EditorCloudAccount: NSObject {
         guard sessionRevision == revision else { throw EditorAIError.sessionChanged }
         let supportsExternalTools = provider["toolContracts"].array.contains(.integer(Int64(EditorCloudToolCatalog.externalVersion)))
         let supportsStudioPluginTools = provider["toolContracts"].array.contains(.integer(Int64(EditorCloudToolCatalog.pluginVersion)))
+        let supportsAssetStoreTools = provider["toolContracts"].array.contains(.integer(Int64(EditorCloudToolCatalog.storeVersion)))
         return EditorCloudAIConnection(
             toolContract: provider["toolContract"].int,
             supportsExternalTools: supportsExternalTools,
-            supportsStudioPluginTools: supportsStudioPluginTools
+            supportsStudioPluginTools: supportsStudioPluginTools,
+            supportsAssetStoreTools: supportsAssetStoreTools
         ) { [weak self] input, receive in
             guard let self else { throw EditorAIError.sessionChanged }
             try await self.generateHostedAI(input, revision: revision, receive: receive)

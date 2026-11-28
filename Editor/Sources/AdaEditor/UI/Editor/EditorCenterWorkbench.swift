@@ -42,7 +42,10 @@ struct EditorCenterWorkbench: View {
     @Environment(\.theme) private var theme
     private var compactChrome: Bool { AdaEngineStyleLayoutSpec.usesCompactWorkspace }
     private var tabSpacing: Float { compactChrome ? 0 : 4 }
-    private var tabHeight: Float { compactChrome ? AdaEngineStyleLayoutSpec.workspaceHeaderHeight : 26 }
+    private var tabHeight: Float {
+        let height = compactChrome ? AdaEngineStyleLayoutSpec.workspaceHeaderHeight : 26
+        return EditorStudioToolsPlatform.usesTouchLayout && studioTools?.assetGalleries.isEmpty == false ? max(44, height) : height
+    }
 
     @State private var previewResizeState = EditorPreviewResizeState()
     @State private var draggedTabID: String?
@@ -52,6 +55,7 @@ struct EditorCenterWorkbench: View {
         nonmutating set { viewModel.filesBrowserPanes = newValue }
     }
     @State private var splitResizeState = EditorWorkbenchResizeState()
+    @State private var showsAssetStore = false
 
     var body: some View {
         workbenchContent
@@ -66,8 +70,14 @@ struct EditorCenterWorkbench: View {
             .onChange(of: viewModel.activeDocumentID) { _, id in
                 if !id.isEmpty {
                     filesBrowserPanes.remove(viewModel.pane(for: id))
-                    if viewModel.pane(for: id) == .primary { studioTools?.showsExternalAssets = false }
+                    if viewModel.pane(for: id) == .primary {
+                        studioTools?.showsExternalAssets = false
+                        showsAssetStore = false
+                    }
                 }
+            }
+            .onChange(of: studioTools?.showsExternalAssets) { _, active in
+                if active == true { showsAssetStore = false }
             }
             .onChange(of: playModeState) { _, state in
                 if state != .editing { viewModel.clearRetainedScenePresentations() }
@@ -104,8 +114,13 @@ extension EditorCenterWorkbench {
                             .allowsHitTesting(false)
                     }
             }
-            if pane == .primary, let studioTools, studioTools.showsExternalAssets, let library = studioTools.externalAssets {
+            if pane == .primary, showsAssetStore {
+                EditorAssetStoreGallery(toolsHost: studioTools)
+                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+                    .layoutPriority(100)
+            } else if pane == .primary, let studioTools, studioTools.showsExternalAssets, let library = studioTools.externalAssets {
                 EditorExternalAssetGallery(host: studioTools, library: library)
+                    .id(ObjectIdentifier(library))
                     .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                     .layoutPriority(100)
             } else {
@@ -116,6 +131,10 @@ extension EditorCenterWorkbench {
         }
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         .onPrimaryInteraction {
+            if pane == .primary, showsAssetStore || studioTools?.showsExternalAssets == true {
+                viewModel.focusPane(pane)
+                return
+            }
             guard let document = viewModel.selectedDocument(in: pane) else {
                 viewModel.focusPane(pane)
                 return
@@ -153,15 +172,31 @@ extension EditorCenterWorkbench {
                     #endif
                     ForEach(viewModel.documents(in: pane), id: \.id) { document in
                         editorTab(document, active: !filesBrowserPanes.contains(pane) && document.id == viewModel.selectedDocument(in: pane)?.id
-                            && (pane != .primary || studioTools?.showsExternalAssets != true))
+                            && (pane != .primary || (!showsAssetStore && studioTools?.showsExternalAssets != true)))
                     }
-                    if pane == .primary, let studioTools, studioTools.externalAssets != nil {
-                        Button(L10n.text("External Asset Library")) { studioTools.showsExternalAssets = true }
-                            .font(.system(size: 12))
-                            .padding(.horizontal, 10)
-                            .frame(height: tabHeight)
-                            .modifier(EditorWorkspaceTabChrome(isSelected: studioTools.showsExternalAssets, isDropTarget: false))
-                            .accessibilityIdentifier("studio.external-assets.tab")
+                    #if os(macOS) || os(Windows)
+                    if pane == .primary {
+                        Button(L10n.text("Ada Asset Store")) {
+                            studioTools?.showsExternalAssets = false
+                            showsAssetStore = true
+                        }
+                        .font(.system(size: 12))
+                        .padding(.horizontal, 10)
+                        .frame(height: tabHeight)
+                        .modifier(EditorWorkspaceTabChrome(isSelected: showsAssetStore, isDropTarget: false))
+                        .accessibilityIdentifier("studio.asset-store.tab")
+                    }
+                    #endif
+                    if pane == .primary, let studioTools {
+                        ForEach(studioTools.assetGalleries.keys.sorted(), id: \.self) { id in
+                            let isSelected = studioTools.showsExternalAssets && studioTools.selectedAssetGalleryID == id
+                            Button(studioTools.galleryTitle(id)) { studioTools.openAssetGallery(id) }
+                                .font(.system(size: 12))
+                                .padding(.horizontal, 10)
+                                .frame(height: tabHeight)
+                                .modifier(EditorWorkspaceTabChrome(isSelected: isSelected, isDropTarget: false))
+                                .accessibilityIdentifier(id == EditorStudioPluginManifest.assetLibraryID ? "studio.external-assets.tab" : "studio.plugin-gallery.tab." + id)
+                        }
                     }
                 }
                 .padding(.horizontal, compactChrome ? 0 : 8)
@@ -227,7 +262,10 @@ extension EditorCenterWorkbench {
                     return
                 }
                 filesBrowserPanes.remove(viewModel.pane(for: document.id))
-                if viewModel.pane(for: document.id) == .primary { studioTools?.showsExternalAssets = false }
+                if viewModel.pane(for: document.id) == .primary {
+                    studioTools?.showsExternalAssets = false
+                    showsAssetStore = false
+                }
                 onSelectDocument?(document.id) ?? viewModel.selectDocument(id: document.id)
             }) {
                 HStack(spacing: 7) {
