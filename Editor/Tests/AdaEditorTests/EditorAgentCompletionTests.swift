@@ -74,6 +74,32 @@ struct EditorAgentCompletionTests {
         #expect(await service.recordedRequest()?.prompt == "fix it")
     }
 
+    @Test("A desktop attachment is sent at the cursor between the surrounding words")
+    func attachmentAtCaret() async throws {
+        guard AdaEngineStyleLayoutSpec.usesCompactWorkspace else {
+            return
+        }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try ProjectSystem.saveProject(ProjectSystem.defaultProject(projectName: "Inline Attachments"), at: root)
+        let file = root.appendingPathComponent("Notes.txt")
+        try "Notes".write(to: file, atomically: true, encoding: .utf8)
+        let service = FakeEditorAgentService()
+        let model = EditorAgentViewModel(project: .init(name: "Inline Attachments", path: root.path), settings: EditorAgentSettingsStore(), service: service)
+        await model.loadSessions()
+        model.prompt = "Use  here"
+        model.updatePromptCaret(.init(line: 0, column: 4), text: model.prompt)
+        model.attachFile(at: file)
+
+        #expect(await service.recordedRequest() == nil)
+        await model.sendPromptAsync()
+        let request = try #require(await service.recordedRequest())
+        #expect(request.prompt == "Use Notes.txt here")
+        #expect(request.attachments.map(\.name) == ["Notes.txt"])
+        let message = try #require(model.activeSession?.events.first(where: { $0.message?.role == .user })?.message)
+        #expect(message.segments.first?.text == "Use Notes.txt here")
+    }
+
     @Test("old stored session configuration still decodes")
     func legacyConfiguration() throws {
         let old = Data("{\"agentName\":\"Test\",\"selectors\":[]}".utf8)

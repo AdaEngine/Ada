@@ -10,14 +10,133 @@ Show the current conversation title in a short header with a New Session action.
 
 ## Conversation and draft
 
-Render messages as a flat reading column with compact message spacing. Use the full width of the available conversation pane in both desktop chat surfaces. In a fresh conversation, place the draft at the top of the reading column. An empty prompt shows “Message agent - @ to include context, / to include skills and commands”. Localize the hint and wrap it to the available prompt width. Once the first user message appears in the transcript, display it in a full-width block within the reading column, with a subtly contrasting Studio surface, a thin border and a small corner radius. The agent reply follows below on the transcript surface. Apply the same message treatment to subsequent turns. A new chat opens with the draft and any current connection feedback. After an agent reply, next-message suggestions populate the draft when selected. Keep the file, image, selected code and scene annotation chips beside the draft. Use short labels and explicit remove actions. Keep tool output, permission prompts and interactive A2UI surfaces in the transcript.
+Render messages as a flat reading column with compact message spacing. Use the full width of the available conversation pane in both desktop chat surfaces. In a fresh conversation, place the draft at the top of the reading column. An empty prompt shows “Message agent - @ to include context, / to include skills and commands”. Localize the hint and wrap it to the available prompt width. Once the first user message appears in the transcript, display it in a full-width block within the reading column, with a subtly contrasting Studio surface, a thin border and a small corner radius. The agent reply follows below on the transcript surface. Apply the same message treatment to subsequent turns. A new chat opens with the draft and any current connection feedback. After an agent reply, next-message suggestions populate the draft when selected. Insert file, image and explicit editor context chips within the draft as described below. Keep scene annotation controls beside the draft. Use short labels and explicit remove actions. Keep tool output, permission prompts and interactive A2UI surfaces in the transcript.
 
 When the first user message appears, dock the composer at the bottom, directly above the footer. Keep it docked for any conversation with prior user messages, including restored sessions. Anchor a short footer with Add Context, the existing provider selectors and Send or Stop. A newly created conversation starts with the draft at the top again. At narrow widths, allow selectors to overflow without covering Send or Stop. A footer action that edits the draft makes it visible. Keep the draft and keyboard focus through session switches and streaming updates. Scrolling back into history retains the reader's position.
 
 ## Completion
 
-Reuse existing ACP, skill and project context completion results. Anchor slash and mention completion near the editor caret, bounded by the available panel. Open toward available space and scroll long result lists. Use existing keyboard selection, acceptance, Escape dismissal and focus return. Show file or image chips after explicit selection, with the draft still editable before sending.
+Reuse existing ACP, skill and project context completion results. Anchor slash and mention completion near the editor caret, bounded by the available panel. Open toward available space and scroll long result lists. Use existing keyboard selection, acceptance, Escape dismissal and focus return. Insert the selected project file at the current mention, with the draft still editable before sending.
 
 ## Acceptance and documentation
 
 Verify the initial draft, the transition on first send, the separate user message block, the docked draft during streaming and after reopening, long and streamed transcripts, both workspace widths, English and Russian, attachment creation and removal, keyboard and pointer navigation, connection errors, permission and A2UI interactions, and disabled or running states. Confirm session drafts and open documents continue to survive mode switching. Exercise the existing transcript, suggestion and workspace tests with the changed rendering. Update the user guide in Editor/Documentation/AgentInterface.md and the discoverable editor-guide navigation. Use the native desktop Studio on the supported desktop platforms for visual checks.
+
+## Inline draft attachments
+
+Status **Accepted**
+
+An attachment belongs at its insertion point in the unsent prompt. Apply this interaction to the
+native desktop Agent workspace and Agent Chat sidebar. The transcript keeps its established
+attachment cards and previews. Native mobile, browser Studio and the visionOS composer keep
+their platform interactions.
+
+### Insertion and editing
+
+- Choosing a file or image, pasting an image on macOS, or explicitly attaching selected code or a scene
+  object inserts a chip at the last caret position in the current draft. In a draft that has yet
+  to receive focus, insert at the end. A picker returns focus to the prompt after insertion.
+- A selected range is replaced by the attachment. Choosing a project-file completion replaces
+  the active `@` mention with the chip. Typing a project path manually still uses the existing
+  mention parser. Removing a chip also removes that attachment from the draft.
+- A chip takes one position in the editor. Arrow keys cross it in either direction. Backspace
+  and Delete remove it as a unit. Selection can cover text and chips together. Undo and redo
+  restore the affected text and attachments. Plain-text clipboard content uses display names.
+- A chip uses the existing semantic colors, Material Symbol and one-line label. It wraps to the
+  next line as a unit and truncates long names with the full name available on focus or hover.
+  A visible selected state and keyboard removal accompany its pointer remove action.
+- Context from a changing scene selection is shown by the existing context control until the
+  user chooses to insert that object. The numbered scene annotation workflow keeps its note
+  editor and object identity. Editing text or changing the workbench selection does not move
+  explicitly inserted chips.
+
+### Draft and sending
+
+The agent draft owns the ordered text and attachment references, using stable IDs for each
+payload. Separate attachment metadata from text content. Expose an optional inline item to the
+AdaUI text editor with a measured width, a single insertion position, and an exact edit range.
+Selection, hit testing, caret placement, wrapping, and history use the same layout. Keep the
+ordinary plain-text editor path for callers without inline items.
+
+Session switching saves and restores the draft's inline order. Accepting an asynchronous picker
+result uses the draft that opened the picker while that session still exists. Use the existing
+attachment validation, deduplication and provider payloads. Construct the visible prompt with
+the attachment display names at their positions and pass the attachment payloads through the
+existing request path. Editor markers never become prompt text, clipboard text or persisted
+conversation data. Existing saved sessions and attachments retain their existing decoding and
+transcript rendering.
+
+The existing plain `@` syntax only identifies project files. A chip also handles external
+files, pasted images and editor context with stable IDs. Keeping the current row inside the
+panel would leave attachments apart from the words they refer to.
+
+### Verification and guide
+
+Exercise insertion before, between and after text, including replacing an active mention or
+selection. Cover images, duplicate handling, removing and restoring a chip, copying mixed
+content, editing around Cyrillic and emoji, narrow wrapping, provider payloads, and switching
+sessions while a picker is open. Verify default, caret, selected and pointer removal states
+in both native desktop chat surfaces. Preserve first-send docking and test the existing
+composer, completion and sending paths.
+
+Update the desktop workflow and usage example in `Editor/Documentation/AgentInterface.md`.
+Its discoverable entry is in `Editor/Documentation/EditorGuide.md`. Walk through inserting
+a file after a word, deleting it and undoing the deletion on a native build. Run the
+contribution checks and the applicable guide navigation and offline snapshot checks.
+
+## Drag scene entities into the draft
+
+Status **Accepted**
+
+Drag entity rows from Scene Hierarchy into the visible prompt in the native desktop
+Agent workspace or Agent Chat sidebar. A scene and a prompt can be shown side by side
+in the workspace. The gesture adds one entity at a time, and one draft can hold chips
+for several distinct entities from the project's scenes.
+
+### Interaction
+
+Highlight the prompt with its existing focus accent while a valid entity drag is
+over it. On release within the prompt, insert the entity at the current text caret.
+If the prompt has a selection, replace that range. When the prompt has never been
+focused, append to the draft. Give focus back to the prompt after inserting the
+chip so the user can continue typing. Preserve the ordinary chip editing and undo
+actions.
+
+Enable the chat drop for valid entity rows, including scene roots. Inside the
+hierarchy, an ordinary valid child drop moves the entity to its new parent. Releasing
+over the prompt adds context only. Releasing outside either destination, cancelling
+the gesture, closing the scene or prompt, or switching away from the original draft
+dismisses the feedback and leaves the draft and scene as they were.
+
+### Ownership and delivery
+
+Reuse the existing hierarchy row gesture and its window-coordinate location. The
+project window's agent model coordinates the active drag and the mounted prompt's
+current bounds. The hierarchy resolves the source entity from its document identity
+and entity ID when the drop is confirmed. The prompt owns focus and its border
+feedback. Use the actual release point and a distinct cancellation path so recapture
+after a missed mouse-up cannot commit a drop.
+
+Reuse the typed scene context that the existing **Insert selected object** action
+uses. Identify scene chips by scene path and entity ID. Inserting the same entity
+again moves its chip to the new position. Distinct entities remain independent,
+including identically named entities from separate scenes. The desktop request
+assembles all scene context blocks in draft order using the existing formatter.
+Existing callers that supply a single scene context keep that request path.
+Scope drag state to the project window so an absent or foreign prompt cannot receive it.
+
+### Verification and guide
+
+Exercise a real hierarchy row drag into the prompt twice, inspect distinct chips
+and their emitted entity IDs, remove one, and undo the removal. Check caret and
+selection insertion, repeated drops of the same entity, entities from two scenes,
+release outside the target, cancellation, session switching, and ordinary hierarchy
+reparenting. Verify the highlighted destination and the resulting chips at normal
+and narrow widths on native desktop. Test ordered context serialization and the
+existing single-context callers.
+
+Update `Editor/Documentation/AgentInterface.md` under **Attachments in the draft**.
+Its entry in `Editor/Documentation/EditorGuide.md` leads to the existing article.
+The example opens a scene beside Agent Chat, drops two different entity rows into
+the draft, and shows how both reference chips remain editable. Walk through that
+example and verify the offline documentation snapshot before review.

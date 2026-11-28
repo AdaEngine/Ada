@@ -24,8 +24,8 @@ extension EditorAgentViewModel {
         let completedReplyID = !prompt.isEmpty || unpersistedSuggestionSessions.contains(session.id) ? nil : Self.completedSuggestionReply(in: session)
         let context = EditorAgentPromptSuggestions.Context(
             sessionID: session.id,
-            draft: prompt,
-            caretOffset: promptCaretOffset ?? prompt.count,
+            draft: inlineDraft.plainText(prompt),
+            caretOffset: inlineDraft.plainText(prompt.prefix(promptCaretOffset ?? prompt.count)).count,
             mode: mode.rawValue,
             languageCode: EditorLocalization.shared.language.rawValue,
             messages: messages,
@@ -36,7 +36,7 @@ extension EditorAgentViewModel {
             context: context,
             isVisible: isPanelVisible,
             isSending: isSending || isConnectingCatalogAgent,
-            hasStructuredCompletion: EditorAgentCompletionToken.current(in: prompt, cursorOffset: promptCaretOffset) != nil
+            hasStructuredCompletion: EditorAgentCompletionToken.current(in: inlineDraft.commandText(prompt), cursorOffset: promptCaretOffset) != nil
         ))
     }
 
@@ -48,9 +48,14 @@ extension EditorAgentViewModel {
     func insertPromptSuggestion(_ text: String) {
         refreshPromptSuggestions()
         guard promptSuggestions.canInsert(text) else { return }
-        prompt = text
-        promptCaretOffset = text.count
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        let visibleDraft = inlineDraft.plainText(prompt)
+        if !visibleDraft.isEmpty, text.hasPrefix(visibleDraft) {
+            prompt.append(contentsOf: text.dropFirst(visibleDraft.count))
+        } else {
+            prompt = text
+        }
+        promptCaretOffset = prompt.count
+        let lines = prompt.split(separator: "\n", omittingEmptySubsequences: false)
         let position = TextEditorSourcePosition(line: lines.count - 1, column: lines.last?.count ?? 0)
         promptCompletionFocus = TextEditorSourceRange(start: position, end: position)
         // Suppress the newly accepted draft too, until the author edits or changes context.

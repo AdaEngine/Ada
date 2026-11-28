@@ -2403,13 +2403,37 @@
       },
       {
         "kind": "text",
-        "text": "In a new conversation, the prompt is ready for input at the top. The first sent message\nappears in its own outlined block and the agent replies below it. From that point,\nthe composer stays at the bottom, including when you reopen the conversation.\nUse `/` for available commands and skills or `@` for project context. The suggestion\nmenu opens near the caret. Use arrow keys and Enter to choose a result, or Escape\nto dismiss the menu. Attached files, images, code selections and scene annotations\nappear beside the draft. The bottom toolbar contains context, provider settings,\nand Send or Stop.",
+        "text": "In a new conversation, the prompt is ready for input at the top. The first sent message\nappears in its own outlined block and the agent replies below it. From that point,\nthe composer stays at the bottom, including when you reopen the conversation.\nUse `/` for available commands and skills or `@` for project context. The suggestion\nmenu opens near the caret. Use arrow keys and Enter to choose a result, or Escape\nto dismiss the menu. The bottom toolbar contains context, provider settings,\nand Send or Stop.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
         "text": "The chat header shows the current conversation and offers **New Session**. In the\neditor sidebar, **Session history** opens conversations and their deletion actions.\nAgent has a project session list on the left. The history button appears in its\nchat header when the list cannot fit. **Add Project** opens Studio's project picker,\nand **Agent Settings** opens the provider catalog and configuration. The messages,\ncomposer, and toolbar span the available conversation pane, including when the\nworkbench is open beside it.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Attachments in the draft",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In desktop Agent, place the caret inside the prompt, then choose a file under\n**Add Context** or accept an `@` file suggestion. Studio inserts an attachment\nchip at that position. On macOS you can also paste an image directly from the\nclipboard. Choose **Insert selected object** in **Add Context** to attach the\ncurrent scene selection, or use the code editor's action for discussing selected\ncode to insert a code reference in the draft.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "With a scene visible beside chat, drag an entity row from **Hierarchy** into the\nhighlighted prompt. The chip appears at the text caret. For example, type\n`Compare `, drop the Door row, type ` and `, then drop the Wall row. Both chips\nremain editable, and the agent receives both scene references when you send the\ndraft. Dropping the same entity again moves its chip to the current caret. Within\nthe hierarchy, dropping a child on another valid row changes its parent.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For example, type `Compare  with the existing scene`, place the caret between\nthe two spaces, and attach a reference image. Continue writing on either side\nof the chip. Use its remove control, or put the caret immediately after it\nand press Backspace. Undo restores both the chip and its attachment. A chip\nwraps as one item. Sent messages show the named references and attachment previews.",
         "level": 0,
         "links": []
       },
