@@ -1,3 +1,4 @@
+import AdaAnimation
 import AdaScriptCompilerCore
 import AdaScripting
 #if canImport(CryptoKit)

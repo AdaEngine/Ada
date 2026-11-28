@@ -1,3 +1,4 @@
+import AdaAssets
 import AdaStudioCore
 import Foundation
 import Testing

@@ -109,7 +109,7 @@ extension EditorCenterWorkbench {
         VStack(spacing: 0) {
             if showsDocumentTabs {
                 editorTabs(in: pane)
-                    .frame(height: AdaEngineStyleLayoutSpec.workspaceHeaderHeight)
+                    .frame(height: max(AdaEngineStyleLayoutSpec.workspaceHeaderHeight, tabHeight + (compactChrome ? 0 : 8)))
                     .overlay(anchor: .bottomLeading) {
                         RectangleShape()
                             .fill(viewModel.focusedPane == pane ? theme.editorColors.blue : theme.editorColors.border)
@@ -194,12 +194,17 @@ extension EditorCenterWorkbench {
                     if pane == .primary, let studioTools {
                         ForEach(studioTools.assetGalleries.keys.sorted(), id: \.self) { id in
                             let isSelected = studioTools.showsExternalAssets && studioTools.selectedAssetGalleryID == id
-                            Button(studioTools.galleryTitle(id)) { studioTools.openAssetGallery(id) }
-                                .font(.system(size: 12))
-                                .padding(.horizontal, 10)
-                                .frame(height: tabHeight)
-                                .modifier(EditorWorkspaceTabChrome(isSelected: isSelected, isDropTarget: false))
-                                .accessibilityIdentifier(id == EditorStudioPluginManifest.assetLibraryID ? "studio.external-assets.tab" : "studio.plugin-gallery.tab." + id)
+                            Button {
+                                studioTools.openAssetGallery(id)
+                            } label: {
+                                Text(studioTools.galleryTitle(id))
+                                    .font(.system(size: 12))
+                                    .padding(.horizontal, 10)
+                                    .frame(minWidth: EditorStudioToolsPlatform.usesTouchLayout ? 44 : 0, minHeight: tabHeight, maxHeight: tabHeight)
+                            }
+                            .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
+                            .modifier(EditorWorkspaceTabChrome(isSelected: isSelected, isDropTarget: false))
+                            .accessibilityIdentifier(id == EditorStudioPluginManifest.assetLibraryID ? "studio.external-assets.tab" : "studio.plugin-gallery.tab." + id)
                         }
                     }
                 }
@@ -248,7 +253,7 @@ extension EditorCenterWorkbench {
                     .foregroundColor(filesBrowserPanes.contains(pane) ? theme.editorColors.text : theme.editorColors.muted)
             }
             .padding(.horizontal, 10)
-            .frame(height: 26)
+            .frame(minWidth: EditorStudioToolsPlatform.usesTouchLayout ? 44 : 0, minHeight: tabHeight, maxHeight: tabHeight)
         }
         .buttonStyle(DefaultButtonStyle())
         .background(
@@ -646,6 +651,7 @@ extension EditorCenterWorkbench {
         }
     }
 
+    @ViewBuilder
     private func textDocumentEditor(document: EditorTextDocument) -> some View {
         switch document.id == viewModel.activeDocumentID ? viewModel.previewStatus : .hidden {
         case .hidden:
