@@ -6,6 +6,23 @@ import Testing
 #if os(macOS) || os(Windows)
     @Suite("Editor agent MCP connection", .serialized)
     struct EditorAgentMCPConnectionTests {
+        @Test("Codex image routing recognizes only a registered scope for the project")
+        func codexImageScope() async {
+            let project = FileManager.default.temporaryDirectory.appendingPathComponent("CodexScope-\(UUID())")
+            let otherProject = project.appendingPathExtension("different")
+            let scopes = EditorAgentImageScopes()
+            let home = project.appendingPathComponent("codex-auth")
+            let token = await scopes.register(project: project, codexHome: home)
+            await scopes.updateModel("fixture-model", token: token)
+            let scope = await scopes.scope(token, project: project)
+            #expect(scope?.model == "fixture-model")
+            #expect(scope?.codexHome == home)
+            #expect(await scopes.scope(token, project: otherProject) == nil)
+            #expect(await scopes.scope(nil, project: project) == nil)
+            await scopes.remove(token)
+            #expect(await scopes.scope(token, project: project) == nil)
+        }
+
         @Test("automatic connect shares session preparation and preserves the running prompt sink")
         func concurrentConnection() async throws {
             let root = FileManager.default.temporaryDirectory.appendingPathComponent("EditorMCPConcurrent-\(UUID())")

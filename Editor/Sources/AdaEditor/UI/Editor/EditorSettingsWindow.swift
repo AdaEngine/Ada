@@ -139,6 +139,17 @@ final class EditorSettingsWindowViewModel {
         editorViewModel?.project?.name ?? "No Project"
     }
 
+    var usesGlobalAgentSettings: Bool {
+        selectedSection == .agent && !showsPage(EditorSettingsPage.imageGeneration)
+    }
+
+    var scopeTitle: String {
+        if selectedSection == .buildExport {
+            return L10n.text("This Computer")
+        }
+        return usesGlobalAgentSettings ? L10n.text("All Projects") : projectName
+    }
+
     func update(
         editorViewModel: EditorViewModel?,
         selectedSection: EditorSettingsSection,
@@ -538,10 +549,10 @@ struct EditorSettingsWindowView: View {
             .frame(minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(viewModel.selectedSection == .agent || viewModel.selectedSection == .buildExport ? L10n.text("APPLIES TO") : L10n.text("CURRENT PROJECT"))
+                Text(viewModel.usesGlobalAgentSettings || viewModel.selectedSection == .buildExport ? L10n.text("APPLIES TO") : L10n.text("CURRENT PROJECT"))
                     .font(.system(size: 9))
                     .foregroundColor(theme.editorColors.muted)
-                Text(viewModel.selectedSection == .buildExport ? L10n.text("This Computer") : viewModel.selectedSection == .agent ? L10n.text("All Projects") : viewModel.projectName)
+                Text(viewModel.scopeTitle)
                     .font(.system(size: 11))
                     .foregroundColor(theme.editorColors.text)
                     .lineLimit(1)
@@ -567,7 +578,9 @@ struct EditorSettingsWindowView: View {
 
                 if (viewModel.editorViewModel != nil || viewModel.selectedSection == .buildExport), viewModel.selectedSection != .achievements,
                    !viewModel.showsPage(EditorSettingsPage.studioTools), !viewModel.showsPage(EditorSettingsPage.localMCP) {
-                    settingsFooter
+                    if !viewModel.showsPage(EditorSettingsPage.imageGeneration) {
+                        settingsFooter
+                    }
                 }
             }
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
@@ -587,11 +600,11 @@ struct EditorSettingsWindowView: View {
     private var navigationBarTrailingContent: some View {
         HStack(spacing: 8) {
             #if os(macOS)
-                if viewModel.selectedSection == .agent {
+                if viewModel.selectedSection == .agent, viewModel.showsPage("AGENTS") {
                     EditorAgentCatalogToolbar(agent: viewModel.agent)
                 }
             #endif
-            Text(viewModel.selectedSection == .buildExport ? L10n.text("This Computer") : viewModel.selectedSection == .agent ? L10n.text("All Projects") : viewModel.projectName)
+            Text(viewModel.scopeTitle)
                 .font(.system(size: 10))
                 .foregroundColor(theme.editorColors.muted)
                 .lineLimit(1)
@@ -850,6 +863,12 @@ struct EditorSettingsWindowView: View {
                 settingsInput("Working directory (relative to each project)", text: agent.agentWorkingDirectoryBinding)
                 settingsInput("Environment KEY=VALUE, comma separated", text: agent.agentEnvironmentBinding)
             }
+            #if os(macOS) || os(Windows) || os(Linux)
+                if viewModel.showsPage(EditorSettingsPage.imageGeneration), let projectURL = agent.projectURL {
+                    EditorDesktopImageProviderSettings(projectURL: projectURL, agent: agent)
+                        .id(projectURL)
+                }
+            #endif
             settingsGroup("PERMISSIONS") {
                 HStack(spacing: 8) {
                     selectionButton("Allow once", selected: agent.agentPermissionMode == .allowOnce) {

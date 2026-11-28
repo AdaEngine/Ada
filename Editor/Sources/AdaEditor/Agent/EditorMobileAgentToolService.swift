@@ -27,7 +27,8 @@ final class EditorMobileAgentToolService {
         liveDiagnostics: @escaping @MainActor () -> [String] = { [] },
         startPlay: (@MainActor () throws -> Void)? = nil,
         imageCredentials: any EditorImageCredentialProviding = EditorOpenAIImageCredentialStore(),
-        imageClient: any EditorImageGenerationHTTPClient = EditorImageHTTPClient(),
+        imageClient: any EditorImageGenerationHTTPClient = EditorImageHTTPClient(session: EditorCodexImageGeneration.makeSession()),
+        imageRouting: EditorImageRouting = .init(),
         imageAnalyzer: (@MainActor ([URL], String) async throws -> String)? = nil,
         capturePlay: (@MainActor () async throws -> Data)? = nil,
         webClient: any EditorWebHTTPClient = EditorWebURLSessionClient(),
@@ -37,7 +38,9 @@ final class EditorMobileAgentToolService {
         self.liveDiagnostics = liveDiagnostics
         self.startPlay = startPlay
         self.capturePlay = capturePlay
-        self.assetTools = EditorAgentAssetToolService(projectURL: projectURL, credentials: imageCredentials, imageClient: imageClient, analyzeImage: imageAnalyzer)
+        self.assetTools = EditorAgentAssetToolService(
+            projectURL: projectURL, credentials: imageCredentials, imageClient: imageClient, imageRouting: imageRouting, analyzeImage: imageAnalyzer
+        )
         self.webTools = EditorAgentWebToolService(projectURL: projectURL, client: webClient)
         self.harnessSettings = harnessSettings
         EditorComponentRegistry.registerBuiltIns()
@@ -340,6 +343,13 @@ final class EditorMobileAgentToolService {
             object["ai"] = current
         }
         let candidate = try ProjectSystem.loadProject(from: JSONSerialization.data(withJSONObject: object))
+        let oldImages = original.ai.imageGeneration
+        let newImages = candidate.ai.imageGeneration
+        if oldImages.provider != newImages.provider || oldImages.enabled != newImages.enabled,
+            EditorImageProvider(setting: oldImages.provider) != .openAI || EditorImageProvider(setting: newImages.provider) != .openAI,
+            patch["ai"] != nil {
+            throw ToolError("Use Image generation settings to enable or change the Codex image provider.")
+        }
         try ProjectSystem.validate(candidate)
         try InputAction.validate(candidate.inputActions)
         _ = try EditorAdaScriptRuntimePluginResolver.resolve(candidate.runtime.plugins)

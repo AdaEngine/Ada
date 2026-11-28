@@ -23,6 +23,7 @@ struct EditorAgentRunRequest: Sendable {
     var a2uiFeedback: [String] = []
     var a2uiEnabled = false
     var sceneAnnotations: [EditorAgentSceneAnnotation] = []
+    var usesManagedCodex = false
 }
 
 struct EditorAgentRunResult: Sendable {
@@ -142,6 +143,7 @@ enum EditorAgentServiceError: Error, LocalizedError, Sendable {
             var eventSink: EditorACPEventSink
             var agentSettings: AdaProjectAgent
             var mcpEnabled: Bool
+            var imageScope: String?
             var upstreamSessionID: SessionId
             var supportsLoadSession: Bool
             var agentName: String?
@@ -270,6 +272,10 @@ enum EditorAgentServiceError: Error, LocalizedError, Sendable {
                 managed.configuration = EditorAgentSessionConfiguration(agentName: managed.agentName, selectors: updated.selectors + legacy, commands: managed.configuration.commands)
             }
             sessions[sessionID] = managed
+            await EditorAgentImageScopes.shared.updateModel(
+                managed.configuration.selectors.first { $0.category == .model }?.currentValueID,
+                token: managed.imageScope
+            )
             return managed.configuration
         }
 
@@ -289,6 +295,7 @@ enum EditorAgentServiceError: Error, LocalizedError, Sendable {
             await permissionBroker.cancelAll()
             for preparation in sessionPreparations.values { preparation.cancel() }
             for session in sessions.values {
+                await EditorAgentImageScopes.shared.remove(session.imageScope)
                 session.notificationTask.cancel()
                 session.wireTask.cancel()
                 await session.notificationDrain.close()
@@ -338,6 +345,7 @@ enum EditorAgentServiceError: Error, LocalizedError, Sendable {
                     return existing
                 }
                 existing.notificationTask.cancel()
+                await EditorAgentImageScopes.shared.remove(existing.imageScope)
                 existing.wireTask.cancel()
                 await existing.notificationDrain.close()
                 await existing.client.terminate()
@@ -383,6 +391,7 @@ enum EditorAgentServiceError: Error, LocalizedError, Sendable {
                 await notificationDrain.close()
             }
             var preparingNotificationTask: Task<Void, Never>?
+            var imageScope: String?
             do {
                 let eventSink = EditorACPEventSink(onEvent: onEvent, onFileChanged: onProjectFileChanged)
                 let projectURL = request.projectURL.standardizedFileURL
@@ -417,9 +426,14 @@ enum EditorAgentServiceError: Error, LocalizedError, Sendable {
                 let models: ModelsInfo?
                 let configOptions: [SessionConfigOption]?
                 let supportsLoadSession = initialized.agentCapabilities.loadSession == true
+                if request.project.ai.mcp.enabled, request.usesManagedCodex || EditorImageRouting.isCodexCommand(command) {
+                    let codexHome = EditorImageRouting.codexHome(for: agentConfig.target, projectURL: projectURL)
+                    imageScope = await EditorAgentImageScopes.shared.register(project: projectURL, codexHome: codexHome)
+                }
                 let servers = EditorAgentMCPConnection.servers(
                     enabled: request.project.ai.mcp.enabled,
-                    supportsHTTP: initialized.agentCapabilities.mcpCapabilities?.http == true
+                    supportsHTTP: initialized.agentCapabilities.mcpCapabilities?.http == true,
+                    imageScope: imageScope
                 )
                 let localSessionID = request.session.id
                 // Consume load-session replay while the session is still being prepared,
@@ -460,6 +474,7 @@ enum EditorAgentServiceError: Error, LocalizedError, Sendable {
                     eventSink: eventSink,
                     agentSettings: agentConfig,
                     mcpEnabled: request.project.ai.mcp.enabled,
+                    imageScope: imageScope,
                     upstreamSessionID: upstreamSessionID,
                     supportsLoadSession: supportsLoadSession,
                     agentName: agentName,
@@ -479,9 +494,14 @@ enum EditorAgentServiceError: Error, LocalizedError, Sendable {
                     )
                 )
                 sessions[localSessionID] = managed
+                await EditorAgentImageScopes.shared.updateModel(
+                    managed.configuration.selectors.first { $0.category == .model }?.currentValueID,
+                    token: imageScope
+                )
                 await onEvent(EditorAgentEvent(kind: .runStatus, configuration: managed.configuration))
                 return managed
             } catch {
+                await EditorAgentImageScopes.shared.remove(imageScope)
                 preparingNotificationTask?.cancel()
                 wireTask.cancel()
                 await notificationDrain.close()
@@ -622,6 +642,10 @@ enum EditorAgentServiceError: Error, LocalizedError, Sendable {
                 }
                 managed.configuration = EditorAgentSessionConfiguration(agentName: managed.agentName, selectors: updated.selectors + legacy, commands: managed.configuration.commands)
                 sessions[localSessionID] = managed
+                await EditorAgentImageScopes.shared.updateModel(
+                    managed.configuration.selectors.first { $0.category == .model }?.currentValueID,
+                    token: managed.imageScope
+                )
                 await onEvent(EditorAgentEvent(kind: .runStatus, configuration: managed.configuration))
             case let .currentModeUpdate(modeID):
                 if let index = managed.configuration.selectors.firstIndex(where: { $0.category == .mode }) {

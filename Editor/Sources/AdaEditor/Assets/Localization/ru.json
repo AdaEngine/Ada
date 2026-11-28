@@ -3254,5 +3254,22 @@
   "Ada AI can use up to 32 selected local MCP tools.": "Для Ada AI можно выбрать до 32 локальных MCP-инструментов.",
   "The MCP call did not finish. The server may already have acted. Check before retrying.": "Вызов MCP не завершился. Сервер мог уже выполнить действие. Проверьте результат перед повтором.",
   "The local MCP server is still finishing another request.": "Локальный MCP-сервер ещё выполняет другой запрос.",
-  "The local MCP server could not complete the request.": "Локальный MCP-сервер не смог выполнить запрос."
+  "The local MCP server could not complete the request.": "Локальный MCP-сервер не смог выполнить запрос.",
+  "Follow agent": "Как у агента",
+  "Enable image generation": "Включить создание изображений",
+  "OpenAI API": "OpenAI API",
+  "Connect Codex": "Подключить Codex",
+  "Change image API key": "Изменить API-ключ для изображений",
+  "Open a project to select its image provider.": "Откройте проект, чтобы выбрать провайдера изображений.",
+  "Uses your connected Codex account.": "Используется подключённый аккаунт Codex.",
+  "Sign in to the local Codex CLI to generate images.": "Войдите в аккаунт через локальный Codex CLI, чтобы создавать изображения.",
+  "Connect Codex to generate images.": "Подключите Codex, чтобы создавать изображения.",
+  "Uses your OpenAI API key.": "Используется ваш API-ключ OpenAI.",
+  "Set an image API key or OPENAI_API_KEY.": "Укажите API-ключ для изображений или задайте OPENAI_API_KEY.",
+  "Uses the provider of the current agent turn. Choose a provider explicitly for other agents.": "Используется провайдер текущего запроса. Для других агентов выберите провайдера вручную.",
+  "Copy Codex sign-in command": "Скопировать команду входа в Codex",
+  "Open OpenAI API keys": "Открыть ключи OpenAI API",
+  "Codex sign-in command copied": "Команда входа в Codex скопирована",
+  "Confirm image provider": "Подтвердить провайдера изображений",
+  "Sign in with the Codex home configured for this agent.": "Войдите в Codex с каталогом, настроенным для этого агента."
 }

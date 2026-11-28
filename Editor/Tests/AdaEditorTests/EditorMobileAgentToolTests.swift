@@ -214,6 +214,19 @@ struct EditorMobileAgentToolTests {
         #expect(try Data(contentsOf: file) != original)
     }
 
+    @Test("Agent configuration cannot select or enable a Codex image route")
+    func imageProviderRequiresSettings() async throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = EditorMobileAgentToolService(projectURL: root)
+        let metadata = ProjectSystem.metadataURL(forProjectAt: root)
+        let original = try Data(contentsOf: metadata)
+        let patch = #"{"ai":{"imageGeneration":{"enabled":true,"provider":"codex"}}}"#
+        let result = await service.handle(name: "editor.project.configure", arguments: ["settingsJSON": .string(patch)])
+        #expect(!result.ok)
+        #expect(try Data(contentsOf: metadata) == original)
+    }
+
     @Test("LSP rejects traversal, symlink escapes and invalid positions")
     func scopedPaths() async throws {
         let root = try fixture()

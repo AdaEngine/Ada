@@ -85,6 +85,13 @@ struct MobileEditorRootView: View {
     @State private var publicationProject: MobileEditorProject?
 
     private let logo = ProjectOpeningAssets.loadAdaEngineLogo()
+    private let notificationProjectID: UUID?
+    private let onClose: (() -> Void)?
+
+    init(notificationProjectID: UUID? = nil, onClose: (() -> Void)? = nil) {
+        self.notificationProjectID = notificationProjectID
+        self.onClose = onClose
+    }
 
     private var navigationControlsLayout: AnyLayout {
         navigationBarControlsAxis == .vertical
@@ -131,6 +138,7 @@ struct MobileEditorRootView: View {
             }
             #endif
             installMobileNotifications()
+            openPendingNotificationProject(notificationProjectID)
             #if DEBUG && targetEnvironment(simulator)
             if !didPrepareVoiceLayoutQA, CommandLine.arguments.contains("--mobile-voice-layout-qa"), let project = projects.first {
                 didPrepareVoiceLayoutQA = true
@@ -160,6 +168,7 @@ struct MobileEditorRootView: View {
             }
             #endif
         }
+        .onChange(of: notificationProjectID) { _, id in openPendingNotificationProject(id) }
         .fullScreenCover(isPresented: $isPromptPresented, transition: .opacity) {
             MobileEditorPromptPanel(
                 text: promptDraft.binding,
@@ -243,7 +252,18 @@ struct MobileEditorRootView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .navigationBarColor(theme.editorColors.background)
                 .navigationBarLeadingItems {
-                    if let logo {
+                    if let onClose {
+                        Button(action: onClose) {
+                            Text(L10n.text("Close"))
+                                .font(.system(size: 14))
+                                .foregroundColor(theme.editorColors.text)
+                                .padding(.horizontal, 8)
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .buttonStyle(EditorFieldButtonStyle(theme: theme))
+                        .disabled(isAgentRunning || cloudAdmitting)
+                        .accessibilityIdentifier("AdaEditor.Mobile.CloseAgent")
+                    } else if let logo {
                         logo
                             .resizable()
                             .scaledToFit()
@@ -383,7 +403,10 @@ struct MobileEditorRootView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .navigationBarColor(theme.editorColors.background)
         case .providers:
-            MobileEditorAgentSettingsScreen(modelStore: providerModels) {
+            MobileEditorAgentSettingsScreen(
+                modelStore: providerModels,
+                projectURL: activeChatProjectID.flatMap { try? MobileAdaScriptProjectService.projectURL(for: $0) }
+            ) {
                 isModelPickerPresented = true
             }
                 .navigationTitle(L10n.text("Providers"))
@@ -671,6 +694,10 @@ struct MobileEditorRootView: View {
                         }
                     },
                     imageCredentials: MobileEditorImageCredentials(),
+                    imageRouting: .mobile(
+                        activeProvider: usesCodex ? .codex : !usesAda && URL(string: credentials.apiURL)?.host == "api.openai.com" ? .openAI : nil,
+                        preferredCodexModel: usesCodex ? credentials.model : nil
+                    ),
                     imageAnalyzer: { urls, question in
                         let images = try urls.map { SloppyImageInput(data: try EditorImageAttachment.pngData(at: $0)) }
                         return try await sloppyRuntime.analyzeImages(images, question: question)
@@ -886,24 +913,39 @@ struct MobileEditorRootView: View {
         #if os(iOS)
         EditorSystemNotifications.shared.install(on: center)
         #endif
-        center.onAction = { action in
-            guard let projectID = action.projectID.flatMap(UUID.init(uuidString:)),
-                  let project = projects.first(where: { $0.id == projectID }) else {
-                EditorNotificationRouter.shared.receive(action)
-                return
+        if onClose == nil {
+            center.onAction = { action in
+                guard let projectID = action.projectID.flatMap(UUID.init(uuidString:)),
+                    let project = projects.first(where: { $0.id == projectID }) else {
+                    EditorNotificationRouter.shared.receive(action)
+                    return
+                }
+                openNotificationProject(project)
             }
-            presentedFile = nil
-            #if os(iOS)
-            if UIDevice.current.userInterfaceIdiom == .pad { MobileEditorWindowLauncher.open() }
-            #endif
-            presentedPlayProject = nil
-            isPromptPresented = false
-            isVoicePresented = false
-            navigationPath = NavigationPath()
-            workspaceTab = .build
-            openProject(project)
         }
         Task { await center.start() }
+    }
+
+    private func openPendingNotificationProject(_ id: UUID?) {
+        #if os(iOS)
+            guard let id, let project = MobileEditorPresentation.shared.takeProject(id: id) else {
+                return
+            }
+            if !projects.contains(where: { $0.id == id }) {
+                projects.insert(project, at: 0)
+            }
+            openNotificationProject(project)
+        #endif
+    }
+
+    private func openNotificationProject(_ project: MobileEditorProject) {
+        presentedFile = nil
+        presentedPlayProject = nil
+        isPromptPresented = false
+        isVoicePresented = false
+        navigationPath = NavigationPath()
+        workspaceTab = .build
+        openProject(project)
     }
 
     private func findPreviousSession(for id: UUID) async {
