@@ -192,11 +192,18 @@ struct EditorWorkbenchSplitTests {
     func retainedScenePresentation() async throws {
         func scene(_ title: String) throws -> EditorWorkbenchDocument {
             let model = EditorSceneModel.default(projectName: title)
-            return .scene(EditorSceneDocument(
-                id: "scene:\(title)", title: "\(title).ascn", relativePath: "\(title).ascn", absolutePath: nil,
-                content: try model.encodedYAML(), sceneModel: model, isDirty: false,
-                loadSummary: .init(entityCount: model.entities.count, warnings: [])
-            ))
+            return .scene(
+                EditorSceneDocument(
+                    id: "scene:\(title)",
+                    title: "\(title).ascn",
+                    relativePath: "\(title).ascn",
+                    absolutePath: nil,
+                    content: try model.encodedYAML(),
+                    sceneModel: model,
+                    isDirty: false,
+                    loadSummary: .init(entityCount: model.entities.count, warnings: [])
+                )
+            )
         }
         let first = try scene("First")
         let second = try scene("Second")
@@ -240,6 +247,46 @@ struct EditorWorkbenchSplitTests {
         #expect(workbench.retainedSceneDocument(in: .secondary)?.id == first.id)
     }
 
+    #if os(macOS) || os(Windows)
+    @Test("interacting with the gallery focuses its pane and keeps the gallery visible")
+    func galleryInteractionPreservesSplitSelection() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let tools = root.appendingPathComponent("Tools", isDirectory: true)
+        try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let engine = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let id = EditorStudioPluginManifest.assetLibraryID
+        try FileManager.default.copyItem(
+            at: engine.appendingPathComponent("Plugins/ExternalAssetLibrary"),
+            to: tools.appendingPathComponent(id, isDirectory: true)
+        )
+        let editor = EditorViewModel(project: .init(name: "Gallery fixture", path: root.path), autosaveDelay: .seconds(60))
+        let defaults = try #require(UserDefaults(suiteName: "GallerySplit-\(UUID())"))
+        let host = EditorStudioToolHost(defaults: defaults)
+        host.open(projectURL: root, editor: editor)
+        defer { host.close() }
+        host.enable(id)
+        host.approve(try #require(host.permissionRequest).id)
+        host.openAssetGallery(id)
+        let documents = makeDocuments()
+        let workbench = EditorWorkbenchViewModel(openDocuments: documents, activeDocumentID: documents[0].id)
+        workbench.splitDocument(id: documents[1].id)
+        let container = makeContainer(workbench, studioTools: host)
+        container.frame = Rect(x: 0, y: 0, width: 1000, height: 600)
+        container.bounds.size = container.frame.size
+        await settle(container)
+        let gallery = UINodeSelector.accessibilityIdentifier("studio.external-assets.gallery")
+        let frame = try container.uiNode(matching: gallery).absoluteFrame
+        click(Point(frame.midX, frame.midY), in: container)
+        await settle(container)
+        #expect(workbench.focusedPane == .primary)
+        #expect(workbench.activeDocumentID == documents[1].id)
+        #expect(host.showsExternalAssets)
+        _ = try container.uiNode(matching: gallery)
+    }
+    #endif
+
     private func makeDocuments() -> [EditorWorkbenchDocument] {
         ["First.swift", "Second.swift", "Third.swift"].map { title in
             .text(EditorTextDocument(id: "text:\(title)", title: title, relativePath: title, language: .swift, content: "let value = 42"))
@@ -260,7 +307,7 @@ struct EditorWorkbenchSplitTests {
         }
     }
 
-    private func makeContainer(_ workbench: EditorWorkbenchViewModel) -> UIContainerView<EditorCenterWorkbench> {
+    private func makeContainer(_ workbench: EditorWorkbenchViewModel, studioTools: EditorStudioToolHost? = nil) -> UIContainerView<EditorCenterWorkbench> {
         UIContainerView(
             rootView: EditorCenterWorkbench(
                 viewModel: workbench,
@@ -287,7 +334,8 @@ struct EditorWorkbenchSplitTests {
                 onSelectPreview: nil,
                 onRebuildPreview: nil,
                 onHidePreview: nil,
-                onShowPreviewBuildOutput: nil
+                onShowPreviewBuildOutput: nil,
+                studioTools: studioTools
             )
         )
     }

@@ -1,4 +1,5 @@
-import AdaEngine
+import AdaUI
+import AdaUtils
 
 struct EditorStudioToolsSidebar: View {
     let host: EditorStudioToolHost

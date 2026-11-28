@@ -45,7 +45,9 @@ final class EditorBoundedHTTPTransfer: NSObject, URLSessionDataDelegate, Sendabl
                 let session = URLSession(configuration: configuration, delegate: transfer, delegateQueue: nil)
                 let task = session.dataTask(with: request)
                 let cancelled = transfer.state.withLock { state in
-                    guard !state.cancelled else { return true }
+                    guard !state.cancelled else {
+                        return true
+                    }
                     state.continuation = continuation
                     state.session = session
                     state.task = task
@@ -69,12 +71,14 @@ final class EditorBoundedHTTPTransfer: NSObject, URLSessionDataDelegate, Sendabl
             return state.task
         }
         task?.cancel()
-    }
+        }
 
-    func urlSession(
-        _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
-        completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
-    ) {
+        func urlSession(
+            _ session: URLSession,
+            dataTask: URLSessionDataTask,
+            didReceive response: URLResponse,
+            completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
+        ) {
         let allowed = state.withLock { state in
             state.response = response
             // Content-Length measures the encoded transfer. Compressed small files
@@ -92,7 +96,9 @@ final class EditorBoundedHTTPTransfer: NSObject, URLSessionDataDelegate, Sendabl
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         let update: (Int64, Int64?)? = state.withLock { state in
-            guard state.failure == nil, !state.cancelled else { return nil }
+            guard state.failure == nil, !state.cancelled else {
+                return nil
+            }
             guard data.count <= maximumBytes - state.receivedBytes else {
                 state.failure = EditorWebToolError("Response exceeds the \(maximumBytes)-byte limit.")
                 return nil
@@ -127,12 +133,15 @@ final class EditorBoundedHTTPTransfer: NSObject, URLSessionDataDelegate, Sendabl
         }
         session.finishTasksAndInvalidate()
         completion.0?.resume(with: completion.1)
-    }
+        }
 
-    func urlSession(
-        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
-    ) {
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping @Sendable (URLRequest?) -> Void
+        ) {
         completionHandler(followRedirects ? request : nil)
     }
 }

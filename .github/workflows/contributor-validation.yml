@@ -49,7 +49,7 @@ jobs:
   quality:
     name: Applicable contributor checks
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 150
     defaults:
       run:
         working-directory: AdaEngine
@@ -70,6 +70,12 @@ jobs:
       - name: Determine actual changed paths
         id: scope
         run: python script/check_contribution.py ci-files --output .build-tools/contribution/ci-paths.json
+      - name: Determine External Asset Library coverage
+        id: external_assets
+        run: |
+          enabled="$(jq 'any(.[]; startswith("Plugins/ExternalAssetLibrary/") or
+            test("^Editor/Sources/AdaEditor/StudioTools/(EditorExternalAsset|EditorStudioPlugin).*\\.swift$"))' +            .build-tools/contribution/ci-paths.json)"
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
       - name: Check out the pinned local MCP dependency
         if: steps.scope.outputs.swift == 'true'
         uses: actions/checkout@v4
@@ -85,6 +91,20 @@ jobs:
       - name: Install SwiftLint
         if: steps.scope.outputs.swift == 'true'
         run: brew install swiftlint
+      - name: Check out the pinned iPad runtime
+        if: steps.external_assets.outputs.enabled == 'true'
+        working-directory: ${{ github.workspace }}
+        run: |
+          git init Sloppy
+          git -C Sloppy fetch --no-tags --no-recurse-submodules --depth=1 \
+            https://github.com/TeamSloppy/Sloppy.git 0d8fd03d0269a480b6af3fb4f40333c319e2c398
+          git -C Sloppy checkout --detach FETCH_HEAD
+      - name: Resolve Swift packages for the configured CI graph
+        if: steps.scope.outputs.swift == 'true'
+        run: |
+          swift package --scratch-path .build-tools/contribution/swift-build resolve
+          swift package --package-path Editor --scratch-path .build-tools/contribution/swift-build-editor resolve
+          git diff --stat -- Package.resolved Editor/Package.resolved
       - uses: pnpm/action-setup@v4
         if: steps.scope.outputs.web == 'true'
         with:
@@ -94,11 +114,15 @@ jobs:
         working-directory: AdaEngine/Editor/WebUI
         run: pnpm install --frozen-lockfile
       - name: Run the actual applicable profile
+        env:
+          EXTERNAL_ASSETS: ${{ steps.external_assets.outputs.enabled }}
         run: |
           paths=.build-tools/contribution/ci-paths.json
           recipes=()
           if jq -e 'any(.[]; test("(^|/)(EditorCSG|CSG)[^/]*(/|[.])"))' "$paths" >/dev/null; then
             recipes+=(--runtime-command '["bash","script/validate_studio_csg_macos.sh",".build-tools/contribution/swift-build-editor"]')
+          elif [[ "$EXTERNAL_ASSETS" == true ]]; then
+            recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","EditorExternalAssetLibraryTests|EditorAssetStoreTests|EditorWorkbenchSplitTests|EditorStudioToolsTests"]')
           elif jq -e '
             map(select((startswith("Editor/Sources/") or startswith("Sources/") or startswith("Editor/WebUI/"))
                        and (endswith(".md") or contains(".docc/") or startswith("Editor/Sources/AdaEditor/Assets/Documentation/") | not)))
@@ -109,7 +133,13 @@ jobs:
           ' "$paths" >/dev/null; then
             recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--filter","EditorDistributionTests|EditorAdaScriptLintTests"]')
           fi
+          if [[ "$EXTERNAL_ASSETS" == true ]]; then
+            recipes+=(--platform-command '["env","ADAENGINE_SKIP_SWIFTLINT=1","bash","script/shader_graph_apple_validation.sh","ipad-simulator",".build-tools/contribution/external-assets-ipad"]')
+          fi
           python script/check_contribution.py check --files-from "$paths" "${recipes[@]}"
+      - name: Report Swift resolution and working tree state
+        if: always()
+        run: git status --short
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -118,6 +148,8 @@ jobs:
             AdaEngine/.build-tools/contribution/checks/**/paths.json
             AdaEngine/.build-tools/contribution/checks/**/report.json
             AdaEngine/.build-tools/contribution/checks/**/*.log
+            AdaEngine/.build-tools/contribution/checks/**/swiftlint-declarations.json
+            AdaEngine/.build-tools/contribution/external-assets-ipad/
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()

@@ -1,6 +1,10 @@
-import AdaEngine
 import AdaScriptCompilerCore
+import AdaScripting
+#if canImport(CryptoKit)
+import CryptoKit
+#else
 import Crypto
+#endif
 import Foundation
 import Observation
 #if os(iOS)

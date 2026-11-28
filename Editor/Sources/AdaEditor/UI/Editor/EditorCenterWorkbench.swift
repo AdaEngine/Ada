@@ -77,7 +77,10 @@ struct EditorCenterWorkbench: View {
                 }
             }
             .onChange(of: studioTools?.showsExternalAssets) { _, active in
-                if active == true { showsAssetStore = false }
+                if active == true {
+                    filesBrowserPanes.remove(.primary)
+                    showsAssetStore = false
+                }
             }
             .onChange(of: playModeState) { _, state in
                 if state != .editing { viewModel.clearRetainedScenePresentations() }
@@ -132,7 +135,7 @@ extension EditorCenterWorkbench {
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         .onPrimaryInteraction {
             if pane == .primary, showsAssetStore || studioTools?.showsExternalAssets == true {
-                viewModel.focusPane(pane)
+                viewModel.focusedPane = pane
                 return
             }
             guard let document = viewModel.selectedDocument(in: pane) else {
@@ -177,6 +180,7 @@ extension EditorCenterWorkbench {
                     #if os(macOS) || os(Windows)
                     if pane == .primary {
                         Button(L10n.text("Ada Asset Store")) {
+                            filesBrowserPanes.remove(.primary)
                             studioTools?.showsExternalAssets = false
                             showsAssetStore = true
                         }
@@ -226,8 +230,15 @@ extension EditorCenterWorkbench {
         .background(compactChrome ? theme.editorColors.surface : theme.editorColors.surfaceElevated)
     }
 
+    #if !os(macOS) && !os(Windows) && !os(Linux)
     private func filesTab(in pane: EditorWorkbenchPane) -> some View {
-        Button(action: { filesBrowserPanes.insert(pane) }) {
+        Button {
+            if pane == .primary {
+                studioTools?.showsExternalAssets = false
+                showsAssetStore = false
+            }
+            filesBrowserPanes.insert(pane)
+        } label: {
             HStack(spacing: 7) {
                 Text("\u{E2C7}")
                     .font(AdaEditorMaterialSymbolFont.font(size: 14))
@@ -253,6 +264,8 @@ extension EditorCenterWorkbench {
         }
         .accessibilityIdentifier(pane == .primary ? "AdaEditor.Tab.Files" : "AdaEditor.Tab.Files.secondary")
     }
+
+    #endif
 
     private func editorTab(_ document: EditorWorkbenchDocument, active: Bool) -> some View {
         HStack(spacing: 0) {
@@ -633,13 +646,6 @@ extension EditorCenterWorkbench {
         }
     }
 
-    private func assetPreviewError(_ message: String) -> some View {
-        Text(message)
-            .font(.system(size: 12))
-            .foregroundColor(theme.editorColors.muted)
-    }
-
-    @ViewBuilder
     private func textDocumentEditor(document: EditorTextDocument) -> some View {
         switch document.id == viewModel.activeDocumentID ? viewModel.previewStatus : .hidden {
         case .hidden:
@@ -716,10 +722,6 @@ extension EditorCenterWorkbench {
         )
     }
 
-    private var showsSceneControls: Bool {
-        false
-    }
-
     private var emptyWorkbench: some View {
         ZStack {
             // Match the surrounding project and inspector surfaces when no editor is open.
@@ -751,210 +753,6 @@ extension EditorCenterWorkbench {
         )
         .id("\(document.id).tilemap-\(viewModel.tileMapResourceRevision)")
         .accessibilityIdentifier("AdaEditor.SceneDocument.\(document.title)")
-    }
-
-    private func sceneDocumentHeader(document: EditorSceneDocument) -> some View {
-        HStack(spacing: 8) {
-            Text(document.title)
-                .font(.system(size: 12))
-                .foregroundColor(theme.editorColors.text)
-            Text(document.relativePath)
-                .font(.system(size: 11))
-                .foregroundColor(theme.editorColors.muted)
-            Spacer()
-            if let status = document.statusMessage {
-                Text(status)
-                    .font(.system(size: 10))
-                    .foregroundColor(document.isDirty ? theme.editorColors.purple : theme.editorColors.muted)
-            }
-            Button(action: { viewModel.appendSceneLine(documentID: document.id) }) {
-                Text("\u{E145}")
-                    .font(AdaEditorMaterialSymbolFont.font(size: 14))
-                    .foregroundColor(theme.editorColors.text)
-                    .frame(width: 26, height: 22)
-                    .background(RoundedRectangleShape(cornerRadius: 5).fill(theme.editorColors.surfaceElevated))
-            }
-            .buttonStyle(DefaultButtonStyle())
-            Button(action: { viewModel.saveSceneDocument(id: document.id) }) {
-                Text(document.isDirty ? L10n.text("Save *") : L10n.text("Save"))
-                    .font(.system(size: 10))
-                    .foregroundColor(theme.editorColors.blue)
-                    .padding(.horizontal, 8)
-                    .frame(height: 22)
-                    .background(RoundedRectangleShape(cornerRadius: 5).fill(theme.editorColors.blue.opacity(0.12)))
-            }
-            .buttonStyle(DefaultButtonStyle())
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 34)
-        .background(theme.editorColors.surface)
-    }
-
-    private func sceneDocumentTextEditor(document: EditorSceneDocument) -> some View {
-        ScrollView([.horizontal, .vertical]) {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(viewModel.sceneLines(for: document).indices), id: \.self) { index in
-                    sceneDocumentLine(document: document, lineIndex: index)
-                }
-            }
-            .padding(.vertical, 10)
-            .padding(.trailing, 28)
-            .fixedSize(horizontal: true, vertical: true)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private func sceneDocumentLine(document: EditorSceneDocument, lineIndex: Int) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            Text(String(lineIndex + 1))
-                .font(AdaEditorCodeFont.font(family: viewModel.codeFontFamily, weight: viewModel.codeFontWeight, size: viewModel.codeFontSize - 1))
-                .foregroundColor(viewModel.codeColorPalette.lineNumber)
-                .frame(width: 46, alignment: .trailing)
-            TextField("", text: viewModel.sceneLineBinding(documentID: document.id, lineIndex: lineIndex))
-                .font(AdaEditorCodeFont.font(family: viewModel.codeFontFamily, weight: viewModel.codeFontWeight, size: viewModel.codeFontSize))
-                .foregroundColor(viewModel.codeColorPalette.plainText)
-                .textFieldStyle(PlainTextFieldStyle())
-                .frame(width: 820, height: max(22, Float(viewModel.codeFontSize * 1.8)), alignment: .leading)
-        }
-        .padding(.horizontal, 12)
-        .frame(height: max(24, Float(viewModel.codeFontSize * 2)))
-        .background(lineIndex == 0 ? viewModel.codeColorPalette.currentLineBackground.opacity(0.55) : Color.clear)
-    }
-
-    private func sceneDocumentError(message: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L10n.text("Unable to open scene"))
-                .font(.system(size: 13))
-                .foregroundColor(theme.editorColors.text)
-            Text(message)
-                .font(.system(size: 11))
-                .foregroundColor(theme.editorColors.muted)
-            Spacer()
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private func viewportGrid(size: Size, metrics: AdaEngineStyleLayoutMetrics) -> some View {
-        ZStack {
-            VStack(spacing: metrics.gridRowSpacing(for: size)) {
-                ForEach(0..<14) { index in
-                    RectangleShape()
-                        .fill(index == 7 ? theme.editorColors.blue.opacity(0.20) : theme.editorColors.border.opacity(0.32))
-                        .frame(height: index == 7 ? 2 : 1)
-                        .frame(maxWidth: .infinity)
-                }
-            }
-            .padding(.horizontal, metrics.gridHorizontalPadding(for: size))
-            .padding(.vertical, metrics.gridBottomPadding(for: size))
-
-            HStack(spacing: metrics.gridColumnSpacing(for: size)) {
-                ForEach(0..<18) { index in
-                    RectangleShape()
-                        .fill(index == 9 ? theme.editorColors.purple.opacity(0.18) : theme.editorColors.border.opacity(0.28))
-                        .frame(width: index == 9 ? 2 : 1)
-                        .frame(maxHeight: .infinity)
-                }
-            }
-            .padding(.horizontal, metrics.gridHorizontalPadding(for: size))
-            .padding(.vertical, metrics.gridBottomPadding(for: size))
-        }
-    }
-
-    private func viewportGizmo(size: Size, metrics: AdaEngineStyleLayoutMetrics) -> some View {
-        let scale = metrics.gizmoScale(for: size)
-
-        return VStack {
-            Spacer(minLength: metrics.gizmoTopPadding(for: size))
-            HStack {
-                Spacer()
-                ZStack {
-                    CircleShape()
-                        .fill(theme.editorColors.blue.opacity(0.16))
-                        .frame(width: 86 * scale, height: 86 * scale)
-                    RectangleShape()
-                        .fill(theme.editorColors.blue.opacity(0.72))
-                        .frame(width: 72 * scale, height: 2)
-                    RectangleShape()
-                        .fill(theme.editorColors.purple.opacity(0.70))
-                        .frame(width: 2, height: 72 * scale)
-                    CircleShape()
-                        .fill(theme.editorColors.text.opacity(0.82))
-                        .frame(width: 8 * scale, height: 8 * scale)
-                }
-                Spacer()
-            }
-            Spacer()
-        }
-    }
-
-    private func viewportStatus(document: EditorSceneDocument) -> some View {
-        VStack {
-            HStack {
-                Text(L10n.text("Scene · \(document.relativePath)"))
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.editorColors.muted)
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .background(RoundedRectangleShape(cornerRadius: 6).fill(theme.editorColors.surface.opacity(0.88)))
-                Spacer()
-            }
-            Spacer()
-        }
-    }
-
-    private func aiFlightBox(metrics: AdaEngineStyleLayoutMetrics) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if metrics.showsAIHeader {
-                HStack {
-                    Text("▲  \(AdaEngineStyleContent.aiTitle.uppercased())")
-                        .font(.system(size: 12))
-                        .foregroundColor(theme.editorColors.purple)
-                    Spacer()
-                    Text(AdaEngineStyleContent.aiHint)
-                        .font(.system(size: 10))
-                        .foregroundColor(theme.editorColors.muted)
-                }
-            }
-            TextField(AdaEngineStyleContent.aiPlaceholder, text: viewModel.aiPromptBinding)
-                .font(.system(size: 12))
-                .foregroundColor(theme.editorColors.text)
-                .padding(.horizontal, 12)
-                .frame(height: 38)
-                .background(RoundedRectangleShape(cornerRadius: 8).fill(theme.editorColors.background))
-                .textFieldStyle(PlainTextFieldStyle())
-                .accessibilityIdentifier("AdaEditor.AIFlightBox.Input")
-
-            if metrics.showsAIChips {
-                HStack(spacing: 8) {
-                    ForEach(metrics.visibleAIChips, id: \.self) { chip in
-                        aiChip(chip)
-                    }
-                    Spacer()
-                    Button(action: {}) {
-                        Text("\u{E5CC}")
-                    }
-                    .font(AdaEditorMaterialSymbolFont.font(size: 18))
-                    .foregroundColor(theme.editorColors.purple)
-                    .frame(width: 30, height: 28)
-                }
-            }
-        }
-        .padding(14)
-        .background(RoundedRectangleShape(cornerRadius: 16).fill(theme.editorColors.surface.opacity(0.96)))
-        .frame(maxWidth: 350)
-        .accessibilityIdentifier("AdaEditor.AIFlightBox")
-    }
-
-    private func aiChip(_ title: String) -> some View {
-        Text(L10n.tr(title))
-            .font(.system(size: 10))
-            .foregroundColor(viewModel.hoveredChip == title ? theme.editorColors.text : theme.editorColors.purple)
-            .padding(.horizontal, 9)
-            .frame(height: 26)
-            .background(RoundedRectangleShape(cornerRadius: 13).fill(viewModel.hoveredChip == title ? theme.editorColors.purple.opacity(0.24) : theme.editorColors.purple.opacity(0.10)))
-            .overlay { RoundedRectangleShape(cornerRadius: 13).stroke(theme.editorColors.purple.opacity(0.35), lineWidth: 1) }
-            .onHover { viewModel.hoveredChip = $0 ? title : nil }
     }
 }
 

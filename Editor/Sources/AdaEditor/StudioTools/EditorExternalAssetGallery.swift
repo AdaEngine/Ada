@@ -7,6 +7,7 @@ struct EditorExternalAssetGallery: View {
 
     let host: EditorStudioToolHost
     let library: EditorExternalAssetLibrary
+    private let pageSize = 24
     @Environment(\.theme) private var theme
     @State private var items: [Item] = []
     @State private var models: [UUID: URL] = [:]
@@ -29,7 +30,7 @@ struct EditorExternalAssetGallery: View {
     @State private var cacheWrite: Task<Void, Never>?
 
     private var active: Item? { items.first { $0.id == selected } }
-    private var page: ArraySlice<Item> { items.dropFirst(start).prefix(24) }
+    private var page: ArraySlice<Item> { items.dropFirst(start).prefix(pageSize) }
     private var stores: [Store] {
         library.controller?.layout.stores.compactMap { Store(rawValue: $0.id) } ?? Store.allCases
     }
@@ -186,10 +187,10 @@ struct EditorExternalAssetGallery: View {
                     .id(item.id)
                 }
             }
-            if start > 0 || items.count > start + 24 {
+            if start > 0 || items.count > start + pageSize {
                 HStack {
-                    action("Previous page") { changePage(by: -24) }.disabled(start == 0)
-                    action("Next page") { changePage(by: 24) }.disabled(items.count <= start + 24)
+                    action("Previous page") { changePage(by: -pageSize) }.disabled(start == 0)
+                    action("Next page") { changePage(by: pageSize) }.disabled(items.count <= start + pageSize)
                 }
             }
         }
@@ -491,10 +492,13 @@ struct EditorExternalAssetGallery: View {
             do {
                 if recover { try await library.reconcile() }
                 let matches = try await library.search(query, store: Store(rawValue: source))
+                let selectedIndex = matches.firstIndex { $0.id == selected }
+                let lastPage = (max(0, matches.count - 1) / pageSize) * pageSize
+                let pageStart = selectedIndex.map { ($0 / pageSize) * pageSize } ?? min(start, lastPage)
                 var files: [UUID: URL] = [:]
                 var images: [UUID: Image] = [:]
                 var waiting: [UUID] = []
-                for item in matches.dropFirst(start).prefix(24) {
+                for item in matches.dropFirst(pageStart).prefix(pageSize) {
                     try Task.checkCancellation()
                     files[item.id] = await library.modelURL(for: item)
                     if let cache = await library.thumbnailURL(for: item), let image = await library.image(at: cache) {
@@ -509,6 +513,7 @@ struct EditorExternalAssetGallery: View {
                 thumbnails = images
                 queued = waiting
                 items = matches
+                start = pageStart
                 if let selected, !matches.contains(where: { $0.id == selected }) {
                     select(nil)
                 }

@@ -39,10 +39,11 @@ final class EditorCloudToolHost {
                 name: name,
                 definition: ["type": "function", "function": ["name": .string(name), "description": .string(tool.description ?? ""), "parameters": schema]],
                 readOnly: tool.annotations?.readOnlyHint == true,
-                invoke: { [self] arguments in try await invoke(toolName, arguments: arguments) })
+                invoke: { [self] arguments in try await invoke(toolName, arguments: arguments) }
+            )
         }
         #if os(macOS) || os(Windows)
-        return isMobile ? nativeTools : nativeTools + EditorAgentStoreTools.hostedTools()
+            return isMobile ? nativeTools : nativeTools + EditorAgentStoreTools.hostedTools()
         #else
         return nativeTools
         #endif
@@ -50,8 +51,12 @@ final class EditorCloudToolHost {
     private func invoke(_ name: String, arguments: EditorCloudValue) async throws -> String {
         try Task.checkCancellation()
         let args = try JSONDecoder().decode([String: Value].self, from: JSONEncoder().encode(arguments))
-        if name == "editor.files.list" { return try listFiles() }
-        if ["editor.file.read", "editor.file.write", "editor.file.patch"].contains(name) { return try file(name, args) }
+        if name == "editor.files.list" {
+            return try listFiles()
+        }
+        if ["editor.file.read", "editor.file.write", "editor.file.patch"].contains(name) {
+            return try file(name, args)
+        }
         if isMobile {
             let result: EditorMobileAgentToolResult
             if name == "editor.build.start" { result = mobile.build() } else { result = await mobile.handle(name: name, arguments: args) }
@@ -76,7 +81,7 @@ final class EditorCloudToolHost {
             result = await EditorAgentAuthoringMCPTools.handle(name: name, arguments: args)
         }
         guard let result else { throw EditorAIError.invalidResponse }
-        let text = String(decoding: try JSONEncoder().encode(result), as: UTF8.self)
+        let text = try EditorAgentToolEncoding.string(JSONEncoder().encode(result))
         guard result.isError != true else { throw EditorAgentServiceError.providerFailure(text) }
         return text
     }
@@ -166,10 +171,19 @@ final class EditorCloudToolHost {
             EditorMobileAgentTools.tool("editor.files.list", "List project source, scene and asset paths."),
             EditorMobileAgentTools.tool("editor.file.read", "Read a project text file before changing it.", ["path": path], ["path"]),
             EditorMobileAgentTools.tool(
-                "editor.file.write", "Create a NEW project text file. Use patch for existing files.", ["path": path, "content": text], ["path", "content"], readOnly: false),
+                "editor.file.write",
+                "Create a NEW project text file. Use patch for existing files.",
+                ["path": path, "content": text],
+                ["path", "content"],
+                readOnly: false
+            ),
             EditorMobileAgentTools.tool(
-                "editor.file.patch", "Replace exactly one occurrence in an existing text file. Read it first.", ["path": path, "oldText": text, "newText": text],
-                ["path", "oldText", "newText"], readOnly: false),
+                "editor.file.patch",
+                "Replace exactly one occurrence in an existing text file. Read it first.",
+                ["path": path, "oldText": text, "newText": text],
+                ["path", "oldText", "newText"],
+                readOnly: false
+            ),
         ]
     }
     private enum MobileEditorTool {
