@@ -134,7 +134,7 @@ jobs:
           if jq -e 'any(.[]; test("(^|/)(EditorCSG|CSG)[^/]*(/|[.])"))' "$paths" >/dev/null; then
             recipes+=(--runtime-command '["bash","script/validate_studio_csg_macos.sh",".build-tools/contribution/swift-build-editor"]')
           elif [[ "$EXTERNAL_ASSETS" == true ]]; then
-            recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","EditorExternalAssetLibraryTests|EditorAssetStoreTests|EditorWorkbenchSplitTests|EditorStudioToolsTests"]')
+            recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","EditorStudioPluginLibraryTests|EditorAssetStoreTests|EditorWorkbenchSplitTests|EditorStudioToolsTests"]')
           elif jq -e '
             map(select((startswith("Editor/Sources/") or startswith("Sources/") or startswith("Editor/WebUI/"))
                        and (endswith(".md") or contains(".docc/") or startswith("Editor/Sources/AdaEditor/Assets/Documentation/") | not)))

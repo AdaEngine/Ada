@@ -16,25 +16,31 @@ See the [External Asset Library walkthrough](EditorGuide.md#asset-store).
 
 ### Register an asset gallery
 
-Studio Tools API 3 adds the `assetGallery` workbench template. A version 2 package
-sets `workbench` to its `.ui` declaration, such as `Sources/AssetLibrary.ui`. The declaration chooses the template,
-sets the localized tab title, lists store choices, and names callbacks in the AdaScript
-tool. Studio mounts the responsive gallery and runs a callback with detached records
-when the user searches, adds a listing, or requests a change to a local attachment.
+Studio Tools API 3 lets a version 2 plugin manifest register a `workbench`
+document under `Sources/`. The document declares its collection metadata and
+a `scene` in the AdaUI format. Set the workbench document's `version` to `2`.
+Compose the screen with standard stacks, conditional views and grids and the
+Studio controls for buttons, inputs, thumbnails, and model previews. The package
+provides its own labels and responsive layout, including its compact and wide
+branches. Studio renders the document using the editor theme and platform input.
 
-For example, a filter callback receives `rows`, `query` and `store` and returns a list
-of asset IDs from those rows. The script can update its search rules in a subsequent
-ZIP. The host checks returned IDs, handles the file picker and GLB importer, and stores
-each plugin's library under `.ada-plugin-data/<plugin-id>/` in the current project.
-The script receives asset IDs and local availability flags. Studio keeps file paths
-and preview rendering in the host.
+The document declares its sources and script callbacks for identifying a listing,
+filtering records, and deciding actions on attachments. The filter receives
+`rows`, `query` and `store` and returns IDs from those rows. Scene actions invoke
+scoped collection operations such as `search`, `addRecord`, `chooseModel` and
+`importModel`. Studio validates IDs and callback results, handles the file
+picker and GLB importer, and stores data under `.ada-plugin-data/<plugin-id>/`
+in the current project. File paths stay in Studio.
 
-Version 2 package AI handlers receive the same detached row data and the validated
-tool arguments. Their callbacks return maps or lists through the restricted runtime.
-Studio still requires project AI access and validates the returned data before the
-model sees it. This also applies on iPad when the connected Ada AI provider supports
-Studio plugin tools. Install a higher package version through **Install Plugin ZIP** and
-review its access. Existing External Asset Library records are adopted on activation.
+Ada AI handlers receive detached row data and validated arguments. The connected
+provider must support Studio plugin tools and the project must grant AI access.
+Each source value in the search schema comes from the installed workbench.
+
+Install a newer ZIP through **Install Plugin ZIP** and review its access. External
+Asset Library 3.0 supplies the complete gallery document. Updating from older
+packages preserves current project data. When replacing a managed native-view
+package, Studio can adopt its previous collection directory if the replacement
+declares that directory and its contents match the collection format.
 
 Browse the [External Asset Library example](https://github.com/AdaEngine/ExternalAssetsPlugin)
 for a complete layout, script, and package builder.

@@ -5,7 +5,7 @@ import Synchronization
 
 /// A data source for Studio's reusable asset gallery. Callbacks run inside the restricted VM.
 @MainActor
-final class EditorStudioAssetGalleryController {
+final class EditorStudioPluginWorkbenchController {
     struct Layout: Decodable, Sendable {
         struct Store: Decodable, Sendable {
             let id: String
@@ -23,19 +23,29 @@ final class EditorStudioAssetGalleryController {
         }
 
         let version: Int
-        let template: String
         let title: EditorStudioPluginManifest.LocalizedText
         let stores: [Store]
         let actions: Actions
+        let scene: UISceneDocument
+        let strings: [String: EditorStudioPluginManifest.LocalizedText]
+        let legacyDirectory: String?
+        let detailsWidth: Float
+        let wideAt: Float
 
         static func decode(_ data: Data) throws -> Self {
             let layout = try JSONDecoder().decode(Self.self, from: data)
-            guard layout.version == 1, layout.template == "assetGallery", layout.title.isValidDescription,
+            guard layout.version == 2, layout.title.isValidDescription, layout.strings.count <= 96,
+                  layout.strings.values.allSatisfy(\.isValidDescription), (180...540).contains(layout.detailsWidth),
+                  (500...1_200).contains(layout.wideAt), layout.wideAt - layout.detailsWidth >= 240,
                   (1...8).contains(layout.stores.count), Set(layout.stores.map(\.id)).count == layout.stores.count,
                   layout.stores.allSatisfy({ store in
-                      EditorExternalAssetLibrary.Store(rawValue: store.id) != nil && !store.title.isEmpty && store.title.utf8.count <= 128 &&
-                      EditorStudioAssetGalleryController.isPublicHTTPS(store.homepage)
+                      EditorStudioPluginLibrary.Store(rawValue: store.id) != nil && !store.title.isEmpty && store.title.utf8.count <= 128 &&
+                      EditorStudioPluginWorkbenchController.isPublicHTTPS(store.homepage)
                   }) else { throw EditorStudioPluginManifest.Failure.manifest }
+            try layout.scene.validate()
+            var count = 0
+            layout.scene.root.visit { _ in count += 1 }
+            guard count <= 200, layout.scene.actions.count <= 30 else { throw EditorStudioPluginManifest.Failure.manifest }
             return layout
         }
     }

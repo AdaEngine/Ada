@@ -3,11 +3,9 @@ import Foundation
 struct EditorStudioPluginManifest: Decodable, Sendable {
     static let filename = "plugin.json"
     static let sourceDirectory = "Sources"
-    static let assetLibraryID = "studio.external-asset-library"
     static let fileLimit = 64 * 1024
 
     enum ActionKind: String, Decodable, Sendable { case assetSearch, tool }
-    enum View: String, Decodable, Sendable { case externalAssets }
     enum SourceLayout: Hashable { case flat, sources }
 
     struct Action: Decodable, Sendable {
@@ -36,7 +34,8 @@ struct EditorStudioPluginManifest: Decodable, Sendable {
 
     let version: Int
     let id: String
-    let view: View?
+    /// Retained for reading receipts of old native-view packages during upgrade.
+    let view: String?
     let workbench: String?
     let actions: [Action]
 
@@ -103,7 +102,7 @@ struct EditorStudioPluginManifest: Decodable, Sendable {
             throw Failure.manifest
         }
         if version == 1 {
-            guard workbench == nil, view == nil || id == Self.assetLibraryID else { throw Failure.manifest }
+            guard workbench == nil, view.map({ Self.acceptsID($0.lowercased(), punctuation: "-") }) != false else { throw Failure.manifest }
         } else {
             guard view == nil, let workbench, workbench.hasSuffix(".ui"),
                   workbench.utf8.count <= 72, Self.sourceLayout(of: workbench) != nil else {
@@ -128,11 +127,6 @@ struct EditorStudioPluginManifest: Decodable, Sendable {
                     guard input["properties"][key]["type"].string == "string",
                           input["required"].array.contains(.string(key)) else { throw Failure.manifest }
                 }
-            }
-            if action.binding.hasPrefix("native_") {
-                let known = (action.kind == .assetSearch && action.binding == "native_search") ||
-                    (action.kind == .tool && action.binding == "native_details" && action.assetReferenceInput == "asset")
-                guard view == .externalAssets, known else { throw Failure.manifest }
             }
         }
     }

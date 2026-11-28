@@ -11,7 +11,7 @@ struct EditorStudioToolsSettings: View {
         VStack(alignment: .leading, spacing: 20) {
             if EditorStudioToolsPlatform.current != nil {
                 Button(L10n.text("Install Plugin ZIP"), action: install)
-                    .buttonStyle(EditorExternalAssetActionStyle(theme: theme, primary: true))
+                    .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: true))
                     .disabled(installTask != nil)
                     .accessibilityIdentifier("studio.tools.install-zip")
             }
@@ -32,12 +32,12 @@ struct EditorStudioToolsSettings: View {
                             Button(L10n.text("Revoke Access")) { host.disable(definition.schema.id) }
                                 .font(.system(size: 12))
                                 .foregroundColor(Color(red: 232 / 255, green: 96 / 255, blue: 96 / 255))
-                                .buttonStyle(EditorExternalAssetActionStyle(theme: theme, primary: false))
+                                .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
                                 .accessibilityIdentifier("studio.tools.revoke." + definition.schema.id)
                         } else {
                             Button(L10n.text("Enable…")) { host.enable(definition.schema.id, presentation: .settings) }
                                 .disabled(host.unavailabilityReason(definition) != nil)
-                                .buttonStyle(EditorExternalAssetActionStyle(theme: theme, primary: false))
+                                .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
                                 .accessibilityIdentifier("studio.tools.enable." + definition.schema.id)
                         }
                     }
@@ -68,13 +68,13 @@ struct EditorStudioToolsSettings: View {
                                     host.uninstallPlugin(definition)
                                     pendingRemoval = nil
                                 }
-                                .buttonStyle(EditorExternalAssetActionStyle(theme: theme, primary: false))
+                                .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
                                 Button(L10n.text("Cancel")) { pendingRemoval = nil }
-                                    .buttonStyle(EditorExternalAssetActionStyle(theme: theme, primary: false))
+                                    .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
                             }
                         } else if EditorStudioPluginInstaller.isManaged(definition) {
                             Button(L10n.text("Uninstall Plugin")) { pendingRemoval = definition.schema.id }
-                                .buttonStyle(EditorExternalAssetActionStyle(theme: theme, primary: false))
+                                .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
                         }
                     }
                     if let reason = host.unavailabilityReason(definition) {

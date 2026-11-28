@@ -18,14 +18,14 @@ final class EditorStudioPluginTurn {
 
     private static let searchInput: EditorCloudValue = [
         "type": "object", "additionalProperties": false, "required": ["query"],
-        "properties": ["query": ["type": "string", "maxLength": 120], "store": ["type": "string", "enum": ["fab", "unity"]]]
+        "properties": ["query": ["type": "string", "maxLength": 120], "store": ["type": "string", "maxLength": 32]]
     ]
 
     private static let entitySchema: EditorCloudValue = [
         "type": "object", "additionalProperties": false, "required": ["asset", "name", "store", "localFile"],
         "properties": [
             "asset": ["type": "string", "maxLength": 36], "name": ["type": "string", "maxLength": 480],
-            "store": ["type": "string", "enum": ["fab", "unity"]], "localFile": ["type": "boolean"]
+            "store": ["type": "string", "maxLength": 32], "localFile": ["type": "boolean"]
         ]
     ]
 
@@ -47,7 +47,7 @@ final class EditorStudioPluginTurn {
             guard let grant = host.pluginGrant(id: definition.schema.id) else { continue }
             var searchInput = Self.searchInput
             var searchOutput = Self.searchOutput
-            if let stores = host.assetGalleries[definition.schema.id]?.controller?.layout.stores {
+            if let stores = host.pluginLibraries[definition.schema.id]?.controller.layout.stores {
                 let values: EditorCloudValue = .array(stores.map { .string($0.id) })
                 searchInput["properties"]["store"]["enum"] = values
                 searchOutput["properties"]["assets"]["items"]["properties"]["store"]["enum"] = values
@@ -106,17 +106,12 @@ final class EditorStudioPluginTurn {
             localInput[field] = .string(reference.identifier)
         }
         var result: EditorCloudValue
-        switch binding.action.binding {
-        case "native_search", "native_details":
-            result = try await performLibraryCall(binding.action.binding, plugin: plugin, input: localInput)
-        default:
-            if binding.definition.manifest?.workbench != nil, let library = host?.assetGalleries[plugin] {
-                result = try await library.performAI(binding.action.binding, input: localInput)
-            } else {
-                let tool = try AdaScriptToolRuntime(sources: binding.definition.sources, schema: binding.definition.schema, grantedPermissions: [], readOnlyTool: true)
-                let json = try tool.performReadOnlyTool(binding.action.binding, inputJSON: Self.encode(localInput))
-                result = try JSONDecoder().decode(EditorCloudValue.self, from: Data(json.utf8))
-            }
+        if binding.definition.manifest?.workbench != nil, let library = host?.pluginLibraries[plugin] {
+            result = try await library.performAI(binding.action.binding, input: localInput)
+        } else {
+            let tool = try AdaScriptToolRuntime(sources: binding.definition.sources, schema: binding.definition.schema, grantedPermissions: [], readOnlyTool: true)
+            let json = try tool.performReadOnlyTool(binding.action.binding, inputJSON: Self.encode(localInput))
+            result = try JSONDecoder().decode(EditorCloudValue.self, from: Data(json.utf8))
         }
         _ = try await authorized(id)
         try binding.output.validate(result)
@@ -137,27 +132,6 @@ final class EditorStudioPluginTurn {
         var result = asset
         result["asset"] = .string(ticket.uuidString)
         return result
-    }
-
-    private func performLibraryCall(_ action: String, plugin: String, input: EditorCloudValue) async throws -> EditorCloudValue {
-        guard let library = host?.assetGalleries[plugin] else { throw EditorStudioPluginManifest.Failure.unavailable }
-        if action == "native_details" {
-            guard let value = input["asset"].string, let id = UUID(uuidString: value),
-                  let item = try await library.listing(id: id) else { throw EditorStudioPluginManifest.Failure.unavailable }
-            return await entity(item, library: library)
-        }
-        let store = input["store"].string.flatMap(EditorExternalAssetLibrary.Store.init(rawValue:))
-        let matches = try await library.search(input["query"].string ?? "", store: store)
-        var results: [EditorCloudValue] = []
-        for item in matches.prefix(20) {
-            results.append(await entity(item, library: library))
-        }
-        return ["assets": .array(results)]
-    }
-
-    private func entity(_ item: EditorExternalAssetLibrary.Listing, library: EditorExternalAssetLibrary) async -> EditorCloudValue {
-        let local = await library.modelURL(for: item) != nil
-        return ["asset": .string(item.id.uuidString), "name": .string(item.title), "store": .string(item.store.rawValue), "localFile": .bool(local)]
     }
 
     private func authorized(_ id: String?) async throws -> Binding {

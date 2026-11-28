@@ -1,6 +1,6 @@
 # External Asset Library implementation
 
-Implement the approved [gallery](../Designs/external-asset-library.md) and [Studio plugin AI contract](../Designs/studio-plugin-ai-capabilities.md) for desktop. The independently packaged Store deliverable lives under `Plugins/ExternalAssetLibrary`.
+Implement the approved [gallery](../Designs/external-asset-library.md) and [Studio plugin AI contract](../Designs/studio-plugin-ai-capabilities.md) for desktop. The independently packaged Store deliverable lives under [ExternalAssetsPlugin](https://github.com/AdaEngine/ExternalAssetsPlugin).
 
 1. Implement the versioned plugin package, validated ZIP installation, project-local discovery and access grants. Prove that invalid packages and disabled or replaced plugins cannot activate contributions.
 2. Implement the shared project library and file lifecycle. Test listing identity, title search, source filters, model validation, cancellation, duplicate import recovery and managed deletion against temporary projects.

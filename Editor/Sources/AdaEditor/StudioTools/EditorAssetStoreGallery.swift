@@ -162,7 +162,7 @@ struct EditorAssetStoreGallery: View {
                 }
                 .frame(width: max(1, width - 16))
             }
-            .buttonStyle(EditorExternalAssetActionStyle(theme: theme, primary: false))
+            .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
         }
     }
 
@@ -225,7 +225,7 @@ struct EditorAssetStoreGallery: View {
             .padding(6)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(EditorExternalAssetCardStyle(theme: theme, selected: selected == item.id))
+        .buttonStyle(EditorStudioCollectionCardStyle(theme: theme, selected: selected == item.id))
         .accessibilityIdentifier("studio.asset-store.item." + item.id.uuidString)
     }
 
@@ -237,7 +237,7 @@ struct EditorAssetStoreGallery: View {
             Text(item.title).font(.system(size: 16, weight: .semibold))
             Text(item.authorName).font(.system(size: 11)).foregroundColor(theme.editorColors.muted)
             if let modelFile {
-                EditorExternalAssetModelView(file: modelFile, interactive: true).frame(height: height).id(modelFile)
+                EditorStudioModelPreview(file: modelFile, interactive: true).frame(height: height).id(modelFile)
                 action("Show cover") { clearModel() }
             } else {
                 EditorAssetStoreArtwork(id: artworkID, height: height).id(artworkID)
@@ -287,7 +287,7 @@ struct EditorAssetStoreGallery: View {
             Text(L10n.tr(key)).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 .frame(maxWidth: fullWidth ? .infinity : nil)
         }
-        .buttonStyle(EditorExternalAssetActionStyle(theme: theme, primary: primary))
+        .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: primary))
     }
 
     private func caption(_ key: String) -> some View {

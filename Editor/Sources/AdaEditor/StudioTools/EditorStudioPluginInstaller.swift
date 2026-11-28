@@ -32,6 +32,7 @@ enum EditorStudioPluginInstaller {
         } catch { throw failure }
         guard let manifestFile = files.first(where: { $0.path == EditorStudioPluginManifest.filename }) else { throw failure }
         let manifest = try EditorStudioPluginManifest.decode(manifestFile.data)
+        guard manifest.view == nil else { throw EditorStudioPluginManifest.Failure.platform }
         try manifest.validatePackagePaths(files.map(\.path))
         let sources: [AdaScriptCompilerSource] = try files.filter { $0.path.hasSuffix(".ada") }.map {
             guard let text = String(data: $0.data, encoding: .utf8) else { throw failure }
@@ -74,29 +75,38 @@ enum EditorStudioPluginInstaller {
         }
         let receipt = Dictionary(uniqueKeysWithValues: files.map { ($0.path, fingerprint($0.data)) })
         try JSONEncoder().encode(receipt).write(to: staging.appendingPathComponent(receiptName), options: .withoutOverwriting)
+        var migration: String?
         if manifest.version == 2 {
-            _ = try EditorStudioAssetGalleryController(definition: .init(
+            let controller = try EditorStudioPluginWorkbenchController(definition: .init(
                 schema: schema,
                 sources: sources,
                 directory: staging,
                 manifest: manifest,
                 manifestRevision: manifestFile.data.base64EncodedString()
             ))
+            let library = EditorStudioPluginLibrary(project: project, controller: controller, pluginID: manifest.id)
+            _ = try EditorStudioCollectionSession(host: nil, library: library)
+            if let view = existing?.manifest?.view, let directory = controller.layout.legacyDirectory,
+               directory == EditorStudioPluginStorage.legacyCollection(for: view) {
+                migration = directory
+            }
         }
         try replacing(manifest.id) {
-            if manifest.version == 2 {
-                let storage = try EditorStudioPluginStorage(project: project, plugin: manifest.id)
-                try storage.adoptLegacyLibraryIfNeeded()
-            }
             if !isUpdate {
                 try manager.moveItem(at: staging, to: destination)
                 return
             }
             let backup = root.appendingPathComponent(".studio-update-" + manifest.id, isDirectory: true)
             try manager.moveItem(at: destination, to: backup)
+            var published = false
             do {
                 try manager.moveItem(at: staging, to: destination)
+                published = true
+                if let migration {
+                    try EditorStudioPluginStorage(project: project, plugin: manifest.id).adoptLegacyCollection(migration)
+                }
             } catch {
+                if published { try removeManagedDirectory(destination) }
                 try manager.moveItem(at: backup, to: destination)
                 throw error
             }

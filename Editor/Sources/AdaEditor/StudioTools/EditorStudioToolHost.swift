@@ -40,10 +40,10 @@ final class EditorStudioToolHost {
     private(set) var permissionRequest: EditorStudioToolPermissionRequest?
     private(set) var enabledIDs: Set<String> = []
     private(set) var pluginAIIDs: Set<String> = []
-    private(set) var assetGalleries: [String: EditorExternalAssetLibrary] = [:]
-    private(set) var selectedAssetGalleryID: String?
-    var externalAssets: EditorExternalAssetLibrary? { selectedAssetGalleryID.flatMap { assetGalleries[$0] } }
-    var showsExternalAssets = false
+    private(set) var pluginLibraries: [String: EditorStudioPluginLibrary] = [:]
+    private(set) var selectedPluginWorkbenchID: String?
+    var activePluginLibrary: EditorStudioPluginLibrary? { selectedPluginWorkbenchID.flatMap { pluginLibraries[$0] } }
+    var showsPluginWorkbench = false
     private(set) var projectGeneration = UUID()
     @ObservationIgnored private var signatures: [String: String] = [:]
     @ObservationIgnored private var uiSignatures: [String: String] = [:]
@@ -142,22 +142,14 @@ final class EditorStudioToolHost {
     private func install(_ definition: EditorStudioToolDefinition, projectURL: URL, overrides: [String: String]) throws {
         if let reason = unavailabilityReason(definition) { throw EditorStudioToolDiscovery.Failure(reason) }
         let id = definition.schema.id
-        if let manifest = definition.manifest, manifest.view == .externalAssets || manifest.workbench != nil {
-            if signatures[id] == definition.signature, assetGalleries[id] != nil {
+        if definition.manifest?.workbench != nil {
+            if signatures[id] == definition.signature, pluginLibraries[id] != nil {
                 return
             }
-            let controller = manifest.workbench == nil ? nil : try EditorStudioAssetGalleryController(definition: definition)
-            if controller != nil {
-                let storage = try EditorStudioPluginStorage(project: projectURL, plugin: id)
-                if let previous = assetGalleries[id], previous.controller == nil {
-                    try previous.access.commit(retiring: true) { try storage.adoptLegacyLibraryIfNeeded() }
-                } else {
-                    try storage.adoptLegacyLibraryIfNeeded()
-                }
-            }
-            assetGalleries[id]?.access.retire()
-            assetGalleries[id] = EditorExternalAssetLibrary(project: projectURL, controller: controller, pluginID: id)
-            if selectedAssetGalleryID == nil { selectedAssetGalleryID = id }
+            let controller = try EditorStudioPluginWorkbenchController(definition: definition)
+            pluginLibraries[id]?.access.retire()
+            pluginLibraries[id] = EditorStudioPluginLibrary(project: projectURL, controller: controller, pluginID: id)
+            if selectedPluginWorkbenchID == nil { selectedPluginWorkbenchID = id }
             signatures[id] = definition.signature
             return
         }
@@ -217,10 +209,10 @@ final class EditorStudioToolHost {
         enabledIDs.remove(id)
         pluginAIIDs.remove(id)
         pluginGrants[id] = nil
-        assetGalleries.removeValue(forKey: id)?.access.retire()
-        if id == selectedAssetGalleryID {
-            showsExternalAssets = false
-            selectedAssetGalleryID = assetGalleries.keys.min()
+        pluginLibraries.removeValue(forKey: id)?.access.retire()
+        if id == selectedPluginWorkbenchID {
+            showsPluginWorkbench = false
+            selectedPluginWorkbenchID = pluginLibraries.keys.min()
         }
         if !panels.contains(where: { $0.id == selectedPanelID }) { selectedPanelID = panels.first?.id }
     }
@@ -454,6 +446,9 @@ extension EditorStudioToolHost {
     }
 
     func unavailabilityReason(_ definition: EditorStudioToolDefinition) -> String? {
+        if definition.manifest?.view != nil {
+            return L10n.tr("The Studio plugin manifest is invalid or unsupported.")
+        }
         guard let platform = EditorStudioToolsPlatform.current, [1, 2, 3].contains(definition.schema.apiVersion),
               definition.schema.platforms.contains(platform), platform != .iPadOS || definition.manifest?.version == 2 else {
             return "This tool requires an unsupported Studio API or platform."
@@ -499,19 +494,19 @@ extension EditorStudioToolHost {
 }
 
 extension EditorStudioToolHost {
-    func galleryTitle(_ id: String) -> String {
-        guard let title = assetGalleries[id]?.controller?.layout.title else {
-            return L10n.text("External Asset Library")
+    func workbenchTitle(_ id: String) -> String {
+        guard let title = pluginLibraries[id]?.controller.layout.title else {
+            return definitions.first(where: { $0.schema.id == id })?.schema.name ?? id
         }
         return EditorLocalization.shared.language == .russian ? title.ru : title.en
     }
 
-    func openAssetGallery(_ id: String) {
-        guard assetGalleries[id] != nil else {
+    func openPluginWorkbench(_ id: String) {
+        guard pluginLibraries[id] != nil else {
             return
         }
-        selectedAssetGalleryID = id
-        showsExternalAssets = true
+        selectedPluginWorkbenchID = id
+        showsPluginWorkbench = true
     }
 
     func installPlugin(_ archive: URL, generation: UUID) {
@@ -520,7 +515,7 @@ extension EditorStudioToolHost {
         }
         do {
             _ = try EditorStudioPluginInstaller.install(archive, in: projectURL) { id, publish in
-                if let library = self.assetGalleries[id] {
+                if let library = self.pluginLibraries[id] {
                     try library.access.commit(retiring: true, publish)
                 } else {
                     try publish()
@@ -570,9 +565,9 @@ extension EditorStudioToolHost {
 
     func pluginGrant(id: String) -> UUID? { pluginGrants[id] }
 
-    var externalAssetDestination: URL? { editor?.projectAssetsURL }
+    var pluginAssetDestination: URL? { editor?.projectAssetsURL }
 
-    func finishExternalAssetImport() throws {
+    func finishPluginAssetImport() throws {
         guard let editor, let projectURL else {
             return
         }

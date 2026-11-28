@@ -3801,19 +3801,25 @@
       },
       {
         "kind": "text",
-        "text": "Studio Tools API 3 adds the `assetGallery` workbench template. A version 2 package\nsets `workbench` to its `.ui` declaration, such as `Sources/AssetLibrary.ui`. The declaration chooses the template,\nsets the localized tab title, lists store choices, and names callbacks in the AdaScript\ntool. Studio mounts the responsive gallery and runs a callback with detached records\nwhen the user searches, adds a listing, or requests a change to a local attachment.",
+        "text": "Studio Tools API 3 lets a version 2 plugin manifest register a `workbench`\ndocument under `Sources/`. The document declares its collection metadata and\na `scene` in the AdaUI format. Set the workbench document's `version` to `2`.\nCompose the screen with standard stacks, conditional views and grids and the\nStudio controls for buttons, inputs, thumbnails, and model previews. The package\nprovides its own labels and responsive layout, including its compact and wide\nbranches. Studio renders the document using the editor theme and platform input.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
-        "text": "For example, a filter callback receives `rows`, `query` and `store` and returns a list\nof asset IDs from those rows. The script can update its search rules in a subsequent\nZIP. The host checks returned IDs, handles the file picker and GLB importer, and stores\neach plugin's library under `.ada-plugin-data/<plugin-id>/` in the current project.\nThe script receives asset IDs and local availability flags. Studio keeps file paths\nand preview rendering in the host.",
+        "text": "The document declares its sources and script callbacks for identifying a listing,\nfiltering records, and deciding actions on attachments. The filter receives\n`rows`, `query` and `store` and returns IDs from those rows. Scene actions invoke\nscoped collection operations such as `search`, `addRecord`, `chooseModel` and\n`importModel`. Studio validates IDs and callback results, handles the file\npicker and GLB importer, and stores data under `.ada-plugin-data/<plugin-id>/`\nin the current project. File paths stay in Studio.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
-        "text": "Version 2 package AI handlers receive the same detached row data and the validated\ntool arguments. Their callbacks return maps or lists through the restricted runtime.\nStudio still requires project AI access and validates the returned data before the\nmodel sees it. This also applies on iPad when the connected Ada AI provider supports\nStudio plugin tools. Install a higher package version through **Install Plugin ZIP** and\nreview its access. Existing External Asset Library records are adopted on activation.",
+        "text": "Ada AI handlers receive detached row data and validated arguments. The connected\nprovider must support Studio plugin tools and the project must grant AI access.\nEach source value in the search schema comes from the installed workbench.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Install a newer ZIP through **Install Plugin ZIP** and review its access. External\nAsset Library 3.0 supplies the complete gallery document. Updating from older\npackages preserves current project data. When replacing a managed native-view\npackage, Studio can adopt its previous collection directory if the replacement\ndeclares that directory and its contents match the collection format.",
         "level": 0,
         "links": []
       },

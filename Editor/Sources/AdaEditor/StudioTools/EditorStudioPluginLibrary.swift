@@ -3,11 +3,8 @@ import AdaAssets
 import AdaUIDescription
 import Foundation
 
-actor EditorExternalAssetLibrary {
+actor EditorStudioPluginLibrary {
     struct Store: RawRepresentable, Hashable, Codable, Sendable {
-        static let fab = Store(validated: "fab")
-        static let unity = Store(validated: "unity")
-        static let allCases: [Self] = [.fab, .unity]
         let rawValue: String
 
         init?(rawValue: String) {
@@ -17,12 +14,6 @@ actor EditorExternalAssetLibrary {
             }
             self.rawValue = rawValue
         }
-
-        private init(validated rawValue: String) { self.rawValue = rawValue }
-
-        var title: String { self == .fab ? "Fab" : (self == .unity ? "Unity Asset Store" : rawValue) }
-        var host: String { self == .fab ? "www.fab.com" : "assetstore.unity.com" }
-        var home: URL? { URL(string: "https://" + host) }
     }
 
     struct Listing: Codable, Equatable, Identifiable, Sendable {
@@ -40,7 +31,7 @@ actor EditorExternalAssetLibrary {
 
         var errorDescription: String? {
             switch self {
-            case .listing: "Enter a Fab or Unity Asset Store listing link."
+            case .listing: "The Studio plugin action is unavailable."
             case .name: "Enter an asset name between 1 and 120 characters."
             case .unavailable: "This asset is no longer available in the library."
             case .file: "Choose a supported local asset file."
@@ -52,63 +43,27 @@ actor EditorExternalAssetLibrary {
     private let project: URL
     private let storage: EditorStudioPluginStorage?
     private let fileManager = FileManager.default
-    nonisolated let controller: EditorStudioAssetGalleryController?
+    nonisolated let controller: EditorStudioPluginWorkbenchController
     nonisolated let access: EditorStudioPluginAccess
 
-    init(project: URL, controller: EditorStudioAssetGalleryController? = nil, pluginID: String = EditorStudioPluginManifest.assetLibraryID) {
+    init(project: URL, controller: EditorStudioPluginWorkbenchController, pluginID: String) {
         self.project = project.standardizedFileURL.resolvingSymlinksInPath()
         storage = try? EditorStudioPluginStorage(project: self.project, plugin: pluginID)
         self.controller = controller
-        access = controller?.access ?? EditorStudioPluginAccess()
-    }
-
-    static func identity(_ raw: String) throws -> (store: Store, key: String, url: URL) {
-        guard raw.utf8.count <= 2048, var url = URLComponents(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
-              url.scheme?.lowercased() == "https", url.user == nil, url.password == nil, url.port == nil else { throw Failure.listing }
-        let segments = url.path.split(separator: "/").map(String.init)
-        let store: Store
-        let key: String
-        switch url.host?.lowercased() {
-        case "fab.com", "www.fab.com":
-            guard segments.count == 2, segments[0] == "listings", let id = UUID(uuidString: segments[1]) else { throw Failure.listing }
-            store = .fab
-            key = id.uuidString.lowercased()
-            url.path = "/listings/" + key
-        case "assetstore.unity.com":
-            let parts = segments
-            guard parts.count >= 2, let id = parts.last?.split(separator: "-").last,
-                  parts.first == "packages", parts.dropFirst().allSatisfy({
-                      $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }
-                  }),
-                  !id.isEmpty, id.utf8.allSatisfy({ (48...57).contains($0) }) else { throw Failure.listing }
-            store = .unity
-            key = String(id)
-            url.path = "/" + parts.joined(separator: "/")
-        default: throw Failure.listing
-        }
-        url.host = store.host
-        url.query = nil
-        url.fragment = nil
-        guard let canonical = url.url else { throw Failure.listing }
-        return (store, key, canonical)
+        access = controller.access
     }
 
     func search(_ query: String = "", store: Store? = nil) async throws -> [Listing] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let controller {
-            let all = try sortedListings()
-            let result = try await controller.call(controller.layout.actions.filter, searchInput(query: query, store: store?.rawValue ?? "", listings: all))
-            guard let ids = result.array, ids.count <= all.count else { throw Failure.location }
-            let records = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
-            var seen = Set<UUID>()
-            return try ids.map { value in
-                guard let raw = value.string, let id = UUID(uuidString: raw), let listing = records[id], seen.insert(id).inserted else { throw Failure.location }
-                return listing
-            }
+        let all = try sortedListings()
+        let result = try await controller.call(controller.layout.actions.filter, searchInput(query: query, store: store?.rawValue ?? "", listings: all))
+        guard let ids = result.array, ids.count <= all.count else { throw Failure.location }
+        let records = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+        var seen = Set<UUID>()
+        return try ids.map { value in
+            guard let raw = value.string, let id = UUID(uuidString: raw), let listing = records[id], seen.insert(id).inserted else { throw Failure.location }
+            return listing
         }
-        return try read().filter {
-            (store == nil || $0.store == store) && (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query))
-        }.sorted { ($0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending) }
     }
 
     func add(title: String, link: String) async throws -> Listing {
@@ -127,16 +82,13 @@ actor EditorExternalAssetLibrary {
     }
 
     private func listingIdentity(_ link: String) async throws -> (store: Store, key: String, url: URL) {
-        guard let controller else {
-            return try Self.identity(link)
-        }
-        let input = try EditorStudioAssetGalleryController.listingInput(link)
+        let input = try EditorStudioPluginWorkbenchController.listingInput(link)
         let result = try await controller.call(controller.layout.actions.identify, input)
         guard case let .object(values) = result, let store = values["store"]?.string.flatMap(Store.init(rawValue:)),
               let layoutStore = controller.layout.stores.first(where: { $0.id == store.rawValue }),
               let key = values["key"]?.string, !key.isEmpty, key.utf8.count <= 128,
               let value = values["url"]?.string, value.utf8.count <= 2_048, let url = URL(string: value),
-              EditorStudioAssetGalleryController.isPublicHTTPS(url), url.host == layoutStore.homepage.host,
+              EditorStudioPluginWorkbenchController.isPublicHTTPS(url), url.host == layoutStore.homepage.host,
               url.query == nil, url.fragment == nil else { throw Failure.listing }
         try Task.checkCancellation()
         return (store, key, url)
@@ -162,14 +114,16 @@ actor EditorExternalAssetLibrary {
     }
 
     func performAI(_ action: String, input: EditorCloudValue) async throws -> EditorCloudValue {
-        guard let controller else { throw Failure.unavailable }
         let query = input["query"].string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let store = input["store"].string ?? ""
         let asset = input["asset"].string ?? ""
         let listings = try sortedListings()
         let candidates = asset.isEmpty ? listings : listings.filter { $0.id.uuidString == asset }
         let snapshot = searchInput(query: query, store: store, listings: candidates, asset: asset, includesLocalFiles: true)
-        let output = try await controller.callForAI(action, snapshot)
+        guard case var .object(arguments) = try JSONDecoder().decode(UIValue.self, from: JSONEncoder().encode(input)),
+              case let .object(context) = snapshot else { throw Failure.unavailable }
+        arguments.merge(context) { _, trusted in trusted }
+        let output = try await controller.callForAI(action, .object(arguments))
         let data = try JSONEncoder().encode(output)
         guard data.count <= 16_000 else { throw Failure.unavailable }
         return try JSONDecoder().decode(EditorCloudValue.self, from: data)
@@ -326,9 +280,6 @@ actor EditorExternalAssetLibrary {
     }
 
     private func approveAttachment(_ action: String, listing id: UUID, kind: String = "model") async throws {
-        guard let controller else {
-            return
-        }
         guard let listing = try listing(id: id) else { throw Failure.unavailable }
         let input: UIValue = .object(["action": .string(action), "kind": .string(kind), "localFile": .bool(modelURL(for: listing) != nil)])
         guard case let .object(result) = try await controller.call(controller.layout.actions.attachment, input),
@@ -366,21 +317,15 @@ actor EditorExternalAssetLibrary {
     }
 
     private func validIdentity(_ listing: Listing) -> Bool {
-        if let controller {
-            return EditorStudioAssetGalleryController.isPublicHTTPS(listing.url) && listing.url.query == nil && listing.url.fragment == nil &&
-                controller.layout.stores.contains { $0.id == listing.store.rawValue && $0.homepage.host == listing.url.host } &&
-                !listing.key.isEmpty && listing.key.utf8.count <= 128
-        }
-        guard let identity = try? Self.identity(listing.url.absoluteString) else {
-            return false
-        }
-        return identity.store == listing.store && identity.key == listing.key && identity.url == listing.url
+        EditorStudioPluginWorkbenchController.isPublicHTTPS(listing.url) && listing.url.query == nil && listing.url.fragment == nil &&
+            controller.layout.stores.contains { $0.id == listing.store.rawValue && $0.homepage.host == listing.url.host } &&
+            !listing.key.isEmpty && listing.key.utf8.count <= 128
     }
 
     private func write(_ listings: [Listing]) throws {
         let root = try libraryDirectory()
         if !fileManager.fileExists(atPath: root.path) {
-            try fileManager.createDirectory(at: root, withIntermediateDirectories: controller != nil)
+            try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
         }
         let url = root.appendingPathComponent("listings.json")
         _ = try regularFile(url)
@@ -394,7 +339,7 @@ actor EditorExternalAssetLibrary {
     }
 
     private func libraryDirectory() throws -> URL {
-        guard let directory = try storage?.dataDirectory(legacyCompatible: controller == nil) else { throw Failure.location }
+        guard let directory = try storage?.dataDirectory() else { throw Failure.location }
         guard directory.resolvingSymlinksInPath().pathComponents == directory.pathComponents else { throw Failure.location }
         return directory
     }

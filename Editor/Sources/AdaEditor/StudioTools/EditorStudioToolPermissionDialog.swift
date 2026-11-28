@@ -112,7 +112,7 @@ struct EditorStudioToolPermissionDialog: View {
                 .font(.system(size: 12))
                 .padding(.horizontal, 6)
         }
-        .buttonStyle(EditorExternalAssetActionStyle(theme: theme, primary: isPrimary))
+        .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: isPrimary))
     }
 }
 

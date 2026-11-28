@@ -254,11 +254,9 @@ struct EditorWorkbenchSplitTests {
         let tools = root.appendingPathComponent("Tools", isDirectory: true)
         try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let engine = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-        let id = EditorStudioPluginManifest.assetLibraryID
+        let id = EditorStudioCollectionFixture.id
         try FileManager.default.copyItem(
-            at: engine.appendingPathComponent("Plugins/ExternalAssetLibrary"),
+            at: EditorStudioCollectionFixture.directory,
             to: tools.appendingPathComponent(id, isDirectory: true)
         )
         let editor = EditorViewModel(project: .init(name: "Gallery fixture", path: root.path), autosaveDelay: .seconds(60))
@@ -268,7 +266,7 @@ struct EditorWorkbenchSplitTests {
         defer { host.close() }
         host.enable(id)
         host.approve(try #require(host.permissionRequest).id)
-        host.openAssetGallery(id)
+        host.openPluginWorkbench(id)
         let documents = makeDocuments()
         let workbench = EditorWorkbenchViewModel(openDocuments: documents, activeDocumentID: documents[0].id)
         workbench.splitDocument(id: documents[1].id)
@@ -276,12 +274,12 @@ struct EditorWorkbenchSplitTests {
         container.frame = Rect(x: 0, y: 0, width: 1000, height: 600)
         container.bounds.size = container.frame.size
         await settle(container)
-        let gallery = UINodeSelector.accessibilityIdentifier("studio.external-assets.gallery")
-        _ = try container.uiTapNode(matching: .accessibilityIdentifier("studio.external-assets.add"))
+        let gallery = UINodeSelector.accessibilityIdentifier("fixture.collection")
+        _ = try container.uiTapNode(matching: .accessibilityIdentifier("fixture.collection.add"))
         await settle(container)
         #expect(workbench.focusedPane == .primary)
         #expect(workbench.activeDocumentID == documents[1].id)
-        #expect(host.showsExternalAssets)
+        #expect(host.showsPluginWorkbench)
         _ = try container.uiNode(matching: gallery)
     }
     #endif

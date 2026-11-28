@@ -9,9 +9,10 @@ the ZIP in a compatible desktop Ada Studio build and can update library behavior
 a new ZIP. The existing library appearance and workflow follow the
 [approved gallery design](external-asset-library.md).
 
-The current ZIP selects the `externalAssets` view and native AI actions. Studio implements
-both in Swift, and the AdaScript `activate` method is empty. The proposed change replaces
-those plugin-specific entry points with a versioned Studio Tools interface.
+The original ZIP selected a native view and native AI actions. The current package
+ships the workbench scene and its action callbacks. Studio supplies a catalog of reusable
+AdaUI controls and a project-scoped collection interface. The same interface serves
+Windows, macOS, and the full editor on iPad.
 
 ## Ownership
 
@@ -46,8 +47,8 @@ existing ZIP installer publish and update behavior.
 
 ## Compatibility and verification
 
-Preserve the plugin ID and existing project libraries. Load legacy packages with the existing
-host contract. On upgrade, migrate existing listing IDs and file references atomically and
+Preserve the plugin ID and existing project libraries. Continue to load legacy scripted panels. Packages that selected the former native
+gallery can be replaced by the new ZIP using the same plugin ID. On upgrade, migrate existing listing IDs and file references atomically and
 keep the previous installation working if package validation or migration fails. A package
 that requires the new interface reports incompatibility on older Studio builds.
 
