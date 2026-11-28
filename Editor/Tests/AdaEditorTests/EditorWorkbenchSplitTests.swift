@@ -277,8 +277,7 @@ struct EditorWorkbenchSplitTests {
         container.bounds.size = container.frame.size
         await settle(container)
         let gallery = UINodeSelector.accessibilityIdentifier("studio.external-assets.gallery")
-        let frame = try container.uiNode(matching: gallery).absoluteFrame
-        click(Point(frame.midX, frame.midY), in: container)
+        _ = try container.uiTapNode(matching: .accessibilityIdentifier("studio.external-assets.add"))
         await settle(container)
         #expect(workbench.focusedPane == .primary)
         #expect(workbench.activeDocumentID == documents[1].id)
