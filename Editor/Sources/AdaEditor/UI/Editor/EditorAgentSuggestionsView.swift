@@ -22,7 +22,7 @@ struct EditorAgentSuggestionsView: View {
                 }
                 ForEach(Array(viewModel.promptSuggestions.suggestions.prefix(purpose == .completion ? 1 : 3).enumerated()), id: \.offset) { index, suggestion in
                     Button(action: { viewModel.insertPromptSuggestion(suggestion) }) {
-                        Text(verbatim: purpose == .completion ? String(suggestion.dropFirst(viewModel.prompt.count)) : suggestion)
+                        Text(verbatim: purpose == .completion ? String(suggestion.dropFirst(viewModel.inlineDraft.plainText(viewModel.prompt).count)) : suggestion)
                             .font(.system(size: 12))
                             .foregroundColor(theme.editorColors.text)
                             .lineLimit(3)

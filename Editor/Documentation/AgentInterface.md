@@ -9,8 +9,7 @@ appears in its own outlined block and the agent replies below it. From that poin
 the composer stays at the bottom, including when you reopen the conversation.
 Use `/` for available commands and skills or `@` for project context. The suggestion
 menu opens near the caret. Use arrow keys and Enter to choose a result, or Escape
-to dismiss the menu. Attached files, images, code selections and scene annotations
-appear beside the draft. The bottom toolbar contains context, provider settings,
+to dismiss the menu. The bottom toolbar contains context, provider settings,
 and Send or Stop.
 
 The chat header shows the current conversation and offers **New Session**. In the
@@ -20,6 +19,28 @@ chat header when the list cannot fit. **Add Project** opens Studio's project pic
 and **Agent Settings** opens the provider catalog and configuration. The messages,
 composer, and toolbar span the available conversation pane, including when the
 workbench is open beside it.
+
+### Attachments in the draft
+
+In desktop Agent, place the caret inside the prompt, then choose a file under
+**Add Context** or accept an `@` file suggestion. Studio inserts an attachment
+chip at that position. On macOS you can also paste an image directly from the
+clipboard. Choose **Insert selected object** in **Add Context** to attach the
+current scene selection, or use the code editor's action for discussing selected
+code to insert a code reference in the draft.
+
+With a scene visible beside chat, drag an entity row from **Hierarchy** into the
+highlighted prompt. The chip appears at the text caret. For example, type
+`Compare `, drop the Door row, type ` and `, then drop the Wall row. Both chips
+remain editable, and the agent receives both scene references when you send the
+draft. Dropping the same entity again moves its chip to the current caret. Within
+the hierarchy, dropping a child on another valid row changes its parent.
+
+For example, type `Compare  with the existing scene`, place the caret between
+the two spaces, and attach a reference image. Continue writing on either side
+of the chip. Use its remove control, or put the caret immediately after it
+and press Backspace. Undo restores both the chip and its attachment. A chip
+wraps as one item. Sent messages show the named references and attachment previews.
 
 ## Documents and results
 

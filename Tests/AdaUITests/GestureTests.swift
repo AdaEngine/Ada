@@ -5,12 +5,12 @@
 //  Created by Vladislav Prusakov on 25.03.2025.
 //
 
-import Testing
-@testable import AdaUI
-@testable import AdaPlatform
 import AdaInput
+@testable import AdaPlatform
+@_spi(AdaEngine) @testable import AdaUI
 import AdaUtils
 import Math
+import Testing
 
 @MainActor
 struct GestureTests {
@@ -147,6 +147,37 @@ struct GestureTests {
     }
 
     // MARK: - DragGesture
+
+    @Test(arguments: [false, true])
+    func confirmedDragUsesReleasePositionOrCancelsOnHover(missedMouseUp: Bool) {
+        var ended: Point?
+        var cancelled = false
+        let tester = ViewTester {
+            Color.red
+                .frame(width: 200, height: 200)
+                .gesture(
+                    DragGesture(minimumDistance: 8)
+                        .requiringMouseRelease()
+                        .onEnded { ended = $0.location }
+                        .onCancelled { cancelled = true }
+                )
+        }
+        .setSize(Size(width: 200, height: 200))
+        .performLayout()
+
+        tester.sendMouseEvent(at: Point(40, 40), phase: .began)
+        tester.sendMouseEvent(at: Point(80, 80), button: .left, phase: .changed)
+        let release = Point(140, 100)
+        if missedMouseUp {
+            tester.sendMouseEvent(at: release, button: .none, phase: .changed)
+            #expect(ended == nil)
+            #expect(cancelled)
+        } else {
+            tester.sendMouseEvent(at: release, phase: .ended)
+            #expect(ended == release)
+            #expect(!cancelled)
+        }
+    }
 
     @Test
     func dragGesture_onEnded_firesWithCorrectTranslation() {

@@ -5,6 +5,7 @@ struct EditorAgentConversationLayout: Layout {
     static let footerHeight: Float = 34
 
     let isDocked: Bool
+    let fillsDraft: Bool
 
     func sizeThatFits(_ proposal: ProposedViewSize, subviews _: Subviews, cache _: inout Void) -> Size {
         proposal.replacingUnspecifiedDimensions()
@@ -18,7 +19,14 @@ struct EditorAgentConversationLayout: Layout {
         let available = max(0, bounds.height - footer)
         var draftProposal = ProposedViewSize.unspecified
         draftProposal.width = bounds.width
-        let draft = min(available, subviews[1].sizeThatFits(draftProposal).height)
+        let draft: Float
+        if fillsDraft {
+            let minimumDraft = min(available, EditorAgentPromptEditor.minimumDesktopHeight)
+            let statusHeight = subviews[0].sizeThatFits(draftProposal).height
+            draft = max(minimumDraft, available - statusHeight)
+        } else {
+            draft = min(available, subviews[1].sizeThatFits(draftProposal).height)
+        }
         let transcript = available - draft
 
         func proposal(height: Float) -> ProposedViewSize {
@@ -195,6 +203,7 @@ enum EditorAgentCompletionLayout {
 struct EditorAgentCompletionList: View {
     let model: EditorAgentViewModel
     let compact: Bool
+    var onSelect: (() -> Void)?
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -236,7 +245,10 @@ struct EditorAgentCompletionList: View {
     }
 
     private func row(_ entry: EditorAgentCompletion, selected: Bool) -> some View {
-        Button(action: { model.insertAutocomplete(entry, attachingFile: compact) }) {
+        Button(action: {
+            model.insertAutocomplete(entry, attachingFile: compact)
+            onSelect?()
+        }) {
             HStack(spacing: compact ? 5 : 10) {
                 Text(icon(for: entry))
                     .font(AdaEditorMaterialSymbolFont.font(size: compact ? 14 : 20))
@@ -273,6 +285,7 @@ struct EditorAgentCompletionList: View {
 
 private struct EditorAgentDraftLayout: Layout {
     let accessoryHeight: Float
+    let fillsAvailableHeight: Bool
 
     func sizeThatFits(_ proposal: ProposedViewSize, subviews: Subviews, cache _: inout Void) -> Size {
         guard subviews.count == 2 else {
@@ -282,7 +295,8 @@ private struct EditorAgentDraftLayout: Layout {
         ideal.width = proposal.width
         let prompt = subviews[1].sizeThatFits(ideal)
         let height = prompt.height + accessoryHeight
-        return Size(width: proposal.width ?? prompt.width, height: min(proposal.height ?? height, height))
+        let proposedHeight = proposal.height ?? height
+        return Size(width: proposal.width ?? prompt.width, height: fillsAvailableHeight ? proposedHeight : min(proposedHeight, height))
     }
 
     func placeSubviews(in bounds: Rect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout Void) {
@@ -291,8 +305,9 @@ private struct EditorAgentDraftLayout: Layout {
         }
         var ideal = ProposedViewSize.unspecified
         ideal.width = bounds.width
-        let promptHeight = min(bounds.height, subviews[1].sizeThatFits(ideal).height)
-        let remaining = max(0, bounds.height - promptHeight)
+        let preferredPromptHeight = fillsAvailableHeight ? EditorAgentPromptEditor.minimumDesktopHeight : subviews[1].sizeThatFits(ideal).height
+        let promptHeight = min(bounds.height, preferredPromptHeight)
+        let remaining = bounds.height - promptHeight
         let accessoryHeight = min(remaining, self.accessoryHeight)
 
         var accessoryProposal = ideal
@@ -300,7 +315,7 @@ private struct EditorAgentDraftLayout: Layout {
         subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: accessoryProposal)
 
         var promptProposal = ideal
-        promptProposal.height = promptHeight
+        promptProposal.height = fillsAvailableHeight ? bounds.height - accessoryHeight : promptHeight
         subviews[1].place(at: Point(bounds.minX, bounds.minY + accessoryHeight), anchor: .topLeading, proposal: promptProposal)
     }
 }
@@ -308,13 +323,14 @@ private struct EditorAgentDraftLayout: Layout {
 struct EditorAgentDesktopDraft: View {
     let viewModel: EditorAgentViewModel
     let isDocked: Bool
+    let fillsAvailableHeight: Bool
     let onCaret: (Rect) -> Void
     let maximumEditorHeight: Float
     let focusRequest: UInt64
     @Environment(\.theme) private var theme
 
     var body: some View {
-        EditorAgentDraftLayout(accessoryHeight: accessoryHeight) {
+        EditorAgentDraftLayout(accessoryHeight: accessoryHeight, fillsAvailableHeight: fillsAvailableHeight) {
             if accessoryHeight > 0 {
                 ScrollView(.vertical, showsIndicators: true) {
                     VStack(alignment: .leading, spacing: 0) {
@@ -327,6 +343,7 @@ struct EditorAgentDesktopDraft: View {
             EditorAgentPromptEditor(
                 viewModel: viewModel,
                 isDocked: isDocked,
+                fillsAvailableHeight: fillsAvailableHeight,
                 maximumHeight: maximumEditorHeight,
                 focusRequest: focusRequest,
                 onCaret: onCaret
@@ -346,7 +363,7 @@ struct EditorAgentDesktopDraft: View {
     }
 
     private var hasDraftContext: Bool {
-        viewModel.sceneContext != nil || viewModel.codeSelection != nil || !viewModel.pendingAttachments.isEmpty
+        viewModel.codeSelection != nil || !viewModel.pendingAttachments.isEmpty
     }
 
     private var accessoryHeight: Float {
@@ -373,11 +390,6 @@ struct EditorAgentDesktopDraft: View {
         if hasDraftContext {
             ScrollView(.horizontal) {
                 HStack(spacing: 5) {
-                    if let scene = viewModel.sceneContext {
-                        EditorAgentDraftChip(title: "\(scene.sceneTitle) · \(scene.selectedEntityName)", symbol: "\u{F720}") {
-                            viewModel.sceneContext = nil
-                        }
-                    }
                     if let code = viewModel.codeSelection {
                         EditorAgentDraftChip(title: L10n.text("Selected code · \(code.lineDescription)"), symbol: "\u{E86F}") {
                             viewModel.codeSelection = nil

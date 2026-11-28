@@ -34,7 +34,7 @@ extension TextEditorViewNode {
 
     /// Visual rows retain source offsets; wrapping never changes the user's text or undo history.
     func wrappedRows(width: Float? = nil) -> [WrappedRow] {
-        let width = max(1, (width ?? frame.width) - Constants.horizontalInset * 2 - gutterInset - Constants.caretLineWidth)
+        let width = inlineMaximumWidth(for: width ?? frame.width)
         let font = resolvedFontForRendering()
         let pointSize = resolvedFontPointSize()
         if let cache = wrappedRowsCache, cache.width == width, cache.font == font, cache.pointSize == pointSize {
@@ -45,7 +45,8 @@ extension TextEditorViewNode {
         for lineIndex in displayedLines() {
             let line = lines[lineIndex]
             let characters = Array(line.text)
-            let characterStops = layoutCaretStops(for: line.text, font: font, pointSize: pointSize)
+            let inline = inlineLine(line.text, font: font, pointSize: pointSize, maximumWidth: width)
+            let characterStops = inline?.stops ?? layoutCaretStops(for: line.text, font: font, pointSize: pointSize)
             var stops: [Float] = [0]
             for index in characters.indices {
                 stops.append(characterStops.flatMap { $0.indices.contains(index + 1) ? $0[index + 1] : nil }
@@ -58,7 +59,7 @@ extension TextEditorViewNode {
                 while end < characters.count {
                     if end > start, stops[end + 1] - stops[start] > width { break }
                     end += 1
-                    if characters[end - 1].isWhitespace { wordEnd = end }
+                    if characters[end - 1].isWhitespace || inlineItem(in: characters[end - 1]) != nil { wordEnd = end }
                 }
                 if end < characters.count, let wordEnd, wordEnd > start { end = wordEnd }
                 rows.append(WrappedRow(
@@ -90,7 +91,10 @@ extension TextEditorViewNode {
         let rect = textRect()
         let index = max(0, min(rows.count - 1, Int(max(0, point.y - rect.minY) / lineHeight(for: pointSize))))
         let row = rows[index]
-        let column = closestColumn(toX: max(0, point.x - rect.minX), in: row.line.text, font: resolvedFontForRendering(), pointSize: pointSize)
+        let font = resolvedFontForRendering()
+        let x = max(0, point.x - rect.minX)
+        let inline = inlineLine(row.line.text, font: font, pointSize: pointSize, maximumWidth: inlineMaximumWidth(for: frame.width))
+        let column = inline?.closestColumn(to: x) ?? closestColumn(toX: x, in: row.line.text, font: font, pointSize: pointSize)
         return row.line.startOffset + column
     }
 
@@ -100,8 +104,12 @@ extension TextEditorViewNode {
         let row = rows[index]
         let pointSize = resolvedFontPointSize()
         let height = lineHeight(for: pointSize)
+        let font = resolvedFontForRendering()
+        let column = caretOffset - row.line.startOffset
+        let inline = inlineLine(row.line.text, font: font, pointSize: pointSize, maximumWidth: inlineMaximumWidth(for: frame.width))
+        let x = inline?.xOffset(for: column) ?? caretXOffset(forColumn: column, in: row.line.text, font: font, pointSize: pointSize)
         return Rect(
-            x: textRect().minX + caretXOffset(forColumn: caretOffset - row.line.startOffset, in: row.line.text, font: resolvedFontForRendering(), pointSize: pointSize),
+            x: textRect().minX + x,
             y: textRect().minY + Float(index) * height,
             width: Constants.caretLineWidth,
             height: height
@@ -111,8 +119,18 @@ extension TextEditorViewNode {
     func moveWrappedCaretVertically(delta: Int, extendSelection: Bool) {
         let rows = wrappedRows()
         let current = wrappedRowIndex(forOffset: caretOffset, rows: rows)
-        let column = preferredColumn ?? caretOffset - rows[current].line.startOffset
         let target = rows[max(0, min(rows.count - 1, current + delta))]
+        if sourceInteraction?.inlineItems.isEmpty == false {
+            let x = preferredWrappedX ?? wrappedCaretRect().minX - textRect().minX
+            preferredWrappedX = x
+            let font = resolvedFontForRendering()
+            let pointSize = resolvedFontPointSize()
+            let inline = inlineLine(target.line.text, font: font, pointSize: pointSize, maximumWidth: inlineMaximumWidth(for: frame.width))
+            let column = inline?.closestColumn(to: x) ?? closestColumn(toX: x, in: target.line.text, font: font, pointSize: pointSize)
+            moveCaret(to: target.line.startOffset + column, extendSelection: extendSelection)
+            return
+        }
+        let column = preferredColumn ?? caretOffset - rows[current].line.startOffset
         preferredColumn = column
         moveCaret(to: target.line.startOffset + min(column, target.line.text.count), extendSelection: extendSelection)
     }
@@ -138,6 +156,7 @@ extension TextEditorViewNode {
             for index in min(first, end)..<end {
                 let row = rows[index]
                 let y = rect.minY + Float(index) * height
+                let inline = inlineLine(row.line.text, font: font, pointSize: pointSize, maximumWidth: inlineMaximumWidth(for: frame.width))
                 if isFocused, caret.minY == y {
                     clipped.drawRect(Rect(x: rect.minX, y: y, width: rect.width, height: height), color: colors.currentLineBackground)
                 }
@@ -146,13 +165,17 @@ extension TextEditorViewNode {
                     let start = max(selectionRange.lowerBound, row.line.startOffset)
                     let end = min(selectionRange.upperBound, lineEnd + (row.isLastInLine && row.sourceLine < lines().count - 1 ? 1 : 0))
                     if end > start {
-                        let left = caretXOffset(forColumn: start - row.line.startOffset, in: row.line.text, font: font, pointSize: pointSize)
-                        var right = caretXOffset(forColumn: min(end, lineEnd) - row.line.startOffset, in: row.line.text, font: font, pointSize: pointSize)
+                        let leftColumn = start - row.line.startOffset
+                        let rightColumn = min(end, lineEnd) - row.line.startOffset
+                        let left = inline?.xOffset(for: leftColumn) ?? caretXOffset(forColumn: leftColumn, in: row.line.text, font: font, pointSize: pointSize)
+                        var right = inline?.xOffset(for: rightColumn) ?? caretXOffset(forColumn: rightColumn, in: row.line.text, font: font, pointSize: pointSize)
                         if end > lineEnd { right += characterAdvance(for: pointSize) }
                         clipped.drawRect(Rect(x: rect.minX + left, y: y, width: min(rect.width - left, max(1, right - left)), height: height), color: colors.selection)
                     }
                 }
-                if let font {
+                if let inline, let font {
+                    drawInlineLine(inline, row: row, font: font, at: Point(rect.minX, y), height: height, in: &clipped)
+                } else if let font {
                     let spans = documentOrderTokenSpans(forLine: row.sourceLine).map { span in
                         TextEditorTokenSpan(line: span.line, startColumn: span.startColumn - row.startColumn, length: span.length, color: span.color, font: span.font)
                     }

@@ -10,7 +10,10 @@ final class EditorAgentViewModel {
     var sessions: [EditorAgentSessionSummary] = []
     var activeSession: EditorAgentSession? {
         didSet {
-            if activeSessionID != activeSession?.id { activeSessionID = activeSession?.id }
+            if activeSessionID != activeSession?.id {
+                sceneEntityDrop.invalidateDraft()
+                activeSessionID = activeSession?.id
+            }
             if activeSessionTitle != activeSession?.title { activeSessionTitle = activeSession?.title }
             let hasEvents = activeSession?.events.isEmpty == false
             if hasActiveSessionEvents != hasEvents { hasActiveSessionEvents = hasEvents }
@@ -27,12 +30,14 @@ final class EditorAgentViewModel {
     @ObservationIgnored private var runEventBatcher: EditorAgentEventBatcher?
     let a2ui = EditorAgentA2UIController()
     let sceneAnnotations = EditorAgentSceneAnnotations()
+    let sceneEntityDrop = EditorAgentSceneDrop()
     let promptSuggestions: EditorAgentPromptSuggestions
     var isSubmittingA2UI = false
     @ObservationIgnored private var a2uiSaveTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var onOpenA2UIPreview: (String) -> Void = { _ in }
     var prompt: String = "" {
         didSet {
+            inlineUndoOnMount = nil
             promptCaretOffset = prompt.count
             updateAutocomplete()
         }
@@ -46,6 +51,10 @@ final class EditorAgentViewModel {
     @ObservationIgnored var promptCaretOffset: Int? {
         didSet { refreshPromptSuggestions() }
     }
+    @ObservationIgnored var promptSelection: Range<Int>?
+    @ObservationIgnored var inlineUndoOnMount: (text: String, selection: Range<Int>)?
+    var inlineDraft = EditorAgentInlineDraft()
+    var inlineEditRevision: UInt64 = 0
     @ObservationIgnored private(set) var isPanelVisible = false {
         didSet { refreshPromptSuggestions() }
     }
@@ -259,6 +268,10 @@ final class EditorAgentViewModel {
     }
 
     func prefillCodeSelection(_ context: EditorAgentCodeSelectionContext) {
+        if AdaEngineStyleLayoutSpec.usesCompactWorkspace {
+            insertInline(.code(context))
+            return
+        }
         codeSelection = context
         prompt = """
             Help me with this selected code from \(context.documentRelativePath) (\(context.lineDescription)):
@@ -276,6 +289,7 @@ final class EditorAgentViewModel {
             set: { newValue in
                 self.prompt = newValue
                 self.promptCaretOffset = newValue.count
+                self.promptSelection = nil
                 self.promptCompletionFocus = nil
                 self.updateAutocomplete()
             }
@@ -729,12 +743,19 @@ final class EditorAgentViewModel {
         }
     }
 
+    func makeFileAttachment(at url: URL) -> EditorAgentAttachment? {
+        projectURL.map { EditorAgentAttachmentContext.attachment(forFileAt: url, projectURL: $0, fileManager: fileManager) }
+    }
+
     func attachFile(at url: URL) {
-        guard let projectURL else {
+        guard let attachment = makeFileAttachment(at: url) else {
             return
         }
-        let attachment = EditorAgentAttachmentContext.attachment(forFileAt: url, projectURL: projectURL, fileManager: fileManager)
         guard pendingAttachments.contains(where: { $0.absolutePath == attachment.absolutePath }) == false else {
+            return
+        }
+        if AdaEngineStyleLayoutSpec.usesCompactWorkspace {
+            insertInline(.attachment(attachment))
             return
         }
         pendingAttachments.append(attachment)
@@ -766,6 +787,8 @@ final class EditorAgentViewModel {
     }
 
     func presentContextFilePicker(onComplete: (() -> Void)? = nil) {
+        let sessionID = activeSessionID
+        let insertion = promptInsertionRange
         ProjectOpenPicker.presentAgentContextPicker { [weak self] result in
             guard let self else {
                 return
@@ -773,9 +796,7 @@ final class EditorAgentViewModel {
             defer { onComplete?() }
             switch result {
             case let .selected(urls):
-                for url in urls {
-                    self.attachFile(at: url)
-                }
+                self.attachPickedFiles(urls, to: sessionID, at: insertion)
             case .cancelled:
                 break
             case let .unavailable(message):
@@ -794,11 +815,7 @@ final class EditorAgentViewModel {
     }
 
     func updatePromptCaret(_ position: TextEditorSourcePosition, text: String) {
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-        let line = min(max(position.line, 0), max(0, lines.count - 1))
-        promptCaretOffset =
-            lines.prefix(line).reduce(0) { $0 + $1.count + 1 }
-            + min(max(position.column, 0), lines[line].count)
+        promptCaretOffset = Self.promptOffset(at: position, in: text)
         updateAutocomplete()
     }
 
@@ -829,15 +846,22 @@ final class EditorAgentViewModel {
     }
 
     func insertAutocomplete(_ entry: EditorAgentCompletion, attachingFile: Bool = false) {
-        guard let token = EditorAgentCompletionToken.current(in: prompt, cursorOffset: promptCaretOffset) else {
+        let commandText = inlineDraft.commandText(prompt)
+        guard let token = EditorAgentCompletionToken.current(in: commandText, cursorOffset: promptCaretOffset) else {
             return
         }
+        let start = commandText.distance(from: commandText.startIndex, to: token.range.lowerBound)
+        let end = commandText.distance(from: commandText.startIndex, to: token.range.upperBound)
+        let range = prompt.index(prompt.startIndex, offsetBy: start)..<prompt.index(prompt.startIndex, offsetBy: end)
         let replacement: String
         switch entry {
         case let .file(file):
-            if attachingFile, !file.isDirectory, projectURL != nil {
-                attachProjectFile(file)
-                replacement = ""
+            if attachingFile, !file.isDirectory,
+                let url = projectURL?.appendingPathComponent(file.path, isDirectory: false),
+                let attachment = makeFileAttachment(at: url) {
+                insertInline(.attachment(attachment), replacing: start..<end)
+                Task { @MainActor in focusCompletionPrompt() }
+                return
             } else {
                 replacement = "@" + EditorAgentPathTokens.escapedTokenValue(file.path) + " "
             }
@@ -847,8 +871,8 @@ final class EditorAgentViewModel {
         case let .command(command):
             replacement = "/" + command.name + " "
         }
-        let prefix = String(prompt[..<token.range.lowerBound])
-        prompt.replaceSubrange(token.range, with: replacement)
+        let prefix = String(prompt[..<range.lowerBound])
+        prompt.replaceSubrange(range, with: replacement)
         promptCaretOffset = prefix.count + replacement.count
         let beforeCaret = prefix + replacement
         let lines = beforeCaret.split(separator: "\n", omittingEmptySubsequences: false)
@@ -908,15 +932,17 @@ final class EditorAgentViewModel {
             session.upstreamSessionID = nil
         }
         session.agentTargetIdentity = settings.configuration.target.sessionIdentity
-        let preparedPrompt = a2uiSubmission?.summary ?? prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let preparedPrompt = a2uiSubmission?.summary ?? inlineDraft.plainText(prompt).trimmingCharacters(in: .whitespacesAndNewlines)
+        let commandText = a2uiSubmission?.summary ?? inlineDraft.commandText(prompt).trimmingCharacters(in: .whitespacesAndNewlines)
+        let inlineItems = a2uiSubmission == nil ? inlineDraft.orderedItems(in: prompt) : []
         unpersistedSuggestionSessions.insert(session.id)
-        let invokedSkills = skillsInvokedByPrompt(preparedPrompt)
+        let invokedSkills = skillsInvokedByPrompt(commandText)
         let visibleRequestSkills = uniqueSkills(selectedSkills + invokedSkills)
         let coreSkills = availableSkills.filter { $0.id == "ada-project-orientation" }
         let requestSkills = uniqueSkills(coreSkills + visibleRequestSkills)
         let requestPrompt = promptRemovingSkillSlashCommand(preparedPrompt, invokedSkills: invokedSkills)
 
-        let tokenAttachments = EditorAgentPathTokens.attachmentPaths(in: preparedPrompt)
+        let tokenAttachments = EditorAgentPathTokens.attachmentPaths(in: commandText)
             .compactMap { path -> EditorAgentAttachment? in
                 guard !path.hasPrefix("skill:") else {
                     return nil
@@ -927,7 +953,7 @@ final class EditorAgentViewModel {
                 }
                 return EditorAgentAttachmentContext.attachment(forFileAt: url, projectURL: projectURL, fileManager: fileManager)
             }
-        let attachmentsToSend = a2uiSubmission == nil ? uniqueAttachments(pendingAttachments + tokenAttachments) : []
+        let attachmentsToSend = a2uiSubmission == nil ? uniqueAttachments(pendingAttachments + inlineItems.compactMap(\.file) + tokenAttachments) : []
         let annotationsToSend = a2uiSubmission == nil ? sceneAnnotations.items : []
 
         let userSegments =
@@ -955,10 +981,14 @@ final class EditorAgentViewModel {
             prompt = ""
             autocompleteSuggestions = []
             pendingAttachments = []
+            inlineDraft = EditorAgentInlineDraft()
+            promptSelection = nil
             sceneAnnotations.consume()
         }
         let attachments = attachmentsToSend
-        let codeSelectionToSend = a2uiSubmission == nil ? codeSelection : nil
+        let codeSelectionToSend = a2uiSubmission == nil ? inlineItems.compactMap(\.code).last ?? codeSelection : nil
+        let sceneContextsToSend = inlineItems.compactMap(\.scene)
+        let sceneContextToSend = AdaEngineStyleLayoutSpec.usesCompactWorkspace ? sceneContextsToSend.last : sceneContext
         if a2uiSubmission == nil { codeSelection = nil }
         isSending = true
         connectionState = .connecting
@@ -998,7 +1028,7 @@ final class EditorAgentViewModel {
                     mode: mode,
                     prompt: requestPrompt,
                     attachments: attachments,
-                    sceneContext: sceneContext,
+                    sceneContext: sceneContextToSend,
                     codeSelection: codeSelectionToSend,
                     skills: requestSkills,
                     availableSkills: availableSkills,
@@ -1006,6 +1036,7 @@ final class EditorAgentViewModel {
                     a2uiFeedback: Array(ui.eventErrors.values.sorted().prefix(4)),
                     a2uiEnabled: true,
                     sceneAnnotations: annotationsToSend,
+                    sceneContexts: sceneContextsToSend,
                     usesManagedCodex: EditorAgentAuthoringMCPTools.desktopAgentProvider(self) == .codex
                 ),
                 onEvent: { [weak self] event in
@@ -1237,7 +1268,7 @@ final class EditorAgentViewModel {
 
     private func updateAutocomplete() {
         defer { refreshPromptSuggestions() }
-        guard let token = EditorAgentCompletionToken.current(in: prompt, cursorOffset: promptCaretOffset) else {
+        guard let token = EditorAgentCompletionToken.current(in: inlineDraft.commandText(prompt), cursorOffset: promptCaretOffset) else {
             autocompleteSuggestions = []
             selectedCompletionIndex = 0
             return

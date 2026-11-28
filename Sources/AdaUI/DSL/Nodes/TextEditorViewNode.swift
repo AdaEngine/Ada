@@ -107,6 +107,7 @@ final class TextEditorViewNode: ViewNode {
     var isCursorActive = false
     var isSourceCursorActive = false
     var isSelectingWithMouse = false
+    var inlineRemovalPress: Int?
     var isSelectingWithTouch = false
     var showsTouchSelectionHandles = false
     var touchSession: TouchSession?
@@ -120,7 +121,10 @@ final class TextEditorViewNode: ViewNode {
     var lastTapPosition: Point?
     var lastHoveredSourcePosition: TextEditorSourcePosition?
     var appliedFocusedRange: TextEditorSourceRange?
-    var preferredColumn: Int?
+    var preferredColumn: Int? {
+        didSet { if preferredColumn == nil { preferredWrappedX = nil } }
+    }
+    var preferredWrappedX: Float?
     var caretVisible = true
     var caretBlinkElapsed: AdaUtils.TimeInterval = 0
     var selectionAnchor = 0 { didSet { if oldValue != selectionAnchor { invalidateInputComposition() } } }
@@ -174,6 +178,9 @@ final class TextEditorViewNode: ViewNode {
         self.updateEnvironment(inputs.environment)
         self.clampSelectionToBounds()
         self.applyFocusedRangeIfNeeded()
+        if let seed = sourceInteraction?.inlineUndoOnMount {
+            rememberUndoSnapshot(Snapshot(text: seed.text, selectionAnchor: seed.selection.lowerBound, selectionHead: seed.selection.upperBound))
+        }
     }
 
     override var canBecomeFocused: Bool {
@@ -225,7 +232,18 @@ final class TextEditorViewNode: ViewNode {
         if self.tokenSpans != node.tokenSpans {
             self.tokenSpans = node.tokenSpans
         }
+        let oldInteraction = self.sourceInteraction
         self.sourceInteraction = node.sourceInteraction
+        let historyScopeChanged = oldInteraction?.inlineHistoryScope != sourceInteraction?.inlineHistoryScope
+        if historyScopeChanged {
+            undoStack.removeAll(keepingCapacity: true)
+            redoStack.removeAll(keepingCapacity: true)
+            appliedFocusedRange = nil
+        }
+        if oldInteraction?.inlineItems != node.sourceInteraction?.inlineItems {
+            wrappedRowsCache = nil
+            markNeedsLayout()
+        }
         self.showsLineNumbers = node.showsLineNumbers
         if wrapsLines != node.wrapsLines {
             wrapsLines = node.wrapsLines
@@ -246,9 +264,14 @@ final class TextEditorViewNode: ViewNode {
 
         let externalText = Self.normalizeInputText(node.textBinding.wrappedValue)
         if externalText != self.text {
+            if !historyScopeChanged, let previous = oldInteraction?.inlineEditRevision,
+                let current = sourceInteraction?.inlineEditRevision, previous != current {
+                rememberUndoSnapshot(snapshot())
+            } else {
+                self.undoStack.removeAll(keepingCapacity: true)
+            }
             self.text = externalText
             self.invalidateTextCaches()
-            self.undoStack.removeAll(keepingCapacity: true)
             self.redoStack.removeAll(keepingCapacity: true)
             self.appliedFocusedRange = nil
         }
@@ -269,7 +292,15 @@ final class TextEditorViewNode: ViewNode {
     override func onFocusChanged(isFocused: Bool) { self.updateTextEditorFocus(isFocused) }
 
     override func onMouseEvent(_ event: MouseEvent) {
-        if event.phase == .began { restartInputComposition() }
+        if event.phase == .began {
+            sourceInteraction?.onInlineItemHelp?(nil, .zero)
+            restartInputComposition()
+        } else if event.phase == .changed, event.button == .none, sourceInteraction?.onInlineItemHelp != nil {
+            showHoveredInlineItem(at: convertPointFromRoot(event.mousePosition))
+        }
+        if self.handleInlineRemoval(event) {
+            return
+        }
         self.showsTouchSelectionHandles = false
         if self.handleSourceInteractionMouseEvent(event) {
             return
@@ -332,7 +363,10 @@ final class TextEditorViewNode: ViewNode {
 
     override func onTouchesEvent(_ touches: Set<TouchEvent>) { self.handleTextEditorTouches(touches) }
 
-    override func onMouseLeave() { self.handleTextEditorMouseLeave() }
+    override func onMouseLeave() {
+        sourceInteraction?.onInlineItemHelp?(nil, .zero)
+        self.handleTextEditorMouseLeave()
+    }
 
     override func onTextInputEvent(_ event: TextInputEvent) {
         guard self.isFocused, environment.textEditorIsEditable, event.session?.isActive != false else { return }

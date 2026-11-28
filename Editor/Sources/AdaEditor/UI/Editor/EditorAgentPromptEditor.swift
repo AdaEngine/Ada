@@ -1,8 +1,14 @@
 @_spi(AdaEngine) import AdaEngine
+import Foundation
 
 /// Own the resize state beside the text editor so the transcript does not rebuild on drag.
 struct EditorAgentPromptEditor: View {
     static let minimumDesktopHeight: Float = 58
+
+    private struct InlineHelp: Equatable {
+        let title: String
+        let bounds: Rect
+    }
 
     private let viewModel: EditorAgentViewModel?
     private let text: Binding<String>
@@ -12,11 +18,14 @@ struct EditorAgentPromptEditor: View {
     private let minimumHeight: Float
     private let allowsResize: Bool
     private let isDocked: Bool
+    private let fillsAvailableHeight: Bool
     private let onCaret: ((Rect) -> Void)?
     private let maximumHeight: Float
     private let focusRequest: UInt64
     @State private var composerHeight: Float
     @State private var composerDragStart: Float?
+    @State private var inlineHelp: InlineHelp?
+    @State private var sceneDropID = UUID()
     @Environment(\.theme) private var theme
     @Environment(\.viewProxy) private var viewProxy
 
@@ -24,6 +33,7 @@ struct EditorAgentPromptEditor: View {
     init(
         viewModel: EditorAgentViewModel,
         isDocked: Bool = false,
+        fillsAvailableHeight: Bool = false,
         maximumHeight: Float = 320,
         focusRequest: UInt64 = 0,
         onCaret: ((Rect) -> Void)? = nil
@@ -37,6 +47,7 @@ struct EditorAgentPromptEditor: View {
         self.minimumHeight = onCaret == nil ? 64 : Self.minimumDesktopHeight
         self.allowsResize = true
         self.isDocked = isDocked
+        self.fillsAvailableHeight = fillsAvailableHeight
         self.onCaret = onCaret
         self.maximumHeight = maximumHeight
         self.focusRequest = focusRequest
@@ -53,6 +64,7 @@ struct EditorAgentPromptEditor: View {
         self.minimumHeight = 120
         self.allowsResize = false
         self.isDocked = false
+        self.fillsAvailableHeight = false
         self.onCaret = nil
         self.maximumHeight = 320
         self.focusRequest = 0
@@ -61,7 +73,7 @@ struct EditorAgentPromptEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if allowsResize {
+            if allowsResize && !fillsAvailableHeight {
                 ZStack {
                     if onCaret == nil {
                         RoundedRectangleShape(cornerRadius: 2)
@@ -85,11 +97,22 @@ struct EditorAgentPromptEditor: View {
             } else {
                 GeometryReader { geometry in
                     prompt(in: geometry)
+                        .overlay {
+                            if viewModel?.sceneEntityDrop.targetedPromptID == sceneDropID {
+                                RectangleShape()
+                                    .stroke(theme.editorColors.blue, lineWidth: 1)
+                                    .allowsHitTesting(false)
+                                    .accessibilityIdentifier("AdaEditor.Agent.SceneDropTarget")
+                            }
+                        }
+                        .onAppear { registerSceneDrop(in: geometry) }
+                        .onDisappear { viewModel?.sceneEntityDrop.unregisterPrompt(id: sceneDropID) }
                 }
-                .frame(height: editorHeight)
+                .frame(height: fillsAvailableHeight ? nil : editorHeight)
             }
         }
         .onChange(of: viewModel?.activeSessionID) { previous, current in
+            inlineHelp = nil
             guard onCaret != nil, previous != nil, current != nil else {
                 return
             }
@@ -102,6 +125,23 @@ struct EditorAgentPromptEditor: View {
         Task { @MainActor in
             await Task.yield()
             viewProxy.focusFirstControl()
+        }
+    }
+
+    private func registerSceneDrop(in geometry: GeometryProxy) {
+        guard let viewModel else {
+            return
+        }
+        let proxy = viewProxy
+        viewModel.sceneEntityDrop.registerPrompt(id: sceneDropID, frame: { geometry.frame(in: .global) }) { [weak viewModel] context in
+            guard let viewModel else {
+                return
+            }
+            viewModel.insertInline(.scene(context))
+            Task { @MainActor in
+                await Task.yield()
+                proxy.focusFirstControl()
+            }
         }
     }
 
@@ -119,9 +159,15 @@ struct EditorAgentPromptEditor: View {
         .font(.system(size: 14))
         .foregroundColor(theme.editorColors.text)
         .accentColor(.white)
-        .frame(height: editorHeight)
+        .frame(height: fillsAvailableHeight ? geometry?.size.height : editorHeight)
         .frame(minWidth: 0, maxWidth: .infinity)
         .textEditorColors(composerTextEditorColors)
+        .onTextEditorPaste {
+            guard onCaret != nil, let viewModel else {
+                return false
+            }
+            return EditorAgentClipboardAttachment.paste(into: viewModel)
+        }
         .accessibilityIdentifier(promptIdentifier)
         .overlay(anchor: .topLeading) {
             if onCaret != nil, text.wrappedValue.isEmpty {
@@ -135,13 +181,32 @@ struct EditorAgentPromptEditor: View {
                     .allowsHitTesting(false)
             }
         }
+        .overlay(anchor: .topLeading) {
+            if let inlineHelp, let geometry {
+                let width = min(320, max(32, geometry.size.width - 8))
+                Text(verbatim: inlineHelp.title)
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.editorColors.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(6)
+                    .frame(maxWidth: width, alignment: .leading)
+                    .background(RoundedRectangleShape(cornerRadius: 4).fill(theme.editorColors.surface))
+                    .overlay { adaEditorPanelBorder(theme: theme, cornerRadius: 4) }
+                    .offset(
+                        x: min(max(4, inlineHelp.bounds.minX), max(4, geometry.size.width - width - 4)),
+                        y: min(max(4, inlineHelp.bounds.maxY + 4), max(4, geometry.size.height - 32))
+                    )
+                    .accessibilityIdentifier("AdaEditor.Agent.AttachmentHelp")
+                    .allowsHitTesting(false)
+            }
+        }
     }
 
     private func sourceInteraction(in geometry: GeometryProxy?) -> TextEditorSourceInteraction? {
         guard let viewModel else {
             return nil
         }
-        return TextEditorSourceInteraction(
+        var interaction = TextEditorSourceInteraction(
             focusedRange: viewModel.promptCompletionFocus,
             onCaretViewportRectChange: { position, caret in
                 if let geometry, let onCaret {
@@ -165,8 +230,29 @@ struct EditorAgentPromptEditor: View {
                 viewModel.dismissPromptSuggestions()
             },
             onMoveCompletionSelection: viewModel.moveCompletionSelection,
-            onAcceptCompletion: { viewModel.submitPromptFromKeyboard(attachingFile: onCaret != nil) }
+            onAcceptCompletion: { viewModel.submitPromptFromKeyboard(attachingFile: onCaret != nil) },
+            onSelectionChange: { range, _ in viewModel.updatePromptSelection(range, in: viewModel.prompt) }
         )
+        if onCaret != nil {
+            interaction.inlineEditRevision = viewModel.inlineEditRevision
+            interaction.inlineHistoryScope = viewModel.activeSessionID
+            interaction.inlineUndoOnMount = viewModel.inlineUndoOnMount
+            interaction.onInlineItemHelp = { title, bounds in
+                let next = title.map { InlineHelp(title: $0, bounds: bounds) }
+                if inlineHelp != next { inlineHelp = next }
+            }
+            interaction.inlineItems = viewModel.inlineDraft.items.mapValues { item in
+                TextEditorInlineItem(
+                    title: item.title,
+                    icon: item.symbol,
+                    iconFont: AdaEditorMaterialSymbolFont.font(size: 13),
+                    background: theme.editorColors.surface,
+                    border: theme.editorColors.border,
+                    accent: theme.editorColors.blue
+                )
+            }
+        }
+        return interaction
     }
 
     private var composerTextEditorColors: TextEditorColors {
