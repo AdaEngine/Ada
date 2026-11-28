@@ -88,6 +88,12 @@
         ]
       },
       {
+        "kind": "text",
+        "text": "For provider-backed image generation and reference edits, see the\n[image generation guide](MobileAgentTools.md#images-and-game-resources).",
+        "level": 0,
+        "links": []
+      },
+      {
         "kind": "heading",
         "text": "Import and place a 3D model",
         "level": 2,
@@ -3939,6 +3945,128 @@
     ]
   },
   {
+    "id": "DLSSUpscaling",
+    "title": "DLSS Upscaling",
+    "section": "AdaEngine",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/3D/DLSSUpscaling.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Render a 3D view below its output resolution and reconstruct it with NVIDIA DLSS Super Resolution, or denoise a\npath-traced view with DLSS Ray Reconstruction. DLSS is optional: without it a camera uses the portable temporal\nreconstruction that ships with the engine, and nothing else changes.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Requirements",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• An NVIDIA GeForce RTX GPU with a current driver, running the Vulkan renderer (Windows today).\n• The NVIDIA DLSS SDK. Its license is NVIDIA's, so AdaEngine never contains or downloads it. Clone\n  `https://github.com/NVIDIA/DLSS` yourself and accept its terms before using it.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Set up the runtime",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Build the small AdaEngine bridge once against your copy of the SDK. It writes `adaengine_ngx.dll` and copies the NGX\nlibraries next to it:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "python ada_tool.py build ngx-bridge --sdk path/to/DLSS --output path/to/ngx",
+        "language": "bash",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Point the engine at that folder with the `ADAENGINE_NGX_SDK_PATH` environment variable, or put the files next to the\ngame executable. Both the bridge and `nvngx_dlss.dll` must be in the same folder; ship `nvngx_dlssd.dll` too if you use\nRay Reconstruction. Only absolute folders are searched, never the current directory or `PATH`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Use it on a camera",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Choose DLSS on the camera's temporal upscaling settings. `renderScale` is the ratio of internal to output resolution,\nand the engine picks the closest DLSS preset:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "camera.temporalUpscaling = .init(renderScale: 0.5, method: .dlss)",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| Render scale | Preset |\n| --- | --- |\n| 1 | DLAA |\n| about 0.67 | Quality |\n| about 0.58 | Balanced |\n| 0.5 | Performance |\n| about 0.33 | Ultra Performance |",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`.automatic` (the default) uses DLSS when it is available and the portable reconstruction otherwise. `.dlss` asks for\nDLSS and falls back to `.portable` when it cannot run. `.portable` never uses DLSS; choose it to keep the portable\nreconstruction on an RTX machine where the bridge is installed.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Check what ran",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "DLSS initializes on the first frames after startup. Until it is ready, `.dlss` and `.automatic` cameras use the\nportable reconstruction.\nRead the `TemporalReconstructionStatuses` resource from the render world (the world that runs the render systems) to see, per camera, the method that was\nrequested, the method in effect, the DLSS preset and, when DLSS was not used, the reason:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "if let status = statuses[cameraID], let reason = status.fallbackReason {\n    print(\"DLSS not used: \\(reason)\")\n}",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Ray Reconstruction",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A path-traced view whose camera uses DLSS and traces at the DLSS input size is denoised and upscaled in one step by\nRay Reconstruction. Leave `pathTracing.denoiser` on `.automatic`, or set `.rayReconstruction` to request it. When it\ncannot run, the view uses the portable denoiser and the path tracing statistics report why in `denoiserFallback`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Limits",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• DLSS runs only through the Vulkan renderer on Windows; Linux, Metal and the web player use the portable\n  reconstruction.\n• Frame generation and the other DLSS features are not supported.\n• A DLSS failure at run time turns DLSS off for every camera for the rest of the session and the portable\n  reconstruction takes over. The frame that failed keeps whatever its output held.",
+        "level": 0,
+        "links": []
+      }
+    ]
+  },
+  {
     "id": "Decals",
     "title": "3D Decals",
     "section": "AdaEngine",
@@ -4061,128 +4189,6 @@
       {
         "kind": "text",
         "text": "A receiver can hold eight decals. All active images for a receiver must\nfit a 2048 × 2048 atlas. Placement and expanded mesh storage also have\nbounded budgets. When a placement or appearance update exceeds its budget,\nit throws `capacityExceeded` and keeps the receiver's existing decals.\nDecals require geometry whose render buffers still match its mesh\ndescriptor. A direct edit to those buffers invalidates existing stamps.",
-        "level": 0,
-        "links": []
-      }
-    ]
-  },
-  {
-    "id": "DLSSUpscaling",
-    "title": "DLSS Upscaling",
-    "section": "AdaEngine",
-    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/3D/DLSSUpscaling.md",
-    "blocks": [
-      {
-        "kind": "text",
-        "text": "Render a 3D view below its output resolution and reconstruct it with NVIDIA DLSS Super Resolution, or denoise a\npath-traced view with DLSS Ray Reconstruction. DLSS is optional: without it a camera uses the portable temporal\nreconstruction that ships with the engine, and nothing else changes.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "heading",
-        "text": "Requirements",
-        "level": 2,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "• An NVIDIA GeForce RTX GPU with a current driver, running the Vulkan renderer (Windows today).\n• The NVIDIA DLSS SDK. Its license is NVIDIA's, so AdaEngine never contains or downloads it. Clone\n  `https://github.com/NVIDIA/DLSS` yourself and accept its terms before using it.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "heading",
-        "text": "Set up the runtime",
-        "level": 2,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "Build the small AdaEngine bridge once against your copy of the SDK. It writes `adaengine_ngx.dll` and copies the NGX\nlibraries next to it:",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "code",
-        "text": "python ada_tool.py build ngx-bridge --sdk path/to/DLSS --output path/to/ngx",
-        "language": "bash",
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "Point the engine at that folder with the `ADAENGINE_NGX_SDK_PATH` environment variable, or put the files next to the\ngame executable. Both the bridge and `nvngx_dlss.dll` must be in the same folder; ship `nvngx_dlssd.dll` too if you use\nRay Reconstruction. Only absolute folders are searched, never the current directory or `PATH`.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "heading",
-        "text": "Use it on a camera",
-        "level": 2,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "Choose DLSS on the camera's temporal upscaling settings. `renderScale` is the ratio of internal to output resolution,\nand the engine picks the closest DLSS preset:",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "code",
-        "text": "camera.temporalUpscaling = .init(renderScale: 0.5, method: .dlss)",
-        "language": "swift",
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "| Render scale | Preset |\n| --- | --- |\n| 1 | DLAA |\n| about 0.67 | Quality |\n| about 0.58 | Balanced |\n| 0.5 | Performance |\n| about 0.33 | Ultra Performance |",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "`.automatic` (the default) uses DLSS when it is available and the portable reconstruction otherwise. `.dlss` asks for\nDLSS and falls back to `.portable` when it cannot run. `.portable` never uses DLSS; choose it to keep the portable\nreconstruction on an RTX machine where the bridge is installed.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "heading",
-        "text": "Check what ran",
-        "level": 2,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "DLSS initializes on the first frames after startup. Until it is ready, `.dlss` and `.automatic` cameras use the\nportable reconstruction.\nRead the `TemporalReconstructionStatuses` resource from the render world (the world that runs the render systems) to see, per camera, the method that was\nrequested, the method in effect, the DLSS preset and, when DLSS was not used, the reason:",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "code",
-        "text": "if let status = statuses[cameraID], let reason = status.fallbackReason {\n    print(\"DLSS not used: \\(reason)\")\n}",
-        "language": "swift",
-        "links": []
-      },
-      {
-        "kind": "heading",
-        "text": "Ray Reconstruction",
-        "level": 2,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "A path-traced view whose camera uses DLSS and traces at the DLSS input size is denoised and upscaled in one step by\nRay Reconstruction. Leave `pathTracing.denoiser` on `.automatic`, or set `.rayReconstruction` to request it. When it\ncannot run, the view uses the portable denoiser and the path tracing statistics report why in `denoiserFallback`.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "heading",
-        "text": "Limits",
-        "level": 2,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "• DLSS runs only through the Vulkan renderer on Windows; Linux, Metal and the web player use the portable\n  reconstruction.\n• Frame generation and the other DLSS features are not supported.\n• A DLSS failure at run time turns DLSS off for every camera for the rest of the session and the portable\n  reconstruction takes over. The frame that failed keeps whatever its output held.",
         "level": 0,
         "links": []
       }

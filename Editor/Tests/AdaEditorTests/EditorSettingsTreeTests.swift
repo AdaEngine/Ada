@@ -7,6 +7,37 @@ import Testing
 @Suite("Settings tree", .serialized)
 @MainActor
 struct EditorSettingsTreeTests {
+    #if os(macOS) || os(Windows) || os(Linux)
+        @Test("Image provider settings are reachable with an open project")
+        func imageGenerationPage() async throws {
+            if unsafe RenderEngine.shared == nil {
+                unsafe RenderEngine.configurations.preferredBackend = .headless
+                RenderWorldPlugin().setup(in: AppWorlds(main: World(name: "ImageProviderSettings")))
+            }
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent("ImageProviderSettings-\(UUID())", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: root) }
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            let project = try EditorProjectStore(storageURL: root.appendingPathComponent("projects.json"))
+                .createProject(named: "ImageProvider", at: root, template: .adaScript)
+            let model = EditorSettingsWindowViewModel(editorViewModel: EditorViewModel(project: project), selectedSection: .agent)
+            let container = UIContainerView(rootView: EditorSettingsWindowView(viewModel: model).theme(.adaEditor))
+            container.frame = Rect(x: 0, y: 0, width: 1000, height: 720)
+            container.bounds.size = container.frame.size
+            container.layoutIfNeeded()
+            let page = UINodeSelector.accessibilityIdentifier("AdaEditor.Settings.Page.\(EditorSettingsPage.imageGeneration)")
+            _ = try container.uiScrollToNode(matching: page)
+            _ = try container.uiTapNode(matching: page)
+            for _ in 0..<10 {
+                await Task.yield()
+                container.update(1 / 60)
+                container.layoutIfNeeded()
+            }
+            #expect(model.selectedPage == EditorSettingsPage.imageGeneration)
+            #expect(model.scopeTitle == project.name)
+            _ = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.ImageGeneration.Provider"))
+        }
+    #endif
+
     @Test("Space-dot controls are reachable from the settings sidebar", arguments: [false, true])
     func opensEditorDisplay(hasProjectContext: Bool) async throws {
         if unsafe RenderEngine.shared == nil {

@@ -42,7 +42,27 @@ For Simulator bridge validation, launch a Debug build with both `--mobile-agent-
 
 Selected, pasted and marked-up images are transmitted as actual image segments to both API models and Codex. Codex serialization preserves `input_image`; it does not replace pictures with file paths. Images are bounded to eight files, 8 MB each and 24 MB total, normalized to PNG for transport and persisted through the normal session attachment store. The composer shows cached thumbnails with individual removal controls. Plain text paste keeps its original behavior.
 
-`editor.image.read` asks the configured vision model a question about a project image. `editor.image.generate` creates a PNG/JPEG/WebP through the project's image provider; supplying `source` edits a reference image. Generation uses a separate OpenAI API key, configurable in mobile Agent settings, or the existing API key when the selected API endpoint is OpenAI. Codex authorization handles image understanding. Enable/configure generation with `editor.project.configure` and an `ai.imageGeneration` patch. Provider responses are decoded before saving, and existing destinations are preserved.
+`editor.image.read` asks the configured vision model a question about a project image.
+`editor.image.generate` saves an image in the project's assets. Supply `source` to edit a reference image.
+
+Open a project and go to **Settings → Agent → Image generation** on desktop, or
+**Agent → Providers → Image generation** in the mobile editor. Enable image generation and choose a provider.
+On iPad, open **Mobile Agent** from the Studio launcher to reach the mobile editor. Use the close
+button on its projects screen to return to the launcher.
+If another computer or device saved the settings, use **Confirm image provider** on this device
+before using its connected account.
+
+- **Follow agent** uses Codex OAuth in a Codex turn and the OpenAI Images API for a supported OpenAI API turn. Choose an explicit provider for other agents.
+- **Codex** uses the ChatGPT account connected in mobile Agent settings or the local Codex CLI sign-in on desktop. Desktop ACP support follows the Studio-connected `codex-acp` session.
+- **OpenAI API** uses the configured image API key or `OPENAI_API_KEY`. On mobile, a key from the OpenAI API provider is also accepted when the endpoint is `api.openai.com`.
+
+For example, ask the agent to generate a transparent fox sprite in `Assets/Textures/fox.png` with
+`editor.image.generate`. The tool returns the asset reference and the actual dimensions. If you
+want API billing for the image in a Codex chat, select **OpenAI API** and configure its key first.
+The tool reports provider errors without switching providers. It validates the response before
+saving and preserves existing destination files. On mobile, `editor.project.configure` can update
+image output settings through `ai.imageGeneration`. Enable or change Codex routing in the Image
+generation settings panel.
 
 `editor.texture.render` creates procedural PNGs offline: solid colors, checkerboards, gradients, seeded noise and flat normal maps. It accepts `specJSON` with bounded dimensions and RGBA color arrays. Use these as sprite, tile, albedo, normal, metallic or roughness texture inputs.
 

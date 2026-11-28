@@ -1,3 +1,4 @@
+@_spi(Internal) import AdaEngine
 import Foundation
 #if canImport(ImageIO)
     import ImageIO
@@ -32,6 +33,9 @@ struct EditorGeneratedImageAsset: Equatable, Sendable {
 
 enum EditorAgentImageToolError: Error, Equatable, LocalizedError, Sendable {
     case disabled
+    case chooseProvider
+    case configureProviderInStudio
+    case missingCodexAccount
     case unsupportedProvider(String)
     case invalidDestination(String)
     case invalidSource(String)
@@ -46,6 +50,12 @@ enum EditorAgentImageToolError: Error, Equatable, LocalizedError, Sendable {
         switch self {
         case .disabled:
             "Image generation is disabled for this project."
+        case .chooseProvider:
+            "Choose Codex or OpenAI API in Image Generation settings for this agent."
+        case .configureProviderInStudio:
+            "Confirm the image provider and enable image generation in Ada Studio settings for this project."
+        case .missingCodexAccount:
+            "Connect Codex in Agent Settings to generate images."
         case let .unsupportedProvider(provider):
             "Unsupported image generation provider: \(provider)"
         case let .invalidDestination(path):
@@ -93,6 +103,7 @@ actor EditorAgentImageToolService {
     private let projectURL: URL
     private let credentials: any EditorImageCredentialProviding
     private let httpClient: any EditorImageGenerationHTTPClient
+    private let routing: EditorImageRouting
     private let endpointBaseURL: URL
     private let fileManager: FileManager
 
@@ -101,6 +112,7 @@ actor EditorAgentImageToolService {
         projectURL: URL,
         credentials: any EditorImageCredentialProviding = EditorOpenAIImageCredentialStore(),
         httpClient: any EditorImageGenerationHTTPClient = EditorImageHTTPClient(),
+        routing: EditorImageRouting = .init(),
         endpointBaseURL: URL = URL(string: "https://api.openai.com/v1") ?? URL(fileURLWithPath: "/"),
         fileManager: FileManager = .default
     ) {
@@ -108,13 +120,17 @@ actor EditorAgentImageToolService {
         self.projectURL = projectURL.standardizedFileURL
         self.credentials = credentials
         self.httpClient = httpClient
+        self.routing = routing
         self.endpointBaseURL = endpointBaseURL
         self.fileManager = fileManager
     }
 
     func generate(prompt: String, destinationPath: String, allowsOverwrite: Bool = false) async throws -> EditorGeneratedImageAsset {
-        try validateConfiguration()
+        let provider = try selectedProvider()
         let configuration = project.ai.imageGeneration
+        if provider == .codex {
+            return try await performCodex(prompt: prompt, destinationPath: destinationPath, allowsOverwrite: allowsOverwrite)
+        }
         let apiKey = try await credentials.apiKey()
         let body: [String: Any] = [
             "model": configuration.model,
@@ -139,7 +155,7 @@ actor EditorAgentImageToolService {
         destinationPath: String,
         allowsOverwrite: Bool = false
     ) async throws -> EditorGeneratedImageAsset {
-        try validateConfiguration()
+        let provider = try selectedProvider()
         let configuration = project.ai.imageGeneration
         let sourceURL = try resolvedSourceURL(sourcePath)
         #if canImport(CoreGraphics) && canImport(ImageIO)
@@ -151,6 +167,11 @@ actor EditorAgentImageToolService {
             let uploadName = sourceURL.lastPathComponent
             let uploadType = Self.mimeType(forExtension: sourceURL.pathExtension)
         #endif
+        if provider == .codex {
+            return try await performCodex(
+                prompt: prompt, source: (sourceData, uploadType), destinationPath: destinationPath, allowsOverwrite: allowsOverwrite
+            )
+        }
         let apiKey = try await credentials.apiKey()
         let boundary = "AdaEditor-\(UUID().uuidString)"
         var request = URLRequest(url: endpointBaseURL.appendingPathComponent("images/edits"))
@@ -199,29 +220,70 @@ actor EditorAgentImageToolService {
         guard let imageData = Data(base64Encoded: encoded) else {
             throw EditorAgentImageToolError.invalidBase64Image
         }
-        try Self.validate(imageData, outputFormat: configuration.outputFormat)
+        return try save(imageData, destination: destination, outputFormat: configuration.outputFormat, allowsOverwrite: allowsOverwrite)
+    }
+
+    private func performCodex(
+        prompt: String,
+        source: (Data, String)? = nil,
+        destinationPath: String,
+        allowsOverwrite: Bool
+    ) async throws -> EditorGeneratedImageAsset {
+        let configuration = project.ai.imageGeneration
+        let account = EditorImageProvider(setting: configuration.provider) == .followAgent
+            ? routing.followedCodexAccount ?? routing.codexAccount : routing.codexAccount
+        guard let account else { throw EditorAgentImageToolError.missingCodexAccount }
+        let destination = try resolvedDestinationURL(destinationPath, outputFormat: configuration.outputFormat)
+        if fileManager.fileExists(atPath: destination.url.path), !allowsOverwrite {
+            throw EditorAgentImageToolError.destinationExists(destination.relativePath)
+        }
+        let generator = EditorCodexImageGeneration(client: httpClient, account: account)
+        let imageData = try await generator.generate(prompt: prompt, source: source, configuration: configuration)
+        return try save(imageData, destination: destination, outputFormat: configuration.outputFormat, allowsOverwrite: allowsOverwrite)
+    }
+
+    private func save(
+        _ imageData: Data,
+        destination: (url: URL, relativePath: String, assetPath: String),
+        outputFormat: String,
+        allowsOverwrite: Bool
+    ) throws -> EditorGeneratedImageAsset {
+        try Task.checkCancellation()
+        try Self.validate(imageData, outputFormat: outputFormat)
         guard allowsOverwrite || !fileManager.fileExists(atPath: destination.url.path) else {
             throw EditorAgentImageToolError.destinationExists(destination.relativePath)
         }
         try fileManager.createDirectory(at: destination.url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try imageData.write(to: destination.url, options: [.atomic])
+        if allowsOverwrite {
+            try imageData.write(to: destination.url, options: [.atomic])
+        } else {
+            let staged = destination.url.deletingLastPathComponent().appendingPathComponent(".image-\(UUID().uuidString)")
+            defer { try? fileManager.removeItem(at: staged) }
+            try imageData.write(to: staged, options: [.withoutOverwriting])
+            do {
+                try fileManager.moveItem(at: staged, to: destination.url)
+            } catch {
+                if fileManager.fileExists(atPath: destination.url.path) {
+                    throw EditorAgentImageToolError.destinationExists(destination.relativePath)
+                }
+                throw error
+            }
+        }
 
         return EditorGeneratedImageAsset(
             relativePath: destination.relativePath,
             assetReference: "@res://\(destination.assetPath)",
-            mimeType: Self.mimeType(forExtension: configuration.outputFormat),
+            mimeType: Self.mimeType(forExtension: outputFormat),
             data: imageData
         )
     }
 
-    private func validateConfiguration() throws {
+    private func selectedProvider() throws -> EditorImageProvider {
         let configuration = project.ai.imageGeneration
         guard configuration.enabled else {
             throw EditorAgentImageToolError.disabled
         }
-        guard configuration.provider.lowercased() == "openai" else {
-            throw EditorAgentImageToolError.unsupportedProvider(configuration.provider)
-        }
+        return try routing.resolve(configuration.provider)
     }
 
     private func resolvedSourceURL(_ sourcePath: String) throws -> URL {
@@ -270,7 +332,7 @@ actor EditorAgentImageToolService {
             case "webp": bytes.count >= 12 && Array(bytes[0..<4]) == Array("RIFF".utf8) && Array(bytes[8..<12]) == Array("WEBP".utf8)
             default: false
             }
-        guard valid else {
+        guard valid, data.count <= 24 * 1024 * 1024 else {
             throw EditorAgentImageToolError.invalidImageFormat(outputFormat)
         }
         #if canImport(ImageIO)
@@ -279,8 +341,14 @@ actor EditorAgentImageToolService {
                   let width = properties[kCGImagePropertyPixelWidth as String] as? Int,
                   let height = properties[kCGImagePropertyPixelHeight as String] as? Int,
                   (1...4096).contains(width), (1...4096).contains(height),
-                  data.count <= 24 * 1024 * 1024,
                   CGImageSourceCreateImageAtIndex(source, 0, nil) != nil else {
+                throw EditorAgentImageToolError.invalidImageFormat(outputFormat)
+            }
+        #else
+            guard let size = try? Image.decodedImportByteCount(from: data),
+                (1...4096 * 4096 * 4).contains(size),
+                let image = try? Image.decode(from: data, fileExtension: outputFormat),
+                (1...4096).contains(image.width), (1...4096).contains(image.height) else {
                 throw EditorAgentImageToolError.invalidImageFormat(outputFormat)
             }
         #endif

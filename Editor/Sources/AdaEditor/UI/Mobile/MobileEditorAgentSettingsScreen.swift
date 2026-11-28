@@ -3,10 +3,12 @@
 #if canImport(UIKit)
 import UIKit
 #endif
+import Foundation
 
 struct MobileEditorAgentSettingsScreen: View {
     @Environment(\.theme) private var theme
     let modelStore: MobileEditorProviderModelStore
+    let projectURL: URL?
     let showModelPicker: () -> Void
 
     private var apiURL: String {
@@ -149,11 +151,22 @@ struct MobileEditorAgentSettingsScreen: View {
                         Text(L10n.text("Image generation"))
                             .font(MobileEditorFont.navigationFont(size: 20))
                             .foregroundColor(theme.editorColors.text)
-                        Text(L10n.text("Generate and edit game textures with an OpenAI API key. Codex sign-in handles image understanding; image generation uses a separate API key."))
-                            .font(MobileEditorFont.font(size: 12))
-                            .foregroundColor(theme.editorColors.muted)
-                        apiKeyButton(isConfigured: !imageAPIKey.isEmpty, emptyTitle: "Set image API key", action: updateImageAPIKey)
-                        .accessibilityIdentifier("AdaEditor.Mobile.ImageAPIKey")
+                        if let projectURL {
+                            EditorImageProviderSettings(
+                                projectURL: projectURL,
+                                agentProvider: imageAgentProvider,
+                                hasCodex: MobileCodexCredentialStore.load() != nil,
+                                hasAPIKey: !imageAPIKey.isEmpty || (!apiKey.isEmpty && URL(string: apiURL)?.host == "api.openai.com"),
+                                connectCodex: { _ in authorizeCodex() },
+                                setAPIKey: updateImageAPIKey
+                            )
+                        } else {
+                            Text(L10n.text("Open a project to select its image provider."))
+                                .font(MobileEditorFont.font(size: 12))
+                                .foregroundColor(theme.editorColors.muted)
+                            apiKeyButton(isConfigured: !imageAPIKey.isEmpty, emptyTitle: "Set image API key", action: updateImageAPIKey)
+                                .accessibilityIdentifier("AdaEditor.Mobile.ImageAPIKey")
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(17)
@@ -188,6 +201,14 @@ struct MobileEditorAgentSettingsScreen: View {
             modelStore.cancel()
             authorizationTask?.cancel()
             authorizationBrowser.dismiss()
+        }
+    }
+
+    private var imageAgentProvider: EditorImageProvider? {
+        switch modelStore.selectedProvider {
+        case .codex: .codex
+        case .api: URL(string: apiURL)?.host == "api.openai.com" ? .openAI : nil
+        case .ada: nil
         }
     }
 

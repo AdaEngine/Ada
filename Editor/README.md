@@ -4,6 +4,8 @@ AdaEditor is a standalone SwiftPM package for the AdaEngine editor. It contains 
 
 The [Asset Store guide](Documentation/EditorGuide.md#asset-store) explains searching
 the in-editor catalog and adding bundles directly to an open project.
+The [image generation guide](Documentation/MobileAgentTools.md#images-and-game-resources)
+explains selecting Codex or an OpenAI API key for generated assets.
 
 ## Structure
 
