@@ -2,6 +2,9 @@ import AdaAssets
 @_spi(Internal) import AdaRender
 import AdaUIDescription
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 actor EditorStudioPluginLibrary {
     struct Store: RawRepresentable, Hashable, Codable, Sendable {
@@ -28,6 +31,7 @@ actor EditorStudioPluginLibrary {
 
     enum Failure: LocalizedError {
         case listing, name, unavailable, file, location
+        case choose([String])
 
         var errorDescription: String? {
             switch self {
@@ -36,6 +40,7 @@ actor EditorStudioPluginLibrary {
             case .unavailable: "This asset is no longer available in the library."
             case .file: "Choose a supported local asset file."
             case .location: "The external asset library location is unavailable."
+            case .choose: "Choose which model to import from the download."
             }
         }
     }
@@ -51,6 +56,61 @@ actor EditorStudioPluginLibrary {
         storage = try? EditorStudioPluginStorage(project: self.project, plugin: pluginID)
         self.controller = controller
         access = controller.access
+    }
+
+    /// A network queue for one workbench session. Closing the session stops its transfers.
+    nonisolated func makeNetworkQueue(openBrowser: @escaping @MainActor @Sendable (URL) -> Bool) -> EditorStudioPluginNetworkQueue? {
+        guard let policy = controller.networkPolicy, let storage else {
+            return nil
+        }
+        let service = EditorStudioNetworkService(storage: storage, access: access, policy: policy)
+        let credentials = policy.authentication.map { provider in
+            EditorStudioPluginCredentials(plugin: controller.pluginID, provider: provider) { request in
+                guard let url = request.url else { throw EditorStudioNetworkService.Failure.invalidRequest }
+                try policy.authorize(url, method: .post, operation: .json)
+                let configuration = URLSessionConfiguration.ephemeral
+                configuration.httpCookieStorage = nil
+                configuration.urlCache = nil
+                let (data, response) = try await EditorBoundedHTTPTransfer.load(
+                    request, configuration: configuration, maximumBytes: 65_536, followRedirects: false
+                )
+                guard let http = response as? HTTPURLResponse else { throw EditorStudioNetworkService.Failure.invalidResponse }
+                return (data, http)
+            }
+        }
+        return EditorStudioPluginNetworkQueue(service: service, credentials: credentials, openBrowser: openBrowser)
+    }
+
+    /// Stores a validated GLB from a downloaded file or archive as a saved listing's model.
+    func attachDownload(_ file: URL, title: String, link: String, model: String?, cover: Data?) async throws -> Listing {
+        let bytes = try EditorStudioPluginManifest.readFile(file, limit: 128 * 1_024 * 1_024)
+        let glb: Data
+        if EditorStudioPluginArchive.isArchive(bytes) {
+            let archive = try EditorStudioPluginArchive(bytes)
+            let models = archive.models
+            let chosen = model.flatMap { name in models.first { $0.path == name } } ?? (models.count == 1 ? models.first : nil)
+            guard let chosen else {
+                if models.isEmpty { throw EditorStudioPluginArchive.Failure.model }
+                throw Failure.choose(models.map(\.path))
+            }
+            glb = try archive.model(chosen, limit: Self.attachmentLimit(cover: false))
+        } else {
+            glb = bytes
+        }
+        let staging = FileManager.default.temporaryDirectory.appendingPathComponent("ada-plugin-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: staging) }
+        let staged = staging.appendingPathComponent("model.glb")
+        try glb.write(to: staged, options: .withoutOverwriting)
+        _ = try validatedModelBytes(staged)
+        let listing = try await add(title: title, link: link)
+        try await attach(staged, listing: listing.id, cover: false)
+        if let cover, listing.cover == nil {
+            let image = staging.appendingPathComponent("cover.png")
+            try cover.write(to: image, options: .withoutOverwriting)
+            try? await attach(image, listing: listing.id, cover: true)
+        }
+        return try self.listing(id: listing.id) ?? listing
     }
 
     func search(_ query: String = "", store: Store? = nil) async throws -> [Listing] {

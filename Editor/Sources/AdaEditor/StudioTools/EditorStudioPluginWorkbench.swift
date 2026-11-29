@@ -1,4 +1,5 @@
 @_spi(AdaEngine) import AdaEngine
+@_spi(Internal) import AdaRender
 import Foundation
 
 struct EditorStudioPluginWorkbench: View {
@@ -72,6 +73,10 @@ final class EditorStudioCollectionSession {
     private var load: Task<Void, Never>?
     private var operation: Task<Void, Never>?
     private var cache: Task<Void, Never>?
+    private var network: EditorStudioPluginNetworkQueue?
+    private var remoteImages: [String: Image] = [:]
+    private var remoteOrder: [String] = []
+    private var pluginWide: Bool?
     private(set) var scene: UISceneInstance?
 
     init(host: EditorStudioToolHost?, library: EditorStudioPluginLibrary) throws {
@@ -86,7 +91,16 @@ final class EditorStudioCollectionSession {
         context.set("statusVisible", to: .bool(false))
         localize()
         update()
+        let pluginCommands = Set(layout.actions.commands ?? [])
+        if library.controller.networkPolicy != nil {
+            context.set("plugin", to: .object([:]))
+            network = library.makeNetworkQueue { url in Application.shared?.openURL(url) == true }
+        }
         for action in layout.scene.actions {
+            if pluginCommands.contains(action.name) {
+                context.on(action.name) { [weak self] in self?.callPlugin(action.name, value: $0["value"]?.string ?? "") }
+                continue
+            }
             guard let command = Command(rawValue: action.name) else { throw EditorStudioPluginManifest.Failure.manifest }
             context.on(action.name) { [weak self] in self?.dispatch(command, value: $0["value"]?.string ?? "") }
         }
@@ -111,12 +125,35 @@ final class EditorStudioCollectionSession {
                   node.type != "ForEach" || node.children.count == 1 else { throw EditorStudioPluginManifest.Failure.manifest }
         }
         scene = try UISceneInstance(document: layout.scene, context: context, catalog: catalog)
+        if let network {
+            // Report transfers paused by an earlier session so the plugin can offer Resume or Discard.
+            Task { [weak self] in
+                let paused = (try? await network.service.pausedTransfers()) ?? []
+                let transfers: [UIValue] = paused.map { transfer in
+                    var fields: [String: UIValue] = [
+                        "id": .string(transfer.id), "bytes": .number(Double(transfer.bytes)),
+                        "bytesText": .string(ByteCountFormatter.string(fromByteCount: transfer.bytes, countStyle: .file))
+                    ]
+                    if let total = transfer.total, total > 0 {
+                        fields["total"] = .number(Double(total))
+                        fields["totalText"] = .string(ByteCountFormatter.string(fromByteCount: total, countStyle: .file))
+                        fields["fraction"] = .number(min(1, Double(transfer.bytes) / Double(total)))
+                    }
+                    return .object(fields)
+                }
+                self?.deliver(.object(["kind": .string("open"), "status": .string("completed"), "transfers": .array(transfers)]))
+            }
+        }
     }
 
     func close() {
         load?.cancel()
         operation?.cancel()
         cache?.cancel()
+        if let network {
+            self.network = nil
+            Task { await network.close() }
+        }
     }
 
     func resize(_ width: Float) {
@@ -135,6 +172,7 @@ final class EditorStudioCollectionSession {
             .object(["id": .string($0.id), "title": .string($0.title)])
         }))
         update()
+        if network != nil { deliver(.object(["kind": .string("layout"), "status": .string("completed")])) }
     }
 
     private func label(_ id: String) -> String { context.value("strings." + id)?.string ?? "" }
@@ -173,6 +211,17 @@ final class EditorStudioCollectionSession {
         context.set("previewHeight", to: .number(EditorStudioToolsPlatform.usesTouchLayout ? 340 : 246))
         context.set("rows", to: .array(records.dropFirst(start).prefix(pageSize).map(row)))
         context.set("active", to: active.map(row) ?? .object(["id": .string(""), "name": .string(""), "source": .string(""), "file": .string("")]))
+        if network != nil {
+            // Plugin-owned views reuse the same responsive grid rules as the saved library.
+            let split = wide && context.value("plugin.detailOpen")?.bool == true
+            let pluginGrid = max(1, inner - (split ? layout.detailsWidth + 16 : 0))
+            context.set("pluginGridWidth", to: .number(Double(pluginGrid)))
+            context.set("pluginColumns", to: .number(Double(max(1, Int((pluginGrid + 8) / 154)))))
+            if pluginWide != wide {
+                pluginWide = wide
+                deliver(.object(["kind": .string("layout"), "status": .string("completed")]))
+            }
+        }
     }
 
     func refresh(recover: Bool = false) {
@@ -218,6 +267,9 @@ final class EditorStudioCollectionSession {
     func model(_ id: String) -> URL? { UUID(uuidString: id).flatMap { models[$0] } }
 
     func thumbnail(_ reference: String) -> AnyView {
+        if let image = remoteImages[reference] {
+            return AnyView(image.resizable().scaledToFit())
+        }
         if let id = UUID(uuidString: reference) {
             if let image = images[id] {
                 return AnyView(image.resizable().scaledToFit())
@@ -382,5 +434,150 @@ final class EditorStudioCollectionSession {
     private func setStatus(_ value: String) {
         context.set("status", to: .string(L10n.tr(value)))
         context.set("statusVisible", to: .bool(!value.isEmpty))
+    }
+}
+
+// MARK: - API 4 plugin commands and network results
+
+extension EditorStudioCollectionSession {
+    /// Runs a plugin-owned scene action with the current detached plugin state.
+    private func callPlugin(_ action: String, value: String) {
+        guard host?.activePluginLibrary === library, (try? library.access.require()) != nil else {
+            return
+        }
+        let input: UIValue = .object([
+            "value": .string(value), "state": context.value("plugin") ?? .object([:]),
+            "selected": .string(selected?.uuidString ?? ""), "wide": .bool(context.value("state.wide")?.bool == true),
+            "language": .string(EditorLocalization.shared.language == .russian ? "ru" : "en")
+        ])
+        do {
+            apply(try library.controller.call(action, input))
+        } catch {
+            setStatus(error.localizedDescription)
+        }
+        update()
+    }
+
+    /// Passes a detached event to the plugin's `networkResult` callback.
+    private func deliver(_ event: UIValue) {
+        guard network != nil, let callback = layout.actions.networkResult, (try? library.access.require()) != nil else {
+            return
+        }
+        let input: UIValue = .object([
+            "event": event, "state": context.value("plugin") ?? .object([:]), "wide": .bool(context.value("state.wide")?.bool == true),
+            "language": .string(EditorLocalization.shared.language == .russian ? "ru" : "en")
+        ])
+        do {
+            apply(try library.controller.call(callback, input))
+        } catch {
+            setStatus(error.localizedDescription)
+        }
+        update()
+    }
+
+    private func receive(_ event: EditorStudioPluginNetworkQueue.Event) {
+        guard network != nil else {
+            return
+        }
+        var event = event
+        event.error = event.message.map { L10n.text($0) } ?? event.error.map { L10n.tr($0) }
+        if event.kind == "image", let data = event.image,
+           let decoded = try? Image.decodedImportByteCount(from: data), decoded <= 4_194_304, let image = try? Image.decode(from: data) {
+            cacheRemote(image, key: event.id)
+        }
+        deliver(event.value)
+    }
+
+    /// A bounded in-memory thumbnail cache keyed by plugin-chosen identifiers.
+    private func cacheRemote(_ image: Image, key: String) {
+        guard !key.isEmpty, key.utf8.count <= 128 else {
+            return
+        }
+        if remoteImages[key] == nil { remoteOrder.append(key) }
+        remoteImages[key] = image
+        while remoteOrder.count > 120 { remoteImages.removeValue(forKey: remoteOrder.removeFirst()) }
+        context.invalidate()
+    }
+
+    /// Plugin results: `state` merges into the `plugin` binding, `status` replaces the
+    /// status line, and `operations` are enqueued after the callback has returned.
+    private func apply(_ result: UIValue) {
+        guard case let .object(fields) = result else {
+            return
+        }
+        if case let .object(state)? = fields["state"], case var .object(current)? = context.value("plugin") {
+            current.merge(state) { _, new in new }
+            context.set("plugin", to: .object(current))
+        }
+        if let status = fields["status"]?.string { setStatus(String(status.prefix(240))) }
+        for operation in fields["operations"]?.array?.prefix(32) ?? [] { submit(operation) }
+    }
+
+    private func submit(_ operation: UIValue) {
+        guard let network, case let .object(values) = operation, let kind = values["kind"]?.string else {
+            return
+        }
+        switch kind {
+        case "attach":
+            attachDownload(values)
+        case "openURL":
+            guard let raw = values["url"]?.string, let url = URL(string: raw), EditorStudioPluginWorkbenchController.isPublicHTTPS(url),
+                  layout.stores.contains(where: { $0.homepage.host == url.host }) else {
+                return
+            }
+            if Application.shared?.openURL(url) != true { setStatus(label("openError")) }
+        case "showListing":
+            guard let id = values["listing"]?.string.flatMap(UUID.init(uuidString:)) else {
+                return
+            }
+            selected = id
+            details = true
+            refresh()
+        default:
+            let id = values["id"]?.string ?? ""
+            let context = values["context"] ?? .null
+            Task { [weak self] in
+                do {
+                    try await network.submit(operation) { [weak self] event in self?.receive(event) }
+                } catch {
+                    self?.deliver(.object([
+                        "kind": .string(kind), "id": .string(id), "context": context, "status": .string("failed"),
+                        "error": .string(L10n.text(.studio(error)))
+                    ]))
+                }
+            }
+        }
+    }
+
+    private func attachDownload(_ values: [String: UIValue]) {
+        guard let network, let reference = values["file"]?.string.flatMap(UUID.init(uuidString:)) else {
+            return
+        }
+        let title = values["title"]?.string ?? ""
+        let link = values["link"]?.string ?? ""
+        let model = values["model"]?.string
+        let cover = values["cover"]?.string.flatMap { remoteImages[$0] }.flatMap { try? $0.pngData() }
+        let context = values["context"] ?? .null
+        perform {
+            var event: [String: UIValue] = ["kind": .string("attach"), "context": context]
+            do {
+                let file = try await network.service.file(reference)
+                let listing = try await self.library.attachDownload(file, title: title, link: link, model: model, cover: cover)
+                self.selected = listing.id
+                self.details = true
+                event["status"] = .string("completed")
+                event["listing"] = .string(listing.id.uuidString)
+            } catch let EditorStudioPluginLibrary.Failure.choose(names) {
+                event["status"] = .string("failed")
+                event["models"] = .array(names.prefix(64).map(UIValue.string))
+                event["error"] = .string(L10n.text("Choose which model to import from the download."))
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                event["status"] = .string("failed")
+                event["error"] = .string(L10n.text(.studio(error)))
+            }
+            self.deliver(.object(event))
+        }
     }
 }

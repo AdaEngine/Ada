@@ -45,6 +45,95 @@ declares that directory and its contents match the collection format.
 Browse the [External Asset Library example](https://github.com/AdaEngine/ExternalAssetsPlugin)
 for a complete layout, script, and package builder.
 
+### Request approved URLs
+
+Studio Tools API 4 adds the `network` permission to a version 2 gallery plugin.
+Declare the permitted destinations in `plugin.json`. Each rule combines an HTTPS
+URL pattern, the allowed methods, and the operation: `json` for metadata requests
+or `download` for files and thumbnails.
+
+```json
+"network": {
+  "rules": [
+    {"url": "https://catalog.example.com/v1/**", "methods": ["GET"], "operations": ["json"]},
+    {"url": "https://*.cdn.example.com/assets/**", "methods": ["GET"], "operations": ["download"]}
+  ]
+}
+```
+
+A leading `*.` matches exactly one DNS label, so `*.cdn.example.com` matches
+`eu.cdn.example.com` but not `cdn.example.com`. A trailing `/**` matches the path
+and its descendants at a segment boundary. Patterns cannot contain queries, user
+information, or wildcards on public suffixes such as `*.com`. Requests can carry
+queries. Studio checks every request and every redirect before sending it. The
+consent dialog lists the rules, and a new or wider rule requires renewed consent.
+
+Callbacks return operations; they never wait for the network. Add the callback
+names your scene actions use to `actions.commands` in the workbench document, and
+name a `networkResult` callback. With API 4, workbench callbacks receive
+`(editor, request)`. A callback returns an object with `state`, `operations`, and
+an optional `status` line. Studio merges `state` into the `plugin` binding that
+the `.ui` document reads, then runs each operation after the callback returns:
+
+```ada
+func fetch(editor, request) {
+    var list = editor.network.getJSON("https://catalog.example.com/v1/models", ["q": request["state"]["query"]], null);
+    list["context"] = ["step": "list"];
+    return ["state": ["loading": true], "operations": [list]];
+}
+
+func networkResult(editor, request) {
+    var event = request["event"];
+    if (event["kind"] == "json" && event["status"] == "completed") {
+        var file = editor.network.download(event["response"]["body"]["url"], "model-1", ["maximumBytes": 33554432], null);
+        return ["state": ["loading": false], "operations": [file]];
+    }
+    if (event["kind"] == "download" && event["status"] == "completed") {
+        return ["state": [:], "operations": [editor.network.attach(event["file"], "Model", "https://catalog.example.com/models/1", null, null)]];
+    }
+    return ["state": ["progress": event["fraction"]]];
+}
+```
+
+`networkResult` receives each event with its `kind`, `status` (`running`,
+`paused`, `completed`, `failed`, or `cancelled`), the operation's `context`, and
+the bounded result. A JSON result has `response.status` and the decoded
+`response.body`. A download reports `bytes`, `total`, `fraction`, and formatted
+sizes, and completes with an opaque `file` reference. `pause` keeps the partial
+file; downloading the same logical ID again resumes it with an HTTP range request
+when the server's validator still matches. `cancel` discards the partial file.
+`attach` validates a GLB, or a ZIP containing GLB files or a glTF model whose
+buffers and PNG or JPEG textures are inside the same archive. Studio packs such a
+glTF model into one GLB. The result is saved to a library listing that keeps the
+existing preview and **Import into project** actions. When a ZIP holds several
+models, the `attach` event lists them in `models`; call `attach` again with the
+chosen name.
+
+`editor.network` builds these operations:
+
+| Builder | Operation |
+| --- | --- |
+| `getJSON(url, query, credential)`, `requestJSON(url, body, credential)` | JSON request; add `capture` (field names) to the returned map to replace signed URLs with references |
+| `download(url, id, options, credential)`, `downloadReference(reference, id, options, credential)` | Resumable file download; `options` may set `maximumBytes`, `length` and `sha256` |
+| `image(url, key)` | Thumbnail; a `StudioThumbnail` whose `reference` is `key` shows it |
+| `pause(id)`, `cancel(id)` | Pause keeps the partial file; download the same `id` again to resume |
+| `signIn()`, `submitCode(code)`, `session()`, `signOut()` | Provider sign-in and the current credential reference |
+| `attach(reference, title, link, model, cover)`, `openURL(url)` | Save a download to the library; open a store page |
+
+Add a `context` value to any operation to receive it back in the event. Studio
+runs at most four downloads and 48 operations at once per gallery. JSON responses
+are limited to 2 MiB, request bodies to 64 KiB, and downloads to 128 MiB. When the
+gallery reopens, the `open` event lists paused downloads in `transfers`.
+
+A plugin can declare `authentication` for a provider sign-in. Studio opens the
+sign-in page in the system browser, exchanges the pasted authorization code at
+the declared token URL, and stores the session in Keychain or Windows Credential
+Manager. Scripts receive only a credential reference. Studio attaches the token to
+requests for the declared `origins` only and removes it on cross-origin redirects.
+`capture` replaces signed URLs in a JSON result with opaque references, which a
+later `downloadReference` call can use. Ada AI actions cannot run network
+operations. Closing the gallery or revoking access stops active transfers.
+
 ### Offer read-only actions to Ada AI
 
 A version 1 manifest can declare `actions`. Each action has a unique ID, localized title,

@@ -40,7 +40,7 @@ enum EditorStudioPluginInstaller {
         }
         let tools = try AdaScriptSchemaParser.parseTools(sources: sources)
         guard tools.count == 1, let schema = tools.first, schema.id == manifest.id,
-              (manifest.version == 2) == (schema.apiVersion == 3) else { throw failure }
+              manifest.supports(apiVersion: schema.apiVersion, permissions: Set(schema.permissions.map(\.rawValue))) else { throw failure }
         guard let platform = EditorStudioToolsPlatform.current, schema.platforms.contains(platform),
               platform != .iPadOS || manifest.version == 2 else { throw EditorStudioPluginManifest.Failure.platform }
         let root = project.standardizedFileURL.resolvingSymlinksInPath().appendingPathComponent("Tools", isDirectory: true)

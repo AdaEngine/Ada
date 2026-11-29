@@ -56,8 +56,8 @@ public final class AdaScriptToolRuntime {
             throw AdaScriptError.invalidManifest("Tool metadata does not match its sources.")
         }
         let supportedPlatform = schema.platforms.contains(.macOS) || schema.platforms.contains(.windows) ||
-            (schema.apiVersion == 3 && schema.platforms.contains(.iPadOS))
-        guard [1, 2, 3].contains(schema.apiVersion), supportedPlatform else {
+            (schema.apiVersion >= 3 && schema.platforms.contains(.iPadOS))
+        guard [1, 2, 3, 4].contains(schema.apiVersion), supportedPlatform else {
             throw AdaScriptError.invalidManifest("This tool requires an unsupported Studio API or platform.")
         }
         let supported = Self.supportedPermissions(apiVersion: schema.apiVersion)
@@ -159,8 +159,8 @@ public final class AdaScriptToolRuntime {
     }
 
     /// Runs an API 3 controller with detached data and no editor access.
-    public func performControllerAction(_ action: String, input: UIValue) throws -> UIValue {
-        guard schema.apiVersion == 3, readOnlyTool, !isFailed, try JSONEncoder().encode(input).count <= 4_000_000 else {
+    public func performControllerAction(_ action: String, input: UIValue, network: Bool = false) throws -> UIValue {
+        guard [3, 4].contains(schema.apiVersion), !network || schema.apiVersion == 4, readOnlyTool, !isFailed, try JSONEncoder().encode(input).count <= 4_000_000 else {
             throw AdaScriptError.invalidManifest("The Studio controller is unavailable or its input is too large.")
         }
         try validateAction(action)
@@ -168,8 +168,12 @@ public final class AdaScriptToolRuntime {
             budget.reset()
             let errorCount = delegate.errors.count
             let argument = AdaScriptUIValueBridge.make(input, in: virtualMachine)
-            guard let native = instance.callMethod(named: action, with: [argument]), delegate.errors.count == errorCount,
-                  let result = AdaScriptUIValueBridge.detached(native, maximumNodes: 8_192, maximumStringBytes: 262_144) else {
+            let arguments: [Any] = network ? [context, argument] : [argument]
+            let native = instance.callMethod(named: action, with: arguments)
+            guard delegate.errors.count == errorCount else {
+                throw AdaScriptError.compilation(Array(delegate.errors.dropFirst(errorCount).prefix(4)) + ["Studio controller '\(action)' failed."])
+            }
+            guard let native, let result = AdaScriptUIValueBridge.detached(native, maximumNodes: 8_192, maximumStringBytes: 262_144) else {
                 throw AdaScriptError.invalidManifest("The Studio controller returned unsupported or oversized data.")
             }
             return result
@@ -232,6 +236,9 @@ public final class AdaScriptToolRuntime {
         }
         if apiVersion == 3 {
             return [.documentRead, .documentWrite, .pluginLibrary]
+        }
+        if apiVersion == 4 {
+            return [.pluginLibrary, .network]
         }
         return []
     }
@@ -316,10 +323,47 @@ public final class AdaScriptToolRuntime {
             func submit(request) { return __host.submitAnimation(request); }
             func poll(job) { return __host.pollAnimation(job); }
         }
+        class __AdaStudioNetwork {
+            func __set(op, key, value) { if (value) { op[key] = value; } return op; }
+            func getJSON(url, query, credential) {
+                var op = ["kind": "json", "method": "GET", "url": url];
+                __set(op, "query", query);
+                return __set(op, "credential", credential);
+            }
+            func requestJSON(url, body, credential) {
+                var op = ["kind": "json", "method": "POST", "url": url];
+                __set(op, "body", body);
+                return __set(op, "credential", credential);
+            }
+            func download(url, id, options, credential) {
+                var op = ["kind": "download", "url": url, "id": id];
+                __set(op, "options", options);
+                return __set(op, "credential", credential);
+            }
+            func downloadReference(reference, id, options, credential) {
+                var op = ["kind": "download", "reference": reference, "id": id];
+                __set(op, "options", options);
+                return __set(op, "credential", credential);
+            }
+            func image(url, key) { return ["kind": "image", "url": url, "id": key]; }
+            func pause(id) { return ["kind": "pause", "id": id]; }
+            func cancel(id) { return ["kind": "cancel", "id": id]; }
+            func signIn() { return ["kind": "signIn"]; }
+            func submitCode(code) { return ["kind": "signInCode", "code": code]; }
+            func signOut() { return ["kind": "signOut"]; }
+            func session() { return ["kind": "session"]; }
+            func attach(reference, title, link, model, cover) {
+                var op = ["kind": "attach", "file": reference, "title": title, "link": link];
+                __set(op, "model", model);
+                return __set(op, "cover", cover);
+            }
+            func openURL(url) { return ["kind": "openURL", "url": url]; }
+        }
         class __AdaStudioContext {
             var __host;
             var animations;
-            func init(host) { __host = host; animations = __AdaStudioAnimations(host); }
+            var network;
+            func init(host) { __host = host; animations = __AdaStudioAnimations(host); network = __AdaStudioNetwork(); }
             var scenePath { get { return __host.scenePath; } };
             var sceneRevision { get { return __host.sceneRevision; } };
             var entityCount { get { return __host.entityCount; } };
