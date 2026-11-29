@@ -288,7 +288,7 @@ private struct EditorStudioPluginProgress: View {
         }
         .frame(minWidth: 0, maxWidth: .infinity)
         .frame(height: 6)
-        .accessibilityIdentifier("studio.plugin.progress")
+        .accessibilityIdentifier("studio.plugin.progress.\(Int((fraction * 100).rounded()))")
         .allowsHitTesting(false)
     }
 }

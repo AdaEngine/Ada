@@ -109,6 +109,30 @@ struct EditorStudioPluginNetworkQueueTests {
         #expect(events.withLock { $0.last?.status } == .paused)
     }
 
+    @Test func newerQueryCancelsStaleJSONInTheNamedGroups() async throws {
+        let fixture = try QueueFixture()
+        defer { fixture.remove() }
+        QueueFixtureProtocol.reset(.stallAfterHalf)
+        let events = NetworkEventLog()
+        let stale = try await fixture.queue.submit(.object([
+            "kind": .string("json"), "url": .string("https://fixture.invalid/v1/search"), "group": .string("search"),
+            "supersedes": .array([.string("search")])
+        ])) { event in events.withLock { $0.append(event) } }
+        try await QueueFixtureProtocol.waitForStall()
+        let unrelated = try await fixture.queue.submit(.object([
+            "kind": .string("json"), "url": .string("https://fixture.invalid/v1/other"), "group": .string("other")
+        ])) { _ in }
+        QueueFixtureProtocol.reset(.json)
+        let fresh = try await fixture.queue.submit(.object([
+            "kind": .string("json"), "url": .string("https://fixture.invalid/v1/search"), "group": .string("search"),
+            "supersedes": .array([.string("search")])
+        ])) { event in events.withLock { $0.append(event) } }
+        try await fixture.waitForTerminal(fresh, events: events)
+        #expect(await fixture.queue.snapshot(stale)?.status == .cancelled)
+        #expect(await fixture.queue.snapshot(unrelated)?.status != .cancelled)
+        await fixture.queue.close()
+    }
+
     @Test func deniedDestinationFailsBeforeIO() async throws {
         let fixture = try QueueFixture()
         defer { fixture.remove() }

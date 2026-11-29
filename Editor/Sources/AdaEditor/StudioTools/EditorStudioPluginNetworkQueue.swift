@@ -73,6 +73,7 @@ actor EditorStudioPluginNetworkQueue {
         let context: UIValue
         let request: Request
         let handler: Handler
+        let group: String
         var status: Status
         var bytes: Int64?
         var total: Int64?
@@ -126,11 +127,32 @@ actor EditorStudioPluginNetworkQueue {
             // Resuming replaces the paused job so repeated pause/resume cycles do not hold queue slots.
             jobs.removeValue(forKey: previous)
         }
+        let group = values["group"]?.string.map { String($0.prefix(64)) } ?? ""
+        if kind == "json" || kind == "image" {
+            // A newer query supersedes stale JSON and thumbnail work the plugin names.
+            let superseded = Set((values["supersedes"]?.array?.compactMap(\.string) ?? []).prefix(8).map { String($0.prefix(64)) })
+            supersede(superseded)
+        }
         let job = UUID()
-        jobs[job] = Job(kind: kind, id: id, context: context, request: request, handler: handler, status: .queued)
+        jobs[job] = Job(kind: kind, id: id, context: context, request: request, handler: handler, group: group, status: .queued)
         if case let .download(download, _) = request { downloads[download.id] = job }
         jobs[job]?.task = Task { [weak self] in await self?.execute(job) }
         return job
+    }
+
+    private func supersede(_ groups: Set<String>) {
+        guard !groups.isEmpty else {
+            return
+        }
+        for (id, job) in jobs where !job.status.isTerminal && groups.contains(job.group) {
+            switch job.request {
+            case .json, .image:
+                jobs[id]?.status = .cancelled
+                job.task?.cancel()
+            default:
+                break
+            }
+        }
     }
 
     func snapshot(_ job: UUID) -> Snapshot? {
