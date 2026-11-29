@@ -11,7 +11,7 @@ final class EditorSceneViewScenarioHost: EditorPlayScenarioHost {
     private let diagnosticsProvider: @MainActor () -> [String]
     private var logCursor: Int
     private var startedAt = Date()
-    private var pointer = Point.zero
+    private var pointer: Point?
     private let window = RID()
 
     private init(
@@ -26,7 +26,6 @@ final class EditorSceneViewScenarioHost: EditorPlayScenarioHost {
         self.logSource = logSource
         self.stopHook = stopHook
         self.diagnosticsProvider = diagnostics
-        self.pointer = source.world?.getResource(Input.self)?.getMousePosition() ?? .zero
         RuntimeLogStore.shared.setEnabled(true)
         self.logCursor = RuntimeLogStore.shared.read(after: Int.max, limit: 1).nextCursor
     }
@@ -93,6 +92,11 @@ final class EditorSceneViewScenarioHost: EditorPlayScenarioHost {
         stopHook?()
     }
 
+    func stopAndWait() async {
+        await runtime?.stopAndWait()
+        stopHook?()
+    }
+
     // MARK: - EditorPlayScenarioHost
 
     var diagnostics: [String] { diagnosticsProvider() }
@@ -103,22 +107,32 @@ final class EditorSceneViewScenarioHost: EditorPlayScenarioHost {
         try Task.checkCancellation()
     }
 
-    func perform(_ input: EditorPlayScenario.Input) {
+    func perform(_ input: EditorPlayScenario.Input) async throws {
         let now = Float(Date().timeIntervalSince(startedAt))
-        switch input {
-        case let .key(code, down):
-            source.send(KeyEvent(window: window, keyCode: code, modifiers: [], status: down ? .down : .up, time: now, isRepeated: false))
-        case let .mouse(button, down, x, y):
-            pointer = Point(x, y)
-            source.movePointer(to: pointer)
-            source.send(MouseEvent(window: window, button: button, mousePosition: pointer, phase: down ? .began : .ended, modifierKeys: [], time: now))
-        case let .pointer(x, y):
-            let next = Point(x, y)
-            let delta = next - pointer
-            pointer = next
-            source.movePointer(to: pointer)
-            source.send(MouseEvent(window: window, button: .none, motionDelta: delta,
-                mousePosition: pointer, phase: .changed, modifierKeys: [], time: now))
+        try await source.withWorldAccess { world in
+            switch input {
+            case let .key(code, down):
+                source.send(KeyEvent(window: window, keyCode: code, modifiers: [], status: down ? .down : .up, time: now, isRepeated: false))
+            case let .mouse(button, down, x, y):
+                let position = Point(x, y)
+                pointer = position
+                source.movePointer(to: position)
+                source.send(MouseEvent(window: window, button: button, mousePosition: position, phase: down ? .began : .ended, modifierKeys: [], time: now))
+            case let .pointer(x, y):
+                let position = Point(x, y)
+                let delta = position - (pointer ?? world.getResource(Input.self)?.getMousePosition() ?? .zero)
+                pointer = position
+                source.movePointer(to: position)
+                source.send(MouseEvent(
+                    window: window,
+                    button: .none,
+                    motionDelta: delta,
+                    mousePosition: position,
+                    phase: .changed,
+                    modifierKeys: [],
+                    time: now
+                ))
+            }
         }
     }
 
@@ -133,8 +147,12 @@ final class EditorSceneViewScenarioHost: EditorPlayScenarioHost {
         )
     }
 
-    func snapshot(watch: EditorPlayScenario.Watch) -> [String: Any] {
-        source.withWorldExecutionContext { world in snapshot(watch: watch, in: world) } ?? ["error": "The game world is gone; the game stopped."]
+    func snapshot(watch: EditorPlayScenario.Watch) async -> [String: Any] {
+        do {
+            return try await source.withWorldAccess { world in snapshot(watch: watch, in: world) }
+        } catch {
+            return ["error": error.localizedDescription]
+        }
     }
 
     private func snapshot(watch: EditorPlayScenario.Watch, in world: World) -> [String: Any] {

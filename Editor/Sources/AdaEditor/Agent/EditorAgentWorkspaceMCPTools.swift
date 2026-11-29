@@ -155,12 +155,13 @@ final class EditorAgentWorkspaceMCPTools {
             }.value
             host = try await EditorSceneViewScenarioHost.startOffscreen(artifact: artifact, size: scenario.surface, warmUp: scenario.warmUp)
         }
-        defer { host.stop() }
         let directory = EditorGameFrameCapture.capturesDirectory(projectURL: projectURL)
         let runner = EditorPlayScenarioRunner(host: host) { image, label in
             try EditorGameFrameCapture.write(image, to: directory, name: "scenario-\(label)").path
         }
-        return await runner.run(scenario)
+        let result = await runner.run(scenario)
+        await host.stopAndWait()
+        return result
     }
 
     nonisolated private static func prepareArtifact(
