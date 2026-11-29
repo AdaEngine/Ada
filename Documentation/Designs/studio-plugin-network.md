@@ -1,6 +1,6 @@
 # Network access for Studio plugins and live Fab imports
 
-Status — Proposed for approval
+Status — Approved
 
 ## Outcome
 
