@@ -29,6 +29,15 @@ clipboard. Choose **Insert selected object** in **Add Context** to attach the
 current scene selection, or use the code editor's action for discussing selected
 code to insert a code reference in the draft.
 
+On macOS and Windows, drag one or more files from Finder or File Explorer over
+the message input in Agent or Agent Chat. Release when the input shows a blue
+outline. Studio adds a chip for each readable file at the caret. The chips replace
+any selected text. Files can come from outside the project, and folders in a
+selection are skipped. For example, type `Compare  with the existing scene`,
+place the caret between the spaces, and drop a text file and a reference image.
+Undo restores the draft as it was before the drop. Remove a chip if needed, then
+send the draft when it is ready.
+
 With a scene visible beside chat, drag an entity row from **Hierarchy** into the
 highlighted prompt. The chip appears at the text caret. For example, type
 `Compare `, drop the Door row, type ` and `, then drop the Wall row. Both chips

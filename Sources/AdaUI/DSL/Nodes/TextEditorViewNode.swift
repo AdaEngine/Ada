@@ -137,6 +137,7 @@ final class TextEditorViewNode: ViewNode {
 
     var undoStack: [Snapshot] = []
     var redoStack: [Snapshot] = []
+    private var appliedInlineUndoRevision: UInt64?
 
     var textLayoutCache: [TextLayoutCacheKey: CachedTextLayout] = [:]
     var textLayoutCacheAccess: UInt64 = 0
@@ -178,9 +179,7 @@ final class TextEditorViewNode: ViewNode {
         self.updateEnvironment(inputs.environment)
         self.clampSelectionToBounds()
         self.applyFocusedRangeIfNeeded()
-        if let seed = sourceInteraction?.inlineUndoOnMount {
-            rememberUndoSnapshot(Snapshot(text: seed.text, selectionAnchor: seed.selection.lowerBound, selectionHead: seed.selection.upperBound))
-        }
+        applyInlineUndoSeed()
     }
 
     override var canBecomeFocused: Bool {
@@ -239,6 +238,7 @@ final class TextEditorViewNode: ViewNode {
             undoStack.removeAll(keepingCapacity: true)
             redoStack.removeAll(keepingCapacity: true)
             appliedFocusedRange = nil
+            appliedInlineUndoRevision = nil
         }
         if oldInteraction?.inlineItems != node.sourceInteraction?.inlineItems {
             wrappedRowsCache = nil
@@ -263,12 +263,15 @@ final class TextEditorViewNode: ViewNode {
         self.highlightsSelectedIdentifier = node.highlightsSelectedIdentifier
 
         let externalText = Self.normalizeInputText(node.textBinding.wrappedValue)
+        let hasInlineUndoSeed = sourceInteraction?.inlineEditRevision != nil && applyInlineUndoSeed()
         if externalText != self.text {
-            if !historyScopeChanged, let previous = oldInteraction?.inlineEditRevision,
-                let current = sourceInteraction?.inlineEditRevision, previous != current {
-                rememberUndoSnapshot(snapshot())
-            } else {
-                self.undoStack.removeAll(keepingCapacity: true)
+            if !hasInlineUndoSeed {
+                if !historyScopeChanged, let previous = oldInteraction?.inlineEditRevision,
+                    let current = sourceInteraction?.inlineEditRevision, previous != current {
+                    rememberUndoSnapshot(snapshot())
+                } else {
+                    self.undoStack.removeAll(keepingCapacity: true)
+                }
             }
             self.text = externalText
             self.invalidateTextCaches()
@@ -280,6 +283,20 @@ final class TextEditorViewNode: ViewNode {
         self.applyFocusedRangeIfNeeded()
         self.ensureCaretVisibleIfNeeded()
         self.requestDisplay()
+    }
+
+    @discardableResult
+    private func applyInlineUndoSeed() -> Bool {
+        guard let sourceInteraction, let seed = sourceInteraction.inlineUndoOnMount else {
+            return false
+        }
+        // A reconciliation pass can see the new binding value before it sees the
+        // external edit metadata. Preserve the supplied pre-edit state once per revision.
+        if sourceInteraction.inlineEditRevision == nil || sourceInteraction.inlineEditRevision != appliedInlineUndoRevision {
+            rememberUndoSnapshot(Snapshot(text: seed.text, selectionAnchor: seed.selection.lowerBound, selectionHead: seed.selection.upperBound))
+            appliedInlineUndoRevision = sourceInteraction.inlineEditRevision
+        }
+        return true
     }
 
     override func hitTest(_ point: Point, with event: any InputEvent) -> ViewNode? {

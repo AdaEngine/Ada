@@ -109,6 +109,17 @@ struct EditorAgentInlineDraft {
         return beforeCaret.count
     }
 
+    mutating func insert(_ batch: [Item], replacing selection: Range<Int>, in text: inout String) -> Int? {
+        var next = selection
+        var caret: Int?
+        for item in batch {
+            guard let offset = insert(item, replacing: next, in: &text) else { break }
+            caret = offset
+            next = offset..<offset
+        }
+        return caret
+    }
+
     private func match(_ character: Character) -> (marker: Character, item: Item)? {
         guard !items.isEmpty,
               let marker = TextEditorInlineItem.marker(in: character, matches: { items[$0] != nil }),

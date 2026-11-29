@@ -12,6 +12,7 @@ final class EditorAgentViewModel {
         didSet {
             if activeSessionID != activeSession?.id {
                 sceneEntityDrop.invalidateDraft()
+                fileDrop.invalidateDraft()
                 activeSessionID = activeSession?.id
             }
             if activeSessionTitle != activeSession?.title { activeSessionTitle = activeSession?.title }
@@ -31,6 +32,7 @@ final class EditorAgentViewModel {
     let a2ui = EditorAgentA2UIController()
     let sceneAnnotations = EditorAgentSceneAnnotations()
     let sceneEntityDrop = EditorAgentSceneDrop()
+    let fileDrop = EditorAgentFileDrop()
     let promptSuggestions: EditorAgentPromptSuggestions
     var isSubmittingA2UI = false
     @ObservationIgnored private var a2uiSaveTasks: [String: Task<Void, Never>] = [:]

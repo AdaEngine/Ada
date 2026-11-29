@@ -149,7 +149,7 @@ public struct TextEditorSourceInteraction {
     public var inlineEditRevision: UInt64?
     /// Changing the owner clears the old draft's local undo history.
     public var inlineHistoryScope: String?
-    /// A draft changed before its editor mounted can provide the state to undo to.
+    /// An external draft edit can provide the state to restore on Undo, including after remounting.
     public var inlineUndoOnMount: (text: String, selection: Range<Int>)?
     /// Reports the inline item under the pointer or selected with the keyboard in viewport coordinates.
     public var onInlineItemHelp: ((String?, Rect) -> Void)?

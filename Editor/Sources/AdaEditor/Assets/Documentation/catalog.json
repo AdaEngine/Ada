@@ -2427,6 +2427,12 @@
       },
       {
         "kind": "text",
+        "text": "On macOS and Windows, drag one or more files from Finder or File Explorer over\nthe message input in Agent or Agent Chat. Release when the input shows a blue\noutline. Studio adds a chip for each readable file at the caret. The chips replace\nany selected text. Files can come from outside the project, and folders in a\nselection are skipped. For example, type `Compare  with the existing scene`,\nplace the caret between the spaces, and drop a text file and a reference image.\nUndo restores the draft as it was before the drop. Remove a chip if needed, then\nsend the draft when it is ready.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
         "text": "With a scene visible beside chat, drag an entity row from **Hierarchy** into the\nhighlighted prompt. The chip appears at the text caret. For example, type\n`Compare `, drop the Door row, type ` and `, then drop the Wall row. Both chips\nremain editable, and the agent receives both scene references when you send the\ndraft. Dropping the same entity again moves its chip to the current caret. Within\nthe hierarchy, dropping a child on another valid row changes its parent.",
         "level": 0,
         "links": []
