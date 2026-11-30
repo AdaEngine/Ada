@@ -39,6 +39,7 @@ import {
   metadata,
   scene,
   scenePath,
+  starterTemplate,
   template,
   portable,
   exportZIP,
@@ -459,11 +460,13 @@ export class Studio {
     this.projects = await json("/v1/workspaces");
     this.emit();
   }
-  async create(dimension = 3) {
+  async create(dimension = 3, { example = false } = {}) {
     if (this.running)
       throw new LocalizedError("Stop the assistant before switching projects");
     await this.save();
-    await this.createSnapshot(template(dimension));
+    await this.createSnapshot(
+      example ? template(dimension) : starterTemplate(dimension),
+    );
   }
   async createSnapshot(snapshot) {
     const clean = portable(snapshot),

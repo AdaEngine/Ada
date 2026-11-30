@@ -59,19 +59,25 @@ fn srgbToLinear(value: vec3f) -> vec3f {
 }
 
 fn presentColor(linearColor: vec3f, uv: vec2f, pixel: vec2f) -> vec3f {
-    var exposureState = vec2f(0.0);
-    if environment.vignette.y > 0.5 {
-        exposureState = textureSampleLevel(exposureImage, gradingSampler, vec2f(0.5), 0.0).rg;
+    @if(ADA_PROCEDURAL_COMPOSITE) {
+        let graded = gradeLinear(linearColor * environment.postProcess.x, environment.grading, environment.vignette, uv);
+        return ditherDisplay(outputTransform(graded, environment.postProcess.z), pixel);
     }
-    let automatic = exp2(exposureState.x + exposureState.y);
-    let exposed = linearColor * (environment.postProcess.x * automatic)
-        + textureSampleLevel(bloomImage, linearSampler, uv, 0.0).rgb * environment.postProcess.y;
-    let graded = gradeLinear(exposed, environment.grading, environment.vignette, uv);
-    if environment.quality.z > 0.5 {
-        return graded;
+    @if(!ADA_PROCEDURAL_COMPOSITE) {
+        var exposureState = vec2f(0.0);
+        if environment.vignette.y > 0.5 {
+            exposureState = textureSampleLevel(exposureImage, gradingSampler, vec2f(0.5), 0.0).rg;
+        }
+        let automatic = exp2(exposureState.x + exposureState.y);
+        let exposed = linearColor * (environment.postProcess.x * automatic)
+            + textureSampleLevel(bloomImage, linearSampler, uv, 0.0).rgb * environment.postProcess.y;
+        let graded = gradeLinear(exposed, environment.grading, environment.vignette, uv);
+        if environment.quality.z > 0.5 {
+            return graded;
+        }
+        let display = applyLut(gradingLut, gradingSampler, outputTransform(graded, environment.postProcess.z), environment.postProcess.w);
+        return ditherDisplay(display, pixel);
     }
-    let display = applyLut(gradingLut, gradingSampler, outputTransform(graded, environment.postProcess.z), environment.postProcess.w);
-    return ditherDisplay(display, pixel);
 }
 
 fn volumetricDepthAt(uv: vec2f) -> f32 {

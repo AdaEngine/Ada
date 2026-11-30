@@ -1,8 +1,33 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Studio } from "../src/studio.js";
-import { template, file } from "../src/documents.js";
+import { template, file, scene } from "../src/documents.js";
 import { decode, recovery } from "../src/platform.js";
+
+test("Create starts a clean 3D project and can open Valley as an example", async () => {
+  const studio = Object.create(Studio.prototype);
+  studio.save = async () => {};
+  studio.createSnapshot = async (snapshot) => {
+    studio.created = snapshot;
+  };
+  await studio.create();
+  assert.equal(studio.created.title, "Empty 3D");
+  assert.deepEqual(
+    scene(studio.created).entities.map((entity) => entity.name),
+    ["Camera", "Sun"],
+  );
+  await studio.create(3, { example: true });
+  assert.equal(studio.created.title, "Valley of winds");
+  assert(
+    scene(studio.created).entities.some((entity) => entity.name === "Meadow"),
+  );
+  await studio.create(2);
+  assert(
+    scene(studio.created).entities.some(
+      (entity) => entity.components["AdaSprite.Sprite"],
+    ),
+  );
+});
 
 function harness(t) {
   const drafts = new Map(),

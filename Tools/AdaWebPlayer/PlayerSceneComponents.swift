@@ -58,8 +58,18 @@ import Foundation
                 case "AdaScene.DirectionalLightComponent":
                     let color = payload["radiance"].array.compactMap(\.number)
                     guard color.isEmpty || (color.count == 3 && color.allSatisfy(\.isFinite)) else { throw invalid("Invalid light radiance") }
-                    components.append(DirectionalLightComponent(radiance: color.isEmpty ? .one : Vector3(Float(color[0]), Float(color[1]), Float(color[2])),
-                        intensity: Float(payload["intensity"].number ?? 1), castShadows: payload["castShadows"] != .bool(false)))
+                    var light = DirectionalLightComponent(
+                        radiance: color.isEmpty ? .one : Vector3(Float(color[0]), Float(color[1]), Float(color[2])),
+                        intensity: Float(payload["intensity"].number ?? 1),
+                        castShadows: payload["castShadows"] != .bool(false)
+                    )
+                    if payload["shadowDistance"] != .null {
+                        guard let distance = payload["shadowDistance"].number.map(Float.init), distance.isFinite else {
+                            throw invalid("Directional light shadow distance must be a finite number")
+                        }
+                        light.shadowDistance = distance
+                    }
+                    components.append(light)
                 case "AdaScene.PointLightComponent": components.append(try decode(PointLightComponent.self, payload))
                 // The editor writes the native module name for built-in pipeline components.
                 case "AdaRender.Environment3D", "AdaCorePipelines.Environment3D": components.append(try decode(Environment3D.self, payload))

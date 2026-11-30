@@ -102,6 +102,20 @@ export function project(v, vp, size) {
     p[2] / p[3],
   ];
 }
+// Clip at the near plane before projection so a ground line can cross the camera.
+export function projectGroundLine(start, end, vp, size) {
+  const startDepth = vector(vp, start)[2];
+  const endDepth = vector(vp, end)[2];
+  if (startDepth < 0 && endDepth < 0) return null;
+  if (startDepth < 0) {
+    start = add(start, mul(sub(end, start), startDepth / (startDepth - endDepth)));
+  } else if (endDepth < 0) {
+    end = add(end, mul(sub(start, end), endDepth / (endDepth - startDepth)));
+  }
+  const a = project(start, vp, size);
+  const b = project(end, vp, size);
+  return a && b ? [a, b] : null;
+}
 export function ray(p, invVP, size) {
   const xy = [(p[0] / size[0]) * 2 - 1, 1 - (p[1] / size[1]) * 2];
   const near = point(invVP, [...xy, 0]),

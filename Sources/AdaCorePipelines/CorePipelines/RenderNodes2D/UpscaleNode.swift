@@ -52,9 +52,7 @@ public struct UpscaleNode: RenderNode {
             commandBuffer.label = "Upscale Pass"
 
             if commandBuffer.encodeSpatialUpscale(source: mainTexture, destination: outputTexture) {
-                commandBuffer.addCompletedHandler { [outputTexture] in
-                    outputTexture.notifyRenderCompleted()
-                }
+                outputTexture.scheduleRenderCompletion(on: commandBuffer)
                 commandBuffer.commit()
                 return []
             }
@@ -98,9 +96,7 @@ public struct UpscaleNode: RenderNode {
             renderPass.setRenderPipelineState(upscalePipeline.renderPipeline)
             renderPass.draw(type: .triangle, vertexStart: 0, vertexCount: 3, instanceCount: 1)
             renderPass.endRenderPass()
-            commandBuffer.addCompletedHandler { [outputTexture] in
-                outputTexture.notifyRenderCompleted()
-            }
+            outputTexture.scheduleRenderCompletion(on: commandBuffer)
             commandBuffer.commit()
         }
 
@@ -150,9 +146,7 @@ public struct UpscaleNode: RenderNode {
         } else {
             return
         }
-        commandBuffer.addCompletedHandler { [output] in
-            output.notifyRenderCompleted()
-        }
+        output.scheduleRenderCompletion(on: commandBuffer)
         commandBuffer.commit()
     }
 }

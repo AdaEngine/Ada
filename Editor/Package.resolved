@@ -50,7 +50,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/AdaEngine/SAGA.git",
       "state" : {
-        "revision" : "33b3a442d63bcc90986fd1a6efbfeaf73aee806b"
+        "revision" : "77a5b9793f9604d2ce28b8ff7ec501502d6e7410"
       }
     },
     {

@@ -11,6 +11,20 @@ import Testing
     $0.ecs.useSystemDependencies = false
 })
 struct CameraTargetAvailabilityTests {
+    @Test("Drawable samplers are reused only on their owning device")
+    func drawableSamplerDeviceReplacement() {
+        let backend = HeadlessRenderBackend()
+        let firstDevice = backend.createLocalRenderDevice()
+        let secondDevice = backend.createLocalRenderDevice()
+        var cache = ExtractedCameraRenderViewTargets()
+        let first = cache.drawableSampler(for: firstDevice)
+        #expect(cache.drawableSampler(for: firstDevice) === first)
+        let second = cache.drawableSampler(for: secondDevice)
+        #expect(second !== first)
+        #expect(cache.drawableSampler(for: secondDevice) === second)
+        #expect(first.descriptor == second.descriptor)
+    }
+
     @Test("Missing windows skip repeated frames without allocating render targets")
     @MainActor
     func missingWindowSkipsFrames() async throws {
@@ -38,6 +52,7 @@ struct CameraTargetAvailabilityTests {
         )
         let first = try await fixture.prepareFrame()
         let mainTexture = try #require(first.components[RenderViewTarget.self]?.mainTexture)
+        let initialOutput = try #require(first.components[RenderViewTarget.self]?.outputTexture)
         #expect(first.components[Camera.self]?.isActive == true)
         #expect(first.components[RenderViewTarget.self]?.outputTexture != nil)
 
@@ -59,7 +74,9 @@ struct CameraTargetAvailabilityTests {
         let recovered = try await fixture.prepareFrame()
         #expect(recovered.components[Camera.self]?.isActive == true)
         #expect(recovered.components[RenderViewTarget.self]?.mainTexture === mainTexture)
-        #expect(recovered.components[RenderViewTarget.self]?.outputTexture != nil)
+        let recoveredOutput = try #require(recovered.components[RenderViewTarget.self]?.outputTexture)
+        #expect(recoveredOutput !== initialOutput)
+        #expect(recoveredOutput.sampler === initialOutput.sampler)
         #expect(fixture.source.components[Camera.self]?.isActive == true)
     }
 
