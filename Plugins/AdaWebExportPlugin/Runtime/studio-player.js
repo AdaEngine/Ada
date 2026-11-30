@@ -88,7 +88,7 @@ async function load(snapshot) {
   }
   await frame;
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  await editor.load(snapshot.editMode===true,snapshot.revision);
+  await editor.load(snapshot.editMode===true,snapshot.revision,metadata.runtime?.plugins?.preset);
   activeRevision = snapshot.revision; lastDiagnostics = '';
   return {ready:true, editMode:snapshot.editMode===true};
   } catch (error) {frameWaiter?.reject(error);throw error;}

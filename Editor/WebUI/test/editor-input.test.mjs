@@ -3,6 +3,29 @@ import assert from "node:assert/strict";
 import { StudioEditor } from "../../../Plugins/AdaWebExportPlugin/Runtime/studio-editor.js";
 import * as M from "../../../Plugins/AdaWebExportPlugin/Runtime/studio-editor-math.js";
 
+test("ground guide follows the project mode and visible geometry", () => {
+  const editor = Object.create(StudioEditor.prototype);
+  const drawn = [];
+  Object.assign(editor, {
+    enabled: true,
+    svg: { replaceChildren() {} },
+    geometry: () => ({}),
+    drawGroundGrid: () => drawn.push(true),
+    state: { zoom: 1, entities: [] },
+    is3DProject: true,
+  });
+  editor.draw();
+  assert.equal(drawn.length, 1, "orthographic 3D keeps the guide");
+  editor.is3DProject = false;
+  editor.state.zoom = undefined;
+  editor.draw();
+  assert.equal(drawn.length, 1, "perspective 2D stays without guides");
+  editor.is3DProject = true;
+  editor.state.entities.push({ id: "cube", visible: true, pickable: true });
+  editor.draw();
+  assert.equal(drawn.length, 1, "visible geometry hides the guide");
+});
+
 function viewport() {
   globalThis.innerWidth = 1000;
   globalThis.innerHeight = 600;

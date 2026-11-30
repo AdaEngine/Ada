@@ -3,7 +3,13 @@ import { creationOptions, creationContext } from "./creation.js";
 import { requireHostedAI } from "./ai-credits.js";
 import { t, LocalizedError } from "./localization.js";
 import { stream, decode, bytes } from "./platform.js";
-import { file, template, validate, scene, scenePath } from "./documents.js";
+import {
+  file,
+  starterTemplate,
+  validate,
+  scene,
+  scenePath,
+} from "./documents.js";
 import {
   extraTool,
   extraTools,
@@ -91,7 +97,7 @@ export async function runAgent(studio, text, options = {}) {
       if (previousDocument) await studio.save();
       if (studio.document !== previousDocument)
         throw new LocalizedError("A different project is open");
-      const snapshot = template(creation.dimension, text.slice(0, 60));
+      const snapshot = starterTemplate(creation.dimension, text.slice(0, 60));
       putAttachments(snapshot, homeAttachments, "main", text);
       await studio.createSnapshot(snapshot);
     }

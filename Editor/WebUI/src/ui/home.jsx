@@ -226,29 +226,17 @@ function Home({ section = "create" }) {
                 </div>
                 <div className="template-grid">
                   <button
-                    className="template-card landscape"
+                    className="template-card empty-3d"
                     disabled={!s.config.enabled}
                     onClick={act(() => s.create(3))}
                   >
-                    <div className="template-art">
-                      <div className="hill h1" />
-                      <div className="hill h2" />
-                      <div className="hill h3" />
-                      <div className="little-tree t1" />
-                      <div className="little-tree t2" />
-                      <div className="little-tree t3" />
-                      <div className="temple">
-                        <i />
-                        <i />
-                        <i />
-                      </div>
-                    </div>
+                    <div className="template-art" aria-hidden="true" />
                     <div>
                       <span>
                         <Icon name="cube" />
-                        {t("3D world")}
+                        {t("Empty 3D")}
                       </span>
-                      <small>{t("Light, space and new adventures")}</small>
+                      <small>{t("Camera, light and sky")}</small>
                       <Icon name="plus" />
                     </div>
                   </button>
@@ -274,6 +262,38 @@ function Home({ section = "create" }) {
                       <small>
                         {t("A simple idea can become a great game")}
                       </small>
+                      <Icon name="plus" />
+                    </div>
+                  </button>
+                </div>
+                <div className="section-heading">
+                  <h2>{t("Example projects")}</h2>
+                </div>
+                <div className="template-grid">
+                  <button
+                    className="template-card landscape"
+                    disabled={!s.config.enabled}
+                    onClick={act(() => s.create(3, { example: true }))}
+                  >
+                    <div className="template-art">
+                      <div className="hill h1" />
+                      <div className="hill h2" />
+                      <div className="hill h3" />
+                      <div className="little-tree t1" />
+                      <div className="little-tree t2" />
+                      <div className="little-tree t3" />
+                      <div className="temple">
+                        <i />
+                        <i />
+                        <i />
+                      </div>
+                    </div>
+                    <div>
+                      <span>
+                        <Icon name="cube" />
+                        {t("Valley of winds")}
+                      </span>
+                      <small>{t("Explore a ready-made 3D scene")}</small>
                       <Icon name="plus" />
                     </div>
                   </button>
