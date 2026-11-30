@@ -23,6 +23,8 @@ struct EditorSceneHierarchySidebar: View {
     let onCopyEntity: (String) -> Void
     let onPasteEntity: (String?) -> Void
     let onReparentEntity: (String, String) -> Void
+    let sceneDrop: EditorAgentSceneDrop?
+    let resolveDraggedEntity: (String) -> EditorAgentSceneContext?
 
     @Environment(\.metrics) private var metrics
     @Environment(\.theme) private var theme
@@ -54,7 +56,9 @@ struct EditorSceneHierarchySidebar: View {
         onDuplicateEntity: @escaping (String) -> Void = { _ in },
         onCopyEntity: @escaping (String) -> Void = { _ in },
         onPasteEntity: @escaping (String?) -> Void = { _ in },
-        onReparentEntity: @escaping (String, String) -> Void = { _, _ in }
+        onReparentEntity: @escaping (String, String) -> Void = { _, _ in },
+        sceneDrop: EditorAgentSceneDrop? = nil,
+        resolveDraggedEntity: @escaping (String) -> EditorAgentSceneContext? = { _ in nil }
     ) {
         self.document = document
         self.presentation = presentation
@@ -72,6 +76,8 @@ struct EditorSceneHierarchySidebar: View {
         self.onCopyEntity = onCopyEntity
         self.onPasteEntity = onPasteEntity
         self.onReparentEntity = onReparentEntity
+        self.sceneDrop = sceneDrop
+        self.resolveDraggedEntity = resolveDraggedEntity
     }
 
     var body: some View {
@@ -85,22 +91,24 @@ struct EditorSceneHierarchySidebar: View {
                     ZStack(anchor: .topLeading) {
                         hierarchyBackground(sceneModel: sceneModel, size: geometry.size)
 
-                        ScrollView(showsIndicators: true) {
-                            LazyVStack(items, id: \.id, alignment: .leading, spacing: 0, estimatedRowHeight: rowHeight, rowHeight: { _ in rowHeight }) { item in
-                                hierarchyRow(item, items: items, sceneModel: sceneModel)
+                        ScrollViewReader { scroll in
+                            ScrollView(showsIndicators: true) {
+                                LazyVStack(items, id: \.id, alignment: .leading, spacing: 0, estimatedRowHeight: rowHeight, rowHeight: { _ in rowHeight }) { item in
+                                    hierarchyRow(item, items: items, sceneModel: sceneModel, geometry: geometry, scroll: scroll)
+                                }
+                                .retainingOffscreenRows(upTo: 128)
+                                .padding(.horizontal, compactChrome ? 0 : 8)
+                                .padding(.bottom, 8)
+                                if items.isEmpty && !searchText.isEmpty {
+                                    Text(L10n.text("No matching entities"))
+                                        .font(.system(size: 11))
+                                        .foregroundColor(theme.editorColors.muted)
+                                        .padding(12)
+                                        .accessibilityIdentifier("AdaEditor.SceneHierarchy.NoResults")
+                                }
                             }
-                            .retainingOffscreenRows(upTo: 128)
-                            .padding(.horizontal, compactChrome ? 0 : 8)
-                            .padding(.bottom, 8)
-                            if items.isEmpty && !searchText.isEmpty {
-                                Text(L10n.text("No matching entities"))
-                                    .font(.system(size: 11))
-                                    .foregroundColor(theme.editorColors.muted)
-                                    .padding(12)
-                                    .accessibilityIdentifier("AdaEditor.SceneHierarchy.NoResults")
-                            }
+                            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
                         }
-                        .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
                     }
                 }
             } else {
@@ -111,6 +119,8 @@ struct EditorSceneHierarchySidebar: View {
         .mask(panelMask)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityIdentifier("AdaEditor.SceneHierarchy")
+        .onChange(of: document?.id) { previous, _ in invalidateDrag(documentID: previous) }
+        .onDisappear { invalidateDrag(documentID: document?.id) }
     }
 
     @ViewBuilder
@@ -274,10 +284,12 @@ struct EditorSceneHierarchySidebar: View {
     private func hierarchyRow(
         _ item: EditorSceneHierarchyItem,
         items: [EditorSceneHierarchyItem],
-        sceneModel: EditorSceneModel
+        sceneModel: EditorSceneModel,
+        geometry: GeometryProxy,
+        scroll: ScrollViewProxy
     ) -> some View {
         EditorHoverRow { isHovered in
-            hierarchyRowContent(item, items: items, sceneModel: sceneModel, isHovered: isHovered)
+            hierarchyRowContent(item, items: items, sceneModel: sceneModel, geometry: geometry, scroll: scroll, isHovered: isHovered)
         }
     }
 
@@ -285,6 +297,8 @@ struct EditorSceneHierarchySidebar: View {
         _ item: EditorSceneHierarchyItem,
         items: [EditorSceneHierarchyItem],
         sceneModel: EditorSceneModel,
+        geometry: GeometryProxy,
+        scroll: ScrollViewProxy,
         isHovered: Bool
     ) -> some View {
         let isDropTarget = dropTargetEntityID == item.id
@@ -363,8 +377,14 @@ struct EditorSceneHierarchySidebar: View {
                         .mask(RectangleShape())
                         .gesture(
                             TapGesture()
-                                .onEnded { onSelectEntity(item.id) }
-                                .simultaneously(with: hierarchyDragGesture(for: item, items: items, sceneModel: sceneModel))
+                                .onEnded {
+                                    if sceneDrop == nil || draggedEntityID != item.id {
+                                        onSelectEntity(item.id)
+                                    }
+                                }
+                                .simultaneously(with: hierarchyDragGesture(
+                                    for: item, items: items, sceneModel: sceneModel, geometry: geometry, scroll: scroll
+                                ))
                         )
                         .accessibilityIdentifier("AdaEditor.SceneHierarchy.Select.\(item.id)")
                     }
@@ -500,19 +520,27 @@ struct EditorSceneHierarchySidebar: View {
     private func hierarchyDragGesture(
         for item: EditorSceneHierarchyItem,
         items: [EditorSceneHierarchyItem],
-        sceneModel: EditorSceneModel
+        sceneModel: EditorSceneModel,
+        geometry: GeometryProxy,
+        scroll: ScrollViewProxy
     ) -> some Gesture {
-        DragGesture(minimumDistance: 8)
+        let source = document.map { EditorAgentSceneDrop.Source(documentID: $0.id, entityID: item.id) }
+        let isRoot = sceneModel.isRootEntity(item.id)
+        return DragGesture(minimumDistance: 8)
+            .requiringMouseRelease(sceneDrop != nil)
             .onChanged { value in
-                guard !sceneModel.isRootEntity(item.id) else {
+                guard !isRoot || sceneDrop != nil else {
                     return
                 }
+                if let source, draggedEntityID != item.id {
+                    sceneDrop?.begin(source: source)
+                }
                 draggedEntityID = item.id
-                dropTargetEntityID = dragTargetEntityID(
-                    for: item,
-                    translationY: value.translation.height,
-                    items: items,
-                    sceneModel: sceneModel
+                if let source {
+                    sceneDrop?.update(source: source, at: value.location)
+                }
+                dropTargetEntityID = isRoot ? nil : dragTargetEntityID(
+                    for: item, value: value, items: items, sceneModel: sceneModel, geometry: geometry, scroll: scroll
                 )
             }
             .onEnded { value in
@@ -520,35 +548,65 @@ struct EditorSceneHierarchySidebar: View {
                     draggedEntityID = nil
                     dropTargetEntityID = nil
                 }
+                guard draggedEntityID == item.id else {
+                    return
+                }
+                if let source, let sceneDrop, sceneDrop.finish(source: source, at: value.location, resolve: { resolveDraggedEntity(item.id) }) {
+                    return
+                }
                 guard
-                    draggedEntityID == item.id,
+                    !isRoot,
                     let targetID = dragTargetEntityID(
-                        for: item,
-                        translationY: value.translation.height,
-                        items: items,
-                        sceneModel: sceneModel
+                        for: item, value: value, items: items, sceneModel: sceneModel, geometry: geometry, scroll: scroll
                     )
                 else {
                     return
                 }
                 onReparentEntity(item.id, targetID)
             }
+            .onCancelled {
+                draggedEntityID = nil
+                dropTargetEntityID = nil
+                if let source {
+                    sceneDrop?.cancel(source: source)
+                }
+            }
+    }
+
+    private func invalidateDrag(documentID: String?) {
+        draggedEntityID = nil
+        dropTargetEntityID = nil
+        if let documentID {
+            sceneDrop?.invalidateSource(documentID: documentID)
+        }
     }
 
     private func dragTargetEntityID(
         for item: EditorSceneHierarchyItem,
-        translationY: Float,
+        value: DragGesture.Value,
         items: [EditorSceneHierarchyItem],
-        sceneModel: EditorSceneModel
+        sceneModel: EditorSceneModel,
+        geometry: GeometryProxy,
+        scroll: ScrollViewProxy
     ) -> String? {
         guard let sourceIndex = items.firstIndex(where: { $0.id == item.id }) else {
             return nil
         }
-        let rowOffset = Int((translationY / rowHeight).rounded())
-        guard rowOffset != 0 else {
+        let targetIndex: Int
+        if sceneDrop != nil {
+            let viewport = geometry.frame(in: .global)
+            guard viewport.contains(point: value.location) else {
+                return nil
+            }
+            let contentY = value.location.y - viewport.minY + scroll.scrollOffset().y
+            targetIndex = Int((contentY / rowHeight).rounded(.down))
+        } else {
+            let rowOffset = Int((value.translation.height / rowHeight).rounded())
+            targetIndex = min(items.count - 1, max(0, sourceIndex + rowOffset))
+        }
+        guard items.indices.contains(targetIndex), targetIndex != sourceIndex else {
             return nil
         }
-        let targetIndex = min(items.count - 1, max(0, sourceIndex + rowOffset))
         let target = items[targetIndex]
         return sceneModel.canReparentEntity(item.id, to: target.id) ? target.id : nil
     }

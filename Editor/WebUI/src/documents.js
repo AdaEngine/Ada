@@ -11,7 +11,9 @@ export const metadata = (snapshot) =>
   JSON.parse(decode(file(snapshot, ".ada/project.json").data));
 export const scenePath = (snapshot) => metadata(snapshot).runtime.entry.scene;
 export function scene(snapshot) {
-  const value = parseSceneValue(decode(file(snapshot, scenePath(snapshot)).data));
+  const value = parseSceneValue(
+    decode(file(snapshot, scenePath(snapshot)).data),
+  );
   if (
     value?.format !== "ada.scene" ||
     value.schemaVersion !== 1 ||
@@ -247,9 +249,16 @@ export const transform = (
   rotation = [0, 0, 0, 1],
 ) => ({ position, scale, rotation });
 const color = (red, green, blue) => ({ red, green, blue, alpha: 1 });
+export function starterTemplate(dimension, title) {
+  return dimension === 3
+    ? template(3, title ?? t("Empty 3D"), { empty: true })
+    : template(dimension, title);
+}
+
 export function template(
   dimension = 3,
   title = dimension === 3 ? t("Valley of winds") : t("New 2D game"),
+  { empty = false } = {},
 ) {
   const meta = {
     schemaVersion: 1,
@@ -274,8 +283,9 @@ export function template(
     return id;
   };
   add(t("Camera"), {
-    "AdaTransform.Transform":
-      dimension === 3
+    "AdaTransform.Transform": empty
+      ? transform([0, 3, -9], [1, 1, 1], [0.09, 0, 0, Math.sqrt(1 - 0.09 ** 2)])
+      : dimension === 3
         ? transform([0, 5, -12], [1, 1, 1], [0.17, 0, 0, 0.985444])
         : transform(),
     "AdaRender.Camera": {
@@ -284,6 +294,24 @@ export function template(
       renderOrder: 0,
       backgroundColor: color(0.09, 0.13, 0.18),
     },
+    ...(empty && {
+      "AdaCorePipelines.Environment3D": {
+        skybox: {
+          zenithColor: color(0.035, 0.056, 0.083),
+          horizonColor: color(0.16, 0.2, 0.245),
+          groundColor: color(0.035, 0.048, 0.065),
+          isEnabled: true,
+          intensity: 1,
+          starfield: {
+            isEnabled: false,
+            density: 0.18,
+            intensity: 2,
+            size: 1,
+            seed: 0,
+          },
+        },
+      },
+    }),
   });
   const mesh = (name, kind, position, scale, tint) =>
     add(name, {
@@ -304,11 +332,13 @@ export function template(
         [0.25, 0.2, 0, 0.94736],
       ),
       "AdaScene.DirectionalLightComponent": {
-        radiance: [1, 0.94, 0.83],
-        intensity: 3,
+        radiance: empty ? [1, 0.98, 0.93] : [1, 0.94, 0.83],
+        intensity: empty ? 2.2 : 3,
         castShadows: true,
       },
     });
+  }
+  if (dimension === 3 && !empty) {
     mesh(t("Meadow"), "Cube", [0, -0.3, 4], [24, 0.5, 28], [0.33, 0.44, 0.25]);
     mesh("Player", "Cube", [0, 0.5, 0], [0.8, 1, 0.8], [0.79, 0.65, 0.44]);
     for (let i = 0; i < 9; i++) {
@@ -337,7 +367,7 @@ export function template(
         [1.7, 0.8, 1.3],
         [0.48, 0.47, 0.42],
       );
-  } else
+  } else if (dimension === 2)
     add("Player", {
       "AdaTransform.Transform": transform(),
       "AdaSprite.Sprite": {

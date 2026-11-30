@@ -13,8 +13,20 @@
         let host: JSObject
 
         func send(_ bytes: [UInt8]) async throws -> [UInt8] {
-            let request = JSTypedArray<UInt8>(bytes)
-            guard let pending = host.handle?(request).object, let promise = JSPromise(pending) else {
+            try await reply(to: host.handle?(JSTypedArray<UInt8>(bytes)))
+        }
+
+        func send(_ bytes: [UInt8], onSubmitted: @escaping @Sendable () -> Void) async throws -> [UInt8] {
+            let callback = JSClosure { _ in
+                onSubmitted()
+                return .undefined
+            }
+            defer { callback.release() }
+            return try await reply(to: host.handle?(JSTypedArray<UInt8>(bytes), callback))
+        }
+
+        private func reply(to response: JSValue?) async throws -> [UInt8] {
+            guard let pending = response?.object, let promise = JSPromise(pending) else {
                 throw GPUError.backendFailure("SAGA browser host returned no promise")
             }
             let reply: JSValue = try await withCheckedThrowingContinuation { continuation in

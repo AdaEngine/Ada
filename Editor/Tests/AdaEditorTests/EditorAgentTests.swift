@@ -470,6 +470,9 @@ struct EditorAgentTests {
             )
         )
 
+        if AdaEngineStyleLayoutSpec.usesCompactWorkspace, let scene = viewModel.sceneContext {
+            viewModel.insertInline(.scene(scene))
+        }
         await viewModel.sendPromptAsync()
 
         let request = try #require(await service.recordedRequest())
@@ -584,8 +587,14 @@ struct EditorAgentTests {
 
         #expect(viewModel.toolStrip.activeRightTool == "agentChat")
         #expect(viewModel.showRightPanel)
-        #expect(viewModel.agent.codeSelection?.documentRelativePath == "Sources/Player.swift")
-        #expect(viewModel.agent.prompt.contains("func jump() {}"))
+        if AdaEngineStyleLayoutSpec.usesCompactWorkspace {
+            let context = viewModel.agent.inlineDraft.orderedItems(in: viewModel.agent.prompt).compactMap(\.code).first
+            #expect(context?.documentRelativePath == "Sources/Player.swift")
+            #expect(context?.text == "func jump() {}")
+        } else {
+            #expect(viewModel.agent.codeSelection?.documentRelativePath == "Sources/Player.swift")
+            #expect(viewModel.agent.prompt.contains("func jump() {}"))
+        }
         let activeDocument = try #require(viewModel.workbench.activeDocument)
         guard case let .text(updatedDocument) = activeDocument else {
             Issue.record("Expected an active text document")

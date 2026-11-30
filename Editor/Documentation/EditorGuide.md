@@ -70,6 +70,19 @@ For Fab, you can also choose **Select Fab export folder** and choose a GLB insid
 **Remove local copy** clears the plugin's managed model and its generated preview. The original
 file, the imported project asset and any separately attached cover are kept.
 
+External Asset Library 4.0 opens on **Fab catalog**. Enter a model name and select
+**Search** to list Fab models that offer glTF, with their thumbnails. Select a
+result to see its details. **Sign in to Epic** opens Epic's sign-in page in your
+browser. After signing in, copy the `authorizationCode` value that Epic shows,
+paste it into **Epic authorization code**, and select **Complete sign-in**.
+**Download GLB** downloads a model you own in Fab. **Pause download** keeps the
+partial file, and **Resume download** continues it, even after reopening the
+project. **Discard partial download** removes it. A completed download is checked
+and saved to the library, where it opens in the 3D preview with
+**Import into project**. If Fab reports that you do not own an asset, use
+**Open in Fab** to acquire it, then download again. **Saved** shows the saved
+library. **Sign out of Epic** removes the stored session.
+
 For Unity Asset Store listings, obtain the package through Unity Package Manager. Where the
 license permits, use Unity glTFast to export the selected model as glTF-Binary (.glb) and
 attach it as a local model. See [Studio Tools](StudioTools.md) for plugin installation

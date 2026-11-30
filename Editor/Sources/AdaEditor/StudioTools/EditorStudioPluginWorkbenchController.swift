@@ -18,8 +18,11 @@ final class EditorStudioPluginWorkbenchController {
             let filter: String
             let identify: String
             let attachment: String
+            let networkResult: String?
+            /// API 4: scene actions handled by plugin callbacks instead of host commands.
+            let commands: [String]?
 
-            var callbacks: [String] { [filter, identify, attachment] }
+            var callbacks: [String] { [filter, identify, attachment] + (networkResult.map { [$0] } ?? []) + (commands ?? []) }
         }
 
         let version: Int
@@ -32,9 +35,13 @@ final class EditorStudioPluginWorkbenchController {
         let detailsWidth: Float
         let wideAt: Float
 
-        static func decode(_ data: Data) throws -> Self {
+        static func decode(_ data: Data, apiVersion: Int) throws -> Self {
             let layout = try JSONDecoder().decode(Self.self, from: data)
-            guard layout.version == 2, layout.title.isValidDescription, layout.strings.count <= 96,
+            guard [3, 4].contains(apiVersion),
+                  apiVersion != 4 || layout.actions.networkResult?.isEmpty == false,
+                  apiVersion == 4 || layout.actions.commands == nil, (layout.actions.commands?.count ?? 0) <= 24,
+                  Set(layout.actions.commands ?? []).count == (layout.actions.commands?.count ?? 0),
+                  layout.version == 2, layout.title.isValidDescription, layout.strings.count <= 96,
                   layout.strings.values.allSatisfy(\.isValidDescription), (180...540).contains(layout.detailsWidth),
                   (500...1_200).contains(layout.wideAt), layout.wideAt - layout.detailsWidth >= 240,
                   (1...8).contains(layout.stores.count), Set(layout.stores.map(\.id)).count == layout.stores.count,
@@ -54,14 +61,22 @@ final class EditorStudioPluginWorkbenchController {
     private let runtime: AdaScriptToolRuntime
     private let definition: EditorStudioToolDefinition
     nonisolated let access = EditorStudioPluginAccess()
+    /// The consented URL policy for API 4 plugins; nil for plugins without network access.
+    nonisolated let networkPolicy: EditorStudioNetworkPolicy?
+    nonisolated let pluginID: String
 
     init(definition: EditorStudioToolDefinition) throws {
-        guard let manifest = definition.manifest, manifest.version == 2, let file = try manifest.workbenchURL(in: definition.directory),
-              definition.schema.apiVersion == 3, definition.schema.permissions == [.pluginLibrary] else {
+        let apiVersion = definition.schema.apiVersion
+        let permissions = definition.schema.permissions
+        let supported = apiVersion == 3 && permissions == [.pluginLibrary] ||
+            apiVersion == 4 && permissions == [.pluginLibrary, .network]
+        guard let manifest = definition.manifest, manifest.version == 2, let file = try manifest.workbenchURL(in: definition.directory), supported else {
             throw EditorStudioPluginManifest.Failure.manifest
         }
-        layout = try Layout.decode(EditorStudioPluginManifest.readFile(file))
+        layout = try Layout.decode(EditorStudioPluginManifest.readFile(file), apiVersion: apiVersion)
         self.definition = definition
+        networkPolicy = apiVersion == 4 ? manifest.network : nil
+        pluginID = definition.schema.id
         runtime = try AdaScriptToolRuntime(sources: definition.sources, schema: definition.schema, grantedPermissions: [], readOnlyTool: true)
         for callback in layout.actions.callbacks + manifest.actions.map(\.binding) {
             try runtime.validateAction(callback)
@@ -70,11 +85,14 @@ final class EditorStudioPluginWorkbenchController {
 
     func call(_ action: String, _ input: UIValue) throws -> UIValue {
         try access.require()
-        return try runtime.performControllerAction(action, input: input)
+        return try runtime.performControllerAction(action, input: input, network: definition.schema.apiVersion == 4)
     }
 
     func callForAI(_ action: String, _ input: UIValue) throws -> UIValue {
         try access.require()
+        guard definition.manifest?.actions.contains(where: { $0.binding == action }) == true else {
+            throw EditorStudioPluginManifest.Failure.manifest
+        }
         let tool = try AdaScriptToolRuntime(sources: definition.sources, schema: definition.schema, grantedPermissions: [], readOnlyTool: true)
         return try tool.performControllerAction(action, input: input)
     }

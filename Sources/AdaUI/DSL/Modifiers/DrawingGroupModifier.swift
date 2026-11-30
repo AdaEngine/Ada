@@ -23,6 +23,45 @@ extension View {
     public func drawingGroup(cullingOutsideScrollViewWithOutset outset: Float) -> some View {
         self.modifier(DrawingGroupModifier(content: self, cachesContents: true, scrollDrawOutset: max(0, outset)))
     }
+
+    /// Skips bounded drawing outside the nearest scroll viewport while keeping commands in their enclosing layer.
+    @_spi(AdaEngine)
+    public func cullDrawingOutsideScrollView(outset: Float) -> some View {
+        self.modifier(ScrollDrawCullingModifier(content: self, outset: max(0, outset)))
+    }
+}
+
+private struct ScrollDrawCullingModifier<Content: View>: ViewModifier, ViewNodeBuilder {
+    typealias Body = Never
+    let content: Content
+    let outset: Float
+
+    func buildViewNode(in context: BuildContext) -> ViewNode {
+        ScrollDrawCullingViewNode(contentNode: context.makeNode(from: content), content: content, outset: outset)
+    }
+}
+
+private final class ScrollDrawCullingViewNode: ViewModifierNode {
+    private var outset: Float
+
+    init<Content: View>(contentNode: ViewNode, content: Content, outset: Float) {
+        self.outset = outset
+        super.init(contentNode: contentNode, content: content)
+    }
+
+    override func update(from newNode: ViewNode) {
+        if let node = newNode as? ScrollDrawCullingViewNode {
+            outset = node.outset
+        }
+        super.update(from: newNode)
+    }
+
+    override func draw(with context: UIGraphicsContext) {
+        guard !isOutsideScrollViewport(outset: outset) else {
+            return
+        }
+        super.draw(with: context)
+    }
 }
 
 struct DrawingGroupModifier<Content: View>: ViewModifier, ViewNodeBuilder {
@@ -62,17 +101,8 @@ class DrawingGroupViewNode: ViewModifierNode {
     }
 
     override func draw(with context: UIGraphicsContext) {
-        if let outset = scrollDrawOutset, let scroll = nearestScrollView() {
-            let frame = visualAbsoluteFrame()
-            let drawBounds = Rect(
-                x: frame.minX - outset,
-                y: frame.minY - outset,
-                width: frame.width + 2 * outset,
-                height: frame.height + 2 * outset
-            )
-            guard drawBounds.intersects(scroll.visualAbsoluteFrame()) else {
-                return
-            }
+        if let outset = scrollDrawOutset, isOutsideScrollViewport(outset: outset) {
+            return
         }
         var context = context
         context.allowsLayerCaching = context.allowsLayerCaching && cachesContents
@@ -81,17 +111,6 @@ class DrawingGroupViewNode: ViewModifierNode {
         if let layer {
             layer.drawLayer(in: context)
         }
-    }
-
-    private func nearestScrollView() -> ScrollViewNode? {
-        var ancestor = parent
-        while let node = ancestor {
-            if let scrollView = node as? ScrollViewNode {
-                return scrollView
-            }
-            ancestor = node.parent
-        }
-        return nil
     }
 
     override func performLayout() {
@@ -109,5 +128,26 @@ class DrawingGroupViewNode: ViewModifierNode {
         layer.debugLabel = "Drawing Group \(self.accessibilityIdentifier ?? "")"
         layer.propagatesInvalidation = false
         return layer
+    }
+}
+
+private extension ViewNode {
+    /// Scroll offsets are part of visual frames. Layout and hit testing keep the full view tree.
+    func isOutsideScrollViewport(outset: Float) -> Bool {
+        var ancestor = parent
+        while let node = ancestor {
+            if let scrollView = node as? ScrollViewNode {
+                let frame = visualAbsoluteFrame()
+                let drawBounds = Rect(
+                    x: frame.minX - outset,
+                    y: frame.minY - outset,
+                    width: frame.width + 2 * outset,
+                    height: frame.height + 2 * outset
+                )
+                return !drawBounds.intersects(scrollView.visualAbsoluteFrame())
+            }
+            ancestor = node.parent
+        }
+        return false
     }
 }

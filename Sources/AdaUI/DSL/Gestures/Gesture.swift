@@ -291,12 +291,21 @@ public struct DragGesture: Gesture {
     /// Touches must remain pressed for this duration before dragging. Quick swipes can scroll an enclosing ScrollView.
     public var minimumPressDuration: TimeInterval
     private var coalescesMouseMoves = false
+    private var requiresMouseRelease = false
 
     /// Use for controls whose drag state depends only on the most recent position.
     @_spi(AdaEngine)
     public func coalescingMouseMoves() -> Self {
         var gesture = self
         gesture.coalescesMouseMoves = true
+        return gesture
+    }
+
+    /// Uses the actual mouse-up position and cancels if capture ends without a mouse-up.
+    @_spi(AdaEngine)
+    public func requiringMouseRelease(_ required: Bool = true) -> Self {
+        var gesture = self
+        gesture.requiresMouseRelease = required
         return gesture
     }
 
@@ -315,6 +324,7 @@ extension DragGesture: _RecognizableGesture {
             minimumDistance: minimumDistance,
             minimumPressDuration: minimumPressDuration,
             coalescesMouseMoves: coalescesMouseMoves,
+            requiresMouseRelease: requiresMouseRelease,
             onChanged: onChanged,
             onEnded: onEnded
         )

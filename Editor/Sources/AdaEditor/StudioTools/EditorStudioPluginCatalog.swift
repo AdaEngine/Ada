@@ -79,6 +79,9 @@ enum EditorStudioPluginCatalog {
             view("StudioSelect", [text("title"), text("identifier"), field, .init("options", type: .array)], actions: [changed]) {
                 AnyView(EditorStudioPluginSelect(context: $0))
             },
+            view("StudioProgress", [number("value", 0)]) { context in
+                AnyView(EditorStudioPluginProgress(context: context))
+            },
             view("StudioThumbnail", [text("reference"), number("height", 126)]) { [weak session] context in
                 AnyView(EditorStudioPluginThumbnail(context: context, thumbnail: session?.thumbnail(context.string("reference")) ?? AnyView(EmptyView())))
             },
@@ -265,5 +268,27 @@ private struct EditorStudioPluginThumbnail: View {
             .foregroundColor(theme.editorColors.muted)
             .background(RoundedRectangleShape(cornerRadius: 4).fill(theme.editorColors.background))
             .allowsHitTesting(false)
+    }
+}
+
+/// A determinate transfer bar; the adjacent text states the progress.
+private struct EditorStudioPluginProgress: View {
+    let context: UIFactoryContext
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let fraction = Float(min(1, max(0, context.number("value").isFinite ? context.number("value") : 0)))
+        GeometryReader { geometry in
+            HStack(spacing: 0) {
+                RoundedRectangleShape(cornerRadius: 3).fill(theme.editorColors.blue)
+                    .frame(width: max(0, geometry.size.width * fraction), height: 6)
+                Spacer(minLength: 0)
+            }
+            .background(RoundedRectangleShape(cornerRadius: 3).fill(theme.editorColors.border))
+        }
+        .frame(minWidth: 0, maxWidth: .infinity)
+        .frame(height: 6)
+        .accessibilityIdentifier("studio.plugin.progress.\(Int((fraction * 100).rounded()))")
+        .allowsHitTesting(false)
     }
 }

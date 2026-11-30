@@ -79,15 +79,29 @@ export class StudioEditor {
       globalThis.__adaStudioEditor(JSON.stringify(payload)),
     );
     if (result.error) throw new Error(result.error);
-    this.state = result;
-    return result;
+    if (
+      payload.type === "camera" &&
+      payload.cameraOnly &&
+      !Array.isArray(result.entities)
+    ) {
+      this.state = { ...result, entities: this.state.entities };
+      this.entitiesNeedRefresh = true;
+    } else {
+      this.state = result;
+      this.entitiesNeedRefresh = false;
+    }
+    return this.state;
   }
-  async load(editMode, revision) {
+  refreshEntities() {
+    if (this.entitiesNeedRefresh) this.native({ type: "state" });
+  }
+  async load(editMode, revision, preset) {
     this.cancel();
     this.enabled = false;
     this.svg.remove();
     this.keys.clear();
     this.revision = revision;
+    this.is3DProject = preset === "game3d";
     if (!editMode) return;
     this.native({ type: "state" });
     this.authoredCamera = this.pose();
@@ -112,9 +126,11 @@ export class StudioEditor {
       return { ok: true };
     }
     if (this.drag) this.cancel();
-    if ("selected" in options)
+    if ("selected" in options) {
+      this.refreshEntities();
       this.selected =
         typeof options.selected === "string" ? options.selected : null;
+    }
     if (["move", "rotate", "scale", "hand"].includes(options.tool))
       this.tool = options.tool;
     if (typeof options.local === "boolean") this.local = options.local;
@@ -236,13 +252,57 @@ export class StudioEditor {
     parent.append(node);
     return node;
   }
+  drawGroundGrid({ vp, size }) {
+    const extent = 18;
+    const paths = ["", "", ""];
+    const line = (start, end, path) => {
+      const segment = M.projectGroundLine(start, end, vp, size);
+      if (!segment) return;
+      const [[x1, y1], [x2, y2]] = segment;
+      paths[path] += `M${x1.toFixed(2)},${y1.toFixed(2)}L${x2.toFixed(2)},${y2.toFixed(2)}`;
+    };
+    for (let i = -extent; i <= extent; i++) {
+      line([-extent, 0, i], [extent, 0, i], i === 0 ? 1 : 0);
+      line([i, 0, -extent], [i, 0, extent], i === 0 ? 2 : 0);
+    }
+    const group = this.node("g", {
+      "data-ground-grid": "",
+      "aria-hidden": "true",
+      "pointer-events": "none",
+      fill: "none",
+    });
+    const gradient = this.node("linearGradient", {
+      id: "ground-grid-ink",
+      gradientUnits: "userSpaceOnUse",
+      x1: 0,
+      x2: 0,
+      y1: size[1] * 0.38,
+      y2: size[1] * 0.8,
+    }, group);
+    for (const [offset, opacity] of [[0, 0.04], [1, 0.24]]) {
+      this.node("stop", {
+        offset,
+        "stop-color": "#e2e9ff",
+        "stop-opacity": opacity,
+      }, gradient);
+    }
+    paths.forEach((d, i) => this.node("path", {
+      d,
+      stroke: ["url(#ground-grid-ink)", colors[0], colors[2]][i],
+      "stroke-opacity": i === 0 ? 1 : 0.58,
+      "stroke-width": 1,
+    }, group));
+  }
   draw() {
     if (!this.enabled) return;
     // Keep the root/captured pointer alive while replacing only its visuals.
     this.svg.replaceChildren();
     const entity = this.entity();
-    if (!entity) return;
+    const showGrid = this.is3DProject &&
+      !this.state.entities.some((item) => item.visible && item.pickable);
+    if (!entity && !showGrid) return;
     const g = this.geometry(entity);
+    if (showGrid) this.drawGroundGrid(g);
     if (!g.screen || !g.unit || g.screen[2] < 0 || g.screen[2] > 1) return;
     const corners = M.boxCorners(entity).map((p) => M.project(p, g.vp, g.size));
     for (const [a, b] of edges)
@@ -405,6 +465,7 @@ export class StudioEditor {
   }
   down(event) {
     if (!this.enabled || this.drag) return;
+    this.refreshEntities();
     event.preventDefault();
     if (!event.proxy) {
       this.svg.focus();
@@ -614,6 +675,7 @@ export class StudioEditor {
     this.draw();
   }
   hit(p) {
+    this.refreshEntities();
     const g = this.geometry(),
       r = M.ray(p, g.inv, g.size);
     const hits = this.state.entities
@@ -631,7 +693,11 @@ export class StudioEditor {
   }
   setCamera(pose) {
     if (!pose) return;
-    this.native({ type: "camera", ...pose });
+    this.native({
+      type: "camera",
+      ...pose,
+      cameraOnly: !this.selected && !this.drag?.orbit,
+    });
     this.camera = this.pose();
     this.draw();
   }
@@ -675,6 +741,7 @@ export class StudioEditor {
     }
   }
   focus() {
+    this.refreshEntities();
     const entity = this.entity();
     if (!entity) return;
     const corners = M.boxCorners(entity),

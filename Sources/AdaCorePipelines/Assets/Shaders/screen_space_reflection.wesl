@@ -87,30 +87,37 @@ fn proceduralSky(direction: vec3f) -> vec3f {
     let height = clamp(direction.y, -1.0, 1.0);
     let hemisphere = select(environment.groundColor.rgb, environment.zenithColor.rgb, height >= 0.0);
     let sky = mix(environment.horizonColor.rgb, hemisphere, pow(abs(height), 0.55));
-    if environment.environmentFlags.w < 0.5 {
-        return sky;
+    @if(ADA_PROCEDURAL_COMPOSITE) return sky;
+    @if(!ADA_PROCEDURAL_COMPOSITE) {
+        if environment.environmentFlags.w < 0.5 {
+            return sky;
+        }
+        return sky + starLayer(direction);
     }
-    return sky + starLayer(direction);
 }
 
 // Preserve implicit LOD for authored sky textures, including calls from the reflective surface branch.
 @diagnostic(off, derivative_uniformity)
 fn sampleSky(viewDirection: vec3f, showsSun: bool) -> vec3f {
-    // An enabled atmosphere owns the sky, whatever the skybox settings say.
-    if atmosphereActive() {
-        let atmosphereDirection = normalize((environment.inverseView * vec4f(viewDirection, 0.0)).xyz);
-        let stars = select(vec3f(0.0), starLayer(atmosphereDirection), environment.environmentFlags.w > 0.5);
-        return atmosphereSky(atmosphereDirection, stars, showsSun);
-    }
-    if environment.environmentFlags.x < 0.5 {
-        return srgbToLinear(environment.clearColor.rgb);
+    @if(!ADA_PROCEDURAL_COMPOSITE) {
+        // An enabled atmosphere owns the sky, whatever the skybox settings say.
+        if atmosphereActive() {
+            let atmosphereDirection = normalize((environment.inverseView * vec4f(viewDirection, 0.0)).xyz);
+            let stars = select(vec3f(0.0), starLayer(atmosphereDirection), environment.environmentFlags.w > 0.5);
+            return atmosphereSky(atmosphereDirection, stars, showsSun);
+        }
+        if environment.environmentFlags.x < 0.5 {
+            return srgbToLinear(environment.clearColor.rgb);
+        }
     }
     let direction = normalize((environment.inverseView * vec4f(viewDirection, 0.0)).xyz);
-    if environment.ibl.x > 0.5 && environment.ibl.w > 0.5 {
-        return textureSample(radianceImage, radianceSampler, skyUV(rotateSky(direction, environment.ibl.z))).rgb * environment.ibl.y;
-    }
-    if environment.environmentFlags.y > 0.5 {
-        return srgbToLinear(textureSample(environmentImage, linearSampler, skyUV(direction)).rgb) * environment.environmentFlags.z;
+    @if(!ADA_PROCEDURAL_COMPOSITE) {
+        if environment.ibl.x > 0.5 && environment.ibl.w > 0.5 {
+            return textureSample(radianceImage, radianceSampler, skyUV(rotateSky(direction, environment.ibl.z))).rgb * environment.ibl.y;
+        }
+        if environment.environmentFlags.y > 0.5 {
+            return srgbToLinear(textureSample(environmentImage, linearSampler, skyUV(direction)).rgb) * environment.environmentFlags.z;
+        }
     }
     return srgbToLinear(proceduralSky(direction)) * environment.environmentFlags.z;
 }
@@ -119,26 +126,29 @@ fn sampleSky(viewDirection: vec3f, showsSun: bool) -> vec3f {
 // whose cone widens with roughness. The spiral is rotated per pixel so the blur reads as fine grain, which the display
 // dither hides, rather than as contour rings. Without an atmosphere this is the plain sky sample.
 fn sampleSkyReflection(viewDirection: vec3f, roughness: f32, pixel: vec2f) -> vec3f {
-    if !atmosphereActive() {
-        return sampleSky(viewDirection, false);
+    @if(ADA_PROCEDURAL_COMPOSITE) return sampleSky(viewDirection, false);
+    @if(!ADA_PROCEDURAL_COMPOSITE) {
+        if !atmosphereActive() {
+            return sampleSky(viewDirection, false);
+        }
+        let center = normalize((environment.inverseView * vec4f(viewDirection, 0.0)).xyz);
+        let spread = roughness * roughness * 2.0;
+        if spread < 0.02 {
+            return atmosphereSky(center, vec3f(0.0), false);
+        }
+        let helper = select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(center.y) > 0.99);
+        let tangent = normalize(cross(helper, center));
+        let bitangent = cross(center, tangent);
+        let rotation = fract(52.9829189 * fract(dot(pixel, vec2f(0.06711056, 0.00583715)))) * 6.2831853;
+        var sum = vec3f(0.0);
+        for (var index = 0; index < 16; index++) {
+            let radius = sqrt((f32(index) + 0.5) / 16.0) * spread;
+            let angle = f32(index) * 2.3999632 + rotation;
+            let offset = tangent * (cos(angle) * radius) + bitangent * (sin(angle) * radius);
+            sum += atmosphereSky(normalize(center + offset), vec3f(0.0), false);
+        }
+        return sum / 16.0;
     }
-    let center = normalize((environment.inverseView * vec4f(viewDirection, 0.0)).xyz);
-    let spread = roughness * roughness * 2.0;
-    if spread < 0.02 {
-        return atmosphereSky(center, vec3f(0.0), false);
-    }
-    let helper = select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(center.y) > 0.99);
-    let tangent = normalize(cross(helper, center));
-    let bitangent = cross(center, tangent);
-    let rotation = fract(52.9829189 * fract(dot(pixel, vec2f(0.06711056, 0.00583715)))) * 6.2831853;
-    var sum = vec3f(0.0);
-    for (var index = 0; index < 16; index++) {
-        let radius = sqrt((f32(index) + 0.5) / 16.0) * spread;
-        let angle = f32(index) * 2.3999632 + rotation;
-        let offset = tangent * (cos(angle) * radius) + bitangent * (sin(angle) * radius);
-        sum += atmosphereSky(normalize(center + offset), vec3f(0.0), false);
-    }
-    return sum / 16.0;
 }
 
 fn edgeVisibility(uv: vec2f) -> f32 {
@@ -310,12 +320,15 @@ fn probeReflection(viewPosition: vec3f, viewDirection: vec3f, roughness: f32) ->
 }
 
 fn composite(color: vec3f, position: vec3f, skyAmount: f32, isSky: bool, input: FullscreenVertex) -> vec4f {
-    var shaded = color;
-    if atmosphereActive() && !isSky {
-        shaded = applyAerialPerspective(color, position, input.uv);
+    @if(ADA_PROCEDURAL_COMPOSITE) return vec4f(presentColor(color, input.uv, input.position.xy), 1.0);
+    @if(!ADA_PROCEDURAL_COMPOSITE) {
+        var shaded = color;
+        if atmosphereActive() && !isSky {
+            shaded = applyAerialPerspective(color, position, input.uv);
+        }
+        let fogged = applyFog(shaded, position, skyAmount, isSky, input.uv);
+        return vec4f(presentColor(fogged, input.uv, input.position.xy), 1.0);
     }
-    let fogged = applyFog(shaded, position, skyAmount, isSky, input.uv);
-    return vec4f(presentColor(fogged, input.uv, input.position.xy), 1.0);
 }
 
 @fragment
@@ -331,7 +344,7 @@ fn ssr_fragment(input: FullscreenVertex) -> @location(0) vec4f {
         let viewRay = normalize(viewFar.xyz / viewFar.w);
         // The HDR scene holds premultiplied transparent geometry and particles at sky pixels.
         var displayedSky = sampleSky(viewRay, true);
-        if cloudsActive() {
+        @if(!ADA_PROCEDURAL_COMPOSITE) if cloudsActive() {
             displayedSky = applyClouds(displayedSky, uv);
         }
         let skyWithForeground = foreground.rgb + displayedSky * (1.0 - clamp(foreground.a, 0.0, 1.0));
@@ -339,16 +352,18 @@ fn ssr_fragment(input: FullscreenVertex) -> @location(0) vec4f {
     }
 
     let normal = normalize(surface.xyz);
-    let occlusionSample = ambientOcclusion(uv, position, normal);
-    let ao = occlusionSample.x;
-    let indirect = sampleAt(indirectImage, linearSampler, uv).rgb;
+    @if(!ADA_PROCEDURAL_COMPOSITE) let occlusionSample = ambientOcclusion(uv, position, normal);
+    @if(ADA_PROCEDURAL_COMPOSITE) let ao = 1.0;
+    @if(!ADA_PROCEDURAL_COMPOSITE) let ao = occlusionSample.x;
+    @if(!ADA_PROCEDURAL_COMPOSITE) let indirect = sampleAt(indirectImage, linearSampler, uv).rgb;
     let roughness = clamp(surface.w, 0.04, 1.0);
     let metallic = clamp(positionMetallic.w, 0.0, 1.0);
     let viewDirection = normalize(position);
     let reflectionDirection = normalize(reflect(viewDirection, normal));
     var specularAO = ao;
-    var baseColor = max(foreground.rgb - indirect * (1.0 - ao), vec3f(0.0));
-    @if(ADA_CORTAO_BENT_NORMALS) if environment.diffuseGI.w > 0.5 && dot(occlusionSample.yzw, occlusionSample.yzw) > 0.5 {
+    @if(ADA_PROCEDURAL_COMPOSITE) let baseColor = max(foreground.rgb, vec3f(0.0));
+    @if(!ADA_PROCEDURAL_COMPOSITE) var baseColor = max(foreground.rgb - indirect * (1.0 - ao), vec3f(0.0));
+    @if(ADA_CORTAO_BENT_NORMALS && !ADA_PROCEDURAL_COMPOSITE) if environment.diffuseGI.w > 0.5 && dot(occlusionSample.yzw, occlusionSample.yzw) > 0.5 {
         // Bent normals: the diffuse image-based light is looked up along the open direction instead of the surface
         // normal, and the reflection is occluded by what its own lobe sees. The specular part of the ambient light is
         // what remains of the indirect buffer after the diffuse part.
@@ -364,24 +379,26 @@ fn ssr_fragment(input: FullscreenVertex) -> @location(0) vec4f {
         let specular = max(indirect - diffuseNormal, vec3f(0.0));
         baseColor = max(foreground.rgb - indirect + specular * specularAO + diffuseBent * ao, vec3f(0.0));
     }
-    baseColor += sampleDiffuseGI(uv, position, normal) * ao;
-    if environment.ibl.x > 0.5 {
-        if environment.quality.w > 0.5 && environment.reflection.x > 0.5 && environment.reflectionQuality.y > 0.0 {
-            let response = sampleAt(reflectionResponse, gBufferSampler, uv).rgb * specularAO;
-            if max(response.r, max(response.g, response.b)) > MINIMUM_TRACED_REFLECTIVITY {
-                let hit = traceReflection(position + normal * environment.reflection.w, reflectionDirection);
-                if hit.visible {
-                    let weight = edgeVisibility(hit.uv) * clamp(environment.reflectionQuality.y, 0.0, 1.0);
-                    let previous = probeReflection(position, reflectionDirection, roughness);
-                    baseColor = max(baseColor + (blurredScene(hit.uv, roughness) - previous) * response * weight, vec3f(0.0));
+    @if(!ADA_PROCEDURAL_COMPOSITE) {
+        baseColor += sampleDiffuseGI(uv, position, normal) * ao;
+        if environment.ibl.x > 0.5 {
+            if environment.quality.w > 0.5 && environment.reflection.x > 0.5 && environment.reflectionQuality.y > 0.0 {
+                let response = sampleAt(reflectionResponse, gBufferSampler, uv).rgb * specularAO;
+                if max(response.r, max(response.g, response.b)) > MINIMUM_TRACED_REFLECTIVITY {
+                    let hit = traceReflection(position + normal * environment.reflection.w, reflectionDirection);
+                    if hit.visible {
+                        let weight = edgeVisibility(hit.uv) * clamp(environment.reflectionQuality.y, 0.0, 1.0);
+                        let previous = probeReflection(position, reflectionDirection, roughness);
+                        baseColor = max(baseColor + (blurredScene(hit.uv, roughness) - previous) * response * weight, vec3f(0.0));
+                    }
                 }
             }
+            return composite(baseColor, position, 1.0, false, input);
         }
-        return composite(baseColor, position, 1.0, false, input);
-    }
-    // Baked diffuse light already supplies ambient illumination.
-    if environment.diffuseGI.z > 0.5 {
-        return composite(baseColor, position, 1.0, false, input);
+        // Baked diffuse light already supplies ambient illumination.
+        if environment.diffuseGI.z > 0.5 {
+            return composite(baseColor, position, 1.0, false, input);
+        }
     }
     let sky = sampleSkyReflection(reflectionDirection, roughness, input.position.xy);
     let fresnel = pow(1.0 - clamp(dot(-viewDirection, normal), 0.0, 1.0), 5.0);

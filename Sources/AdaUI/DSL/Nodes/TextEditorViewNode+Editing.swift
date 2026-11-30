@@ -157,7 +157,7 @@ extension TextEditorViewNode {
     }
 
     func insertText(_ rawText: String) {
-        let inserted = Self.normalizeInputText(rawText)
+        let inserted = Self.normalizeInputText(plainInlineText(rawText))
         guard !inserted.isEmpty else {
             return
         }
@@ -221,25 +221,39 @@ extension TextEditorViewNode {
         self.replaceSelection(with: "\n" + indentation)
     }
 
-    func replaceSelection(with insertedText: String) {
+    func replaceSelection(with insertedText: String, in requestedRange: Range<Int>? = nil) {
         self.performEdit { [self] in
-            let range = self.selectionRange
+            let range = requestedRange ?? self.selectionRange
             let start = self.index(forOffset: range.lowerBound)
             let end = self.index(forOffset: range.upperBound)
+            let insertionEnd = sourceInteraction?.inlineItems.isEmpty == false
+                ? self.text[..<start].utf16.count + insertedText.utf16.count
+                : nil
 
             var newText = self.text
             newText.replaceSubrange(start..<end, with: insertedText)
-            guard newText != self.text || self.hasSelection else {
+            guard newText != self.text || !range.isEmpty else {
                 return false
             }
 
             self.text = newText
             self.invalidateTextCaches()
-            let newOffset = range.lowerBound + insertedText.count
+            let newOffset = insertionEnd.map { caretOffset(in: newText, afterUTF16Offset: $0) } ?? range.lowerBound + insertedText.count
             self.selectionAnchor = newOffset
             self.selectionHead = newOffset
             return true
         }
+    }
+
+    private func caretOffset(in value: String, afterUTF16Offset target: Int) -> Int {
+        var units = 0
+        var characters = 0
+        for character in value {
+            if units >= target { break }
+            units += String(character).utf16.count
+            characters += 1
+        }
+        return characters
     }
 
     func deleteBackward() {
@@ -249,6 +263,9 @@ extension TextEditorViewNode {
         }
 
         guard self.caretOffset > 0 else {
+            return
+        }
+        if self.removeInlineItem(at: self.caretOffset - 1) {
             return
         }
 
@@ -277,6 +294,9 @@ extension TextEditorViewNode {
         }
 
         guard self.caretOffset < self.textCharacterCount else {
+            return
+        }
+        if self.removeInlineItem(at: self.caretOffset) {
             return
         }
 
@@ -308,7 +328,7 @@ extension TextEditorViewNode {
         guard self.hasSelection else {
             return
         }
-        UIClipboard.setString(self.selectedText())
+        UIClipboard.setString(plainInlineText(self.selectedText()))
     }
 
     func cutSelection() {
@@ -359,12 +379,7 @@ extension TextEditorViewNode {
             return
         }
 
-        if self.undoStack.last != previous {
-            self.undoStack.append(previous)
-            if self.undoStack.count > Constants.maxUndoDepth {
-                self.undoStack.removeFirst()
-            }
-        }
+        rememberUndoSnapshot(previous)
         self.redoStack.removeAll(keepingCapacity: true)
 
         self.preferredColumn = nil
@@ -372,6 +387,16 @@ extension TextEditorViewNode {
         self.syncBinding()
         self.ensureCaretVisibleIfNeeded()
         self.requestDisplay()
+    }
+
+    func rememberUndoSnapshot(_ previous: Snapshot) {
+        guard self.undoStack.last != previous else {
+            return
+        }
+        self.undoStack.append(previous)
+        if self.undoStack.count > Constants.maxUndoDepth {
+            self.undoStack.removeFirst()
+        }
     }
 
     func restore(_ snapshot: Snapshot) {

@@ -144,6 +144,13 @@ struct EditorSceneDocumentEditor: View {
             },
             onReparentEntity: { entityID, parentID in
                 workbench.reparentSceneEntity(documentID: document.id, entityID: entityID, parentID: parentID)
+            },
+            sceneDrop: compact ? annotationAgent?.sceneEntityDrop : nil,
+            resolveDraggedEntity: { entityID in
+                guard let current = workbench.sceneDocument(id: document.id) else {
+                    return nil
+                }
+                return EditorAgentSceneContext(document: current, entityID: entityID)
             }
         )
     }

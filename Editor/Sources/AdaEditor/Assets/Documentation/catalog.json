@@ -136,6 +136,12 @@
       },
       {
         "kind": "text",
+        "text": "External Asset Library 4.0 opens on **Fab catalog**. Enter a model name and select\n**Search** to list Fab models that offer glTF, with their thumbnails. Select a\nresult to see its details. **Sign in to Epic** opens Epic's sign-in page in your\nbrowser. After signing in, copy the `authorizationCode` value that Epic shows,\npaste it into **Epic authorization code**, and select **Complete sign-in**.\n**Download GLB** downloads a model you own in Fab. **Pause download** keeps the\npartial file, and **Resume download** continues it, even after reopening the\nproject. **Discard partial download** removes it. A completed download is checked\nand saved to the library, where it opens in the 3D preview with\n**Import into project**. If Fab reports that you do not own an asset, use\n**Open in Fab** to acquire it, then download again. **Saved** shows the saved\nlibrary. **Sign out of Epic** removes the stored session.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
         "text": "For Unity Asset Store listings, obtain the package through Unity Package Manager. Where the\nlicense permits, use Unity glTFast to export the selected model as glTF-Binary (.glb) and\nattach it as a local model. See Studio Tools for plugin installation\nand Ada AI for enabling AI search of the saved library.",
         "level": 0,
         "links": [
@@ -2459,13 +2465,43 @@
       },
       {
         "kind": "text",
-        "text": "In a new conversation, the prompt is ready for input at the top. The first sent message\nappears in its own outlined block and the agent replies below it. From that point,\nthe composer stays at the bottom, including when you reopen the conversation.\nUse `/` for available commands and skills or `@` for project context. The suggestion\nmenu opens near the caret. Use arrow keys and Enter to choose a result, or Escape\nto dismiss the menu. Attached files, images, code selections and scene annotations\nappear beside the draft. The bottom toolbar contains context, provider settings,\nand Send or Stop.",
+        "text": "In a new conversation, the prompt is ready for input at the top. The first sent message\nappears in its own outlined block and the agent replies below it. From that point,\nthe composer stays at the bottom, including when you reopen the conversation.\nUse `/` for available commands and skills or `@` for project context. The suggestion\nmenu opens near the caret. Use arrow keys and Enter to choose a result, or Escape\nto dismiss the menu. The bottom toolbar contains context, provider settings,\nand Send or Stop.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
         "text": "The chat header shows the current conversation and offers **New Session**. In the\neditor sidebar, **Session history** opens conversations and their deletion actions.\nAgent has a project session list on the left. The history button appears in its\nchat header when the list cannot fit. **Add Project** opens Studio's project picker,\nand **Agent Settings** opens the provider catalog and configuration. The messages,\ncomposer, and toolbar span the available conversation pane, including when the\nworkbench is open beside it.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Attachments in the draft",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In desktop Agent, place the caret inside the prompt, then choose a file under\n**Add Context** or accept an `@` file suggestion. Studio inserts an attachment\nchip at that position. On macOS you can also paste an image directly from the\nclipboard. Choose **Insert selected object** in **Add Context** to attach the\ncurrent scene selection, or use the code editor's action for discussing selected\ncode to insert a code reference in the draft.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On macOS and Windows, drag one or more files from Finder or File Explorer over\nthe message input in Agent or Agent Chat. Release when the input shows a blue\noutline. Studio adds a chip for each readable file at the caret. The chips replace\nany selected text. Files can come from outside the project, and folders in a\nselection are skipped. For example, type `Compare  with the existing scene`,\nplace the caret between the spaces, and drop a text file and a reference image.\nUndo restores the draft as it was before the drop. Remove a chip if needed, then\nsend the draft when it is ready.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "With a scene visible beside chat, drag an entity row from **Hierarchy** into the\nhighlighted prompt. The chip appears at the text caret. For example, type\n`Compare `, drop the Door row, type ` and `, then drop the Wall row. Both chips\nremain editable, and the agent receives both scene references when you send the\ndraft. Dropping the same entity again moves its chip to the current caret. Within\nthe hierarchy, dropping a child on another valid row changes its parent.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For example, type `Compare  with the existing scene`, place the caret between\nthe two spaces, and attach a reference image. Continue writing on either side\nof the chip. Use its remove control, or put the caret immediately after it\nand press Backspace. Undo restores both the chip and its attachment. A chip\nwraps as one item. Sent messages show the named references and attachment previews.",
         "level": 0,
         "links": []
       },
@@ -2508,6 +2544,18 @@
       {
         "kind": "text",
         "text": "Assistant Markdown uses native block layout: headings and inline styles, lists,\nselectable code blocks with horizontal scrolling, quotes, tables with wrapped\ncells, separators and clickable HTTP(S)/mail links. User prompts remain literal.\nParsing is cached per mounted message and reuses unchanged document blocks while\nthe reply grows. Text deltas and full-text snapshots coalesce for up to 33 ms; control events flush pending\ntext before permissions, tool updates, errors or completion. Individual transcript\nrows and A2UI display text own their observation state, so a growing reply does not\ninvalidate older messages or the composer. Bottom following preserves the reading\nposition when the user scrolls into history.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In desktop Studio, select text within a paragraph of an assistant reply and use\n**Add to chat** to quote it in the current draft. You can select across wrapped\nrows. The quote goes at the draft caret, replaces the current draft selection,\nor appends when there is no caret. Edit the quote and add a follow-up before\npressing **Send**. With the reply focused, use **Select All** to select its text\nblock. **Shift+F10** opens the action for an existing selection, and **Escape**\ndismisses it. Mentions inside the quote remain literal text.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "During a response, three dots below the latest transcript content show that the\nopen conversation is still running. Use the red **Stop** button by the draft to\ninterrupt the response.",
         "level": 0,
         "links": []
       },
@@ -3833,6 +3881,72 @@
             "destination": "https://github.com/AdaEngine/ExternalAssetsPlugin"
           }
         ]
+      },
+      {
+        "kind": "heading",
+        "text": "Request approved URLs",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Studio Tools API 4 adds the `network` permission to a version 2 gallery plugin.\nDeclare the permitted destinations in `plugin.json`. Each rule combines an HTTPS\nURL pattern, the allowed methods, and the operation: `json` for metadata requests\nor `download` for files and thumbnails.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "\"network\": {\n  \"rules\": [\n    {\"url\": \"https://catalog.example.com/v1/**\", \"methods\": [\"GET\"], \"operations\": [\"json\"]},\n    {\"url\": \"https://*.cdn.example.com/assets/**\", \"methods\": [\"GET\"], \"operations\": [\"download\"]}\n  ]\n}",
+        "language": "json",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A leading `*.` matches exactly one DNS label, so `*.cdn.example.com` matches\n`eu.cdn.example.com` but not `cdn.example.com`. A trailing `/**` matches the path\nand its descendants at a segment boundary. Patterns cannot contain queries, user\ninformation, or wildcards on public suffixes such as `*.com`. Requests can carry\nqueries. Studio checks every request and every redirect before sending it. The\nconsent dialog lists the rules, and a new or wider rule requires renewed consent.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Callbacks return operations; they never wait for the network. Add the callback\nnames your scene actions use to `actions.commands` in the workbench document, and\nname a `networkResult` callback. With API 4, workbench callbacks receive\n`(editor, request)`. A callback returns an object with `state`, `operations`, and\nan optional `status` line. Studio merges `state` into the `plugin` binding that\nthe `.ui` document reads, then runs each operation after the callback returns:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "func fetch(editor, request) {\n    var list = editor.network.getJSON(\"https://catalog.example.com/v1/models\", [\"q\": request[\"state\"][\"query\"]], null);\n    list[\"context\"] = [\"step\": \"list\"];\n    return [\"state\": [\"loading\": true], \"operations\": [list]];\n}\n\nfunc networkResult(editor, request) {\n    var event = request[\"event\"];\n    if (event[\"kind\"] == \"json\" && event[\"status\"] == \"completed\") {\n        var file = editor.network.download(event[\"response\"][\"body\"][\"url\"], \"model-1\", [\"maximumBytes\": 33554432], null);\n        return [\"state\": [\"loading\": false], \"operations\": [file]];\n    }\n    if (event[\"kind\"] == \"download\" && event[\"status\"] == \"completed\") {\n        return [\"state\": [:], \"operations\": [editor.network.attach(event[\"file\"], \"Model\", \"https://catalog.example.com/models/1\", null, null)]];\n    }\n    return [\"state\": [\"progress\": event[\"fraction\"]]];\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`networkResult` receives each event with its `kind`, `status` (`running`,\n`paused`, `completed`, `failed`, or `cancelled`), the operation's `context`, and\nthe bounded result. A JSON result has `response.status` and the decoded\n`response.body`. A download reports `bytes`, `total`, `fraction`, and formatted\nsizes, and completes with an opaque `file` reference. `pause` keeps the partial\nfile; downloading the same logical ID again resumes it with an HTTP range request\nwhen the server's validator still matches. `cancel` discards the partial file.\n`attach` validates a GLB, or a ZIP containing GLB files or a glTF model whose\nbuffers and PNG or JPEG textures are inside the same archive. Studio packs such a\nglTF model into one GLB. The result is saved to a library listing that keeps the\nexisting preview and **Import into project** actions. When a ZIP holds several\nmodels, the `attach` event lists them in `models`; call `attach` again with the\nchosen name.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`editor.network` builds these operations:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| Builder | Operation |\n| --- | --- |\n| `getJSON(url, query, credential)`, `requestJSON(url, body, credential)` | JSON request; add `capture` (field names) to the returned map to replace signed URLs with references |\n| `download(url, id, options, credential)`, `downloadReference(reference, id, options, credential)` | Resumable file download; `options` may set `maximumBytes`, `length` and `sha256` |\n| `image(url, key)` | Thumbnail; a `StudioThumbnail` whose `reference` is `key` shows it |\n| `pause(id)`, `cancel(id)` | Pause keeps the partial file; download the same `id` again to resume |\n| `signIn()`, `submitCode(code)`, `session()`, `signOut()` | Provider sign-in and the current credential reference |\n| `attach(reference, title, link, model, cover)`, `openURL(url)` | Save a download to the library; open a store page |",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Add a `context` value to any operation to receive it back in the event. Studio\nruns at most four downloads and 48 operations at once per gallery. JSON responses\nare limited to 2 MiB, request bodies to 64 KiB, and downloads to 128 MiB. When the\ngallery reopens, the `open` event lists paused downloads in `transfers`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A plugin can declare `authentication` for a provider sign-in. Studio opens the\nsign-in page in the system browser, exchanges the pasted authorization code at\nthe declared token URL, and stores the session in Keychain or Windows Credential\nManager. Scripts receive only a credential reference. Studio attaches the token to\nrequests for the declared `origins` only and removes it on cross-origin redirects.\n`capture` replaces signed URLs in a JSON result with opaque references, which a\nlater `downloadReference` call can use. Ada AI actions cannot run network\noperations. Closing the gallery or revoking access stops active transfers.",
+        "level": 0,
+        "links": []
       },
       {
         "kind": "heading",

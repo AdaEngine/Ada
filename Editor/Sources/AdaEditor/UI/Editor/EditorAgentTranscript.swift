@@ -1,4 +1,5 @@
 @_spi(AdaEngine) import AdaEngine
+@_spi(Internal) import AdaUI
 import Math
 import Observation
 
@@ -118,6 +119,7 @@ private struct EditorAgentTranscriptRows: View {
     var body: some View {
         ForEach(state.rows) { row in
             EditorAgentTranscriptRowView(row: row, viewModel: viewModel, a2uiPresentation: a2uiPresentation, compactMessages: compactMessages)
+                .cullDrawingOutsideScrollView(outset: 12)
         }
     }
 }
@@ -202,6 +204,7 @@ struct EditorAgentTranscript: View {
     }
 
     var a2uiPresentation: EditorAgentA2UIPresentation?
+    var openURL = OpenURLAction { _ = Application.shared?.openURL($0) }
     private var compactMessages = false
     var contentInsets = EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10)
     var scrollContentInsets: EdgeInsets?
@@ -210,6 +213,7 @@ struct EditorAgentTranscript: View {
 
     var body: some View {
         let state = viewModel?.transcript ?? standaloneState
+        let projectURL = viewModel?.projectURL
         GeometryReader { geometry in
             ScrollViewReader { proxy in
                 ScrollView(
@@ -226,9 +230,17 @@ struct EditorAgentTranscript: View {
                             a2uiPresentation: a2uiPresentation,
                             compactMessages: compactMessages
                         )
-                        Color.clear.frame(height: contentInsets.bottom + 1)
-                            .id(Self.bottomID)
-                            .accessibilityIdentifier(Self.bottomID)
+                        VStack(alignment: .leading, spacing: 0) {
+                            if let viewModel, viewModel.isSending,
+                               let runningSessionID = viewModel.runningSessionID, runningSessionID == viewModel.activeSessionID {
+                                EditorAgentWorkingIndicator()
+                                    .accessibilityIdentifier("AdaEditor.Agent.Transcript.Working")
+                                    .padding(.bottom, 8)
+                            }
+                            Color.clear.frame(height: contentInsets.bottom + 1)
+                                .id(Self.bottomID)
+                                .accessibilityIdentifier(Self.bottomID)
+                        }
                     }
                     .frame(width: max(0, geometry.size.width - contentInsets.leading - contentInsets.trailing), alignment: .leading)
                     .padding(EdgeInsets(top: contentInsets.top, leading: contentInsets.leading, bottom: 0, trailing: contentInsets.trailing))
@@ -255,6 +267,43 @@ struct EditorAgentTranscript: View {
                 .onChange(of: standaloneSessionID) { _, sessionID in
                     if let standaloneEvents { state.update(events: standaloneEvents, sessionID: sessionID) }
                 }
+                .onChange(of: state.sessionID) { _, _ in
+                    ContextMenuPresentationCenter.dismissForViewportChange?(nil)
+                }
+            }
+        }
+        .environment(\.openURL, openURL.resolvingRelativeLinks { link in
+            guard let projectURL else {
+                return nil
+            }
+            return EditorAgentMarkdown.projectFileURL(for: link, in: projectURL)
+        })
+    }
+}
+
+private struct EditorAgentWorkingIndicator: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Group {
+            if EditorFlipLoadingIndicator.reduceMotion {
+                dots(phase: 0)
+            } else {
+                TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { context in
+                    let phase = Float(context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) / 1.2)
+                    dots(phase: phase)
+                }
+            }
+        }
+        .frame(width: 30, height: 15, alignment: .leading)
+        .allowsHitTesting(false)
+    }
+
+    private func dots(phase: Float) -> some View {
+        HStack(spacing: 3) {
+            ForEach(0..<3, id: \.self) { dot in
+                let pulse = 0.5 + 0.5 * Math.cos((phase - Float(dot) / 6) * 2 * Float.pi)
+                CircleShape().fill(theme.editorColors.muted.opacity(0.28 + 0.62 * pulse)).frame(width: 4, height: 4)
             }
         }
     }

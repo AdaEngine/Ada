@@ -38,6 +38,16 @@ struct EditorStudioPluginManifest: Decodable, Sendable {
     let view: String?
     let workbench: String?
     let actions: [Action]
+    let network: EditorStudioNetworkPolicy?
+
+    func supports(apiVersion: Int, permissions: Set<String>) -> Bool {
+        switch apiVersion {
+        case 1, 2: return version == 1 && !permissions.contains("network")
+        case 3: return version == 2 && network == nil && !permissions.contains("network")
+        case 4: return version == 2 && network != nil && permissions == ["network", "editor.plugins.library"]
+        default: return false
+        }
+    }
 
     static func decode(_ data: Data) throws -> Self {
         guard data.count <= fileLimit else { throw Failure.manifest }
@@ -102,7 +112,7 @@ struct EditorStudioPluginManifest: Decodable, Sendable {
             throw Failure.manifest
         }
         if version == 1 {
-            guard workbench == nil, view.map({ Self.acceptsID($0.lowercased(), punctuation: "-") }) != false else { throw Failure.manifest }
+            guard workbench == nil, network == nil, view.map({ Self.acceptsID($0.lowercased(), punctuation: "-") }) != false else { throw Failure.manifest }
         } else {
             guard view == nil, let workbench, workbench.hasSuffix(".ui"),
                   workbench.utf8.count <= 72, Self.sourceLayout(of: workbench) != nil else {

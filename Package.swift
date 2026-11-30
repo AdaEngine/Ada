@@ -448,10 +448,20 @@ var targets: [Target] = [
         ],
         swiftSettings: swiftSettings
     ),
+    .target(
+        name: "CWindowsFileDrop",
+        linkerSettings: [
+            .linkedLibrary("Ole32", .when(platforms: [.windows])),
+            .linkedLibrary("Shell32", .when(platforms: [.windows])),
+            .linkedLibrary("User32", .when(platforms: [.windows])),
+            .linkedLibrary("Uuid", .when(platforms: [.windows])),
+        ]
+    ),
     .adaTarget(
         name: "AdaPlatform",
         dependencies: [
             .target(name: "X11", condition: .when(platforms: [.linux])),
+            .target(name: "CWindowsFileDrop", condition: .when(platforms: [.windows])),
             "AdaUtils",
             "AdaECS",
             "AdaApp",
@@ -1490,7 +1500,7 @@ if let sagaPath = sagaCheckoutPath {
     package.dependencies.append(.package(name: "SAGA", path: sagaPath))
 } else {
     // Metal indexed draw grouping and validated shared upload batches.
-    let sagaRevision = "33b3a442d63bcc90986fd1a6efbfeaf73aee806b"
+    let sagaRevision = "77a5b9793f9604d2ce28b8ff7ec501502d6e7410"
     package.dependencies.append(.package(
         url: "https://github.com/AdaEngine/SAGA.git",
         revision: sagaRevision

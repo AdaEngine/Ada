@@ -9,6 +9,7 @@ struct EditorThemeColors: Hashable, Sendable {
     var muted: Color
     var blue: Color
     var purple: Color
+    var danger: Color
 
     static let dark = Self(
         background: Color(red: 30 / 255, green: 31 / 255, blue: 34 / 255),
@@ -18,7 +19,8 @@ struct EditorThemeColors: Hashable, Sendable {
         text: Color(red: 223 / 255, green: 225 / 255, blue: 229 / 255),
         muted: Color(red: 139 / 255, green: 145 / 255, blue: 155 / 255),
         blue: Color(red: 53 / 255, green: 116 / 255, blue: 240 / 255),
-        purple: Color(red: 177 / 255, green: 98 / 255, blue: 241 / 255)
+        purple: Color(red: 177 / 255, green: 98 / 255, blue: 241 / 255),
+        danger: Color(red: 240 / 255, green: 92 / 255, blue: 99 / 255)
     )
 }
 

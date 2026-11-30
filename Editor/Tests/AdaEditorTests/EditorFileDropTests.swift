@@ -117,7 +117,7 @@ struct EditorFileDropTests {
             let content = try #require(window.contentView)
             let underlying = MouseReceiver(frame: content.bounds)
             content.addSubview(underlying)
-            let overlay = EditorProjectFileDropTarget.FileDropView(isEnabled: true, onDrop: { _ in true })
+            let overlay = EditorNativeFileDropTarget.FileDropView(isEnabled: true, onDrop: { _, _ in true })
             overlay.frame = content.bounds
             content.addSubview(overlay)
             let event = try #require(
@@ -146,15 +146,46 @@ struct EditorFileDropTests {
             let urls = [URL(fileURLWithPath: "/tmp/a.png"), URL(fileURLWithPath: "/tmp/b.ada")]
             // swiftlint:disable:next legacy_objc_type
             pasteboard.writeObjects(urls.map { $0 as NSURL })
-            #expect(EditorProjectFileDropTarget.FileDropView.fileURLs(from: pasteboard) == urls)
+            #expect(EditorNativeFileDropTarget.FileDropView.fileURLs(from: pasteboard) == urls)
             pasteboard.clearContents()
             pasteboard.setString("https://example.com", forType: .string)
-            #expect(EditorProjectFileDropTarget.FileDropView.fileURLs(from: pasteboard).isEmpty)
+            #expect(EditorNativeFileDropTarget.FileDropView.fileURLs(from: pasteboard).isEmpty)
         }
 
         private final class MouseReceiver: NSView {
             var clickCount = 0
             override func mouseDown(with _: NSEvent) { clickCount += 1 }
         }
+    }
+
+    @MainActor
+    final class TestFileDrag: NSObject, NSDraggingInfo {
+        let draggingPasteboard: NSPasteboard
+        let draggingSequenceNumber: Int
+        var draggingSourceOperationMask: NSDragOperation = .copy
+        var draggingDestinationWindow: NSWindow? { nil }
+        var draggingLocation: NSPoint { .zero }
+        var draggedImageLocation: NSPoint { .zero }
+        nonisolated var draggedImage: NSImage? { nil }
+        var draggingSource: Any? { nil }
+        var draggingFormation: NSDraggingFormation = .none
+        var animatesToDestination = false
+        var numberOfValidItemsForDrop = 0
+        var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+
+        init(pasteboard: NSPasteboard, sequence: Int) {
+            draggingPasteboard = pasteboard
+            draggingSequenceNumber = sequence
+        }
+
+        func slideDraggedImage(to _: NSPoint) {}
+        func resetSpringLoading() {}
+        func enumerateDraggingItems(
+            options _: NSDraggingItemEnumerationOptions,
+            for _: NSView?,
+            classes _: [AnyClass],
+            searchOptions _: [NSPasteboard.ReadingOptionKey: Any],
+            using _: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void
+        ) {}
     }
 #endif

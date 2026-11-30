@@ -15,9 +15,13 @@ credential-store dependency in the browser target.
 The DOM WebUI now starts with the Playground library. Its rail has Games, Create,
 My projects and Account. Games reads the public `/v1/catalog` independently of
 Studio sign-in and AI availability; an empty catalog is shown honestly. Create
-uses the existing assistant and 2D/3D templates, and My projects opens private
-Cloud workspaces. Generated tag artwork lives under `WebUI/assets/playground`
-and is included in the ordinary frontend export.
+opens new 3D projects with **Empty 3D**, a camera, a directional light, and a
+procedural sky. In the editor, an empty 3D viewport shows a ground grid and
+X/Z axes for orientation. The guides are visible in the editor until the scene
+contains a visible pickable mesh, model, or sprite. Select **Valley of winds**
+under **Example projects** to create a project with a scene already populated.
+My projects opens private Cloud workspaces. Generated tag artwork lives under
+`WebUI/assets/playground` and is included in the ordinary frontend export.
 
 Opening a project restores the project tools in the rail. The Ada mark returns
 to Games and My projects opens the private list. Both paths wait for save, retain

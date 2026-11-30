@@ -118,6 +118,7 @@ extension TextEditorViewNode {
     }
 
     func notifyCaretChange(requestsCompletion: Bool = true) {
+        showSelectedInlineItem()
         if self.hasSelection {
             self.sourceInteraction?.onSelectionChange?(self.selectedSourceRange(), self.selectedText())
         } else {

@@ -166,6 +166,7 @@ final class DragGestureRecognizer: GestureRecognizer {
         return touch.time - touchStart.time < minimumPressDuration && dx * dx + dy * dy >= minimumDistance * minimumDistance
     }
     let coalescesMouseMoves: Bool
+    private let requiresMouseRelease: Bool
     private let onChanged: ((DragGesture.Value) -> Void)?
     private let onEnded: ((DragGesture.Value) -> Void)?
 
@@ -176,12 +177,14 @@ final class DragGestureRecognizer: GestureRecognizer {
         minimumDistance: Float,
         minimumPressDuration: TimeInterval = 0,
         coalescesMouseMoves: Bool = false,
+        requiresMouseRelease: Bool = false,
         onChanged: ((DragGesture.Value) -> Void)?,
         onEnded: ((DragGesture.Value) -> Void)?
     ) {
         self.minimumDistance = minimumDistance
         self.minimumPressDuration = minimumPressDuration
         self.coalescesMouseMoves = coalescesMouseMoves
+        self.requiresMouseRelease = requiresMouseRelease
         self.onChanged = onChanged
         self.onEnded = onEnded
     }
@@ -200,7 +203,11 @@ final class DragGestureRecognizer: GestureRecognizer {
         // (for example, because it happened outside the window). End the drag
         // so it cannot keep consuming cursor movement without a pressed button.
         if event.button == .none, startLocation != nil {
-            finishMouseDrag()
+            if requiresMouseRelease {
+                mouseEventCancelled(event)
+            } else {
+                finishMouseDrag()
+            }
             return
         }
         guard event.button == .left else {
@@ -232,6 +239,9 @@ final class DragGestureRecognizer: GestureRecognizer {
     override func mouseEventEnded(_ event: MouseEvent) {
         guard event.button == .left else {
             return
+        }
+        if requiresMouseRelease {
+            lastLocation = event.mousePosition
         }
         finishMouseDrag()
     }
@@ -291,14 +301,15 @@ final class DragGestureRecognizer: GestureRecognizer {
         onChanged?(value)
     }
 
-    override func touchesEnded(_: Set<TouchEvent>) {
+    override func touchesEnded(_ touches: Set<TouchEvent>) {
         defer {
             touchStart = nil
             startLocation = nil
             lastLocation = nil
             reset()
         }
-        guard let start = startLocation, let current = lastLocation else {
+        let finalLocation = requiresMouseRelease ? touches.first?.location ?? lastLocation : lastLocation
+        guard let start = startLocation, let current = finalLocation else {
             return
         }
         if minimumPressDuration > 0, state != .changed { return }

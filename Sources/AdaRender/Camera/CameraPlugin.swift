@@ -120,6 +120,18 @@ public struct ExtractedCameraRenderViewTargets: Resource {
     package var activeCameraIDs: Set<Entity.ID> = []
     /// Source cameras that still request temporal reconstruction, including suspended offscreen views.
     package var temporalCameraIDs: Set<Entity.ID> = []
+    private var drawableSamplerDevice: (any RenderDevice)?
+    private var cachedDrawableSampler: (any Sampler)?
+
+    mutating func drawableSampler(for device: any RenderDevice) -> any Sampler {
+        if drawableSamplerDevice === device, let cachedDrawableSampler {
+            return cachedDrawableSampler
+        }
+        let sampler = device.createSampler(from: SamplerDescriptor())
+        drawableSamplerDevice = device
+        cachedDrawableSampler = sampler
+        return sampler
+    }
 }
 
 @Component
@@ -204,6 +216,7 @@ func ConfigurateRenderViewTarget(
             }
             renderViewTarget.outputTexture = RenderTexture(
                 gpuTexture: drawable.texture,
+                sampler: cachedViewTargets.wrappedValue.drawableSampler(for: renderDevice.renderDevice),
                 format: swapchain.drawablePixelFormat
             )
         }

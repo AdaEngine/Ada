@@ -40,6 +40,52 @@ struct EditorAgentWorkspaceTests {
         #expect(EditorAgentSessionChanges.files(in: events).map(\.path) == ["Assets/Main.ascn", "Sources/Main.ada"])
     }
 
+    @Test("Dropping hierarchy rows inserts distinct scene contexts at the prompt caret")
+    func hierarchyDropsInsertSceneContexts() async throws {
+        guard AdaEngineStyleLayoutSpec.usesCompactWorkspace else {
+            return
+        }
+        let root = try makeProject()
+        defer { try? FileManager.default.removeItem(at: root) }
+        var scene = EditorSceneModel.default(projectName: "Drop")
+        let door = scene.addEntity(name: "Door")
+        let wall = scene.addEntity(name: "Wall")
+        let sceneURL = root.appendingPathComponent("Drop.ascn")
+        try scene.encodedYAML().write(to: sceneURL, atomically: true, encoding: .utf8)
+        let service = FakeEditorAgentService()
+        let model = try makeModel(root, service: service)
+        await model.agent.loadSessions()
+        model.interface.mode = .agent
+        model.openAgentChangedFile("Drop.ascn")
+        model.agent.prompt = "Compare  here"
+        let caret = TextEditorSourcePosition(line: 0, column: 8)
+        model.agent.promptCompletionFocus = TextEditorSourceRange(start: caret, end: caret)
+        model.agent.updatePromptCaret(caret, text: model.agent.prompt)
+        let container = UIContainerView(rootView: EditorAgentWorkspace(viewModel: model).theme(.adaEditor))
+        container.frame = Rect(x: 0, y: 0, width: 1800, height: 800)
+        container.bounds.size = container.frame.size
+        await settle(container)
+
+        for entity in [door, wall] {
+            let row = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.SceneHierarchy.Select.\(entity.id)")).absoluteFrame
+            let prompt = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Agent.Prompt")).absoluteFrame
+            let start = Point(row.midX, row.midY)
+            let drop = Point(prompt.midX, prompt.midY)
+            for (phase, location) in [(MouseEvent.Phase.began, start), (.changed, drop), (.ended, drop)] {
+                container.onMouseEvent(MouseEvent(window: .empty, button: .left, mousePosition: location, phase: phase, modifierKeys: [], time: 0))
+                await settle(container)
+            }
+        }
+        let attached = model.agent.inlineDraft.orderedItems(in: model.agent.prompt).compactMap(\.scene)
+        #expect(attached.map(\.selectedEntityID) == [door.id, wall.id])
+        await model.agent.sendPromptAsync()
+        let request = try #require(await service.recordedRequest())
+        #expect(request.prompt == "Compare Drop.ascn · Door Drop.ascn · Wall here")
+        let context = EditorAgentPromptContext.text(for: request)
+        #expect(context.contains("Selected entity: Door (\(door.id))"))
+        #expect(context.contains("Selected entity: Wall (\(wall.id))"))
+    }
+
     @Test("Real toolbar switches the workspace without replacing dirty documents or agent state", arguments: [Float(1024), 1280, 1400], [false, true])
     func switchInterface(width: Float, nativeOrnaments: Bool) async throws {
         let root = try makeProject()
@@ -168,8 +214,14 @@ struct EditorAgentWorkspaceTests {
         #expect(!model.interface.showsArtifact)
         #expect(model.interface.mode == .agent)
         #expect(!model.showRightPanel)
-        #expect(model.agent.codeSelection?.documentRelativePath == document.relativePath)
-        #expect(model.agent.prompt.contains("class"))
+        if AdaEngineStyleLayoutSpec.usesCompactWorkspace {
+            let context = model.agent.inlineDraft.orderedItems(in: model.agent.prompt).compactMap(\.code).first
+            #expect(context?.documentRelativePath == document.relativePath)
+            #expect(context?.text == "class")
+        } else {
+            #expect(model.agent.codeSelection?.documentRelativePath == document.relativePath)
+            #expect(model.agent.prompt.contains("class"))
+        }
         await Task.yield()
         #expect(!model.agent.isSending)
         #expect(model.agent.activeSession?.events.isEmpty == true)
@@ -275,12 +327,12 @@ struct EditorAgentWorkspaceTests {
         return root
     }
 
-    private func makeModel(_ root: URL) throws -> EditorViewModel {
+    private func makeModel(_ root: URL, service: FakeEditorAgentService = FakeEditorAgentService()) throws -> EditorViewModel {
         let defaults = try #require(UserDefaults(suiteName: "AgentInterfaceModel-\(root.lastPathComponent)"))
         let agent = EditorAgentViewModel(
             project: .init(name: "Agent UI", path: root.path),
             settings: EditorAgentSettingsStore(),
-            service: FakeEditorAgentService(),
+            service: service,
             notifications: EditorNotificationCenter()
         )
         return EditorViewModel(

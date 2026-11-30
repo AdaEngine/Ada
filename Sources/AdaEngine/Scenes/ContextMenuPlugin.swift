@@ -31,6 +31,9 @@ public struct ContextMenuPlugin: Plugin {
         ContextMenuPresentationCenter.dismissForDeactivation = { window in
             ContextMenuPresenter.dismissForDeactivation(of: window)
         }
+        ContextMenuPresentationCenter.dismissForViewportChange = { window in
+            ContextMenuPresenter.dismissForViewportChange(in: window)
+        }
         #if !os(iOS) && !os(visionOS)
             ContextMenuPresentationCenter.handleSelectionKey = { event, window in
                 ContextMenuPresenter.handleSelectionKey(event, in: window)
@@ -51,17 +54,31 @@ private enum ContextMenuPresenter {
         #if os(iOS) || os(visionOS)
             IOSContextMenuPresentationCenter.present(presentation)
         #else
+            var size = menuSize(for: presentation.items, limitsHeight: presentation.isSelectionMenu)
+            if let bounds = presentation.placementBounds {
+                guard size.height <= bounds.height, bounds.width > 0 else {
+                    presentation.onDismiss?()
+                    return
+                }
+                size.width = min(bounds.width, size.width)
+            }
+            guard let origin = menuOrigin(for: presentation, menuSize: size) else {
+                presentation.onDismiss?()
+                return
+            }
             activeSession?.closeAll()
 
             let session = ContextMenuSession(
                 sourceWindow: presentation.sourceWindow,
                 onDismiss: presentation.onDismiss,
-                selection: presentation.isSelectionMenu ? ContextMenuSelection(items: presentation.items) : nil
+                selection: presentation.isSelectionMenu ? ContextMenuSelection(items: presentation.items) : nil,
+                dismissesOnViewportChange: presentation.placementBounds != nil
             )
             activeSession = session
             let window = makeWindow(
                 items: presentation.items,
-                origin: menuOrigin(for: presentation, menuSize: menuSize(for: presentation.items, limitsHeight: session.selection != nil)),
+                origin: origin,
+                size: size,
                 app: app,
                 session: session,
                 level: 0
@@ -96,6 +113,16 @@ private enum ContextMenuPresenter {
 
             activeSession.closeAll()
             self.activeSession = nil
+        #endif
+    }
+
+    static func dismissForViewportChange(in window: UIWindow?) {
+        #if !os(iOS) && !os(visionOS)
+            guard let activeSession, activeSession.dismissesOnViewportChange,
+                  window == nil || activeSession.sourceWindow === window else {
+                return
+            }
+            dismissAll()
         #endif
     }
 
@@ -136,6 +163,7 @@ private enum ContextMenuPresenter {
         let window = makeWindow(
             items: items,
             origin: origin,
+            size: size,
             app: session.app,
             session: session,
             level: level
@@ -177,11 +205,11 @@ private enum ContextMenuPresenter {
     private static func makeWindow(
         items: [ContextMenuPresentation.Item],
         origin: Point,
+        size: Size,
         app: AppWorlds,
         session: ContextMenuSession,
         level: Int
     ) -> UIWindow {
-        let size = menuSize(for: items, limitsHeight: session.selection != nil)
         let window = UIWindow(
             configuration: UIWindow.Configuration(
                 title: "",
@@ -226,7 +254,7 @@ private enum ContextMenuPresenter {
         return Size(width: width, height: limitsHeight ? min(height, ContextMenuMetrics.selectionMaximumHeight) : height)
     }
 
-    private static func menuOrigin(for presentation: ContextMenuPresentation, menuSize: Size) -> Point {
+    private static func menuOrigin(for presentation: ContextMenuPresentation, menuSize: Size) -> Point? {
         guard
             let sourceWindow = presentation.sourceWindow,
             let systemWindow = sourceWindow.systemWindow
@@ -236,13 +264,30 @@ private enum ContextMenuPresenter {
 
         let sourceOrigin = systemWindow.contentPosition
         let sourceSize = sourceWindow.frame.size
+        var location = presentation.location
+        if let bounds = presentation.placementBounds {
+            location.x = max(bounds.minX, min(location.x, bounds.maxX - menuSize.width))
+            if let selection = presentation.avoidanceBounds {
+                let below = selection.maxY + 4
+                let above = selection.minY - menuSize.height - 4
+                if below + menuSize.height <= bounds.maxY {
+                    location.y = below
+                } else if above >= bounds.minY {
+                    location.y = above
+                } else {
+                    return nil
+                }
+            } else {
+                location.y = max(bounds.minY, min(location.y, bounds.maxY - menuSize.height))
+            }
+        }
         var origin = Point(
-            x: sourceOrigin.x + presentation.location.x,
-            y: sourceOrigin.y + sourceSize.height - presentation.location.y - menuSize.height
+            x: sourceOrigin.x + location.x,
+            y: sourceOrigin.y + sourceSize.height - location.y - menuSize.height
         )
         #if os(Windows)
             // Win32 desktop coordinates, like pointer coordinates, start at the top.
-            origin.y = sourceOrigin.y + presentation.location.y
+            origin.y = sourceOrigin.y + location.y
         #endif
 
         if let screenSize = sourceWindow.screen?.size {
@@ -298,14 +343,16 @@ private final class ContextMenuSession {
     weak var sourceWindow: UIWindow?
     var app: AppWorlds!
     let selection: ContextMenuSelection?
+    let dismissesOnViewportChange: Bool
     private var onDismiss: (() -> Void)?
     private var windowsByLevel: [Int: UIWindow] = [:]
     private var itemsByLevel: [Int: [ContextMenuPresentation.Item]] = [:]
 
-    init(sourceWindow: UIWindow?, onDismiss: (() -> Void)?, selection: ContextMenuSelection?) {
+    init(sourceWindow: UIWindow?, onDismiss: (() -> Void)?, selection: ContextMenuSelection?, dismissesOnViewportChange: Bool) {
         self.sourceWindow = sourceWindow
         self.onDismiss = onDismiss
         self.selection = selection
+        self.dismissesOnViewportChange = dismissesOnViewportChange
     }
 
     func setWindow(_ window: UIWindow, items: [ContextMenuPresentation.Item], at level: Int) {

@@ -113,11 +113,10 @@ final class EditorStudioToolHost {
             let candidates = try EditorStudioToolDiscovery.discover(at: projectURL, overrides: overrides)
             definitions = candidates
             for id in enabledIDs where !candidates.contains(where: { $0.schema.id == id }) { retire(id) }
-            let approvals = defaults.dictionary(forKey: preferenceKey) as? [String: String] ?? [:]
             error = nil
             for candidate in candidates {
                 let id = candidate.schema.id
-                guard approvals[id] == approvalIdentity(candidate) else {
+                guard isAuthorized(candidate) else {
                     retire(id)
                     continue
                 }
@@ -416,6 +415,9 @@ extension EditorStudioToolHost {
         var approvals = defaults.dictionary(forKey: preferenceKey) as? [String: String] ?? [:]
         approvals[definition.schema.id] = approvalIdentity(definition)
         defaults.set(approvals, forKey: preferenceKey)
+        if let network = definition.manifest?.network, let saved = try? JSONEncoder().encode(network) {
+            defaults.set(saved, forKey: networkApprovalKey(definition.schema.id))
+        }
         activateApproved(definition)
     }
 
@@ -442,16 +444,32 @@ extension EditorStudioToolHost {
     }
 
     func isAuthorized(_ definition: EditorStudioToolDefinition) -> Bool {
-        (defaults.dictionary(forKey: preferenceKey) as? [String: String])?[definition.schema.id] == approvalIdentity(definition)
+        let id = definition.schema.id
+        guard (defaults.dictionary(forKey: preferenceKey) as? [String: String])?[id] == approvalIdentity(definition) else {
+            return false
+        }
+        guard let network = definition.manifest?.network else {
+            return true
+        }
+        guard let data = defaults.data(forKey: networkApprovalKey(id)),
+              let granted = try? JSONDecoder().decode(EditorStudioNetworkPolicy.self, from: data) else { return false }
+        return granted.covers(network)
     }
 
     func unavailabilityReason(_ definition: EditorStudioToolDefinition) -> String? {
         if definition.manifest?.view != nil {
             return L10n.tr("The Studio plugin manifest is invalid or unsupported.")
         }
-        guard let platform = EditorStudioToolsPlatform.current, [1, 2, 3].contains(definition.schema.apiVersion),
+        guard let platform = EditorStudioToolsPlatform.current, [1, 2, 3, 4].contains(definition.schema.apiVersion),
               definition.schema.platforms.contains(platform), platform != .iPadOS || definition.manifest?.version == 2 else {
             return "This tool requires an unsupported Studio API or platform."
+        }
+        if let manifest = definition.manifest,
+           !manifest.supports(apiVersion: definition.schema.apiVersion, permissions: Set(definition.schema.permissions.map(\.rawValue))) {
+            return L10n.tr("The Studio plugin manifest is invalid or unsupported.")
+        }
+        if definition.manifest == nil && definition.schema.apiVersion == 4 {
+            return L10n.tr("The Studio plugin manifest is invalid or unsupported.")
         }
         let supported = AdaScriptToolRuntime.supportedPermissions(apiVersion: definition.schema.apiVersion)
         let unsupported = definition.schema.permissions.filter { !supported.contains($0) }
@@ -482,6 +500,7 @@ extension EditorStudioToolHost {
         approvals[definition.schema.id] = "denied:" + approvalIdentity(definition)
         defaults.set(approvals, forKey: preferenceKey)
         defaults.removeObject(forKey: pluginAIKey(definition.schema.id))
+        defaults.removeObject(forKey: networkApprovalKey(definition.schema.id))
     }
 
     private func approvalIdentity(_ definition: EditorStudioToolDefinition) -> String {
@@ -489,7 +508,10 @@ extension EditorStudioToolHost {
         let identity = "consent-v1|" + definition.directory.path + "/" + schema.sourcePath + "|" + String(schema.apiVersion) + "|"
             + schema.permissions.map(\.rawValue).sorted().joined(separator: ",") + "|"
             + schema.platforms.map(\.rawValue).sorted().joined(separator: ",")
-        return definition.manifest == nil ? identity : identity + "|" + pluginRevision(definition)
+        if definition.manifest == nil {
+            return identity
+        }
+        return identity + "|" + pluginRevision(definition)
     }
 }
 
@@ -576,9 +598,33 @@ extension EditorStudioToolHost {
         editor.refreshSourceControl()
     }
 
+    private func networkApprovalKey(_ id: String) -> String { preferenceKey + ".network." + id }
+
     private func pluginAIKey(_ id: String) -> String { preferenceKey + ".ai." + id }
 
+    /// Code, layout and manifest changes require consent again. Network rules are compared
+    /// separately (`EditorStudioNetworkPolicy.covers`) so narrowing them keeps the grant.
     private func pluginRevision(_ definition: EditorStudioToolDefinition) -> String {
-        SHA256.hash(data: Data(definition.signature.utf8)).map { String(format: "%02x", $0) }.joined()
+        var signature = definition.signature
+        if definition.manifest?.network != nil {
+            signature = Self.revisionWithoutNetworkRules(definition)
+        }
+        return SHA256.hash(data: Data(signature.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func revisionWithoutNetworkRules(_ definition: EditorStudioToolDefinition) -> String {
+        let parts = definition.manifestRevision.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+        var manifest = ""
+        if let encoded = parts.first, let data = Data(base64Encoded: String(encoded)),
+           var object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            if var network = object["network"] as? [String: Any] {
+                // Rules are covered by the stored network grant; the provider stays part of the revision.
+                network.removeValue(forKey: "rules")
+                object["network"] = network
+            }
+            manifest = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])).map { $0.base64EncodedString() } ?? ""
+        }
+        let layout = parts.count > 1 ? String(parts[1]) : ""
+        return manifest + "|" + layout + "\n" + definition.sources.map { $0.path + "\n" + $0.source }.joined(separator: "\n")
     }
 }

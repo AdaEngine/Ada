@@ -378,9 +378,10 @@ extension FontResource {
                 return nil
             }
 
+            // Font metrics are normalized to one em. Use the normal atlas
+            // resolution so thin fallback glyphs survive rasterization.
             return custom(
                 fontPath: fontURL,
-                emFontScale: baseFont.fontEmSize,
                 includeDefaultCharset: false,
                 additionalCodepoints: [scalar.value],
                 variations: []

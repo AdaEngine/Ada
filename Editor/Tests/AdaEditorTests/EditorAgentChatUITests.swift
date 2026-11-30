@@ -1,8 +1,10 @@
 @_spi(AdaEngine) import AdaEngine
 import AdaInput
-@_spi(Internal) import AdaUI
+@_spi(Internal) @testable import AdaUI
 import Foundation
 import Math
+import Observation
+import Synchronization
 import Testing
 
 @testable import AdaEditor
@@ -10,6 +12,38 @@ import Testing
 @Suite("Editor agent chat UI", .serialized)
 @MainActor
 struct EditorAgentChatUITests {
+    @Test func selectedReplyCanBeAddedAsAnEditableDraft() async throws {
+        let service = FakeEditorAgentService()
+        let model = EditorAgentViewModel(project: nil, settings: EditorAgentSettingsStore(), service: service)
+        let user = EditorAgentEvent(kind: .message, message: .init(role: .user, segments: [.init(kind: .text, text: "Test the scene.")]))
+        let reply = EditorAgentEvent(
+            kind: .message,
+            message: .init(role: .assistant, segments: [.init(kind: .text, text: "**First** line.  \nВторая строка с @DESIGN.md и @skill:demo")])
+        )
+        model.activeSession = EditorAgentSession(id: "quote", events: [user, reply])
+        model.prompt = "Проверь"
+        let container = makeContainer(model)
+        let text = try #require(container.viewTree.rootNode.uiCollectNodes { $0 is TextViewNode }
+            .compactMap { $0 as? TextViewNode }.first { $0.selectableText.hasPrefix("First line.") })
+        let frame = text.visualAbsoluteFrame()
+        let position = Point(frame.minX + 3, frame.midY)
+        var menu: ContextMenuPresentation?
+        let previous = ContextMenuPresentationCenter.present
+        ContextMenuPresentationCenter.present = { menu = $0 }
+        defer { ContextMenuPresentationCenter.present = previous }
+        for phase in [MouseEvent.Phase.began, .ended] {
+            container.onMouseEvent(.init(window: .empty, button: .left, mousePosition: position, phase: phase, modifierKeys: [], time: 0))
+        }
+        container.onKeyEvent(.init(window: .empty, keyCode: .a, modifiers: [.main], status: .down, time: 1, isRepeated: false))
+        let action = try #require(menu?.items.first { $0.title == L10n.text("Add to chat") }?.action,
+                                  "Selection actions must be presented for an assistant reply")
+        #expect(menu?.avoidanceBounds != nil)
+        action()
+        #expect(model.prompt == "Проверь\n\n> First line.\n> Вторая строка с @DESIGN.md и @skill:demo\n\n")
+        #expect(EditorAgentPathTokens.attachmentPaths(in: model.prompt + "@Selected.md") == ["Selected.md"])
+        #expect(await service.recordedRequest() == nil)
+    }
+
     @Test("Enter submits the prompt, while Shift Enter preserves multiline input")
     func enterSendsPrompt() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("AgentEnter-\(UUID())")
@@ -265,6 +299,108 @@ struct EditorAgentChatUITests {
         _ = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Agent.Event.mobile-turn"))
     }
 
+    @Test func historyDrawsOnlyRowsNearTheViewport() async throws {
+        let model = EditorAgentViewModel(project: nil, settings: EditorAgentSettingsStore(), service: FakeEditorAgentService())
+        _ = makeContainer(model)
+        let message = String(repeating: "A visible line of chat history. ", count: 6)
+        let events = (0..<40).map { index in
+            EditorAgentEvent(
+                id: "paint-\(index)",
+                kind: .message,
+                message: .init(role: .user, segments: [.init(kind: .text, text: message)])
+            )
+        }
+        let container = UIContainerView(rootView: EditorAgentTranscript(events: events, sessionID: "paint-viewport"))
+        container.frame = Rect(x: 0, y: 0, width: 420, height: 280)
+        container.bounds.size = container.frame.size
+        for _ in 0..<4 {
+            await Task.yield()
+            container.layoutIfNeeded()
+            container.update(1 / 60)
+        }
+
+        for index in [0, events.count - 1] {
+            let row = UINodeSelector.accessibilityIdentifier("AdaEditor.Agent.Event.paint-\(index)")
+            _ = try container.uiScrollToNode(matching: row)
+            container.layoutIfNeeded()
+            #expect(try container.uiNode(matching: row).absoluteFrame.intersects(container.bounds))
+
+            let context = UIGraphicsContext()
+            container.draw(in: container.bounds, with: context)
+            let glyphCount = context.getDrawCommands().count { command in
+                if case .drawGlyph = command {
+                    return true
+                }
+                return false
+            }
+            #expect(glyphCount >= message.count)
+            #expect(glyphCount < events.count * message.count / 2, "Offscreen transcript rows should not emit glyphs")
+        }
+    }
+
+    @Test func movingThePlainDraftCaretDoesNotReconcileHistory() async throws {
+        guard AdaEngineStyleLayoutSpec.usesCompactWorkspace else {
+            return
+        }
+        let model = EditorAgentViewModel(project: nil, settings: EditorAgentSettingsStore(), service: FakeEditorAgentService())
+        let historyText = "A reply already shown in the transcript."
+        let event = EditorAgentEvent(
+            kind: .message,
+            message: .init(role: .assistant, segments: [.init(kind: .text, text: historyText)])
+        )
+        model.activeSession = EditorAgentSession(id: "caret", events: [event])
+        model.prompt = "Draft without completions"
+        let container = makeContainer(model)
+        let prompt = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Agent.Prompt")).absoluteFrame
+        for phase in [MouseEvent.Phase.began, .ended] {
+            container.onMouseEvent(MouseEvent(
+                window: .empty,
+                button: .left,
+                mousePosition: Point(prompt.minX + 240, prompt.minY + 15),
+                phase: phase,
+                modifierKeys: [],
+                time: 0
+            ))
+        }
+        container.update(1 / 60)
+        container.layoutIfNeeded()
+        let before = try #require(model.promptCaretOffset)
+        #expect(before > 0)
+        #expect(model.autocompleteSuggestions.isEmpty)
+        let revision = ViewNode.currentInspectionRedrawRevision()
+
+        container.onKeyEvent(KeyEvent(window: .empty, keyCode: .arrowLeft, modifiers: [], status: .down, time: 1, isRepeated: false))
+        container.update(1 / 60)
+        container.layoutIfNeeded()
+
+        #expect(model.promptCaretOffset == before - 1)
+        let text = try #require(container.viewTree.rootNode.uiCollectNodes { $0 is TextViewNode }
+            .compactMap { $0 as? TextViewNode }.first { $0.selectableText == historyText })
+        let inspection = UIGraphicsContext()
+        text.drawInspectionRedrawFlashIfNeeded(with: inspection, baselineRevision: revision)
+        #expect(inspection.getDrawCommands().isEmpty, "A plain draft caret move should not reconcile transcript text")
+    }
+
+    @Test func sendEligibilityChangesOnlyWhenTheDraftBecomesEmpty() {
+        let model = EditorAgentViewModel(project: nil, settings: EditorAgentSettingsStore(), service: FakeEditorAgentService())
+        model.prompt = "Hello"
+        #expect(model.canSend)
+        let changed = Mutex(false)
+        withObservationTracking {
+            _ = model.canSend
+        } onChange: {
+            changed.withLock { $0 = true }
+        }
+
+        model.prompt += " world"
+        #expect(!changed.withLock { $0 }, "Typing in a nonempty draft should not invalidate Send")
+        model.prompt = " \n\t"
+        #expect(changed.withLock { $0 })
+        #expect(!model.canSend)
+        model.prompt = "猫"
+        #expect(model.canSend)
+    }
+
     func makeContainer(_ model: EditorAgentViewModel) -> UIContainerView<EditorAgentSidebar> {
         if unsafe RenderEngine.shared == nil {
             unsafe RenderEngine.configurations.preferredBackend = .headless
@@ -427,10 +563,35 @@ struct EditorAgentChatUITests {
             container.update(0.016)
             container.layoutIfNeeded()
         }
+        #expect(model.inlineDraft.plainText(model.prompt) == "Read LayoutNote.md")
+        #expect(model.inlineDraft.orderedItems(in: model.prompt).compactMap(\.file).map(\.name) == ["LayoutNote.md"])
+        #expect(container.uiFindNodes(matching: .accessibilityIdentifier("AdaEditor.Agent.RemoveContext.LayoutNote.md")).isEmpty)
+        container.onTextInputEvent(.init(window: .empty, text: "", action: .deleteBackward, time: 0))
         #expect(model.prompt == "Read ")
-        #expect(model.pendingAttachments.map(\.name) == ["LayoutNote.md"])
-        _ = try container.uiTapNode(matching: .accessibilityIdentifier("AdaEditor.Agent.RemoveContext.LayoutNote.md"))
-        #expect(model.pendingAttachments.isEmpty)
+        #expect(model.inlineDraft.orderedItems(in: model.prompt).isEmpty)
+        container.onKeyEvent(.init(window: .empty, keyCode: .z, modifiers: [.main], status: .down, time: 0, isRepeated: false))
+        #expect(model.inlineDraft.plainText(model.prompt) == "Read LayoutNote.md")
+        await settleInlineDraft(container)
+        let editor = try #require(promptEditor(in: container.viewTree.rootNode))
+        let font = editor.resolvedFontForRendering()
+        let pointSize = editor.resolvedFontPointSize()
+        let line = editor.inlineLine(
+            model.prompt,
+            font: font,
+            pointSize: pointSize,
+            maximumWidth: editor.inlineMaximumWidth(for: editor.frame.width)
+        )
+        let chip = try #require(line?.placements.first)
+        let localContent = editor.textRect()
+        let node = try container.uiNode(matching: prompt)
+        let remove = Point(
+            node.absoluteFrame.minX + localContent.minX + chip.x + chip.width - 9,
+            node.absoluteFrame.minY + localContent.minY + editor.lineHeight(for: pointSize) / 2
+        )
+        for phase in [MouseEvent.Phase.began, .ended] {
+            container.onMouseEvent(MouseEvent(window: .empty, button: .left, mousePosition: remove, phase: phase, modifierKeys: [], time: 0))
+        }
+        #expect(model.prompt == "Read ")
         _ = try container.uiTapNode(matching: .accessibilityIdentifier("AdaEditor.Agent.AddContext"))
         for _ in 0..<8 {
             await Task.yield()
@@ -445,9 +606,96 @@ struct EditorAgentChatUITests {
             container.layoutIfNeeded()
         }
         #expect(container.uiFindNodes(matching: .accessibilityIdentifier("AdaEditor.Agent.ContextSearch")).isEmpty)
-        #expect(model.pendingAttachments.map(\.name) == ["LayoutNote.md"])
+        #expect(model.inlineDraft.plainText(model.prompt) == "Read LayoutNote.md")
+        #expect(model.inlineDraft.orderedItems(in: model.prompt).compactMap(\.file).map(\.name) == ["LayoutNote.md"])
         let focused = try container.uiLayoutDiagnostics(matching: nil, subtreeDepth: nil).focusedNode
         #expect(focused?.nodeType.hasSuffix("TextEditorViewNode") == true)
+    }
+
+    @Test("Undo history stays in the session that created it, even when two drafts use the same chip marker")
+    func inlineUndoStaysInSession() async throws {
+        guard AdaEngineStyleLayoutSpec.usesCompactWorkspace else {
+            return
+        }
+        let model = EditorAgentViewModel(project: nil, settings: EditorAgentSettingsStore(), service: FakeEditorAgentService())
+        let first = EditorAgentSession(title: "First")
+        model.activeSession = first
+        model.insertInline(.attachment(.init(name: "First.txt", mimeType: "text/plain", absolutePath: "/tmp/First.txt")))
+        let original = model.prompt
+        let container = makeContainer(model)
+        model.rememberSessionDraft()
+
+        model.activeSession = EditorAgentSession(title: "Second")
+        model.restoreSessionDraft()
+        model.prompt = "Second draft text"
+        await settleInlineDraft(container)
+        model.insertInline(
+            .attachment(.init(name: "Second.txt", mimeType: "text/plain", absolutePath: "/tmp/Second.txt")),
+            replacing: 0..<model.prompt.count
+        )
+        await settleInlineDraft(container)
+        #expect(model.prompt == original)
+
+        model.rememberSessionDraft()
+        model.activeSession = first
+        model.restoreSessionDraft()
+        await settleInlineDraft(container)
+        _ = try container.uiTapNode(matching: .accessibilityIdentifier("AdaEditor.Agent.Prompt"))
+        container.onKeyEvent(.init(window: .empty, keyCode: .z, modifiers: [.main], status: .down, time: 0, isRepeated: false))
+        #expect(model.inlineDraft.plainText(model.prompt) == "First.txt")
+    }
+
+    @Test("A combining character next to a chip preserves its attachment")
+    func inlineMarkerSurvivesCombiningText() async throws {
+        guard AdaEngineStyleLayoutSpec.usesCompactWorkspace else {
+            return
+        }
+        let model = EditorAgentViewModel(project: nil, settings: EditorAgentSettingsStore(), service: FakeEditorAgentService())
+        model.insertInline(.attachment(.init(name: "Accent.txt", mimeType: "text/plain", absolutePath: "/tmp/Accent.txt")))
+        let marker = try #require(model.prompt.first?.unicodeScalars.first)
+        let container = makeContainer(model)
+        _ = try container.uiTapNode(matching: .accessibilityIdentifier("AdaEditor.Agent.Prompt"))
+        container.onTextInputEvent(.init(window: .empty, text: "\u{0301}", action: .insert, time: 0))
+        await settleInlineDraft(container)
+        #expect(model.inlineDraft.orderedItems(in: model.prompt).compactMap(\.file).map(\.name) == ["Accent.txt"])
+        #expect(!model.inlineDraft.plainText(model.prompt).unicodeScalars.contains(marker))
+        container.onTextInputEvent(.init(window: .empty, text: "", action: .deleteBackward, time: 0))
+        #expect(model.inlineDraft.orderedItems(in: model.prompt).isEmpty)
+        #expect(model.prompt == "\u{0301}")
+    }
+
+    @Test("Undo removes an attachment inserted before the prompt was mounted")
+    func inlineUndoBeforeMount() throws {
+        guard AdaEngineStyleLayoutSpec.usesCompactWorkspace else {
+            return
+        }
+        let model = EditorAgentViewModel(project: nil, settings: EditorAgentSettingsStore(), service: FakeEditorAgentService())
+        model.prompt = "Existing draft "
+        model.insertInline(.attachment(.init(name: "New.txt", mimeType: "text/plain", absolutePath: "/tmp/New.txt")))
+        let container = makeContainer(model)
+        _ = try container.uiTapNode(matching: .accessibilityIdentifier("AdaEditor.Agent.Prompt"))
+        container.onKeyEvent(.init(window: .empty, keyCode: .z, modifiers: [.main], status: .down, time: 0, isRepeated: false))
+        #expect(model.prompt == "Existing draft ")
+    }
+
+    private func settleInlineDraft(_ container: UIContainerView<EditorAgentSidebar>) async {
+        for _ in 0..<8 {
+            await Task.yield()
+            container.update(0.016)
+            container.layoutIfNeeded()
+        }
+    }
+
+    private func promptEditor(in node: ViewNode) -> TextEditorViewNode? {
+        if let editor = node as? TextEditorViewNode {
+            return editor
+        }
+        for child in node.transientEnvironmentChildren {
+            if let editor = promptEditor(in: child) {
+                return editor
+            }
+        }
+        return nil
     }
 
     @Test("streamed text relayouts the existing message before completion")
@@ -500,9 +748,14 @@ struct EditorAgentChatUITests {
         #expect(composer.absoluteFrame.height < 190)
         _ = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Agent.Selector.model"))
     }
-    @Test("composer drag changes editor height through pointer events")
+    @Test("A composer under conversation history resizes through pointer events")
     func resizeComposer() async throws {
-        let container = makeContainer(EditorAgentViewModel(project: nil, settings: EditorAgentSettingsStore(), service: FakeEditorAgentService()))
+        let model = EditorAgentViewModel(project: nil, settings: EditorAgentSettingsStore(), service: FakeEditorAgentService())
+        model.activeSession = EditorAgentSession(title: "History")
+        model.activeSession?.events = [
+            .init(id: "user", kind: .message, message: .init(role: .user, segments: [.init(kind: .text, text: "Hello")]))
+        ]
+        let container = makeContainer(model)
         let prompt = UINodeSelector.accessibilityIdentifier("AdaEditor.Agent.Prompt")
         let before = try container.uiNode(matching: prompt).absoluteFrame
         let handle = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Agent.ResizeComposer")).absoluteFrame

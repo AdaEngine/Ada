@@ -70,13 +70,25 @@ public struct ContextMenuPresentation {
     public let items: [Item]
     public let onDismiss: (() -> Void)?
     public let isSelectionMenu: Bool
+    public let placementBounds: Rect?
+    public let avoidanceBounds: Rect?
 
-    public init(sourceWindow: UIWindow?, location: Point, items: [Item], onDismiss: (() -> Void)? = nil, isSelectionMenu: Bool = false) {
+    public init(
+        sourceWindow: UIWindow?,
+        location: Point,
+        items: [Item],
+        onDismiss: (() -> Void)? = nil,
+        isSelectionMenu: Bool = false,
+        placementBounds: Rect? = nil,
+        avoidanceBounds: Rect? = nil
+    ) {
         self.sourceWindow = sourceWindow
         self.location = location
         self.items = items
         self.onDismiss = onDismiss
         self.isSelectionMenu = isSelectionMenu
+        self.placementBounds = placementBounds
+        self.avoidanceBounds = avoidanceBounds
     }
 }
 
@@ -87,6 +99,7 @@ public enum ContextMenuPresentationCenter {
     public static var dismissAll: (() -> Bool)?
     public static var dismissForInteraction: ((UIWindow?) -> Void)?
     public static var dismissForDeactivation: ((UIWindow?) -> Void)?
+    public static var dismissForViewportChange: ((UIWindow?) -> Void)?
     public static var handleSelectionKey: ((KeyEvent, UIWindow?) -> Bool)?
 }
 

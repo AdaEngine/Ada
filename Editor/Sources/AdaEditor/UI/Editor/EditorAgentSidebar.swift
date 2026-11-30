@@ -5,6 +5,16 @@ enum EditorAgentChatPresentation {
     case workspace
 }
 
+@MainActor
+private final class EditorAgentCompletionAnchor {
+    var rect: Rect?
+}
+
+private struct EditorAgentCompletionUpdate: Equatable {
+    let caret: Rect
+    let canSend: Bool
+}
+
 struct EditorAgentSidebar: View {
     let viewModel: EditorAgentViewModel
     var onOpenCatalog: (() -> Void)?
@@ -14,7 +24,8 @@ struct EditorAgentSidebar: View {
 
     @State private var showsContextPicker = false
     @State private var contextSearchText = ""
-    @State private var completionCaret: Rect?
+    @State private var completionAnchor = EditorAgentCompletionAnchor()
+    @State private var completionUpdate: EditorAgentCompletionUpdate?
     @State private var promptFocusRequest: UInt64 = 0
     @Environment(\.metrics) private var metrics
     @Environment(\.theme) private var theme
@@ -59,12 +70,13 @@ struct EditorAgentSidebar: View {
 
     private var compact: Bool { AdaEngineStyleLayoutSpec.usesCompactWorkspace }
     private var isDocked: Bool { viewModel.transcript.userID != nil }
+    private var fillsEmptyDraft: Bool { !viewModel.hasActiveSessionEvents }
 
     @ViewBuilder
     private var conversation: some View {
         if compact {
             GeometryReader { geometry in
-                EditorAgentConversationLayout(isDocked: isDocked) {
+                EditorAgentConversationLayout(isDocked: isDocked, fillsDraft: fillsEmptyDraft) {
                     desktopTranscript
                     desktopDraft(maximumEditorHeight: min(320, max(EditorAgentPromptEditor.minimumDesktopHeight, geometry.size.height - 176)))
                     composerControls
@@ -74,20 +86,20 @@ struct EditorAgentSidebar: View {
                         }
                 }
                 .overlay(anchor: .topLeading) {
-                    if !viewModel.autocompleteSuggestions.isEmpty, let completionCaret {
+                    if !viewModel.autocompleteSuggestions.isEmpty, let caret = completionAnchor.rect ?? completionUpdate?.caret {
                         let frame = EditorAgentCompletionLayout.frame(
-                            caret: completionCaret,
+                            caret: caret,
                             panel: geometry.frame(in: .global),
                             entryCount: viewModel.autocompleteSuggestions.count
                         )
                         if frame.height > 0 {
-                            EditorAgentCompletionList(model: viewModel, compact: true)
+                            EditorAgentCompletionList(model: viewModel, compact: true) { promptFocusRequest &+= 1 }
                                 .frame(width: frame.width, height: frame.height)
                                 .offset(x: frame.minX, y: frame.minY)
                         }
                     } else if showsContextPicker {
                         let listHeight = min(150, max(24, geometry.size.height - EditorAgentConversationLayout.footerHeight - 84))
-                        let height = listHeight + 76
+                        let height = listHeight + 76 + (viewModel.sceneContext == nil ? 0 : 30)
                         contextPicker(listHeight: listHeight)
                             .frame(width: min(320, max(0, geometry.size.width - 12)), height: height)
                             .offset(x: 6, y: max(0, geometry.size.height - EditorAgentConversationLayout.footerHeight - height - 4))
@@ -124,10 +136,22 @@ struct EditorAgentSidebar: View {
         EditorAgentDesktopDraft(
             viewModel: viewModel,
             isDocked: isDocked,
-            onCaret: { caret in if completionCaret != caret { completionCaret = caret } },
+            fillsAvailableHeight: fillsEmptyDraft,
+            onCaret: updateCompletionCaret,
             maximumEditorHeight: maximumEditorHeight,
             focusRequest: promptFocusRequest
         )
+    }
+
+    private func updateCompletionCaret(_ caret: Rect) {
+        completionAnchor.rect = caret
+        let update = EditorAgentCompletionUpdate(caret: caret, canSend: viewModel.canSend)
+        // A visible list follows the caret, and the footer refreshes when Send changes.
+        guard completionUpdate?.canSend != update.canSend || !viewModel.autocompleteSuggestions.isEmpty,
+            completionUpdate != update else {
+            return
+        }
+        completionUpdate = update
     }
 
     private var chatContent: some View {
@@ -357,6 +381,21 @@ struct EditorAgentSidebar: View {
                 }
                 .buttonStyle(DefaultButtonStyle())
                 .accessibilityIdentifier("AdaEditor.Agent.BrowseContext")
+                if compact, let scene = viewModel.sceneContext {
+                    Button(action: {
+                        viewModel.insertInline(.scene(scene))
+                        showsContextPicker = false
+                        promptFocusRequest &+= 1
+                    }) {
+                        Text("\(L10n.text("Insert selected object")) · \(scene.selectedEntityName)")
+                            .font(.system(size: 10))
+                            .foregroundColor(theme.editorColors.blue)
+                            .lineLimit(1)
+                            .frame(height: 24)
+                    }
+                    .buttonStyle(DefaultButtonStyle())
+                    .accessibilityIdentifier("AdaEditor.Agent.InsertSelectedObject")
+                }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(viewModel.contextFiles(matching: contextSearchText), id: \.id) { entry in
@@ -454,13 +493,14 @@ struct EditorAgentSidebar: View {
             .frame(minWidth: 0, maxWidth: .infinity)
             .frame(height: 34)
             if viewModel.isSending {
-                EditorFlipLoadingIndicator(size: 12, color: theme.editorColors.blue)
-                    .accessibilityIdentifier("AdaEditor.Agent.SendingFlip")
                 EditorSceneToolbarButton(
                     title: "Stop",
                     symbol: "\u{E047}",
                     identifier: "AdaEditor.Agent.Stop",
+                    isEnabled: viewModel.canInterrupt,
                     compact: compact,
+                    tint: theme.editorColors.danger,
+                    restingFill: theme.editorColors.danger.opacity(0.30),
                     action: { viewModel.interrupt() }
                 )
             } else {
