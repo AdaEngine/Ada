@@ -3,6 +3,8 @@ import AdaInput
 @_spi(Internal) @testable import AdaUI
 import Foundation
 import Math
+import Observation
+import Synchronization
 import Testing
 
 @testable import AdaEditor
@@ -295,6 +297,108 @@ struct EditorAgentChatUITests {
             container.update(1 / 60)
         }
         _ = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Agent.Event.mobile-turn"))
+    }
+
+    @Test func historyDrawsOnlyRowsNearTheViewport() async throws {
+        let model = EditorAgentViewModel(project: nil, settings: EditorAgentSettingsStore(), service: FakeEditorAgentService())
+        _ = makeContainer(model)
+        let message = String(repeating: "A visible line of chat history. ", count: 6)
+        let events = (0..<40).map { index in
+            EditorAgentEvent(
+                id: "paint-\(index)",
+                kind: .message,
+                message: .init(role: .user, segments: [.init(kind: .text, text: message)])
+            )
+        }
+        let container = UIContainerView(rootView: EditorAgentTranscript(events: events, sessionID: "paint-viewport"))
+        container.frame = Rect(x: 0, y: 0, width: 420, height: 280)
+        container.bounds.size = container.frame.size
+        for _ in 0..<4 {
+            await Task.yield()
+            container.layoutIfNeeded()
+            container.update(1 / 60)
+        }
+
+        for index in [0, events.count - 1] {
+            let row = UINodeSelector.accessibilityIdentifier("AdaEditor.Agent.Event.paint-\(index)")
+            _ = try container.uiScrollToNode(matching: row)
+            container.layoutIfNeeded()
+            #expect(try container.uiNode(matching: row).absoluteFrame.intersects(container.bounds))
+
+            let context = UIGraphicsContext()
+            container.draw(in: container.bounds, with: context)
+            let glyphCount = context.getDrawCommands().count { command in
+                if case .drawGlyph = command {
+                    return true
+                }
+                return false
+            }
+            #expect(glyphCount >= message.count)
+            #expect(glyphCount < events.count * message.count / 2, "Offscreen transcript rows should not emit glyphs")
+        }
+    }
+
+    @Test func movingThePlainDraftCaretDoesNotReconcileHistory() async throws {
+        guard AdaEngineStyleLayoutSpec.usesCompactWorkspace else {
+            return
+        }
+        let model = EditorAgentViewModel(project: nil, settings: EditorAgentSettingsStore(), service: FakeEditorAgentService())
+        let historyText = "A reply already shown in the transcript."
+        let event = EditorAgentEvent(
+            kind: .message,
+            message: .init(role: .assistant, segments: [.init(kind: .text, text: historyText)])
+        )
+        model.activeSession = EditorAgentSession(id: "caret", events: [event])
+        model.prompt = "Draft without completions"
+        let container = makeContainer(model)
+        let prompt = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Agent.Prompt")).absoluteFrame
+        for phase in [MouseEvent.Phase.began, .ended] {
+            container.onMouseEvent(MouseEvent(
+                window: .empty,
+                button: .left,
+                mousePosition: Point(prompt.minX + 240, prompt.minY + 15),
+                phase: phase,
+                modifierKeys: [],
+                time: 0
+            ))
+        }
+        container.update(1 / 60)
+        container.layoutIfNeeded()
+        let before = try #require(model.promptCaretOffset)
+        #expect(before > 0)
+        #expect(model.autocompleteSuggestions.isEmpty)
+        let revision = ViewNode.currentInspectionRedrawRevision()
+
+        container.onKeyEvent(KeyEvent(window: .empty, keyCode: .arrowLeft, modifiers: [], status: .down, time: 1, isRepeated: false))
+        container.update(1 / 60)
+        container.layoutIfNeeded()
+
+        #expect(model.promptCaretOffset == before - 1)
+        let text = try #require(container.viewTree.rootNode.uiCollectNodes { $0 is TextViewNode }
+            .compactMap { $0 as? TextViewNode }.first { $0.selectableText == historyText })
+        let inspection = UIGraphicsContext()
+        text.drawInspectionRedrawFlashIfNeeded(with: inspection, baselineRevision: revision)
+        #expect(inspection.getDrawCommands().isEmpty, "A plain draft caret move should not reconcile transcript text")
+    }
+
+    @Test func sendEligibilityChangesOnlyWhenTheDraftBecomesEmpty() {
+        let model = EditorAgentViewModel(project: nil, settings: EditorAgentSettingsStore(), service: FakeEditorAgentService())
+        model.prompt = "Hello"
+        #expect(model.canSend)
+        let changed = Mutex(false)
+        withObservationTracking {
+            _ = model.canSend
+        } onChange: {
+            changed.withLock { $0 = true }
+        }
+
+        model.prompt += " world"
+        #expect(!changed.withLock { $0 }, "Typing in a nonempty draft should not invalidate Send")
+        model.prompt = " \n\t"
+        #expect(changed.withLock { $0 })
+        #expect(!model.canSend)
+        model.prompt = "猫"
+        #expect(model.canSend)
     }
 
     func makeContainer(_ model: EditorAgentViewModel) -> UIContainerView<EditorAgentSidebar> {

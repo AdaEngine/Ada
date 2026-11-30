@@ -37,8 +37,13 @@ final class EditorAgentViewModel {
     var isSubmittingA2UI = false
     @ObservationIgnored private var a2uiSaveTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var onOpenA2UIPreview: (String) -> Void = { _ in }
+    private var hasPromptText = false
     var prompt: String = "" {
         didSet {
+            let hasText = !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if hasPromptText != hasText {
+                hasPromptText = hasText
+            }
             inlineUndoOnMount = nil
             promptCaretOffset = prompt.count
             updateAutocomplete()
@@ -329,7 +334,7 @@ final class EditorAgentViewModel {
     }
 
     var canSend: Bool {
-        !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSending && !isConnectingCatalogAgent
+        hasPromptText && !isSending && !isConnectingCatalogAgent
     }
 
     var selectedSkills: [EditorAgentSkill] {
