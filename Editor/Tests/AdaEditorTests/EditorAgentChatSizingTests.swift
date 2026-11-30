@@ -15,6 +15,50 @@ struct EditorAgentChatSizingTests {
         }
     }
 
+    @Test("An empty workspace chat fills the pane and keeps the second line visible", arguments: [Float(300), 760], [false, true])
+    func emptyWorkspaceDraftFillsPane(height: Float, showsStatus: Bool) async throws {
+        guard AdaEngineStyleLayoutSpec.usesCompactWorkspace else {
+            return
+        }
+        let model = makeModel()
+        model.activeSession?.events = []
+        model.statusMessage = showsStatus ? "Agent is reconnecting." : nil
+        model.pendingAttachments = [.init(name: "Note.txt", mimeType: "text/plain", absolutePath: "/tmp/Note.txt")]
+        let container = makeContainer(model, width: 420)
+        container.frame.size.height = height
+        container.bounds.size = container.frame.size
+        await settle(container)
+
+        let column = try frame("AdaEditor.Agent.ContentColumn", in: container)
+        let prompt = try frame("AdaEditor.Agent.Prompt", in: container)
+        let attachment = try frame("AdaEditor.Agent.RemoveContext.Note.txt", in: container)
+        let footerTop = column.maxY - EditorAgentConversationLayout.footerHeight
+        let promptBottom: Float
+        if showsStatus {
+            let status = try frame("AdaEditor.Agent.StatusMessage", in: container)
+            #expect(status.maxY <= footerTop)
+            promptBottom = status.minY
+        } else {
+            promptBottom = footerTop
+        }
+        #expect((0...4).contains(promptBottom - prompt.maxY))
+        #expect(prompt.minY < column.minY + 40)
+        #expect(attachment.maxY <= prompt.minY)
+
+        _ = try container.uiTapNode(matching: .accessibilityIdentifier("AdaEditor.Agent.Prompt"))
+        let editor = try #require(editorNode(in: container.viewTree.rootNode))
+        let scroll = try #require(editor.nearestScrollView())
+        container.onTextInputEvent(.init(window: .empty, text: "Первая строка\nВторая", action: .insert, time: 0))
+        for character in " строка" {
+            container.onTextInputEvent(.init(window: .empty, text: String(character), action: .insert, time: 0))
+            await settle(container)
+            #expect(scroll.contentOffset.y == 0)
+            #expect(editor.caretViewportRect().maxY <= scroll.frame.height)
+        }
+        #expect(model.prompt == "Первая строка\nВторая строка")
+        #expect(try frame("AdaEditor.Agent.Prompt", in: container) == prompt)
+    }
+
     @Test("A short chat keeps the composer and context picker above reachable footer controls")
     func shortChatKeepsFooterClear() async throws {
         guard AdaEngineStyleLayoutSpec.usesCompactWorkspace else {
@@ -44,6 +88,43 @@ struct EditorAgentChatSizingTests {
         #expect(chip.maxY <= prompt.minY)
         #expect(search.maxY <= send.minY)
         #expect(send.maxY <= 300)
+    }
+
+    @Test("An empty sidebar draft uses the entire pane even when a scene chip wraps")
+    func emptySidebarDraftFillsPane() async throws {
+        guard AdaEngineStyleLayoutSpec.usesCompactWorkspace else {
+            return
+        }
+        let model = makeModel()
+        model.activeSession?.events = []
+        model.statusMessage = nil
+        model.prompt = "Сравни "
+        model.insertInline(.scene(.init(
+            sceneTitle: "TwoRooms.ascn",
+            sceneRelativePath: "Assets/Scenes/TwoRooms.ascn",
+            selectedEntityID: "door",
+            selectedEntityName: "Doorway",
+            parentID: nil,
+            componentNames: [],
+            entityYAML: "id: door"
+        )))
+        let container = makeContainer(model, width: 280, presentation: .sidebar)
+        await settle(container)
+
+        let prompt = try frame("AdaEditor.Agent.Prompt", in: container)
+        let header = try frame("AdaEditor.Agent.Header", in: container)
+        let footerTop = container.bounds.maxY - EditorAgentConversationLayout.footerHeight
+        #expect((0...4).contains(footerTop - prompt.maxY))
+        #expect(prompt.minY < header.maxY + 8)
+
+        let lower = Point(prompt.midX, (header.maxY + footerTop) * 0.75)
+        for phase in [MouseEvent.Phase.began, .ended] {
+            container.onMouseEvent(MouseEvent(window: .empty, button: .left, mousePosition: lower, phase: phase, modifierKeys: [], time: 0))
+        }
+        container.onTextInputEvent(.init(window: .empty, text: " рядом", action: .insert, time: 0))
+        await settle(container)
+        #expect(model.inlineDraft.plainText(model.prompt) == "Сравни TwoRooms.ascn · Doorway рядом")
+        #expect(try frame("AdaEditor.Agent.Prompt", in: container) == prompt)
     }
 
     @Test("Retry and New Session remain at the toolbar's right edge", arguments: [Float(420), 800, 2000])
@@ -181,8 +262,12 @@ struct EditorAgentChatSizingTests {
         return model
     }
 
-    private func makeContainer(_ model: EditorAgentViewModel, width: Float) -> UIContainerView<EditorAgentSidebar> {
-        let container = UIContainerView(rootView: EditorAgentSidebar(viewModel: model, presentation: .workspace))
+    private func makeContainer(
+        _ model: EditorAgentViewModel,
+        width: Float,
+        presentation: EditorAgentChatPresentation = .workspace
+    ) -> UIContainerView<EditorAgentSidebar> {
+        let container = UIContainerView(rootView: EditorAgentSidebar(viewModel: model, presentation: presentation))
         container.frame = Rect(x: 0, y: 0, width: width, height: 760)
         container.bounds.size = container.frame.size
         return container

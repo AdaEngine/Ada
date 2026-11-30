@@ -183,7 +183,7 @@ struct EditorProjectSidebar: View {
         }
         #if canImport(AppKit) && os(macOS)
             .overlay {
-                EditorProjectFileDropTarget(isEnabled: projectRootItem != nil, onDrop: onDropFiles)
+                EditorNativeFileDropTarget(isEnabled: projectRootItem != nil, onDrop: { _, urls in onDropFiles(urls) })
                 .nativeRenderingMode(.overlay)
                 .allowsHitTesting(false)
             }

@@ -23,6 +23,7 @@ struct EditorAgentRunRequest: Sendable {
     var a2uiFeedback: [String] = []
     var a2uiEnabled = false
     var sceneAnnotations: [EditorAgentSceneAnnotation] = []
+    var sceneContexts: [EditorAgentSceneContext] = []
     var usesManagedCodex = false
 }
 
@@ -864,7 +865,8 @@ enum EditorAgentPromptContext {
             [Mode: \(request.mode.rawValue)]
             """
 
-        if let sceneContext = request.sceneContext {
+        let sceneContexts = request.sceneContexts.isEmpty ? request.sceneContext.map { [$0] } ?? [] : request.sceneContexts
+        for sceneContext in sceneContexts {
             text += "\n\n\(sceneContextBlock(sceneContext))"
         }
 

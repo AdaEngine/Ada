@@ -15,10 +15,10 @@ struct EditorScenarioFrame {
 protocol EditorPlayScenarioHost: AnyObject {
     /// Suspends until the host clock reaches `time` seconds since the scenario began.
     func wait(until time: Double) async throws
-    func perform(_ input: EditorPlayScenario.Input)
+    func perform(_ input: EditorPlayScenario.Input) async throws
     /// Waits for a frame completed after the call and reads it, downscaled to `maxDimension`.
     func captureFrame(camera: String?, maxDimension: Int) async throws -> EditorScenarioFrame
-    func snapshot(watch: EditorPlayScenario.Watch) -> [String: Any]
+    func snapshot(watch: EditorPlayScenario.Watch) async -> [String: Any]
     /// Script/runtime errors and prints since the last call.
     func drainLogs() -> [[String: Any]]
     /// Fatal script diagnostics (compilation or VM errors).
@@ -51,24 +51,24 @@ struct EditorPlayScenarioRunner {
         events: for event in scenario.events {
             do {
                 try await host.wait(until: event.time)
+                if elapsed() > deadline {
+                    status = "timed_out"
+                    errors.append("Scenario exceeded its wall-clock limit of \(Int(deadline))s; later steps were skipped.")
+                    break events
+                }
+                switch event.action {
+                case let .input(input):
+                    try await host.perform(input)
+                    inputs += 1
+                case let .capture(label, camera):
+                    frames.append(await capture(label: label, camera: camera, at: event.time, scenario: scenario))
+                case let .snapshot(label):
+                    snapshots.append(await snapshot(label: label, at: event.time, watch: scenario.watch))
+                }
             } catch {
                 status = error is CancellationError ? "cancelled" : "failed"
                 errors.append(error.localizedDescription)
                 break events
-            }
-            if elapsed() > deadline {
-                status = "timed_out"
-                errors.append("Scenario exceeded its wall-clock limit of \(Int(deadline))s; later steps were skipped.")
-                break events
-            }
-            switch event.action {
-            case let .input(input):
-                host.perform(input)
-                inputs += 1
-            case let .capture(label, camera):
-                frames.append(await capture(label: label, camera: camera, at: event.time, scenario: scenario))
-            case let .snapshot(label):
-                snapshots.append(snapshot(label: label, at: event.time, watch: scenario.watch))
             }
         }
 
@@ -78,7 +78,7 @@ struct EditorPlayScenarioRunner {
                 errors.append(error.localizedDescription)
             }
         }
-        snapshots.append(snapshot(label: "final", at: scenario.duration, watch: scenario.watch))
+        snapshots.append(await snapshot(label: "final", at: scenario.duration, watch: scenario.watch))
 
         let logs = host.drainLogs()
         let scriptErrors = logs.filter { ($0["level"] as? String).map { ["error", "critical"].contains($0) } == true }
@@ -97,7 +97,7 @@ struct EditorPlayScenarioRunner {
             "scriptErrorCount": scriptErrors.count + host.diagnostics.count,
             "verification": [
                 "framesRendered": !frames.isEmpty && failedFrames.isEmpty,
-                "stateRead": true,
+                "stateRead": snapshots.allSatisfy { $0["error"] == nil },
                 "evidence": "Frames are completed GPU frames of the game camera; snapshots are read from the live game world. Compare frames and snapshot values across times to prove behavior.",
             ],
         ]
@@ -130,8 +130,8 @@ struct EditorPlayScenarioRunner {
         return entry
     }
 
-    private func snapshot(label: String, at time: Double, watch: EditorPlayScenario.Watch) -> [String: Any] {
-        var value = host.snapshot(watch: watch)
+    private func snapshot(label: String, at time: Double, watch: EditorPlayScenario.Watch) async -> [String: Any] {
+        var value = await host.snapshot(watch: watch)
         value["label"] = label
         value["t"] = time
         return value

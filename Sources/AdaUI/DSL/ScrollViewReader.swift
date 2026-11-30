@@ -33,8 +33,9 @@ public struct ScrollViewProxy {
         _proxy.subscribedScrollViewNodes.first(where: { _ in true })?.isNearBottom(threshold: threshold) ?? true
     }
 
-    // FIXME: Should trigger when content offset did change.
-    func scrollOffset(in coordinateSpace: NamedViewCoordinateSpace? = nil) -> Point {
+    /// Reads the current content offset for hit testing during a gesture.
+    @_spi(AdaEngine)
+    public func scrollOffset(in coordinateSpace: NamedViewCoordinateSpace? = nil) -> Point {
         _proxy.subscribedScrollViewNodes.first(where: {
             $0.environment.coordinateSpaces.containers[coordinateSpace?.name ?? AnyHashable(ViewCoordinateSpace.scrollViewId)] != nil
         })?

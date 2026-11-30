@@ -10,7 +10,10 @@ import Testing
 struct EditorTopToolbarTests {
     @Test("credit counter stays clear of centered search", arguments: [Float(1_024), 1_280, 1_728])
     @MainActor
-    func creditCounterDoesNotOverlapSearch(width: Float) throws {
+    func creditCounterDoesNotOverlapSearch(width: Float) async throws {
+        #if os(macOS) && canImport(SAGAMetal)
+        let capture = EditorUISnapshot.enabled ? try EditorUISnapshotRenderer() : nil
+        #endif
         prepareRendererIfNeeded()
         let size = Size(width: width, height: AdaEngineStyleLayoutSpec.topToolbarHeight)
         let container = UIContainerView(
@@ -42,6 +45,13 @@ struct EditorTopToolbarTests {
         #expect(search.absoluteFrame.width >= 120)
         #expect(search.absoluteFrame.maxX + 8 <= credits.absoluteFrame.minX)
         #expect(interface.absoluteFrame.maxX + 8 <= search.absoluteFrame.minX)
+        #if os(macOS) && canImport(SAGAMetal)
+        if let capture, width == 1_280, let output = ProcessInfo.processInfo.environment["ADAEDITOR_CHAT_SNAPSHOTS_OUTPUT"] {
+            let directory = URL(fileURLWithPath: output, isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try await capture.render(container).writePNG(to: directory.appendingPathComponent("project-toolbar.png"))
+        }
+        #endif
     }
 
     @Test("run destination uses a dropdown menu")
@@ -111,6 +121,8 @@ struct EditorTopToolbarTests {
         #expect(projectIcon.absoluteFrame.minX - projectSwitcher.absoluteFrame.minX <= 12)
         #if os(Windows)
         #expect(projectSwitcher.absoluteFrame.minX == 0)
+        #elseif os(macOS)
+        #expect(projectSwitcher.absoluteFrame.minX >= metrics.toolbarWindowControlClearance + 8)
         #endif
         #expect(!AdaEngineStyleContent.topToolbarLabels.contains("Hot Reload"))
     }

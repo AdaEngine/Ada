@@ -46,11 +46,12 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     var renderFrameDidChange: (@MainActor @Sendable () -> Void)?
 
     private var isBootstrapping = false
-    private var isShutdown = false
+    private(set) var isShutdown = false
     private var hasCalledSetup = false
     /// When true, this coordinator's ``AppWorlds`` is a subworld of ``AppWorldsSession/current`` and is updated by the host ``AppWorlds/update()`` loop (no separate ``tick`` work).
     private var isHostedSubworld = false
     private weak var hostWorlds: AppWorlds?
+    var worldAccessRoot: AppWorlds? { hostWorlds ?? appWorlds }
     private var isRenderingEnabled = true
     /// Fallback when no host session exists (e.g. unusual test harnesses).
     private(set) var standaloneTickInFlight = false
@@ -191,10 +192,14 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
         }
     }
 
-    func shutdown() {
-        releasePointerCapture()
+    func beginShutdown() {
         isShutdown = true
         frameSource.map { SceneViewFrameRegistry.unregister($0) }
+    }
+
+    func shutdown() {
+        beginShutdown()
+        releasePointerCapture()
         stopAudioPlaybacks()
         hostWorlds?.removeSubworld(by: hostSubworldName)
         if let executionID = appWorlds?.executionID {
@@ -268,7 +273,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     }
 
     func tick(_ deltaTime: AdaUtils.TimeInterval) {
-        guard isRenderingEnabled else {
+        guard isRenderingEnabled, !isShutdown else {
             return
         }
         applyPendingSizeIfReady()
@@ -367,8 +372,12 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
             guard let self, let app = self.appWorlds else {
                 return
             }
-            app.main.insertResource(DeltaTime(deltaTime: deltaTime))
-            try? await app.update()
+            try? await app.update { world in
+                guard self.isRenderingEnabled, !self.isShutdown, self.appWorlds === app else {
+                    throw CancellationError()
+                }
+                world.insertResource(DeltaTime(deltaTime: deltaTime))
+            }
         }
     }
 

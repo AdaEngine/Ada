@@ -143,6 +143,16 @@ public struct TextEditorSelectionHint: Sendable {
 
 /// Optional source-aware interactions for ``TextEditor``.
 public struct TextEditorSourceInteraction {
+    /// Optional inline items keyed by the single character that represents them in the binding.
+    public var inlineItems: [Character: TextEditorInlineItem] = [:]
+    /// A change identifies an external edit that should share the editor's undo history.
+    public var inlineEditRevision: UInt64?
+    /// Changing the owner clears the old draft's local undo history.
+    public var inlineHistoryScope: String?
+    /// An external draft edit can provide the state to restore on Undo, including after remounting.
+    public var inlineUndoOnMount: (text: String, selection: Range<Int>)?
+    /// Reports the inline item under the pointer or selected with the keyboard in viewport coordinates.
+    public var onInlineItemHelp: ((String?, Rect) -> Void)?
     public var lineMarkers: [TextEditorLineMarker]
     public var gutterHoverColor: Color?
     public var executionLine: Int?

@@ -3,17 +3,24 @@
     import AppKit
     import Math
 
-    struct EditorProjectFileDropTarget: AppKitViewRepresentable {
+    struct EditorNativeFileDropTarget: AppKitViewRepresentable {
         let isEnabled: Bool
-        let onDrop: ([URL]) -> Bool
+        let onDrop: (Int, [URL]) -> Bool
+        var onHover: ((Int, [URL], Bool) -> Bool)?
+        var onExit: (() -> Void)?
 
         func makeNSView(context _: Context) -> FileDropView {
-            FileDropView(isEnabled: isEnabled, onDrop: onDrop)
+            let view = FileDropView(isEnabled: isEnabled, onDrop: onDrop)
+            view.onHover = onHover
+            view.onExit = onExit
+            return view
         }
 
         func updateNSView(_ view: FileDropView, context _: Context) {
             view.isEnabled = isEnabled
             view.onDrop = onDrop
+            view.onHover = onHover
+            view.onExit = onExit
         }
 
         func sizeThatFits(_ proposal: ProposedViewSize, nsView _: FileDropView, context _: Context) -> Size {
@@ -22,10 +29,13 @@
 
         final class FileDropView: NSView {
             var isEnabled: Bool
-            var onDrop: ([URL]) -> Bool
+            var onDrop: (Int, [URL]) -> Bool
+            var onHover: ((Int, [URL], Bool) -> Bool)?
+            var onExit: (() -> Void)?
+            private var preview: (sequence: Int, files: [URL])?
             private var isForwardingEvent = false
 
-            init(isEnabled: Bool, onDrop: @escaping ([URL]) -> Bool) {
+            init(isEnabled: Bool, onDrop: @escaping (Int, [URL]) -> Bool) {
                 self.isEnabled = isEnabled
                 self.onDrop = onDrop
                 super.init(frame: .zero)
@@ -42,20 +52,38 @@
             }
 
             override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-                let accepts =
-                    isEnabled && sender.draggingSourceOperationMask.contains(.copy)
-                    && !Self.fileURLs(from: sender.draggingPasteboard).isEmpty
-                layer?.borderColor = NSColor.controlAccentColor.cgColor
-                layer?.borderWidth = accepts ? 2 : 0
+                guard isEnabled else {
+                    clearFeedback()
+                    return []
+                }
+                let sequence = sender.draggingSequenceNumber
+                if preview?.sequence != sequence {
+                    preview = (sequence, Self.fileURLs(from: sender.draggingPasteboard))
+                }
+                guard let files = preview?.files, !files.isEmpty else {
+                    clearFeedback()
+                    return []
+                }
+                // Capture the draft identity even when the modifier keys temporarily disallow copying.
+                let canCopy = sender.draggingSourceOperationMask.contains(.copy)
+                let accepts = onHover?(sequence, files, canCopy) ?? canCopy
+                if !accepts {
+                    clearFeedback()
+                } else if onHover == nil {
+                    layer?.borderColor = NSColor.controlAccentColor.cgColor
+                    layer?.borderWidth = 2
+                }
                 return accepts ? .copy : []
             }
 
             override func draggingExited(_: (any NSDraggingInfo)?) {
-                layer?.borderWidth = 0
+                clearFeedback()
+                preview = nil
             }
 
             override func draggingEnded(_: any NSDraggingInfo) {
-                layer?.borderWidth = 0
+                clearFeedback()
+                preview = nil
             }
 
             override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
@@ -63,12 +91,20 @@
             }
 
             override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-                layer?.borderWidth = 0
+                defer {
+                    clearFeedback()
+                    preview = nil
+                }
                 guard isEnabled, sender.draggingSourceOperationMask.contains(.copy) else {
                     return false
                 }
                 let urls = Self.fileURLs(from: sender.draggingPasteboard)
-                return !urls.isEmpty && onDrop(urls)
+                return !urls.isEmpty && onDrop(sender.draggingSequenceNumber, urls)
+            }
+
+            private func clearFeedback() {
+                layer?.borderWidth = 0
+                onExit?()
             }
 
             static func fileURLs(from pasteboard: NSPasteboard) -> [URL] {
@@ -100,6 +136,8 @@
                 }
             }
 
+            override func cursorUpdate(with event: NSEvent) { forward(event) { $0.cursorUpdate(with: $1) } }
+            override func mouseMoved(with event: NSEvent) { forward(event) { $0.mouseMoved(with: $1) } }
             override func mouseDown(with event: NSEvent) { forward(event) { $0.mouseDown(with: $1) } }
             override func mouseUp(with event: NSEvent) { forward(event) { $0.mouseUp(with: $1) } }
             override func mouseDragged(with event: NSEvent) { forward(event) { $0.mouseDragged(with: $1) } }

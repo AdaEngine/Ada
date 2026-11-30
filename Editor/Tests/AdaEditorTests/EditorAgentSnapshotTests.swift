@@ -1,6 +1,8 @@
 #if os(macOS) && canImport(SAGAMetal)
     @_spi(AdaEngine) import AdaEngine
+    import AdaInput
     @_spi(Internal) @testable import AdaUI
+    import AppKit
     import Foundation
     import Math
     import Testing
@@ -43,6 +45,234 @@
                 try requireVisible("AdaEditor.Agent.Markdown.\(block)", in: transcript)
             }
             try EditorUISnapshot.check(try await renderer.render(transcript), named: "conversation-markdown")
+        }
+
+        @Test(arguments: [360, 900])
+        func nativeFileDropIntoPrompt(width: Int) async throws {
+            let renderer = try EditorUISnapshotRenderer()
+            let directory = try fixtureDirectory()
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let notes = directory.appendingPathComponent("План проекта.md")
+            try "Reference".write(to: notes, atomically: true, encoding: .utf8)
+            let image = try makePreviewImage(in: directory)
+            let model = EditorAgentViewModel(
+                project: .init(name: "File Drop", path: directory.path),
+                settings: EditorAgentSettingsStore(),
+                service: FakeEditorAgentService()
+            )
+            let firstSession = EditorAgentSession(title: "File Drop")
+            model.activeSession = firstSession
+            let original = "Compare  with the scene"
+            model.prompt = original
+            let container = UIContainerView(rootView: AnyView(
+                EditorAgentPromptEditor(viewModel: model, isDocked: true, onCaret: { _ in }).theme(.adaEditor)
+            ))
+            let frame = Rect(x: 0, y: 0, width: Float(width), height: 140)
+            container.frame = frame
+            container.bounds.size = frame.size
+            _ = NSApplication.shared
+            let nativeWindow = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: CGFloat(width), height: 140),
+                styleMask: [.borderless],
+                backing: .buffered,
+                defer: false
+            )
+            nativeWindow.isReleasedWhenClosed = false
+            defer { nativeWindow.close() }
+            let windowManager = UIWindowManager()
+            let window = UIWindow(frame: frame, configuration: .init(frame: frame), windowManager: windowManager)
+            window.systemWindow = nativeWindow
+            window.addSubview(container)
+            await settle(container)
+
+            let dropView = try #require(nativeWindow.contentView?.subviews.compactMap { $0 as? EditorNativeFileDropTarget.FileDropView }.first)
+            let prompt = UINodeSelector.accessibilityIdentifier("AdaEditor.Agent.Prompt")
+            let highlight = UINodeSelector.accessibilityIdentifier("AdaEditor.Agent.FileDropTarget")
+            let promptFrame = try container.uiNode(matching: prompt).absoluteFrame
+            #expect(abs(Float(dropView.frame.width) - promptFrame.width) < 1)
+            #expect(abs(Float(dropView.frame.height) - promptFrame.height) < 1)
+
+            let pasteboard = NSPasteboard.withUniqueName()
+            defer { pasteboard.releaseGlobally() }
+            // swiftlint:disable:next legacy_objc_type
+            try #require(pasteboard.writeObjects([notes, directory, image].map { $0 as NSURL }))
+            let oldDrag = TestFileDrag(pasteboard: pasteboard, sequence: 1)
+            #expect(dropView.draggingEntered(oldDrag) == .copy)
+            await settle(container)
+            _ = try container.uiNode(matching: highlight)
+            model.activeSession = .init(title: "Different draft")
+            model.activeSession = firstSession
+            #expect(dropView.draggingUpdated(oldDrag).isEmpty)
+            #expect(!dropView.performDragOperation(oldDrag))
+            #expect(model.prompt == original)
+
+            let drag = TestFileDrag(pasteboard: pasteboard, sequence: 2)
+            #expect(dropView.draggingEntered(drag) == .copy)
+            dropView.draggingExited(drag)
+            await settle(container)
+            #expect(container.uiFindNodes(matching: highlight).isEmpty)
+            #expect(dropView.draggingEntered(drag) == .copy)
+            await settle(container)
+            let highlightFrame = try container.uiNode(matching: highlight).absoluteFrame
+            let hovered = try await renderer.render(container)
+            let rows = max(0, Int(highlightFrame.minY) - 1)..<min(hovered.height, Int(highlightFrame.maxY) + 1)
+            let columns = max(0, Int(highlightFrame.minX) - 1)..<min(hovered.width, Int(highlightFrame.maxX) + 1)
+            #expect(rows.contains { y in
+                columns.contains { x in
+                    let pixel = hovered.getPixel(x: x, y: y)
+                    return pixel.blue - pixel.red > 0.2
+                }
+            })
+
+            model.promptCaretOffset = 8
+            #expect(dropView.prepareForDragOperation(drag))
+            #expect(dropView.performDragOperation(drag))
+            await settle(container)
+            #expect(model.inlineDraft.plainText(model.prompt) == "Compare План проекта.md Preview.png with the scene")
+            #expect(container.uiFindNodes(matching: highlight).isEmpty)
+            let attached = try await renderer.render(container)
+            if let output = ProcessInfo.processInfo.environment["ADAEDITOR_CHAT_SNAPSHOTS_OUTPUT"] {
+                let path = URL(fileURLWithPath: output, isDirectory: true)
+                try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
+                try hovered.writePNG(to: path.appendingPathComponent("composer-file-hover-\(width).png"))
+                try attached.writePNG(to: path.appendingPathComponent("composer-file-attached-\(width).png"))
+            }
+            let focusedEditor = try #require(container.inspectionFocusedNode as? TextEditorViewNode)
+            #expect(model.inlineUndoOnMount?.text == original)
+            #expect(focusedEditor.sourceInteraction?.inlineUndoOnMount?.text == original)
+            #expect(focusedEditor.undoStack.last?.text == original)
+            container.onKeyEvent(.init(window: .empty, keyCode: .z, modifiers: [.main], status: .down, time: 0, isRepeated: false))
+            #expect(model.prompt == original)
+        }
+
+        @Test func renderedProjectLinksAndNavigationArrow() async throws {
+            let renderer = try EditorUISnapshotRenderer()
+            let directory = try fixtureDirectory()
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let sibling = try fixtureDirectory()
+            defer { try? FileManager.default.removeItem(at: sibling) }
+            let captures = directory.appendingPathComponent(".ada/workspace/agent-captures", isDirectory: true)
+            try FileManager.default.createDirectory(at: captures, withIntermediateDirectories: true)
+            let gif = captures.appendingPathComponent("Move demo.gif")
+            let design = directory.appendingPathComponent("DESIGN.md")
+            let gifData = try #require(Data(base64Encoded: "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"))
+            try gifData.write(to: gif)
+            try "# Prototype".write(to: design, atomically: true, encoding: .utf8)
+            let frame = try makePreviewImage(in: captures)
+            try FileManager.default.createSymbolicLink(
+                at: directory.appendingPathComponent("outside.png"),
+                withDestinationURL: try makePreviewImage(in: sibling)
+            )
+
+            let model = EditorAgentViewModel(
+                project: .init(name: "Calony", path: directory.path),
+                settings: EditorAgentSettingsStore(),
+                service: FakeEditorAgentService(),
+                notifications: EditorNotificationCenter()
+            )
+            let reply = """
+                Запусти **Play → Product** в Ada Studio.
+
+                [GIF](.ada/workspace/agent-captures/Move%20demo.gif) · [Кадр из Play](.ada/workspace/agent-captures/Preview.png) · \
+                [Дизайн](DESIGN.md) · [Guide](https://adaengine.org) · [Outside](outside.png) · [Missing](Missing.md)
+                """
+            let history = String(repeating: "Earlier chat content.\n\n", count: 12)
+            model.activeSession = .init(id: "project-link-snapshot", events: [message("history", text: history), message("reply", text: reply)])
+            var opened: [URL] = []
+            var transcript = EditorAgentTranscript(viewModel: model, compactMessages: true)
+            transcript.openURL = OpenURLAction { opened.append($0) }
+            let container = UIContainerView(rootView: AnyView(transcript.theme(.adaEditor)))
+            container.frame = Rect(x: 0, y: 0, width: 460, height: 150)
+            container.bounds.size = container.frame.size
+            await settle(container)
+            let screenshot = try await renderer.render(container)
+
+            let nodes = container.viewTree.rootNode.uiCollectNodes { $0 is TextViewNode }.compactMap { $0 as? TextViewNode }
+            let title = try #require(nodes.first { $0.selectableText.contains("Play → Product") })
+            try requireVisibleNavigationArrow(in: title, screenshot: screenshot)
+
+            let links = try #require(nodes.first { $0.selectableText.hasPrefix("GIF · Кадр") })
+            #expect(links.visualAbsoluteFrame().minY < links.absoluteFrame().minY, "Exercise a link after the transcript has scrolled")
+            try clickProjectLinks(in: links, container: container)
+            let web = try #require(URL(string: "https://adaengine.org"))
+            #expect(opened == [gif.resolvingSymlinksInPath(), frame.resolvingSymlinksInPath(), design.resolvingSymlinksInPath(), web])
+        }
+
+        private func clickProjectLinks(in node: TextViewNode, container: UIContainerView<AnyView>) throws {
+            let glyphs = node.selectionLayout.textLines.flatMap { $0.runs }.flatMap { Array($0) }
+            let destinations = [
+                ".ada/workspace/agent-captures/Move%20demo.gif", ".ada/workspace/agent-captures/Preview.png",
+                "DESIGN.md", "https://adaengine.org", "outside.png", "Missing.md",
+            ]
+            let origin = node.visualAbsoluteFrame().origin
+            for destination in destinations {
+                let glyph = try #require(glyphs.last { $0.attributes.link == destination })
+                let point = Point(
+                    origin.x + node.drawnTextOffset.x + glyph.penOrigin.x + (glyph.advanceX - glyph.penOrigin.x) * 0.75,
+                    origin.y - node.drawnTextOffset.y - glyph.penOrigin.y - 3
+                )
+                for phase in [MouseEvent.Phase.began, .ended] {
+                    container.onMouseEvent(.init(window: .empty, button: .left, mousePosition: point, phase: phase, modifierKeys: [], time: 0))
+                }
+            }
+        }
+
+        private func requireVisibleNavigationArrow(in node: TextViewNode, screenshot: Image) throws {
+            let arrowRange = try #require(node.selectableText.range(of: "→"))
+            let arrow = try #require(node.selectionLayout.textLines.flatMap { $0.runs }.flatMap { Array($0) }
+                .first { $0.sourceRange == arrowRange })
+            let frame = node.visualAbsoluteFrame()
+            let xOrigin = frame.minX + node.drawnTextOffset.x
+            let minX = Int(ceil(xOrigin + min(arrow.penOrigin.x, arrow.advanceX)))
+            let maxX = Int(floor(xOrigin + max(arrow.penOrigin.x, arrow.advanceX)))
+            let top = max(0, Int(frame.minY))
+            let bottom = min(screenshot.height, Int(frame.maxY))
+            try #require(minX >= 0 && minX < maxX && maxX <= screenshot.width && top < bottom)
+            #expect((minX..<maxX).contains { x in
+                (top..<bottom).contains { y in screenshot.getPixel(x: x, y: y).red > 0.5 }
+            }, "The navigation arrow must contribute visible pixels")
+            if let output = ProcessInfo.processInfo.environment["ADAEDITOR_CHAT_SNAPSHOTS_OUTPUT"] {
+                let directory = URL(fileURLWithPath: output, isDirectory: true)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try screenshot.writePNG(to: directory.appendingPathComponent("project-links-and-arrow.png"))
+            }
+        }
+
+        @Test func dragSelectionReachesShortFollowingRow() async throws {
+            let renderer = try EditorUISnapshotRenderer()
+            let reply = "**Проверил в Ada Studio Play:** наведение без клика, подтверждение цели.  \nКоротко."
+            let container = await mount([message("selection", text: reply)], width: 570, height: 130)
+            _ = try await renderer.render(container)
+            let nodes = container.viewTree.rootNode.uiCollectNodes { $0 is TextViewNode }.compactMap { $0 as? TextViewNode }
+            let node = try #require(nodes.first { $0.selectableText.hasPrefix("Проверил в Ada Studio") })
+            let lines = node.selectionLayout.textLines
+            try #require(lines.count == 2)
+            let first = try #require(lines.first?.runs.flatMap { Array($0) }.first)
+            let lastOnFirstRow = try #require(lines.first?.runs.flatMap { Array($0) }.last)
+            let lastOnSecondRow = try #require(lines.last?.runs.flatMap { Array($0) }.last)
+            try #require(lastOnFirstRow.advanceX - lastOnSecondRow.advanceX > 100)
+
+            let origin = node.visualAbsoluteFrame().origin
+            let start = Point(
+                origin.x + node.drawnTextOffset.x + first.penOrigin.x + 1,
+                origin.y - node.drawnTextOffset.y - first.penOrigin.y - 3
+            )
+            let end = Point(
+                origin.x + node.drawnTextOffset.x + lastOnFirstRow.advanceX - 2,
+                origin.y - node.drawnTextOffset.y - lastOnSecondRow.penOrigin.y - 3
+            )
+            for (anchor, head) in [(start, end), (end, start)] {
+                for (point, phase) in [(anchor, MouseEvent.Phase.began), (head, .changed), (head, .ended)] {
+                    container.onMouseEvent(.init(window: .empty, button: .left, mousePosition: point, phase: phase, modifierKeys: [], time: 0))
+                }
+                let selected = node.selectedSourceRange.map { String(node.selectableText[$0]) }
+                #expect(selected == node.selectableText, "Selection must reach the second row even past its trailing edge")
+            }
+            if let output = ProcessInfo.processInfo.environment["ADAEDITOR_CHAT_SNAPSHOTS_OUTPUT"] {
+                let directory = URL(fileURLWithPath: output, isDirectory: true)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try await renderer.render(container).writePNG(to: directory.appendingPathComponent("multiline-selection.png"))
+            }
         }
 
         @Test func multicolumnMarkdownTable() async throws {

@@ -78,21 +78,47 @@ public final class SceneViewFrameSource {
         self.coordinator = coordinator
     }
 
+    private var liveCoordinator: SceneViewCoordinator? {
+        guard let coordinator, !coordinator.isShutdown else {
+            return nil
+        }
+        return coordinator
+    }
+
     /// Number of frames that finished rendering and became visible so far.
-    public var frameSequence: Int { coordinator?.completedFrameCount ?? 0 }
+    public var frameSequence: Int { liveCoordinator?.completedFrameCount ?? 0 }
 
     /// Names of the active cameras of the scene world.
-    public var activeCameraNames: [String] { coordinator?.activeCameraNames ?? [] }
+    public var activeCameraNames: [String] { liveCoordinator?.activeCameraNames ?? [] }
 
-    /// The scene world the frames are rendered from.
-    public var world: World? { coordinator?.appWorlds?.main }
+    /// The scene world the frames are rendered from. Use ``withWorldAccess`` during live updates.
+    public var world: World? { liveCoordinator?.appWorlds?.main }
 
     /// Runs inspection with the source game's runtime-service scope, including scriptable factories.
+    /// Use ``withWorldAccess`` when the game is updating.
     public func withWorldExecutionContext<Result>(_ operation: (World) throws -> Result) rethrows -> Result? {
-        guard let app = coordinator?.appWorlds else { return nil }
+        guard let app = liveCoordinator?.appWorlds else {
+            return nil
+        }
         return try app.withExecutionContext { try operation(app.main) }
     }
 
+    /// Runs a synchronous operation in the game's runtime scope between frame updates.
+    public func withWorldAccess<Result>(_ operation: @MainActor (World) throws -> Result) async throws -> Result {
+        try await withFrameAccess { world in try operation(world) }
+    }
+
+    private func withFrameAccess<Result>(_ operation: @MainActor (World) async throws -> Result) async throws -> Result {
+        guard let coordinator = liveCoordinator, let app = coordinator.appWorlds, let root = coordinator.worldAccessRoot else {
+            throw SceneViewFrameCaptureError.noGameView(label: label)
+        }
+        return try await root.withExclusiveWorldAccess {
+            guard !coordinator.isShutdown, coordinator.appWorlds === app else {
+                throw SceneViewFrameCaptureError.noGameView(label: label)
+            }
+            return try await app.withExecutionContext { try await operation(app.main) }
+        }
+    }
 
     /// Active cameras with their entity identifiers.
     public var activeCameras: [(id: Int, name: String)] {
@@ -105,38 +131,24 @@ public final class SceneViewFrameSource {
 
     /// Delivers an input event to the scene exactly as if it came from its window.
     public func send(_ event: any InputEvent) {
-        coordinator?.receiveInputEvent(event)
+        liveCoordinator?.receiveInputEvent(event)
     }
 
     /// Moves the scene's pointer without producing a button event.
     public func movePointer(to position: Point) {
-        coordinator?.updateMousePosition(position)
+        liveCoordinator?.updateMousePosition(position)
     }
 
     /// `true` while the owning view is alive.
-    public var isAlive: Bool { coordinator != nil }
+    public var isAlive: Bool { liveCoordinator != nil }
 
     /// Reads the latest completed frame.
     /// - Parameters:
     ///   - cameraName: Requires this camera to be active in the scene. Frames compose all active cameras.
     ///   - maxDimension: Downscales so neither side exceeds this many pixels. `nil` keeps the full size.
     public func captureFrame(cameraName: String? = nil, maxDimension: Int? = nil) throws -> SceneViewCapturedFrame {
-        guard let coordinator else { throw SceneViewFrameCaptureError.noGameView(label: label) }
-        let cameras = coordinator.activeCameraNames
-        if let cameraName, !cameras.contains(cameraName) {
-            throw SceneViewFrameCaptureError.cameraUnavailable(name: cameraName, activeCameras: cameras)
-        }
-        guard let texture = coordinator.completedFrameTexture else { throw SceneViewFrameCaptureError.noCompletedFrame }
-        let image = pixelReader(texture)
-        guard !image.data.isEmpty, image.width > 0, image.height > 0 else { throw SceneViewFrameCaptureError.frameUnreadable }
-        let output = maxDimension.map { image.scaledToFit(maxDimension: $0) } ?? image
-        return SceneViewCapturedFrame(
-            image: output,
-            sequence: coordinator.completedFrameCount,
-            sourceWidth: image.width,
-            sourceHeight: image.height,
-            activeCameras: cameras
-        )
+        let frame = try completedFrame(cameraName: cameraName)
+        return try frame.capture(pixelReader(frame.texture), maxDimension: maxDimension)
     }
 
     /// Waits for a frame newer than `sequence`, then reads it, including asynchronous GPU backends.
@@ -148,8 +160,10 @@ public final class SceneViewFrameSource {
         maxDimension: Int? = nil,
         timeout: Duration = .seconds(3)
     ) async throws -> SceneViewCapturedFrame {
-        if let cameraName, let coordinator, !coordinator.activeCameraNames.contains(cameraName) {
-            throw SceneViewFrameCaptureError.cameraUnavailable(name: cameraName, activeCameras: coordinator.activeCameraNames)
+        if let cameraName {
+            try await withWorldAccess { _ in
+                try validateCamera(cameraName, among: activeCameraNames)
+            }
         }
         let clock = ContinuousClock()
         let deadline = clock.now + timeout
@@ -158,19 +172,43 @@ public final class SceneViewFrameSource {
             guard clock.now < deadline else { throw SceneViewFrameCaptureError.timeout }
             try await Task.sleep(for: .milliseconds(8))
         }
-        do {
-            return try captureFrame(cameraName: cameraName, maxDimension: maxDimension)
-        } catch SceneViewFrameCaptureError.frameUnreadable {
-            guard let coordinator, let texture = coordinator.completedFrameTexture else {
-                throw SceneViewFrameCaptureError.noCompletedFrame
+        return try await withFrameAccess { _ in
+            let frame = try completedFrame(cameraName: cameraName)
+            do {
+                return try frame.capture(pixelReader(frame.texture), maxDimension: maxDimension)
+            } catch SceneViewFrameCaptureError.frameUnreadable {
+                // Keep the texture out of the next frame until the GPU copy finishes.
+                guard let image = try await asyncPixelReader(frame.texture) else {
+                    throw SceneViewFrameCaptureError.frameUnreadable
+                }
+                return try frame.capture(image, maxDimension: maxDimension)
             }
-            // Snapshot metadata before readback suspends and the next frame is published.
-            let sequence = coordinator.completedFrameCount
-            let cameras = coordinator.activeCameraNames
-            guard let image = try await asyncPixelReader(texture),
-                !image.data.isEmpty, image.width > 0, image.height > 0 else {
-                throw SceneViewFrameCaptureError.frameUnreadable
-            }
+        }
+    }
+
+    private func completedFrame(cameraName: String?) throws -> CompletedFrame {
+        guard let coordinator = liveCoordinator else { throw SceneViewFrameCaptureError.noGameView(label: label) }
+        let cameras = coordinator.activeCameraNames
+        if let cameraName {
+            try validateCamera(cameraName, among: cameras)
+        }
+        guard let texture = coordinator.completedFrameTexture else { throw SceneViewFrameCaptureError.noCompletedFrame }
+        return CompletedFrame(texture: texture, sequence: coordinator.completedFrameCount, cameras: cameras)
+    }
+
+    private func validateCamera(_ name: String, among cameras: [String]) throws {
+        guard cameras.contains(name) else {
+            throw SceneViewFrameCaptureError.cameraUnavailable(name: name, activeCameras: cameras)
+        }
+    }
+
+    private struct CompletedFrame {
+        let texture: RenderTexture
+        let sequence: Int
+        let cameras: [String]
+
+        func capture(_ image: Image, maxDimension: Int?) throws -> SceneViewCapturedFrame {
+            guard !image.data.isEmpty, image.width > 0, image.height > 0 else { throw SceneViewFrameCaptureError.frameUnreadable }
             return SceneViewCapturedFrame(
                 image: maxDimension.map { image.scaledToFit(maxDimension: $0) } ?? image,
                 sequence: sequence,
@@ -265,6 +303,7 @@ public final class OffscreenSceneRuntime {
     private let coordinator: SceneViewCoordinator
     private let size: SizeInt
     private var driver: Task<Void, Never>?
+    private var shutdown: Task<Void, Never>?
 
     public init(
         label: String,
@@ -287,22 +326,38 @@ public final class OffscreenSceneRuntime {
 
     /// Builds the world, allocates targets and starts ticking at roughly 60 Hz.
     public func start(timeout: Duration = .seconds(10)) async throws {
+        guard !coordinator.isShutdown else { throw CancellationError() }
+        guard driver == nil else {
+            return
+        }
         coordinator.bootstrapIfNeeded()
         let clock = ContinuousClock()
         let deadline = clock.now + timeout
-        while coordinator.appWorlds == nil {
-            guard clock.now < deadline else {
-                stop()
-                throw Failure.startTimeout
+        do {
+            while coordinator.appWorlds == nil {
+                guard !coordinator.isShutdown else { throw CancellationError() }
+                guard clock.now < deadline else { throw Failure.startTimeout }
+                try await Task.sleep(for: .milliseconds(5))
             }
-            try await Task.sleep(for: .milliseconds(5))
+            try Task.checkCancellation()
+            guard !coordinator.isShutdown else { throw CancellationError() }
+        } catch {
+            await stopAndWait()
+            throw error
+        }
+        guard driver == nil else {
+            return
         }
         coordinator.updateSize(size, scaleFactor: 1)
         let coordinator = coordinator
         driver = Task { @MainActor in
             var last = ContinuousClock.now
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(16))
+                do {
+                    try await Task.sleep(for: .milliseconds(16))
+                } catch {
+                    return
+                }
                 let now = ContinuousClock.now
                 let delta = last.duration(to: now)
                 last = now
@@ -312,9 +367,26 @@ public final class OffscreenSceneRuntime {
         }
     }
 
+    /// Stops scheduling frames immediately. World teardown finishes at a frame boundary.
     public func stop() {
+        guard !coordinator.isShutdown else {
+            return
+        }
         driver?.cancel()
         driver = nil
-        coordinator.shutdown()
+        coordinator.beginShutdown()
+        guard let app = coordinator.appWorlds else {
+            coordinator.shutdown()
+            return
+        }
+        shutdown = Task { @MainActor [coordinator] in
+            try? await app.withWorldAccess { coordinator.shutdown() }
+        }
+    }
+
+    /// Stops the driver and waits for the active frame and cleanup to finish.
+    public func stopAndWait() async {
+        stop()
+        await shutdown?.value
     }
 }

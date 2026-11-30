@@ -9,6 +9,7 @@ struct EditorSceneToolbarButton: View {
     var isEnabled = true
     var compact = false
     var tint: Color?
+    var restingFill: Color = .clear
     let action: () -> Void
 
     @State private var isHovered = false
@@ -23,7 +24,7 @@ struct EditorSceneToolbarButton: View {
         }
         .buttonStyle(EditorPickerRowButtonStyle(
             theme: theme,
-            selectionColor: isSelected ? theme.editorColors.blue.opacity(0.14) : .clear,
+            selectionColor: isSelected ? theme.editorColors.blue.opacity(0.14) : restingFill,
             cornerRadius: AdaEngineStyleLayoutSpec.workspaceControlRadius
         ))
         .disabled(!isEnabled)

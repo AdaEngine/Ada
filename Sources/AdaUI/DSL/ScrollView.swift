@@ -586,6 +586,7 @@ final class ScrollViewNode: LayoutViewContainerNode {
         }
 
         contentOffset = newValue
+        ContextMenuPresentationCenter.dismissForViewportChange?(owner?.window)
         if deferringWheelRefresh, Self.deferredWheelScrolls != nil {
             Self.deferredWheelScrolls?[ObjectIdentifier(self)] = self
         } else {

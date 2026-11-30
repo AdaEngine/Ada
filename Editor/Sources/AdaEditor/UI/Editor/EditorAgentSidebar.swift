@@ -59,12 +59,13 @@ struct EditorAgentSidebar: View {
 
     private var compact: Bool { AdaEngineStyleLayoutSpec.usesCompactWorkspace }
     private var isDocked: Bool { viewModel.transcript.userID != nil }
+    private var fillsEmptyDraft: Bool { !viewModel.hasActiveSessionEvents }
 
     @ViewBuilder
     private var conversation: some View {
         if compact {
             GeometryReader { geometry in
-                EditorAgentConversationLayout(isDocked: isDocked) {
+                EditorAgentConversationLayout(isDocked: isDocked, fillsDraft: fillsEmptyDraft) {
                     desktopTranscript
                     desktopDraft(maximumEditorHeight: min(320, max(EditorAgentPromptEditor.minimumDesktopHeight, geometry.size.height - 176)))
                     composerControls
@@ -81,13 +82,13 @@ struct EditorAgentSidebar: View {
                             entryCount: viewModel.autocompleteSuggestions.count
                         )
                         if frame.height > 0 {
-                            EditorAgentCompletionList(model: viewModel, compact: true)
+                            EditorAgentCompletionList(model: viewModel, compact: true) { promptFocusRequest &+= 1 }
                                 .frame(width: frame.width, height: frame.height)
                                 .offset(x: frame.minX, y: frame.minY)
                         }
                     } else if showsContextPicker {
                         let listHeight = min(150, max(24, geometry.size.height - EditorAgentConversationLayout.footerHeight - 84))
-                        let height = listHeight + 76
+                        let height = listHeight + 76 + (viewModel.sceneContext == nil ? 0 : 30)
                         contextPicker(listHeight: listHeight)
                             .frame(width: min(320, max(0, geometry.size.width - 12)), height: height)
                             .offset(x: 6, y: max(0, geometry.size.height - EditorAgentConversationLayout.footerHeight - height - 4))
@@ -124,6 +125,7 @@ struct EditorAgentSidebar: View {
         EditorAgentDesktopDraft(
             viewModel: viewModel,
             isDocked: isDocked,
+            fillsAvailableHeight: fillsEmptyDraft,
             onCaret: { caret in if completionCaret != caret { completionCaret = caret } },
             maximumEditorHeight: maximumEditorHeight,
             focusRequest: promptFocusRequest
@@ -357,6 +359,21 @@ struct EditorAgentSidebar: View {
                 }
                 .buttonStyle(DefaultButtonStyle())
                 .accessibilityIdentifier("AdaEditor.Agent.BrowseContext")
+                if compact, let scene = viewModel.sceneContext {
+                    Button(action: {
+                        viewModel.insertInline(.scene(scene))
+                        showsContextPicker = false
+                        promptFocusRequest &+= 1
+                    }) {
+                        Text("\(L10n.text("Insert selected object")) · \(scene.selectedEntityName)")
+                            .font(.system(size: 10))
+                            .foregroundColor(theme.editorColors.blue)
+                            .lineLimit(1)
+                            .frame(height: 24)
+                    }
+                    .buttonStyle(DefaultButtonStyle())
+                    .accessibilityIdentifier("AdaEditor.Agent.InsertSelectedObject")
+                }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(viewModel.contextFiles(matching: contextSearchText), id: \.id) { entry in
@@ -454,13 +471,14 @@ struct EditorAgentSidebar: View {
             .frame(minWidth: 0, maxWidth: .infinity)
             .frame(height: 34)
             if viewModel.isSending {
-                EditorFlipLoadingIndicator(size: 12, color: theme.editorColors.blue)
-                    .accessibilityIdentifier("AdaEditor.Agent.SendingFlip")
                 EditorSceneToolbarButton(
                     title: "Stop",
                     symbol: "\u{E047}",
                     identifier: "AdaEditor.Agent.Stop",
+                    isEnabled: viewModel.canInterrupt,
                     compact: compact,
+                    tint: theme.editorColors.danger,
+                    restingFill: theme.editorColors.danger.opacity(0.30),
                     action: { viewModel.interrupt() }
                 )
             } else {

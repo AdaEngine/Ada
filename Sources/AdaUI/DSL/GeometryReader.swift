@@ -121,6 +121,9 @@ public struct GeometryProxy {
     /// Safe area insets inherited by this geometry reader.
     public var safeAreaInsets: EdgeInsets { node?.environment.safeAreaInsets ?? EdgeInsets() }
 
+    /// The window containing the current layout, for integrations with native window input.
+    @_spi(Internal) public var window: UIWindow? { node?.owner?.window }
+
     /// Platform-reserved regions translated into this view's local coordinates.
     public func reservedRegions(kind: ViewReservedRegion.Kind, includeInactive: Bool = false) -> [ViewReservedRegion] {
         let origin = resolvedGlobalFrame.origin
