@@ -516,7 +516,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
                     format: .bgra8,
                     debugLabel: "SceneView_RenderTarget_\(index)"
                 )
-                texture.renderCompletedHandler = { [weak self] texture in
+                texture.setRenderRetirementHandler { [weak self] texture in
                     if Self.tracesInput { print("[viewport-latency]", Time.absolute, "callback", ObjectIdentifier(texture)) }
                     Task { @MainActor in
                         self?.completeRenderTexture(texture)

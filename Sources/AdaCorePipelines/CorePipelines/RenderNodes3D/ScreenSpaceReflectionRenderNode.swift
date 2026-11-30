@@ -218,6 +218,7 @@ public struct ScreenSpaceReflectionRenderNode: RenderNode {
             }
             let bentNormalLighting = pipeline.supportsBentNormalLighting && bentNormals && !bakedLighting
             uniform.diffuseGI.w = bentNormalLighting ? 1 : 0
+            let proceduralPipeline = uniform.supportsProceduralComposite ? pipeline.proceduralRenderPipeline : nil
             let constants = scratch.cache.write(uniform, view: source.entityId, device: renderDevice.renderDevice)
 
             let environmentTexture = skybox.texture?.asset ?? Texture2D.whiteTexture
@@ -237,58 +238,60 @@ public struct ScreenSpaceReflectionRenderNode: RenderNode {
                 )
             )
             pass.setViewport(camera.viewport.rect)
-            pass.setResourceSet(
-                RenderResourceSet(
-                    bindings: [
-                        .init(binding: 8, shaderStages: .fragment, resource: .texture(target.indirectLighting3DTexture ?? Texture2D.whiteTexture)),
-                        .init(binding: 9, shaderStages: .fragment, resource: .texture(target.ambientOcclusion3DTexture ?? Texture2D.whiteTexture)),
-                        .init(binding: 11, shaderStages: .fragment, resource: .sampler(pipeline.nearest)),
-                        .init(binding: 12, shaderStages: .fragment, resource: .texture(bloomTexture ?? Texture2D.whiteTexture)),
-                        .init(binding: 16, shaderStages: .fragment, resource: .texture(shafts ?? Texture2D.whiteTexture)),
-                        .init(binding: 17, shaderStages: .fragment, resource: .texture(target.reflectionResponse3DTexture ?? Texture2D.whiteTexture)),
-                        .init(binding: 20, shaderStages: .fragment, resource: .texture(giTexture ?? Texture2D.whiteTexture)),
-                        .init(binding: 18, shaderStages: .fragment, resource: .texture(environment.imageBasedLighting?.asset.asset?.specular ?? Texture2D.whiteTexture)),
-                        // Match the PBR pass's atlas filtering exactly, including programmatically supplied maps.
-                        .init(binding: 10, shaderStages: .fragment, resource: .sampler((environment.imageBasedLighting?.asset.asset?.irradiance ?? Texture2D.whiteTexture).sampler)),
-                        .init(binding: 13, shaderStages: .fragment, resource: .texture(gradingLUT?.texture ?? Texture2D.whiteTexture)),
-                        .init(binding: 14, shaderStages: .fragment, resource: .sampler(pipeline.sampler)),
-                        .init(binding: 15, shaderStages: .fragment, resource: .texture(autoExposureTexture ?? Texture2D.whiteTexture)),
-                        .init(binding: 0, shaderStages: .fragment, resource: .texture(sceneColor)),
-                        .init(binding: 1, shaderStages: .fragment, resource: .texture(normalRoughness)),
-                        .init(binding: 2, shaderStages: .fragment, resource: .texture(viewPositionMetallic)),
-                        .init(binding: 3, shaderStages: .fragment, resource: .sampler(pipeline.sampler)),
-                        .init(binding: 6, shaderStages: .fragment, resource: .texture(environment.imageBasedLighting?.asset.asset?.radiance ?? Texture2D.whiteTexture)),
-                        .init(binding: 7, shaderStages: .fragment, resource: .sampler((environment.imageBasedLighting?.asset.asset?.radiance ?? Texture2D.whiteTexture).sampler)),
-                        .init(binding: 5, shaderStages: .fragment, resource: .texture(environmentTexture)),
-                        .init(binding: 21, shaderStages: .fragment, resource: .texture(atmosphereTables?.skyView ?? Texture2D.whiteTexture)),
-                        .init(binding: 22, shaderStages: .fragment, resource: .texture(atmosphereTables?.aerial ?? Texture2D.whiteTexture)),
-                        .init(binding: 23, shaderStages: .fragment, resource: .texture(atmosphereTables?.transmittance ?? Texture2D.whiteTexture)),
-                        .init(binding: 24, shaderStages: .fragment, resource: .texture(atmosphereTables?.aerialTransmittance ?? Texture2D.whiteTexture)),
-                        .init(binding: 25, shaderStages: .fragment, resource: .texture(cloudTexture ?? Texture2D.whiteTexture)),
-                    ] + (pipeline.supportsBentNormalLighting ? [
-                        .init(
-                            binding: 26,
-                            shaderStages: .fragment,
-                            resource: .texture(bentNormalLighting ? (irradiance ?? Texture2D.whiteTexture) : Texture2D.whiteTexture)
-                        ),
-                        .init(
-                            binding: 27,
-                            shaderStages: .fragment,
-                            resource: .texture(bentNormalLighting ? (target.diffuseSurface3DTexture ?? Texture2D.whiteTexture) : Texture2D.whiteTexture)
-                        ),
-                    ] : [])
-                ),
-                index: 0
-            )
+            let sharedBindings: [RenderResourceSet.Binding] = [
+                .init(binding: 11, shaderStages: .fragment, resource: .sampler(pipeline.nearest)),
+                .init(binding: 0, shaderStages: .fragment, resource: .texture(sceneColor)),
+                .init(binding: 1, shaderStages: .fragment, resource: .texture(normalRoughness)),
+                .init(binding: 2, shaderStages: .fragment, resource: .texture(viewPositionMetallic)),
+                .init(binding: 3, shaderStages: .fragment, resource: .sampler(pipeline.sampler)),
+            ]
+            if proceduralPipeline != nil {
+                pass.setResourceSet(RenderResourceSet(bindings: sharedBindings), index: 0)
+            } else {
+                let optionalBindings: [RenderResourceSet.Binding] = [
+                    .init(binding: 8, shaderStages: .fragment, resource: .texture(target.indirectLighting3DTexture ?? Texture2D.whiteTexture)),
+                    .init(binding: 9, shaderStages: .fragment, resource: .texture(target.ambientOcclusion3DTexture ?? Texture2D.whiteTexture)),
+                    .init(binding: 12, shaderStages: .fragment, resource: .texture(bloomTexture ?? Texture2D.whiteTexture)),
+                    .init(binding: 16, shaderStages: .fragment, resource: .texture(shafts ?? Texture2D.whiteTexture)),
+                    .init(binding: 17, shaderStages: .fragment, resource: .texture(target.reflectionResponse3DTexture ?? Texture2D.whiteTexture)),
+                    .init(binding: 20, shaderStages: .fragment, resource: .texture(giTexture ?? Texture2D.whiteTexture)),
+                    .init(binding: 18, shaderStages: .fragment, resource: .texture(environment.imageBasedLighting?.asset.asset?.specular ?? Texture2D.whiteTexture)),
+                    // Match the PBR pass's atlas filtering exactly, including programmatically supplied maps.
+                    .init(binding: 10, shaderStages: .fragment, resource: .sampler((environment.imageBasedLighting?.asset.asset?.irradiance ?? Texture2D.whiteTexture).sampler)),
+                    .init(binding: 13, shaderStages: .fragment, resource: .texture(gradingLUT?.texture ?? Texture2D.whiteTexture)),
+                    .init(binding: 14, shaderStages: .fragment, resource: .sampler(pipeline.sampler)),
+                    .init(binding: 15, shaderStages: .fragment, resource: .texture(autoExposureTexture ?? Texture2D.whiteTexture)),
+                    .init(binding: 6, shaderStages: .fragment, resource: .texture(environment.imageBasedLighting?.asset.asset?.radiance ?? Texture2D.whiteTexture)),
+                    .init(binding: 7, shaderStages: .fragment, resource: .sampler((environment.imageBasedLighting?.asset.asset?.radiance ?? Texture2D.whiteTexture).sampler)),
+                    .init(binding: 5, shaderStages: .fragment, resource: .texture(environmentTexture)),
+                    .init(binding: 21, shaderStages: .fragment, resource: .texture(atmosphereTables?.skyView ?? Texture2D.whiteTexture)),
+                    .init(binding: 22, shaderStages: .fragment, resource: .texture(atmosphereTables?.aerial ?? Texture2D.whiteTexture)),
+                    .init(binding: 23, shaderStages: .fragment, resource: .texture(atmosphereTables?.transmittance ?? Texture2D.whiteTexture)),
+                    .init(binding: 24, shaderStages: .fragment, resource: .texture(atmosphereTables?.aerialTransmittance ?? Texture2D.whiteTexture)),
+                    .init(binding: 25, shaderStages: .fragment, resource: .texture(cloudTexture ?? Texture2D.whiteTexture)),
+                ] + (pipeline.supportsBentNormalLighting ? [
+                    .init(
+                        binding: 26,
+                        shaderStages: .fragment,
+                        resource: .texture(bentNormalLighting ? (irradiance ?? Texture2D.whiteTexture) : Texture2D.whiteTexture)
+                    ),
+                    .init(
+                        binding: 27,
+                        shaderStages: .fragment,
+                        resource: .texture(bentNormalLighting ? (target.diffuseSurface3DTexture ?? Texture2D.whiteTexture) : Texture2D.whiteTexture)
+                    ),
+                ] : [])
+                pass.setResourceSet(RenderResourceSet(bindings: sharedBindings + optionalBindings), index: 0)
+            }
             pass.setFragmentBuffer(constants, offset: 0, slot: 4)
-            pass.setRenderPipelineState(target.temporalUpscalingActive ? pipeline.hdrRenderPipeline : pipeline.renderPipeline)
+            pass.setRenderPipelineState(
+                proceduralPipeline ?? (target.temporalUpscalingActive ? pipeline.hdrRenderPipeline : pipeline.renderPipeline)
+            )
             pass.draw(type: .triangle, vertexStart: 0, vertexCount: 3, instanceCount: 1)
             pass.endRenderPass()
             if notifiesCompletion, !overlays.hasOverlay, environment.antiAliasing == .none, !environment.laterPassesWriteOutput, let outputTexture = target.outputTexture,
                mainTexture === outputTexture {
-                commandBuffer.addCompletedHandler { [outputTexture] in
-                    outputTexture.notifyRenderCompleted()
-                }
+                outputTexture.scheduleRenderCompletion(on: commandBuffer)
             }
             if let metrics {
                 commandBuffer.addCompletedTimingHandler { metrics.record(pass: "composite", seconds: $0) }

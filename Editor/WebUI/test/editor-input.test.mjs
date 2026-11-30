@@ -151,6 +151,38 @@ test("right-drag looks around and never commits a scene transform", () => {
   assert.equal(h.events.length, 0);
   assert.equal(h.editor.drag, null);
 });
+test("camera-only replies retain entities and picking refreshes them", () => {
+  const { editor } = viewport();
+  delete editor.native;
+  const oldEntities = editor.state.entities;
+  editor.selected = null;
+  const commands = [];
+  globalThis.__adaStudioEditor = (payload) => {
+    const request = JSON.parse(payload);
+    commands.push(request);
+    const response = {
+      camera: editor.state.camera,
+      projection: editor.state.projection,
+    };
+    if (!request.cameraOnly)
+      response.entities = [{ ...oldEntities[0], pickable: false }];
+    return JSON.stringify(response);
+  };
+  try {
+    editor.setCamera(editor.pose());
+    assert.equal(commands[0].cameraOnly, true);
+    assert.equal(editor.state.entities, oldEntities);
+    editor.hit([500, 300]);
+    assert.equal(commands[1].type, "state");
+    assert.equal(editor.state.entities[0].pickable, false);
+    editor.selected = "object";
+    editor.setCamera(editor.pose());
+    assert.equal(commands[2].cameraOnly, false);
+  } finally {
+    delete globalThis.__adaStudioEditor;
+  }
+});
+
 test("annotation picking uses scene bounds without selecting, dragging or transforming an object", () => {
   const h = viewport();
   h.editor.state.entities[0].visible = true;

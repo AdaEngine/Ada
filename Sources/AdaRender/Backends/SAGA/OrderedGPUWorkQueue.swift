@@ -192,6 +192,12 @@ final class OrderedGPUWorkQueue<Context: Sendable>: Sendable {
         }
     }
 
+    /// A serial completion fence also observes earlier ordered callbacks.
+    func waitForOrderedRetirement() async {
+        let retirement = state.withLock { $0.lastRetirement }
+        await retirement?.value
+    }
+
     /// Coalesces neighboring items of one type until ordinary work or a size limit seals the batch.
     func enqueueAdjacent<Item: Sendable>(
         _ item: Item,

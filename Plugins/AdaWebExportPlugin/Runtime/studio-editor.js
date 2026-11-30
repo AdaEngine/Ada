@@ -79,8 +79,21 @@ export class StudioEditor {
       globalThis.__adaStudioEditor(JSON.stringify(payload)),
     );
     if (result.error) throw new Error(result.error);
-    this.state = result;
-    return result;
+    if (
+      payload.type === "camera" &&
+      payload.cameraOnly &&
+      !Array.isArray(result.entities)
+    ) {
+      this.state = { ...result, entities: this.state.entities };
+      this.entitiesNeedRefresh = true;
+    } else {
+      this.state = result;
+      this.entitiesNeedRefresh = false;
+    }
+    return this.state;
+  }
+  refreshEntities() {
+    if (this.entitiesNeedRefresh) this.native({ type: "state" });
   }
   async load(editMode, revision, preset) {
     this.cancel();
@@ -113,9 +126,11 @@ export class StudioEditor {
       return { ok: true };
     }
     if (this.drag) this.cancel();
-    if ("selected" in options)
+    if ("selected" in options) {
+      this.refreshEntities();
       this.selected =
         typeof options.selected === "string" ? options.selected : null;
+    }
     if (["move", "rotate", "scale", "hand"].includes(options.tool))
       this.tool = options.tool;
     if (typeof options.local === "boolean") this.local = options.local;
@@ -450,6 +465,7 @@ export class StudioEditor {
   }
   down(event) {
     if (!this.enabled || this.drag) return;
+    this.refreshEntities();
     event.preventDefault();
     if (!event.proxy) {
       this.svg.focus();
@@ -659,6 +675,7 @@ export class StudioEditor {
     this.draw();
   }
   hit(p) {
+    this.refreshEntities();
     const g = this.geometry(),
       r = M.ray(p, g.inv, g.size);
     const hits = this.state.entities
@@ -676,7 +693,11 @@ export class StudioEditor {
   }
   setCamera(pose) {
     if (!pose) return;
-    this.native({ type: "camera", ...pose });
+    this.native({
+      type: "camera",
+      ...pose,
+      cameraOnly: !this.selected && !this.drag?.orbit,
+    });
     this.camera = this.pose();
     this.draw();
   }
@@ -720,6 +741,7 @@ export class StudioEditor {
     }
   }
   focus() {
+    this.refreshEntities();
     const entity = this.entity();
     if (!entity) return;
     const corners = M.boxCorners(entity),

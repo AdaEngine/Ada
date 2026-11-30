@@ -24,7 +24,28 @@ public final class RenderTexture: Texture2D, @unchecked Sendable {
     public private(set) var isActive: Bool = true
 
     @_spi(Internal)
-    public var renderCompletedHandler: (@Sendable (RenderTexture) -> Void)?
+    public var renderCompletedHandler: (@Sendable (RenderTexture) -> Void)? {
+        didSet { allowsDeferredCompletion = false }
+    }
+
+    private var allowsDeferredCompletion = false
+
+    /// Registers a GPU completion notification whose consumer handles readiness separately.
+    package func setRenderRetirementHandler(_ handler: @escaping @Sendable (RenderTexture) -> Void) {
+        renderCompletedHandler = handler
+        allowsDeferredCompletion = true
+    }
+
+    package func scheduleRenderCompletion(on command: any CommandBuffer) {
+        #if SAGA_WEBGPU && canImport(SAGACompiler)
+        if let command = command as? SAGACommandBuffer,
+            renderCompletedHandler == nil || allowsDeferredCompletion {
+            command.addRetirementHandler { [self] in notifyRenderCompleted() }
+            return
+        }
+        #endif
+        command.addCompletedHandler { [self] in notifyRenderCompleted() }
+    }
 
     /// Initialize a new render texture.
     ///
@@ -73,12 +94,9 @@ public final class RenderTexture: Texture2D, @unchecked Sendable {
     }
 
     /// Initialize a new render texture from a GPU texture.
-    internal init(gpuTexture: GPUTexture, format: PixelFormat, scaleFactor: Float = 1.0) {
+    internal init(gpuTexture: GPUTexture, sampler: any Sampler, format: PixelFormat, scaleFactor: Float = 1.0) {
         self.pixelFormat = format
         self.scaleFactor = scaleFactor
-
-        let device = unsafe RenderEngine.shared.renderDevice
-        let sampler = device.createSampler(from: SamplerDescriptor())
 
         super.init(gpuTexture: gpuTexture, sampler: sampler, size: gpuTexture.size)
     }

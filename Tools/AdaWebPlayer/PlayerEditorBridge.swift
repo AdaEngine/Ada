@@ -92,19 +92,29 @@ final class PlayerEditorBridge {
             let cameraMatrix = Self.matrix(cameraEntity)
             let projection = camera.projection.makeClipView()
             var result: [String: Any] = [
-                "camera": Self.array(cameraMatrix), "projection": Self.array(projection),
-                "entities": entities.sorted { $0.key < $1.key }.map { id, entity -> [String: Any] in
+                "camera": Self.array(cameraMatrix), "projection": Self.array(projection)
+            ]
+            if type != "camera" || command["cameraOnly"] as? Bool != true {
+                result["entities"] = entities.sorted { $0.key < $1.key }.map { id, entity -> [String: Any] in
                     let transform = entity.components[Transform.self] ?? Transform()
                     let bounds = Self.bounds(entity)
-                    return ["id": id, "matrix": Self.array(Self.matrix(entity)),
+                    return [
+                        "id": id,
+                        "matrix": Self.array(Self.matrix(entity)),
                         "parent": Self.array(entity.parent.map(Self.matrix) ?? .identity),
-                        "position": Self.array(transform.position), "rotation": [transform.rotation.x, transform.rotation.y, transform.rotation.z, transform.rotation.w],
-                        "scale": Self.array(transform.scale), "min": Self.array(bounds.min), "max": Self.array(bounds.max),
+                        "position": Self.array(transform.position),
+                        "rotation": [transform.rotation.x, transform.rotation.y, transform.rotation.z, transform.rotation.w],
+                        "scale": Self.array(transform.scale),
+                        "min": Self.array(bounds.min),
+                        "max": Self.array(bounds.max),
                         "visible": Self.visible(entity),
-                        "pickable": entity.components[Sprite.self] != nil || entity.components[Mesh3DComponent.self] != nil || entity.components[Model3DSource.self] != nil,
-                        "sprite": entity.components[Sprite.self] != nil]
+                        "pickable": entity.components[Sprite.self] != nil
+                            || entity.components[Mesh3DComponent.self] != nil
+                            || entity.components[Model3DSource.self] != nil,
+                        "sprite": entity.components[Sprite.self] != nil
+                    ]
                 }
-            ]
+            }
             if case let .orthographic(projection) = camera.projection { result["zoom"] = projection.scale }
             let encoded = try JSONSerialization.data(withJSONObject: result)
             return String(decoding: encoded, as: UTF8.self)
