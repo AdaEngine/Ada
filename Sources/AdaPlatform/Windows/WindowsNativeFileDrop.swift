@@ -83,7 +83,7 @@
                     return 0
                 }
                 let endpoint = unsafe Unmanaged<WindowsNativeFileDrop>.fromOpaque(context).takeUnretainedValue()
-                let urls = unsafe Self.fileURLs(from: files)
+                let urls = unsafe endpoint.fileURLs(from: files)
                 return endpoint.handle(phase, at: Point(x, y), urls: urls, canCopy: canCopy != 0) ? 1 : 0
             }
             let releaseContext: @convention(c) (UnsafeMutableRawPointer?) -> Void = { context in
@@ -151,7 +151,7 @@
             state.withLock { $0.target?.destination == target.destination }
         }
 
-        private static func fileURLs(from files: UnsafeMutableRawPointer?) -> [URL] {
+        private func fileURLs(from files: UnsafeMutableRawPointer?) -> [URL] {
             guard let files = unsafe files else {
                 return []
             }
