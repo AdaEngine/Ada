@@ -1,4 +1,5 @@
-import AdaEngine
+import AdaUI
+import AdaUtils
 
 struct EditorStudioToolsSidebar: View {
     let host: EditorStudioToolHost
@@ -15,14 +16,16 @@ struct EditorStudioToolsSidebar: View {
                 } label: {
                     Text("\u{E5D5}")
                         .font(AdaEditorMaterialSymbolFont.font(size: 18))
-                        .frame(width: 28, height: 28)
+                        .frame(width: actionSize, height: actionSize)
                 }
+                .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
                 .accessibilityIdentifier("studio.tools.reload")
                 Button(action: onOpenSettings) {
                     Text("\u{E8B8}")
                         .font(AdaEditorMaterialSymbolFont.font(size: 18))
-                        .frame(width: 28, height: 28)
+                        .frame(width: actionSize, height: actionSize)
                 }
+                .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
                 .accessibilityIdentifier("studio.tools.settings")
             }
             if let error = host.error {
@@ -30,7 +33,15 @@ struct EditorStudioToolsSidebar: View {
             }
             if !host.reviewCandidateIDs.isEmpty {
                 Button(L10n.text("Review Tool Access")) { host.reviewAvailableTools() }
+                    .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
                     .accessibilityIdentifier("studio.tools.review-access")
+            }
+            ForEach(host.pluginLibraries.keys.sorted(), id: \.self) { id in
+                Button(host.workbenchTitle(id)) {
+                    host.openPluginWorkbench(id)
+                }
+                .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
+                .accessibilityIdentifier("studio.plugin-workbench.open." + id)
             }
             if let panel = host.selectedPanel {
                 if host.panels.count > 1 {
@@ -50,7 +61,7 @@ struct EditorStudioToolsSidebar: View {
                 UISceneView(session: panel.session)
                     .id(panel.id)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            } else {
+            } else if host.activePluginLibrary == nil {
                 Text(host.definitions.isEmpty ? L10n.text("Add a .ada tool and its .ui under Tools/ in this project.") : L10n.text("Tool access is managed in Project Settings."))
                     .font(.system(size: 12)).foregroundColor(theme.editorColors.muted)
                 Spacer()
@@ -62,4 +73,6 @@ struct EditorStudioToolsSidebar: View {
         .accessibilityIdentifier("studio.tools.sidebar")
         .onAppear { host.reviewAvailableTools() }
     }
+
+    private var actionSize: Float { EditorStudioToolsPlatform.usesTouchLayout ? 44 : 28 }
 }

@@ -294,6 +294,7 @@ public enum AdaScriptToolPermission: String, CaseIterable, Equatable, Sendable {
     case documentRead = "editor.documents.read"
     case documentWrite = "editor.documents.write"
     case network
+    case pluginLibrary = "editor.plugins.library"
     case process
     case workspaceRead = "workspace.read"
     case workspaceWrite = "workspace.write"

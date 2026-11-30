@@ -1,0 +1,77 @@
+{
+  "version": 2,
+  "title": {
+    "en": "Collection fixture",
+    "ru": "Пример коллекции"
+  },
+  "stores": [
+    {
+      "id": "demo",
+      "title": "Demo",
+      "homepage": "https://models.example"
+    },
+    {
+      "id": "archive",
+      "title": "Archive",
+      "homepage": "https://archive.example"
+    },
+    {
+      "id": "third",
+      "title": "Third",
+      "homepage": "https://third.example"
+    }
+  ],
+  "actions": {
+    "identify": "identify",
+    "filter": "filter_assets",
+    "attachment": "attachment"
+  },
+  "legacyDirectory": ".ada-collection-fixture",
+  "wideAt": 700,
+  "detailsWidth": 280,
+  "strings": {
+    "all": {
+      "en": "All sources",
+      "ru": "Все источники"
+    },
+    "add": {
+      "en": "Open test form",
+      "ru": "Открыть форму"
+    }
+  },
+  "scene": {
+    "format": "ada.ui",
+    "schemaVersion": 1,
+    "actions": [
+      {
+        "name": "showForm"
+      }
+    ],
+    "root": {
+      "id": "collection",
+      "type": "StudioPanel",
+      "arguments": {
+        "identifier": {
+          "value": "fixture.collection"
+        }
+      },
+      "children": [
+        {
+          "id": "add",
+          "type": "StudioButton",
+          "arguments": {
+            "title": {
+              "binding": "strings.add"
+            },
+            "identifier": {
+              "value": "fixture.collection.add"
+            }
+          },
+          "actions": {
+            "press": "showForm"
+          }
+        }
+      ]
+    }
+  }
+}

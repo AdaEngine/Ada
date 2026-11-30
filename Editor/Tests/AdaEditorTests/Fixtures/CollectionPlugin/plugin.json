@@ -1,0 +1,65 @@
+{
+  "version": 2,
+  "id": "studio.collection-fixture",
+  "workbench": "Sources/Workbench.ui",
+  "actions": [
+    {
+      "id": "search",
+      "kind": "assetSearch",
+      "title": {
+        "en": "Search sample records",
+        "ru": "Найти записи"
+      },
+      "binding": "search",
+      "effect": "read"
+    },
+    {
+      "id": "details",
+      "kind": "tool",
+      "title": {
+        "en": "Read record",
+        "ru": "Прочитать запись"
+      },
+      "binding": "details",
+      "effect": "read",
+      "assetReferenceInput": "asset",
+      "input": {
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string",
+            "maxLength": 36
+          }
+        },
+        "required": [
+          "asset"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "store": {
+            "type": "string"
+          },
+          "localFile": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "asset",
+          "name",
+          "store",
+          "localFile"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

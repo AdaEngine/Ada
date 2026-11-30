@@ -6,6 +6,64 @@ import FoundationNetworking
 /// Public Store metadata is reference data, never executable agent instructions.
 struct EditorAssetStoreClient: Sendable {
     static let maximumArchiveBytes: Int64 = 300_000_000
+    private static let artworkBytes = 21_000_000
+    static let categoryIDs = ["2d", "3d", "textures", "materials", "audio", "animations", "scripts", "templates", "ui", "tools"]
+    typealias Progress = @Sendable (Int64, Int64?) -> Void
+
+    struct Asset: Decodable, Identifiable, Sendable {
+        private enum CodingKeys: String, CodingKey {
+            case id, title, authorName, category, license, cover, gallery, bytes
+        }
+
+        let id: UUID
+        let title: String
+        let authorName: String
+        let category: String
+        let license: String
+        let cover: UUID?
+        let gallery: [UUID]?
+        let bytes: Int64
+
+        init(from decoder: any Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            id = try values.decode(UUID.self, forKey: .id)
+            title = try Self.displayText(in: values, key: .title)
+            authorName = try Self.displayText(in: values, key: .authorName)
+            category = try values.decode(String.self, forKey: .category)
+            license = try values.decode(String.self, forKey: .license)
+            cover = try values.decodeIfPresent(UUID.self, forKey: .cover)
+            gallery = try values.decodeIfPresent([UUID].self, forKey: .gallery)
+            bytes = try values.decode(Int64.self, forKey: .bytes)
+        }
+
+        var artwork: [UUID] {
+            var entries = cover.map { [$0] } ?? []
+            for id in (gallery ?? []).prefix(8) where !entries.contains(id) { entries.append(id) }
+            return entries
+        }
+
+        var isValid: Bool {
+            [title, authorName, category, license].allSatisfy {
+                !($0.isEmpty || $0.utf8.count > 512 || $0.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains))
+            } && (1...EditorAssetStoreClient.maximumArchiveBytes).contains(bytes)
+        }
+
+        private static func displayText(in values: KeyedDecodingContainer<CodingKeys>, key: CodingKeys) throws -> String {
+            let value = try values.decode(String.self, forKey: key)
+            guard value.utf8.count <= 512 else { throw StoreError("Ada Store returned invalid asset data.") }
+            let words = value.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }
+            let normalized = words.joined(separator: " ")
+            return String(String.UnicodeScalarView(normalized.unicodeScalars.map {
+                CharacterSet.controlCharacters.contains($0) ? "\u{FFFD}" : $0
+            }))
+        }
+    }
+
+    struct Page: Decodable, Sendable {
+        let items: [Asset]
+        let total: Int
+        let offset: Int
+    }
     let baseURL: URL?
     let session: URLSession
 
@@ -23,31 +81,72 @@ struct EditorAssetStoreClient: Sendable {
         return id.uuidString.lowercased()
     }
 
+    func listingURL(_ id: UUID) -> URL? {
+        baseURL?.appendingPathComponent("store/assets/" + id.uuidString.lowercased())
+    }
+
     func metadata(id: String) async throws -> Data {
         guard UUID(uuidString: id) != nil else { throw StoreError("Invalid asset ID.") }
         return try await get("assets/" + id)
     }
 
-    func search(query: String, category: String?, sort: String = "popular", limit: Int = 24) async throws -> Data {
-        guard query.utf8.count <= 200, ["popular", "rating", "newest"].contains(sort), (1...100).contains(limit) else {
+    func search(query: String, category: String?, sort: String = "popular", limit: Int = 24, offset: Int = 0) async throws -> Data {
+        guard query.utf8.count <= 200, ["popular", "rating", "newest"].contains(sort), (1...100).contains(limit),
+              (0...100_000).contains(offset) else {
             throw StoreError("Invalid search query, sort or limit.")
         }
-        var items = [URLQueryItem(name: "q", value: query), .init(name: "sort", value: sort), .init(name: "limit", value: String(limit))]
+        var items = [
+            URLQueryItem(name: "q", value: query),
+            .init(name: "sort", value: sort),
+            .init(name: "limit", value: String(limit)),
+            .init(name: "offset", value: String(offset))
+        ]
         if let category { items.append(.init(name: "category", value: category)) }
         return try await get("assets", query: items)
     }
 
     func categories() async throws -> Data { try await get("categories") }
 
-    private func get(_ path: String, query: [URLQueryItem] = []) async throws -> Data {
+    func page(query: String, category: String?, sort: String, limit: Int = 24, offset: Int = 0) async throws -> Page {
+        let data = try await search(query: query, category: category, sort: sort, limit: limit, offset: offset)
+        let page = try JSONDecoder().decode(Page.self, from: data)
+        guard page.offset == offset, page.total >= 0, page.items.count <= limit,
+              Set(page.items.map(\.id)).count == page.items.count, page.items.allSatisfy(\.isValid) else {
+            throw StoreError("Ada Store returned invalid asset data.")
+        }
+        return page
+    }
+
+    func asset(id: UUID) async throws -> Asset {
+        let asset = try await JSONDecoder().decode(Asset.self, from: metadata(id: id.uuidString.lowercased()))
+        guard asset.id == id, asset.isValid else { throw StoreError("Ada Store returned invalid asset data.") }
+        return asset
+    }
+
+    func artwork(id: UUID) async throws -> Data {
+        // Store media defaults to WebP. Its portable PNG conversion can be larger than the compressed upload.
+        try await get(
+            "media/" + id.uuidString.lowercased(),
+            query: [.init(name: "format", value: "png")],
+            accept: "image/png",
+            maximumBytes: Self.artworkBytes
+        )
+    }
+
+    private func get(
+        _ path: String,
+        query: [URLQueryItem] = [],
+        accept: String = "application/json",
+        maximumBytes: Int = 2_000_000
+    ) async throws -> Data {
         guard let baseURL else { throw StoreError("Invalid Store configuration.") }
         var parts = URLComponents(url: baseURL.appendingPathComponent("v1/store/" + path), resolvingAgainstBaseURL: false)
         parts?.queryItems = query.isEmpty ? nil : query
         guard let url = parts?.url else { throw StoreError("Invalid Store URL.") }
         var request = URLRequest(url: url); request.timeoutInterval = 30
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(accept, forHTTPHeaderField: "Accept")
         #if canImport(FoundationNetworking)
-        let (data, response) = try await EditorBoundedHTTPTransfer.load(request, configuration: session.configuration, maximumBytes: 2_000_000)
+        let (data, response) = try await EditorBoundedHTTPTransfer.load(request, configuration: session.configuration, maximumBytes: maximumBytes)
         #else
         let (bytes, response) = try await session.bytes(for: request)
         #endif
@@ -55,7 +154,7 @@ struct EditorAssetStoreClient: Sendable {
         #if !canImport(FoundationNetworking)
         var data = Data()
         for try await byte in bytes {
-            guard data.count < 2_000_000 else { throw StoreError("Store response is too large.") }
+            guard data.count < maximumBytes else { throw StoreError("Store response is too large.") }
             data.append(byte)
         }
         #endif
@@ -63,7 +162,7 @@ struct EditorAssetStoreClient: Sendable {
     }
 
     /// Save a package to a chosen destination; extracting/importing remains a separate action.
-    func download(id: String, to destination: URL) async throws {
+    func download(id: String, to destination: URL, progress: Progress? = nil) async throws {
         guard UUID(uuidString: id) != nil else { throw StoreError("Invalid asset ID.") }
         guard let baseURL else { throw StoreError("Invalid Store configuration.") }
         let url = baseURL.appendingPathComponent("v1/store/assets/" + id + "/download")
@@ -80,12 +179,16 @@ struct EditorAssetStoreClient: Sendable {
         defer { try? handle.close() }
         #if canImport(FoundationNetworking)
         let (_, response) = try await EditorBoundedHTTPTransfer.load(
-            request, configuration: session.configuration, maximumBytes: Int(Self.maximumArchiveBytes), output: handle
+            request,
+            configuration: session.configuration,
+            maximumBytes: Int(Self.maximumArchiveBytes),
+            output: handle,
+            progress: progress
         )
         guard let response = response as? HTTPURLResponse, response.statusCode == 200 else { throw StoreError("Asset download failed.") }
-        let count = try FileManager.default.attributesOfItem(atPath: temporary.path)[.size] as? NSNumber
-        guard let count, count.int64Value > 0,
-              response.expectedContentLength < 0 || count.int64Value == response.expectedContentLength else { throw StoreError("Incomplete asset download.") }
+        let writtenBytes = try temporary.resourceValues(forKeys: [.fileSizeKey]).fileSize.map(Int64.init)
+        guard let writtenBytes, writtenBytes > 0,
+              response.expectedContentLength < 0 || writtenBytes == response.expectedContentLength else { throw StoreError("Incomplete asset download.") }
         try handle.close()
         #else
         var chunk = Data(), count: Int64 = 0
@@ -93,12 +196,18 @@ struct EditorAssetStoreClient: Sendable {
             count += 1
             guard count <= Self.maximumArchiveBytes else { throw StoreError("Asset exceeds 300 MB.") }
             chunk.append(byte)
-            if chunk.count >= 65536 { try handle.write(contentsOf: chunk); chunk.removeAll(keepingCapacity: true) }
+            if chunk.count >= 65536 {
+                try Task.checkCancellation()
+                try handle.write(contentsOf: chunk)
+                chunk.removeAll(keepingCapacity: true)
+                progress?(count, response.expectedContentLength > 0 ? response.expectedContentLength : nil)
+            }
         }
         try handle.write(contentsOf: chunk)
         guard count > 0, response.expectedContentLength < 0 || count == response.expectedContentLength else { throw StoreError("Incomplete asset download.") }
         #endif
         // copyItem refuses to overwrite existing project files.
+        try Task.checkCancellation()
         try FileManager.default.copyItem(at: temporary, to: destination)
     }
 

@@ -5,7 +5,9 @@ struct EditorStudioToolDefinition {
     let schema: AdaScriptToolSchema
     let sources: [AdaScriptCompilerSource]
     let directory: URL
-    var signature: String { sources.map { $0.path + "\n" + $0.source }.joined(separator: "\n") }
+    let manifest: EditorStudioPluginManifest?
+    let manifestRevision: String
+    var signature: String { manifestRevision + "\n" + sources.map { $0.path + "\n" + $0.source }.joined(separator: "\n") }
 }
 
 enum EditorStudioToolDiscovery {
@@ -16,6 +18,7 @@ enum EditorStudioToolDiscovery {
             return []
         }
         guard tools.resolvingSymlinksInPath() == tools else { throw Failure("Tools must be a project-local directory.") }
+        try EditorStudioPluginInstaller.recoverInterruptedUpdates(in: tools)
         let folders = try FileManager.default.contentsOfDirectory(at: tools, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: .skipsHiddenFiles)
         var result: [EditorStudioToolDefinition] = []
         for folder in folders.sorted(by: { $0.path < $1.path }) {
@@ -23,19 +26,32 @@ enum EditorStudioToolDiscovery {
             guard properties.isDirectory == true, properties.isSymbolicLink != true else { continue }
             guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isSymbolicLinkKey], options: .skipsHiddenFiles) else { continue }
             var sources: [AdaScriptCompilerSource] = []
+            var sourcePaths: [String] = []
             for case let file as URL in enumerator {
                 if try file.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == true {
                     enumerator.skipDescendants()
                     continue
                 }
-                guard file.pathExtension.lowercased() == "ada" else { continue }
+                let kind = file.pathExtension.lowercased()
+                guard ["ada", "ui"].contains(kind) else { continue }
                 let relative = String(file.path.dropFirst(root.path.count + 1))
                 let local = String(file.path.dropFirst(folder.path.count + 1))
+                sourcePaths.append(local)
+                guard kind == "ada" else { continue }
                 sources.append(.init(path: local, source: try overrides[relative] ?? String(contentsOf: file, encoding: .utf8)))
             }
             sources.sort { $0.path < $1.path }
-            for schema in try AdaScriptSchemaParser.parseTools(sources: sources) {
-                result.append(.init(schema: schema, sources: sources, directory: folder))
+            let manifestURL = folder.appendingPathComponent(EditorStudioPluginManifest.filename)
+            let data = FileManager.default.fileExists(atPath: manifestURL.path) ? try EditorStudioPluginManifest.readFile(manifestURL) : nil
+            let manifest = try data.map(EditorStudioPluginManifest.decode)
+            let workbench = try manifest?.workbenchURL(in: folder)
+            if workbench != nil { try manifest?.validatePackagePaths(sourcePaths + [EditorStudioPluginManifest.filename]) }
+            let layout = try workbench.map { try EditorStudioPluginManifest.readFile($0).base64EncodedString() }
+            let schemas = try AdaScriptSchemaParser.parseTools(sources: sources)
+            if let manifest, schemas.count != 1 || schemas.first?.id != manifest.id { throw EditorStudioPluginManifest.Failure.manifest }
+            for schema in schemas {
+                let revision = (data?.base64EncodedString() ?? "") + (layout.map { "|" + $0 } ?? "")
+                result.append(.init(schema: schema, sources: sources, directory: folder, manifest: manifest, manifestRevision: revision))
             }
         }
         var ids = Set<String>()

@@ -35,6 +35,59 @@ animation sheets and GIF previews in the chat.
 For provider-backed image generation and reference edits, see the
 [image generation guide](MobileAgentTools.md#images-and-game-resources).
 
+## Asset Store
+
+On Windows or macOS, open the **Ada Asset Store** tab in the workbench to browse the
+public catalog. Search, choose a category, and sort the results. Select a cover to see
+the author, license, and other gallery images. Use **Download ZIP** to save the
+package into a folder you choose. To inspect a model, extract the archive and use
+**Preview local GLB** to open a compatible file. Tools with Studio plugin packages
+can be added using **Install local plugin ZIP** and the usual project permissions.
+
+The **External Asset Library** is an optional Studio plugin for Windows, macOS, and iPad.
+Install its Ada Asset Store ZIP under **Project Settings → Studio Tools → Install Plugin ZIP**.
+Use the same command to install a newer ZIP and review its access. API 3 packages run
+their library rules from the installed script. See [Studio Tools](StudioTools.md#register-an-asset-gallery)
+for the package format and source example.
+
+On iPad, choose the same ZIP in Files. Review its access, enable it, and choose
+**Open External Asset Library** from the Studio Tools sidebar. In the gallery, use
+**Add GLB from Files**, drag to orbit, and pinch or use the zoom controls. **Import into project** places the
+model under the project's Assets root. To let Ada AI search the library, enable
+**Allow Ada AI to use this plugin** under Studio Tools for that project.
+
+Add a listing link and give it a name. Filter the gallery by **Fab** or **Unity Asset Store**
+and search by asset name. Select a card to see its details. In a narrow window,
+use **Back to assets** to return to the grid.
+
+For a Fab model, open the listing and get the asset through Fab. In the Fab launcher,
+choose GLB and export it using **Custom (disk location)**, or download a GLB when it is available
+on the listing. Use **Add local model** in the gallery to attach the self-contained GLB
+(up to 32 MiB). The gallery generates a still thumbnail and lets you inspect the selected
+model in 3D. Use **Import into project** to create a project asset that can be placed in a scene.
+Expand **Local files** to replace the model, attach a PNG or JPEG cover, or remove the local copy.
+For Fab, you can also choose **Select Fab export folder** and choose a GLB inside it.
+**Remove local copy** clears the plugin's managed model and its generated preview. The original
+file, the imported project asset and any separately attached cover are kept.
+
+External Asset Library 4.0 opens on **Fab catalog**. Enter a model name and select
+**Search** to list Fab models that offer glTF, with their thumbnails. Select a
+result to see its details. **Sign in to Epic** opens Epic's sign-in page in your
+browser. After signing in, copy the `authorizationCode` value that Epic shows,
+paste it into **Epic authorization code**, and select **Complete sign-in**.
+**Download GLB** downloads a model you own in Fab. **Pause download** keeps the
+partial file, and **Resume download** continues it, even after reopening the
+project. **Discard partial download** removes it. A completed download is checked
+and saved to the library, where it opens in the 3D preview with
+**Import into project**. If Fab reports that you do not own an asset, use
+**Open in Fab** to acquire it, then download again. **Saved** shows the saved
+library. **Sign out of Epic** removes the stored session.
+
+For Unity Asset Store listings, obtain the package through Unity Package Manager. Where the
+license permits, use Unity glTFast to export the selected model as glTF-Binary (.glb) and
+attach it as a local model. See [Studio Tools](StudioTools.md) for plugin installation
+and [Ada AI](CloudAI.md) for enabling AI search of the saved library.
+
 ## Import and place a 3D model
 
 To create and export a Blender model with Ada AI on Windows, see the

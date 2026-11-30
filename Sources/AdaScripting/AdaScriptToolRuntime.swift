@@ -1,5 +1,5 @@
 import AdaScriptCompilerCore
-import AdaUI
+import AdaUIDescription
 import Foundation
 import Gravity
 
@@ -49,16 +49,20 @@ public final class AdaScriptToolRuntime {
     private let budget: AdaScriptCommunityBudget
     private let module: ResolvedGravityScriptModule
     private var isActive = false
+    private let readOnlyTool: Bool
 
-    public init(sources: [AdaScriptSource], schema: AdaScriptToolSchema, grantedPermissions: [AdaScriptToolPermission]) throws {
+    public init(sources: [AdaScriptSource], schema: AdaScriptToolSchema, grantedPermissions: [AdaScriptToolPermission], readOnlyTool: Bool = false) throws {
         guard try AdaScriptSchemaParser.parseTools(sources: sources).first(where: { $0.id == schema.id }) == schema else {
             throw AdaScriptError.invalidManifest("Tool metadata does not match its sources.")
         }
-        guard [1, 2].contains(schema.apiVersion), schema.platforms.contains(.macOS) || schema.platforms.contains(.windows) else {
+        let supportedPlatform = schema.platforms.contains(.macOS) || schema.platforms.contains(.windows) ||
+            (schema.apiVersion >= 3 && schema.platforms.contains(.iPadOS))
+        guard [1, 2, 3, 4].contains(schema.apiVersion), supportedPlatform else {
             throw AdaScriptError.invalidManifest("This tool requires an unsupported Studio API or platform.")
         }
         let supported = Self.supportedPermissions(apiVersion: schema.apiVersion)
-        guard Set(schema.permissions).isSubset(of: supported), Set(schema.permissions).isSubset(of: Set(grantedPermissions)) else {
+        guard Set(schema.permissions).isSubset(of: supported),
+              readOnlyTool || Set(schema.permissions).isSubset(of: Set(grantedPermissions)) else {
             throw AdaScriptError.invalidManifest("The tool's requested permissions are unsupported or have not been granted.")
         }
         for source in sources { try AdaScriptCommunityLowerer.validate(source: source.source) }
@@ -67,12 +71,13 @@ public final class AdaScriptToolRuntime {
         try module.requireSynchronousCallback(className: schema.className, method: "deactivate", annotation: "@tool")
         self.module = module
         self.schema = schema
+        self.readOnlyTool = readOnlyTool
         let guardedSources = try module.sourcesByPath.mapValues {
             ResolvedGravityScriptModule.Source(fileID: $0.fileID, source: try AdaScriptCommunityLowerer.instrument(source: $0.source))
         }
         let delegate = AnnotatedGravityRuntimeDelegate(module: module, sourcesByPath: guardedSources)
         self.delegate = delegate
-        let bridge = AdaScriptToolBridge.make(permissions: Set(schema.permissions), apiVersion: schema.apiVersion)
+        let bridge = AdaScriptToolBridge.make(permissions: readOnlyTool ? [] : Set(schema.permissions), apiVersion: schema.apiVersion)
         self.bridge = bridge
         let bundle = try AdaScriptRuntimeCoordinator.lock.withLock {
             let vm = GravityVirtualMachine(settings: .init(), delegate: delegate)
@@ -107,7 +112,8 @@ public final class AdaScriptToolRuntime {
     }
 
     /// Activation stages registrations; the editor publishes them only after UI validation succeeds.
-    public func activate() throws {
+    public func activate(requirePanel: Bool = true) throws {
+        guard !readOnlyTool else { throw AdaScriptError.invalidManifest("Read-only tools cannot activate editor panels.") }
         guard !isActive else {
             return
         }
@@ -115,7 +121,7 @@ public final class AdaScriptToolRuntime {
             bridge.isRegistering = true
             defer { bridge.isRegistering = false }
             try invoke("activate", arguments: [context])
-            guard !bridge.panels.isEmpty else { throw AdaScriptError.invalidManifest("The tool did not register a .ui panel.") }
+            guard !requirePanel || !bridge.panels.isEmpty else { throw AdaScriptError.invalidManifest("The tool did not register a .ui panel.") }
             panels = bridge.panels
             try refreshValues()
             isActive = true
@@ -128,6 +134,49 @@ public final class AdaScriptToolRuntime {
                 throw AdaScriptError.invalidManifest("Missing tool action '\(action)'.")
             }
             try module.requireSynchronousCallback(className: schema.className, method: action, annotation: "@tool")
+        }
+    }
+
+    /// Runs an AI tool in a fresh, unactivated runtime with no editor permissions or context argument.
+    public func performReadOnlyTool(_ action: String, inputJSON: String) throws -> String {
+        guard readOnlyTool, !isFailed, inputJSON.utf8.count <= 16_000 else {
+            throw AdaScriptError.invalidManifest("Read-only Studio tool input is unavailable.")
+        }
+        try validateAction(action)
+        return try AdaScriptRuntimeCoordinator.lock.withLock {
+            budget.reset()
+            let errorCount = delegate.errors.count
+            guard let value = instance.callMethod(named: action, with: [inputJSON]), value.isString,
+                  delegate.errors.count == errorCount else {
+                throw AdaScriptError.invalidManifest("The Studio tool must return a JSON object string.")
+            }
+            let response = value.toString
+            guard response.utf8.count <= 16_000 else {
+                throw AdaScriptError.invalidManifest("The Studio tool result is too large.")
+            }
+            return response
+        }
+    }
+
+    /// Runs an API 3 controller with detached data and no editor access.
+    public func performControllerAction(_ action: String, input: UIValue, network: Bool = false) throws -> UIValue {
+        guard [3, 4].contains(schema.apiVersion), !network || schema.apiVersion == 4, readOnlyTool, !isFailed, try JSONEncoder().encode(input).count <= 4_000_000 else {
+            throw AdaScriptError.invalidManifest("The Studio controller is unavailable or its input is too large.")
+        }
+        try validateAction(action)
+        return try AdaScriptRuntimeCoordinator.lock.withLock {
+            budget.reset()
+            let errorCount = delegate.errors.count
+            let argument = AdaScriptUIValueBridge.make(input, in: virtualMachine)
+            let arguments: [Any] = network ? [context, argument] : [argument]
+            let native = instance.callMethod(named: action, with: arguments)
+            guard delegate.errors.count == errorCount else {
+                throw AdaScriptError.compilation(Array(delegate.errors.dropFirst(errorCount).prefix(4)) + ["Studio controller '\(action)' failed."])
+            }
+            guard let native, let result = AdaScriptUIValueBridge.detached(native, maximumNodes: 8_192, maximumStringBytes: 262_144) else {
+                throw AdaScriptError.invalidManifest("The Studio controller returned unsupported or oversized data.")
+            }
+            return result
         }
     }
 
@@ -179,8 +228,18 @@ public final class AdaScriptToolRuntime {
 
     /// Supported capabilities are versioned independently of project consent.
     public static func supportedPermissions(apiVersion: Int) -> Set<AdaScriptToolPermission> {
-        if apiVersion == 1 { return [.documentRead, .documentWrite] }
-        if apiVersion == 2 { return [.documentRead, .documentWrite, .animationRead, .animationWrite, .animationPreview] }
+        if apiVersion == 1 {
+            return [.documentRead, .documentWrite]
+        }
+        if apiVersion == 2 {
+            return [.documentRead, .documentWrite, .animationRead, .animationWrite, .animationPreview]
+        }
+        if apiVersion == 3 {
+            return [.documentRead, .documentWrite, .pluginLibrary]
+        }
+        if apiVersion == 4 {
+            return [.pluginLibrary, .network]
+        }
         return []
     }
 
@@ -191,7 +250,9 @@ public final class AdaScriptToolRuntime {
 
     /// Terminal results are consumed by a successful poll callback.
     public func completeAnimationJob(_ id: String, responseJSON: String) throws {
-        guard isActive, !isFailed, !bridge.isRetired else { return }
+        guard isActive, !isFailed, !bridge.isRetired else {
+            return
+        }
         try AdaScriptRuntimeCoordinator.lock.withLock { try bridge.animations.complete(id, responseJSON: responseJSON) }
     }
 
@@ -262,10 +323,47 @@ public final class AdaScriptToolRuntime {
             func submit(request) { return __host.submitAnimation(request); }
             func poll(job) { return __host.pollAnimation(job); }
         }
+        class __AdaStudioNetwork {
+            func __set(op, key, value) { if (value) { op[key] = value; } return op; }
+            func getJSON(url, query, credential) {
+                var op = ["kind": "json", "method": "GET", "url": url];
+                __set(op, "query", query);
+                return __set(op, "credential", credential);
+            }
+            func requestJSON(url, body, credential) {
+                var op = ["kind": "json", "method": "POST", "url": url];
+                __set(op, "body", body);
+                return __set(op, "credential", credential);
+            }
+            func download(url, id, options, credential) {
+                var op = ["kind": "download", "url": url, "id": id];
+                __set(op, "options", options);
+                return __set(op, "credential", credential);
+            }
+            func downloadReference(reference, id, options, credential) {
+                var op = ["kind": "download", "reference": reference, "id": id];
+                __set(op, "options", options);
+                return __set(op, "credential", credential);
+            }
+            func image(url, key) { return ["kind": "image", "url": url, "id": key]; }
+            func pause(id) { return ["kind": "pause", "id": id]; }
+            func cancel(id) { return ["kind": "cancel", "id": id]; }
+            func signIn() { return ["kind": "signIn"]; }
+            func submitCode(code) { return ["kind": "signInCode", "code": code]; }
+            func signOut() { return ["kind": "signOut"]; }
+            func session() { return ["kind": "session"]; }
+            func attach(reference, title, link, model, cover) {
+                var op = ["kind": "attach", "file": reference, "title": title, "link": link];
+                __set(op, "model", model);
+                return __set(op, "cover", cover);
+            }
+            func openURL(url) { return ["kind": "openURL", "url": url]; }
+        }
         class __AdaStudioContext {
             var __host;
             var animations;
-            func init(host) { __host = host; animations = __AdaStudioAnimations(host); }
+            var network;
+            func init(host) { __host = host; animations = __AdaStudioAnimations(host); network = __AdaStudioNetwork(); }
             var scenePath { get { return __host.scenePath; } };
             var sceneRevision { get { return __host.sceneRevision; } };
             var entityCount { get { return __host.entityCount; } };
@@ -321,13 +419,17 @@ final class AdaScriptToolBridge {
                 throw AdaScriptError.invalidManifest("Animation request conversion budget exceeded (8,192 values, 64 KiB UTF-8 strings, depth 64); use a bounded Map.")
             }
             let data = try JSONEncoder().encode(detached)
-            return try animations.submit(String(decoding: data, as: UTF8.self))
-        }
-        catch { failure = error.localizedDescription; return "" }
+            guard let json = String(bytes: data, encoding: .utf8) else {
+                throw CocoaError(.fileReadInapplicableStringEncoding)
+            }
+            return try animations.submit(json)
+        } catch { failure = error.localizedDescription; return "" }
     }
 
     func pollAnimation(job: GSValue) -> GSValue? {
-        guard let virtualMachine else { return nil }
+        guard let virtualMachine else {
+            return nil
+        }
         guard !isRetired, !isRegistering, job.isString else {
             failure = "Animation jobs can only be polled from an active action."
             return AdaScriptUIValueBridge.make(.object(["status": .string("failed"), "error": .string(failure ?? "Animation job is unavailable.")]), in: virtualMachine)
@@ -335,8 +437,7 @@ final class AdaScriptToolBridge {
         do {
             let data = Data(try animations.poll(job.toString).utf8)
             return AdaScriptUIValueBridge.make(try JSONDecoder().decode(UIValue.self, from: data), in: virtualMachine)
-        }
-        catch {
+        } catch {
             failure = error.localizedDescription
             return AdaScriptUIValueBridge.make(.object(["status": .string("failed"), "error": .string("Animation job is unavailable.")]), in: virtualMachine)
         }

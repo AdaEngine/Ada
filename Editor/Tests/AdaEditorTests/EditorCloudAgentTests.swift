@@ -18,8 +18,16 @@ struct EditorCloudAgentTests {
         var project = ProjectSystem.defaultProject(buildSystem: .adaScript)
         project.ai.agent.enabled = true
         return .init(
-            project: project, projectURL: url, session: .init(id: "session"), mode: mode,
-            prompt: "Create a game", attachments: [], sceneContext: nil, codeSelection: nil, skills: [])
+            project: project,
+            projectURL: url,
+            session: .init(id: "session"),
+            mode: mode,
+            prompt: "Create a game",
+            attachments: [],
+            sceneContext: nil,
+            codeSelection: nil,
+            skills: []
+        )
     }
     @Test func normalizedStreamRequiresCompletionAndRejectsServerErrors() throws {
         var parser = EditorCloudAIStream()
@@ -85,17 +93,22 @@ struct EditorCloudAgentTests {
         let gateway = Gateway()
         let count = Counter()
         let tool = EditorCloudAgentTool(
-            name: "editor_file_write", definition: ["type": "function"], readOnly: false,
+            name: "editor_file_write",
+            definition: ["type": "function"],
+            readOnly: false,
             invoke: { _ in
                 await count.increment()
                 return "Saved Sources/Game.ada"
-            })
+            }
+        )
         let service = EditorCloudAgentService(transportFactory: { { input, receive in try await gateway.respond(input, receive) } }, toolsFactory: { _ in [tool] })
         let result = try await service.send(
             request(),
             onEvent: { event in
                 if let permission = event.permission { await service.resolvePermission(requestID: permission.id, optionID: "allow") }
-            }, onProjectFileChanged: { _ in })
+            },
+            onProjectFileChanged: { _ in }
+        )
         #expect(result.assistantText == "Done")
         #expect(await count.value == 1)
         #expect(await gateway.operations.count == 2)
@@ -106,17 +119,22 @@ struct EditorCloudAgentTests {
             let gateway = Gateway()
             let count = Counter()
             let tool = EditorCloudAgentTool(
-                name: "editor_file_write", definition: ["type": "function"], readOnly: false,
+                name: "editor_file_write",
+                definition: ["type": "function"],
+                readOnly: false,
                 invoke: { _ in
                     await count.increment()
                     return "Saved"
-                })
+                }
+            )
             let service = EditorCloudAgentService(transportFactory: { { input, receive in try await gateway.respond(input, receive) } }, toolsFactory: { _ in [tool] })
             _ = try await service.send(
                 request(mode: plan ? .plan : .build),
                 onEvent: { event in
                     if let permission = event.permission { await service.resolvePermission(requestID: permission.id, optionID: "deny") }
-                }, onProjectFileChanged: { _ in })
+                },
+                onProjectFileChanged: { _ in }
+            )
             #expect(await count.value == 0)
         }
     }
@@ -125,7 +143,11 @@ struct EditorCloudAgentTests {
         let gateway = Gateway(name: "editor_web_download", arguments: #"{"destination":"Assets/Textures/sprite.png"}"#)
         let changed = Counter()
         let tool = EditorCloudAgentTool(
-            name: "editor_web_download", definition: ["type": "function"], readOnly: false, invoke: { _ in "Downloaded" })
+            name: "editor_web_download",
+            definition: ["type": "function"],
+            readOnly: false,
+            invoke: { _ in "Downloaded" }
+        )
         let service = EditorCloudAgentService(transportFactory: { { input, receive in try await gateway.respond(input, receive) } }, toolsFactory: { _ in [tool] })
         _ = try await service.send(
             request(),
@@ -137,7 +159,8 @@ struct EditorCloudAgentTests {
             }, onProjectFileChanged: { saved in
                 #expect(saved == path)
                 await changed.increment()
-            })
+            }
+        )
         #expect(await changed.value == 1)
     }
     @Test(arguments: [EditorAgentChatMode.ask, .plan])
@@ -145,11 +168,14 @@ struct EditorCloudAgentTests {
         let count = Counter()
         let tools = ["editor_web_search", "editor_web_fetch", "editor_web_download"].map { name in
             EditorCloudAgentTool(
-                name: name, definition: ["type": "function", "function": ["name": .string(name)]], readOnly: name != "editor_web_download",
+                name: name,
+                definition: ["type": "function", "function": ["name": .string(name)]],
+                readOnly: name != "editor_web_download",
                 invoke: { _ in
                     await count.increment()
                     return "External reference"
-                })
+                }
+            )
         }
         let service = EditorCloudAgentService(
             connectionFactory: {
@@ -173,9 +199,14 @@ struct EditorCloudAgentTests {
                     }
                     try await receive(["type": "complete"])
                 }
-            }, toolsFactory: { _ in tools })
+            },
+            toolsFactory: { _ in tools }
+        )
         let result = try await service.send(
-            request(mode: mode), onEvent: { event in #expect(event.permission == nil) }, onProjectFileChanged: { _ in Issue.record("Research changed a file") })
+            request(mode: mode),
+            onEvent: { event in #expect(event.permission == nil) },
+            onProjectFileChanged: { _ in Issue.record("Research changed a file") }
+        )
         #expect(result.assistantText == "Found references")
         #expect(await count.value == 2)
     }
@@ -192,7 +223,7 @@ struct EditorCloudAgentTests {
         let actions = selection.families.flatMap(\.actions)
         let names = actions.compactMap { $0.bindings[platform.rawValue] }
         #expect(names.count == Set(names).count)
-        #expect(Set(names) == Set(tools.map(\.name)))
+        #expect(Set(names) == Set(tools.map(\.name).filter { !$0.hasPrefix("editor_store_") }))
         for action in actions {
             let tool = try #require(tools.first { $0.name == action.bindings[platform.rawValue] })
             #expect(action.approval == !tool.readOnly)
@@ -209,6 +240,21 @@ struct EditorCloudAgentTests {
         ])
         #expect(edit.approval)
         #expect(try edit.legacyArguments()["material"].int == 0)
+    }
+
+    @Test func storeCatalogOnlyExposesReadOnlyDesktopActions() throws {
+        let version = EditorCloudToolCatalog.storeVersion
+        let catalog = try EditorCloudToolCatalog.load(version: version, hasStudioPluginTools: true)
+        let selection = catalog.selection(host: .desktop, planning: true)
+        let query: EditorCloudValue = ["action": "search", "arguments": ["query": "bench", "category": "3d"]]
+        let search = try selection.resolve(name: "editor_store", input: query)
+        #expect(search.legacyName == "editor_store_search")
+        #expect(!search.approval)
+        #expect(selection.families.contains { $0.name == "editor_plugins" })
+        #expect(!catalog.selection(host: .mobile, planning: true).families.contains { $0.name == "editor_store" })
+        #expect(throws: (any Error).self) {
+            _ = try selection.resolve(name: "editor_store", input: ["action": "download", "arguments": [:]])
+        }
     }
 
     @Test func groupedProjectAndSceneResultsHaveCommonFields() throws {
@@ -285,7 +331,9 @@ struct EditorCloudAgentTests {
                     await count.increment()
                     try await receive(["type": "tool", "call": ["id": "call", "function": ["name": "editor_file_write", "arguments": "{}"]]])
                 }
-            }, toolsFactory: { _ in [] })
+            },
+            toolsFactory: { _ in [] }
+        )
         await #expect(throws: (any Error).self) { _ = try await service.send(request(), onEvent: { _ in }, onProjectFileChanged: { _ in }) }
         #expect(await count.value == 1)
     }
@@ -294,18 +342,23 @@ struct EditorCloudAgentTests {
         let count = Counter()
         let gate = Gate()
         let tool = EditorCloudAgentTool(
-            name: "editor_file_write", definition: ["type": "function"], readOnly: false,
+            name: "editor_file_write",
+            definition: ["type": "function"],
+            readOnly: false,
             invoke: { _ in
                 await count.increment()
                 return "Saved"
-            })
+            }
+        )
         let service = EditorCloudAgentService(transportFactory: { { input, receive in try await gateway.respond(input, receive) } }, toolsFactory: { _ in [tool] })
         let task = Task {
             try await service.send(
                 request(),
                 onEvent: { event in
                     if event.permission != nil { await gate.open() }
-                }, onProjectFileChanged: { _ in })
+                },
+                onProjectFileChanged: { _ in }
+            )
         }
         await gate.wait()
         await service.cancel(sessionID: "session")

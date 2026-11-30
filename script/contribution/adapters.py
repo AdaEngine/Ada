@@ -11,7 +11,7 @@ import struct
 import subprocess
 import tempfile
 
-from .repository import safe_path
+from .repository import git, safe_path
 
 
 def content(root, paths):
@@ -200,10 +200,14 @@ def swiftlint(root, paths, mode, logs, package="."):
     original = (root / ".swiftlint.yml").read_text(encoding="utf-8")
     # Preserve project rules, replacing only the path scopes excluded by the parent configuration.
     stripped = re.sub(r"(?m)^(included|excluded):[^\n]*(?:\n(?:[ \t]+[^\n]*|#[^\n]*|[ \t]*))*", "", original)
-    config = Path(logs) / "swiftlint.yml"
-    config.write_text(stripped + "\nincluded: " + json.dumps([str(safe_path(root, p)) for p in paths])
-                      + "\nexcluded: []\n", encoding="utf-8")
-    command = [executable, mode, "--strict", "--config", str(config)]
+    def configuration(filename, sources):
+        config = Path(logs) / filename
+        config.write_text(stripped + "\nincluded: " + json.dumps([str(safe_path(root, p)) for p in sources])
+                          + "\nexcluded: []\n", encoding="utf-8")
+        return str(config)
+
+    command = [executable, mode, "--strict"]
+    config = configuration("swiftlint.yml", paths)
     if mode == "analyze":
         compiler_log = Path(logs) / ("editor-build.log" if package == "Editor" else "swift-build.log")
         if not compiler_log.exists():
@@ -214,7 +218,44 @@ def swiftlint(root, paths, mode, logs, package="."):
             print("Compiler log has no compilation commands for all selected files; use a fresh task-local scratch path")
             return 2
         command += ["--compiler-log-path", str(compiler_log)]
-    return subprocess.run(command, cwd=root, check=False).returncode
+        # The collecting rule needs unchanged files to resolve references to changed declarations.
+        rules_block = re.search(r"(?m)^analyzer_rules:\s*\n((?:[ \t]+-[^\n]+\n)+)", original)
+        rules = re.findall(r"(?m)^[ \t]+-\s+(\w+)", rules_block[1]) if rules_block else []
+        if package == "Editor" and "unused_declaration" in rules:
+            changed = {safe_path(root, path).resolve() for path in paths}
+            sources = git(root, "ls-files", "-z", "--", "Editor/Sources", "Editor/StudioCore", "Editor/Tests").split("\0")
+            context = sorted(set(paths) | {path for path in sources if path.endswith(".swift") and safe_path(root, path).is_file()})
+            declaration_config = configuration("swiftlint-declaration-context.yml", context)
+            local_rules = [argument for rule in rules if rule != "unused_declaration" for argument in ("--only-rule", rule)]
+            local_status = subprocess.run(command + ["--config", config, *local_rules], cwd=root, check=False).returncode if local_rules else 0
+            declaration_status = swiftlint_declaration_diagnostics(command, declaration_config, changed, root, logs)
+            return local_status or declaration_status
+    return subprocess.run(command + ["--config", config], cwd=root, check=False).returncode
+
+
+def swiftlint_declaration_diagnostics(command, config, changed, root, logs):
+    output = Path(logs) / "swiftlint-declaration-context.log"
+    with output.open("wb") as diagnostics:
+        result = subprocess.run(command + ["--config", config, "--only-rule", "unused_declaration", "--reporter", "json"],
+                                cwd=root, stdout=subprocess.PIPE, stderr=diagnostics, text=True, encoding="utf-8", check=False)
+    (Path(logs) / "swiftlint-declarations.json").write_text(result.stdout, encoding="utf-8")
+    coverage = output.read_text(encoding="utf-8", errors="replace")
+    if not re.search(r"Done analyzing! .* in [1-9]\d* files?\.", coverage):
+        print("SwiftLint did not report analyzing Swift files. See " + str(output))
+        return result.returncode or 2
+    try:
+        violations = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        print("SwiftLint did not emit its declaration report")
+        return result.returncode or 2
+    if not isinstance(violations, list) or result.returncode not in (0, 2) or (result.returncode != 0 and not violations):
+        print("SwiftLint declaration analysis did not complete")
+        return result.returncode or 2
+    affected = [entry for entry in violations if (root / entry["file"]).resolve() in changed]
+    for entry in affected:
+        print(f"{entry['file']}:{entry['line']}:{entry['character']}: {entry['severity']}: {entry['reason']} ({entry['rule_id']})")
+    print(f"SwiftLint found {len(affected)} declaration violations in changed files ({len(violations)} with full Editor context)")
+    return 2 if affected else 0
 
 
 def main(root, action, paths_file, logs):

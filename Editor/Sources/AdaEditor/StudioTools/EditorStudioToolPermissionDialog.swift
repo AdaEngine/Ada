@@ -25,6 +25,7 @@ extension AdaScriptToolPermission {
         case .clipboardRead: "Read the clipboard"
         case .clipboardWrite: "Write to the clipboard"
         case .network: "Access the network"
+        case .pluginLibrary: "Manage this plugin's asset library"
         case .process: "Run external processes"
         }
     }
@@ -36,6 +37,8 @@ extension AdaScriptToolPermission {
         case .animationPreview: "Open animation library previews and seek their viewport."
         case .documentRead: "Read the active scene's path, revision and entity count."
         case .documentWrite: "Create entities in the active scene through its Undo history."
+        case .network: "Send requests to the approved HTTPS URLs."
+        case .pluginLibrary: "Save listings and manage the model and cover files selected for this plugin."
         default: "This capability is not available to Studio tools in this version."
         }
     }
@@ -64,6 +67,26 @@ struct EditorStudioToolPermissionDialog: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(L10n.tr(permission.studioAccessTitle)).font(.system(size: 13, weight: .semibold))
                             Text(L10n.tr(permission.studioAccessDetail)).font(.system(size: 12)).foregroundColor(theme.editorColors.muted)
+                        }
+                    }
+                    if let network = request.definition.manifest?.network, !network.rules.isEmpty {
+                        ScrollView(.vertical, showsIndicators: true) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(Array(network.rules.enumerated()), id: \.offset) { entry in
+                                    Text(entry.element.display).font(.system(size: 12)).foregroundColor(theme.editorColors.text)
+                                }
+                            }
+                        }
+                        .frame(height: Float(min(120, max(52, network.rules.count * 34))))
+                    }
+                    if let provider = request.definition.manifest?.network?.authentication {
+                        // Sign-in consent names where tokens are obtained and which origins receive them.
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(L10n.text("Sign in to \(provider.title)")).font(.system(size: 13, weight: .semibold))
+                            Text(L10n.text("Tokens are requested from \(provider.token) for client \(provider.clientID)."))
+                                .font(.system(size: 12)).foregroundColor(theme.editorColors.muted).lineLimit(4)
+                            Text(L10n.text("Tokens are sent only to \(provider.origins.joined(separator: ", ")) and stored in secure system storage."))
+                                .font(.system(size: 12)).foregroundColor(theme.editorColors.muted).lineLimit(4)
                         }
                     }
                     VStack(alignment: .leading, spacing: 4) {
@@ -105,19 +128,12 @@ struct EditorStudioToolPermissionDialog: View {
     }
 
     private func dialogButton(title: String, isPrimary: Bool, action: @escaping () -> Void) -> some View {
-        Button(L10n.tr(title), action: action)
-            .font(.system(size: 12))
-            .foregroundColor(isPrimary ? theme.editorColors.text : theme.editorColors.muted)
-            .padding(.horizontal, 14)
-            .frame(height: 30)
-            .background(
-                RoundedRectangleShape(cornerRadius: 6)
-                    .fill(isPrimary ? theme.editorColors.blue.opacity(0.28) : theme.editorColors.background)
-            )
-            .overlay {
-                RoundedRectangleShape(cornerRadius: 6)
-                    .stroke(isPrimary ? theme.editorColors.blue.opacity(0.72) : theme.editorColors.border, lineWidth: 1)
-            }
+        Button(action: action) {
+            Text(L10n.tr(title))
+                .font(.system(size: 12))
+                .padding(.horizontal, 6)
+        }
+        .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: isPrimary))
     }
 }
 

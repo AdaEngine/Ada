@@ -56,13 +56,17 @@ struct EditorBoundedHTTPTransferTests {
 }
 
 private final class DownloadFixtureProtocol: URLProtocol {
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        guard let url = request.url else { return }
+        guard let url = request.url else {
+            return
+        }
         let size = url.lastPathComponent == "small" ? 64 : 4096
         let headers = url.lastPathComponent == "chunked" ? [:] : ["Content-Length": String(size)]
-        guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers) else { return }
+        guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers) else {
+            return
+        }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(repeating: 120, count: size))
         client?.urlProtocolDidFinishLoading(self)

@@ -63,9 +63,9 @@ def build_checks(root, paths, config, paths_file, logs, quick=False, runtime=Non
     python = sys.executable
     entry = str(root / "script/check_contribution.py")
 
-    def adapter(name, category):
+    def adapter(name, category, limit=timeout):
         return Check(name, category, [python, entry, "adapter", name, "--files-from", str(paths_file),
-                                     "--logs", str(logs)], timeout=timeout)
+                                     "--logs", str(logs)], timeout=limit)
 
     def module(name, category, module_name, arguments):
         if importlib.util.find_spec(module_name) is None:
@@ -100,13 +100,14 @@ def build_checks(root, paths, config, paths_file, logs, quick=False, runtime=Non
                       Check("swift-lint", "style", status="not_applicable", reason="No existing Swift source changed"))
         if not quick:
             packages = (["."] if "swift" in profiles else []) + ["Editor"]
-            build_timeout = config.get("windows_swift_build_timeout_seconds", timeout) if sys.platform == "win32" else timeout
             for package in packages:
                 prefix = "editor" if package == "Editor" else "swift"
+                limit = config.get("macos_editor_timeout_seconds", timeout) if sys.platform == "darwin" and prefix == "editor" else timeout
+                build_timeout = config.get("windows_swift_build_timeout_seconds", limit) if sys.platform == "win32" else limit
                 scratch = config["swift_scratch"] + ("-editor" if package == "Editor" else "")
                 common = ["--package-path", package, "--scratch-path", scratch]
                 jobs = ["--jobs", "2"] if sys.platform == "win32" else []
-                test_timeout = timeout
+                test_timeout = limit
                 if sys.platform == "win32":
                     test_options = ["--skip-build", "--no-parallel"]
                 elif sys.platform == "darwin":
@@ -117,7 +118,7 @@ def build_checks(root, paths, config, paths_file, logs, quick=False, runtime=Non
                     test_options = ["--parallel"]
                 checks.append(Check(prefix + "-build", "analysis", ["swift", "build", "--build-tests", "-v", *jobs, *common], timeout=build_timeout))
                 selected = [p for p in swift_paths if p.startswith("Editor/") == (package == "Editor")]
-                checks.append(adapter(prefix + "-analysis", "analysis") if selected else
+                checks.append(adapter(prefix + "-analysis", "analysis", limit) if selected else
                               Check(prefix + "-analysis", "analysis", status="not_applicable",
                                     reason="No existing Swift source changed in " + package))
                 checks.append(Check(prefix + "-tests", "tests", ["swift", "test", *test_options, *jobs, *common], tests=True, timeout=test_timeout))
@@ -145,9 +146,10 @@ def build_checks(root, paths, config, paths_file, logs, quick=False, runtime=Non
         checks.append(Check("offline-docs", "documentation", [python, "Editor/scripts/update-offline-documentation.py", "--check"], timeout=timeout))
     if not quick and (runtime_needed or runtime_requested):
         checks.append(Check("runtime-smoke", "dynamic", runtime or [], timeout=timeout,
+                            tests=bool(runtime and runtime[:2] == ["swift", "test"]),
                             status="" if runtime else "blocked", reason="" if runtime else "Provide a real runtime smoke command for this change"))
     if not quick and "platform" in profiles:
-        checks.append(Check("platform-matrix", "platform", platform_command or [], timeout=timeout,
+        checks.append(Check("platform-matrix", "platform", platform_command or [], timeout=config.get("platform_timeout_seconds", timeout),
                             status="" if platform_command else "blocked",
                             reason="" if platform_command else "Provide the required platform validation command or use its CI runner"))
     if not quick and any(fnmatch.fnmatchcase(p, pattern) for p in paths for pattern in config["dependency_paths"]):

@@ -93,6 +93,16 @@ class ProfileTests(unittest.TestCase):
                     self.assertEqual(timeouts[prefix + "-analysis"], 900)
                     self.assertEqual(timeouts[prefix + "-tests"], 900)
 
+    def test_macos_editor_has_time_to_finish_a_cold_build_and_analysis(self):
+        with patch.object(sys, "platform", "darwin"):
+            paths = ["Editor/Sources/AdaEditor/StudioTools/EditorExternalAssetGallery.swift", "Sources/AdaScripting/AdaScriptToolRuntime.swift"]
+            checks = build_checks(REPO, paths, CONFIG, REPO / "files.json", REPO,
+                                  platform_command=["xcodebuild"])
+        timeouts = {check.name: check.timeout for check in checks}
+        for name in ("editor-build", "editor-analysis", "editor-tests"):
+            self.assertEqual(timeouts[name], 1800)
+        self.assertEqual(timeouts["platform-matrix"], 3600)
+
     def test_document_change_does_not_build_engine(self):
         checks = build_checks(REPO, ["Documentation/Designs/example.md"], CONFIG, REPO / "files.json", REPO)
         self.assertFalse(any("swift" in check.argv for check in checks))
@@ -113,6 +123,11 @@ class ProfileTests(unittest.TestCase):
                               platform_command=["platform-check"], dependency_command=["advisory-check"])
         self.assertEqual(next(c for c in checks if c.name == "platform-matrix").argv, ["platform-check"])
         self.assertEqual(next(c for c in checks if c.name == "dependency-review").argv, ["advisory-check"])
+
+    def test_swift_test_runtime_recipe_requires_executed_tests(self):
+        checks = build_checks(REPO, ["Editor/Sources/AdaEditor/AdaEditorApp.swift"], CONFIG, REPO / "files.json", REPO,
+                              runtime=["swift", "test", "--filter", "EditorExternalAssetLibraryTests"])
+        self.assertTrue(next(c for c in checks if c.name == "runtime-smoke").tests)
 
 
 class RepositoryFixture(unittest.TestCase):

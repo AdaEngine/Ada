@@ -37,9 +37,7 @@ extension EditorSettingsWindowViewModel {
                 return []
             }
             var pages = ["PROJECT"]
-            #if os(macOS) || os(Windows)
-            pages.append(EditorSettingsPage.studioTools)
-            #endif
+            if EditorStudioToolsPlatform.current != nil { pages.append(EditorSettingsPage.studioTools) }
             if isAdaScriptProject {
                 pages += [EditorSettingsPage.runtimeEntry, "RUNTIME PROFILE", "FEATURE PLUGINS"]
                 if isRuntimePluginEnabled(.physics2D) {
@@ -88,8 +86,12 @@ extension EditorSettingsWindowViewModel {
             return pages(in: section)
         }
         return pages(in: section).filter { page in
-            if page.localizedCaseInsensitiveContains(query) || EditorSettingsPage.title(page).localizedCaseInsensitiveContains(query) { return true }
-            guard section == .buildExport, let platform = EditorBuildPlatform(rawValue: page) else { return false }
+            if page.localizedCaseInsensitiveContains(query) || EditorSettingsPage.title(page).localizedCaseInsensitiveContains(query) {
+                return true
+            }
+            guard section == .buildExport, let platform = EditorBuildPlatform(rawValue: page) else {
+                return false
+            }
             return platform.fields.contains { L10n.matches(query, keys: [$0.title, $0.id]) }
         }
     }

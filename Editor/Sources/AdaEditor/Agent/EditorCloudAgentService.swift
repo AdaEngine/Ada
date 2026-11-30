@@ -5,9 +5,9 @@ struct EditorCloudAgentTool: Sendable {
     var definition: EditorCloudValue
     var readOnly: Bool
     var invoke: @Sendable (EditorCloudValue) async throws -> String
-    var validate: (@Sendable (EditorCloudValue) throws -> Void)? = nil
-    var approvalTarget: (@Sendable (EditorCloudValue) -> String?)? = nil
-    var approvalDetails: (@Sendable (EditorCloudValue) throws -> String?)? = nil
+    var validate: (@Sendable (EditorCloudValue) throws -> Void)?
+    var approvalTarget: (@Sendable (EditorCloudValue) -> String?)?
+    var approvalDetails: (@Sendable (EditorCloudValue) throws -> String?)?
 }
 
 /// The native tool loop uses the same server wallet and model as browser Studio.
@@ -35,14 +35,16 @@ actor EditorCloudAgentService: EditorAgentServicing {
     }
 
     func connect(
-        _ request: EditorAgentRunRequest, onEvent: @escaping @Sendable (EditorAgentEvent) async -> Void,
+        _ request: EditorAgentRunRequest,
+        onEvent: @escaping @Sendable (EditorAgentEvent) async -> Void,
         onProjectFileChanged: @escaping @Sendable (String) async -> Void
     ) async throws -> EditorAgentSessionConfiguration {
         do { _ = try await connectionFactory() } catch { throw await Self.localized(error) }
         return .init(agentName: "Ada AI · Coder Next", selectors: [])
     }
     func send(
-        _ request: EditorAgentRunRequest, onEvent: @escaping @Sendable (EditorAgentEvent) async -> Void,
+        _ request: EditorAgentRunRequest,
+        onEvent: @escaping @Sendable (EditorAgentEvent) async -> Void,
         onProjectFileChanged: @escaping @Sendable (String) async -> Void
     ) async throws -> EditorAgentRunResult {
         guard turns[request.session.id] == nil else { throw EditorAgentServiceError.sessionUnavailable }
@@ -67,27 +69,32 @@ actor EditorCloudAgentService: EditorAgentServicing {
 
     @MainActor private static func defaultTools(projectURL: URL) throws -> [EditorCloudAgentTool] {
         let native = try EditorCloudToolHost(projectURL: projectURL).tools()
-        #if os(macOS) || os(Windows)
+        guard EditorStudioToolsPlatform.current != nil else {
+            return native
+        }
         let root = projectURL.resolvingSymlinksInPath().standardizedFileURL
         let workspaceGeneration = EditorAgentMCPTools.shared.workspaceGeneration
         let isCurrentProject: @Sendable () async -> Bool = {
             await EditorAgentMCPTools.shared.isCurrentWorkspace(root, generation: workspaceGeneration)
         }
-        let mayInvoke: @Sendable () async -> Bool = {
-            await EditorAgentMCPTools.shared.allowsExternalInvocations
-        }
+        #if os(macOS) || os(Windows)
+        let mayInvoke: @Sendable () async -> Bool = { await EditorAgentMCPTools.shared.allowsExternalInvocations }
         #if os(Windows)
         let preset = EditorBlenderMCPSettings.shared.tools(projectURL: root, isCurrentProject: isCurrentProject, mayInvoke: mayInvoke)
         #else
         let preset: [EditorCloudAgentTool] = []
         #endif
-        return native + EditorLocalMCPSettings.shared.cloudTools(preset: preset, isCurrentProject: isCurrentProject, mayInvoke: mayInvoke)
+        let local = EditorLocalMCPSettings.shared.cloudTools(preset: preset, isCurrentProject: isCurrentProject, mayInvoke: mayInvoke)
         #else
-        return native
+        let local: [EditorCloudAgentTool] = []
         #endif
+        guard EditorAgentMCPTools.shared.isCurrentWorkspace(root, generation: workspaceGeneration),
+              let studioTools = EditorAgentMCPTools.shared.activeViewModel?.studioTools else { return native + local }
+        return native + local + EditorStudioPluginTurn(host: studioTools, isCurrentWorkspace: isCurrentProject).tools()
     }
     private func run(
-        _ request: EditorAgentRunRequest, onEvent: @escaping @Sendable (EditorAgentEvent) async -> Void,
+        _ request: EditorAgentRunRequest,
+        onEvent: @escaping @Sendable (EditorAgentEvent) async -> Void,
         onProjectFileChanged: @escaping @Sendable (String) async -> Void
     ) async throws -> EditorAgentRunResult {
         guard !request.attachments.contains(where: { $0.mimeType.hasPrefix("image/") }) else {
@@ -99,17 +106,34 @@ actor EditorCloudAgentService: EditorAgentServicing {
         let hasExternalTools = host == .desktop && availableTools.contains { $0.name.hasPrefix("editor_external_") }
         let baseVersion = EditorCloudToolCatalog.currentVersion
         let externalVersion = EditorCloudToolCatalog.externalVersion
+        let pluginVersion = EditorCloudToolCatalog.pluginVersion
+        let storeVersion = EditorCloudToolCatalog.storeVersion
+        let hasStudioPluginTools = host == .desktop && availableTools.contains { $0.name.hasPrefix("editor_plugins_") }
+        let hasAssetStoreTools = host == .desktop && availableTools.contains { $0.name == "editor_store_search" }
         let version: Int?
-        if host == .desktop, connection.toolContract == Int64(externalVersion) || (hasExternalTools && connection.supportsExternalTools) {
+        if hasAssetStoreTools, connection.supportsAssetStoreTools || connection.toolContract == Int64(storeVersion) {
+            version = storeVersion
+        } else if host == .desktop, connection.toolContract == Int64(pluginVersion) || (hasStudioPluginTools && connection.supportsStudioPluginTools) {
+            version = pluginVersion
+        } else if host == .desktop, connection.toolContract == Int64(externalVersion) || (hasExternalTools && connection.supportsExternalTools) {
             version = externalVersion
         } else {
             version = connection.toolContract == Int64(baseVersion) ? baseVersion : nil
         }
         let selection = try version.map {
-            try EditorCloudToolCatalog.load(version: $0, hasExternalTools: hasExternalTools).selection(host: host, planning: planning)
+            try EditorCloudToolCatalog.load(version: $0, hasExternalTools: hasExternalTools, hasStudioPluginTools: hasStudioPluginTools)
+                .selection(host: host, planning: planning)
         }
         let tools = availableTools.filter {
-            if $0.name.hasPrefix("editor_external_") { return version == externalVersion && hasExternalTools }
+            if $0.name.hasPrefix("editor_external_") {
+                return (version ?? 0) >= externalVersion && hasExternalTools
+            }
+            if $0.name.hasPrefix("editor_plugins_") {
+                return (version ?? 0) >= pluginVersion && hasStudioPluginTools
+            }
+            if $0.name.hasPrefix("editor_store_") {
+                return version == storeVersion
+            }
             if selection != nil {
                 return true
             }
@@ -120,7 +144,9 @@ actor EditorCloudAgentService: EditorAgentServicing {
         let definitions = selection?.definitions ?? tools.map(\.definition)
         guard definitions.count <= 96 else { throw EditorAIError.invalidResponse }
         var messages = request.session.events.compactMap { event -> EditorCloudValue? in
-            guard let message = event.message, [.user, .assistant].contains(message.role) else { return nil }
+            guard let message = event.message, [.user, .assistant].contains(message.role) else {
+                return nil
+            }
             let text = message.segments.compactMap(\.text).joined(separator: "\n")
             let references = EditorAgentSceneAnnotation.referenceBlock(message.sceneAnnotations ?? [])
             return ["role": .string(message.role.rawValue), "content": .string(text + (references.isEmpty ? "" : "\n\n" + references))]
@@ -158,8 +184,11 @@ actor EditorCloudAgentService: EditorAgentServicing {
             let (text, calls) = try await response.result()
             if calls.isEmpty {
                 return .init(
-                    upstreamSessionID: request.session.id, assistantText: text, stopReason: "end_turn",
-                    configuration: .init(agentName: "Ada AI · Coder Next", selectors: []))
+                    upstreamSessionID: request.session.id,
+                    assistantText: text,
+                    stopReason: "end_turn",
+                    configuration: .init(agentName: "Ada AI · Coder Next", selectors: [])
+                )
             }
             messages.append(["role": "assistant", "content": .string(text), "toolCalls": .array(calls)])
             for call in calls {
@@ -167,8 +196,10 @@ actor EditorCloudAgentService: EditorAgentServicing {
                 let id = call["id"].string ?? ""
                 let name = call["function"]["name"].string ?? ""
                 var toolEvent = EditorAgentEvent(
-                    id: id, kind: .toolCall,
-                    toolCall: .init(id: id, title: name.replacingOccurrences(of: "_", with: "."), kind: "tool", status: .inProgress, content: [], locations: []))
+                    id: id,
+                    kind: .toolCall,
+                    toolCall: .init(id: id, title: name.replacingOccurrences(of: "_", with: "."), kind: "tool", status: .inProgress, content: [], locations: [])
+                )
                 let output: String
                 do {
                     guard let raw = call["function"]["arguments"].string,
@@ -214,7 +245,7 @@ actor EditorCloudAgentService: EditorAgentServicing {
                     }
                 } catch is CancellationError { throw CancellationError() } catch {
                     let details = error.localizedDescription
-                    let message = name == "editor_external" ? await MainActor.run { L10n.tr(details) } : details
+                    let message = ["editor_external", "editor_plugins"].contains(name) ? await MainActor.run { L10n.tr(details) } : details
                     output = "Tool failed: " + message
                     toolEvent.toolCall?.status = .failed
                 }
@@ -226,19 +257,31 @@ actor EditorCloudAgentService: EditorAgentServicing {
         throw EditorAgentServiceError.providerFailure("The agent reached its step limit. Continue from the saved project.")
     }
     private func permission(
-        session: String, toolID: String, name: String, inputDetails: String?,
+        session: String,
+        toolID: String,
+        name: String,
+        inputDetails: String?,
         onEvent: @escaping @Sendable (EditorAgentEvent) async -> Void
     ) async -> Bool {
         let id = UUID().uuidString
         let event = EditorAgentEvent(
             kind: .permission,
             permission: .init(
-                id: id, summary: name, toolCallID: toolID,
+                id: id,
+                summary: name,
+                toolCallID: toolID,
                 options: [.init(id: "allow", name: "Allow once", kind: "allow_once"), .init(id: "deny", name: "Reject", kind: "reject_once")],
-                state: .pending, selectedOptionID: nil, inputDetails: inputDetails))
+                state: .pending,
+                selectedOptionID: nil,
+                inputDetails: inputDetails
+            )
+        )
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                guard !Task.isCancelled else { continuation.resume(returning: false); return }
+                guard !Task.isCancelled else {
+                    continuation.resume(returning: false)
+                    return
+                }
                 permissions[id] = (session, continuation)
                 Task { await onEvent(event) }
             }

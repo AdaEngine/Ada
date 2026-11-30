@@ -8,6 +8,7 @@
 #define STBI_NO_LINEAR
 #define STBI_NO_HDR
 #define STBI_NO_FAILURE_STRINGS
+#define STBI_SUPPORT_ZLIB
 #include "Vendor/stb_image.h"
 
 int ada_image_can_decode(const unsigned char *data, int length) {
@@ -27,4 +28,9 @@ unsigned char *ada_image_decode(const unsigned char *data, int length, int *widt
 
 void ada_image_free(unsigned char *pixels) {
     stbi_image_free(pixels);
+}
+
+int ada_inflate_raw(const unsigned char *input, int length, unsigned char *output, int capacity) {
+    if (!input || !output || length < 0 || capacity < 0) return -1;
+    return stbi_zlib_decode_noheader_buffer((char *)output, capacity, (const char *)input, length);
 }
