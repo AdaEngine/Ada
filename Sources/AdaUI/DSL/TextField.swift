@@ -7,6 +7,13 @@
 
 import AdaInput
 
+/// One committed edit made through a text field's input controls.
+public struct TextFieldUserEdit: Equatable, Sendable {
+    public let text: String
+    public let inserted: String
+    public let deleted: String
+}
+
 /// A control that displays an editable text interface.
 public struct TextField: View, ViewNodeBuilder {
     public typealias Body = Never
@@ -17,6 +24,14 @@ public struct TextField: View, ViewNodeBuilder {
     let onSubmit: (() -> Void)?
     var keyHandler: ((KeyEvent) -> Bool)?
     var caretChanged: ((Int) -> Void)?
+    var userEdit: ((TextFieldUserEdit) -> Void)?
+
+    /// Reports committed input, including a replacement that inserts and deletes text.
+    public func onUserEdit(_ handler: @escaping (TextFieldUserEdit) -> Void) -> Self {
+        var copy = self
+        copy.userEdit = handler
+        return copy
+    }
 
     /// Handles completion/navigation keys before the field's default editing behavior.
     public func onKeyPress(_ handler: @escaping (KeyEvent) -> Bool) -> Self {

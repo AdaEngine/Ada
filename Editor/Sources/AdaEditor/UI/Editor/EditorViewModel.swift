@@ -166,6 +166,8 @@ final class EditorViewModel {
     var completionTask: Task<Void, Never>?
     @ObservationIgnored
     var sourceAnalysisTasks: [String: Task<Void, Never>] = [:]
+    var referenceTasks: [String: Task<Void, Never>] = [:]
+    var referenceViewports: [String: Range<Int>] = [:]
     @ObservationIgnored
     var autosaveTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored
@@ -364,6 +366,9 @@ final class EditorViewModel {
             self?.synchronizeAgentSceneContext()
             self?.rememberDebugSource()
             self?.rememberActiveProjectDocument()
+        }
+        self.workbench.onSourceDocumentSaved = { [weak self] path in
+            self?.sourceReferenceFilesDidChange([URL(fileURLWithPath: path, isDirectory: false)])
         }
         self.workbench.setDocumentEditedHandler { [weak self] documentID in
             self?.scheduleStudioToolReload(documentID: documentID)

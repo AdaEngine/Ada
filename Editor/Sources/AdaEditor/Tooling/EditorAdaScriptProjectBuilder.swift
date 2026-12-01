@@ -108,6 +108,17 @@ struct EditorAdaScriptProjectBuilder {
             throw EditorAdaScriptProjectBuildError.noSources(path: sourceRoot)
         }
 
+        if validatesRuntime {
+            _ = try AdaScriptUIActionDeclarations.parse(sources: sources)
+            let swiftProtocols = try AdaScriptSwiftProtocol.contracts(at: projectURL)
+            let interfaces = AdaScriptSwiftProtocolAnalyzer.analyze(sources: sources, contracts: swiftProtocols)
+            guard interfaces.diagnostics.isEmpty else { throw AdaScriptSwiftProtocolValidationError(diagnostics: interfaces.diagnostics) }
+            let missing = Set(interfaces.conformances.map(\.protocolID)).subtracting([AdaScriptSwiftProtocol.noise2D.id])
+            guard missing.isEmpty else {
+                let contracts = missing.sorted().joined(separator: ", ")
+                throw AdaScriptError.invalidManifest("Studio Play requires a Swift host with the plugins for these interfaces: \(contracts).")
+            }
+        }
         let dataSchemas = try AdaScriptSchemaParser.parse(sources: sources)
         var analysisEnvironment = AdaScriptTypeEnvironment.standard
         analysisEnvironment.register(schemas: dataSchemas)

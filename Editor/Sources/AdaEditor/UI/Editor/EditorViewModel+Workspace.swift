@@ -65,6 +65,12 @@ extension EditorViewModel {
         let items = Self.projectTreeItems(for: project, fileManager: fileManager)
         let shouldRefreshPackage = projectBuildSystem == .swiftpm
             && (logsRefresh || Self.swiftPackageInputs(items) != Self.swiftPackageInputs(projectSidebar.items))
+        let paths = Set(items.filter { !$0.isFolder }.map(\.relativePath))
+        let previousPaths = Set(projectSidebar.items.filter { !$0.isFolder }.map(\.relativePath))
+        if let projectURL {
+            let changed = logsRefresh ? paths.union(previousPaths) : paths.symmetricDifference(previousPaths)
+            sourceReferenceFilesDidChange(changed.map { projectURL.appendingPathComponent($0) })
+        }
         projectSidebar.replaceItems(items)
         if let selected = items.first(where: { $0.id == selectedID }) {
             projectSidebar.select(selected)

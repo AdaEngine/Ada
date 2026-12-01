@@ -4,9 +4,21 @@ import Math
 
 /// A window layer composited after the window's cameras.
 package final class UIWindowOverlayView: UIView {
+    let capturesBackgroundInput: Bool
+    package var onViewportScroll: (@MainActor () -> Void)?
+    private let closesOnWindowResize: Bool
     private let onClose: (@MainActor () -> Void)?
+    private var mountedWindowSize: Size?
 
-    package init(content: UIView, interactive: Bool = false, onClose: (@MainActor () -> Void)? = nil) {
+    package init(
+        content: UIView,
+        interactive: Bool = false,
+        capturesBackgroundInput: Bool = false,
+        closesOnWindowResize: Bool = false,
+        onClose: (@MainActor () -> Void)? = nil
+    ) {
+        self.capturesBackgroundInput = capturesBackgroundInput
+        self.closesOnWindowResize = closesOnWindowResize
         self.onClose = onClose
         super.init()
         isInteractionEnabled = interactive
@@ -17,20 +29,31 @@ package final class UIWindowOverlayView: UIView {
     }
 
     package required init(frame: Rect) {
+        self.capturesBackgroundInput = false
+        self.closesOnWindowResize = false
         self.onClose = nil
         super.init(frame: frame)
         isInteractionEnabled = false
         backgroundColor = .clear
     }
 
-    override package func canRespondToAction(_: any InputEvent) -> Bool { isInteractionEnabled }
+    override package func canRespondToAction(_ event: any InputEvent) -> Bool {
+        isInteractionEnabled && (!capturesBackgroundInput || event is MouseEvent || event is TouchEvent || event is PinchEvent)
+    }
 
     override package func hitTest(_ point: Point, with event: any InputEvent) -> UIView? {
         let hit = super.hitTest(point, with: event)
-        return hit === self ? nil : hit
+        return hit === self && !capturesBackgroundInput ? nil : hit
     }
 
     override package func layoutSubviews() {
+        if closesOnWindowResize, let size = window?.bounds.size {
+            if let mountedWindowSize, mountedWindowSize != size {
+                closeWithWindow()
+                return
+            }
+            mountedWindowSize = size
+        }
         for subview in subviews {
             subview.safeAreaInsets = safeAreaInsets
         }

@@ -20,6 +20,8 @@ public final class AdaScriptNativePlugin: Plugin, @unchecked Sendable {
     public var preloadedTileMaps: [String: TileMap] { assets.tileMaps }
     private let module: NativeModule
     private let metadata: NativeMetadata
+    private let interfaceSources: [AdaScriptSource]
+    @MainActor private var interfaceRegistry: AdaScriptInterfaceRegistry?
     private let recorder = NativeDiagnostics()
     private let assets = NativeAssetStore()
     private let asyncRegistry = NativeAsyncRegistry()
@@ -29,6 +31,7 @@ public final class AdaScriptNativePlugin: Plugin, @unchecked Sendable {
     public init(module: NativeModule, name: String, sources: [AdaScriptSource] = [], startupSystemIdentifier: String? = nil, preloadedAssets: [String] = []) throws {
         self.module = module
         self.preloadedAssets = preloadedAssets
+        self.interfaceSources = sources
         self.name = name
         metadata = try NativeMetadata(module: module, sources: sources, startupSystemIdentifier: startupSystemIdentifier)
     }
@@ -48,7 +51,19 @@ public final class AdaScriptNativePlugin: Plugin, @unchecked Sendable {
 
     @MainActor
     public func setup(in app: borrowing AppWorlds) {
+        let interfaces = app.adaScriptInterfaces
+        let analysis = AdaScriptSwiftProtocolAnalyzer.analyze(sources: interfaceSources, contracts: interfaces.contracts)
+        guard analysis.diagnostics.isEmpty else {
+            recorder.append(AdaScriptSwiftProtocolValidationError(diagnostics: analysis.diagnostics).description)
+            return
+        }
         do {
+            try validateInterfaces(analysis.conformances, contracts: interfaces.contracts)
+            interfaceRegistry = interfaces
+            _ = try AdaScriptUIActionDeclarations.parse(sources: interfaceSources)
+            for type in metadata.scriptables {
+                try validateNativeUIActions(on: type)
+            }
             if !preloadedAssets.isEmpty {
                 assets.beginPreloading()
                 loadingTask = Task {
@@ -96,6 +111,77 @@ public final class AdaScriptNativePlugin: Plugin, @unchecked Sendable {
         loadingTask?.cancel()
         loadingTask = nil
         recorder.disable()
+        interfaceRegistry = nil
+    }
+
+    @MainActor
+    public func makeInterface<Adapter>(
+        _ descriptor: AdaScriptInterfaceDescriptor<Adapter>, implementation id: String
+    ) throws -> Adapter {
+        guard let interfaceRegistry, let registered = interfaceRegistry.descriptor(matching: descriptor) else {
+            throw AdaScriptInterfaceError.unavailable(descriptor.contract.id)
+        }
+        let analysis = AdaScriptSwiftProtocolAnalyzer.analyze(sources: interfaceSources, contracts: interfaceRegistry.contracts)
+        guard analysis.diagnostics.isEmpty else {
+            throw AdaScriptInterfaceError.execution(analysis.diagnostics.map { issue in
+                "\(issue.path):\(issue.range.start.line + 1): \(issue.message)"
+            })
+        }
+        guard let definition = analysis.conformances.first(where: { $0.id == id && $0.protocolID == descriptor.contract.id }) else {
+            throw AdaScriptInterfaceError.unavailable(id)
+        }
+        try validateInterfaces([definition], contracts: [descriptor.contract])
+        let instance = try module.makeInstance(type: definition.className)
+        let methods = Set(descriptor.contract.methods.map(\.name))
+        let recorder = recorder
+        let module = module
+        return registered.makeAdapter(AdaScriptInterfaceInvocation(
+            definition: definition,
+            invoke: { method, arguments in
+                guard recorder.isActive, methods.contains(method) else { throw AdaScriptInterfaceError.unavailable(id) }
+                do {
+                    let result = try module.invoke(instance, method: method, arguments: arguments.map(\.nativeValue))
+                    return try Self.interfaceResult(result)
+                } catch {
+                    let context = "\(definition.sourcePath):\(definition.range.start.line + 1): Swift interface '\(id).\(method)'"
+                    throw AdaScriptInterfaceError.execution([context, String(describing: error)])
+                }
+            },
+            release: {}
+        ))
+    }
+
+    private func validateInterfaces(_ conformances: [AdaScriptSwiftConformance], contracts: [AdaScriptSwiftProtocol]) throws {
+        for definition in conformances {
+            guard let contract = contracts.first(where: { $0.id == definition.protocolID }),
+                let type = module.types.first(where: { $0.name == definition.className }), !type.isStruct,
+                type.declaration.attributes.contains(where: {
+                    $0.name == "implements" && $0.positional.first?.string == definition.protocolID && $0.argument("id")?.string == definition.id
+                }), contract.methods.allSatisfy({ requirement in
+                    type.methods.contains { method in
+                        method.name == requirement.name && method.parameters.map(\.name) == requirement.parameters.map(\.name)
+                    }
+                }) else {
+                let location = "\(definition.sourcePath):\(definition.range.start.line + 1)"
+                throw AdaScriptInterfaceError.execution([
+                    "\(location): Compiled AdaScript module does not match Swift interface implementation '\(definition.id)'"
+                ])
+            }
+        }
+    }
+
+    private static func interfaceResult(_ value: NativeValue) throws -> ReflectedFieldValue {
+        switch value {
+        case .null: return .null
+        case let .boolean(value): return .bool(value)
+        case let .integer(value):
+            if let integer = Int(exactly: value) { return .int(integer) }
+            throw AdaScriptInterfaceError.invalidResult("Int")
+        case let .double(value): return .double(value)
+        case let .string(value): return .string(value)
+        case let .list(value): return .array(try value.map(Self.interfaceResult))
+        default: throw AdaScriptInterfaceError.invalidResult("AdaScript interface")
+        }
     }
 
     @MainActor

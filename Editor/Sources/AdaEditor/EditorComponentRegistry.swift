@@ -743,22 +743,28 @@ extension EditorComponentRegistry {
             .init(key: "contextName", label: "Data context", kind: .string),
             .init(key: "inputs", label: "Inputs (JSON)", kind: .string),
             .init(key: "scriptBindings", label: "Script field bindings", kind: .string),
+            .init(key: "scriptActions", label: "Script action bindings", kind: .string),
             .init(key: "behaviour", label: "Behaviour", kind: .enumeration(["overlay", "default"])),
         ],
         makeDefaultPayload: {
-            ["kind": .string("ui"), "path": .string(""), "identifier": .string(""), "contextName": .string(""), "inputs": .string("{}"), "behaviour": .string("overlay")]
+            [
+                "kind": .string("ui"), "path": .string(""), "identifier": .string(""), "contextName": .string(""),
+                "inputs": .string("{}"), "scriptBindings": .string("{}"), "scriptActions": .string("{}"), "behaviour": .string("overlay")
+            ]
         },
         decode: { payload in
             let inputsText = payload["inputs"]?.stringValue ?? "{}"
             let inputs = try JSONDecoder().decode([String: UIValue].self, from: Data(inputsText.utf8))
             let bindings = try JSONDecoder().decode([String: UIScriptFieldBinding].self, from: Data((payload["scriptBindings"]?.stringValue ?? "{}").utf8))
+            let actions = try JSONDecoder().decode([String: UIScriptActionBinding].self, from: Data((payload["scriptActions"]?.stringValue ?? "{}").utf8))
             let source = UIComponentSource(
                 kind: UIComponentSource.Kind(rawValue: payload["kind"]?.stringValue ?? "ui") ?? .ui,
                 path: payload["path"]?.stringValue ?? "",
                 identifier: payload["identifier"]?.stringValue ?? "",
                 contextName: payload["contextName"]?.stringValue ?? "",
                 inputs: inputs,
-                scriptBindings: bindings
+                scriptBindings: bindings,
+                scriptActions: actions
             )
             return UIComponent(source: source, behaviour: UIComponent.Behaviour(rawValue: payload["behaviour"]?.stringValue ?? "overlay") ?? .overlay)
         }
@@ -774,12 +780,16 @@ extension EditorComponentRegistry {
             .init(key: "path", label: "UI file", kind: .string),
             .init(key: "inputs", label: "Inputs (JSON)", kind: .string),
             .init(key: "scriptBindings", label: "Script field bindings", kind: .string),
+            .init(key: "scriptActions", label: "Script action bindings", kind: .string),
         ],
-        makeDefaultPayload: { ["path": .string(""), "inputs": .string("{}"), "scriptBindings": .string("{}")] },
+        makeDefaultPayload: {
+            ["path": .string(""), "inputs": .string("{}"), "scriptBindings": .string("{}"), "scriptActions": .string("{}")]
+        },
         decode: { payload in
             let inputs = try JSONDecoder().decode([String: UIValue].self, from: Data((payload["inputs"]?.stringValue ?? "{}").utf8))
             let bindings = try JSONDecoder().decode([String: UIScriptFieldBinding].self, from: Data((payload["scriptBindings"]?.stringValue ?? "{}").utf8))
-            return CompanionPanel(source: UIComponentSource(path: payload["path"]?.stringValue ?? "", inputs: inputs, scriptBindings: bindings))
+            let actions = try JSONDecoder().decode([String: UIScriptActionBinding].self, from: Data((payload["scriptActions"]?.stringValue ?? "{}").utf8))
+            return CompanionPanel(source: UIComponentSource(path: payload["path"]?.stringValue ?? "", inputs: inputs, scriptBindings: bindings, scriptActions: actions))
         }
     )
 

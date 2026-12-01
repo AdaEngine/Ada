@@ -6,6 +6,7 @@
 //
 
 import AdaInput
+import AdaText
 import AdaUtils
 import Math
 
@@ -45,6 +46,9 @@ public struct ContextMenuPresentation {
         public let submenu: [Self]
         public let isSeparator: Bool
         public let isSelected: Bool
+        public let isHeading: Bool
+        public let textFont: Font?
+        public let highlightedText: Range<Int>?
 
         public init(
             id: Int,
@@ -53,7 +57,10 @@ public struct ContextMenuPresentation {
             action: (() -> Void)? = nil,
             submenu: [Self] = [],
             isSeparator: Bool = false,
-            isSelected: Bool = false
+            isSelected: Bool = false,
+            isHeading: Bool = false,
+            textFont: Font? = nil,
+            highlightedText: Range<Int>? = nil
         ) {
             self.id = id
             self.title = title
@@ -62,6 +69,9 @@ public struct ContextMenuPresentation {
             self.submenu = submenu
             self.isSeparator = isSeparator
             self.isSelected = isSelected
+            self.isHeading = isHeading
+            self.textFont = textFont
+            self.highlightedText = highlightedText
         }
     }
 
@@ -97,10 +107,18 @@ public struct ContextMenuPresentation {
 public enum ContextMenuPresentationCenter {
     public static var present: ((ContextMenuPresentation) -> Void)?
     public static var dismissAll: (() -> Bool)?
-    public static var dismissForInteraction: ((UIWindow?) -> Void)?
+    public static var dismissForInteraction: ((UIWindow, Point) -> Void)?
     public static var dismissForDeactivation: ((UIWindow?) -> Void)?
     public static var dismissForViewportChange: ((UIWindow?) -> Void)?
     public static var handleSelectionKey: ((KeyEvent, UIWindow?) -> Bool)?
+
+    static func viewportDidChange(in owner: (any ViewOwner)?) {
+        if let overlay = owner?.containerView?.parentView as? UIWindowOverlayView, overlay.capturesBackgroundInput {
+            overlay.onViewportScroll?()
+        } else {
+            dismissForViewportChange?(owner?.window)
+        }
+    }
 }
 
 /// A submenu entry for ``View/contextMenu(menuItems:)``.

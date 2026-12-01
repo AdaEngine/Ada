@@ -135,6 +135,9 @@ struct EditorSourceReference: Equatable, Hashable, Sendable {
     var uri: String
     var filePath: String
     var range: EditorSourceRange
+    var projectPath: String? = nil
+    var sourceLine: String? = nil
+    var contentHash: Int? = nil
 }
 
 struct EditorSymbolHover: Equatable, Sendable {
@@ -477,14 +480,16 @@ actor SourceKitLSPClient {
     }
 
     func references(fileURL: URL, position: EditorSourceLocation, includeDeclaration: Bool = true) async throws -> [EditorSourceReference] {
-        guard case var .object(params) = textDocumentPositionParams(fileURL: fileURL, position: position) else {
-            return []
-        }
+        try await referenceResults(fileURL: fileURL, position: position, includeDeclaration: includeDeclaration) ?? []
+    }
+
+    func referenceResults(
+        fileURL: URL, position: EditorSourceLocation, includeDeclaration: Bool
+    ) async throws -> [EditorSourceReference]? {
+        guard case var .object(params) = textDocumentPositionParams(fileURL: fileURL, position: position) else { return nil }
         params["context"] = .object(["includeDeclaration": .bool(includeDeclaration)])
-        let response = try await connection.request(
-            method: "textDocument/references",
-            params: .object(params)
-        )
+        let response = try await connection.request(method: "textDocument/references", params: .object(params))
+        guard case .array = response else { return nil }
         return Self.decodeReferences(from: response)
     }
 
@@ -589,7 +594,7 @@ actor SourceKitLSPClient {
     }
 
     static func lspLocation(fromEditorLocation location: EditorSourceLocation, in text: String) -> EditorSourceLocation {
-        let lines = text.components(separatedBy: .newlines)
+        let lines = EditorSourceLines.split(text)
         guard lines.indices.contains(location.line) else {
             return location
         }
@@ -600,14 +605,17 @@ actor SourceKitLSPClient {
     }
 
     static func editorRange(fromLSPRange range: EditorSourceRange, in text: String) -> EditorSourceRange {
+        editorRange(fromLSPRange: range, inLines: EditorSourceLines.split(text))
+    }
+
+    static func editorRange(fromLSPRange range: EditorSourceRange, inLines lines: [String]) -> EditorSourceRange {
         EditorSourceRange(
-            start: editorLocation(fromLSPLocation: range.start, in: text),
-            end: editorLocation(fromLSPLocation: range.end, in: text)
+            start: editorLocation(fromLSPLocation: range.start, inLines: lines),
+            end: editorLocation(fromLSPLocation: range.end, inLines: lines)
         )
     }
 
-    private static func editorLocation(fromLSPLocation location: EditorSourceLocation, in text: String) -> EditorSourceLocation {
-        let lines = text.components(separatedBy: .newlines)
+    private static func editorLocation(fromLSPLocation location: EditorSourceLocation, inLines lines: [String]) -> EditorSourceLocation {
         guard lines.indices.contains(location.line) else {
             return location
         }

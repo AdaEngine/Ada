@@ -76,6 +76,42 @@ struct TextFieldTests {
         #expect(model.text == "worl")
     }
 
+    @Test
+    func textFieldReportsCommittedEditsWithInsertedAndDeletedFragments() {
+        var text = "old"
+        var edits: [TextFieldUserEdit] = []
+        let tester = ViewTester {
+            TextField("Edit", text: Binding(get: { text }, set: { text = $0 }))
+                .onUserEdit { edits.append($0) }
+                .frame(width: 240, height: 36)
+        }
+        .setSize(Size(width: 260, height: 80))
+        .performLayout()
+
+        tester.sendMouseEvent(at: Point(130, 40), phase: .began, time: 0)
+        tester.sendMouseEvent(at: Point(130, 40), phase: .ended, time: 0.01)
+        tester.sendKeyEvent(.a, modifiers: [.control], time: 0.02)
+        tester.sendTextInput("new", time: 0.03)
+        #expect(edits == [.init(text: "new", inserted: "new", deleted: "old")])
+
+        tester.sendKeyEvent(.backspace, time: 0.1)
+        tester.sendDeleteBackward(time: 0.11)
+        #expect(edits.last == .init(text: "ne", inserted: "", deleted: "w"))
+        #expect(edits.count == 2)
+
+        let session = TextInputEvent.Session()
+        tester.containerView.onTextInputEvent(.init(window: .empty, text: "か", action: .setComposingText, time: 0.2, session: session))
+        tester.containerView.onTextInputEvent(.init(window: .empty, text: "かな", action: .setComposingText, time: 0.3, session: session))
+        #expect(edits.count == 2)
+        tester.containerView.onTextInputEvent(.init(window: .empty, text: "仮名", action: .commitText, time: 0.4, session: session))
+        #expect(edits.last == .init(text: "ne仮名", inserted: "仮名", deleted: ""))
+        #expect(edits.count == 3)
+
+        text = "programmatic"
+        tester.performLayout()
+        #expect(edits.count == 3)
+    }
+
     #if canImport(AppKit)
     @Test
     func uiClipboardReadsCopiedFileURLsAsPaths() throws {

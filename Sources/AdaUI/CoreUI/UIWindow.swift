@@ -193,6 +193,23 @@ open class UIWindow: UIView {
         }
         recordUIActivity()
 
+        if let mouse = event as? MouseEvent, mouse.phase == .began {
+            ContextMenuPresentationCenter.dismissForInteraction?(self, mouse.mousePosition)
+        }
+        #if !os(iOS) && !os(visionOS)
+            if let touch = event as? TouchEvent, touch.phase == .began {
+                ContextMenuPresentationCenter.dismissForInteraction?(self, touch.location)
+            }
+        #endif
+        if let key = event as? KeyEvent {
+            if ContextMenuPresentationCenter.handleSelectionKey?(key, self) == true {
+                return
+            }
+            if key.status == .down, key.keyCode == .escape, ContextMenuPresentationCenter.dismissAll?() == true {
+                return
+            }
+        }
+
         if let mouse = event as? MouseEvent, routeCapturedMouseEvent(mouse) {
             return
         }

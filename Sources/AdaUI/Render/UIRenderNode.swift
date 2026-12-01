@@ -89,11 +89,14 @@ public struct UIRenderNode: RenderNode {
             return []
         }
 
-        var drewWindowOverlay = false
+        let overlayWindows = isWindowOverlay ? Set(renderItems.items.lazy.filter(\.isWindowOverlay).compactMap(\.windowId)) : []
+        var drawnOverlayWindows: Set<WindowID> = []
         try query.forEach { entity, camera, target, _, source in
             let targetWindowId = camera.targetWindowId(from: primaryWindowId)
             if isWindowOverlay {
-                guard !drewWindowOverlay, camera.isActive, targetWindowId == primaryWindowId.windowId else {
+                guard let targetWindowId, camera.isActive, target.outputTexture != nil, overlayWindows.contains(targetWindowId),
+                    drawnOverlayWindows.insert(targetWindowId).inserted
+                else {
                     return
                 }
             } else if entity != view {
@@ -276,7 +279,6 @@ public struct UIRenderNode: RenderNode {
             renderPass?.endRenderPass()
             commandBuffer.retainUIGeometry(geometryLeases)
             commandBuffer.commit()
-            drewWindowOverlay = isWindowOverlay
         }
 
         return []

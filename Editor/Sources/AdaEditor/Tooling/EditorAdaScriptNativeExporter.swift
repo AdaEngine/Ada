@@ -80,6 +80,15 @@ actor EditorAdaScriptNativeExporter {
         var environment = AdaScriptTypeEnvironment.standard
         environment.register(schemas: try AdaScriptSchemaParser.parse(sources: sources))
         try AdaScriptAnalyzer.analyze(sources: sources, environment: environment).requireValidTypes(mode: project.build.adaScriptTypeChecking)
+        _ = try AdaScriptUIActionDeclarations.parse(sources: sources)
+        let exportedContracts = try AdaScriptSwiftProtocol.contracts(at: root)
+        let interfaces = AdaScriptSwiftProtocolAnalyzer.analyze(sources: sources, contracts: exportedContracts)
+        guard interfaces.diagnostics.isEmpty else { throw AdaScriptSwiftProtocolValidationError(diagnostics: interfaces.diagnostics) }
+        let missingPluginContracts = Set(interfaces.conformances.map(\.protocolID)).subtracting([AdaScriptSwiftProtocol.noise2D.id])
+        guard missingPluginContracts.isEmpty else {
+            let names = missingPluginContracts.sorted().joined(separator: ", ")
+            throw EditorPreviewBuildFailure(message: "This native export target cannot link Swift plugins for AdaScript protocols: \(names).")
+        }
         if interpreted {
             try AdaScriptPlugin.validate(sources: sources, name: project.runtime.moduleName, startupSystemIdentifier: project.runtime.entry.startupSystem)
         } else {

@@ -110,6 +110,88 @@ struct ScriptUIBindingTests {
         #expect(legacy.scriptBindings.isEmpty)
     }
 
+    @Test func mountedButtonQueuesAfterFieldWritesAndDiscardsActionsForRetiredScripts() async throws {
+        let identifier = "test.actions." + UUID().uuidString
+        let paths = [AdaScriptSource(path: "HUD.ada", source: """
+        @scriptable(id: "\(identifier)")
+        class HUD {
+            @export var title = "Initial";
+            @uiAction
+            func activate() { title = title + "!"; }
+            @uiAction
+            func appendEdit(edit) { title = title + edit.inserted; }
+            @uiAction
+            func gained() { title = title + "F"; }
+            @uiAction
+            func lost() { title = title + "B"; }
+        }
+        """)]
+        try AdaScriptObjectRegistration.register(schemas: [
+            .init(identifier: identifier, className: "HUD", version: 1, aliases: [], fields: ["title": .string("Initial")])
+        ], sources: paths, moduleName: identifier)
+        let script = try ScriptableObjectRegistry.make(named: identifier)
+        let world = World(name: "UI action delivery")
+        let app = AppWorlds(main: world)
+        InputPlugin().setup(in: app)
+        ScriptableObjectPlugin().setup(in: app)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let document = UISceneDocument(
+            root: .init(
+                type: "Button", arguments: ["title": .init(value: .string("Activate"))],
+                actions: ["action": "activate", "focusGained": "gained", "focusLost": "lost"]
+            ),
+            inputs: [.init("title", type: .string, defaultValue: .string("Preview"))],
+            actions: [.init("activate"), .init("appendEdit", parameters: [.init("inserted", type: .string)]), .init("gained"), .init("lost")]
+        )
+        try document.encodedYAML().write(to: root.appendingPathComponent("Actions.ui"), atomically: true, encoding: .utf8)
+        let original = UIComponent(source: .init(
+            path: "Actions.ui", scriptBindings: ["title": .init(script: identifier, field: "title")],
+            scriptActions: [
+                "activate": .init(script: identifier, method: "activate"),
+                "appendEdit": .init(script: identifier, method: "appendEdit"),
+                "gained": .init(script: identifier, method: "gained"),
+                "lost": .init(script: identifier, method: "lost")
+            ]
+        ))
+        let ui = try JSONDecoder().decode(UIComponent.self, from: JSONEncoder().encode(original))
+        let entity = world.spawn { ScriptableComponents(scripts: [script]); ui }
+        await world.runScheduler(.update)
+        let container = try #require(try ui.resolveView(runtime: UIComponentRuntime(resourceRoot: root)) as? UIContainerView<AnyView>)
+        container.frame = Rect(x: 0, y: 0, width: 320, height: 180)
+        container.layoutSubviews()
+        let button = try #require(findButton(in: container.viewTree.rootNode))
+        let context = try #require(ui.scriptBindingContext)
+
+        context.set("title", to: .string("Edited"))
+        button.onMouseEvent(.init(window: .empty, button: .left, mousePosition: .zero, phase: .began, modifierKeys: [], time: 0))
+        button.onMouseEvent(.init(window: .empty, button: .left, mousePosition: .zero, phase: .ended, modifierKeys: [], time: 0.1))
+        context.perform("appendEdit", arguments: ["inserted": .string("?")])
+        #expect(script.readExportedField("title") == .string("Initial"))
+        await world.runScheduler(.update)
+        #expect(script.readExportedField("title") == .string("Edited!?"))
+        #expect(context.diagnostics.isEmpty)
+
+        container.focusManager.focus(button)
+        container.focusManager.focus(button)
+        container.onKeyEvent(.init(window: .empty, keyCode: .space, modifiers: [], status: .down, time: 0.2, isRepeated: false))
+        container.focusManager.focus(nil)
+        await world.runScheduler(.update)
+        #expect(script.readExportedField("title") == .string("Edited!?F!B"))
+
+        context.perform("activate")
+        let replacement = try ScriptableObjectRegistry.make(named: identifier)
+        world.insert(ScriptableComponents(scripts: [replacement]), for: entity.id)
+        await world.runScheduler(.update)
+        #expect(replacement.readExportedField("title") == .string("Initial"))
+    }
+
+    private func findButton(in node: ViewNode) -> ButtonViewNode? {
+        if let button = node as? ButtonViewNode { return button }
+        return node.transientEnvironmentChildren.lazy.compactMap { findButton(in: $0) }.first
+    }
+
     private func registerScript() throws -> String {
         let identifier = "test.hud." + UUID().uuidString
         try AdaScriptObjectRegistration.register(schemas: [

@@ -104,8 +104,8 @@ extension TextEditorViewNode {
             return nil
         }
         let row = Int((point.y - content.minY) / lineHeight(for: resolvedFontPointSize()))
-        guard row >= 0, row < displayedLines().count else { return nil }
-        return sourceLine(atDisplayRow: row)
+        guard let source = sourceRow(atVisualRow: row, count: displayedLines().count, layout: annotationLayout()) else { return nil }
+        return sourceLine(atDisplayRow: source)
     }
 
     func notifySourceHover(_ position: TextEditorSourcePosition?) {
@@ -141,11 +141,13 @@ extension TextEditorViewNode {
 
     func applyFocusedRangeIfNeeded() {
         let focusedRange = self.sourceInteraction?.focusedRange
-        guard focusedRange != self.appliedFocusedRange else {
+        let revision = self.sourceInteraction?.focusRevision ?? 0
+        guard focusedRange != self.appliedFocusedRange || revision != self.appliedFocusRevision else {
             return
         }
 
         self.appliedFocusedRange = focusedRange
+        self.appliedFocusRevision = revision
         guard let focusedRange else {
             return
         }
@@ -246,8 +248,9 @@ extension TextEditorViewNode {
         let lines = lines()
         let first = position(forOffset: selectionRange.lowerBound, lines: lines).line
         let last = position(forOffset: selectionRange.upperBound - 1, lines: lines).line
-        let firstVisible = max(displayRow(forLine: first), Int(((viewport.minY - content.minY) / lineHeight).rounded(.down)))
-        let lastVisible = min(displayRow(forLine: last), Int(((viewport.maxY - content.minY - 1) / lineHeight).rounded(.down)))
+        let annotations = annotationLayout()
+        let firstVisible = max(visualRow(forSourceRow: displayRow(forLine: first), layout: annotations), Int(((viewport.minY - content.minY) / lineHeight).rounded(.down)))
+        let lastVisible = min(visualRow(forSourceRow: displayRow(forLine: last), layout: annotations), Int(((viewport.maxY - content.minY - 1) / lineHeight).rounded(.down)))
         guard firstVisible <= lastVisible else {
             return nil
         }

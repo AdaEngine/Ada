@@ -8,9 +8,7 @@
 import AdaApp
 import AdaECS
 import AdaInput
-import AdaRender
-import AdaScene
-@_spi(Internal) import AdaUI
+@_spi(AdaEngine) @_spi(Internal) import AdaUI
 import AdaUtils
 import Math
 import Observation
@@ -19,14 +17,17 @@ public struct ContextMenuPlugin: Plugin {
     public init() {}
 
     public func setup(in app: AppWorlds) {
+        #if !os(iOS) && !os(visionOS)
+            UIPlugin.installWindowOverlayPass(in: app)
+        #endif
         ContextMenuPresentationCenter.present = { presentation in
             ContextMenuPresenter.present(presentation, in: app)
         }
         ContextMenuPresentationCenter.dismissAll = {
             ContextMenuPresenter.dismissAll()
         }
-        ContextMenuPresentationCenter.dismissForInteraction = { window in
-            ContextMenuPresenter.dismissForInteraction(in: window)
+        ContextMenuPresentationCenter.dismissForInteraction = { window, point in
+            ContextMenuPresenter.dismissForInteraction(in: window, at: point)
         }
         ContextMenuPresentationCenter.dismissForDeactivation = { window in
             ContextMenuPresenter.dismissForDeactivation(of: window)
@@ -54,37 +55,22 @@ private enum ContextMenuPresenter {
         #if os(iOS) || os(visionOS)
             IOSContextMenuPresentationCenter.present(presentation)
         #else
-            var size = menuSize(for: presentation.items, limitsHeight: presentation.isSelectionMenu)
-            if let bounds = presentation.placementBounds {
-                guard size.height <= bounds.height, bounds.width > 0 else {
-                    presentation.onDismiss?()
-                    return
-                }
-                size.width = min(bounds.width, size.width)
-            }
-            guard let origin = menuOrigin(for: presentation, menuSize: size) else {
+            guard let window = presentation.sourceWindow ?? app.getResource(PrimaryWindow.self)?.window,
+                  let frame = menuFrame(for: presentation, in: window.bounds)
+            else {
                 presentation.onDismiss?()
                 return
             }
-            activeSession?.closeAll()
+            dismissAll()
 
             let session = ContextMenuSession(
-                sourceWindow: presentation.sourceWindow,
+                sourceWindow: window,
                 onDismiss: presentation.onDismiss,
                 selection: presentation.isSelectionMenu ? ContextMenuSelection(items: presentation.items) : nil,
                 dismissesOnViewportChange: presentation.placementBounds != nil
             )
             activeSession = session
-            let window = makeWindow(
-                items: presentation.items,
-                origin: origin,
-                size: size,
-                app: app,
-                session: session,
-                level: 0
-            )
-            session.setWindow(window, items: presentation.items, at: 0)
-            window.showWindow(makeFocused: false)
+            mountMenu(items: presentation.items, frame: frame, in: session, level: 0)
         #endif
     }
 
@@ -97,22 +83,22 @@ private enum ContextMenuPresenter {
                 return false
             }
 
-            session.closeAll()
             activeSession = nil
+            session.closeAll()
             return true
         #endif
     }
 
-    static func dismissForInteraction(in window: UIWindow?) {
+    static func dismissForInteraction(in window: UIWindow, at point: Point) {
         #if os(iOS) || os(visionOS)
             IOSContextMenuPresentationCenter.dismissForInteraction(in: window)
         #else
-            guard let activeSession, let window, !activeSession.contains(window) else {
+            guard let activeSession else {
                 return
             }
-
-            activeSession.closeAll()
-            self.activeSession = nil
+            if activeSession.sourceWindow !== window || !activeSession.contains(point) {
+                dismissAll()
+            }
         #endif
     }
 
@@ -134,42 +120,33 @@ private enum ContextMenuPresenter {
                 return
             }
 
-            activeSession.closeAll()
-            self.activeSession = nil
+            dismissAll()
         #endif
     }
 
     static func presentSubmenu(
         items: [ContextMenuPresentation.Item],
-        from parentWindow: UIWindow,
         parentLevel: Int,
-        rowIndex: Int,
+        rowOffset: Float,
         in session: ContextMenuSession
     ) {
-        guard !items.isEmpty else {
+        guard activeSession === session, !items.isEmpty, let window = session.sourceWindow,
+              let parent = session.frame(at: parentLevel)
+        else {
             return
         }
 
-        session.closeSubmenus(from: parentLevel + 1)
         let level = parentLevel + 1
-        let size = menuSize(for: items)
-        let origin = submenuOrigin(
-            parentWindow: parentWindow,
-            parentItems: session.items(at: parentLevel),
-            rowIndex: rowIndex,
-            menuSize: size,
-            sourceWindow: session.sourceWindow
-        )
-        let window = makeWindow(
-            items: items,
-            origin: origin,
-            size: size,
-            app: session.app,
-            session: session,
-            level: level
-        )
-        session.setWindow(window, items: items, at: level)
-        window.showWindow(makeFocused: false)
+        session.closeSubmenus(from: level)
+        let bounds = ContextMenuMetrics.surfaceBounds(in: window.bounds)
+        let size = menuSize(for: items, in: bounds)
+        let right = parent.maxX - ContextMenuMetrics.submenuOverlap
+        let left = parent.minX + ContextMenuMetrics.submenuOverlap
+        let roomOnRight = bounds.maxX - right
+        let roomOnLeft = left - bounds.minX
+        let opensRight = roomOnRight >= size.width || roomOnRight >= roomOnLeft
+        let anchor = Point(opensRight ? right : left - size.width, parent.minY + rowOffset)
+        mountMenu(items: items, frame: clampedFrame(at: anchor, size: size, within: bounds), in: session, level: level)
     }
 
     static func closeSubmenus(from level: Int, in session: ContextMenuSession) {
@@ -177,21 +154,25 @@ private enum ContextMenuPresenter {
     }
 
     static func performAction(_ action: (() -> Void)?, in session: ContextMenuSession) {
-        session.closeAll()
-        if activeSession === session {
-            activeSession = nil
+        guard activeSession === session else {
+            return
         }
+        dismissAll()
         action?()
     }
 
     static func handleSelectionKey(_ event: KeyEvent, in window: UIWindow?) -> Bool {
         guard event.status == .down, let session = activeSession, let selection = session.selection,
-              let window, session.sourceWindow === window || session.contains(window) else { return false }
+              let window, session.sourceWindow === window else {
+            return false
+        }
         if event.keyCode == .tab {
             dismissAll()
             return false
         }
-        guard event.modifiers.subtracting(.capsLock).isEmpty else { return false }
+        guard event.modifiers.subtracting(.capsLock).isEmpty else {
+            return false
+        }
         switch selection.handle(event.keyCode) {
         case .moved: return true
         case let .confirmed(index):
@@ -202,150 +183,93 @@ private enum ContextMenuPresenter {
         }
     }
 
-    private static func makeWindow(
+    private static func mountMenu(
         items: [ContextMenuPresentation.Item],
-        origin: Point,
-        size: Size,
-        app: AppWorlds,
-        session: ContextMenuSession,
+        frame: Rect,
+        in session: ContextMenuSession,
         level: Int
-    ) -> UIWindow {
-        let window = UIWindow(
-            configuration: UIWindow.Configuration(
-                title: "",
-                frame: Rect(origin: origin, size: size),
-                minimumSize: size,
-                chrome: .borderless,
-                background: .transparent,
-                level: .floating,
-                collectionBehavior: .allSpacesStationary,
-                makeKey: false
-            )
-        )
-
-        session.app = app
+    ) {
+        guard let window = session.sourceWindow else {
+            return
+        }
         let container = UIContainerView(
-            rootView: ContextMenuWindowContent(
-                items: items,
-                window: window,
-                session: session,
-                level: level
-            )
+            rootView: ContextMenuContent(items: items, size: frame.size, session: session, level: level)
         )
-        container.backgroundColor = Color.clear
-        container.autoresizingRules = UIView.AutoresizingRule([.flexibleWidth, .flexibleHeight])
-        container.frame = Rect(origin: .zero, size: size)
-        window.addSubview(container)
-        container.layoutSubviews()
-
-        var camera = Camera(window: .windowId(window.id))
-        camera.backgroundColor = Color(red: 0, green: 0, blue: 0, alpha: 0)
-        window.runtimeCameraEntity = app.spawn(bundle: Camera2D(camera: camera))
-        if let cameraEntity = window.runtimeCameraEntity { cameraEntity.components += WindowRenderOnDemand() }
-        return window
+        container.frame = Rect(origin: .zero, size: frame.size)
+        let overlay = UIWindowOverlayView(
+            content: container,
+            interactive: true,
+            capturesBackgroundInput: true,
+            closesOnWindowResize: true
+        ) { [weak session] in
+            guard let session, activeSession === session else {
+                return
+            }
+            dismissAll()
+        }
+        overlay.onViewportScroll = { [weak session] in
+            session?.closeSubmenus(from: level + 1)
+        }
+        overlay.autoresizingRules = []
+        overlay.frame = frame
+        overlay.zIndex = Int.max
+        window.addSubview(overlay)
+        overlay.layoutSubviews()
+        session.setMenu(overlay, items: items, at: level)
     }
 
-    private static func menuSize(for items: [ContextMenuPresentation.Item], limitsHeight: Bool = false) -> Size {
+    private static func menuSize(
+        for items: [ContextMenuPresentation.Item],
+        in bounds: Rect,
+        limitsHeight: Bool = false
+    ) -> Size {
         let longestTitleCount = items.lazy.filter { !$0.isSeparator }.map(\.title.count).max() ?? 0
-        let width = ContextMenuMetrics.width(longestTitleCharacterCount: longestTitleCount)
-        let height = items.reduce(ContextMenuMetrics.verticalPadding * 2) { height, item in
-            height + ContextMenuMetrics.height(for: item)
-        }
-        return Size(width: width, height: limitsHeight ? min(height, ContextMenuMetrics.selectionMaximumHeight) : height)
+        let width = min(bounds.width, ContextMenuMetrics.width(longestTitleCharacterCount: longestTitleCount))
+        let maximumHeight = limitsHeight ? min(bounds.height, ContextMenuMetrics.selectionMaximumHeight) : bounds.height
+        return Size(width: width, height: min(maximumHeight, ContextMenuMetrics.contentHeight(for: items)))
     }
 
-    private static func menuOrigin(for presentation: ContextMenuPresentation, menuSize: Size) -> Point? {
-        guard
-            let sourceWindow = presentation.sourceWindow,
-            let systemWindow = sourceWindow.systemWindow
-        else {
-            return presentation.location
+    private static func menuFrame(for presentation: ContextMenuPresentation, in windowBounds: Rect) -> Rect? {
+        let safeBounds = ContextMenuMetrics.surfaceBounds(in: windowBounds)
+        let bounds = presentation.placementBounds.map { $0.intersection(safeBounds) } ?? safeBounds
+        guard bounds.width > 0, bounds.height > 0 else {
+            return nil
         }
 
-        let sourceOrigin = systemWindow.contentPosition
-        let sourceSize = sourceWindow.frame.size
+        let size = menuSize(for: presentation.items, in: bounds, limitsHeight: presentation.isSelectionMenu)
         var location = presentation.location
-        if let bounds = presentation.placementBounds {
-            location.x = max(bounds.minX, min(location.x, bounds.maxX - menuSize.width))
-            if let selection = presentation.avoidanceBounds {
-                let below = selection.maxY + 4
-                let above = selection.minY - menuSize.height - 4
-                if below + menuSize.height <= bounds.maxY {
-                    location.y = below
-                } else if above >= bounds.minY {
-                    location.y = above
-                } else {
-                    return nil
-                }
+        if let selection = presentation.avoidanceBounds {
+            let below = selection.maxY + 4
+            let above = selection.minY - size.height - 4
+            if below + size.height <= bounds.maxY {
+                location.y = below
+            } else if above >= bounds.minY {
+                location.y = above
             } else {
-                location.y = max(bounds.minY, min(location.y, bounds.maxY - menuSize.height))
+                return nil
             }
         }
-        var origin = Point(
-            x: sourceOrigin.x + location.x,
-            y: sourceOrigin.y + sourceSize.height - location.y - menuSize.height
-        )
-        #if os(Windows)
-            // Win32 desktop coordinates, like pointer coordinates, start at the top.
-            origin.y = sourceOrigin.y + location.y
-        #endif
-
-        if let screenSize = sourceWindow.screen?.size {
-            origin.x = min(max(0, origin.x), max(0, screenSize.width - menuSize.width))
-            origin.y = min(max(0, origin.y), max(0, screenSize.height - menuSize.height))
-        }
-
-        return origin
+        return clampedFrame(at: location, size: size, within: bounds)
     }
 
-    private static func submenuOrigin(
-        parentWindow: UIWindow,
-        parentItems: [ContextMenuPresentation.Item],
-        rowIndex: Int,
-        menuSize: Size,
-        sourceWindow: UIWindow?
-    ) -> Point {
-        guard let systemWindow = parentWindow.systemWindow else {
-            return .zero
-        }
-
-        let parentOrigin = systemWindow.position
-        let parentSize = parentWindow.frame.size
-        var origin = Point(
-            x: parentOrigin.x + parentSize.width - ContextMenuMetrics.submenuOverlap,
-            y: parentOrigin.y + parentSize.height - ContextMenuMetrics.verticalPadding - rowOffset(for: rowIndex, in: parentItems) - menuSize.height
+    private static func clampedFrame(at point: Point, size: Size, within bounds: Rect) -> Rect {
+        Rect(
+            origin: Point(
+                max(bounds.minX, min(point.x, bounds.maxX - size.width)),
+                max(bounds.minY, min(point.y, bounds.maxY - size.height))
+            ),
+            size: size
         )
-        #if os(Windows)
-            origin.y = parentOrigin.y + ContextMenuMetrics.verticalPadding + rowOffset(for: rowIndex, in: parentItems)
-        #endif
-
-        if let screenSize = (sourceWindow ?? parentWindow).screen?.size {
-            if origin.x + menuSize.width > screenSize.width {
-                origin.x = parentOrigin.x - menuSize.width + ContextMenuMetrics.submenuOverlap
-            }
-            origin.x = min(max(0, origin.x), max(0, screenSize.width - menuSize.width))
-            origin.y = min(max(0, origin.y), max(0, screenSize.height - menuSize.height))
-        }
-
-        return origin
-    }
-
-    private static func rowOffset(for rowIndex: Int, in items: [ContextMenuPresentation.Item]) -> Float {
-        items.prefix(rowIndex)
-            .reduce(0) { offset, item in
-                offset + ContextMenuMetrics.height(for: item)
-            }
     }
 }
 
 @MainActor
 private final class ContextMenuSession {
     weak var sourceWindow: UIWindow?
-    var app: AppWorlds!
     let selection: ContextMenuSelection?
     let dismissesOnViewportChange: Bool
     private var onDismiss: (() -> Void)?
-    private var windowsByLevel: [Int: UIWindow] = [:]
+    private var menusByLevel: [Int: UIWindowOverlayView] = [:]
     private var itemsByLevel: [Int: [ContextMenuPresentation.Item]] = [:]
 
     init(sourceWindow: UIWindow?, onDismiss: (() -> Void)?, selection: ContextMenuSelection?, dismissesOnViewportChange: Bool) {
@@ -355,8 +279,8 @@ private final class ContextMenuSession {
         self.dismissesOnViewportChange = dismissesOnViewportChange
     }
 
-    func setWindow(_ window: UIWindow, items: [ContextMenuPresentation.Item], at level: Int) {
-        windowsByLevel[level] = window
+    func setMenu(_ menu: UIWindowOverlayView, items: [ContextMenuPresentation.Item], at level: Int) {
+        menusByLevel[level] = menu
         itemsByLevel[level] = items
     }
 
@@ -364,15 +288,24 @@ private final class ContextMenuSession {
         itemsByLevel[level] ?? []
     }
 
-    func contains(_ window: UIWindow) -> Bool {
-        windowsByLevel.values.contains { $0 === window }
+    func frame(at level: Int) -> Rect? {
+        menusByLevel[level]?.frame
+    }
+
+    func contains(_ point: Point) -> Bool {
+        menusByLevel.values.contains { $0.frame.contains(point: point) }
     }
 
     func closeSubmenus(from level: Int) {
-        for closeLevel in windowsByLevel.keys.filter({ $0 >= level }).sorted(by: >) {
-            windowsByLevel.removeValue(forKey: closeLevel)?.close()
+        let levels = menusByLevel.keys.filter { $0 >= level }
+        guard !levels.isEmpty else {
+            return
+        }
+        for closeLevel in levels {
+            menusByLevel.removeValue(forKey: closeLevel)?.removeFromParentView()
             itemsByLevel.removeValue(forKey: closeLevel)
         }
+        sourceWindow?.setNeedsLayout()
     }
 
     func closeAll() {
@@ -390,18 +323,19 @@ final class ContextMenuSelection {
         case ignored
     }
 
-    private let lastIndex: Int
+    private let selectableIndices: [Int]
     private(set) var index: Int
 
     init(items: [ContextMenuPresentation.Item]) {
-        lastIndex = max(0, items.count - 1)
-        index = items.firstIndex(where: \.isSelected) ?? 0
+        let selectable = items.indices.filter { !items[$0].isSeparator && !items[$0].isHeading }
+        selectableIndices = selectable
+        index = selectable.first(where: { items[$0].isSelected }) ?? selectable.first ?? 0
     }
 
     func handle(_ key: KeyCode) -> KeyResult {
         switch key {
-        case .arrowDown: index = min(index + 1, lastIndex)
-        case .arrowUp: index = max(index - 1, 0)
+        case .arrowDown: index = selectableIndices.first(where: { $0 > index }) ?? index
+        case .arrowUp: index = selectableIndices.last(where: { $0 < index }) ?? index
         case .enter, .space: return .confirmed(index)
         default: return .ignored
         }
@@ -410,6 +344,9 @@ final class ContextMenuSelection {
 }
 
 enum ContextMenuMetrics {
+    static let cornerRadius: Float = 7
+    static let shadowRadius: Float = 7
+    static let shadowOffset: Float = 4
     static let rowHeight: Float = 28
     static let separatorHeight: Float = 9
     static let verticalPadding: Float = 5
@@ -421,6 +358,17 @@ enum ContextMenuMetrics {
     static let submenuIndicatorWidth: Float = 8
     static let selectionVisibleRows = 8
     static let selectionMaximumHeight = rowHeight * Float(selectionVisibleRows) + verticalPadding * 2
+
+    static func surfaceBounds(in bounds: Rect) -> Rect {
+        let shadowOutset = shadowRadius * 3 + shadowOffset + 2
+        let insetX = min(shadowOutset, bounds.width / 4)
+        let insetY = min(shadowOutset, bounds.height / 4)
+        return Rect(x: bounds.minX + insetX, y: bounds.minY + insetY, width: bounds.width - insetX * 2, height: bounds.height - insetY * 2)
+    }
+
+    static func contentHeight(for items: [ContextMenuPresentation.Item]) -> Float {
+        items.reduce(verticalPadding * 2) { $0 + height(for: $1) }
+    }
 
     static func width(longestTitleCharacterCount: Int) -> Float {
         max(minimumWidth, min(maximumWidth, Float(longestTitleCharacterCount * 7 + 44)))
@@ -437,63 +385,79 @@ enum ContextMenuMetrics {
     }
 }
 
-private struct ContextMenuWindowContent: View {
+private struct ContextMenuContent: View {
     let items: [ContextMenuPresentation.Item]
-    weak var window: UIWindow?
+    let size: Size
     let session: ContextMenuSession
     let level: Int
 
     var body: some View {
         Group {
-            if let selection = session.selection, items.count > ContextMenuMetrics.selectionVisibleRows {
+            if ContextMenuMetrics.contentHeight(for: items) > size.height {
                 ScrollViewReader { proxy in
-                    ScrollView(.vertical, showsIndicators: true) { menuRows }
-                        .frame(height: ContextMenuMetrics.selectionMaximumHeight)
-                        .onAppear { proxy.scrollTo(selection.index, anchor: .center) }
-                        .onChange(of: selection.index) { _, index in proxy.scrollTo(index, anchor: .center) }
+                    ScrollView(.vertical, showsIndicators: true) { menuRows(scrollProxy: proxy) }
+                        .frame(height: size.height - scrollViewportInset * 2)
+                        .onAppear {
+                            if let selection = session.selection, level == 0 {
+                                proxy.scrollTo(selection.index, anchor: .center)
+                            }
+                        }
+                        .onChange(of: session.selection?.index) { _, index in
+                            if let index, level == 0 { proxy.scrollTo(index, anchor: .center) }
+                        }
                 }
+                .padding(.vertical, scrollViewportInset)
             } else {
-                menuRows
+                menuRows()
+                    .padding(.vertical, ContextMenuMetrics.verticalPadding)
             }
         }
-        .frame(width: menuWidth)
-        .background(RoundedRectangleShape(cornerRadius: 7).fill(backgroundColor))
+        .frame(width: menuWidth, height: size.height)
+        .background(RoundedRectangleShape(cornerRadius: ContextMenuMetrics.cornerRadius).fill(backgroundColor))
         .overlay {
-            RoundedRectangleShape(cornerRadius: 7)
+            RoundedRectangleShape(cornerRadius: ContextMenuMetrics.cornerRadius - 0.5)
                 .stroke(borderColor, lineWidth: 1)
+                .padding(.all, 0.5)
+                .allowsHitTesting(false)
         }
+        .shadow(
+            color: .black.opacity(0.7),
+            radius: ContextMenuMetrics.shadowRadius,
+            y: ContextMenuMetrics.shadowOffset,
+            shape: .roundedRectangle(cornerRadius: ContextMenuMetrics.cornerRadius)
+        )
     }
 
-    private var menuRows: some View {
+    private func menuRows(scrollProxy: ScrollViewProxy? = nil) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(0..<items.count) { index in
-                menuRow(for: items[index], at: index)
+                menuRow(for: items[index], at: index, scrollProxy: scrollProxy)
                     .id(index)
             }
         }
-        .padding(.vertical, ContextMenuMetrics.verticalPadding)
     }
 
     @ViewBuilder
-    private func menuRow(for item: ContextMenuPresentation.Item, at index: Int) -> some View {
+    private func menuRow(for item: ContextMenuPresentation.Item, at index: Int, scrollProxy: ScrollViewProxy?) -> some View {
         if item.isSeparator {
             RectangleShape()
                 .fill(borderColor)
-                .frame(width: menuWidth - 16, height: 1)
+                .frame(width: max(0, menuWidth - 16), height: 1)
                 .padding(.horizontal, 8)
                 .frame(width: menuWidth, height: ContextMenuMetrics.separatorHeight)
+        } else if item.isHeading {
+            Text(item.title)
+                .font(.system(size: 11))
+                .foregroundColor(primaryTextColor.opacity(0.7))
+                .lineLimit(1)
+                .padding(.horizontal, ContextMenuMetrics.horizontalPadding)
+                .frame(width: menuWidth, height: ContextMenuMetrics.rowHeight, alignment: .leading)
         } else {
             Button(action: {
                 if item.submenu.isEmpty {
                     ContextMenuPresenter.performAction(item.action, in: session)
-                } else if let window {
-                    ContextMenuPresenter.presentSubmenu(
-                        items: item.submenu,
-                        from: window,
-                        parentLevel: level,
-                        rowIndex: index,
-                        in: session
-                    )
+                } else {
+                    presentSubmenu(for: item, at: index, scrollProxy: scrollProxy)
                 }
             }, label: {
                 HStack(spacing: ContextMenuMetrics.itemSpacing) {
@@ -504,10 +468,9 @@ private struct ContextMenuWindowContent: View {
                             .opacity(item.isSelected ? 1 : 0)
                             .accessibilityIdentifier("AdaUI.ContextMenu.Checkmark.\(item.id)")
                     }
-                    Text(item.title)
-                        .font(.system(size: 12))
+                    menuTitle(for: item)
+                        .font(item.textFont ?? .system(size: 12))
                         .foregroundColor(item.role == .destructive ? destructiveTextColor : primaryTextColor)
-                        .lineLimit(1)
                         .frame(
                             width: ContextMenuMetrics.titleWidth(menuWidth: menuWidth, hasSubmenu: !item.submenu.isEmpty, hasSelection: items.contains(where: \.isSelected)),
                             height: ContextMenuMetrics.rowHeight,
@@ -523,7 +486,7 @@ private struct ContextMenuWindowContent: View {
                 .padding(.horizontal, ContextMenuMetrics.horizontalPadding)
                 .frame(width: menuWidth, height: ContextMenuMetrics.rowHeight)
             })
-            .buttonStyle(ContextMenuButtonStyle(role: item.role, keyboardHighlighted: session.selection?.index == index))
+            .buttonStyle(ContextMenuButtonStyle(role: item.role, keyboardHighlighted: level == 0 && session.selection?.index == index))
             .onHover { isHovered in
                 guard isHovered else {
                     return
@@ -531,24 +494,42 @@ private struct ContextMenuWindowContent: View {
 
                 if item.submenu.isEmpty {
                     ContextMenuPresenter.closeSubmenus(from: level + 1, in: session)
-                } else if let window {
-                    ContextMenuPresenter.presentSubmenu(
-                        items: item.submenu,
-                        from: window,
-                        parentLevel: level,
-                        rowIndex: index,
-                        in: session
-                    )
+                } else {
+                    presentSubmenu(for: item, at: index, scrollProxy: scrollProxy)
                 }
             }
         }
     }
 
-    private var menuWidth: Float {
-        ContextMenuMetrics.width(
-            longestTitleCharacterCount: items.lazy.filter { !$0.isSeparator }.map(\.title.count).max() ?? 0
+    @ViewBuilder
+    private func menuTitle(for item: ContextMenuPresentation.Item) -> some View {
+        if let range = item.highlightedText, range.lowerBound >= 0, range.upperBound <= item.title.count {
+            let start = item.title.index(item.title.startIndex, offsetBy: range.lowerBound)
+            let end = item.title.index(start, offsetBy: range.count)
+            HStack(spacing: 0) {
+                Text(String(item.title[..<start])).lineLimit(1)
+                Text(String(item.title[start..<end])).lineLimit(1)
+                    .background(primaryTextColor.opacity(0.15))
+                Text(String(item.title[end...])).lineLimit(1)
+            }
+        } else {
+            Text(item.title).lineLimit(1)
+        }
+    }
+
+    private func presentSubmenu(for item: ContextMenuPresentation.Item, at index: Int, scrollProxy: ScrollViewProxy?) {
+        let rowInset = scrollProxy == nil ? ContextMenuMetrics.verticalPadding : scrollViewportInset
+        let rowOffset = items.prefix(index).reduce(rowInset) { $0 + ContextMenuMetrics.height(for: $1) }
+        ContextMenuPresenter.presentSubmenu(
+            items: item.submenu,
+            parentLevel: level,
+            rowOffset: rowOffset - (scrollProxy?.scrollOffset().y ?? 0),
+            in: session
         )
     }
+
+    private var menuWidth: Float { size.width }
+    private var scrollViewportInset: Float { min(ContextMenuMetrics.cornerRadius, size.height / 4) }
 }
 
 struct ContextMenuCheckmark: Shape {

@@ -257,6 +257,7 @@ struct EditorTextDocument: Equatable, Sendable {
     var statusMessage: String?
     var diagnostics: [EditorDiagnostic] = []
     var semanticTokens: [EditorSemanticToken] = []
+    var referenceGroups: [EditorReferenceGroup] = []
     var completionItems: [EditorCompletionItem] = []
     var completionPosition: EditorSourceLocation?
     var selectedCompletionIndex = 0
@@ -264,6 +265,7 @@ struct EditorTextDocument: Equatable, Sendable {
     var sourceHoverRange: EditorSourceRange?
     var sourceHoverDescription: String?
     var focusedRange: EditorSourceRange?
+    var sourceFocusRevision: UInt64 = 0
     var activeSnippetPlaceholder: EditorSourceRange?
     var selectionRange: EditorSourceRange?
     var selectedText: String?

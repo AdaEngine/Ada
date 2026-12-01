@@ -167,6 +167,7 @@ public struct AdaScriptBindingSyntax: Equatable, Hashable, Sendable {
     public var annotations: [AdaScriptAnnotationSyntax]
     public var declaredType: AdaScriptType?
     public var isConstant: Bool
+    public var isStatic: Bool
     public var name: String
     public var range: AdaScriptSourceRange
     public var visibility: AdaScriptDeclarationVisibility
@@ -175,6 +176,7 @@ public struct AdaScriptBindingSyntax: Equatable, Hashable, Sendable {
         annotations: [AdaScriptAnnotationSyntax] = [],
         declaredType: AdaScriptType? = nil,
         isConstant: Bool,
+        isStatic: Bool = false,
         name: String,
         range: AdaScriptSourceRange,
         visibility: AdaScriptDeclarationVisibility = .public
@@ -182,6 +184,7 @@ public struct AdaScriptBindingSyntax: Equatable, Hashable, Sendable {
         self.annotations = annotations
         self.declaredType = declaredType
         self.isConstant = isConstant
+        self.isStatic = isStatic
         self.name = name
         self.range = range
         self.visibility = visibility
@@ -205,6 +208,7 @@ public struct AdaScriptParameterSyntax: Equatable, Hashable, Sendable {
 public struct AdaScriptFunctionSyntax: Equatable, Hashable, Sendable {
     public var annotations: [AdaScriptAnnotationSyntax]
     public var isAsync: Bool
+    public var isStatic: Bool
     public var name: String
     public var parameters: [AdaScriptParameterSyntax]
     public var range: AdaScriptSourceRange
@@ -214,6 +218,7 @@ public struct AdaScriptFunctionSyntax: Equatable, Hashable, Sendable {
     public init(
         annotations: [AdaScriptAnnotationSyntax] = [],
         isAsync: Bool,
+        isStatic: Bool = false,
         name: String,
         parameters: [AdaScriptParameterSyntax],
         range: AdaScriptSourceRange,
@@ -222,6 +227,7 @@ public struct AdaScriptFunctionSyntax: Equatable, Hashable, Sendable {
     ) {
         self.annotations = annotations
         self.isAsync = isAsync
+        self.isStatic = isStatic
         self.name = name
         self.parameters = parameters
         self.range = range

@@ -170,6 +170,7 @@ public final class UIContainerView<Content: View>: UIView, ViewOwner {
 
     /// The last on mouse event node.
     private weak var lastOnMouseEventNode: ViewNode?
+    private weak var hoveredModifier: HoverViewModifierNode?
     /// Mouse-down capture target. Subsequent changed/ended events are routed here.
     private weak var activeMouseEventNode: ViewNode?
 
@@ -212,8 +213,12 @@ public final class UIContainerView<Content: View>: UIView, ViewOwner {
             activeMouseEventNode?.onMouseLeave()
             activeMouseEventNode = nil
         }
+        if belongsToSubtree(hoveredModifier) {
+            hoveredModifier?.onMouseLeave()
+            hoveredModifier = nil
+        }
         if belongsToSubtree(lastOnMouseEventNode) {
-            lastOnMouseEventNode?.onMouseLeave()
+            if !(lastOnMouseEventNode is HoverViewModifierNode) { lastOnMouseEventNode?.onMouseLeave() }
             lastOnMouseEventNode = nil
         }
         activeTouchEventNodes = activeTouchEventNodes.filter { !belongsToSubtree($0.value.value) }
@@ -240,10 +245,6 @@ public final class UIContainerView<Content: View>: UIView, ViewOwner {
     ///
     /// - Parameter event: The mouse event to handle.
     override public func onMouseEvent(_ event: MouseEvent) {
-        if event.phase == .began {
-            ContextMenuPresentationCenter.dismissForInteraction?(self.window)
-        }
-
         let localPoint = self.convert(event.mousePosition, from: self.window)
         switch event.phase {
         case .began:
@@ -279,9 +280,23 @@ public final class UIContainerView<Content: View>: UIView, ViewOwner {
     }
 
     private func routeMouseEvent(_ event: MouseEvent, to viewNode: ViewNode?) {
+        if event.button != .scrollWheel {
+            var current = viewNode
+            while let node = current, !(node is HoverViewModifierNode) { current = node.parent }
+            var nextHover = current as? HoverViewModifierNode
+            if let capture = nextHover, event.button != .none {
+                let position = convert(event.mousePosition, from: window)
+                let local = position - capture.visualAbsoluteFrame().origin
+                if !capture.point(inside: local, with: event) { nextHover = nil }
+            }
+            if hoveredModifier !== nextHover {
+                hoveredModifier?.onMouseLeave()
+                hoveredModifier = nextHover
+            }
+        }
         if lastOnMouseEventNode !== viewNode {
             forEachInteractiveGlassAncestor(of: lastOnMouseEventNode) { $0.cancelObservedMouseInteraction() }
-            lastOnMouseEventNode?.onMouseLeave()
+            if !(lastOnMouseEventNode is HoverViewModifierNode) { lastOnMouseEventNode?.onMouseLeave() }
             lastOnMouseEventNode = viewNode
         }
 
@@ -300,15 +315,6 @@ public final class UIContainerView<Content: View>: UIView, ViewOwner {
     }
 
     override public func onKeyEvent(_ event: KeyEvent) {
-        if ContextMenuPresentationCenter.handleSelectionKey?(event, window) == true {
-            return
-        }
-        if event.status == .down, event.keyCode == .escape {
-            if ContextMenuPresentationCenter.dismissAll?() == true {
-                return
-            }
-        }
-
         if event.keyCode == .tab, event.status == .down {
             if let focusedNode = focusManager.focusedNode as? TextEditorViewNode {
                 focusedNode.onKeyEvent(event)

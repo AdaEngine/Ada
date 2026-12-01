@@ -205,12 +205,18 @@ final class HoverViewModifierNode: ViewModifierNode {
         true
     }
 
-    private let action: (Bool) -> Void
+    private var action: (Bool) -> Void
     private var isHovered: Bool = false
 
     init<Content: View>(action: @escaping (Bool) -> Void, contentNode: ViewNode, content: Content) {
         self.action = action
         super.init(contentNode: contentNode, content: content)
+    }
+
+    override func update(from newNode: ViewNode) {
+        guard let node = newNode as? HoverViewModifierNode else { return }
+        action = node.action
+        super.update(from: node)
     }
 
     override func hitTest(_ point: Point, with event: any InputEvent) -> ViewNode? {

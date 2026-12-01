@@ -2,6 +2,7 @@
 @_spi(Scripting) import AdaECS
 import AdaInput
 @_spi(Scripting) import AdaScene
+import AdaScriptCompilerCore
 import AdaUtils
 import Foundation
 import GravityAOT
@@ -144,6 +145,7 @@ private struct NativeObjectDefinition: Sendable {
 func validateNativeScriptableBindings(module: NativeModule, metadata: NativeMetadata, world: World, recorder: NativeDiagnostics) throws {
     for type in metadata.scriptables {
         _ = try NativeObjectDefinition(module: module, type: type, metadata: metadata, world: world, recorder: recorder)
+        try validateNativeUIActions(on: type)
         for method in type.methods {
             let expected: Int?
             switch method.name {
@@ -183,6 +185,22 @@ func registerNativeScriptables(module: NativeModule, metadata: NativeMetadata, w
         } else {
             try ScriptableObjectRegistry.replaceScriptDescriptors([descriptor])
         }
+    }
+}
+
+func validateNativeUIActions(on type: NativeType) throws {
+    for method in type.methods {
+        if let action = method.attribute("uiAction"), !NativeUIActionSignature.isValid(method) {
+            throw AdaScriptError.invalidManifest("Line \(action.line): '\(type.name).\(method.name)' has an invalid @uiAction signature")
+        }
+    }
+}
+
+private enum NativeUIActionSignature {
+    static func isValid(_ method: NativeDeclaration) -> Bool {
+        method.parameters.count <= 1 &&
+            AdaScriptUIActionDeclarations.acceptsPayloadType(method.parameters.first?.type) &&
+            (method.type == nil || method.type == "Void") && method.attribute("async") == nil
     }
 }
 
@@ -237,13 +255,48 @@ private final class NativeScriptableObject: ScriptableObject, @unchecked Sendabl
             }
         }
     }
+    @MainActor
+    override func uiActionArity(_ method: String) -> Int? {
+        lock.withLock {
+            guard instance != nil, let definition,
+                let handler = definition.type.methods.first(where: { $0.name == method && $0.attribute("uiAction") != nil }),
+                NativeUIActionSignature.isValid(handler) else { return nil }
+            return handler.parameters.count
+        }
+    }
+
+    @MainActor
+    override func invokeUIAction(_ method: String, arguments: [String: ReflectedFieldValue], context: ScriptableObjectContext) throws {
+        try lock.withLock {
+            guard let instance, let definition, definition.recorder.isActive,
+                let arity = uiActionArity(method) else { throw ScriptableObjectUIActionError.unavailable(method) }
+            guard arguments.isEmpty == (arity == 0) else { throw ScriptableObjectUIActionError.invalidArguments(method) }
+            let scope = NativeCallbackScope()
+            defer { scope.isActive = false }
+            let values: [NativeValue] = arguments.isEmpty ? [] : [ReflectedFieldValue.object(arguments).nativeValue]
+            let bindings = try definition.bind(context: context, scope: scope)
+            do {
+                try definition.module.invoke(instance, method: method, arguments: values, bindings: bindings, globals: asyncRuntime?.globals ?? [:])
+                refresh()
+            } catch {
+                let line = definition.type.methods.first(where: { $0.name == method })?.line ?? 0
+                throw AdaScriptError.compilation(["Line \(line): '\(definition.type.name).\(method)': \(error)"])
+            }
+        }
+    }
+
     @MainActor override func ready(context: ScriptableObjectContext) { call("ready", context: context) }
     @MainActor override func update(context: ScriptableObjectContext) { call("update", context: context) }
     @MainActor override func fixedUpdate(context: ScriptableObjectContext) { call("fixedUpdate", context: context) }
     @MainActor override func event(_ events: [any InputEvent], context: ScriptableObjectContext) {
         call("event", context: context, events: events.map { .string(String(reflecting: type(of: $0))) })
     }
+    @MainActor private var uiGeneration: UInt64 = 0
+
+    @MainActor override var uiActionGeneration: UInt64 { uiGeneration }
+
     @MainActor override func destroy(context: ScriptableObjectContext) {
+        uiGeneration &+= 1
         call("destroy", context: context)
         asyncRuntime?.cancelAll()
         lock.withLock { instance = nil }

@@ -24,6 +24,8 @@ struct EditorDocumentWorkbench: View {
                 onGoToDefinition: { document, position in
                     viewModel.goToDefinition(document: document, position: position)
                 },
+                onOpenSourceReference: viewModel.openSourceReference,
+                onSourceReferenceViewport: viewModel.sourceReferenceViewportChanged,
                 onCompletionPosition: { document, position, text in
                     viewModel.handleCompletionPosition(document: document, position: position, text: text)
                 },

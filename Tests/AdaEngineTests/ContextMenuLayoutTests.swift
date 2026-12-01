@@ -1,6 +1,10 @@
+import AdaApp
+import AdaECS
 @testable import AdaEngine
 import AdaInput
-@_spi(Internal) import AdaUI
+import AdaRender
+@_spi(Internal) @testable import AdaUI
+import Math
 import Testing
 
 struct ContextMenuLayoutTests {
@@ -30,4 +34,124 @@ struct ContextMenuLayoutTests {
         #expect(selection.handle(.space) == .confirmed(10))
         #expect(selection.handle(.escape) == .ignored)
     }
+
+    #if !os(iOS) && !os(visionOS)
+        @MainActor
+        @Test("context menus compose over the source window and only intercept input over the menu")
+        func contextMenuOverlay() throws {
+            if unsafe RenderEngine.shared == nil {
+                unsafe RenderEngine.configurations.preferredBackend = .headless
+                try RenderEngine.setupRenderEngine()
+            }
+            let previousManager = UIWindowManager.shared ?? UIWindowManager()
+            let previousPresentation = ContextMenuPresentationCenter.present
+            let previousDismissAll = ContextMenuPresentationCenter.dismissAll
+            let previousInteraction = ContextMenuPresentationCenter.dismissForInteraction
+            let previousDeactivation = ContextMenuPresentationCenter.dismissForDeactivation
+            let previousViewportChange = ContextMenuPresentationCenter.dismissForViewportChange
+            let previousSelectionKey = ContextMenuPresentationCenter.handleSelectionKey
+            let manager = ContextMenuTestWindowManager()
+            UIWindowManager.setShared(manager)
+            defer {
+                _ = ContextMenuPresentationCenter.dismissAll?()
+                ContextMenuPresentationCenter.present = previousPresentation
+                ContextMenuPresentationCenter.dismissAll = previousDismissAll
+                ContextMenuPresentationCenter.dismissForInteraction = previousInteraction
+                ContextMenuPresentationCenter.dismissForDeactivation = previousDeactivation
+                ContextMenuPresentationCenter.dismissForViewportChange = previousViewportChange
+                ContextMenuPresentationCenter.handleSelectionKey = previousSelectionKey
+                UIWindowManager.setShared(previousManager)
+            }
+
+            let window = UIWindow(frame: Rect(x: 0, y: 0, width: 420, height: 280))
+            let app = AppWorlds(main: World())
+            ContextMenuPlugin().setup(in: app)
+            var selectionCount = 0
+            var dismissalCount = 0
+            let presentation = ContextMenuPresentation(
+                sourceWindow: window,
+                location: Point(110, 75),
+                items: [
+                    .init(id: 1, title: "Open Reference", action: { selectionCount += 1 }),
+                    .init(id: 2, title: "More", submenu: [.init(id: 3, title: "Copy Reference", action: { selectionCount += 10 })])
+                ],
+                onDismiss: { dismissalCount += 1 }
+            )
+
+            ContextMenuPresentationCenter.present?(presentation)
+            try #require(window.subviews.contains { $0 is UIWindowOverlayView })
+            #expect(manager.windows.count == 1)
+
+            func sendMouse(at point: Point, button: MouseButton, phase: MouseEvent.Phase) {
+                window.sendEvent(MouseEvent(window: window.id, button: button, mousePosition: point, phase: phase, modifierKeys: [], time: 0))
+            }
+
+            sendMouse(at: Point(120, 90), button: .left, phase: .began)
+            sendMouse(at: Point(120, 90), button: .left, phase: .ended)
+            #expect(selectionCount == 1)
+            #expect(dismissalCount == 1)
+            #expect(window.subviews.isEmpty)
+
+            ContextMenuPresentationCenter.present?(presentation)
+            sendMouse(at: Point(120, 120), button: .none, phase: .changed)
+            #expect(window.subviews.count == 2)
+            sendMouse(at: Point(320, 125), button: .left, phase: .began)
+            sendMouse(at: Point(320, 125), button: .left, phase: .ended)
+            #expect(selectionCount == 11)
+            #expect(dismissalCount == 2)
+
+            ContextMenuPresentationCenter.present?(presentation)
+            sendMouse(at: Point(108, 90), button: .left, phase: .began)
+            #expect(selectionCount == 11)
+            #expect(dismissalCount == 3)
+            #expect(window.subviews.isEmpty)
+
+            ContextMenuPresentationCenter.present?(.init(
+                sourceWindow: window,
+                location: Point(110, 75),
+                items: (0..<12).map { .init(id: $0, title: "Reference \($0)") },
+                isSelectionMenu: true,
+                placementBounds: Rect(x: 40, y: 35, width: 350, height: 200)
+            ))
+            window.sendEvent(MouseEvent(
+                window: window.id,
+                button: .scrollWheel,
+                scrollDelta: Point(0, -100),
+                mousePosition: Point(120, 90),
+                phase: .changed,
+                modifierKeys: [],
+                time: 0
+            ))
+            #expect(window.subviews.count == 1, "The menu remains visible while scrolling its own list")
+            ContextMenuPresentationCenter.dismissForViewportChange?(window)
+            #expect(window.subviews.isEmpty)
+
+            ContextMenuPresentationCenter.present?(presentation)
+            window.frame.size = Size(width: 220, height: 190)
+            window.layoutSubviews()
+            #expect(window.subviews.isEmpty, "Resizing the source window dismisses menus positioned for its old bounds")
+        }
+
+        @MainActor
+        @Test("nested pointer coordinates round-trip through a transformed overlay")
+        func nestedOverlayCoordinates() {
+            let root = UIView(frame: Rect(x: 0, y: 0, width: 420, height: 280))
+            let overlay = UIView(frame: Rect(x: 110, y: 75, width: 184, height: 90))
+            let content = UIView(frame: Rect(x: 4, y: 5, width: 170, height: 80))
+            overlay.affineTransform = Transform2D(scale: Vector2(2, 2))
+            root.addSubview(overlay)
+            overlay.addSubview(content)
+            let local = Point(7, 9)
+            let windowPoint = content.convert(local, to: root)
+            #expect(windowPoint != local)
+            #expect(root.convert(windowPoint, to: content) == local)
+        }
+    #endif
+}
+
+@MainActor
+private final class ContextMenuTestWindowManager: UIWindowManager {
+    override func showWindow(_: UIWindow, isFocused _: Bool) {}
+    override func closeWindow(_: UIWindow) {}
+    override func resizeWindow(_: UIWindow, size _: Size) {}
 }

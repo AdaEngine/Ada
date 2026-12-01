@@ -224,15 +224,6 @@ open class UIView {
         }
     }
 
-    /// The world transform of the view.
-    private var worldTransform: Transform2D {
-        if let parentView = self.parentView {
-            return parentView.affineTransform * self.affineTransform
-        }
-
-        return self.affineTransform
-    }
-
     // MARK: - Layout
 
     /// Set the frame of the view.
@@ -483,15 +474,34 @@ open class UIView {
         }
 
         if view.parentView === self {
-            return (point - view.frame.origin).applying(self.affineTransform.inverse) + view.bounds.origin
+            return (point - view.frame.origin).applying(view.affineTransform.inverse) + view.bounds.origin
         } else if let parentView, parentView === view {
             return (point - bounds.origin).applying(self.affineTransform) + frame.origin
         }
 
-        let currentWorldTransform = self.worldTransform.position
-        let viewWorldTransform = self.worldTransform.position
+        let source = pointInHierarchyRoot(point)
+        guard source.root === view.hierarchyRoot else {
+            return point
+        }
+        return view.pointFromHierarchyRoot(source.point)
+    }
 
-        return point - (viewWorldTransform - currentWorldTransform)
+    private var hierarchyRoot: UIView {
+        parentView?.hierarchyRoot ?? self
+    }
+
+    private func pointInHierarchyRoot(_ point: Point) -> (point: Point, root: UIView) {
+        guard let parentView else {
+            return (point, self)
+        }
+        return parentView.pointInHierarchyRoot(convert(point, to: parentView))
+    }
+
+    private func pointFromHierarchyRoot(_ point: Point) -> Point {
+        guard let parentView else {
+            return point
+        }
+        return parentView.convert(parentView.pointFromHierarchyRoot(point), to: self)
     }
 
     /// Converts a point from the coordinate system of another view to the coordinate system of the current view.

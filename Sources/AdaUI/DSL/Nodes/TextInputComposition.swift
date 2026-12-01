@@ -11,6 +11,8 @@ struct TextInputComposition {
         var text: String
         var anchor: Int
         var head: Int
+        var inserted: String
+        var deleted: String
     }
 
     mutating func apply(_ event: TextInputEvent, text: String, selectionAnchor: Int, selectionHead: Int, insertedText: String) -> Edit {
@@ -20,14 +22,18 @@ struct TextInputComposition {
         let selected = min(anchor, caret)..<max(anchor, caret)
         var nextAnchor = anchor
         var nextHead = caret
+        var inserted = ""
+        var deleted = ""
         switch event.action {
         case .setComposingText, .commitText:
             let replaced = range ?? selected
-            let inserted = Array(insertedText.utf16)
-            units.replaceSubrange(replaced, with: inserted)
-            range = event.action == .setComposingText && !inserted.isEmpty ? replaced.lowerBound..<(replaced.lowerBound + inserted.count) : nil
+            let insertedUnits = Array(insertedText.utf16)
+            inserted = insertedText
+            deleted = String(decoding: units[replaced], as: UTF16.self)
+            units.replaceSubrange(replaced, with: insertedUnits)
+            range = event.action == .setComposingText && !insertedUnits.isEmpty ? replaced.lowerBound..<(replaced.lowerBound + insertedUnits.count) : nil
             let offset = event.cursorOffset > 0
-                ? replaced.lowerBound + inserted.count + event.cursorOffset - 1
+                ? replaced.lowerBound + insertedUnits.count + event.cursorOffset - 1
                 : replaced.lowerBound + event.cursorOffset
             let clamped = max(0, min(units.count, offset))
             nextAnchor = clamped
@@ -48,6 +54,8 @@ struct TextInputComposition {
             let codePoints = event.action == .deleteSurroundingTextInCodePoints
             let start = Self.deletionBoundary(in: units, from: protected.lowerBound, count: event.rangeStart, backwards: true, codePoints: codePoints)
             let end = Self.deletionBoundary(in: units, from: protected.upperBound, count: event.rangeEnd, backwards: false, codePoints: codePoints)
+            deleted = String(decoding: units[start..<protected.lowerBound], as: UTF16.self)
+                + String(decoding: units[protected.upperBound..<end], as: UTF16.self)
             units.removeSubrange(protected.upperBound..<end)
             units.removeSubrange(start..<protected.lowerBound)
             let removedBefore = protected.lowerBound - start
@@ -63,7 +71,9 @@ struct TextInputComposition {
         return Edit(
             text: result,
             anchor: Self.characterOffset(nextAnchor, in: result),
-            head: Self.characterOffset(nextHead, in: result)
+            head: Self.characterOffset(nextHead, in: result),
+            inserted: inserted,
+            deleted: deleted
         )
     }
 

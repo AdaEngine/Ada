@@ -12,6 +12,13 @@ public final class GravityWorkspace {
     private var hostConstructors: [GravityHostConstructor]
     private var languageService: GravityLanguageService
     private var moduleAnalysisCache: AdaScriptModuleAnalysis?
+    private var referenceSnapshots: [URL: ReferenceSnapshot] = [:]
+    private var referenceBuffers: [String: String]?
+
+    private struct ReferenceSnapshot {
+        var index: AdaScriptReferenceIndex
+        var uriByPath: [String: String]
+    }
     private var projectTypeChecking: AdaScriptTypeCheckingMode = .dynamic
     private var diskDocuments: [String: Document] = [:]
     private var openDocuments: [String: Document] = [:]
@@ -48,7 +55,9 @@ public final class GravityWorkspace {
         projectTypeChecking = rootURLs.lazy.compactMap(Self.projectTypeChecking(at:)).first ?? .dynamic
         rebuildLanguageService()
         openDocuments.removeAll(keepingCapacity: true)
+        referenceBuffers = nil
         moduleAnalysisCache = nil
+        referenceSnapshots.removeAll(keepingCapacity: true)
         reloadDiskDocuments()
     }
 
@@ -68,11 +77,13 @@ public final class GravityWorkspace {
     public func open(uri: String, text: String, version: Int?) {
         openDocuments[Self.documentKey(uri)] = document(text: text, version: version)
         moduleAnalysisCache = nil
+        referenceSnapshots.removeAll(keepingCapacity: true)
     }
 
     public func change(uri: String, text: String, version: Int?) {
         openDocuments[Self.documentKey(uri)] = document(text: text, version: version)
         moduleAnalysisCache = nil
+        referenceSnapshots.removeAll(keepingCapacity: true)
     }
 
     public func close(uri: String) {
@@ -84,6 +95,7 @@ public final class GravityWorkspace {
             diskDocuments.removeValue(forKey: key)
         }
         moduleAnalysisCache = nil
+        referenceSnapshots.removeAll(keepingCapacity: true)
     }
 
     public func save(uri: String, text: String?) {
@@ -97,6 +109,7 @@ public final class GravityWorkspace {
             diskDocuments[key] = document(text: diskText, version: nil)
         }
         moduleAnalysisCache = nil
+        referenceSnapshots.removeAll(keepingCapacity: true)
     }
 
     public func text(for uri: String) -> String? {
@@ -113,12 +126,41 @@ public final class GravityWorkspace {
         analysis.diagnostics += importDiagnostics(uri: key, imports: analysis.imports)
         analysis.diagnostics += moduleGraphDiagnostics(for: key, imports: analysis.imports)
         analysis.diagnostics += moduleTypeDiagnostics(for: key)
+        analysis.diagnostics += swiftProtocolDiagnostics(for: key, source: document.text)
+        if document.text.contains("@uiAction") {
+            let actions = AdaScriptUIActionDeclarations.analyze(sources: [.init(path: key, source: document.text)])
+            analysis.diagnostics += actions.diagnostics.map { GravityDiagnostic(message: $0.message, range: $0.range.gravityRange) }
+        }
         analysis.diagnostics += AdaScriptLinter.lint(source: document.text).map { issue in
             GravityDiagnostic(message: issue.rule.message, range: issue.range.gravityRange, severity: .warning, code: issue.rule.rawValue)
         }
         var seenDiagnostics = Set<GravityDiagnostic>()
         analysis.diagnostics = analysis.diagnostics.filter { seenDiagnostics.insert($0).inserted }
         return analysis
+    }
+
+    private func swiftProtocolDiagnostics(for uri: String, source: String) -> [GravityDiagnostic] {
+        guard source.contains("@implements"), let url = Self.fileURL(from: uri), let root = moduleRoot(containing: url) else { return [] }
+        var documents = diskDocuments
+        documents.merge(openDocuments) { _, open in open }
+        let sources = documents.compactMap { key, document -> AdaScriptCompilerSource? in
+            guard document.text.contains("@implements"), let url = Self.fileURL(from: key),
+                self.moduleRoot(containing: url) == root else { return nil }
+            return .init(path: key, source: document.text)
+        }
+        let projectRoot = rootURLs.first(where: { root.path == $0.path || root.path.hasPrefix($0.path + "/") }) ?? root
+        do {
+            let contracts = try AdaScriptSwiftProtocol.contracts(at: projectRoot)
+            let result = AdaScriptSwiftProtocolAnalyzer.analyze(sources: sources, contracts: contracts)
+            return result.diagnostics.filter { $0.path == uri }.map {
+                GravityDiagnostic(message: $0.message, range: $0.range.gravityRange)
+            }
+        } catch {
+            let declaration = AdaScriptAnalyzer.analyze(source: source, path: uri).syntax.types
+                .lazy.flatMap(\.annotations).first(where: { $0.name == "implements" })
+            guard let declaration else { return [] }
+            return [GravityDiagnostic(message: "Invalid Swift protocol schema: \(error)", range: declaration.range.gravityRange)]
+        }
     }
 
     private func moduleTypeDiagnostics(for uri: String) -> [GravityDiagnostic] {
@@ -422,6 +464,7 @@ public final class GravityWorkspace {
             return
         }
         diskDocuments[key] = document(text: text, version: nil)
+        referenceSnapshots.removeAll(keepingCapacity: true)
     }
 
     public func removeFile(uri: String) {
@@ -430,6 +473,82 @@ public final class GravityWorkspace {
             return
         }
         diskDocuments.removeValue(forKey: key)
+        referenceSnapshots.removeAll(keepingCapacity: true)
+    }
+
+    public func setReferenceBuffers(_ documents: [String: String]) {
+        guard referenceBuffers != documents else { return }
+        referenceBuffers = documents
+        referenceSnapshots.removeAll(keepingCapacity: true)
+    }
+
+    public func refreshReferenceFiles(uris: [String]) {
+        for uri in uris {
+            let key = Self.documentKey(uri)
+            guard let url = Self.fileURL(from: uri), Self.isGravitySource(url) else { continue }
+            if let content = try? String(contentsOf: url, encoding: .utf8) {
+                diskDocuments[key] = document(text: content, version: nil)
+            } else {
+                diskDocuments.removeValue(forKey: key)
+            }
+        }
+        referenceSnapshots.removeAll(keepingCapacity: true)
+    }
+
+    public func referenceText(for uri: String) -> String? {
+        let key = Self.documentKey(uri)
+        if let referenceBuffers {
+            return referenceBuffers[key] ?? diskDocuments[key]?.text
+        }
+        return text(for: key)
+    }
+
+    /// Named declarations and their statically resolved occurrences in the configured project.
+    public func referenceGroups(uri: String) -> [GravityReferenceGroup]? {
+        let uri = Self.documentKey(uri)
+        guard let file = Self.fileURL(from: uri),
+            let root = rootURLs.first(where: { Self.contains(file, in: $0) }) else { return nil }
+        let snapshot: ReferenceSnapshot
+        if let current = referenceSnapshots[root] {
+            snapshot = current
+        } else {
+            let overlays = referenceBuffers ?? openDocuments.mapValues(\.text)
+            let documents = diskDocuments.mapValues(\.text).merging(overlays) { _, open in open }
+            var paths: [String: String] = [:]
+            let sources = documents.compactMap { uri, content -> AdaScriptCompilerSource? in
+                guard let url = Self.fileURL(from: uri), Self.contains(url, in: root) else { return nil }
+                let path = Self.referencePath(url, relativeTo: root)
+                guard !path.hasPrefix(".ada/libraries/") else { return nil }
+                paths[path] = uri
+                return AdaScriptCompilerSource(path: path, source: content)
+            }
+            let index = AdaScriptReferenceIndex(sources: sources) { importPath, importer in
+                guard let uri = paths[importer], let importerURL = Self.fileURL(from: uri),
+                    let moduleRoot = self.moduleRoot(containing: importerURL),
+                    case let .source(relativePath) = try? AdaScriptModulePaths.resolveImport(
+                        importPath, from: Self.referencePath(importerURL, relativeTo: moduleRoot)
+                    ) else { return nil }
+                let target = moduleRoot.appendingPathComponent(relativePath).standardizedFileURL
+                guard Self.contains(target, in: root) else { return nil }
+                let path = Self.referencePath(target, relativeTo: root)
+                return paths[path] == nil ? nil : path
+            }
+            snapshot = ReferenceSnapshot(index: index, uriByPath: paths)
+            referenceSnapshots[root] = snapshot
+        }
+        let path = Self.referencePath(file, relativeTo: root)
+        return snapshot.index.declarations(in: path)?.map { declaration in
+            let references = declaration.references.compactMap { reference -> GravityDefinition? in
+                guard let target = snapshot.uriByPath[reference.path] else { return nil }
+                let range = reference.range.gravityRange
+                return GravityDefinition(uri: target, range: range, selectionRange: range)
+            }
+            return GravityReferenceGroup(name: declaration.name, range: declaration.location.range.gravityRange, references: references)
+        }
+    }
+
+    private static func referencePath(_ url: URL, relativeTo root: URL) -> String {
+        String(url.path.dropFirst(root.path.count).drop(while: { $0 == "/" }))
     }
 
     private func workspaceSymbols(for uri: String) -> [GravitySymbol] {
@@ -666,6 +785,7 @@ public final class GravityWorkspace {
     private func reloadDiskDocuments() {
         diskDocuments.removeAll(keepingCapacity: true)
         moduleAnalysisCache = nil
+        referenceSnapshots.removeAll(keepingCapacity: true)
         let resourceKeys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey]
         for rootURL in rootURLs {
             guard

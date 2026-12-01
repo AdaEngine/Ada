@@ -3361,5 +3361,19 @@
   "The sign-in service could not be reached. Try again.": "Служба входа недоступна. Повторите попытку.",
   "The downloaded archive is invalid or unsupported.": "Скачанный архив повреждён или не поддерживается.",
   "The download does not contain a supported GLB model.": "В скачанном файле нет поддерживаемой модели GLB.",
-  "Choose which model to import from the download.": "Выберите модель из скачанного файла для импорта."
+  "Choose which model to import from the download.": "Выберите модель из скачанного файла для импорта.",
+  "{0} reference": "{0} ссылка",
+  "{0} references": "{0} ссылок",
+  "{0} references (few)": "{0} ссылки",
+  "Script action bindings": "Действия скрипта",
+  "UI action": "Действие UI",
+  "Handler": "Обработчик",
+  "Add binding": "Добавить привязку",
+  "Remove binding": "Убрать привязку",
+  "Choose a .ui source with named actions.": "Выбери .ui-файл с именованными действиями.",
+  "Select action": "Выбрать действие",
+  "Select script": "Выбрать скрипт",
+  "Select handler": "Выбрать метод",
+  "The action or handler is missing or incompatible.": "Действие или обработчик отсутствует либо не подходит.",
+  "Invalid script actions JSON.": "JSON действий скрипта содержит ошибку."
 }

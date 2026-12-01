@@ -11,13 +11,76 @@ package struct UIScriptFieldSnapshot {
     }
 }
 
+package struct UIScriptActionOwner: Equatable {
+    package let identity: ObjectIdentifier
+    package let generation: UInt64
+
+    package init(identity: ObjectIdentifier, generation: UInt64) {
+        self.identity = identity
+        self.generation = generation
+    }
+}
+
 /// Detached UI values. UI callbacks enqueue writes; only the script synchronization system applies them.
 @MainActor
 final class UIScriptBindingData {
     let context: UIBindingContext
     private var slots: [String: Slot] = [:]
+    private var actions: [QueuedAction] = []
+    private var actionOwners: [String: UIScriptActionOwner] = [:]
+    private var actionErrors: [String: String] = [:]
 
-    init(values: [String: UIValue]) { context = UIBindingContext(values: values) }
+    private struct QueuedAction {
+        let name: String
+        let owner: UIScriptActionOwner
+        let arguments: [String: UIValue]
+    }
+
+    init(values: [String: UIValue], actions: [String: UIScriptActionBinding]) {
+        context = UIBindingContext(values: values)
+        for name in actions.keys {
+            context.on(name) { [weak self] arguments in
+                guard let self, let owner = self.actionOwners[name] else { return }
+                self.actions.append(QueuedAction(name: name, owner: owner, arguments: arguments))
+            }
+        }
+    }
+
+    func dispatch(
+        mappings: [String: UIScriptActionBinding],
+        owner: (UIScriptActionBinding) throws -> UIScriptActionOwner,
+        invoke: (UIScriptActionBinding, [String: UIValue]) throws -> Void
+    ) {
+        for (name, mapping) in mappings {
+            do {
+                let activeOwner = try owner(mapping)
+                if actionOwners.updateValue(activeOwner, forKey: name) != activeOwner {
+                    actionErrors[name] = nil
+                }
+            } catch {
+                actionOwners[name] = nil
+                reportAction(name, error: error)
+            }
+        }
+        let pending = actions
+        actions.removeAll(keepingCapacity: true)
+        for action in pending {
+            guard let mapping = mappings[action.name], actionOwners[action.name] == action.owner else { continue }
+            do {
+                try invoke(mapping, action.arguments)
+                actionErrors[action.name] = nil
+            } catch {
+                reportAction(action.name, error: error)
+            }
+        }
+    }
+
+    private func reportAction(_ name: String, error: any Error) {
+        let message = "UI action '\(name)': \(error.localizedDescription)"
+        guard actionErrors[name] != message else { return }
+        actionErrors[name] = message
+        context.report(UIDiagnostic(message))
+    }
 
     func synchronize(
         mappings: [String: UIScriptFieldBinding],

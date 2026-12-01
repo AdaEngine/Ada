@@ -354,6 +354,7 @@ private final class GravityScriptableObject: ScriptableObject, @unchecked Sendab
     // swiftlint:disable:next strict_fileprivate
     fileprivate var definition: GravityScriptableDefinition
     private var instanceID: Foundation.UUID?
+    @MainActor private var uiGeneration: UInt64 = 0
     private var initializationFailed = false
     private var payload: [String: ReflectedFieldValue]
 
@@ -378,6 +379,25 @@ private final class GravityScriptableObject: ScriptableObject, @unchecked Sendab
         }
         payload[name] = converted
         return true
+    }
+
+    @MainActor
+    override var uiActionGeneration: UInt64 { uiGeneration }
+
+    @MainActor
+    override func uiActionArity(_ method: String) -> Int? {
+        guard instanceID != nil else { return nil }
+        return definition.runtime.uiActions[definition.schema.className]?[method]
+    }
+
+    @MainActor
+    override func invokeUIAction(_ method: String, arguments: [String: ReflectedFieldValue], context: ScriptableObjectContext) throws {
+        guard let instanceID, let arity = uiActionArity(method) else { throw ScriptableObjectUIActionError.unavailable(method) }
+        guard arguments.isEmpty == (arity == 0) else { throw ScriptableObjectUIActionError.invalidArguments(method) }
+        try definition.runtime.callUIAction(
+            instanceID: instanceID, method: method, arguments: arguments, context: context, bindings: definition.bindings
+        )
+        refreshPayload()
     }
 
     private static func compatible(_ value: ReflectedFieldValue, with current: ReflectedFieldValue) -> ReflectedFieldValue? {
@@ -480,6 +500,7 @@ private final class GravityScriptableObject: ScriptableObject, @unchecked Sendab
     }
 
     override func destroy(context: ScriptableObjectContext) {
+        uiGeneration &+= 1
         guard let instanceID else {
             return
         }
@@ -522,6 +543,7 @@ private final class GravityScriptableObject: ScriptableObject, @unchecked Sendab
             definition.runtime.remove(instanceID: instanceID)
             self.instanceID = nil
         }
+        uiGeneration &+= 1
         definition = next
         initializationFailed = false
     }
@@ -616,6 +638,7 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
         case destroy
     }
 
+    let uiActions: [String: [String: Int]]
     private let factoryNamesByClass: [String: String]
     /// Script `@component` structs of this module, which have no native Swift type.
     private let runtimeComponents: [RuntimeComponentDescriptor]
@@ -650,6 +673,7 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
         if communityPolicy != nil { for source in sources { try AdaScriptCommunityLowerer.validate(source: source.source) } }
         let componentConstructors = AdaScriptComponentRuntime.linkedConstructors()
         let module = try GravityScriptModuleResolver.resolve(sources)
+        uiActions = try AdaScriptUIActionDeclarations.parse(sources: sources)
         for schema in schemas {
             for callback in LifecycleCallback.allCases {
                 try module.requireSynchronousCallback(
@@ -830,6 +854,29 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
             _ = instance.callMethod(named: method, with: [lifecycleContext])
             if delegate.errors.count > diagnosticStart {
                 hasFailed = true
+            }
+        }
+    }
+
+    func callUIAction(
+        instanceID: Foundation.UUID, method: String, arguments: [String: ReflectedFieldValue],
+        context: ScriptableObjectContext, bindings: [ResolvedGravityScriptableBinding]
+    ) throws {
+        try AdaScriptRuntimeCoordinator.lock.withLock {
+            guard !hasFailed, let instance = instances[instanceID], instance.hasMethod(named: method) else {
+                throw ScriptableObjectUIActionError.unavailable(method)
+            }
+            communityBudget?.reset()
+            let graphLease = AnnotatedGravityQueryLease()
+            defer { graphLease.isActive = false }
+            let inputBindings = bind(bindings, to: instance, context: context, graphLease: graphLease)
+            defer { for input in inputBindings { input.invalidate() } }
+            let start = delegate.errors.count
+            let values: [Any] = arguments.isEmpty ? [] : [AdaScriptNetworkValueBridge(values: arguments, virtualMachine: virtualMachine)]
+            _ = instance.callMethod(named: method, with: values)
+            if delegate.errors.count > start {
+                hasFailed = true
+                throw AdaScriptError.compilation(Array(delegate.errors.dropFirst(start)))
             }
         }
     }

@@ -1,5 +1,6 @@
 @testable import AdaPlatform
-@testable import AdaUI
+@_spi(AdaEngine) @testable import AdaUI
+import AdaUtils
 import Math
 import Testing
 
@@ -7,6 +8,25 @@ import Testing
 struct ClipContainmentTests {
     init() async throws {
         try Application.prepareForTest()
+    }
+
+    @Test
+    func scrollViewportClipFollowsItsContainer() {
+        let container = UIContainerView(
+            rootView: ScrollView(.vertical) {
+                Color.red.frame(width: 100, height: 200)
+            }
+        )
+        container.frame = Rect(x: 45, y: 30, width: 100, height: 90)
+        container.layoutSubviews()
+        let context = UIGraphicsContext()
+        container.draw(with: context)
+        #expect(context.getDrawCommands().contains { command in
+            if case let .pushClipRect(rect) = command {
+                return rect == container.frame
+            }
+            return false
+        })
     }
 
     @Test(arguments: [false, true])

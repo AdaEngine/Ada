@@ -51,6 +51,12 @@
                 Logger(label: "org.adaengine.linux").error("Cannot create X11 window")
                 return
             }
+            if window.configuration.chrome == .borderless, window.configuration.level == .floating, !window.configuration.makeKey {
+                // A context menu must stay above its parent without asking the window manager to take keyboard focus.
+                var attributes = XSetWindowAttributes()
+                attributes.override_redirect = 1
+                unsafe XChangeWindowAttributes(display.pointer, handle, UInt(CWOverrideRedirect), &attributes)
+            }
             let native = LinuxSystemWindow(display: display, handle: handle)
             nativeWindows[window.id] = native
             windowIDs[handle] = window.id

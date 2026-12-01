@@ -101,6 +101,7 @@ extension EditorViewModel {
                         succeeded: result.succeeded && result.indexBuildResult?.succeeded != false
                     )
                 self.workspaceTask = nil
+                self.refreshOtherReferenceDocuments()
                 self.refreshPreviewForActiveDocument()
             }
         }

@@ -522,6 +522,7 @@ var targets: [Target] = [
         name: "AdaScripting",
         dependencies: [
             "AdaAnimation",
+            "AdaEngineMacros",
             "AdaScriptCompilerCore",
             "AdaApp",
             "AdaAssets",
@@ -1287,8 +1288,14 @@ targets += [
         name: "AdaScriptingTests",
         dependencies: [
             "AdaScriptCompilerCore", "AdaScripting", "AdaApp", "AdaECS", "AdaInput", "AdaMultiplayer", "AdaRender", "AdaScene", "AdaSprite", "AdaTransform", "AdaUI", "Math",
+            "AdaScriptInterfaceFixturePlugin",
             .product(name: "Yams", package: "Yams"),
         ] + ["AdaScriptAOTFixture"],
+    ),
+    .target(
+        name: "AdaScriptInterfaceFixturePlugin",
+        dependencies: ["AdaApp", "AdaScripting"],
+        path: "Tests/AdaScriptInterfaceFixturePlugin"
     ),
     .testTarget(
         name: "AdaAssetsTests",
@@ -1441,7 +1448,7 @@ package.targets.append(.target(
     name: "AdaScriptAOTFixture",
     dependencies: [.product(name: "CGravity", package: "gravity-lang")],
     path: "Tests/AdaScriptAOTFixture",
-    exclude: ["Movement.ada", "HostAdapters.ada", "Async.ada", "Navigation.ada", "ShaderGraph.ada"],
+    exclude: ["Movement.ada", "HostAdapters.ada", "Async.ada", "Navigation.ada", "ShaderGraph.ada", "SwiftInterfaces.ada"],
     publicHeadersPath: "include"
 ))
 

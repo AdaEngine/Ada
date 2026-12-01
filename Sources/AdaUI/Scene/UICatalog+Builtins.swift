@@ -43,6 +43,7 @@ extension UICatalog {
         }
         let horizontalStack = [number("spacing", 8), choice("alignment", "center", ["top", "center", "bottom"])]
         let verticalStack = [number("spacing", 8), choice("alignment", "center", ["leading", "center", "trailing"])]
+        let controlStateActions = ["pointerEnter", "pointerLeave", "focusGained", "focusLost"].map { UIActionSignature($0) }
         return [
             view("Text", [string("text", "Text")]) { AnyView(Text($0.string("text"))) },
             view("ItemBoard", [.init("snapshot", type: .string, defaultValue: .string(""), isBinding: true), .init("command", type: .string, defaultValue: .string(""), isBinding: true)]) { c in
@@ -108,11 +109,11 @@ extension UICatalog {
             view("ScrollView", [choice("axis", "vertical", ["vertical", "horizontal"])], content: .single) { c in
                 AnyView(ScrollView(c.string("axis") == "horizontal" ? .horizontal : .vertical) { c.content })
             },
-            view("Button", [string("title", "Button")], content: .children, actions: [.init("action")]) { c in
-                if c.children.isEmpty {
-                    return AnyView(Button(c.string("title")) { c.perform("action") })
-                }
-                return AnyView(Button(action: { c.perform("action") }, label: { c.content }))
+            view("Button", [string("title", "Button")], content: .children, actions: [.init("action")] + controlStateActions) { c in
+                let button = c.children.isEmpty
+                    ? Button(c.string("title")) { c.perform("action") }
+                    : Button(action: { c.perform("action") }, label: { c.content })
+                return c.controlStateEvents(for: button)
             },
             view(
                 "VirtualJoystick",
@@ -149,18 +150,18 @@ extension UICatalog {
                     )
                 )
             },
-            view("TriggerButton", [string("title", "Action"), .init("sequence", type: .number, defaultValue: .number(0), isBinding: true)]) { c in
+            view("TriggerButton", [string("title", "Action"), .init("sequence", type: .number, defaultValue: .number(0), isBinding: true)], actions: controlStateActions) { c in
                 guard let value = c.bindings["sequence"] else {
                     throw UIDiagnostic("TriggerButton requires a sequence binding.")
                 }
-                return AnyView(Button(c.string("title")) { value.wrappedValue = .number((value.wrappedValue.number ?? 0) + 1) })
+                return c.controlStateEvents(for: Button(c.string("title")) { value.wrappedValue = .number((value.wrappedValue.number ?? 0) + 1) })
             },
-            view("ToggleButton", [string("title", "Toggle"), .init("isOn", type: .bool, defaultValue: .bool(false), isBinding: true)], content: .children) { c in
+            view("ToggleButton", [string("title", "Toggle"), .init("isOn", type: .bool, defaultValue: .bool(false), isBinding: true)], content: .children, actions: controlStateActions) { c in
                 guard let binding = c.bindings["isOn"] else {
                     throw UIDiagnostic("ToggleButton requires an isOn binding.")
                 }
-                return AnyView(
-                    Button(action: { binding.wrappedValue = .bool(!(binding.wrappedValue.bool ?? false)) }, label: {
+                return c.controlStateEvents(
+                    for: Button(action: { binding.wrappedValue = .bool(!(binding.wrappedValue.bool ?? false)) }, label: {
                         if c.children.isEmpty {
                             AnyView(Text(c.string("title")))
                         } else {
@@ -169,11 +170,11 @@ extension UICatalog {
                     })
                 )
             },
-            view("Toggle", [string("title", "Toggle"), .init("isOn", type: .bool, defaultValue: .bool(false), isBinding: true)]) { c in
+            view("Toggle", [string("title", "Toggle"), .init("isOn", type: .bool, defaultValue: .bool(false), isBinding: true)], actions: controlStateActions) { c in
                 guard let binding = c.bindings["isOn"] else {
                     throw UIDiagnostic("Toggle requires an isOn binding.")
                 }
-                return AnyView(Toggle(c.string("title"), isOn: Binding(
+                return c.controlStateEvents(for: Toggle(c.string("title"), isOn: Binding(
                     get: { binding.wrappedValue.bool ?? false },
                     set: { binding.wrappedValue = .bool($0) }
                 )))
@@ -196,12 +197,30 @@ extension UICatalog {
                       step.isFinite, step >= 0, let value = c.bindings["value"] else { throw UIDiagnostic("Invalid Slider bounds, step, or binding.") }
                 return AnyView(Slider(value: Binding(get: { value.wrappedValue.number ?? lower }, set: { value.wrappedValue = .number($0) }), in: lower...upper, step: step))
             },
-            view("TextField", [string("placeholder"), .init("text", type: .string, defaultValue: .string(""), isBinding: true)]) { c in
-                AnyView(TextField(c.string("placeholder"), text: c.textBinding("text")))
+            view(
+                "TextField", [string("placeholder"), .init("text", type: .string, defaultValue: .string(""), isBinding: true)],
+                actions: controlStateActions + [
+                    .init("textInserted", parameters: [string("text"), string("inserted")]),
+                    .init("textDeleted", parameters: [string("text"), string("deleted")])
+                ]
+            ) { c in
+                c.controlStateEvents(
+                    for: TextField(c.string("placeholder"), text: c.textBinding("text"))
+                        .onUserEdit { edit in
+                            if !edit.deleted.isEmpty {
+                                c.perform("textDeleted", arguments: ["text": .string(edit.text), "deleted": .string(edit.deleted)])
+                            }
+                            if !edit.inserted.isEmpty {
+                                c.perform("textInserted", arguments: ["text": .string(edit.text), "inserted": .string(edit.inserted)])
+                            }
+                        }
+                )
             },
-            view("TextEditor", [.init("text", type: .string, defaultValue: .string(""), isBinding: true)]) { AnyView(TextEditor(text: $0.textBinding("text"))) },
-            view("SearchBar", [string("prompt", "Search"), .init("text", type: .string, defaultValue: .string(""), isBinding: true)]) {
-                AnyView(SearchBar(text: $0.textBinding("text"), prompt: $0.string("prompt")))
+            view("TextEditor", [.init("text", type: .string, defaultValue: .string(""), isBinding: true)], actions: controlStateActions) { c in
+                c.controlStateEvents(for: TextEditor(text: c.textBinding("text")))
+            },
+            view("SearchBar", [string("prompt", "Search"), .init("text", type: .string, defaultValue: .string(""), isBinding: true)], actions: controlStateActions) { c in
+                c.controlStateEvents(for: SearchBar(text: c.textBinding("text"), prompt: c.string("prompt")))
             },
             view("Rectangle", [color("color", "#ffffffff")]) { AnyView(RectangleShape().fill(try $0.color("color"))) },
             view("RoundedRectangle", [number("cornerRadius", 8), color("color", "#ffffffff")]) {
@@ -218,6 +237,14 @@ extension UICatalog {
 }
 
 extension UIFactoryContext {
+    fileprivate func controlStateEvents(for control: some View) -> AnyView {
+        guard actions["focusGained"] != nil || actions["focusLost"] != nil ||
+            actions["pointerEnter"] != nil || actions["pointerLeave"] != nil else { return AnyView(control) }
+        return AnyView(control
+            .onContainedFocusChange { perform($0 ? "focusGained" : "focusLost") }
+            .onHover { perform($0 ? "pointerEnter" : "pointerLeave") })
+    }
+
     var horizontalAlignment: HorizontalAlignment {
         switch string("alignment") {
         case "leading": .leading
