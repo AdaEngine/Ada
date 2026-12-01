@@ -3458,5 +3458,9 @@
   "Enter a whole number.": "Enter a whole number.",
   "Enter a number from {0} to {1}.": "Enter a number from {0} to {1}.",
   "Unlimited": "Unlimited",
-  "Marker Offset": "Marker Offset"
+  "Marker Offset": "Marker Offset",
+  "Look Preset": "Look Preset",
+  "Neutral": "Neutral",
+  "Filmic": "Filmic",
+  "Applies a set of exposure, bloom and vignette values. You can edit them afterwards.": "Applies a set of exposure, bloom and vignette values. You can edit them afterwards."
 }

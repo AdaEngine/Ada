@@ -3458,5 +3458,9 @@
   "Enter a whole number.": "Введите целое число.",
   "Enter a number from {0} to {1}.": "Введите число от {0} до {1}.",
   "Unlimited": "Без ограничения",
-  "Marker Offset": "Смещение маркера"
+  "Marker Offset": "Смещение маркера",
+  "Look Preset": "Предустановка вида",
+  "Neutral": "Нейтральная",
+  "Filmic": "Кинематографичная",
+  "Applies a set of exposure, bloom and vignette values. You can edit them afterwards.": "Задаёт экспозицию, свечение и виньетку. Значения можно изменить потом."
 }

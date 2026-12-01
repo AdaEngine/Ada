@@ -513,7 +513,7 @@
       },
       {
         "kind": "text",
-        "text": "• Building Ada\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• Compile modular WESL shaders",
+        "text": "• Building Ada\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Camera Look Presets\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• Compile modular WESL shaders",
         "level": 0,
         "links": [
           {
@@ -551,6 +551,10 @@
           {
             "title": "Atmosphere",
             "destination": "Atmosphere"
+          },
+          {
+            "title": "Camera Look Presets",
+            "destination": "CameraLook"
           },
           {
             "title": "Game diagnostics overlay",
@@ -4904,6 +4908,104 @@
       {
         "kind": "text",
         "text": "• The camera stays inside the atmosphere; planetary views from space are not a goal.\n• The ground below the horizon is a lit planet surface, so over an empty world the\n  horizon is a clear edge. Cover the ground with geometry or fog to soften it.\n• Terrain and objects do not shadow the haze, and clouds do not shadow anything.\n• Haze is computed from the camera's point of view for 8, 16 or 24 distance\n  slices, depending on the tier. Very large `aerialPerspectiveMaxDistance` values\n  spread those slices thinly.\n• The shaders are shared by every SAGA backend, but this feature was checked only on\n  the Vulkan backend. Metal and browser results have not been verified, and their\n  golden-frame references are not recorded yet.",
+        "level": 0,
+        "links": []
+      }
+    ]
+  },
+  {
+    "id": "CameraLook",
+    "title": "Camera Look Presets",
+    "section": "AdaEngine",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/3D/CameraLook.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Give a 3D camera a cinematic look in one step. A look preset sets a camera's\nexposure, bloom and vignette together, similar to what a new camera shows in\nengines such as Unreal Engine 5: the image adapts to bright and dark areas,\nbright lights glow softly and the corners darken slightly.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A preset only copies values into the camera's `Environment3D.postProcess`. The\nscene stores those values, not the preset's name, so you can edit any of them\nafterwards and a scene made with a preset opens in any engine version.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Presets",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| Setting | Neutral | Filmic |\n| --- | --- | --- |\n| Tone mapper | ACES | ACES |\n| Exposure compensation | 0 EV | 0 EV |\n| Auto exposure | Off | On, −3 to +3 EV |\n| Adaptation when the scene darkens (`speedUp`) | 1 | 1 |\n| Adaptation when the scene brightens (`speedDown`) | 2.5 | 3 |\n| Bloom | Off | On: intensity 0.3, threshold 0.8, soft knee 0.5, scatter 0.7 |\n| Vignette | 0 | 0.4, radius 0.75, smoothness 0.4 |",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Neutral** is the engine default: `PostProcess3D()` and a new `Environment3D()`\nuse it, so existing scenes are unchanged.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A preset owns only the settings in the table. Applying one leaves color grading,\nthe color-correction LUT and curves, depth of field, lens effects and motion\nblur exactly as they were. Motion blur is not part of **Filmic**.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Apply a Preset in Ada Studio",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Select a camera that has an **Environment 3D** component.\n2\\. In the Inspector, open **Look Preset** at the top of Environment 3D and\n   choose **Filmic** or **Neutral**.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Choosing a preset is a single edit: one **Undo** restores all previous values.\nIf you then change any setting from the table, **Look Preset** shows\n**Custom**. Your edit is kept; choose a preset again to replace it.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Add Entity → Camera 3D** creates a camera that already has Environment 3D\nwith the **Filmic** look. 2D cameras are unchanged.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Apply a Preset in Code",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "var environment = Environment3D()\nenvironment.postProcess = PostProcessPreset3D.filmic.applied(to: environment.postProcess)\n\napp.main.spawn(\n    \"Camera\",\n    bundle: Camera3D(camera: camera, transform: Transform(position: [0, 2, 5]), environment: environment)\n)",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`PostProcessPreset3D.filmic.settings` returns the full preset values on top of\nthe engine defaults. `PostProcessPreset3D.matching(_:)` returns the preset that\na `PostProcess3D` value currently matches, or `nil` after you edit a preset\nsetting.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Cost and Limitations",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• No new render pass is added. **Filmic** turns on the existing bloom chain and\n  auto-exposure meter, which cost one downsample/upsample chain and one small\n  metering pass per camera. These run on every supported backend: Metal and\n  Vulkan through SAGA, and WebGPU in the browser.\n• The look is close to Unreal Engine's default, not identical. AdaEngine uses\n  an ACES fit rather than Unreal's adjustable filmic curve, and it has no lens\n  flares. Screen-space reflections stay a separate Environment 3D setting.\n• Field of view is not part of a preset. AdaEngine measures\n  `PerspectiveProjection.fieldOfView` vertically (70° by default, about 102°\n  wide at 16:9). Unreal's 90° horizontal default is about 59° vertical.\n• Auto exposure starts at 0 EV and adapts over a few seconds. For screenshots\n  or tests that need a stable first frame, set both adaptation speeds to\n  `.infinity`.",
         "level": 0,
         "links": []
       }

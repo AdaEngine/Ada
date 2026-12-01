@@ -43,6 +43,7 @@ For more details and guides, check out the tutorials below.
 - <doc:AnimationIK>
 - <doc:FullBodyIK>
 - <doc:Atmosphere>
+- <doc:CameraLook>
 - <doc:GameDiagnosticsOverlay>
 - <doc:MovieMaker>
 - <doc:PipelinedRendering>

@@ -1,0 +1,84 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Camera Look Presets mockup</title>
+<style>
+:root{--bg:#1e1f22;--surface:#27292e;--elev:#18191d;--border:#42464e;--text:#dfe1e5;--muted:#8b919b;--blue:#3574f0}
+*{box-sizing:border-box}
+body{margin:0;padding:24px;background:#141518;color:var(--text);font:13px/1.35 "Segoe UI",system-ui,sans-serif;width:1180px}
+h1{font-size:15px;margin:0 0 4px}.sub{color:var(--muted);margin:0 0 18px}
+.row{display:flex;gap:20px;align-items:flex-start}
+.col{width:368px}
+.cap{color:var(--muted);font-size:12px;margin:0 0 8px}
+.panel{background:var(--bg);border:1px solid var(--border);border-radius:6px;overflow:visible}
+.hdr{display:flex;align-items:center;gap:6px;padding:7px 10px;background:var(--surface);border-bottom:1px solid var(--border);font-weight:600;border-radius:6px 6px 0 0}
+.chev{width:10px;height:10px;fill:var(--muted)}
+.f{display:grid;grid-template-columns:128px 1fr;align-items:center;gap:8px;padding:5px 10px;min-height:30px;position:relative}
+.f label{color:var(--muted)}
+.dd{position:relative;display:flex;align-items:center;justify-content:space-between;height:24px;padding:0 8px;background:var(--elev);border:1px solid var(--border);border-radius:4px}
+.dd.focus{outline:2px solid var(--blue);outline-offset:1px}
+.dd.open{border-color:var(--blue)}
+.dd .v.custom{color:var(--muted);font-style:italic}
+.menu{position:absolute;left:0;right:0;top:27px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:3px;z-index:3;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.mi{display:flex;justify-content:space-between;padding:4px 8px;border-radius:3px}
+.mi.hover{background:rgba(53,116,240,.28)}
+.mi .chk{color:var(--blue)}
+.num{height:24px;padding:3px 8px;background:var(--elev);border:1px solid var(--border);border-radius:4px}
+.num.changed{}
+.sec{padding:6px 10px 2px;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em;border-top:1px solid var(--border);margin-top:4px}
+.tip{position:absolute;left:138px;top:34px;width:220px;background:#0f1012;border:1px solid var(--border);border-radius:4px;padding:6px 8px;font-size:12px;z-index:4}
+.tog{width:28px;height:16px;border-radius:8px;background:var(--blue);position:relative}.tog:after{content:"";position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff}
+.tog.off{background:#3a3d44}.tog.off:after{left:2px;right:auto}
+.note{margin-top:8px;color:var(--muted);font-size:12px}
+.badge{display:inline-block;background:var(--blue);color:#fff;border-radius:9px;padding:0 6px;font-size:11px;margin-right:4px}
+</style></head><body>
+<h1>Environment 3D inspector — Look Preset (proposal)</h1>
+<p class="sub">Shared DropDown control, first row of Environment 3D. Studio dark theme tokens from Theme.swift. Reference: Godot/IntelliJ compact inspector rows.</p>
+<div class="row">
+
+<div class="col"><p class="cap"><span class="badge">1</span>Closed, focused (keyboard) + tooltip</p>
+<div class="panel">
+ <div class="hdr"><svg class="chev" viewBox="0 0 10 10"><path d="M1 3l4 4 4-4z"/></svg>Environment 3D</div>
+ <div class="f"><label>Look Preset</label><div class="dd focus"><span class="v">Filmic</span><svg class="chev" viewBox="0 0 10 10"><path d="M1 3l4 4 4-4z"/></svg></div>
+  <div class="tip">Applies a set of exposure, bloom and vignette values. You can edit them afterwards.</div></div>
+ <div class="f" style="margin-top:62px"><label>Exposure (EV)</label><div class="num">0</div></div>
+ <div class="f"><label>Tone Mapper</label><div class="dd"><span class="v">aces</span><svg class="chev" viewBox="0 0 10 10"><path d="M1 3l4 4 4-4z"/></svg></div></div>
+ <div class="sec">Auto Exposure</div>
+ <div class="f"><label>Enabled</label><div class="tog"></div></div>
+ <div class="sec">Bloom</div>
+ <div class="f"><label>Enabled</label><div class="tog"></div></div>
+ <div class="f"><label>Intensity</label><div class="num">0.3</div></div>
+ <div class="sec">Vignette</div>
+ <div class="f"><label>Intensity</label><div class="num">0.4</div></div>
+</div></div>
+
+<div class="col"><p class="cap"><span class="badge">2</span>Open, pointer hovering “Neutral”</p>
+<div class="panel">
+ <div class="hdr"><svg class="chev" viewBox="0 0 10 10"><path d="M1 3l4 4 4-4z"/></svg>Environment 3D</div>
+ <div class="f"><label>Look Preset</label><div class="dd open"><span class="v">Filmic</span><svg class="chev" viewBox="0 0 10 10"><path d="M1 7l4-4 4 4z"/></svg>
+  <div class="menu"><div class="mi hover"><span>Neutral</span><span></span></div><div class="mi"><span>Filmic</span><span class="chk">✓</span></div></div></div></div>
+ <div class="f"><label>Exposure (EV)</label><div class="num">0</div></div>
+ <div class="f"><label>Tone Mapper</label><div class="dd"><span class="v">aces</span><svg class="chev" viewBox="0 0 10 10"><path d="M1 3l4 4 4-4z"/></svg></div></div>
+ <div class="sec">Auto Exposure</div>
+ <div class="f"><label>Enabled</label><div class="tog"></div></div>
+ <div class="sec">Bloom</div>
+ <div class="f"><label>Enabled</label><div class="tog"></div></div>
+ <div class="f"><label>Intensity</label><div class="num">0.3</div></div>
+</div>
+<p class="note">Choosing writes all preset fields as one undo step. Esc closes and returns focus to the control. Selection mark uses the bundled Material Symbols “check” in production.</p></div>
+
+<div class="col"><p class="cap"><span class="badge">3</span>Custom after editing Bloom Intensity (Russian)</p>
+<div class="panel">
+ <div class="hdr"><svg class="chev" viewBox="0 0 10 10"><path d="M1 3l4 4 4-4z"/></svg>Окружение 3D</div>
+ <div class="f"><label>Предустановка вида</label><div class="dd"><span class="v custom">Пользовательская</span><svg class="chev" viewBox="0 0 10 10"><path d="M1 3l4 4 4-4z"/></svg></div></div>
+ <div class="f"><label>Экспозиция (EV)</label><div class="num">0</div></div>
+ <div class="f"><label>Тональная кривая</label><div class="dd"><span class="v">aces</span><svg class="chev" viewBox="0 0 10 10"><path d="M1 3l4 4 4-4z"/></svg></div></div>
+ <div class="sec">Автоэкспозиция</div>
+ <div class="f"><label>Включено</label><div class="tog"></div></div>
+ <div class="sec">Свечение</div>
+ <div class="f"><label>Включено</label><div class="tog"></div></div>
+ <div class="f"><label>Интенсивность</label><div class="num changed">0.55</div></div>
+ <div class="sec">Виньетка</div>
+ <div class="f"><label>Интенсивность</label><div class="num">0.4</div></div>
+</div>
+<p class="note">“Custom” is shown, not selectable. Long Russian labels fit the 128 px label column; narrower inspectors wrap the label.</p></div>
+
+</div></body></html>

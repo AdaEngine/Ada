@@ -272,9 +272,10 @@ struct EditorSceneModel: Codable, Equatable, Sendable {
                 []
             case .sceneInstance:
                 [EditorBuiltInComponentType.sceneInstance]
-            case .camera2D,
-                .camera3D:
+            case .camera2D:
                 [EditorBuiltInComponentType.camera, EditorBuiltInComponentType.visibility]
+            case .camera3D:
+                [EditorBuiltInComponentType.camera, EditorBuiltInComponentType.visibility, EditorBuiltInComponentType.environment3D]
             case .sprite:
                 [EditorBuiltInComponentType.sprite]
             case .spine2D:
@@ -322,6 +323,10 @@ struct EditorSceneModel: Codable, Equatable, Sendable {
             entities[entityIndex].components[EditorBuiltInComponentType.transform]?["position"] = .array([
                 .double(0), .double(0), .double(5),
             ])
+            if var environment = entities[entityIndex].components[EditorBuiltInComponentType.environment3D] {
+                EditorEnvironment3DLookPreset.apply(.filmic, to: &environment)
+                entities[entityIndex].components[EditorBuiltInComponentType.environment3D] = environment
+            }
         }
         return entities[entityIndex]
     }
@@ -381,6 +386,13 @@ struct EditorSceneModel: Codable, Equatable, Sendable {
 
         if [EditorBuiltInComponentType.physicsBody2D, EditorBuiltInComponentType.physicsBody3D].contains(typeName) {
             payload = EditorComponentRegistry.resolvedPhysicsPayload(payload, is3D: typeName == EditorBuiltInComponentType.physicsBody3D)
+        }
+        if typeName == EditorBuiltInComponentType.environment3D, field.key == EditorEnvironment3DLookPreset.fieldKey {
+            // The look preset row is not stored; it writes the preset's values in this one edit.
+            guard let preset = PostProcessPreset3D(rawValue: value) else { return }
+            EditorEnvironment3DLookPreset.apply(preset, to: &payload)
+            entities[entityIndex].components[typeName] = payload
+            return
         }
         field.write(value, to: &payload)
         entities[entityIndex].components[typeName] = payload
