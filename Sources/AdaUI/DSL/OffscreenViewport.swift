@@ -43,16 +43,29 @@ package struct OffscreenViewportView: View, ViewNodeBuilder {
 
     let delegate: any OffscreenViewportDelegate
     let isInteractive: Bool
+    let activatesOnFocus: Bool
     let updatesWhenWindowInactive: Bool
 
-    package init(delegate: any OffscreenViewportDelegate, isInteractive: Bool = true, updatesWhenWindowInactive: Bool = true) {
+    package init(
+        delegate: any OffscreenViewportDelegate,
+        isInteractive: Bool = true,
+        updatesWhenWindowInactive: Bool = true,
+        activatesOnFocus: Bool = false
+    ) {
         self.delegate = delegate
         self.isInteractive = isInteractive
         self.updatesWhenWindowInactive = updatesWhenWindowInactive
+        self.activatesOnFocus = activatesOnFocus
     }
 
     func buildViewNode(in _: BuildContext) -> ViewNode {
-        OffscreenViewportNode(delegate: delegate, isInteractive: isInteractive, updatesWhenWindowInactive: updatesWhenWindowInactive, content: self)
+        OffscreenViewportNode(
+            delegate: delegate,
+            isInteractive: isInteractive,
+            updatesWhenWindowInactive: updatesWhenWindowInactive,
+            activatesOnFocus: activatesOnFocus,
+            content: self
+        )
     }
 }
 
@@ -88,8 +101,10 @@ private final class OffscreenViewportNode: ViewNode {
     private let viewportRenderer: any OffscreenViewportDelegate
     private var lastReportedSize: SizeInt = .zero
     private var isActive = false
+    private var hasKeyboardFocus = false
     private var didBootstrap = false
     private var isInteractive: Bool
+    private var activatesOnFocus: Bool
     private var updatesWhenWindowInactive: Bool
     private var isRenderingEnabled = true
     private var pressedKeys: [KeyCode: KeyEvent] = [:]
@@ -102,10 +117,17 @@ private final class OffscreenViewportNode: ViewNode {
         false
     }
 
-    init<C: View>(delegate: any OffscreenViewportDelegate, isInteractive: Bool, updatesWhenWindowInactive: Bool, content: C) {
+    init<C: View>(
+        delegate: any OffscreenViewportDelegate,
+        isInteractive: Bool,
+        updatesWhenWindowInactive: Bool,
+        activatesOnFocus: Bool,
+        content: C
+    ) {
         self.viewportRenderer = delegate
         self.isInteractive = isInteractive
         self.updatesWhenWindowInactive = updatesWhenWindowInactive
+        self.activatesOnFocus = activatesOnFocus
         super.init(content: content)
     }
 
@@ -118,6 +140,7 @@ private final class OffscreenViewportNode: ViewNode {
             cancelActiveInput()
         }
         isInteractive = other.isInteractive
+        activatesOnFocus = other.activatesOnFocus
         updatesWhenWindowInactive = other.updatesWhenWindowInactive
         super.update(from: newNode)
     }
@@ -286,7 +309,14 @@ private final class OffscreenViewportNode: ViewNode {
     }
 
     override func onKeyEvent(_ event: KeyEvent) {
-        guard isActive, isInteractive else {
+        guard isInteractive else {
+            return
+        }
+        // Deactivation cancels held input without clearing the container's focus.
+        if !isActive, activatesOnFocus, hasKeyboardFocus {
+            activateViewport()
+        }
+        guard isActive else {
             return
         }
         if event.status == .down {
@@ -307,7 +337,10 @@ private final class OffscreenViewportNode: ViewNode {
     override var canBecomeFocused: Bool { isInteractive }
 
     override func onFocusChanged(isFocused: Bool) {
-        if !isFocused && isActive {
+        hasKeyboardFocus = isFocused
+        if isFocused, activatesOnFocus, isInteractive {
+            activateViewport()
+        } else if !isFocused && isActive {
             cancelActiveInput()
         }
     }

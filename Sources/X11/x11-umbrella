@@ -13,6 +13,7 @@
 #include <X11/XKBlib.h>
 #include <X11/keysym.h>
 #include <X11/cursorfont.h>
+#include <X11/extensions/XInput2.h>
 
 // Swift cannot call the variadic XCreateIC API directly.
 static inline XIC ada_x11_create_input_context(XIM method, Window window) {
@@ -26,4 +27,41 @@ static inline void ada_x11_set_decorated(Display *display, Window window, int de
     hints.decorations = decorated ? 1 : 0;
     Atom property = XInternAtom(display, "_MOTIF_WM_HINTS", False);
     XChangeProperty(display, window, property, property, 32, PropModeReplace, (unsigned char *)&hints, 5);
+}
+
+static inline int ada_x11_select_raw_motion(Display *display, Window root, int enabled) {
+    unsigned char mask[XIMaskLen(XI_RawMotion)] = {0};
+    if (enabled) XISetMask(mask, XI_RawMotion);
+    XIEventMask eventMask = { XIAllMasterDevices, sizeof(mask), mask };
+    return XISelectEvents(display, root, &eventMask, 1);
+}
+
+static inline void ada_x11_relative_axes(Display *display, int device, int *xAxis, int *yAxis) {
+    const Atom xLabel = XInternAtom(display, "Rel X", True);
+    const Atom yLabel = XInternAtom(display, "Rel Y", True);
+    int deviceCount = 0;
+    // A queued event can refer to a device that was removed before we read it.
+    XIDeviceInfo *devices = XIQueryDevice(display, XIAllDevices, &deviceCount);
+    if (!devices) return;
+    for (int i = 0; i < deviceCount; ++i) {
+        if (devices[i].deviceid != device) continue;
+        for (int j = 0; j < devices[i].num_classes; ++j) {
+            if (devices[i].classes[j]->type != XIValuatorClass) continue;
+            const XIValuatorClassInfo *axis = (XIValuatorClassInfo *)devices[i].classes[j];
+            if (axis->mode != XIModeRelative) continue;
+            if ((xLabel && axis->label == xLabel) || (!axis->label && axis->number == 0)) *xAxis = axis->number;
+            if ((yLabel && axis->label == yLabel) || (!axis->label && axis->number == 1)) *yAxis = axis->number;
+        }
+    }
+    XIFreeDeviceInfo(devices);
+}
+
+static inline void ada_x11_read_motion(const XIRawEvent *event, int xAxis, int yAxis, double *x, double *y) {
+    const double *value = event->valuators.values;
+    for (int axis = 0; value && axis < event->valuators.mask_len * 8; ++axis) {
+        if (!XIMaskIsSet(event->valuators.mask, axis)) continue;
+        if (axis == xAxis) *x = *value;
+        if (axis == yAxis) *y = *value;
+        ++value;
+    }
 }

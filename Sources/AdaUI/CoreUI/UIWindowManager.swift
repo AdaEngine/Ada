@@ -66,6 +66,7 @@ open class UIWindowManager: InputPointerDriver {
     }
     private var pointerOwner: UUID?
     private var pointerWindow: UIWindow.ID?
+    private var relativeCaptureEnded: (() -> Void)?
 
     func pointerIsCaptured(in window: UIWindow.ID) -> Bool {
         pointerWindow == window && pointerOwner != nil && getMouseMode() == .captured
@@ -74,16 +75,42 @@ open class UIWindowManager: InputPointerDriver {
     public func requestMouseMode(_ mode: Input.MouseMode, owner: UUID, window: RID?) {
         let window = window ?? activeWindow?.id
         guard let window, window != .empty, activeWindow?.id == window else { return }
+        if relativeCaptureEnded != nil, let pointerOwner, pointerOwner != owner {
+            releaseMouseMode(owner: pointerOwner)
+        }
         pointerOwner = owner
         pointerWindow = window
         setMouseMode(mode)
     }
 
+    func beginRelativeMouseCapture(in window: UIWindow, owner: UUID, onEnd: @escaping () -> Void) -> Bool {
+        #if os(Windows) || os(macOS) || os(Linux)
+        guard activeWindow === window, pointerOwner == nil, getMouseMode() == .visible else {
+            return false
+        }
+        startRelativeMouseCapture()
+        guard getMouseMode() == .captured else {
+            return false
+        }
+        pointerOwner = owner
+        pointerWindow = window.id
+        relativeCaptureEnded = onEnd
+        return true
+        #else
+        return false
+        #endif
+    }
+
     public func releaseMouseMode(owner: UUID) {
         guard pointerOwner == owner else { return }
-        setMouseMode(.visible)
+        let onEnd = relativeCaptureEnded
+        relativeCaptureEnded = nil
         pointerOwner = nil
         pointerWindow = nil
+        if onEnd == nil || getMouseMode() != .visible {
+            setMouseMode(.visible)
+        }
+        onEnd?()
     }
 
     public func mouseMode(owner: UUID) -> Input.MouseMode {
@@ -173,12 +200,15 @@ open class UIWindowManager: InputPointerDriver {
         fatalErrorMethodNotImplemented()
     }
 
-    open func setMouseMode(_: Input.MouseMode) {
-        fatalErrorMethodNotImplemented()
+    open func setMouseMode(_: Input.MouseMode) {}
+
+    /// Start a temporary capture for a drag that already owns the primary button.
+    @_spi(Internal) open func startRelativeMouseCapture() {
+        setMouseMode(.captured)
     }
 
     open func getMouseMode() -> Input.MouseMode {
-        fatalErrorMethodNotImplemented()
+        .visible
     }
 
     open func updateCursor() {

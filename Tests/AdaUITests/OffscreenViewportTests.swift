@@ -520,6 +520,23 @@ struct OffscreenViewportTests {
     }
 
     @Test
+    func keyboardFocusActivatesAnOptedInViewport() {
+        let delegate = MockViewportDelegate()
+        let tester = ViewTester {
+            OffscreenViewportView(delegate: delegate, activatesOnFocus: true)
+                .frame(width: 400, height: 300)
+        }
+        .setSize(Size(width: 400, height: 300))
+        .performLayout()
+
+        tester.sendKeyEvent(.tab)
+        tester.sendKeyEvent(.num4)
+
+        let keys = delegate.receivedInputEvents.compactMap { ($0 as? KeyEvent)?.keyCode }
+        #expect(keys.contains(.num4))
+    }
+
+    @Test
     func keyEvent_forwardedAfterMouseActivation() {
         let delegate = MockViewportDelegate()
 

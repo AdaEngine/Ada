@@ -10,6 +10,7 @@ struct EditorSceneToolbarButton: View {
     var compact = false
     var tint: Color?
     var restingFill: Color = .clear
+    var showsTooltip = true
     let action: () -> Void
 
     @State private var isHovered = false
@@ -29,7 +30,7 @@ struct EditorSceneToolbarButton: View {
         ))
         .disabled(!isEnabled)
         .overlay(anchor: .topTrailing) {
-            if isHovered {
+            if showsTooltip && isHovered {
                 Text(L10n.tr(title))
                     .font(.system(size: 11))
                     .foregroundColor(theme.editorColors.text)
@@ -45,6 +46,7 @@ struct EditorSceneToolbarButton: View {
             }
         }
         .onHover { isHovered = $0 }
+        .accessibilityLabel(L10n.tr(title))
         .accessibilityIdentifier(identifier)
     }
 }

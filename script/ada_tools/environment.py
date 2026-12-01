@@ -116,7 +116,7 @@ def system_dependencies(ctx):
         prefix = [] if hasattr(os, "geteuid") and os.geteuid() == 0 else ["sudo"]
         ctx.run([*prefix, "apt-get", "update"])
         ctx.run([*prefix, "apt-get", "install", "-y", "build-essential", "clang", "lld", "cmake", "ninja-build", "pkg-config", "git",
-                 "curl", "unzip", "zip", "gnupg2", "ca-certificates", "libx11-dev", "libasound2-dev", "libpulse0", "libvulkan-dev",
+                 "curl", "unzip", "zip", "gnupg2", "ca-certificates", "libx11-dev", "libxi-dev", "libasound2-dev", "libpulse0", "libvulkan-dev",
                  "mesa-vulkan-drivers", "vulkan-tools", "libcurl4-openssl-dev", "libicu-dev", "libxml2-dev", "libsqlite3-dev",
                  "libncurses-dev", "libedit-dev", "libblocksruntime-dev", "libpython3-dev", "zenity"])
 

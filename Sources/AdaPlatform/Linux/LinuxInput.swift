@@ -11,6 +11,7 @@
     final class LinuxInput {
         private var pressedKeys: [UIWindow.ID: [UInt32: AdaInput.KeyCode]] = [:]
         private var pressedButtons: [UIWindow.ID: Set<MouseButton>] = [:]
+        private var pointerModifiers: [UIWindow.ID: KeyModifier] = [:]
 
         func receive(_ event: inout XEvent, for window: UIWindow, native: LinuxSystemWindow, inputRef: Ref<Input>?) {
             guard let inputRef else {
@@ -22,6 +23,7 @@
                 let symbol = unsafe XkbKeycodeToKeysym(native.display.pointer, UInt8(event.xkey.keycode), 0, 0)
                 let key = Self.keyCode(for: UInt(symbol))
                 let modifiers = Self.modifiers(for: event.xkey.state)
+                pointerModifiers[window.id] = modifiers
                 let repeated = pressedKeys[window.id]?[event.xkey.keycode] != nil
                 if down {
                     pressedKeys[window.id, default: [:]][event.xkey.keycode] = key
@@ -49,6 +51,7 @@
             case ButtonPress, ButtonRelease:
                 let button = event.xbutton.button
                 let position = Point(x: Float(event.xbutton.x), y: Float(event.xbutton.y))
+                pointerModifiers[window.id] = Self.modifiers(for: event.xbutton.state)
                 inputRef.wrappedValue.mousePosition = position
                 if (4...7).contains(button) {
                     guard event.type == ButtonPress else {
@@ -84,6 +87,7 @@
                 let position = Point(x: Float(event.xmotion.x), y: Float(event.xmotion.y))
                 inputRef.wrappedValue.mousePosition = position
                 let state = event.xmotion.state
+                pointerModifiers[window.id] = Self.modifiers(for: state)
                 let button: MouseButton =
                     state & UInt32(Button1Mask) != 0
                     ? .left
@@ -102,10 +106,28 @@
             }
         }
 
+        func relativeMotion(_ delta: Vector2, for window: UIWindow, inputRef: Ref<Input>?) {
+            guard let inputRef else {
+                return
+            }
+            let buttons = pressedButtons[window.id, default: []]
+            let button: MouseButton = buttons.contains(.left) ? .left : (buttons.contains(.right) ? .right : (buttons.contains(.middle) ? .middle : .none))
+            inputRef.wrappedValue.receiveEvent(MouseEvent(
+                window: window.id,
+                button: button,
+                motionDelta: delta,
+                mousePosition: inputRef.wrappedValue.mousePosition,
+                phase: .changed,
+                modifierKeys: pointerModifiers[window.id, default: []],
+                time: Float(Time.absolute)
+            ))
+        }
+
         func releaseAll(for window: UIWindow, inputRef: Ref<Input>?) {
             defer {
                 pressedKeys[window.id] = nil
                 pressedButtons[window.id] = nil
+                pointerModifiers[window.id] = nil
             }
             guard let inputRef else {
                 return

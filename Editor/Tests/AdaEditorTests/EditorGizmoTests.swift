@@ -1,4 +1,5 @@
 @_spi(AdaEngine) import AdaEngine
+import Math
 import Testing
 
 @testable import AdaEditor
@@ -61,6 +62,105 @@ struct EditorGizmoTests {
         #expect(gizmo?.isEnabled == true)
     }
 
+    @Test("Scene transform strokes use filled geometry with their logical width")
+    func sceneHandleStrokeGeometry() throws {
+        let size = Size(width: 640, height: 480)
+        let viewport = EditorSceneViewportModel()
+        let gizmo = try #require(EditorTransformGizmo(
+            tool: .translate,
+            transform: Transform(),
+            parent: .identity,
+            camera: viewport.cameraState(for: size),
+            size: size,
+            is2D: true
+        ))
+        var context = UIGraphicsContext()
+        gizmo.draw(in: &context, highlighted: nil, only: .x, strokeAppearance: .sceneViewport)
+        let fills = context.getDrawCommands().compactMap { command -> Path? in
+            guard case let .drawPath(path, _, .fill) = command else {
+                return nil
+            }
+            return path
+        }
+        #expect(fills.count == 3)
+        let outline = try #require(fills.first)
+        let stroke = try #require(fills.dropFirst().first)
+        func height(of path: Path) -> Float {
+            var low = Float.infinity
+            var high = -Float.infinity
+            path.forEach { element in
+                switch element {
+                case let .move(to: point), let .line(to: point):
+                    low = min(low, point.y)
+                    high = max(high, point.y)
+                default:
+                    break
+                }
+            }
+            return high - low
+        }
+        #expect(abs(height(of: outline) - 6.5) < 0.01)
+        #expect(abs(height(of: stroke) - 4) < 0.01)
+    }
+
+    @Test("Scene rotation stroke joins adjacent segments without overlap")
+    func sceneRotationJoins() throws {
+        let gizmo = try #require(EditorTransformGizmo(
+            tool: .rotate,
+            transform: Transform(position: Vector3(0, 0, 0.5)),
+            parent: .identity,
+            viewProjection: .identity,
+            size: Size(width: 640, height: 480),
+            is2D: true
+        ))
+        var context = UIGraphicsContext()
+        gizmo.draw(in: &context, highlighted: nil, strokeAppearance: .sceneViewport)
+        let stroke = try #require(context.getDrawCommands().compactMap { command -> Path? in
+            if case let .drawPath(path, _, .fill(color)) = command, color == EditorTransformGizmo.Handle.z.color {
+                return path
+            }
+            return nil
+        }.first)
+        var elements: [Path.Element] = []
+        stroke.forEach { elements.append($0) }
+        try #require(elements.count == 64 * 5)
+        for index in stride(from: 0, to: elements.count, by: 5) {
+            let nextIndex = (index + 5) % elements.count
+            if case let .line(to: outer) = elements[index + 1], case let .move(to: nextOuter) = elements[nextIndex] {
+                #expect(outer == nextOuter)
+            } else {
+                Issue.record("Expected joined quadrilateral stroke segments")
+            }
+        }
+    }
+
+    @Test("Scene rotation draws edge-on axes once and puts colors above all outlines")
+    func sceneRotationLayering() throws {
+        let gizmo = try #require(EditorTransformGizmo(
+            tool: .rotate,
+            transform: Transform(position: Vector3(0, 0, 0.5)),
+            parent: .identity,
+            viewProjection: .identity,
+            size: Size(width: 640, height: 480),
+            is2D: false
+        ))
+        var context = UIGraphicsContext()
+        gizmo.draw(in: &context, highlighted: .x, strokeAppearance: .sceneViewport)
+        let fills = context.getDrawCommands().compactMap { command -> (Path, Color)? in
+            if case let .drawPath(path, _, .fill(color)) = command {
+                return (path, color)
+            }
+            return nil
+        }
+        let outline = Color.black.opacity(0.75)
+        #expect(fills.count == 6)
+        #expect(fills.map { $0.1 } == [outline, outline, outline, EditorTransformGizmo.Handle.y.color, EditorTransformGizmo.Handle.z.color, .yellow])
+        let edgeOnStroke = try #require(fills.first { $0.1 == .yellow }?.0)
+        var segments = 0
+        edgeOnStroke.forEach { if $0 == .closeSubpath { segments += 1 } }
+        #expect(segments == 1)
+    }
+
     @Test("disabled explicit gizmo is omitted from overlay model")
     func disabledGizmoIsOmittedFromOverlayModel() {
         let world = World(name: "EditorGizmoOverlayDisabled")
@@ -71,6 +171,39 @@ struct EditorGizmoTests {
 
         let icons = EditorGizmoOverlayModel.icons(in: world, editorIDsByEntityID: [entity.id: "hidden"])
         #expect(icons.isEmpty)
+    }
+
+    @Test("runtime light types and explicit markers resolve to distinct symbols")
+    func resolvesMarkerGlyphs() {
+        let world = World(name: "EditorGizmoGlyphs")
+        let sun = world.spawn("Sun") {
+            Transform()
+            DirectionalLightComponent()
+        }
+        let spotlight = world.spawn("Spot") {
+            Transform()
+            Light2D(spotAngle: 0.4)
+        }
+        let camera = world.spawn("Camera") {
+            Transform()
+            Camera()
+        }
+        let explicit = world.spawn("Custom") {
+            Transform()
+            Light2D(kind: .directional)
+            EditorGizmo(kind: .custom, size: 2, color: .green)
+        }
+        let icons = EditorGizmoOverlayModel.icons(
+            in: world,
+            editorIDsByEntityID: [sun.id: "sun", spotlight.id: "spot", camera.id: "camera", explicit.id: "custom"]
+        )
+        let byID = Dictionary(uniqueKeysWithValues: icons.map { ($0.editorEntityID, $0) })
+        #expect(byID["sun"]?.glyph == .directionalLight)
+        #expect(byID["spot"]?.glyph == .spotLight)
+        #expect(byID["camera"]?.glyph == .camera)
+        #expect(byID["custom"]?.glyph == .custom)
+        #expect(byID["custom"]?.color == .green)
+        #expect(byID["custom"]?.sideLength == 72)
     }
 
     @Test("light entity receives default gizmo without explicit component")
@@ -84,6 +217,7 @@ struct EditorGizmoTests {
         let icons = EditorGizmoOverlayModel.icons(in: world, editorIDsByEntityID: [entity.id: "light"])
         #expect(icons.count == 1)
         #expect(icons.first?.kind == .light)
+        #expect(icons.first?.glyph == .pointLight)
         #expect(icons.first?.isExplicit == false)
     }
 }

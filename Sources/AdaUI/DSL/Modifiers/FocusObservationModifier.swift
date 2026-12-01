@@ -1,6 +1,6 @@
 extension View {
     /// Observes transitions into and out of a control, including focusable descendants.
-    func onContainedFocusChange(_ action: @escaping (Bool) -> Void) -> some View {
+    @_spi(Internal) public func onContainedFocusChange(_ action: @escaping (Bool) -> Void) -> some View {
         modifier(FocusObservationModifier(content: self, action: action))
     }
 }

@@ -168,17 +168,38 @@ struct EditorTransformGizmo {
         return closest?.0
     }
 
+    enum StrokeAppearance {
+        case standard
+        case sceneViewport
+    }
+
     @MainActor
-    func draw(in context: inout UIGraphicsContext, highlighted: Handle?, only handle: Handle? = nil, labelsAxes: Bool = false) {
+    func draw(
+        in context: inout UIGraphicsContext,
+        highlighted: Handle?,
+        only handle: Handle? = nil,
+        labelsAxes: Bool = false,
+        strokeAppearance: StrokeAppearance = .standard
+    ) {
+        if tool == .rotate, strokeAppearance == .sceneViewport {
+            drawSceneRotation(in: &context, highlighted: highlighted, only: handle)
+            return
+        }
         for shape in shapes where handle == nil || shape.handle == handle {
             let color = shape.handle == highlighted ? Color.yellow : shape.handle.color
-            var path = Path()
-            if let first = shape.points.first {
-                path.move(to: first)
+            if strokeAppearance == .sceneViewport {
+                // Vulkan line primitives can rasterize at one pixel regardless of the requested width.
+                context.fill(sceneStroke(shape.points, width: 6.5 * screenScale), with: .black.opacity(0.75))
+                context.fill(sceneStroke(shape.points, width: 4 * screenScale), with: color)
+            } else {
+                var path = Path()
+                if let first = shape.points.first {
+                    path.move(to: first)
+                }
+                for point in shape.points.dropFirst() { path.addLine(to: point) }
+                context.stroke(path, with: .black.opacity(0.75), style: StrokeStyle(lineWidth: 5 * screenScale))
+                context.stroke(path, with: color, style: StrokeStyle(lineWidth: 2.5 * screenScale))
             }
-            for point in shape.points.dropFirst() { path.addLine(to: point) }
-            context.stroke(path, with: .black.opacity(0.75), style: StrokeStyle(lineWidth: 5 * screenScale))
-            context.stroke(path, with: color, style: StrokeStyle(lineWidth: 2.5 * screenScale))
             guard tool != .rotate, let end = shape.points.last, let start = shape.points.first else {
                 continue
             }
@@ -200,6 +221,161 @@ struct EditorTransformGizmo {
             let rect = Rect(x: screenOrigin.x - 6 * screenScale, y: screenOrigin.y - 6 * screenScale, width: 12 * screenScale, height: 12 * screenScale)
             context.fill(RectangleShape().path(in: rect), with: highlighted == .center ? .yellow : .white.opacity(0.9))
         }
+    }
+
+    @MainActor
+    private func drawSceneRotation(in context: inout UIGraphicsContext, highlighted: Handle?, only handle: Handle?) {
+        var strokes: [(path: Path, color: Color)] = []
+        var highlightedStroke: Path?
+        for shape in shapes where handle == nil || shape.handle == handle {
+            let (outline, stroke) = sceneRotationPaths(shape.points)
+            context.fill(outline, with: .black.opacity(0.75))
+            if shape.handle == highlighted {
+                highlightedStroke = stroke
+            } else {
+                strokes.append((stroke, shape.handle.color))
+            }
+        }
+        // Outlines sit underneath every colored stroke, so they cannot cut across another axis.
+        for stroke in strokes {
+            context.fill(stroke.path, with: stroke.color)
+        }
+        if let highlightedStroke {
+            context.fill(highlightedStroke, with: .yellow)
+        }
+    }
+
+    private func sceneRotationPaths(_ samples: [Vector2]) -> (Path, Path) {
+        let outlineWidth = 6.5 * screenScale
+        let strokeWidth = 4 * screenScale
+        let projection = sceneRotationProjection(samples, mergeWidth: outlineWidth + strokeWidth, transitionWidth: outlineWidth * 2)
+        let points = projection.points
+        if points.count == 2 {
+            return (sceneStroke(points, width: outlineWidth), sceneStroke(points, width: strokeWidth))
+        }
+
+        // The last sample repeats the first. Reuse an offset at each joint for both neighboring quads.
+        let count = points.count - 1
+        let joins = (0..<count).map { index -> Vector2 in
+            let previous = points[(index + count - 1) % count]
+            let point = points[index]
+            let next = points[(index + 1) % count]
+            let incoming = strokeNormal(point - previous)
+            let outgoing = strokeNormal(next - point)
+            let bisector = (incoming + outgoing).normalized
+            let join = bisector / max(0.5, bisector.dot(outgoing))
+            // The ring tips converge to the centerline's flat ends as the view turns edge-on.
+            return join - projection.axis * (join.dot(projection.axis) * projection.compression)
+        }
+
+        var outline = Path()
+        var stroke = Path()
+        let outlineRadius = outlineWidth * 0.5
+        let strokeRadius = strokeWidth * 0.5
+        for index in 0..<count {
+            let nextIndex = (index + 1) % count
+            let start = points[index]
+            let end = points[nextIndex]
+            let startJoin = joins[index]
+            let endJoin = joins[nextIndex]
+            appendStrokeQuad(from: start, to: end, startOffset: startJoin * outlineRadius, endOffset: endJoin * outlineRadius, to: &outline)
+            appendStrokeQuad(from: start, to: end, startOffset: startJoin * strokeRadius, endOffset: endJoin * strokeRadius, to: &stroke)
+        }
+        return (outline, stroke)
+    }
+
+    private func sceneRotationProjection(
+        _ points: [Vector2],
+        mergeWidth: Float,
+        transitionWidth: Float
+    ) -> (points: [Vector2], axis: Vector2, compression: Float) {
+        guard
+            let left = points.min(by: { $0.x < $1.x }),
+            let right = points.max(by: { $0.x < $1.x }),
+            let top = points.min(by: { $0.y < $1.y }),
+            let bottom = points.max(by: { $0.y < $1.y })
+        else {
+            return (points, .zero, 0)
+        }
+        let horizontalSpan = right.x - left.x >= bottom.y - top.y
+        let start = horizontalSpan ? left : top
+        let end = horizontalSpan ? right : bottom
+        let axis = (end - start).normalized
+        let normal = Vector2(-axis.y, axis.x)
+        var minimum = Float.infinity
+        var maximum = -Float.infinity
+        for point in points {
+            let projection = (point - start).dot(normal)
+            minimum = min(minimum, projection)
+            maximum = max(maximum, projection)
+        }
+        let width = maximum - minimum
+        guard width < mergeWidth + transitionWidth else {
+            return (points, .zero, 0)
+        }
+        // Move both sides toward the same centerline as the ring turns edge-on.
+        let middle = (minimum + maximum) * 0.5
+        if width <= mergeWidth {
+            let offset = normal * middle
+            return ([start + offset, end + offset], axis, 1)
+        }
+        let progress = (width - mergeWidth) / transitionWidth
+        let compression = 1 - progress * progress * (3 - 2 * progress)
+        let compressed = points.map { point in
+            let distance = (point - start).dot(normal) - middle
+            return point - normal * (distance * compression)
+        }
+        return (compressed, axis, compression)
+    }
+
+    private func sceneStroke(_ points: [Vector2], width: Float) -> Path {
+        var path = Path()
+        for (start, end) in zip(points, points.dropFirst()) {
+            let delta = end - start
+            guard delta.squaredLength > 0.00000001 else { continue }
+            let offset = strokeNormal(delta) * (width * 0.5)
+            appendStrokeQuad(from: start, to: end, startOffset: offset, endOffset: offset, to: &path)
+        }
+        return path
+    }
+
+    private func strokeNormal(_ direction: Vector2) -> Vector2 {
+        Vector2(-direction.y, direction.x).normalized
+    }
+
+    private func appendStrokeQuad(from start: Vector2, to end: Vector2, startOffset: Vector2, endOffset: Vector2, to path: inout Path) {
+        let outerStart = start + startOffset
+        let outerEnd = end + endOffset
+        let innerEnd = end - endOffset
+        let innerStart = start - startOffset
+        let determinant = cross(startOffset, endOffset)
+        if abs(determinant) > Float.ulpOfOne {
+            let span = end - start
+            let startFactor = cross(span, endOffset) / determinant
+            let endFactor = cross(span, startOffset) / determinant
+            if abs(startFactor) < 1, abs(endFactor) < 1 {
+                // A tight turn can fold the quad. Submit the two simple triangles separately.
+                let intersection = start + startOffset * startFactor
+                path.move(to: outerStart)
+                path.addLine(to: outerEnd)
+                path.addLine(to: intersection)
+                path.closeSubpath()
+                path.move(to: innerEnd)
+                path.addLine(to: innerStart)
+                path.addLine(to: intersection)
+                path.closeSubpath()
+                return
+            }
+        }
+        path.move(to: outerStart)
+        path.addLine(to: outerEnd)
+        path.addLine(to: innerEnd)
+        path.addLine(to: innerStart)
+        path.closeSubpath()
+    }
+
+    private func cross(_ lhs: Vector2, _ rhs: Vector2) -> Float {
+        lhs.x * rhs.y - lhs.y * rhs.x
     }
 
     @MainActor private func drawAxisLabel(_ handle: Handle, at point: Vector2, color: Color, in context: UIGraphicsContext) {

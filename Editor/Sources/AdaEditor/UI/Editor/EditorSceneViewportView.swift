@@ -150,7 +150,7 @@ struct EditorSceneViewportView: View {
                             #endif
                             if let input = world.getResource(Input.self) {
                                 for event in input.getInputEvents() {
-                                    let handled = viewportModel.handleInput(event)
+                                    let handled = viewportModel.handleInput(event, allowsToolShortcuts: !isAssetPreview, onSelectTool: selectTool)
                                     if let mouse = event as? MouseEvent {
                                         workbenchInspection?.observedInput(mouse)
                                         #if os(Windows)
@@ -176,6 +176,7 @@ struct EditorSceneViewportView: View {
                             #endif
                         }
                     )
+                    .activatesOnKeyboardFocus(!isAssetPreview)
                     .onPrepareFramePresentation {
                         let publish = viewportPresentation.prepareFrame(viewportModel: viewportModel, theme: viewportPresentation.annotationTheme)
                         let finishLoading = viewportModel.prepareLoadedScenePresentation()

@@ -18,6 +18,8 @@
         private var cursorShape: Input.CursorShape = .arrow
         private var mouseMode: Input.MouseMode = .visible
         private var cursor: X11.Cursor = 0
+        private var invisibleCursor: X11.Cursor = 0
+        private lazy var relativePointer = LinuxRelativePointer(display: display)
         private let deleteWindow: Atom
         private let protocols: Atom
         private let input = LinuxInput()
@@ -31,6 +33,7 @@
 
         isolated deinit {
             if cursor != 0 { unsafe XFreeCursor(display.pointer, cursor) }
+            if invisibleCursor != 0 { unsafe XFreeCursor(display.pointer, invisibleCursor) }
         }
 
         override func createWindow(for window: UIWindow) {
@@ -204,6 +207,12 @@
                     unsafe XRefreshKeyboardMapping(&event.xmapping)
                     continue
                 }
+                if event.type == GenericEvent {
+                    if mouseMode == .captured, let window = activeWindow, let delta = unsafe relativePointer.motion(from: &event.xcookie) {
+                        input.relativeMotion(delta, for: window, inputRef: inputRef)
+                    }
+                    continue
+                }
                 guard unsafe XFilterEvent(&event, 0) == 0,
                     let id = windowIDs[event.xany.window], let window = windows[id], let native = nativeWindows[id]
                 else {
@@ -232,14 +241,15 @@
                 case FocusIn:
                     setActiveWindow(window)
                     if let context = native.inputContext { unsafe XSetICFocus(context) }
-                    applyMouseMode()
                 case FocusOut:
                     if let context = native.inputContext { unsafe XUnsetICFocus(context) }
-                    input.releaseAll(for: window, inputRef: inputRef)
-                    unsafe XUngrabPointer(display.pointer, UInt(CurrentTime))
-                    resignActiveWindow(window)
+                    loseInputFocus(for: window)
                 case MapNotify: window.canDraw = true
-                case UnmapNotify: window.canDraw = false
+                case UnmapNotify:
+                    window.canDraw = false
+                    if activeWindow === window { loseInputFocus(for: window) }
+                case MotionNotify where mouseMode == .captured && activeWindow === window:
+                    break
                 default: input.receive(&event, for: window, native: native, inputRef: inputRef)
                 }
             }
@@ -257,8 +267,49 @@
         override func getCursorShape() -> Input.CursorShape { cursorShape }
         override func setCursorImage(for _: Input.CursorShape, texture _: Texture2D?, hotspot _: Vector2) {}
         override func setMouseMode(_ mode: Input.MouseMode) {
+            guard mouseMode != mode else {
+                return
+            }
+            switch mouseMode {
+            case .captured: relativePointer.end()
+            case .confined, .confinedHidden: unsafe XUngrabPointer(display.pointer, UInt(CurrentTime))
+            case .visible, .hidden: break
+            }
+            mouseMode = .visible
+            updateCursor()
+
+            guard mode != .visible, let window = activeWindow, let native = nativeWindows[window.id] else {
+                return
+            }
+            if mode == .captured {
+                let cursor = transparentCursor(in: native.handle)
+                guard cursor != 0, relativePointer.begin(in: native.handle, cursor: cursor) else {
+                    return
+                }
+                mouseMode = .captured
+                return
+            }
+            if mode == .confined || mode == .confinedHidden {
+                guard unsafe XGrabPointer(
+                    display.pointer,
+                    native.handle,
+                    1,
+                    UInt32(ButtonPressMask | ButtonReleaseMask | PointerMotionMask),
+                    GrabModeAsync,
+                    GrabModeAsync,
+                    native.handle,
+                    0,
+                    UInt(CurrentTime)
+                ) == GrabSuccess else {
+                    return
+                }
+            }
             mouseMode = mode
-            applyMouseMode()
+            if mode == .hidden || mode == .confinedHidden {
+                let cursor = transparentCursor(in: native.handle)
+                unsafe XDefineCursor(display.pointer, native.handle, cursor)
+                unsafe XFlush(display.pointer)
+            }
         }
         override func getMouseMode() -> Input.MouseMode { mouseMode }
 
@@ -271,38 +322,25 @@
             unsafe XFlush(display.pointer)
         }
 
-        private func applyMouseMode() {
-            unsafe XUngrabPointer(display.pointer, UInt(CurrentTime))
-            guard let window = activeWindow, let native = nativeWindows[window.id] else {
-                return
-            }
-            if mouseMode == .captured || mouseMode == .confined || mouseMode == .confinedHidden {
-                unsafe XGrabPointer(
-                    display.pointer,
-                    native.handle,
-                    1,
-                    UInt32(ButtonPressMask | ButtonReleaseMask | PointerMotionMask),
-                    GrabModeAsync,
-                    GrabModeAsync,
-                    native.handle,
-                    0,
-                    UInt(CurrentTime)
-                )
-            }
-            // Cursor visibility is provided by a transparent native bitmap.
-            if mouseMode == .hidden || mouseMode == .confinedHidden || mouseMode == .captured {
+        private func transparentCursor(in window: X11.Window) -> X11.Cursor {
+            if invisibleCursor == 0 {
                 var bits: CChar = 0
-                let bitmap = unsafe XCreateBitmapFromData(display.pointer, native.handle, &bits, 1, 1)
+                let bitmap = unsafe XCreateBitmapFromData(display.pointer, window, &bits, 1, 1)
+                guard bitmap != 0 else {
+                    return 0
+                }
                 var color = XColor()
                 var background = XColor()
-                let hidden = unsafe XCreatePixmapCursor(display.pointer, bitmap, bitmap, &color, &background, 0, 0)
-                unsafe XDefineCursor(display.pointer, native.handle, hidden)
-                unsafe XFreeCursor(display.pointer, hidden)
+                invisibleCursor = unsafe XCreatePixmapCursor(display.pointer, bitmap, bitmap, &color, &background, 0, 0)
                 unsafe XFreePixmap(display.pointer, bitmap)
-            } else {
-                updateCursor()
             }
-            unsafe XFlush(display.pointer)
+            return invisibleCursor
+        }
+
+        private func loseInputFocus(for window: UIWindow) {
+            input.releaseAll(for: window, inputRef: inputRef)
+            resignActiveWindow(window)
+            if activeWindow == nil { setMouseMode(.visible) }
         }
     }
 

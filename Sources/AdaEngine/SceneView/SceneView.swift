@@ -50,6 +50,7 @@ public struct SceneView<Placeholder: View>: View {
     private var maximumPendingFrames: Int?
     private var maximumRenderSize: SizeInt?
     private var queuesCompletedFrames = false
+    private var activatesOnFocus = false
 
     /// Makes completed frames of this scene readable through ``SceneViewFrameRegistry``.
     ///
@@ -111,6 +112,14 @@ public struct SceneView<Placeholder: View>: View {
         return view
     }
 
+    /// Enables keyboard input when focus reaches this viewport without a pointer event.
+    @_spi(AdaEngine)
+    public func activatesOnKeyboardFocus(_ enabled: Bool = true) -> Self {
+        var view = self
+        view.activatesOnFocus = enabled
+        return view
+    }
+
     public init(
         isInteractive: Bool = true,
         useSceneCameras: Bool = false,
@@ -162,10 +171,15 @@ public struct SceneView<Placeholder: View>: View {
                     queuesCompletedFrames: queuesCompletedFrames
                 )
             },
-            contentBuilder: { [placeholder, isInteractive, updatesWhenWindowInactive] delegate in
+            contentBuilder: { [placeholder, isInteractive, updatesWhenWindowInactive, activatesOnFocus] delegate in
                 let coordinator = delegate as! SceneViewCoordinator
                 ZStack {
-                    OffscreenViewportView(delegate: coordinator, isInteractive: isInteractive, updatesWhenWindowInactive: updatesWhenWindowInactive)
+                    OffscreenViewportView(
+                        delegate: coordinator,
+                        isInteractive: isInteractive,
+                        updatesWhenWindowInactive: updatesWhenWindowInactive,
+                        activatesOnFocus: activatesOnFocus
+                    )
 
                     if coordinator.renderTexture == nil {
                         placeholder()

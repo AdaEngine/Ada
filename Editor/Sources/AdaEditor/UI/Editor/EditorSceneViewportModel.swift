@@ -30,6 +30,15 @@ enum EditorSceneViewportTool: String, CaseIterable {
     case translate = "Move"
     case scale = "Scale"
     case rotate = "Rotate"
+
+    var shortcut: KeyCode {
+        switch self {
+        case .select: .num1
+        case .translate: .num2
+        case .scale: .num3
+        case .rotate: .num4
+        }
+    }
 }
 
 @MainActor
@@ -457,6 +466,9 @@ final class EditorSceneViewportModel {
             isTwoDPanning = false
             isThreeDRotating = false
             lastMousePosition = nil
+            lastTouchPosition = nil
+            touchDownPosition = nil
+            lastPinchScale = nil
         }
         updatePresentationPause()
     }
@@ -670,11 +682,23 @@ final class EditorSceneViewportModel {
         displayMode == .threeD && isThreeDRotating && transformDrag == nil
     }
 
-    func handleInput(_ event: any InputEvent) -> Bool {
+    func handleInput(
+        _ event: any InputEvent,
+        allowsToolShortcuts: Bool = true,
+        onSelectTool: ((EditorSceneViewportTool) -> Void)? = nil
+    ) -> Bool {
         switch event {
         case let pinchEvent as PinchEvent:
             return handlePinchEvent(pinchEvent)
         case let keyEvent as KeyEvent:
+            if allowsToolShortcuts, let tool = toolShortcut(for: keyEvent) {
+                if let onSelectTool {
+                    onSelectTool(tool)
+                } else {
+                    setActiveTool(tool)
+                }
+                return true
+            }
             return handleKeyEvent(keyEvent)
         case let mouseEvent as MouseEvent:
             let handled = handleMouseEvent(mouseEvent)
@@ -707,30 +731,20 @@ final class EditorSceneViewportModel {
         let camera = cameraState(for: size)
         let viewProjection = camera.projection.makeClipView() * camera.transform.matrix.inverse
         drawDecalGuide(in: &context, viewProjection: viewProjection, size: size, theme: theme)
-        if let world {
-            for icon in EditorGizmoOverlayModel.icons(in: world, editorIDsByEntityID: editorIDsByEntityID) {
-                guard let point = project(icon.position, viewProjection: viewProjection, size: size) else {
-                    continue
-                }
-                let radius = max(5, min(18, icon.size * 8))
-                guard point.x >= -radius, point.x <= size.width + radius,
-                      point.y >= -radius, point.y <= size.height + radius else { continue }
-                let rect = Rect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)
-                context.drawEllipse(in: rect, color: color(for: icon, theme: theme).opacity(icon.isExplicit ? 0.86 : 0.58))
-            }
-            if !isPerspectiveTransitionActive {
-                EditorSceneViewportCameraGizmo.draw(
-                    in: &context,
-                    world: world,
-                    editorIDsByEntityID: editorIDsByEntityID,
-                    viewportModel: self,
-                    size: size,
-                    theme: theme
-                )
-            }
+        if let world, !isPerspectiveTransitionActive {
+            EditorSceneViewportCameraGizmo.draw(
+                in: &context,
+                world: world,
+                editorIDsByEntityID: editorIDsByEntityID,
+                viewportModel: self,
+                size: size,
+                theme: theme
+            )
         }
 
         guard sceneModel != nil else {
+            context.commitDraw()
+            drawEntityGizmoIcons(in: &context, viewProjection: viewProjection, size: size, theme: theme)
             return nil
         }
 
@@ -760,9 +774,27 @@ final class EditorSceneViewportModel {
             drawViewportMarker(at: point, radius: 10, color: theme.editorColors.blue, in: &context)
         }
         drawSelectedCSGBox(in: &context, viewProjection: viewProjection, size: size, theme: theme)
+        // The canvas batches lines and fills separately. Flush guides before drawing opaque markers and handles.
+        context.commitDraw()
+        drawEntityGizmoIcons(in: &context, viewProjection: viewProjection, size: size, theme: theme)
         let gizmo = transformGizmo(size: size)
-        gizmo?.draw(in: &context, highlighted: activeGizmoHandle ?? hoveredGizmoHandle)
+        gizmo?.draw(in: &context, highlighted: activeGizmoHandle ?? hoveredGizmoHandle, strokeAppearance: .sceneViewport)
         return gizmo
+    }
+
+    private func drawEntityGizmoIcons(in context: inout UIGraphicsContext, viewProjection: Transform3D, size: Size, theme: Theme) {
+        guard let world else {
+            return
+        }
+        for icon in EditorGizmoOverlayModel.icons(in: world, editorIDsByEntityID: editorIDsByEntityID) {
+            let side = icon.sideLength
+            let radius = side * 0.5
+            guard let point = project(icon.position, viewProjection: viewProjection, size: size),
+                  point.x >= -radius, point.x <= size.width + radius,
+                  point.y >= -radius, point.y <= size.height + radius else { continue }
+            let rect = Rect(x: point.x - radius, y: point.y - radius, width: side, height: side)
+            icon.glyph.draw(in: &context, rect: rect, tint: color(for: icon, theme: theme))
+        }
     }
 
     func uiPreviews(size: Size) -> [EditorSceneUIPreview] {
@@ -785,9 +817,9 @@ final class EditorSceneViewportModel {
         case .transform:
             return theme.editorColors.blue
         case .light:
-            return .yellow
+            return Color.fromHex(0xFFEFAC)
         case .camera:
-            return .green
+            return Color.fromHex(0xF3EDC8)
         case .audio:
             return theme.editorColors.purple
         case .custom:
@@ -823,6 +855,17 @@ final class EditorSceneViewportModel {
 }
 
 extension EditorSceneViewportModel {
+    private func toolShortcut(for event: KeyEvent) -> EditorSceneViewportTool? {
+        guard event.status == .down, !event.isRepeated, event.modifiers.subtracting(.capsLock).isEmpty,
+              transformDrag == nil, !isTwoDPanning, !isThreeDRotating, lastPinchScale == nil, lastTouchPosition == nil,
+              terrainEditing.stroke == nil, terrainEditing.sourceStroke == nil, !terrainEditing.isSourceBusy,
+              !decalEditing.isPlacing else { return nil }
+        if displayMode == .threeD, !pressedKeys.isDisjoint(with: [.w, .a, .s, .d, .q, .e]) {
+            return nil
+        }
+        return EditorSceneViewportTool.allCases.first { $0.shortcut == event.keyCode }
+    }
+
     func handleKeyEvent(_ event: KeyEvent) -> Bool {
         switch event.status {
         case .down:

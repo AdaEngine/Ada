@@ -1,5 +1,6 @@
 import AdaInput
 import AdaUtils
+import struct Foundation.UUID
 import Math
 
 final class TextFieldAdjustmentViewNode: TextFieldViewNode {
@@ -10,6 +11,7 @@ final class TextFieldAdjustmentViewNode: TextFieldViewNode {
         let touch: TouchEvent?
         var lastX: Float
         var direction = Direction.pending
+        var receivedRelativeMotion = false
     }
 
     private var adjustment: TextFieldHorizontalAdjustment
@@ -18,6 +20,8 @@ final class TextFieldAdjustmentViewNode: TextFieldViewNode {
     private var hovered = false
     private var lastState = TextFieldHorizontalAdjustment.State.idle
     private weak var scrollingAncestor: ScrollViewNode?
+    private weak var captureManager: UIWindowManager?
+    private lazy var captureOwner = UUID()
 
     init(inputs: _ViewInputs, content: TextField, adjustment: TextFieldHorizontalAdjustment) {
         self.adjustment = adjustment
@@ -41,6 +45,7 @@ final class TextFieldAdjustmentViewNode: TextFieldViewNode {
 
     override func update(_ deltaTime: TimeInterval) {
         if (press?.direction == .horizontal || isFocused), !adjustment.isCurrent() { interrupt() }
+        cancelLostCapture()
         super.update(deltaTime)
     }
 
@@ -69,8 +74,11 @@ final class TextFieldAdjustmentViewNode: TextFieldViewNode {
         guard event.button == .left || (event.phase == .changed && event.button == .none) else {
             return
         }
-        hovered = visualAbsoluteFrame().contains(point: event.mousePosition)
-        owner?.window?.windowManager.setCursorShape(hovered || press != nil ? .resizeLeftRight : .arrow)
+        cancelLostCapture()
+        if captureManager == nil {
+            hovered = visualAbsoluteFrame().contains(point: event.mousePosition)
+            owner?.window?.windowManager.setCursorShape(hovered || press != nil ? .resizeLeftRight : .arrow)
+        }
         if event.button == .none, press == nil {
             reportState()
             return
@@ -78,7 +86,12 @@ final class TextFieldAdjustmentViewNode: TextFieldViewNode {
 
         switch event.phase {
         case .began: startPress(at: event.mousePosition, touch: nil)
-        case .changed: movePress(to: event.mousePosition, touch: nil)
+        case .changed:
+            if captureManager != nil {
+                moveCapturedMouse(event)
+            } else {
+                movePress(to: event.mousePosition, touch: nil, canCaptureMouse: event.button == .left)
+            }
         case .ended: finishPress(at: event.mousePosition, touch: nil)
         case .cancelled: cancelPress()
         }
@@ -156,7 +169,7 @@ final class TextFieldAdjustmentViewNode: TextFieldViewNode {
         reportState()
     }
 
-    private func movePress(to point: Point, touch: TouchEvent?) {
+    private func movePress(to point: Point, touch: TouchEvent?, canCaptureMouse: Bool = false) {
         guard var press, (press.touch == nil) == (touch == nil) else {
             return
         }
@@ -180,6 +193,7 @@ final class TextFieldAdjustmentViewNode: TextFieldViewNode {
             } else {
                 press.direction = .horizontal
                 press.lastX = press.origin.x + (dx < 0 ? -threshold : threshold)
+                if canCaptureMouse { beginMouseCapture() }
             }
         }
 
@@ -192,13 +206,14 @@ final class TextFieldAdjustmentViewNode: TextFieldViewNode {
     }
 
     private func finishPress(at point: Point, touch: TouchEvent?) {
-        if let press, press.direction == .pending || (press.direction == .horizontal && press.lastX != point.x) {
+        if captureManager == nil, let press, press.direction == .pending || (press.direction == .horizontal && press.lastX != point.x) {
             movePress(to: point, touch: touch)
         }
         guard let press, (press.touch == nil) == (touch == nil) else {
             return
         }
         self.press = nil
+        endMouseCapture()
         guard adjustment.isCurrent() else {
             if press.direction == .horizontal { adjustment.onAdjustment(.cancelled) }
             reportState()
@@ -220,6 +235,7 @@ final class TextFieldAdjustmentViewNode: TextFieldViewNode {
             return
         }
         self.press = nil
+        endMouseCapture()
         if press.direction == .horizontal { adjustment.onAdjustment(.cancelled) }
         if let scroll = scrollingAncestor, let contact = touch ?? press.touch {
             scroll.onTouchesEvent([
@@ -228,6 +244,47 @@ final class TextFieldAdjustmentViewNode: TextFieldViewNode {
         }
         scrollingAncestor = nil
         reportState()
+    }
+
+    private func moveCapturedMouse(_ event: MouseEvent) {
+        guard let press, event.button == .left else {
+            return
+        }
+        guard adjustment.isCurrent() else {
+            cancelPress()
+            return
+        }
+        guard let delta = event.motionDelta?.x else {
+            // The input batch can still contain absolute samples collected before native capture began.
+            if !press.receivedRelativeMotion { movePress(to: event.mousePosition, touch: nil) }
+            return
+        }
+        self.press?.receivedRelativeMotion = true
+        if delta.isFinite, delta != 0 { adjustment.onAdjustment(.moved(delta: delta)) }
+    }
+
+    private func beginMouseCapture() {
+        guard let window = owner?.window else {
+            return
+        }
+        let manager = window.windowManager
+        if manager.beginRelativeMouseCapture(in: window, owner: captureOwner, onEnd: { [weak self] in self?.cancelPress() }) {
+            captureManager = manager
+        }
+    }
+
+    private func endMouseCapture() {
+        guard let manager = captureManager else {
+            return
+        }
+        captureManager = nil
+        manager.releaseMouseMode(owner: captureOwner)
+    }
+
+    private func cancelLostCapture() {
+        if let manager = captureManager, manager.mouseMode(owner: captureOwner) != .captured {
+            cancelPress()
+        }
     }
 
     private func startEditing() {

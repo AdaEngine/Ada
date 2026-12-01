@@ -36,12 +36,16 @@ slider APIs keeps its current behavior.
   value. Use field-specific sensitivity, with a starting value of 0.01 per three logical
   points for IK fractional fields. Keep fractional movement between events, quantize only
   as required by the owning field, and respond immediately when reversing at a bound.
+  When native relative mouse capture is granted, hide the pointer and keep adjusting as
+  the mouse moves beyond ordinary screen travel. Restore the pointer to its capture-entry
+  position on release or cancellation. A refused capture leaves ordinary drag available.
 - Draw a thin in-field scale only during adjustment. Use a filled track for a field with
   two finite bounds, such as an IK weight from zero to one. Use moving ticks around a
   fixed center marker for relative adjustment. The number remains readable and neighboring
   fields keep their positions. Use the existing Studio colors, fonts, Material Symbols,
   and X red, Y green, Z blue, W purple axis badges. Show the horizontal adjustment cursor
-  on desktop, with room for a direction hint when the cell is wide enough.
+  on desktop while the pointer is visible, with room for a direction hint when the cell
+  is wide enough.
 - Tab focuses the field and Enter opens text entry. While the value display has focus,
   arrow keys adjust by the configured step. In text mode, Enter confirms and Tab or
   Shift+Tab confirms a valid value and moves focus. An invalid Enter keeps the draft,

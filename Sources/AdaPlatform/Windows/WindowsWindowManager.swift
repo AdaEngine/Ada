@@ -397,11 +397,19 @@
         }
 
         override func setMouseMode(_ mode: Input.MouseMode) {
+            setMouseMode(mode, requiresButtonCapture: false)
+        }
+
+        override func startRelativeMouseCapture() {
+            setMouseMode(.captured, requiresButtonCapture: true)
+        }
+
+        private func setMouseMode(_ mode: Input.MouseMode, requiresButtonCapture: Bool) {
             let address = activeWindow.flatMap { windowHandles[$0.id] }.map { UInt(bitPattern: $0) }
             // A plain closure inherits this method's MainActor isolation and
             // traps when the HWND thread executes it under Swift 6 checking.
             let work: @Sendable () -> Void = {
-                unsafe WindowsPointerCapture.setMode(mode, window: address.flatMap { HWND(bitPattern: $0) })
+                unsafe WindowsPointerCapture.setMode(mode, window: address.flatMap { HWND(bitPattern: $0) }, requiresButtonCapture: requiresButtonCapture)
             }
             uiThread.sync(work)
             updateCursor()
@@ -961,6 +969,13 @@
             }
             return 0
 
+        case UInt32(WM_CAPTURECHANGED), UInt32(WM_CANCELMODE):
+            if unsafe WindowsPointerCapture.invalidateButtonCapture(window: hwnd), unsafe GetForegroundWindow() == hwnd {
+                let resource = windowsCursorResource.withLock { $0 }
+                unsafe SetCursor(LoadCursorW(nil, UnsafePointer<WCHAR>(bitPattern: resource)))
+            }
+            return unsafe DefWindowProcW(hwnd, uMsg, wParam, lParam)
+
         case UInt32(WM_KEYDOWN),
             UInt32(WM_SYSKEYDOWN):
             Task { @MainActor in
@@ -1068,6 +1083,10 @@
         case UInt32(WM_MOUSEMOVE), UInt32(WM_NCMOUSEMOVE):
             let capturedMotion = uMsg == UInt32(WM_MOUSEMOVE)
                 ? unsafe WindowsPointerCapture.motion(window: hwnd, lParam: lParam, scale: getWindowScaleFactor(hwnd)) : nil
+            // Recentering adds an extra WM_MOUSEMOVE. It cannot change a numeric value.
+            if capturedMotion?.1.x == 0, UInt(wParam) & UInt(MK_LBUTTON) != 0, unsafe WindowsPointerCapture.isAdjusting(in: hwnd) {
+                return 0
+            }
             Task { @MainActor in
                 let windowManager = window.windowManager as? WindowsWindowManager
                 guard
@@ -1125,7 +1144,7 @@
             return 0
 
         case UInt32(WM_LBUTTONUP):
-            unsafe ReleaseCapture()
+            unsafe WindowsPointerCapture.releaseButtonCapture(window: hwnd, button: .left)
             Task { @MainActor in
                 handleMouseButtonUp(
                     window: window,
@@ -1149,7 +1168,7 @@
             return 0
 
         case UInt32(WM_RBUTTONUP):
-            unsafe ReleaseCapture()
+            unsafe WindowsPointerCapture.releaseButtonCapture(window: hwnd, button: .right)
             Task { @MainActor in
                 handleMouseButtonUp(
                     window: window,
@@ -1173,7 +1192,7 @@
             return 0
 
         case UInt32(WM_MBUTTONUP):
-            unsafe ReleaseCapture()
+            unsafe WindowsPointerCapture.releaseButtonCapture(window: hwnd, button: .middle)
             Task { @MainActor in
                 handleMouseButtonUp(
                     window: window,

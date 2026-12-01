@@ -12,6 +12,8 @@ enum WindowsPointerCapture {
         var mode: Input.MouseMode = .visible
         var restoreX: LONG = 0
         var restoreY: LONG = 0
+        var requiresButtonCapture = false
+        var primaryButtonReleased = false
     }
     private static let state = Mutex(State())
 
@@ -21,9 +23,16 @@ enum WindowsPointerCapture {
         state.withLock { $0.window == UInt(bitPattern: window) && ($0.mode == .captured || $0.mode == .hidden || $0.mode == .confinedHidden) }
     }
 
-    static func setMode(_ mode: Input.MouseMode, window: HWND?) {
+    static func isAdjusting(in window: HWND) -> Bool {
+        state.withLock { $0.window == UInt(bitPattern: window) && $0.requiresButtonCapture && !$0.primaryButtonReleased }
+    }
+
+    static func setMode(_ mode: Input.MouseMode, window: HWND?, requiresButtonCapture: Bool) {
         release()
         guard mode != .visible, let window, GetForegroundWindow() == window else { return }
+        guard !requiresButtonCapture || GetCapture() == window else {
+            return
+        }
         var position = POINT()
         guard GetCursorPos(&position) else { return }
         var rect = RECT()
@@ -35,18 +44,53 @@ enum WindowsPointerCapture {
         if mode == .captured || mode == .confined || mode == .confinedHidden {
             guard ClipCursor(&rect) else { return }
         }
-        state.withLock {
-            $0 = State(window: UInt(bitPattern: window), mode: mode, restoreX: position.x, restoreY: position.y)
+        if mode == .captured, !SetCursorPos((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2) {
+            ClipCursor(nil)
+            return
         }
-        if mode == .captured {
-            SetCursorPos((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2)
+        state.withLock {
+            $0 = State(
+                window: UInt(bitPattern: window),
+                mode: mode,
+                restoreX: position.x,
+                restoreY: position.y,
+                requiresButtonCapture: requiresButtonCapture
+            )
         }
         if isHidden(in: window) { SetCursor(nil) }
     }
 
+    static func releaseButtonCapture(window: HWND, button: MouseButton) {
+        let release = state.withLock { state in
+            guard state.window == UInt(bitPattern: window), state.requiresButtonCapture else {
+                return true
+            }
+            guard button == .left else {
+                return false
+            }
+            // ReleaseCapture synchronously sends WM_CAPTURECHANGED before AdaUI sees button-up.
+            state.primaryButtonReleased = true
+            return true
+        }
+        if release { ReleaseCapture() }
+    }
+
+    static func invalidateButtonCapture(window: HWND) -> Bool {
+        let lost = state.withLock { state in
+            state.window == UInt(bitPattern: window) && state.requiresButtonCapture && !state.primaryButtonReleased
+        }
+        if lost { release(window: window) }
+        return lost
+    }
+
     static func release(window: HWND? = nil) {
         let previous = state.withLock { value -> State? in
-            guard value.window != 0, window == nil || value.window == UInt(bitPattern: window!) else { return nil }
+            guard value.window != 0 else {
+                return nil
+            }
+            if let window, value.window != UInt(bitPattern: window) {
+                return nil
+            }
             let previous = value
             value = State()
             return previous

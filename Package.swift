@@ -958,7 +958,7 @@ targets.append(.testTarget(name: "AdaScriptCompilerCoreTests", dependencies: ["A
 #endif
 
 // The target must exist on every host because AdaPlatform's dependency is conditional.
-targets.append(.systemLibrary(name: "X11", pkgConfig: "x11", providers: [.apt(["libx11-dev"])]))
+targets.append(.systemLibrary(name: "X11", pkgConfig: "x11", providers: [.apt(["libx11-dev", "libxi-dev"])]))
 
 // MARK: - CXX Internal Targets
 

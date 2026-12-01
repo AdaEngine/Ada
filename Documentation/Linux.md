@@ -13,7 +13,7 @@ using [Swiftly](https://www.swift.org/install/linux/), then:
 ```sh
 sudo apt-get update
 sudo apt-get install -y clang cmake ninja-build pkg-config git python3 unzip \
-  libx11-dev libasound2-dev libpulse0 libvulkan-dev mesa-vulkan-drivers vulkan-tools \
+  libx11-dev libxi-dev libasound2-dev libpulse0 libvulkan-dev mesa-vulkan-drivers vulkan-tools \
   libcurl4-openssl-dev libicu-dev libxml2-dev libsqlite3-dev libncurses-dev \
   libedit-dev libblocksruntime-dev libpython3-dev zip gnupg2
 ```

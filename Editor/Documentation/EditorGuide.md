@@ -23,6 +23,16 @@ viewport camera during these edits. Adding and deleting objects and applying
 Inspector changes also update the open scene. When a new model needs to load,
 keep working in the viewport and look for the model when its resources are ready.
 
+The native scene viewport uses a sun for directional light, a bulb for a point
+light, a spotlight symbol for a spot light, a video camera for a camera, and a
+speaker for an audio source. Open a scene with these entities and look for the
+symbols in the viewport. The camera guide shows where the camera points.
+
+Click the viewport to give it keyboard focus. Press **1** to select, **2** to
+move, **3** to scale, or **4** to rotate. Hover over each tool to see its key.
+Try selecting the camera and pressing **2** to show the thicker Move axes.
+You can drag those axes to move along one direction.
+
 Use **File > Save** to save the active document, or **File > Save All** to save all documents. The Code menu includes tab actions and editor font size controls.
 
 On desktop, drag the divider beside the Project Navigator or Inspector to resize that panel. Drag the divider above the bottom dock to adjust its height. The pointer changes to a resize cursor near a divider. If you drag a panel closed, use its tool strip button to reopen it.

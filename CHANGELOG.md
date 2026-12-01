@@ -1,0 +1,31 @@
+# AdaEngine changelog
+
+## Unreleased
+
+### Rendering and assets
+
+- Moved the renderer to SAGA with Metal on macOS, iOS, tvOS, and visionOS, Vulkan on Windows, Linux, and Android, and WebGPU in the browser. Engine shaders now use WESL. [SAGA migration](https://github.com/AdaEngine/Ada/pull/214) · [WESL shader guide](https://github.com/AdaEngine/Ada/blob/98ab5309e/Sources/AdaEngine/AdaEngine.docc/Articles/Developers/WESLShaders.md)
+- Added physically based 3D rendering, meshlet culling, temporal reconstruction, and more lighting options, including diffuse global illumination, soft and contact shadows, hybrid reflections, and CORTAO ambient occlusion with bent normals. [PBR](https://github.com/AdaEngine/Ada/pull/118) · [Rendering guide](https://github.com/AdaEngine/Ada/blob/98ab5309e/Documentation/RenderingFoundation.md)
+- Added procedural atmosphere and volumetric clouds, seeded Perlin and fractal noise, and opt-in Neutral and Filmic camera presets. [Atmosphere](https://github.com/AdaEngine/Ada/pull/216) · [Noise](https://github.com/AdaEngine/Ada/pull/217) · [Camera presets](https://github.com/AdaEngine/Ada/pull/249)
+- Added opt-in path tracing with interactive lighting and hardware ray queries on supported desktop Vulkan devices. A shader BVH provides a fallback where supported. Optional NVIDIA DLSS Super Resolution and Ray Reconstruction require a compatible Windows Vulkan setup and a separately built NGX bridge. [Hardware tracing and DLSS](https://github.com/AdaEngine/Ada/pull/215) · [Interactive tracing](https://github.com/AdaEngine/Ada/pull/234)
+- Added Shader Graph materials, surface decals on static and skinned meshes, terrain meshes, and constructive solid geometry (CSG) meshes and collision. [Shader Graph](https://github.com/AdaEngine/Ada/pull/198) · [Decals](https://github.com/AdaEngine/Ada/pull/229) · [Terrain](https://github.com/AdaEngine/Ada/pull/210) · [CSG](https://github.com/AdaEngine/Ada/pull/228)
+- Added Spine 2D playback, atlas and Aseprite sprite animation with clip events, and MagicaVoxel `.vox` import. [Spine](https://github.com/AdaEngine/Ada/commit/e5d10f89f) · [Sprite animation](https://github.com/AdaEngine/Ada/commit/896a17eeb) · [MagicaVoxel](https://github.com/AdaEngine/Ada/commit/dd1960572)
+- Added 2D Particle FX assets (`.particles`) with reusable emitters, lifetime curves, and playback control in Swift and AdaScript. [Particle FX guide](https://github.com/AdaEngine/Ada/blob/98ab5309e/Documentation/ParticleFX.md)
+- Added a pixel-perfect 2D camera preset with integer scaling and full-resolution UI, and opt-in native render pipelining to overlap rendering with simulation. [Pixel-perfect camera](https://github.com/AdaEngine/Ada/commit/9b634934c) · [Pipelined rendering](https://github.com/AdaEngine/Ada/blob/98ab5309e/Sources/AdaEngine/AdaEngine.docc/Articles/Developers/PipelinedRendering.md)
+
+### Gameplay and scripting
+
+- Added 3D physics with Box3D, Recast navigation, raycast and overlap components, and a 3D character controller with locomotion support. [Box3D](https://github.com/AdaEngine/Ada/pull/117) · [Navigation](https://github.com/AdaEngine/Ada/pull/156) · [Physics queries](https://github.com/AdaEngine/Ada/pull/203) · [Character locomotion](https://github.com/AdaEngine/Ada/pull/226)
+- Added skeletal animation curves, procedural rigging, and 3D inverse kinematics, including a Full Body IK solver for simultaneous goals such as planted feet and a reaching hand. [Animation and IK](https://github.com/AdaEngine/Ada/pull/209) · [Procedural rigging](https://github.com/AdaEngine/Ada/pull/206) · [Full Body IK](https://github.com/AdaEngine/Ada/pull/246)
+- Added opt-in, host-authoritative multiplayer with ECS replication, interpolation, typed RPC, and replaceable transports. [AdaMultiplayer guide](https://github.com/AdaEngine/Ada/blob/98ab5309e/Sources/AdaMultiplayer/AdaMultiplayer.docc/AdaMultiplayer.md)
+- Added AdaScript modules, annotation-driven ECS systems and queries, script-defined components and resources, scriptable objects, async tasks, and `@test` support. Added UI scene event handlers and registration for AdaScript implementations of Swift protocols. [AdaScript guide](https://github.com/AdaEngine/Ada/blob/98ab5309e/Sources/AdaScripting/AdaScripting.docc/AdaScripting.md) · [Integration bridges](https://github.com/AdaEngine/Ada/pull/244)
+- Added left-to-right and right-to-left text layout. Improved ECS storage and component lifetimes, reduced sprite extraction and preparation overhead, and fixed an ECS race in Studio play scenarios. [Bidirectional text](https://github.com/AdaEngine/Ada/commit/ca2701b23) · [ECS storage](https://github.com/AdaEngine/Ada/commit/57dd6de04) · [Sprites](https://github.com/AdaEngine/Ada/pull/134) · [Race fix](https://github.com/AdaEngine/Ada/pull/240)
+
+### Platforms and upgrading
+
+- Use the pinned Swift toolchain for repository builds. Native Windows uses Swift 6.3.1 and MSVC 14.44 or later. macOS, Linux, and WebAssembly use Swift 6.3.2. The package still declares Swift tools version 6.2. [Toolchain pins](https://github.com/AdaEngine/Ada/blob/98ab5309e/Tools/ada-toolchain.json) · [Developer CLI](https://github.com/AdaEngine/Ada/blob/98ab5309e/Documentation/Tooling.md)
+- Custom shaders using the legacy Metal or GLSL shader pipeline need to be ported to WESL. The technical demos now live in the AdaExamples repository as standalone packages. [WESL shader guide](https://github.com/AdaEngine/Ada/blob/98ab5309e/Sources/AdaEngine/AdaEngine.docc/Articles/Developers/WESLShaders.md) · [AdaExamples move](https://github.com/AdaEngine/Ada/pull/207)
+- Code that uses `EditorComponentReflection` or `EditorComponentReflectionRegistry` needs to migrate to `ComponentReflection` or `ComponentReflectionRegistry`, respectively. Related descriptor and field types now use `Reflected…` names. [Current reflection API](https://github.com/AdaEngine/Ada/blob/98ab5309e/Sources/AdaECS/Component/ComponentReflection.swift)
+- Added immersive visionOS scenes and the AdaWebPlayer WebAssembly export path. [Immersive visionOS](https://github.com/AdaEngine/Ada/pull/129) · [Web export](https://github.com/AdaEngine/Ada/blob/98ab5309e/Sources/AdaEngine/AdaEngine.docc/Building.md)
+
+[Full changelog since AdaEngine 0.1.1](https://github.com/AdaEngine/Ada/compare/0.1.1...98ab5309e9624a39e6dd85b920607aba84d0c3f0)

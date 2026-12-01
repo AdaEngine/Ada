@@ -1,6 +1,7 @@
 module X11 [system] {
     umbrella header "x11-umbrella"
     link "X11"
+    link "Xi"
     export *
     module * { export * }
 }

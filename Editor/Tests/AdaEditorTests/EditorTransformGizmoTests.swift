@@ -9,6 +9,22 @@ import Testing
 @MainActor
 @Suite("Transform gizmo interaction", .serialized)
 struct EditorTransformGizmoTests {
+    @Test("Digit shortcuts switch scene tools through viewport input")
+    func toolShortcuts() throws {
+        let fixture = try Fixture()
+        let shortcuts: [(KeyCode, EditorSceneViewportTool)] = [
+            (.num1, .select), (.num2, .translate), (.num3, .scale), (.num4, .rotate)
+        ]
+        for (key, tool) in shortcuts {
+            #expect(fixture.viewport.handleInput(KeyEvent(window: .empty, keyCode: key, modifiers: [], status: .down, time: 0, isRepeated: false)))
+            #expect(fixture.viewport.activeTool == tool)
+        }
+
+        #expect(!fixture.viewport.handleInput(KeyEvent(window: .empty, keyCode: .num1, modifiers: .main, status: .down, time: 0, isRepeated: false)))
+        #expect(!fixture.viewport.handleInput(KeyEvent(window: .empty, keyCode: .num1, modifiers: [], status: .down, time: 0, isRepeated: true)))
+        #expect(fixture.viewport.activeTool == .rotate)
+    }
+
     @Test("move only captures visible handles and respects zoom")
     func moveAxis() throws {
         let fixture = try Fixture()

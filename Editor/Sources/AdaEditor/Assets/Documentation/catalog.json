@@ -60,6 +60,18 @@
       },
       {
         "kind": "text",
+        "text": "The native scene viewport uses a sun for directional light, a bulb for a point\nlight, a spotlight symbol for a spot light, a video camera for a camera, and a\nspeaker for an audio source. Open a scene with these entities and look for the\nsymbols in the viewport. The camera guide shows where the camera points.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Click the viewport to give it keyboard focus. Press **1** to select, **2** to\nmove, **3** to scale, or **4** to rotate. Hover over each tool to see its key.\nTry selecting the camera and pressing **2** to show the thicker Move axes.\nYou can drag those axes to move along one direction.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
         "text": "Use **File > Save** to save the active document, or **File > Save All** to save all documents. The Code menu includes tab actions and editor font size controls.",
         "level": 0,
         "links": []
@@ -3609,7 +3621,7 @@
       },
       {
         "kind": "text",
-        "text": "To adjust a field with a pointer, press it and move horizontally. Move right to\nincrease the number or left to decrease it. The field shows a scale during the\ngesture. A weight like **Position Weight** has a filled scale between 0 and 1.\nCoordinates show moving ticks. Release to finish, or press **Esc** to cancel.\nUse **Edit > Undo** to undo a completed change in the document. In forms with\nan **Apply** button, the field updates the draft for that form.",
+        "text": "To adjust a field with a pointer, press it and move horizontally. Move right to\nincrease the number or left to decrease it. The field shows a scale during the\ngesture. A weight like **Position Weight** has a filled scale between 0 and 1.\nCoordinates show moving ticks. In desktop Studio the pointer hides during the drag\nand you can keep moving the mouse to adjust past the screen edge. Release to finish\nor press **Esc** to cancel. The pointer returns to where it disappeared. If the\ndesktop cannot capture the mouse, the pointer stays visible and ordinary drag works.\nUse **Edit > Undo** to undo a completed change in the document. In forms with\nan **Apply** button, the field updates the draft for that form.",
         "level": 0,
         "links": []
       },
@@ -3621,7 +3633,7 @@
       },
       {
         "kind": "text",
-        "text": "1\\. Select an object in the scene hierarchy and find **Position** under **Transform**.\n2\\. Click **X**, type `2.5`, and press **Enter**.\n3\\. Drag **X** to the right, then release. The X coordinate increases.\n4\\. Choose **Edit > Undo** to restore X to `2.5` in one step.",
+        "text": "1\\. Select an object in the scene hierarchy and find **Position** under **Transform**.\n2\\. Click **X**, type `2.5`, and press **Enter**.\n3\\. Drag **X** to the right while holding the mouse button. Keep moving past the\n   screen edge. The X coordinate keeps increasing. Release to bring the pointer back.\n4\\. Choose **Edit > Undo** to restore X to `2.5` in one step.",
         "level": 0,
         "links": []
       },

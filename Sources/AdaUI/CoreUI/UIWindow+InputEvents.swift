@@ -5,7 +5,6 @@ extension UIWindow {
     /// Routes this frame's input while retaining the raw event stream for scene consumers.
     func sendPendingInput(_ input: inout Input) {
         let events = input.eventsPool
-        let coalescesHover = UIWindowManager.shared?.pointerIsCaptured(in: id) != true
         var previousWheel: MouseEvent?
         defer { if previousWheel != nil { ScrollViewNode.finishWheelBatch() } }
         for index in events.indices {
@@ -36,12 +35,13 @@ extension UIWindow {
                 let next = events[index + 1] as? MouseEvent,
                 next.window == mouse.window, next.phase == .changed, next.button == mouse.button,
                 next.modifierKeys == mouse.modifierKeys {
-                if (coalescesHover && mouse.button == .none) || coalescesTextSelection(for: mouse) {
+                let isCaptured = windowManager.pointerIsCaptured(in: id)
+                if !isCaptured && (mouse.button == .none || coalescesTextSelection(for: mouse)) {
                     continue
                 }
                 // Keep direction changes: crossing a divider's collapse threshold may
                 // matter even if the pointer returns before the window draws again.
-                if coalescesCapturedDrag(for: mouse), index > 0, let previous = events[index - 1] as? MouseEvent,
+                if !isCaptured, coalescesCapturedDrag(for: mouse), index > 0, let previous = events[index - 1] as? MouseEvent,
                     previous.window == mouse.window, previous.phase == .changed, previous.button == mouse.button,
                     previous.modifierKeys == mouse.modifierKeys,
                     isBetween(mouse.mousePosition.x, previous.mousePosition.x, next.mousePosition.x),

@@ -1,4 +1,6 @@
 @_spi(AdaEngine) import AdaEngine
+import AdaInput
+@_spi(Internal) import AdaUI
 
 struct EditorSceneViewportControls: View {
     let activeTool: EditorSceneViewportTool
@@ -16,12 +18,14 @@ struct EditorSceneViewportControls: View {
     var onToggleCSGSnap: (() -> Void)?
 
     @Environment(\.theme) private var theme
+    @State private var hoveredTool: EditorSceneViewportTool?
+    @State private var focusedTool: EditorSceneViewportTool?
     private var compact: Bool { AdaEngineStyleLayoutSpec.usesCompactWorkspace }
 
     @ViewBuilder
     var body: some View {
         if inline {
-            controls
+            controls.overlay(anchor: .topLeading) { toolTooltip }
         } else {
             overlayControls
         }
@@ -35,6 +39,7 @@ struct EditorSceneViewportControls: View {
                     .padding(.horizontal, 8)
             }
             .frame(width: size.width, height: 42)
+            .overlay(anchor: .topLeading) { toolTooltip }
             .padding(.top, displayMode == .twoD ? 38 : 24)
             #else
             if compact && size.width < 230 {
@@ -42,9 +47,11 @@ struct EditorSceneViewportControls: View {
                     controlsPill.fixedSize(horizontal: true, vertical: false)
                 }
                 .frame(width: size.width, height: 34)
+                .overlay(anchor: .topLeading) { toolTooltip }
                 .padding(.top, displayMode == .twoD ? 38 : 6)
             } else {
                 controlsPill
+                    .overlay(anchor: .topLeading) { toolTooltip }
                     .padding(.leading, compact ? 6 : 24)
                     .padding(.top, displayMode == .twoD ? 38 : compact ? 6 : 24)
             }
@@ -92,8 +99,14 @@ struct EditorSceneViewportControls: View {
             } else {
                 if showsEditingTools {
                     ForEach(EditorSceneViewportTool.allCases, id: \.rawValue) { tool in
-                        pillButton(tool.rawValue, symbol: tool.symbol, active: activeTool == tool) {
+                        pillButton(tool.rawValue, symbol: tool.symbol, active: activeTool == tool, showsTooltip: false) {
                             onSelectTool(tool)
+                        }
+                        .onHover { isHovered in
+                            if isHovered { hoveredTool = tool } else if hoveredTool == tool { hoveredTool = nil }
+                        }
+                        .onContainedFocusChange { isFocused in
+                            if isFocused { focusedTool = tool } else if focusedTool == tool { focusedTool = nil }
                         }
                     }
                     divider
@@ -118,6 +131,24 @@ struct EditorSceneViewportControls: View {
         .accessibilityIdentifier("AdaEditor.SceneViewport.Controls")
     }
 
+    @ViewBuilder
+    private var toolTooltip: some View {
+        if showsEditingTools, !isPlaying, let tool = hoveredTool ?? focusedTool {
+            Text(L10n.text("\(L10n.tr(tool.rawValue)) (\(tool.shortcut.rawValue))"))
+                .font(.system(size: 11))
+                .foregroundColor(theme.editorColors.text)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(RoundedRectangleShape(cornerRadius: 5).fill(theme.editorColors.surfaceElevated))
+                .overlay { adaEditorPanelBorder(theme: theme, cornerRadius: 5) }
+                .offset(y: 36)
+                .allowsHitTesting(false)
+                .accessibilityIdentifier("AdaEditor.SceneViewport.Control.\(tool.rawValue).Tooltip")
+        }
+    }
+
     private var divider: some View {
         RectangleShape()
             .fill(theme.editorColors.border.opacity(0.8))
@@ -136,6 +167,7 @@ struct EditorSceneViewportControls: View {
         symbol: String,
         active: Bool,
         color: Color? = nil,
+        showsTooltip: Bool = true,
         action: @escaping () -> Void
     ) -> some View {
         let identifier = "AdaEditor.SceneViewport.Control.\(title)"
@@ -147,6 +179,7 @@ struct EditorSceneViewportControls: View {
                 isSelected: active,
                 compact: true,
                 tint: color ?? (active ? theme.editorColors.text : theme.editorColors.muted),
+                showsTooltip: showsTooltip,
                 action: action
             )
         } else {
