@@ -22,7 +22,10 @@ enum EditorAnimationGraphPayload {
 final class EditorAnimationGraphModel {
     var graph = AnimationGraph(root: "Output", nodes: []) {
         didSet {
-            if oldValue != graph { revision = UUID().uuidString }
+            if oldValue != graph {
+                revision = UUID().uuidString
+                numericPreview = nil
+            }
             if oldValue != graph, !restoring, transaction == nil {
                 undoStack.append(.init(graph: oldValue, positions: positions))
                 if undoStack.count > 100 { undoStack.removeFirst() }
@@ -34,6 +37,7 @@ final class EditorAnimationGraphModel {
     }
     var selectedNodeID = "Output"
     private(set) var revision = UUID().uuidString
+    private var numericPreview: AnimationGraph?
     var rig: SkeletalRig? { didSet { validate() } }
     var clips: [SkeletalAnimationClip] = [] { didSet { validate() } }
     var clipLabels: [String: String] = [:]
@@ -94,6 +98,7 @@ final class EditorAnimationGraphModel {
     }
 
     var validGraph: AnimationGraph? { validationMessage == nil ? graph : nil }
+    var previewGraph: AnimationGraph? { numericPreview ?? validGraph }
     var selectedNode: AnimationGraph.Node? { graph.nodes.first { $0.id == selectedNodeID } }
 
     func checkRevision(_ expected: String) throws {
@@ -120,7 +125,9 @@ final class EditorAnimationGraphModel {
         guard Set(ids).count == ids.count, ids.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 256 }) else {
             throw AnimationAuthoringError(.invalidTrack, itemID: "graph", message: L10n.tr("Graph node IDs must be unique, nonempty and at most 256 UTF-8 bytes."))
         }
-        guard let rig else { return }
+        guard let rig else {
+            return
+        }
         var depths = Array(repeating: 1, count: rig.nodes.count)
         for index in rig.evaluationOrder {
             if let parent = rig.nodes[index].parentIndex { depths[index] = depths[parent] + 1 }
@@ -150,6 +157,27 @@ final class EditorAnimationGraphModel {
             return
         }
         edit(&graph.nodes[index])
+    }
+
+    func previewNumericEdit(_ id: String, at expectedRevision: String, edit: ((inout AnimationGraph.Node) -> Void)?) {
+        guard revision == expectedRevision else {
+            return
+        }
+        guard let edit else {
+            numericPreview = nil
+            return
+        }
+        guard var candidate = validGraph, let rig, let index = candidate.nodes.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        edit(&candidate.nodes[index])
+        do {
+            try checkGraphBudget(candidate)
+            try candidate.validate(rig: rig, clips: clips)
+            numericPreview = candidate
+        } catch {
+            // Keep the last preview while the draft crosses an invalid value.
+        }
     }
 
     func addNode(_ kind: AnimationGraph.Node.Kind) {
@@ -195,8 +223,12 @@ extension EditorViewModel {
     var skeletalAnimationTarget: EditorSkeletalAnimationTarget? {
         if let asset = workbench.animationAssetDocument, asset.kind == .model3D,
             ["glb", "gltf"].contains(asset.fileExtension.lowercased()), let reference = asset.assetReference {
-            return .init(documentID: asset.id, entityID: "", source: Model3DSource(source: reference),
-                sceneURL: asset.absolutePath.map { URL(fileURLWithPath: $0) })
+            return .init(
+                documentID: asset.id,
+                entityID: "",
+                source: Model3DSource(source: reference),
+                sceneURL: asset.absolutePath.map { URL(fileURLWithPath: $0) }
+            )
         }
         guard let document = workbench.activeSceneDocument,
             let entity = document.sceneModel?.selectedEntity(),

@@ -206,7 +206,7 @@ struct EditorAnimationGraphEditor: View {
                 localizesValues: false
             )
             HStack {
-                number("Speed", value: node.speed, id: "Speed") { value in model.editNode(node.id) { $0.speed = value } }
+                number("Speed", value: node.speed, id: "Speed", nodeID: node.id) { $0.speed = $1 }
                 button(node.repeats ? "Loop: On" : "Loop: Off", id: "Loop", selected: node.repeats) { model.editNode(node.id) { $0.repeats.toggle() } }
             }
             eventsEditor(node)
@@ -231,8 +231,8 @@ struct EditorAnimationGraphEditor: View {
                     ),
                     accessibilityID: "AdaEditor.AnimationGraph.Input.\(edge)"
                 )
-                number("Weight", value: Double(input.weight), id: "Weight.\(edge)") { value in
-                    model.editNode(node.id) { $0.inputs[edge].weight = Float(value) }
+                number("Weight", value: Double(input.weight), id: "Weight.\(edge)", nodeID: node.id, rule: .init(minimum: 0, maximum: 1_000)) {
+                    $0.inputs[edge].weight = Float($1)
                 }
                 button("×", id: "RemoveInput.\(edge)") { model.editNode(node.id) { $0.inputs.remove(at: edge) } }
             }
@@ -249,8 +249,8 @@ struct EditorAnimationGraphEditor: View {
 
     @ViewBuilder
     private func maskEditor(_ node: AnimationGraph.Node, edge: Int, mask: AnimationGraph.Mask) -> some View {
-        number("Other bones", value: Double(mask.defaultWeight), id: "MaskDefault.\(edge)", rule: .init(minimum: 0, maximum: 1)) { value in
-            model.editNode(node.id) { $0.inputs[edge].mask?.defaultWeight = Float(value) }
+        number("Other bones", value: Double(mask.defaultWeight), id: "MaskDefault.\(edge)", nodeID: node.id, rule: .init(minimum: 0, maximum: 1)) {
+            $0.inputs[edge].mask?.defaultWeight = Float($1)
         }
         ForEach(Array(mask.joints.indices), id: \.self) { entry in
             let joint = mask.joints[entry]
@@ -268,8 +268,8 @@ struct EditorAnimationGraphEditor: View {
                     ),
                     accessibilityID: "AdaEditor.AnimationGraph.Joint.\(edge).\(entry)"
                 )
-                number("Weight", value: Double(joint.weight), id: "JointWeight.\(edge).\(entry)", rule: .init(minimum: 0, maximum: 1)) { value in
-                    model.editNode(node.id) { $0.inputs[edge].mask?.joints[entry].weight = Float(value) }
+                number("Weight", value: Double(joint.weight), id: "JointWeight.\(edge).\(entry)", nodeID: node.id, rule: .init(minimum: 0, maximum: 1)) {
+                    $0.inputs[edge].mask?.joints[entry].weight = Float($1)
                 }
                 button(joint.includesDescendants ? "Subtree" : "Bone only", id: "Descendants.\(edge).\(entry)") {
                     model.editNode(node.id) { $0.inputs[edge].mask?.joints[entry].includesDescendants.toggle() }
@@ -287,8 +287,8 @@ struct EditorAnimationGraphEditor: View {
         Text(L10n.text("CLIP EVENTS")).font(.system(size: 10, weight: .semibold)).foregroundColor(theme.editorColors.muted)
         ForEach(Array(node.events.indices), id: \.self) { index in
             HStack(spacing: 5) {
-                number("Seconds", value: node.events[index].time, id: "EventTime.\(index)") { value in
-                    model.editNode(node.id) { $0.events[index].time = value }
+                number("Seconds", value: node.events[index].time, id: "EventTime.\(index)", nodeID: node.id) {
+                    $0.events[index].time = $1
                 }
                 TextField(
                     L10n.text("Event name"),
@@ -330,8 +330,9 @@ struct EditorAnimationGraphEditor: View {
         _ title: String,
         value: Double,
         id: String,
+        nodeID: String,
         rule: EditorNumericField.Rule = .init(),
-        set: @escaping (Double) -> Void
+        edit: @escaping (inout AnimationGraph.Node, Double) -> Void
     ) -> some View {
         let revision = model.revision
         return HStack(spacing: 4) {
@@ -341,10 +342,18 @@ struct EditorAnimationGraphEditor: View {
                 value: String(value),
                 rule: rule,
                 revision: revision,
-                isCurrent: { model.revision == revision },
+                identity: nodeID,
+                isCurrent: { model.revision == revision && model.selectedNodeID == nodeID },
+                preview: { text in
+                    let number = text.flatMap { Double($0) }
+                    model.previewNumericEdit(nodeID, at: revision, edit: number.map { value in { edit(&$0, value) } })
+                    return text
+                },
                 preferredHeight: 28
             ) { text in
-                if let number = Double(text), number.isFinite { set(number) }
+                if let number = Double(text), number.isFinite {
+                    model.editNode(nodeID) { edit(&$0, number) }
+                }
             }
             .frame(width: 64)
             .accessibilityIdentifier("AdaEditor.AnimationGraph.\(id)")

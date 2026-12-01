@@ -7,6 +7,36 @@ import Testing
 
 extension EditorAnimationAuthoringTests {
     @Test
+    func graphNumericPreviewDoesNotChangeHistoryUntilRelease() throws {
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Tests/AdaEngineTests/Fixtures/SkeletalGardenAssets/GardenRobot.glb")
+        let asset = try #require(AssetsManager.loadSync(ModelAsset3D.self, at: fixture.path).asset)
+        let model = EditorAnimationGraphModel()
+        model.configure(asset: asset)
+        let original = try #require(model.validGraph)
+        let revision = model.revision
+        let nodeID = original.root
+
+        model.previewNumericEdit(nodeID, at: revision) { $0.inputs[0].weight = 0.25 }
+        #expect(model.previewGraph?.nodes.last?.inputs.first?.weight == 0.25)
+        #expect(model.graph == original)
+        #expect(model.revision == revision)
+        #expect(model.undoStack.isEmpty)
+        model.previewNumericEdit(nodeID, at: revision) { $0.inputs[0].weight = -1 }
+        #expect(model.previewGraph?.nodes.last?.inputs.first?.weight == 0.25)
+
+        model.previewNumericEdit(nodeID, at: revision, edit: nil)
+        #expect(model.previewGraph == original)
+        model.previewNumericEdit(nodeID, at: revision) { $0.inputs[0].weight = 0.75 }
+        model.editNode(nodeID) { $0.inputs[0].weight = 0.75 }
+        #expect(model.previewGraph == model.graph)
+        #expect(model.undoStack.count == 1)
+        model.previewNumericEdit(nodeID, at: revision) { $0.inputs[0].weight = 0.25 }
+        #expect(model.previewGraph?.nodes.last?.inputs.first?.weight == 0.75)
+    }
+
+    @Test
     func rigNumericFieldsCommitAndUndoWholeContactEdits() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("RigNumeric-" + UUID().uuidString)
         let assets = root.appendingPathComponent("Assets")

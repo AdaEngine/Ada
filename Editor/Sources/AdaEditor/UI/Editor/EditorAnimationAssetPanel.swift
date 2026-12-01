@@ -32,7 +32,7 @@ struct EditorAnimationAssetPanel: View {
         .textFieldStyle(PlainTextFieldStyle())
         .onAppear { workspace.start() }
         .onChange(of: workspace.mode) { _, _ in workspace.applyModePreview() }
-        .onChange(of: workspace.graph.graph) { _, _ in
+        .onChange(of: workspace.graph.previewGraph) { _, _ in
             if workspace.mode == .graph { workspace.applyModePreview() }
         }
         .accessibilityIdentifier("AdaEditor.Animator.Asset")

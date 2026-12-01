@@ -45,8 +45,8 @@ struct EditorSkeletalAnimatorPanel: View {
             if old.source != new.source { load() } else { configure() }
         }
         .onChange(of: preview.asset.map(ObjectIdentifier.init)) { _, _ in configure() }
-        .onChange(of: graphModel.graph) { _, _ in
-            if let graph = graphModel.validGraph {
+        .onChange(of: graphModel.previewGraph) { _, graph in
+            if let graph {
                 preview.animationGraph = graph
                 preview.graphEventLog = []
             }
