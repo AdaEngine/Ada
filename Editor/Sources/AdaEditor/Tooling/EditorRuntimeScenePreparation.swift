@@ -11,6 +11,7 @@ struct EditorRuntimeScenePreparation: Sendable {
     private let skeletons: [AssetHandle<SpineSkeleton>]
     private let libraries: [AssetHandle<AnimationLibraryResource>]
     private let modifiers: [AssetHandle<AnimationModifierResource>]
+    private let rigs: [AssetHandle<AnimationRigResource>]
 
     @concurrent
     static func prepare(
@@ -25,7 +26,8 @@ struct EditorRuntimeScenePreparation: Sendable {
         var skeletons: [AssetHandle<SpineSkeleton>] = []
         var libraries: [AssetHandle<AnimationLibraryResource>] = []
         var modifiers: [AssetHandle<AnimationModifierResource>] = []
-        let total = max(1, paths.models.count + paths.skeletons.count + paths.libraries.count + paths.modifiers.count)
+        var rigs: [AssetHandle<AnimationRigResource>] = []
+        let total = max(1, paths.models.count + paths.skeletons.count + paths.libraries.count + paths.modifiers.count + paths.rigs.count)
         var completed = 0
         reportProgress(.init(fraction: 0.05, stage: "assets"))
         // Keep imports bounded rather than decoding every GLB/texture at once.
@@ -62,10 +64,18 @@ struct EditorRuntimeScenePreparation: Sendable {
             completed += 1
             reportProgress(.init(fraction: 0.05 + 0.9 * Double(completed) / Double(total), stage: "assets"))
         }
+        for path in paths.rigs.sorted() {
+            try Task.checkCancellation()
+            let handle = try await AssetsManager.load(AnimationRigResource.self, at: path)
+            guard handle.asset != nil else { throw AssetError.message("Rig graph has not loaded: \(path)") }
+            rigs.append(handle)
+            completed += 1
+            reportProgress(.init(fraction: 0.05 + 0.9 * Double(completed) / Double(total), stage: "assets"))
+        }
         try Task.checkCancellation()
         reportProgress(.init(fraction: 0.95, stage: "installing"))
         let csgProducts = try await EditorCSGScene.prepare(model, sourceURL: url, resourceRootURL: assetsDirectory)
-        return Self(model: model, csgProducts: csgProducts, models: models, skeletons: skeletons, libraries: libraries, modifiers: modifiers)
+        return Self(model: model, csgProducts: csgProducts, models: models, skeletons: skeletons, libraries: libraries, modifiers: modifiers, rigs: rigs)
     }
 
     private struct Paths {
@@ -73,6 +83,7 @@ struct EditorRuntimeScenePreparation: Sendable {
         var skeletons: Set<String> = []
         var libraries: Set<String> = []
         var modifiers: Set<String> = []
+        var rigs: Set<String> = []
     }
 
     private static func collect(at url: URL, assetsDirectory: URL, ancestry: Set<URL>, paths: inout Paths) throws -> EditorSceneModel {
@@ -90,6 +101,12 @@ struct EditorRuntimeScenePreparation: Sendable {
                     voxel = try JSONDecoder().decode(VoxelImportSettings.self, from: JSONEncoder().encode(value))
                 } else { voxel = nil }
                 paths.models.insert(Model3DSource(source: resolved, voxel: voxel).assetPath)
+                if let path = payload["rigGraph"]?.stringValue, !path.isEmpty {
+                    guard let rigURL = EditorSceneFileLoader.resolveTileMapReference(path, relativeTo: url, resourceRootURL: assetsDirectory, fileExtension: "rig3d") else {
+                        throw AssetError.message("Rig graph must be inside project assets.")
+                    }
+                    paths.rigs.insert(rigURL.path)
+                }
                 if let path = payload["animationModifiers"]?.stringValue, !path.isEmpty {
                     guard let modifierURL = EditorSceneFileLoader.resolveTileMapReference(
                         path,

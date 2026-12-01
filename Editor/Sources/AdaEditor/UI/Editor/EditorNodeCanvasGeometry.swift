@@ -16,7 +16,10 @@ struct EditorNodeCanvasItem: Identifiable, Equatable {
     var subtitle: String?
     var hasError = false
 
-    var height: Float { 42 + Float(max(1, max(inputs.count, outputs.count))) * 24 + (subtitle == nil ? 0 : 18) }
+    var height: Float {
+        let portRows = Float(max(1, max(inputs.count, outputs.count)))
+        return EditorNodeCanvasGeometry.headerHeight + portRows * EditorNodeCanvasGeometry.portRowHeight + 8 + (subtitle == nil ? 0 : 18)
+    }
 }
 
 struct EditorNodeCanvasEndpoint: Hashable {
@@ -40,9 +43,13 @@ struct EditorNodeCanvasDecoration: Identifiable {
 
 struct EditorNodeCanvasGeometry {
     static let nodeWidth: Float = 208
+    static let headerHeight: Float = 34
+    static let portRowHeight: Float = 24
+    static let socketDiameter: Float = 10
     let nodes: [EditorNodeCanvasItem]
-    let pan: Vector2
-    let zoom: Float
+    private(set) var pan: Vector2
+    private(set) var zoom: Float
+    private var previewPositions: [String: Vector2] = [:]
     private let nodeByID: [String: EditorNodeCanvasItem]
 
     init(nodes: [EditorNodeCanvasItem], pan: Vector2, zoom: Float) {
@@ -55,8 +62,17 @@ struct EditorNodeCanvasGeometry {
     func screen(_ point: Vector2) -> Vector2 { point * zoom + pan }
     func world(_ point: Vector2) -> Vector2 { (point - pan) / max(0.01, zoom) }
 
+    func withViewport(pan: Vector2, zoom: Float, previewPositions: [String: Vector2]) -> Self {
+        var geometry = self
+        geometry.pan = pan
+        geometry.zoom = zoom
+        geometry.previewPositions = previewPositions
+        return geometry
+    }
+
     func origin(_ node: EditorNodeCanvasItem) -> Vector2 {
-        Vector2(node.position.x.isFinite ? min(1e6, max(-1e6, node.position.x)) : 0, node.position.y.isFinite ? min(1e6, max(-1e6, node.position.y)) : 0)
+        let point = previewPositions[node.id] ?? node.position
+        return Vector2(point.x.isFinite ? min(1e6, max(-1e6, point.x)) : 0, point.y.isFinite ? min(1e6, max(-1e6, point.y)) : 0)
     }
 
     func bounds(_ node: EditorNodeCanvasItem) -> Rect {
@@ -68,18 +84,31 @@ struct EditorNodeCanvasGeometry {
         guard let node = nodeByID[endpoint.node], let row = (endpoint.isOutput ? node.outputs : node.inputs).firstIndex(where: { $0.id == endpoint.port }) else {
             return nil
         }
-        return screen(origin(node) + Vector2(endpoint.isOutput ? Self.nodeWidth - 13 : 13, 46 + Float(row) * 24))
+        return screen(origin(node) + Self.socketOffset(row: row, isOutput: endpoint.isOutput))
+    }
+
+    static func socketOffset(row: Int, isOutput: Bool) -> Vector2 {
+        Vector2(isOutput ? nodeWidth : 0, headerHeight + (Float(row) + 0.5) * portRowHeight)
     }
 
     func hitPort(_ point: Vector2, outputsOnly: Bool? = nil) -> EditorNodeCanvasEndpoint? {
+        let radius = max(8, zoom * 8)
         for node in nodes.reversed() {
+            var nearestDistance = radius * radius
+            var nearest: EditorNodeCanvasEndpoint?
+            let nodeOrigin = origin(node)
             for output in [true, false] where outputsOnly == nil || outputsOnly == output {
-                for item in output ? node.outputs : node.inputs {
-                    let endpoint = EditorNodeCanvasEndpoint(node: node.id, port: item.id, isOutput: output)
-                    if let position = port(endpoint), (position - point).squaredLength <= max(8, zoom * 8) * max(8, zoom * 8) {
-                        return endpoint
+                for (row, item) in (output ? node.outputs : node.inputs).enumerated() {
+                    let position = screen(nodeOrigin + Self.socketOffset(row: row, isOutput: output))
+                    let distance = (position - point).squaredLength
+                    if distance <= nearestDistance && (nearest == nil || distance < nearestDistance) {
+                        nearest = .init(node: node.id, port: item.id, isOutput: output)
+                        nearestDistance = distance
                     }
                 }
+            }
+            if let nearest {
+                return nearest
             }
         }
         return nil
@@ -90,14 +119,18 @@ struct EditorNodeCanvasGeometry {
     /// Pick the same curve segments that are drawn, with a screen-space tolerance at every zoom.
     func hitWire(_ point: Vector2, wires: [EditorNodeCanvasWire]) -> EditorNodeCanvasWire? {
         wires.reversed().first { wire in
-            guard let start = port(wire.source), let end = port(wire.target) else { return false }
+            guard let start = port(wire.source), let end = port(wire.target) else {
+                return false
+            }
             var previous = start
             for index in 1...24 {
                 let next = Self.wirePoint(from: start, to: end, t: Float(index) / 24)
                 let segment = next - previous
                 let offset = point - previous
                 let projection = min(1, max(0, (offset.x * segment.x + offset.y * segment.y) / max(0.001, segment.squaredLength)))
-                if (point - previous - segment * projection).squaredLength <= 49 { return true }
+                if (point - previous - segment * projection).squaredLength <= 49 {
+                    return true
+                }
                 previous = next
             }
             return false
@@ -105,7 +138,8 @@ struct EditorNodeCanvasGeometry {
     }
 
     static func wirePoint(from start: Vector2, to end: Vector2, t: Float) -> Vector2 {
-        let bend = max(50, abs(end.x - start.x) * 0.5)
+        let horizontalSpan = end.x - start.x
+        let bend = horizontalSpan >= 0 ? horizontalSpan * 0.5 : max(50, -horizontalSpan * 0.5)
         let a = start + Vector2(bend, 0), b = end - Vector2(bend, 0), u = 1 - t
         return start * (u * u * u) + a * (3 * u * u * t) + b * (3 * u * t * t) + end * (t * t * t)
     }
@@ -116,15 +150,31 @@ struct EditorNodeCanvasGeometry {
 @Observable @MainActor final class EditorNodeCanvasState {
     private(set) var pan: Vector2 = [24, 24]
     private(set) var zoom: Float = 1
-    private(set) var revision: UInt64 = 0
+    private(set) var viewportRevision: UInt64 = 0
+    private(set) var previewPositions: [String: Vector2] = [:]
+    private var previewRevision: UInt64 = 0
     var panMode = false
 
+    var revision: UInt64 { viewportRevision &+ previewRevision }
+
     func setPan(_ value: Vector2) {
-        guard value.x.isFinite, value.y.isFinite else {
+        guard value != pan, value.x.isFinite, value.y.isFinite else {
             return
         }
         pan = value
-        revision &+= 1
+        viewportRevision &+= 1
+    }
+
+    func setPreviewPositions(_ positions: [String: Vector2]) {
+        guard positions != previewPositions else {
+            return
+        }
+        previewPositions = positions
+        previewRevision &+= 1
+    }
+
+    func currentGeometry(_ geometry: EditorNodeCanvasGeometry, zoom: Float? = nil) -> EditorNodeCanvasGeometry {
+        geometry.withViewport(pan: pan, zoom: zoom ?? self.zoom, previewPositions: previewPositions)
     }
 
     func zoom(by factor: Float, around anchor: Vector2) {
@@ -134,7 +184,7 @@ struct EditorNodeCanvasGeometry {
         let world = (anchor - pan) / zoom
         zoom = min(2.5, max(0.25, zoom * factor))
         pan = anchor - world * zoom
-        revision &+= 1
+        viewportRevision &+= 1
     }
 
     func fit(_ nodes: [EditorNodeCanvasItem], in size: Size) {
@@ -148,6 +198,6 @@ struct EditorNodeCanvasGeometry {
         let bottom = nodes.map { geometry.origin($0).y + $0.height }.max() ?? 0
         zoom = min(1.3, max(0.25, min(size.width / max(1, right - left + 80), size.height / max(1, bottom - top + 80))))
         pan = Vector2(size.width, size.height) * 0.5 - Vector2((left + right) * 0.5, (top + bottom) * 0.5) * zoom
-        revision &+= 1
+        viewportRevision &+= 1
     }
 }

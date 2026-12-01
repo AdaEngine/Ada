@@ -1,6 +1,24 @@
 @_spi(AdaEngine) import AdaEngine
 import Foundation
 
+enum EditorAnimationModelMetrics {
+    #if IOS || VISIONOS || ANDROID
+        static let buttonSize: Float = 44
+        static let rowHeight: Float = 44
+        static let disclosureWidth: Float = 44
+        static let dividerHeight: Float = 44
+        static let minimumWidth: Float = 142
+        static let minimumModelHeight: Float = 178
+    #else
+        static let buttonSize: Float = 28
+        static let rowHeight: Float = 24
+        static let disclosureWidth: Float = 16
+        static let dividerHeight = AdaEngineStyleLayoutSpec.dividerHitSize
+        static let minimumWidth: Float = 100
+        static let minimumModelHeight: Float = 146
+    #endif
+}
+
 struct EditorAnimationModelWorkspace: View {
     let workspace: EditorAnimationAssetWorkspace
     @State private var startWidth: Float?
@@ -9,97 +27,227 @@ struct EditorAnimationModelWorkspace: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let width = workspace.timeline.showsModelPanel ? min(workspace.timeline.modelPanelWidth, max(100, geometry.size.width * 0.45)) : 0
+            let minimumWidth = EditorAnimationModelMetrics.minimumWidth
+            let maximumWidth = max(minimumWidth, geometry.size.width * 0.45)
+            let width = workspace.timeline.showsModelPanel ? min(maximumWidth, max(minimumWidth, workspace.timeline.modelPanelWidth)) : 0
             HStack(spacing: 0) {
-                EditorAnimationModelPanel(workspace: workspace).frame(width: width)
-                    .mask(RectangleShape()).allowsHitTesting(width > 0)
+                EditorAnimationModelPanel(workspace: workspace, compact: width < 170).frame(width: width)
+                    .mask(RectangleShape()).allowsHitTesting(width > 0).disabled(width <= 0)
                 RectangleShape().fill(theme.editorColors.border).frame(width: width > 0 ? 6 : 0)
-                    .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                        if startWidth == nil { startWidth = width }
-                        workspace.timeline.modelPanelWidth = max(100, min(max(100, geometry.size.width * 0.45), (startWidth ?? width) + value.translation.width))
-                    }.onEnded { _ in startWidth = nil })
+                    .gesture(
+                        DragGesture(minimumDistance: 0).onChanged { value in
+                            if startWidth == nil { startWidth = width }
+                            workspace.timeline.modelPanelWidth = max(minimumWidth, min(maximumWidth, (startWidth ?? width) + value.translation.width))
+                        }.onEnded { _ in startWidth = nil }
+                    )
                     .accessibilityIdentifier("AdaEditor.Model.Hierarchy.Divider")
                 VStack(spacing: 0) {
-                    HStack(spacing: 5) {
-                        control("Model", glyph: "☰", selected: workspace.timeline.showsModelPanel) { workspace.timeline.showsModelPanel.toggle() }
-                        control("Frame model", glyph: "⌖") { workspace.camera.reset() }
-                        control("Frame Selection", glyph: "◎") { workspace.camera.frameSelection(workspace.preview.selectedWorldPoints()) }
-                        control(workspace.camera.isOrthographic ? "Orthographic" : "Perspective", glyph: workspace.camera.isOrthographic ? "O" : "P",
-                            selected: workspace.camera.isOrthographic) { workspace.camera.isOrthographic.toggle() }
-                        control(workspace.preview.showsBones ? "Hide bones" : "Show bones", glyph: "◆", selected: workspace.preview.showsBones) { workspace.preview.showsBones.toggle() }
-                        control("Preview Settings", glyph: "⚙") { workspace.timeline.inspectorMode = "preview"; workspace.revealInspector?() }
-                        Spacer(minLength: 0)
-                    }.padding(4).frame(height: 30)
-                    EditorModelPreviewViewport(model: workspace.preview, camera: workspace.camera)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ScrollView(.horizontal, showsIndicators: true) {
+                        HStack(spacing: 4) {
+                            control("Model", glyph: "\u{E5D2}", selected: workspace.timeline.showsModelPanel) { workspace.timeline.showsModelPanel.toggle() }
+                            control("Frame model", glyph: "\u{E3B4}") { workspace.camera.reset() }
+                            control("Frame Selection", glyph: "\u{E55C}") { workspace.camera.frameSelection(workspace.preview.selectedWorldPoints()) }
+                            control(
+                                workspace.camera.isOrthographic ? "Orthographic" : "Perspective",
+                                glyph: "\u{E3A5}",
+                                selected: workspace.camera.isOrthographic
+                            ) { workspace.camera.isOrthographic.toggle() }
+                            toolbarDivider
+                            control(workspace.preview.showsBones ? "Hide bones" : "Show bones", glyph: "\u{F897}", selected: workspace.preview.showsBones) {
+                                workspace.preview.showsBones.toggle()
+                            }
+                            if workspace.rigDocument != nil {
+                                control("Rig Controls", glyph: "\u{E836}", selected: workspace.preview.showsRigControls) {
+                                    workspace.preview.showsRigControls.toggle()
+                                }
+                                if workspace.mode == .rig || workspace.mode == .rigKeys {
+                                    toolbarDivider
+                                    control("Move Rig Controls", glyph: "\u{E89F}", selected: !workspace.rotatesRigControls) {
+                                        workspace.rotatesRigControls = false
+                                    }
+                                    control("Rotate Rig Controls", glyph: "\u{E863}", selected: workspace.rotatesRigControls) {
+                                        workspace.rotatesRigControls = true
+                                    }
+                                }
+                            }
+                            toolbarDivider
+                            control("Preview Settings", glyph: "\u{E8B8}") {
+                                workspace.timeline.inspectorMode = "preview"; workspace.revealInspector?()
+                            }
+                        }.fixedSize(horizontal: true, vertical: false).padding(4)
+                    }.frame(height: EditorAnimationModelMetrics.buttonSize + 8)
+                    EditorModelPreviewViewport(
+                        model: workspace.preview,
+                        camera: workspace.camera,
+                        isFlush: workspace.document.kind == .animationRig,
+                        showsRigMoveGizmo: workspace.canShowRigMoveGizmo
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }.frame(width: geometry.size.width, height: geometry.size.height)
                 .overlay(anchor: .topLeading) {
                     if let hoverHelp {
                         Text(hoverHelp).font(.system(size: 11)).padding(6).background(theme.editorColors.surfaceElevated)
-                            .offset(x: width + 6, y: 32).allowsHitTesting(false)
+                            .offset(x: width + 6, y: EditorAnimationModelMetrics.buttonSize + 10).allowsHitTesting(false)
                     }
                 }
         }
     }
 
+    private var toolbarDivider: some View {
+        RectangleShape().fill(theme.editorColors.border).frame(width: 1, height: 22).padding(.horizontal, 4)
+    }
+
     private func control(_ title: String, glyph: String, selected: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(glyph).font(.system(size: 13)).frame(width: 26, height: 26) }
-            .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors, selected: selected, horizontalPadding: 0))
-            .onHover { hoverHelp = $0 ? L10n.tr(title) : nil }
-            .accessibilityIdentifier("AdaEditor.Animation.View.\(title)")
+        Button(action: action) {
+            Text(glyph).font(AdaEditorMaterialSymbolFont.font(size: 16))
+                .frame(width: EditorAnimationModelMetrics.buttonSize, height: EditorAnimationModelMetrics.buttonSize)
+        }
+        .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors, selected: selected, horizontalPadding: 0))
+        .onHover { hoverHelp = $0 ? L10n.tr(title) : nil }
+        .accessibilityLabel(L10n.tr(title))
+        .accessibilityIdentifier("AdaEditor.Animation.View.\(title)")
     }
 }
 
 struct EditorAnimationModelPanel: View {
     let workspace: EditorAnimationAssetWorkspace
+    let compact: Bool
     private var model: EditorAnimationTimelineModel { workspace.timeline }
     @Environment(\.theme) private var theme
+    @State private var splitStart: Float?
+    @State private var splitterFocused = false
+    @State private var showsAddHelp = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(L10n.tr("Model")).font(.system(size: 12, weight: .semibold)).padding(6)
-            TextField(L10n.tr("Filter Nodes"), text: Binding(get: { model.search }, set: { model.search = $0 }))
-                .textFieldStyle(EditorAnimationFieldStyle(colors: theme.editorColors, height: 30))
-            ScrollView(.vertical, showsIndicators: true) {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(model.hierarchyRows) { row in
-                        HStack(spacing: 4) {
-                            Button {
-                                if !model.collapsedNodes.insert(row.nodeID).inserted { model.collapsedNodes.remove(row.nodeID) }
-                            } label: { Text(model.collapsedNodes.contains(row.nodeID) ? "▸" : "▾").font(.system(size: 11)).frame(width: 16, height: 24) }
-                                .buttonStyle(DefaultButtonStyle())
-                            Button { model.selectNode(row.nodeID) } label: {
-                                Text(symbol(row.nodeID) + " " + row.label).font(.system(size: 11)).lineLimit(1)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }.buttonStyle(DefaultButtonStyle())
-                                .overlay { EditorAnimationHierarchyRowInput(model: model, nodeID: row.nodeID) }
-                                .accessibilityIdentifier("AdaEditor.Model.Node.\(row.nodeID)")
-                        }.padding(.leading, Float(min(8, row.depth)) * 10).frame(height: 24)
-                            .foregroundColor(model.selectedNodes.contains(row.nodeID) ? theme.editorColors.blue : theme.editorColors.text)
-                            .background(model.selectedNodes.contains(row.nodeID) ? theme.editorColors.blue.opacity(0.14) : Color.clear)
-                            .contextMenu { Button(L10n.tr("Select Subtree")) { model.selectSubtree(row.nodeID) } }
-                    }
-                }.frame(maxWidth: .infinity, alignment: .topLeading)
+        GeometryReader { proxy in
+            VStack(alignment: .leading, spacing: 0) {
+                if let rig = workspace.rigDocument?.value {
+                    let room = max(0, proxy.size.height - EditorAnimationModelMetrics.dividerHeight)
+                    let height = controlsHeight(room * model.rigControlsPanelFraction, room: room)
+                    rigControls(rig).frame(height: height, alignment: .topLeading)
+                    splitHandle(height: height, room: room)
+                }
+                EditorAnimationModelHierarchy(workspace: workspace, compact: compact)
+                if workspace.mode != .rig && workspace.mode != .rigKeys { modifierList.padding(4) }
             }
-            modifierList
-        }.padding(4).background(theme.editorColors.surface)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .accessibilityIdentifier("AdaEditor.Model.Hierarchy")
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+        }
+        .background(theme.editorColors.surface)
+        .accessibilityIdentifier("AdaEditor.Model.Hierarchy")
     }
 
-    private func symbol(_ id: String) -> String {
-        guard let index = model.nodes.firstIndex(where: { $0.id == id }), let asset = workspace.preview.asset else { return "◇" }
-        if asset.skins.contains(where: { $0.joints.contains(index) }) { return "◆" }
-        return asset.nodes.indices.contains(index) && asset.nodes[index].meshIndex != nil ? "▣" : "◇"
+    private func controlsHeight(_ proposed: Float, room: Float) -> Float {
+        let minimum = min(74, room / 3)
+        let maximum = max(minimum, room - EditorAnimationModelMetrics.minimumModelHeight)
+        return min(max(minimum, proposed), maximum)
+    }
+
+    private func splitHandle(height: Float, room: Float) -> some View {
+        EditorResizeHandle(
+            axis: .vertical,
+            onResize: { translation in
+                if splitStart == nil { splitStart = height }
+                resizeControls(to: (splitStart ?? height) + translation.height, room: room)
+            },
+            onResizeEnded: { splitStart = nil },
+            showsGrip: true,
+            showsDivider: true,
+            hitSize: EditorAnimationModelMetrics.dividerHeight
+        )
+        .overlay {
+            if splitterFocused {
+                RectangleShape().fill(theme.editorColors.blue).frame(height: 2)
+                    .allowsHitTesting(false)
+            }
+        }
+        .onFocusedKeyEvent(onFocusChanged: { splitterFocused = $0 }) { event in
+            guard event.status == .down else {
+                return
+            }
+            switch event.keyCode {
+            case .arrowUp: resizeControls(to: height - 12, room: room)
+            case .arrowDown: resizeControls(to: height + 12, room: room)
+            default: break
+            }
+        }
+        .accessibilityLabel(L10n.tr("Resize Rig Controls and Model"))
+        .accessibilityIdentifier("AdaEditor.Model.PanelDivider")
+    }
+
+    private func resizeControls(to height: Float, room: Float) {
+        guard room > 0 else {
+            return
+        }
+        model.rigControlsPanelFraction = controlsHeight(height, room: room) / room
+    }
+
+    private func rigControls(_ rig: AnimationRigGraph) -> some View {
+        let effectors = Dictionary(uniqueKeysWithValues: rig.solver.effectors.map { ($0.control, $0) })
+        let boneNames = Dictionary(uniqueKeysWithValues: rig.binding.nodes.map { ($0.id, $0.name ?? $0.id) })
+        let groups = Dictionary(grouping: rig.controls) { control in
+            EditorRigControlSide(boneName: effectors[control.id].flatMap { boneNames[$0.bone] } ?? control.name)
+        }
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                Text(L10n.tr("Rig Controls")).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                Spacer(minLength: 0)
+                Button {
+                    workspace.run { try workspace.addRigControl() }
+                } label: {
+                    Text("\u{E145}").font(AdaEditorMaterialSymbolFont.font(size: 16))
+                        .frame(width: EditorAnimationModelMetrics.buttonSize, height: EditorAnimationModelMetrics.buttonSize)
+                }
+                .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors, horizontalPadding: 0))
+                .onHover { showsAddHelp = $0 }
+                .accessibilityLabel(L10n.tr("Add Control"))
+                .accessibilityIdentifier("AdaEditor.Rig.AddControl")
+            }
+            .overlay(anchor: .trailing) {
+                if showsAddHelp {
+                    Text(L10n.tr("Add Control"))
+                        .font(.system(size: 10)).padding(4).background(theme.editorColors.surfaceElevated)
+                        .offset(x: -EditorAnimationModelMetrics.buttonSize - 2).allowsHitTesting(false)
+                }
+            }
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(EditorRigControlSide.allCases, id: \.self) { side in
+                        if let controls = groups[side] {
+                            Text(L10n.tr(side.title)).font(.system(size: 10)).foregroundColor(theme.editorColors.muted)
+                            ForEach(controls) { control in
+                                rigControlRow(control, side: side, pinned: effectors[control.id]?.pinned == true)
+                            }
+                        }
+                    }
+                }
+            }.frame(maxHeight: .infinity)
+        }.padding(6)
+    }
+
+    private func rigControlRow(_ control: AnimationRigGraph.Control, side: EditorRigControlSide, pinned: Bool) -> some View {
+        Button {
+            workspace.selectedRigControl = control.id
+            model.inspectorMode = "rig"
+            workspace.revealInspector?()
+        } label: {
+            HStack(spacing: 6) {
+                Text(pinned ? "\u{E897}" : "\u{E836}").font(AdaEditorMaterialSymbolFont.font(size: 13)).foregroundColor(side.color)
+                Text(verbatim: control.name).font(.system(size: 11)).lineLimit(1)
+                Spacer(minLength: 0)
+            }.frame(minHeight: EditorAnimationModelMetrics.rowHeight)
+        }.buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors, selected: workspace.selectedRigControl == control.id))
+            .accessibilityIdentifier("AdaEditor.Rig.Control.\(control.id)")
     }
 
     private var modifierList: some View {
         VStack(alignment: .leading, spacing: 4) {
             Button {
                 model.inspectorMode = "modifiers"; workspace.revealInspector?()
-            } label: { Text(L10n.tr("Modifiers")).font(.system(size: 12, weight: .semibold)) }
-                .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors, selected: model.inspectorMode == "modifiers"))
+            } label: {
+                Text(L10n.tr("Modifiers")).font(.system(size: 12, weight: .semibold))
+            }
+            .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors, selected: model.inspectorMode == "modifiers"))
             HStack(spacing: 4) {
                 modifierAction("+ Two-bone IK") { try workspace.addModifier(.twoBone) }
                 modifierAction("+ FABRIK") { try workspace.addModifier(.fabrik) }
@@ -124,27 +272,48 @@ struct EditorAnimationModelPanel: View {
     }
 
     private func modifierAction(_ title: String, action: @escaping () throws -> Void) -> some View {
-        Button { model.perform(action) } label: { Text(L10n.tr(title)).font(.system(size: 11)).lineLimit(2) }
-            .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors)).disabled(workspace.sourceLibrary == nil)
+        Button {
+            model.perform(action)
+        } label: {
+            Text(L10n.tr(title)).font(.system(size: 11)).lineLimit(2)
+        }
+        .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors)).disabled(workspace.sourceLibrary == nil)
     }
 }
 
-private struct EditorAnimationHierarchyRowInput: UIViewRepresentable {
+struct EditorAnimationHierarchyRowInput: UIViewRepresentable {
     let model: EditorAnimationTimelineModel
     let nodeID: String
+    let visibleOrder: [String]
     func makeUIView(in _: Context) -> EditorAnimationHierarchyRowView {
         let view = EditorAnimationHierarchyRowView(frame: .zero)
         view.backgroundColor = .clear
         return view
     }
-    func updateUIView(_ view: EditorAnimationHierarchyRowView, in _: Context) { view.model = model; view.nodeID = nodeID }
+    func updateUIView(_ view: EditorAnimationHierarchyRowView, in _: Context) {
+        view.model = model
+        view.nodeID = nodeID
+        view.visibleOrder = visibleOrder
+    }
 }
 
-private final class EditorAnimationHierarchyRowView: UIView {
+final class EditorAnimationHierarchyRowView: UIView {
     weak var model: EditorAnimationTimelineModel?
     var nodeID = ""
+    var visibleOrder: [String] = []
+    override func point(inside point: Point, with event: any InputEvent) -> Bool {
+        event is MouseEvent && super.point(inside: point, with: event)
+    }
+
     override func onMouseEvent(_ event: MouseEvent) {
-        guard event.button == .left, event.phase == .began else { return }
-        model?.selectNode(nodeID, additive: event.modifierKeys.contains(.main) || event.modifierKeys.contains(.control), range: event.modifierKeys.contains(.shift))
+        guard event.button == .left, event.phase == .began else {
+            return
+        }
+        model?.selectNode(
+            nodeID,
+            additive: event.modifierKeys.contains(.main) || event.modifierKeys.contains(.control),
+            range: event.modifierKeys.contains(.shift),
+            visibleOrder: visibleOrder
+        )
     }
 }

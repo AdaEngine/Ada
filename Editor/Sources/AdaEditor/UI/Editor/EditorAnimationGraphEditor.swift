@@ -11,9 +11,7 @@ struct EditorAnimationGraphEditor: View {
 
     var body: some View {
         Group {
-            if presentation == .canvas { canvasContent }
-            else if presentation == .inspector { inspectorContent }
-            else { propertiesContent }
+            if presentation == .canvas { canvasContent } else if presentation == .inspector { inspectorContent } else { propertiesContent }
         }
         .foregroundColor(theme.editorColors.text)
         .textFieldStyle(EditorAnimationFieldStyle(colors: theme.editorColors))
@@ -23,15 +21,29 @@ struct EditorAnimationGraphEditor: View {
         ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 10) {
                 Text(L10n.tr("Animation Graph")).font(.system(size: 12, weight: .semibold))
-                EditorEnumField(cases: model.graph.nodes.map(\.id), selection: Binding(
-                    get: { model.selectedNodeID }, set: { model.selectedNodeID = $0; model.canvasSelection = [$0] }),
-                    accessibilityID: "AdaEditor.AnimationGraph.SelectedNode", localizesValues: false)
+                EditorEnumField(
+                    cases: model.graph.nodes.map(\.id),
+                    selection: Binding(
+                        get: { model.selectedNodeID },
+                        set: {
+                            model.selectedNodeID = $0; model.canvasSelection = [$0]
+                        }
+                    ),
+                    accessibilityID: "AdaEditor.AnimationGraph.SelectedNode",
+                    localizesValues: false
+                )
                 if let node = model.selectedNode { nodeEditor(node).id(node.id) }
                 button("Remove node", id: "RemoveNode") { model.removeSelectedNode() }.disabled(model.selectedNodeID == model.graph.root)
                 Text(L10n.tr("Output")).font(.system(size: 11))
-                EditorEnumField(cases: model.graph.nodes.map(\.id), selection: Binding(
-                    get: { model.graph.root }, set: { model.graph.root = $0 }),
-                    accessibilityID: "AdaEditor.AnimationGraph.Output", localizesValues: false)
+                EditorEnumField(
+                    cases: model.graph.nodes.map(\.id),
+                    selection: Binding(
+                        get: { model.graph.root },
+                        set: { model.graph.root = $0 }
+                    ),
+                    accessibilityID: "AdaEditor.AnimationGraph.Output",
+                    localizesValues: false
+                )
                 if let message = model.validationMessage { Text(message).font(.system(size: 11)).foregroundColor(.red) }
             }.padding(10).frame(maxWidth: .infinity, alignment: .topLeading)
         }.accessibilityIdentifier("AdaEditor.AnimationGraph.Inspector")
@@ -49,11 +61,17 @@ struct EditorAnimationGraphEditor: View {
                 button("Pan", id: "Pan", selected: model.canvas.panMode) { model.canvas.panMode.toggle() }
                 Spacer(minLength: 0)
             }.frame(height: 32).padding(.horizontal, 6)
-            EditorNodeCanvas(items: model.canvasItems, wires: model.canvasWires,
+            EditorNodeCanvas(
+                items: model.canvasItems,
+                wires: model.canvasWires,
                 selection: model.canvasSelection.isEmpty ? [model.selectedNodeID] : model.canvasSelection,
-                state: model.canvas, revision: model.layoutRevision, interaction: interaction,
+                state: model.canvas,
+                revision: model.layoutRevision,
+                interaction: interaction,
                 onKeyEvent: { event in
-                    guard event.status == .down else { return }
+                    guard event.status == .down else {
+                        return
+                    }
                     if event.modifiers.contains(.command) || event.modifiers.contains(.control) {
                         if event.keyCode == .z {
                             if event.modifiers.contains(.shift) { model.redoCanvas() } else { model.undoCanvas() }
@@ -63,7 +81,11 @@ struct EditorAnimationGraphEditor: View {
                     }
                     if event.keyCode == .escape { interaction?.abort() }
                     if event.keyCode == .delete || event.keyCode == .backspace { model.deleteCanvasSelection() }
-                }, viewportSizeChanged: { model.canvasViewportSize = $0 }, selectedWire: model.selectedWire)
+                },
+                viewportSizeChanged: { model.canvasViewportSize = $0 },
+                selectedWire: model.selectedWire,
+                cullsOffscreenNodes: true
+            )
             if let message = model.canvasError ?? model.validationMessage {
                 Text(message).font(.system(size: 11)).foregroundColor(.red).lineLimit(2).padding(4)
             }
@@ -115,7 +137,7 @@ struct EditorAnimationGraphEditor: View {
                                     RoundedRectangleShape(cornerRadius: 5).fill(
                                         node.id == model.selectedNodeID ? theme.editorColors.blue.opacity(0.18) : theme.editorColors.surface
                                     )
-                                    )
+                                )
                             }
                             .buttonStyle(DefaultButtonStyle())
                             .accessibilityIdentifier("AdaEditor.AnimationGraph.Node.\(node.id)")
@@ -165,7 +187,8 @@ struct EditorAnimationGraphEditor: View {
                         }
                         if kind != .clip && model.selectedNode?.inputs.isEmpty == true { model.addInput(to: node.id) }
                     }
-                ), accessibilityID: "AdaEditor.AnimationGraph.Kind"
+                ),
+                accessibilityID: "AdaEditor.AnimationGraph.Kind"
             )
             .frame(width: 100)
         }
@@ -177,8 +200,11 @@ struct EditorAnimationGraphEditor: View {
                     set: { value in
                         model.editNode(node.id) { $0.clip = value }
                     }
-                ), accessibilityID: "AdaEditor.AnimationGraph.Clip", labels: model.clipLabels, localizesValues: false
-                )
+                ),
+                accessibilityID: "AdaEditor.AnimationGraph.Clip",
+                labels: model.clipLabels,
+                localizesValues: false
+            )
             HStack {
                 number("Speed", value: node.speed, id: "Speed") { value in model.editNode(node.id) { $0.speed = value } }
                 button(node.repeats ? "Loop: On" : "Loop: Off", id: "Loop", selected: node.repeats) { model.editNode(node.id) { $0.repeats.toggle() } }
@@ -200,7 +226,8 @@ struct EditorAnimationGraphEditor: View {
                 EditorEnumField(
                     cases: model.graph.nodes.filter { $0.id != node.id }.map(\.id),
                     selection: Binding(
-                        get: { input.node }, set: { value in model.editNode(node.id) { $0.inputs[edge].node = value } }
+                        get: { input.node },
+                        set: { value in model.editNode(node.id) { $0.inputs[edge].node = value } }
                     ),
                     accessibilityID: "AdaEditor.AnimationGraph.Input.\(edge)"
                 )
@@ -238,8 +265,9 @@ struct EditorAnimationGraphEditor: View {
                             }
                             model.editNode(node.id) { $0.inputs[edge].mask?.joints[entry].nodeIndex = index }
                         }
-                    ), accessibilityID: "AdaEditor.AnimationGraph.Joint.\(edge).\(entry)"
-                    )
+                    ),
+                    accessibilityID: "AdaEditor.AnimationGraph.Joint.\(edge).\(entry)"
+                )
                 number("Weight", value: Double(joint.weight), id: "JointWeight.\(edge).\(entry)") { value in
                     model.editNode(node.id) { $0.inputs[edge].mask?.joints[entry].weight = Float(value) }
                 }

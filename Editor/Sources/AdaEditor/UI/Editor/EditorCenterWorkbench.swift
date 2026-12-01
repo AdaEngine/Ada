@@ -14,8 +14,8 @@ struct EditorCenterWorkbench: View {
     var onSceneInspectorRequested: (() -> Void)?
     let onSourceHover: ((EditorTextDocument, EditorSourceLocation?) -> Void)?
     let onGoToDefinition: ((EditorTextDocument, EditorSourceLocation) -> Void)?
-    var onOpenSourceReference: ((EditorSourceReference) -> Void)? = nil
-    var onSourceReferenceViewport: ((EditorTextDocument, Range<Int>) -> Void)? = nil
+    var onOpenSourceReference: ((EditorSourceReference) -> Void)?
+    var onSourceReferenceViewport: ((EditorTextDocument, Range<Int>) -> Void)?
     let onCompletionPosition: ((EditorTextDocument, EditorSourceLocation, String) -> Void)?
     let onCompletionRequest: ((EditorTextDocument, EditorSourceLocation, String) -> Void)?
     let onApplyCompletion: ((EditorCompletionItem, EditorTextDocument) -> Void)?
@@ -176,22 +176,25 @@ extension EditorCenterWorkbench {
                         filesTab(in: pane)
                     #endif
                     ForEach(viewModel.documents(in: pane), id: \.id) { document in
-                        editorTab(document, active: !filesBrowserPanes.contains(pane) && document.id == viewModel.selectedDocument(in: pane)?.id
-                            && (pane != .primary || (!showsAssetStore && studioTools?.showsPluginWorkbench != true)))
+                        editorTab(
+                            document,
+                            active: !filesBrowserPanes.contains(pane) && document.id == viewModel.selectedDocument(in: pane)?.id
+                                && (pane != .primary || (!showsAssetStore && studioTools?.showsPluginWorkbench != true))
+                        )
                     }
                     #if os(macOS) || os(Windows)
-                    if pane == .primary {
-                        Button(L10n.text("Ada Asset Store")) {
-                            filesBrowserPanes.remove(.primary)
-                            studioTools?.showsPluginWorkbench = false
-                            showsAssetStore = true
+                        if pane == .primary {
+                            Button(L10n.text("Ada Asset Store")) {
+                                filesBrowserPanes.remove(.primary)
+                                studioTools?.showsPluginWorkbench = false
+                                showsAssetStore = true
+                            }
+                            .font(.system(size: 12))
+                            .padding(.horizontal, 10)
+                            .frame(height: tabHeight)
+                            .modifier(EditorWorkspaceTabChrome(isSelected: showsAssetStore, isDropTarget: false))
+                            .accessibilityIdentifier("studio.asset-store.tab")
                         }
-                        .font(.system(size: 12))
-                        .padding(.horizontal, 10)
-                        .frame(height: tabHeight)
-                        .modifier(EditorWorkspaceTabChrome(isSelected: showsAssetStore, isDropTarget: false))
-                        .accessibilityIdentifier("studio.asset-store.tab")
-                    }
                     #endif
                     if pane == .primary, let studioTools {
                         ForEach(studioTools.pluginLibraries.keys.sorted(), id: \.self) { id in
@@ -238,39 +241,39 @@ extension EditorCenterWorkbench {
     }
 
     #if !os(macOS) && !os(Windows) && !os(Linux)
-    private func filesTab(in pane: EditorWorkbenchPane) -> some View {
-        Button {
-            if pane == .primary {
-                studioTools?.showsPluginWorkbench = false
-                showsAssetStore = false
+        private func filesTab(in pane: EditorWorkbenchPane) -> some View {
+            Button {
+                if pane == .primary {
+                    studioTools?.showsPluginWorkbench = false
+                    showsAssetStore = false
+                }
+                filesBrowserPanes.insert(pane)
+            } label: {
+                HStack(spacing: 7) {
+                    Text("\u{E2C7}")
+                        .font(AdaEditorMaterialSymbolFont.font(size: 14))
+                        .foregroundColor(theme.editorColors.blue)
+                    Text(L10n.text("Files"))
+                        .font(.system(size: 12))
+                        .foregroundColor(filesBrowserPanes.contains(pane) ? theme.editorColors.text : theme.editorColors.muted)
+                }
+                .padding(.horizontal, 10)
+                .frame(minWidth: EditorStudioToolsPlatform.usesTouchLayout ? 44 : 0, minHeight: tabHeight, maxHeight: tabHeight)
             }
-            filesBrowserPanes.insert(pane)
-        } label: {
-            HStack(spacing: 7) {
-                Text("\u{E2C7}")
-                    .font(AdaEditorMaterialSymbolFont.font(size: 14))
-                    .foregroundColor(theme.editorColors.blue)
-                Text(L10n.text("Files"))
-                    .font(.system(size: 12))
-                    .foregroundColor(filesBrowserPanes.contains(pane) ? theme.editorColors.text : theme.editorColors.muted)
+            .buttonStyle(DefaultButtonStyle())
+            .background(
+                RoundedRectangleShape(cornerRadius: 5)
+                    .fill(filesBrowserPanes.contains(pane) ? theme.editorColors.surface : theme.editorColors.surfaceElevated)
+            )
+            .overlay {
+                RoundedRectangleShape(cornerRadius: 5)
+                    .stroke(
+                        filesBrowserPanes.contains(pane) ? theme.editorColors.blue.opacity(0.72) : theme.editorColors.border.opacity(0.52),
+                        lineWidth: 1
+                    )
             }
-            .padding(.horizontal, 10)
-            .frame(minWidth: EditorStudioToolsPlatform.usesTouchLayout ? 44 : 0, minHeight: tabHeight, maxHeight: tabHeight)
+            .accessibilityIdentifier(pane == .primary ? "AdaEditor.Tab.Files" : "AdaEditor.Tab.Files.secondary")
         }
-        .buttonStyle(DefaultButtonStyle())
-        .background(
-            RoundedRectangleShape(cornerRadius: 5)
-                .fill(filesBrowserPanes.contains(pane) ? theme.editorColors.surface : theme.editorColors.surfaceElevated)
-        )
-        .overlay {
-            RoundedRectangleShape(cornerRadius: 5)
-                .stroke(
-                    filesBrowserPanes.contains(pane) ? theme.editorColors.blue.opacity(0.72) : theme.editorColors.border.opacity(0.52),
-                    lineWidth: 1
-                )
-        }
-        .accessibilityIdentifier(pane == .primary ? "AdaEditor.Tab.Files" : "AdaEditor.Tab.Files.secondary")
-    }
 
     #endif
 
@@ -447,7 +450,7 @@ extension EditorCenterWorkbench {
             switch document.kind {
             case .shaderGraph:
                 return EditorProjectFileAppearance.shaderGraph.symbol
-            case .particleEffect, .spriteAnimation, .animationLibrary, .animationModifiers, .atlas,
+            case .particleEffect, .spriteAnimation, .animationLibrary, .animationModifiers, .animationRig, .atlas,
                 .tileSource,
                 .tileMap:
                 return "\u{E8F1}"
@@ -488,7 +491,7 @@ extension EditorCenterWorkbench {
             switch document.kind {
             case .shaderGraph:
                 return EditorProjectFileAppearance.shaderGraph.color(in: theme.editorColors)
-            case .particleEffect, .spriteAnimation, .animationLibrary, .animationModifiers, .atlas,
+            case .particleEffect, .spriteAnimation, .animationLibrary, .animationModifiers, .animationRig, .atlas,
                 .tileSource,
                 .tileMap:
                 return theme.editorColors.blue
@@ -556,7 +559,7 @@ extension EditorCenterWorkbench {
     @ViewBuilder
     private func assetPreview(document: EditorAssetDocument) -> some View {
         switch document.kind {
-        case .animationLibrary, .animationModifiers:
+        case .animationLibrary, .animationModifiers, .animationRig:
             EditorAnimationLibraryAssetEditor(document: document, workbench: viewModel).id(document.id)
         case .shaderGraph:
             EditorShaderGraphEditor(

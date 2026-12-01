@@ -8,6 +8,7 @@ public struct AnimationEdit: Codable, Equatable, Sendable {
         case createClip = "clip.create", duplicateClip = "clip.duplicate", removeClip = "clip.remove", configureClip = "clip.configure"
         case createTrack = "track.create", removeTrack = "track.remove", configureTrack = "track.configure"
         case putKey = "key.put", removeKey = "key.remove"
+        case setRigTracks = "clip.setRigTracks"
     }
 
     public var id: String
@@ -23,12 +24,26 @@ public struct AnimationEdit: Codable, Equatable, Sendable {
     public var clip: AnimationLibraryClip?
     public var track: AnimationLibraryTrack?
     public var key: AnimationLibraryKey?
+    public var rigTracks: [AnimationRigControlTrack]?
     public var replaceExisting: Bool
 
-    public init(id: String = UUID().uuidString, kind: Kind, clipID: String? = nil, trackID: String? = nil, keyID: String? = nil,
-                newID: String? = nil, name: String? = nil, duration: Double? = nil, repeats: Bool? = nil,
-                interpolation: AnimationLibraryTrack.Interpolation? = nil, clip: AnimationLibraryClip? = nil,
-                track: AnimationLibraryTrack? = nil, key: AnimationLibraryKey? = nil, replaceExisting: Bool = false) {
+    public init(
+        id: String = UUID().uuidString,
+        kind: Kind,
+        clipID: String? = nil,
+        trackID: String? = nil,
+        keyID: String? = nil,
+        newID: String? = nil,
+        name: String? = nil,
+        duration: Double? = nil,
+        repeats: Bool? = nil,
+        interpolation: AnimationLibraryTrack.Interpolation? = nil,
+        clip: AnimationLibraryClip? = nil,
+        track: AnimationLibraryTrack? = nil,
+        key: AnimationLibraryKey? = nil,
+        replaceExisting: Bool = false,
+        rigTracks: [AnimationRigControlTrack]? = nil
+    ) {
         self.id = id
         self.kind = kind
         self.clipID = clipID
@@ -42,11 +57,12 @@ public struct AnimationEdit: Codable, Equatable, Sendable {
         self.clip = clip
         self.track = track
         self.key = key
+        self.rigTracks = rigTracks
         self.replaceExisting = replaceExisting
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, clipID, trackID, keyID, newID, name, duration, repeats, interpolation, clip, track, key, replaceExisting
+        case id, kind, clipID, trackID, keyID, newID, name, duration, repeats, interpolation, clip, track, key, replaceExisting, rigTracks
     }
 
     public init(from decoder: any Decoder) throws {
@@ -65,7 +81,8 @@ public struct AnimationEdit: Codable, Equatable, Sendable {
             clip: try values.decodeIfPresent(AnimationLibraryClip.self, forKey: .clip),
             track: try values.decodeIfPresent(AnimationLibraryTrack.self, forKey: .track),
             key: try values.decodeIfPresent(AnimationLibraryKey.self, forKey: .key),
-            replaceExisting: try values.decodeIfPresent(Bool.self, forKey: .replaceExisting) ?? false
+            replaceExisting: try values.decodeIfPresent(Bool.self, forKey: .replaceExisting) ?? false,
+            rigTracks: try values.decodeIfPresent([AnimationRigControlTrack].self, forKey: .rigTracks)
         )
     }
 }
@@ -131,6 +148,9 @@ extension AnimationLibrary {
         case .createTrack:
             guard let track = operation.track else { throw missing("track", operation.id) }
             clips[clipIndex].tracks.append(track)
+        case .setRigTracks:
+            guard let rigTracks = operation.rigTracks else { throw missing("rigTracks", operation.id) }
+            clips[clipIndex].rigTracks = rigTracks.isEmpty ? nil : rigTracks
         default: try performTrackEdit(operation, clipIndex: clipIndex)
         }
     }
@@ -172,8 +192,12 @@ extension AnimationLibrary {
     }
 
     /// Builds a new clip from rest or a compatible captured player, without sharing playback buffers.
-    public func poseClip(id clipID: String = UUID().uuidString, name: String, duration: Double,
-                         from player: SkeletalAnimationPlayer? = nil) throws -> AnimationLibraryClip {
+    public func poseClip(
+        id clipID: String = UUID().uuidString,
+        name: String,
+        duration: Double,
+        from player: SkeletalAnimationPlayer? = nil
+    ) throws -> AnimationLibraryClip {
         let rig = try binding.makeRig()
         if let player, !binding.isCompatible(with: player.rig) {
             throw AnimationAuthoringError(.incompatibleRig, itemID: id, message: "Captured pose uses a different rig.")
@@ -185,7 +209,7 @@ extension AnimationLibrary {
                 let values: [(AnimationLibraryTrack.Channel, [Float])] = [
                     (.translation, [pose.translation.x, pose.translation.y, pose.translation.z]),
                     (.rotation, [pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w]),
-                    (.scale, [pose.scale.x, pose.scale.y, pose.scale.z])
+                    (.scale, [pose.scale.x, pose.scale.y, pose.scale.z]),
                 ]
                 for (channel, value) in values {
                     tracks.append(.init(nodeID: node.id, channel: channel, keys: [.init(time: 0, value: value)]))

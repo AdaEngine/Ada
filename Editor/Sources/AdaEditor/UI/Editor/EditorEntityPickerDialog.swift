@@ -234,6 +234,10 @@ private struct EditorEntityTemplateButtonStyle: ButtonStyle {
                         configuration.state.isHighlighted || configuration.state.isSelected ? theme.editorColors.blue.opacity(0.18) : Color.clear
                     )
             )
+            .overlay {
+                RoundedRectangleShape(cornerRadius: 6)
+                    .stroke(configuration.state.contains(.focused) ? theme.editorColors.blue : .clear, lineWidth: 1)
+            }
     }
 }
 
@@ -248,6 +252,8 @@ extension EditorSceneEntityTemplate {
             .camera3D:
             "\u{E3AF}"
         case .sprite, .spine2D: "\u{E3B6}"
+        case .character3D: "\u{F0D3}"
+        case .humanoidRig: "\u{F897}"
         case .mesh2D,
             .model3D,
             .importedModel3D:

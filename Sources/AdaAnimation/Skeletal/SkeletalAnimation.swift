@@ -144,7 +144,8 @@ public struct SkeletalAnimationTrack: Sendable {
         let cubed = squared * amount
         let outgoing = values[lower * 3 + 2] * span
         let incoming = values[upper * 3] * span
-        let result = start * (2 * cubed - 3 * squared + 1)
+        let result =
+            start * (2 * cubed - 3 * squared + 1)
             + outgoing * (cubed - 2 * squared + amount)
             + end * (-2 * cubed + 3 * squared)
             + incoming * (cubed - squared)
@@ -165,7 +166,9 @@ public struct SkeletalAnimationTrack: Sendable {
         if path == .rotation {
             let w = curves.sample(at: time, lower: lower, component: 3)
             let squared = x * x + y * y + z * z + w * w
-            guard squared > 0.000001 else { return start }
+            guard squared > 0.000001 else {
+                return start
+            }
             let length = squared.squareRoot()
             return Vector4(Float(x / length), Float(y / length), Float(z / length), Float(w / length))
         }
@@ -191,6 +194,7 @@ public struct SkeletalAnimationClip: Sendable {
     /// Morph target weight tracks, which play alongside the pose tracks.
     public let morphTracks: [MorphWeightsTrack]
     public let duration: Double
+    var rigTracks: [SkeletalRigControlTrack] = []
 
     public init(name: String, tracks: [SkeletalAnimationTrack], morphTracks: [MorphWeightsTrack] = []) {
         self.name = name

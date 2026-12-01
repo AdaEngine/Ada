@@ -39,7 +39,11 @@ struct EditorAnimationAssetPanel: View {
     }
 
     @ViewBuilder private var animatorContent: some View {
-        if workspace.mode == .graph {
+        if workspace.mode == .rig {
+            EditorRigGraphView(workspace: workspace)
+        } else if workspace.mode == .rigKeys {
+            EditorRigControlTimeline(workspace: workspace)
+        } else if workspace.mode == .graph {
             EditorAnimationGraphEditor(model: workspace.graph)
         } else if workspace.sourceLibrary != nil || workspace.library != nil {
             EditorAnimationTimeline(workspace: workspace)
@@ -82,22 +86,27 @@ struct EditorAnimationAssetPanel: View {
     }
 
     private var toolbar: some View {
-        HStack(spacing: 8) {
-            Text(L10n.text("ANIMATOR")).font(.system(size: 11, weight: .semibold))
-            mode(.clips, title: "Clips")
-            mode(.keys, title: "Timeline")
-            mode(.curves, title: "Curves")
-            mode(.graph, title: "Animation Graph")
-            action(workspace.preview.showsBones ? "Hide bones" : "Show bones", id: "Bones", selected: workspace.preview.showsBones) {
-                workspace.preview.showsBones.toggle()
-            }
-            #if os(Windows)
-                if workspace.preview.asset?.animationRig != nil, service != nil {
-                    action("Generate from Text…", id: "Kimodo", selected: showsKimodo) { showsKimodo.toggle() }
+        ScrollView(.horizontal, showsIndicators: true) {
+            HStack(spacing: 8) {
+                Text(L10n.text("ANIMATOR")).font(.system(size: 11, weight: .semibold))
+                mode(.clips, title: "Clips")
+                mode(.keys, title: "Timeline")
+                mode(.curves, title: "Curves")
+                mode(.graph, title: "Animation Graph")
+                if workspace.preview.asset?.animationRig != nil || workspace.rigDocument != nil {
+                    mode(.rig, title: "Rig Graph")
+                    if workspace.rigDocument != nil { mode(.rigKeys, title: "Rig Keys") }
                 }
-            #endif
-            Spacer()
-        }
+                action(workspace.preview.showsBones ? "Hide bones" : "Show bones", id: "Bones", selected: workspace.preview.showsBones) {
+                    workspace.preview.showsBones.toggle()
+                }
+                #if os(Windows)
+                    if workspace.preview.asset?.animationRig != nil, service != nil {
+                        action("Generate from Text…", id: "Kimodo", selected: showsKimodo) { showsKimodo.toggle() }
+                    }
+                #endif
+            }.fixedSize(horizontal: true, vertical: false)
+        }.frame(height: 34)
     }
 
     private var sourceControls: some View {
@@ -132,7 +141,16 @@ struct EditorAnimationAssetPanel: View {
     }
 
     private func mode(_ mode: EditorAnimationAssetWorkspace.Mode, title: String) -> some View {
-        action(title, id: "Mode.\(mode.rawValue)", selected: workspace.mode == mode) { workspace.timeline.requestMode(mode) }
+        action(title, id: "Mode.\(mode.rawValue)", selected: workspace.mode == mode) {
+            guard workspace.rigUnkeyed == nil else {
+                return
+            }
+            workspace.timeline.requestMode(mode)
+            if mode == .rig || mode == .rigKeys {
+                workspace.timeline.inspectorMode = "rig"
+                workspace.revealInspector?()
+            }
+        }
     }
 
     private func action(_ title: String, id: String, localized: Bool = true, selected: Bool = false, _ action: @escaping () -> Void) -> some View {

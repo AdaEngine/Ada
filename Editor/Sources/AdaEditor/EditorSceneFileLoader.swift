@@ -207,6 +207,12 @@ enum EditorSceneFileLoader {
             if let lightmap = payload["lightmapSource"]?.stringValue, !lightmap.isEmpty {
                 resolvedPayload["lightmapSource"] = .string(try lightmapPath(lightmap, relativeTo: sourceURL, resourceRootURL: resourceRootURL))
             }
+            if let path = payload["rigGraph"]?.stringValue, !path.isEmpty {
+                guard let url = resolveTileMapReference(path, relativeTo: sourceURL, resourceRootURL: resourceRootURL, fileExtension: "rig3d") else {
+                    throw AssetError.message("The rig graph must be a .rig3d resource inside project assets.")
+                }
+                resolvedPayload["rigGraph"] = .string(url.path)
+            }
             if let path = payload["animationModifiers"]?.stringValue, !path.isEmpty {
                 guard let url = resolveTileMapReference(path, relativeTo: sourceURL, resourceRootURL: resourceRootURL, fileExtension: "animmod") else {
                     throw AssetError.message("Animation modifiers must be an .animmod resource inside project assets.")
@@ -517,6 +523,7 @@ enum EditorSceneFileLoader {
                 assetPathsByEditorID[runtimeEditorID, default: []].formUnion(reference.lod?.sources ?? [])
                 assetPathsByEditorID[runtimeEditorID, default: []].formUnion(reference.animationLibraries)
                 if let modifiers = reference.animationModifiers { assetPathsByEditorID[runtimeEditorID, default: []].insert(modifiers) }
+                if let rig = reference.rigGraph { assetPathsByEditorID[runtimeEditorID, default: []].insert(rig) }
                 if !reference.lightmapSource.isEmpty { assetPathsByEditorID[runtimeEditorID, default: []].insert(reference.lightmapSource) }
                 do {
                     let asset = try assets.model(at: reference.assetPath)
@@ -525,12 +532,14 @@ enum EditorSceneFileLoader {
                     }
                     let libraries = try reference.animationLibraries.map { try assets.library(at: $0) }
                     let modifiers = try reference.animationModifiers.map { try assets.modifierStack(at: $0) }
+                    let rig = try reference.rigGraph.map { try assets.rigGraph(at: $0) }
                     let lightmap = try reference.lightmapSource.isEmpty ? nil : assets.lightmap(at: reference.lightmapSource)
                     let root = try reference.instantiate(
                         asset,
                         alternatives: alternatives,
                         libraries: libraries,
                         modifiers: modifiers,
+                        rigGraph: rig,
                         preloadedLightmap: lightmap,
                         in: world,
                         under: entity
@@ -751,7 +760,7 @@ enum EditorSceneFileLoader {
         guard resolved.pathExtension == fileExtension else {
             return nil
         }
-        if reference.hasPrefix("@res://") || fileExtension == "particles" || fileExtension == "animlib" || fileExtension == "animmod", let root {
+        if reference.hasPrefix("@res://") || ["particles", "animlib", "animmod", "rig3d"].contains(fileExtension), let root {
             let rootPath = root.resolvingSymlinksInPath().standardizedFileURL.path
             guard resolved.path.hasPrefix(rootPath + "/") else {
                 return nil

@@ -153,6 +153,7 @@ class ViewNode: Identifiable {
     }
 
     var accessibilityIdentifier: String?
+    var accessibilityLabel: String?
 
     /// Contains current environment values (post-transform).
     private(set) var environment = EnvironmentValues()
@@ -516,6 +517,7 @@ class ViewNode: Identifiable {
         self.transactionTransform = newNode.transactionTransform
         self.structuralIdentity = newNode.structuralIdentity
         self.accessibilityIdentifier = newNode.accessibilityIdentifier
+        self.accessibilityLabel = newNode.accessibilityLabel
         self.uiSceneNodeID = newNode.uiSceneNodeID
         self.applyResolvedEnvironmentSilently(newNode.environment)
         self.setContent(newNode.content)

@@ -502,7 +502,7 @@
       },
       {
         "kind": "text",
-        "text": "• Building Ada\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Atmosphere\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• Compile modular WESL shaders",
+        "text": "• Building Ada\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• Compile modular WESL shaders",
         "level": 0,
         "links": [
           {
@@ -532,6 +532,10 @@
           {
             "title": "Animation IK and pose modifiers",
             "destination": "AnimationIK"
+          },
+          {
+            "title": "Pose characters with Full Body IK",
+            "destination": "FullBodyIK"
           },
           {
             "title": "Atmosphere",
@@ -6270,6 +6274,17 @@
         "links": []
       },
       {
+        "kind": "text",
+        "text": "To solve multiple contacts together on a shared skeleton, see Pose characters with Full Body IK.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Pose characters with Full Body IK",
+            "destination": "FullBodyIK"
+          }
+        ]
+      },
+      {
         "kind": "heading",
         "text": "Solve an editable chain",
         "level": 2,
@@ -6455,6 +6470,145 @@
         "text": "Locomotion uses the platform's existing 3D physics and skeletal playback. It samples one\ncontroller result per fixed step and reuses the model's existing pose sampling and animation\nLOD. Gameplay supplies input, the physics controller moves the character, and the existing\npose modifiers handle procedural adjustments such as foot IK.",
         "level": 0,
         "links": []
+      }
+    ]
+  },
+  {
+    "id": "FullBodyIK",
+    "title": "Pose characters with Full Body IK",
+    "section": "AdaEngine",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Developers/FullBodyIK.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Use named controls to pose a skinned character. The Full Body IK node solves\nseveral contacts together, so reaching with a hand can turn the torso while\nthe feet hold their targets.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Create and pose a rig",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To start with the bundled Quaternius mannequin, open the scene entity picker\nand choose **3D → Humanoid Rig**. Studio places the character, saves its own\nlinked rig file, and opens the Rig Graph. Select **Right Hand** and drag the Y\narrow to raise the hand while both foot goals stay pinned. Save the rig and\nscene. The **3D Character** template places the same model with its skeleton\nfor projects that want to set up the rig later.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For an imported model, set up the rig from the Animator.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Open a rigged GLB or glTF in the desktop Ada Studio workspace. Choose\n   **Animator → Rig Graph** and create a `.rig3d` under your project assets.\n2\\. Select **Full Body IK** and choose the root bone. For a humanoid, choose a\n   pelvis or a shared root that is an ancestor of both legs and the spine.\n3\\. In **Model**, choose **Bones**, search for the hand by name, and select it.\n   **Frame Selection** brings the bone into view. Choose **Add Control**. Give the\n   control a name and assign its **Driven Bone** in the inspector. Repeat for\n   both feet. Adding a control from a selected bone starts it at that bone.\n4\\. Enable **Pin Target** for each foot. Set **Rotation Weight** to `1` if the\n   foot should keep its orientation too. A contact offset places the goal\n   at the sole when the imported bone origin is at the ankle.\n5\\. Select the hand control and choose **Move Rig Controls**. Drag the green\n   Y arrow to move the hand up along the viewport's world Y axis. Drag the\n   center to move it in the view plane. Escape cancels a drag. For precise editing, enter its\n   position or quaternion in the inspector and press Enter. With a movable\n   root the torso and hips can move to help the hand reach. Each foot stays\n   within its configured tolerance when the combined pose is feasible.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Drag the divider between **Controls** and **Model** to resize their lists.\nAfter focusing the divider, press Up or Down to adjust the split. Choose\n**Meshes** to find geometry or **All** to see it alongside bones and other\nnodes. These filters also work with the node search.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The graph feeds the base pose and rig targets into **Full Body IK**. The result\ndrives the skinned character. To preview the input pose directly, connect\n**Base Pose** to **Character Pose**. Reconnect the solver output to restore the\nsolve. A broken connection leaves the last valid preview visible and blocks\nSave until repaired or reverted.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Drag between the colored sockets on the edges of the nodes to connect them.\nScroll over the graph to zoom around the pointer, or drag with the middle mouse\nbutton to pan. **Fit** recenters the graph and adjusts its zoom. The **−** and\n**+** buttons zoom around the center. Hover over a toolbar icon to see its name.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Add a ready-to-pose mannequin with the agent",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open a writable scene in desktop Studio. In Build mode, ask an agent that\nexposes the placement tool, “Add a humanoid rig to this scene.” The new\ncharacter has hand and foot controls, pinned feet, and its own saved rig.\nSave the scene to keep it. Hosted Ada AI exposes the command when its server\ncatalog includes the desktop `editor_scene/add_humanoid_rig` action.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For a direct MCP call, read `editor.scene.get`, then pass its revision to\n`editor.scene.add_humanoid_rig`. Replace `REVISION_FROM_SCENE_GET` with the\nvalue returned by the scene tool.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "{\n  \"path\": \"Assets/Scenes/Main.ascn\",\n  \"expectedRevision\": \"REVISION_FROM_SCENE_GET\"\n}",
+        "language": "json",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Omit `path` to use the active scene. Pass `parentID` for a parent from that\nscene, or leave it out to place the mannequin at the root. The response gives\nthe new `entityID`, current scene `revision`, and the project-relative\n`modelPath` and `rigPath`. Use `rigPath` with `editor.animation.rigInspect`\nto read the controls. Placement is one scene edit, so Undo removes the\nentity and its binding together. Studio keeps the project assets for Redo.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Key a reach and play it in a scene",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open **Rig Keys** and create an animation or open an editable `.animlib`.\nSelect the hand control and choose **Key** at the start of the clip. Move the\nplayhead, move the hand, and set another key. **Auto Key** records the value\non release. Without Auto Key, choose **Key** or **Revert** before moving the\nplayhead. Moving and rotating a control record separate position and rotation\nchannels. Select a channel row to edit just that channel. The timeline and\nviewport share a playback clock, including the last frame of a looping clip\nwhen paused.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Save the rig and animation explicitly. Open the scene containing the compatible\nmodel, return to the rig inspector, select that model in **Scene Target\nBindings**, and choose **Bind Rig to Scene**. Bind a static external scene\nmarker to a pinned control to hold a contact in world space as the model owner\nmoves. Unbound controls use model-space values. Marker entities must be outside\nanimated model subtrees.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Tune the result",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Position and rotation weights control which channels the solver tries to match.\nPins give the enabled channels priority. Bone settings can resist rotation,\nbias a bend, limit rest-local angles, or exclude a joint from direct adjustment.\nNon-root offsets and scales retain their input values. Increasing iterations\ncan improve tough poses and increases CPU cost. Inspect the goal errors when\ntargets exceed the rig's reach or limits. Participating transforms must be\nrigid or use positive uniform scale.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Drive controls from Swift",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Load an `AnimationRigResource` or decode an `AnimationRigGraph`, then install it\non a `SkeletalAnimationPlayer` with `setRigGraph(_:)`. Set an instance-local\ntarget with `setRigControl(_:input:)` by stable control ID. A nil input clears\nthe override and resumes the sampled or default target. An input with a nil\ntarget disables that goal for this evaluation. Read `rigDiagnostics` for\nmodel-space position and angular errors. `Model3DSource` loads configured rigs\nand resolves scene marker targets before publishing the pose and skin palette.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For individual two-bone and FABRIK chains, see Animation IK and pose modifiers.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Animation IK and pose modifiers",
+            "destination": "AnimationIK"
+          }
+        ]
       }
     ]
   },

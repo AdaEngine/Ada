@@ -25,6 +25,7 @@ public struct ModelAnimation3DComponent: Component {
     public var evaluationLOD: AnimationLOD3DSettings?
     /// Scene-local stable marker bindings, separate from reusable model-space modifier resources.
     public var modifierBindings: [String: AnimationIKBinding3D] = [:]
+    public var rigBindings: [String: AnimationRigSceneBinding] = [:]
     public var modifierNamespace = ""
     var lodState = AnimationLOD3DState()
     var appliedGeneration: UInt64?
@@ -32,6 +33,7 @@ public struct ModelAnimation3DComponent: Component {
 
     var canSkipUpdate: Bool {
         evaluationLOD == nil && !player.isPlaying && !player.hasPendingGraphEvents && !player.hasActivePoseModifiers
+            && (!player.hasActiveRigGraph || rigBindings.isEmpty)
             && appliedPlayer == player.instanceID && appliedGeneration == player.poseGeneration
     }
 
@@ -106,6 +108,7 @@ public struct SkeletalAnimation3DSystem {
     @Query<Entity, Transform> private var currentTransforms
     @Query<Entity, RelationshipComponent> private var currentRelationships
     @Query<Entity, AnimationSceneIdentity3D> private var sceneIdentities
+    @Query<Entity, Model3DSource> private var modelSources
 
     public init(world _: World) {}
 
@@ -115,12 +118,17 @@ public struct SkeletalAnimation3DSystem {
         var needsSnapshot = false
         models.batched().forEach { root, animation in
             snapshot.roots.insert(root.id)
-            needsSnapshot = needsSnapshot || animation.wrappedValue.player.hasActivePoseModifiers
+            let value = animation.wrappedValue
+            needsSnapshot = needsSnapshot || value.player.hasActivePoseModifiers || (value.player.hasActiveRigGraph && !value.rigBindings.isEmpty)
         }
         if needsSnapshot {
             currentTransforms.batched().forEach { entity, transform in snapshot.locals[entity.id] = transform.matrix }
             currentRelationships.batched().forEach { entity, relationship in snapshot.parents[entity.id] = relationship.parent }
             sceneIdentities.batched().forEach { entity, identity in snapshot.insert(identity, entity: entity.id) }
+            let parents = Set(snapshot.roots.compactMap { snapshot.parents[$0] })
+            modelSources.batched().forEach { owner, _ in
+                if parents.contains(owner.id) { snapshot.modelOwners.insert(owner.id) }
+            }
         }
         var observers: [AnimationLOD3DObserver] = []
         cameras.batched().forEach { camera, graph in
@@ -129,13 +137,7 @@ public struct SkeletalAnimation3DSystem {
             }
         }
         var pendingPoses: [Entity.ID: SkeletalAnimationPlayer] = [:]
-        models.batched().forEach { root, animation in
-            // Reading this predicate borrows the component. Avoid copying all of a
-            // paused player's pose/clip arrays and marking it changed every frame.
-            guard !animation.wrappedValue.canSkipUpdate else {
-                return
-            }
-            var value = animation.wrappedValue
+        func update(_ value: inout ModelAnimation3DComponent, root: Entity) {
             if value.appliedPlayer != value.player.instanceID { value.lodState = AnimationLOD3DState() }
             if let settings = value.evaluationLOD {
                 value.lodState.advance(
@@ -148,9 +150,10 @@ public struct SkeletalAnimation3DSystem {
             } else {
                 value.player.advance(by: Double(time.deltaTime), evaluatePose: true, finalizeModifiers: false)
             }
-            if value.player.hasActivePoseModifiers {
+            if value.player.hasActivePoseModifiers || value.player.hasActiveRigGraph {
                 let inputs = snapshot.inputs(for: value, root: root.id)
-                value.player.finalizePoseModifiers(inputs: inputs)
+                let rigInputs = snapshot.rigInputs(for: value, root: root.id)
+                value.player.finalizePoseModifiers(inputs: inputs, rigInputs: rigInputs)
             }
             for event in value.player.drainGraphEvents() {
                 animationEvents.send(ModelAnimation3DEvent(modelRoot: root.id, animation: event))
@@ -160,7 +163,13 @@ public struct SkeletalAnimation3DSystem {
                 value.appliedGeneration = value.player.poseGeneration
                 value.appliedPlayer = value.player.instanceID
             }
-            animation.wrappedValue = value
+        }
+        models.batched().forEach { root, animation in
+            // Borrow when checking for work, then update the player's solver scratch in place.
+            guard !animation.wrappedValue.canSkipUpdate else {
+                return
+            }
+            update(&animation.wrappedValue, root: root)
         }
         guard !pendingPoses.isEmpty else {
             return

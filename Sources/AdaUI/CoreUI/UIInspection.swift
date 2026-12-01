@@ -28,6 +28,7 @@ public enum UINodeSelector: Hashable, Sendable {
 public struct UINodeSummary: Codable, Hashable, Sendable {
     public let runtimeId: String
     public let accessibilityIdentifier: String?
+    public let accessibilityLabel: String?
     public let nodeType: String
     public let viewType: String
     public let frame: Rect
@@ -47,10 +48,12 @@ public struct UINodeSummary: Codable, Hashable, Sendable {
         canBecomeFocused: Bool,
         isFocused: Bool,
         isHidden: Bool?,
-        isInteractable: Bool
+        isInteractable: Bool,
+        accessibilityLabel: String? = nil
     ) {
         self.runtimeId = runtimeId
         self.accessibilityIdentifier = accessibilityIdentifier
+        self.accessibilityLabel = accessibilityLabel
         self.nodeType = nodeType
         self.viewType = viewType
         self.frame = frame
@@ -66,6 +69,7 @@ public struct UINodeSnapshot: Codable, Hashable, Sendable {
     public let sceneNodeID: String?
     public let runtimeId: String
     public let accessibilityIdentifier: String?
+    public let accessibilityLabel: String?
     public let nodeType: String
     public let viewType: String
     public let frame: Rect
@@ -90,11 +94,13 @@ public struct UINodeSnapshot: Codable, Hashable, Sendable {
         isInteractable: Bool,
         parent: UINodeSummary?,
         children: [Self],
-        sceneNodeID: String? = nil
+        sceneNodeID: String? = nil,
+        accessibilityLabel: String? = nil
     ) {
         self.sceneNodeID = sceneNodeID
         self.runtimeId = runtimeId
         self.accessibilityIdentifier = accessibilityIdentifier
+        self.accessibilityLabel = accessibilityLabel
         self.nodeType = nodeType
         self.viewType = viewType
         self.frame = frame
@@ -314,9 +320,14 @@ extension UIContainerView: UIInspectableViewContainer {
             isActive: self.window?.isActive ?? false,
             overlayMode: self.inspectionDebugOverlayMode,
             rootCount: 1,
-            layoutTraits: UIWindowLayoutTraits(horizontalSizeClass: horizontalSizeClass, verticalSizeClass: verticalSizeClass,
-                safeAreaInsets: safeAreaInsets, navigationControlsTopInset: navigationBarControlsTopInset,
-                hinge: deviceHinge, reservedRegions: reservedRegions)
+            layoutTraits: UIWindowLayoutTraits(
+                horizontalSizeClass: horizontalSizeClass,
+                verticalSizeClass: verticalSizeClass,
+                safeAreaInsets: safeAreaInsets,
+                navigationControlsTopInset: navigationBarControlsTopInset,
+                hinge: deviceHinge,
+                reservedRegions: reservedRegions
+            )
         )
     }
 
@@ -511,12 +522,16 @@ extension ViewNode {
             canBecomeFocused: self.canBecomeFocused,
             isFocused: self === focusedNode,
             isHidden: nil,
-            isInteractable: self.environment.isEnabled && self.hitTest(center, with: syntheticEvent) != nil
+            isInteractable: self.environment.isEnabled && self.hitTest(center, with: syntheticEvent) != nil,
+            accessibilityLabel: self.accessibilityLabel
         )
     }
 
     func uiRenderedAbsoluteFrame() -> Rect {
         var origin = self.frame.origin
+        if let drawingNode = self as? DrawingOffsetViewNode {
+            origin += drawingNode.drawingOffset
+        }
         var currentParent = self.parent
 
         while let parent = currentParent {
@@ -524,6 +539,8 @@ extension ViewNode {
             if let scrollView = parent as? ScrollViewNode {
                 origin.x -= scrollView.contentOffset.x
                 origin.y -= scrollView.contentOffset.y
+            } else if let drawingNode = parent as? DrawingOffsetViewNode {
+                origin += drawingNode.drawingOffset
             }
             currentParent = parent.parent
         }
@@ -554,7 +571,8 @@ extension ViewNode {
             isInteractable: summary.isInteractable,
             parent: self.parent?.uiSummary(focusedNode: focusedNode),
             children: childSnapshots,
-            sceneNodeID: self.uiSceneNodeID
+            sceneNodeID: self.uiSceneNodeID,
+            accessibilityLabel: summary.accessibilityLabel
         )
     }
 

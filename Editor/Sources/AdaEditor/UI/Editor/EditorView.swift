@@ -608,6 +608,7 @@ struct EditorResizeHandle: View {
     let onResizeEnded: () -> Void
     var showsGrip = false
     var showsDivider = false
+    let hitSize: Float
 
     @State private var isHovered = false
     @State private var isDragging = false
@@ -618,13 +619,15 @@ struct EditorResizeHandle: View {
         onResize: @escaping (Size) -> Void = { _ in },
         onResizeEnded: @escaping () -> Void = {},
         showsGrip: Bool = false,
-        showsDivider: Bool = false
+        showsDivider: Bool = false,
+        hitSize: Float = AdaEngineStyleLayoutSpec.dividerHitSize
     ) {
         self.axis = axis
         self.onResize = onResize
         self.onResizeEnded = onResizeEnded
         self.showsGrip = showsGrip
         self.showsDivider = showsDivider
+        self.hitSize = hitSize
     }
 
     @ViewBuilder
@@ -632,11 +635,11 @@ struct EditorResizeHandle: View {
         switch axis {
         case .horizontal:
             hitArea
-                .frame(width: AdaEngineStyleLayoutSpec.dividerHitSize)
+                .frame(width: hitSize)
                 .frame(maxHeight: .infinity)
         case .vertical:
             hitArea
-                .frame(height: AdaEngineStyleLayoutSpec.dividerHitSize)
+                .frame(height: hitSize)
                 .frame(maxWidth: .infinity)
         }
     }

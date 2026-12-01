@@ -104,7 +104,7 @@ extension EditorWorkbenchViewModel {
     func saveAllDocuments(includeAnimationDrafts: Bool = false) -> Bool {
         var didSaveAll = true
         for document in openDocuments where document.isDirty {
-            if case let .asset(asset) = document, (asset.kind == .animationLibrary || asset.kind == .animationModifiers), !includeAnimationDrafts {
+            if case let .asset(asset) = document, (asset.kind == .animationLibrary || asset.kind == .animationModifiers || asset.kind == .animationRig), !includeAnimationDrafts {
                 didSaveAll = false
                 continue
             }
@@ -120,7 +120,7 @@ extension EditorWorkbenchViewModel {
         guard let activeDocument, activeDocument.isDirty else {
             return false
         }
-        if case let .asset(asset) = activeDocument, (asset.kind == .animationLibrary || asset.kind == .animationModifiers) {
+        if case let .asset(asset) = activeDocument, (asset.kind == .animationLibrary || asset.kind == .animationModifiers || asset.kind == .animationRig) {
             return false
         }
 
@@ -137,7 +137,7 @@ extension EditorWorkbenchViewModel {
         case .git:
             nil
         case let .asset(document):
-            document.errorMessage ?? ((document.kind == .animationLibrary || document.kind == .animationModifiers) && document.isDirty
+            document.errorMessage ?? ((document.kind == .animationLibrary || document.kind == .animationModifiers || document.kind == .animationRig) && document.isDirty
                 ? L10n.tr("Save the animation draft explicitly before continuing.") : nil)
         case nil:
             nil
@@ -162,6 +162,11 @@ extension EditorWorkbenchViewModel {
         case let .asset(document):
             if document.kind == .animationLibrary {
                 return (try? animationService?.open(document.relativePath))?.save() ?? false
+            }
+            if document.kind == .animationRig {
+                guard !animationWorkspaces.values.contains(where: { $0.rigDocument?.relativePath == document.relativePath && $0.rigWireDraft != nil }),
+                      let draft = try? animationService?.openRig(document.relativePath) else { return false }
+                do { try draft.save(expectedRevision: draft.revision); return true } catch { return false }
             }
             if document.kind == .animationModifiers {
                 do {
@@ -394,6 +399,11 @@ extension EditorWorkbenchViewModel {
         parentID: String?,
         template: EditorSceneEntityTemplate
     ) {
+        if template == .character3D || template == .humanoidRig {
+            entityPickerRequest = nil
+            Task { await addStarterHumanoid(documentID: documentID, parentID: parentID, template: template) }
+            return
+        }
         updateSceneModelDocument(id: documentID, status: "\(template.title) added") { model in
             let entity = model.addEntity(template: template, parentID: parentID)
             if template == .csgGroup {
@@ -404,6 +414,60 @@ extension EditorWorkbenchViewModel {
             }
         }
         entityPickerRequest = nil
+    }
+
+    func addStarterHumanoid(documentID: String, parentID: String?, template: EditorSceneEntityTemplate) async {
+        guard let scene = sceneDocument(id: documentID), !scene.isReadOnly, !scene.isLoading else {
+            return
+        }
+        do {
+            let placement = try await placeStarterHumanoid(documentID: documentID, parentID: parentID, template: template)
+            if let path = placement.humanoid.rigPath, let rig = try animationService?.openRig(path) {
+                selectDocument(id: "asset:\(rig.relativePath)")
+            }
+        } catch {
+            updateSceneDocument(id: documentID) { scene in
+                scene.statusMessage = L10n.tr("Unable to add starter humanoid")
+                scene.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    func placeStarterHumanoid(
+        documentID: String,
+        parentID: String?,
+        template: EditorSceneEntityTemplate,
+        checkScene: ((EditorSceneDocument) throws -> Void)? = nil
+    ) async throws -> (entityID: String, humanoid: EditorStarterHumanoid, document: EditorSceneDocument) {
+        guard let service = animationService else { throw CocoaError(.fileNoSuchFile) }
+
+        func validateDestination() throws {
+            guard animationService === service, let scene = sceneDocument(id: documentID), !scene.isReadOnly, !scene.isLoading,
+                  let model = scene.sceneModel, parentID.map({ id in model.entities.contains { $0.id == id } }) ?? true else {
+                throw AnimationAuthoringError(.conflict, itemID: documentID, message: L10n.tr("The chosen scene location is no longer available."))
+            }
+            try checkScene?(scene)
+        }
+
+        try validateDestination()
+        let humanoid = try await service.prepareStarterHumanoid(rigged: template == .humanoidRig, validateDestination: validateDestination)
+        try validateDestination()
+        var entityID: String?
+        updateSceneModelDocument(id: documentID, status: L10n.tr("Starter humanoid added")) { model in
+            let entity = model.addEntity(template: template, parentID: parentID)
+            guard let index = model.entities.firstIndex(where: { $0.id == entity.id }) else {
+                return
+            }
+            model.entities[index].components[EditorBuiltInComponentType.model3DSource] = humanoid.payload
+            _ = model.renameEntity(entity.id, to: L10n.tr(template.title))
+            entityID = entity.id
+        }
+        guard let entityID, let scene = sceneDocument(id: documentID),
+              scene.sceneModel?.entities.contains(where: { $0.id == entityID }) == true else {
+            let message = sceneDocument(id: documentID)?.errorMessage ?? L10n.tr("Unable to add starter humanoid")
+            throw AnimationAuthoringError(.conflict, itemID: documentID, message: message)
+        }
+        return (entityID, humanoid, scene)
     }
 
     func renameSceneEntity(documentID: String, entityID: String, name: String) {

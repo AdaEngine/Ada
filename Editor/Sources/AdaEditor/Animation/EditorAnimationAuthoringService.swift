@@ -10,9 +10,11 @@ final class EditorAnimationAuthoringService {
     let assetsURL: URL
     private(set) var documents: [String: EditorAnimationLibraryDocument] = [:]
     var modifierDocuments: [String: EditorAnimationModifierDocument] = [:]
+    var rigDocuments: [String: EditorAnimationRigDocument] = [:]
     @ObservationIgnored var onDocumentOpened: ((EditorAnimationLibraryDocument) -> Void)?
     @ObservationIgnored var onModifierDocumentOpened: ((EditorAnimationModifierDocument) -> Void)?
     @ObservationIgnored var onModifierDocumentDiscarded: ((EditorAnimationModifierDocument) -> Void)?
+    @ObservationIgnored var onRigDocumentOpened: ((EditorAnimationRigDocument) -> Void)?
     @ObservationIgnored var onDocumentDiscarded: ((String) -> Void)?
     @ObservationIgnored private var generation = UUID()
     nonisolated static let maximumBytes = 32 * 1024 * 1024
@@ -141,6 +143,10 @@ final class EditorAnimationAuthoringService {
             modifierDocuments.removeValue(forKey: key)
             onModifierDocumentDiscarded?(document)
         }
+        for (key, document) in rigDocuments where document.relativePath == path || document.relativePath.hasPrefix(path + "/") {
+            document.discard()
+            rigDocuments.removeValue(forKey: key)
+        }
     }
 
     func invalidatePendingWork() { generation = UUID() }
@@ -184,6 +190,7 @@ final class EditorAnimationAuthoringService {
     struct ModelAnimations: Sendable {
         let rig: SkeletalRig
         let clips: [SkeletalAnimationClip]
+        let isSkeletal: Bool
     }
 
     func animationsForModel(_ path: String) async throws -> ModelAnimations {
@@ -209,7 +216,8 @@ final class EditorAnimationAuthoringService {
         try Task.checkCancellation()
         return try .init(
             rig: GLTFAnimationAdapter.makeRig(nodes: imported.nodes, meshes: imported.meshes),
-            clips: GLTFAnimationAdapter.makeClips(imported.animations, nodes: imported.nodes, meshes: imported.meshes)
+            clips: GLTFAnimationAdapter.makeClips(imported.animations, nodes: imported.nodes, meshes: imported.meshes),
+            isSkeletal: !imported.skins.isEmpty || !imported.animations.isEmpty
         )
     }
 

@@ -29,8 +29,13 @@ import Observation
     }
 
     func drag(
-        from start: Vector2, to point: Vector2, geometry: EditorNodeCanvasGeometry,
-        wires: [EditorNodeCanvasWire], selection: Set<String>, state: EditorNodeCanvasState, panning: Bool = false
+        from start: Vector2,
+        to point: Vector2,
+        geometry: EditorNodeCanvasGeometry,
+        wires: [EditorNodeCanvasWire],
+        selection: Set<String>,
+        state: EditorNodeCanvasState,
+        panning: Bool = false
     ) {
         if operation == nil {
             origin = start
@@ -55,8 +60,9 @@ import Observation
                 operation = .marquee
             }
         }
-        cursor = point
         switch operation {
+        case .wire(let fixed):
+            cursor = geometry.hitPort(point, outputsOnly: !fixed.isOutput).flatMap(geometry.port) ?? point
         case .nodes(let positions):
             let delta = (point - origin) / geometry.zoom
             if didMove || delta.squaredLength > 0 {

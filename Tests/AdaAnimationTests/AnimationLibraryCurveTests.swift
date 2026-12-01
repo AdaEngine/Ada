@@ -9,9 +9,16 @@ struct AnimationLibraryCurveTests {
     func extractingCompiledNativeCurvesPreservesTheirShapeAndSchema() throws {
         for kind: AnimationLibraryTrack.Interpolation in [.linear, .bezier, .cubicSpline] {
             var source = try fixture()
-            source.clips[0].tracks.append(.init(id: "weights", nodeID: "node-0", channel: .weights, keys: [
-                .init(time: 0, value: [0, 0]), .init(time: 1, value: [1, 0])
-            ]))
+            source.clips[0].tracks.append(
+                .init(
+                    id: "weights",
+                    nodeID: "node-0",
+                    channel: .weights,
+                    keys: [
+                        .init(time: 0, value: [0, 0]), .init(time: 1, value: [1, 0]),
+                    ]
+                )
+            )
             for index in source.clips[0].tracks.indices {
                 source.clips[0].tracks[index].interpolation = kind
                 let width = source.clips[0].tracks[index].keys[0].value.count
@@ -43,10 +50,17 @@ struct AnimationLibraryCurveTests {
     func rotationEasingUsesSlerpAndUnchangedCubicMetadataRetainsExactImportedSampling() throws {
         var library = try fixture()
         let end = Quat(axis: [0, 0, 1], angle: .pi / 2)
-        library.clips[0].tracks = [.init(id: "rotation", nodeID: "node-0", channel: .rotation, keys: [
-            .init(time: 0, value: [0, 0, 0, 1], curve: .init(easing: .init(family: .quadratic, direction: .in))),
-            .init(time: 1, value: [end.x, end.y, end.z, end.w])
-        ])]
+        library.clips[0].tracks = [
+            .init(
+                id: "rotation",
+                nodeID: "node-0",
+                channel: .rotation,
+                keys: [
+                    .init(time: 0, value: [0, 0, 0, 1], curve: .init(easing: .init(family: .quadratic, direction: .in))),
+                    .init(time: 1, value: [end.x, end.y, end.z, end.w]),
+                ]
+            )
+        ]
         let eased = try library.sample(clipID: "clip", at: 0.5).poses[0].rotation
         let expected = Quat(axis: [0, 0, 1], angle: .pi / 8)
         #expect(abs(eased.z - expected.z) < 0.000001 && abs(eased.w - expected.w) < 0.000001)
@@ -68,13 +82,23 @@ struct AnimationLibraryCurveTests {
     @Test
     func sparseEasingCompilesOnlyTheEditedSegmentsOfADenseMorphTrack() throws {
         let pose = SkeletalJointPose(), width = 128
-        let rig = try SkeletalRig(nodes: [.init(parentIndex: nil, restPose: pose, restMatrix: pose.matrix,
-                                              morphRestWeights: Array(repeating: 0, count: width))])
+        let rig = try SkeletalRig(nodes: [
+            .init(
+                parentIndex: nil,
+                restPose: pose,
+                restMatrix: pose.matrix,
+                morphRestWeights: Array(repeating: 0, count: width)
+            )
+        ])
         var keys = (0..<4_000).map { AnimationLibraryKey(id: "weight-\($0)", time: Double($0) / 10, value: Array(repeating: Float($0 % 2), count: width)) }
         keys[0].curve = .init(easing: .init(family: .quadratic, direction: .in))
-        let library = AnimationLibrary(binding: .init(rig: rig, sourceAsset: "Dense.glb"), clips: [
-            .init(id: "dense", name: "Dense", duration: 400, repeats: false, tracks: [.init(nodeID: "node-0", channel: .weights, keys: keys)])
-        ], version: 2)
+        let library = AnimationLibrary(
+            binding: .init(rig: rig, sourceAsset: "Dense.glb"),
+            clips: [
+                .init(id: "dense", name: "Dense", duration: 400, repeats: false, tracks: [.init(nodeID: "node-0", channel: .weights, keys: keys)])
+            ],
+            version: 2
+        )
         let first = try? library.sample(clipID: "dense", at: 0.05)
         let unchanged = try? library.sample(clipID: "dense", at: 0.15)
         #expect(abs((first?.morphWeights.first?.last ?? -1) - 0.25) < 0.00001)
@@ -86,7 +110,8 @@ struct AnimationLibraryCurveTests {
         var library = try fixture()
         library.version = 1
         let legacy = try library.encodedData()
-        #expect(!String(decoding: legacy, as: UTF8.self).contains("\"curve\""))
+        let text = try #require(String(bytes: legacy, encoding: .utf8))
+        #expect(!text.contains("\"curve\""))
         var key = library.clips[0].tracks[0].keys[0]
         key.curve = .init(easing: .init(family: .quadratic, direction: .in))
         try library.apply([.init(kind: .putKey, clipID: "clip", trackID: "position", key: key, replaceExisting: true)])
@@ -97,7 +122,7 @@ struct AnimationLibraryCurveTests {
         #expect(throws: AnimationAuthoringError.self) { try disguised.encodedData() }
         #expect(try AnimationLibrary.decode(legacy).version == 1)
         var future = library
-        future.version = 3
+        future.version = 4
         #expect(throws: AnimationAuthoringError.self) { try future.validate() }
     }
 
@@ -116,10 +141,18 @@ struct AnimationLibraryCurveTests {
         library.clips[0].tracks[0].interpolation = .bezier
         library.clips[0].tracks[0].keys[0].curve = .init(outgoing: Array(repeating: .init(timeOffset: 0, valueOffset: 0), count: 3))
         library.clips[0].tracks[0].keys[1].curve = .init(incoming: Array(repeating: .init(timeOffset: -1, valueOffset: 0), count: 3))
-        library.clips[0].tracks.append(.init(id: "morph", nodeID: "node-0", channel: .weights, interpolation: .bezier, keys: [
-            .init(id: "m0", time: 0, value: [0, 2], curve: .init(outgoing: [.init(timeOffset: 0, valueOffset: 0), .init(timeOffset: 1 / 3, valueOffset: 0)])),
-            .init(id: "m1", time: 1, value: [1, -1], curve: .init(incoming: [.init(timeOffset: -1, valueOffset: 0), .init(timeOffset: -1 / 3, valueOffset: 0)]))
-        ]))
+        library.clips[0].tracks.append(
+            .init(
+                id: "morph",
+                nodeID: "node-0",
+                channel: .weights,
+                interpolation: .bezier,
+                keys: [
+                    .init(id: "m0", time: 0, value: [0, 2], curve: .init(outgoing: [.init(timeOffset: 0, valueOffset: 0), .init(timeOffset: 1 / 3, valueOffset: 0)])),
+                    .init(id: "m1", time: 1, value: [1, -1], curve: .init(incoming: [.init(timeOffset: -1, valueOffset: 0), .init(timeOffset: -1 / 3, valueOffset: 0)])),
+                ]
+            )
+        )
         let player = try? library.sample(clipID: "clip", at: 0.125)
         #expect(abs((player?.poses[0].translation.x ?? -1) - 0.5) < 0.00001)
         #expect(abs((player?.morphWeights[0][0] ?? -1) - 0.5) < 0.00001)
@@ -139,21 +172,44 @@ struct AnimationLibraryCurveTests {
         }
         #expect(library == original)
         var rotation = original
-        rotation.clips[0].tracks = [.init(nodeID: "node-0", channel: .rotation, interpolation: .bezier, keys: [
-            .init(time: 0, value: [0, 0, 0, 1]), .init(time: 1, value: [0, 0, 0, 1])
-        ])]
+        rotation.clips[0].tracks = [
+            .init(
+                nodeID: "node-0",
+                channel: .rotation,
+                interpolation: .bezier,
+                keys: [
+                    .init(time: 0, value: [0, 0, 0, 1]), .init(time: 1, value: [0, 0, 0, 1]),
+                ]
+            )
+        ]
         #expect(throws: AnimationAuthoringError.self) { try rotation.validate() }
     }
 
     private func fixture() throws -> AnimationLibrary {
         let pose = SkeletalJointPose()
         let rig = try SkeletalRig(nodes: [.init(parentIndex: nil, restPose: pose, restMatrix: pose.matrix, morphRestWeights: [0, 0])])
-        return .init(id: "curves", binding: .init(rig: rig, sourceAsset: "Robot.glb"), clips: [
-            .init(id: "clip", name: "Curve", duration: 1, repeats: false, tracks: [
-                .init(id: "position", nodeID: "node-0", channel: .translation, keys: [
-                    .init(id: "first", time: 0, value: [0, 0, 0]), .init(id: "last", time: 1, value: [1, 0, 0])
-                ])
-            ])
-        ], version: 2)
+        return .init(
+            id: "curves",
+            binding: .init(rig: rig, sourceAsset: "Robot.glb"),
+            clips: [
+                .init(
+                    id: "clip",
+                    name: "Curve",
+                    duration: 1,
+                    repeats: false,
+                    tracks: [
+                        .init(
+                            id: "position",
+                            nodeID: "node-0",
+                            channel: .translation,
+                            keys: [
+                                .init(id: "first", time: 0, value: [0, 0, 0]), .init(id: "last", time: 1, value: [1, 0, 0]),
+                            ]
+                        )
+                    ]
+                )
+            ],
+            version: 2
+        )
     }
 }

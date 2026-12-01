@@ -16,7 +16,9 @@ final class IDViewNodeModifier: ViewModifierNode {
     var identifier: AnyHashable?
 
     override func canUpdate(_ node: ViewNode) -> Bool {
-        guard let other = node as? IDViewNodeModifier else { return false }
+        guard let other = node as? IDViewNodeModifier else {
+            return false
+        }
         return identifier == other.identifier && super.canUpdate(node)
     }
 
@@ -59,11 +61,17 @@ extension View {
     public func accessibilityIdentifier(_ identifier: String) -> some View {
         modifier(AccessibilityAttachmentModifier(identifier: identifier))
     }
+
+    /// Supplies a human-readable name for a control, including controls whose label is an icon.
+    public func accessibilityLabel(_ label: String) -> some View {
+        modifier(AccessibilityAttachmentModifier(label: label))
+    }
 }
 
 /// A view modifier that adds accessibility properties to the view
 struct AccessibilityAttachmentModifier: ViewModifier, _ViewOutputsViewModifier {
-    let identifier: String
+    var identifier: String?
+    var label: String?
 
     func body(content: Content) -> some View {
         return content
@@ -94,6 +102,7 @@ struct AccessibilityAttachmentModifier: ViewModifier, _ViewOutputsViewModifier {
     }
 
     static func _makeModifier(_ modifier: _ViewGraphNode<Self>, outputs: inout _ViewOutputs) {
-        outputs.node.accessibilityIdentifier = modifier[\.identifier].value
+        if let identifier = modifier[\.identifier].value { outputs.node.accessibilityIdentifier = identifier }
+        if let label = modifier[\.label].value { outputs.node.accessibilityLabel = label }
     }
 }

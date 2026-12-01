@@ -17,7 +17,7 @@ public struct AnimationLibrary: Codable, Equatable, Sendable {
     }
 
     mutating func promoteNativeCurveFormat() {
-        if version == 1, requiresNativeCurveFormat { version = 2 }
+        if version < 3, clips.contains(where: { $0.rigTracks?.isEmpty == false }) { version = 3 } else if version == 1, requiresNativeCurveFormat { version = 2 }
     }
 
     public init(id: String = UUID().uuidString, binding: AnimationRigBinding, clips: [AnimationLibraryClip] = [], version: Int = 1) {
@@ -63,9 +63,16 @@ public struct AnimationRigBinding: Codable, Equatable, Sendable {
         public var restScale: Vector3?
         public var morphRestWeights: [Float]?
 
-        public init(id: String, name: String? = nil, parentID: String? = nil, restMatrix: Transform3D = .identity,
-                    restTranslation: Vector3? = nil, restRotation: Vector4? = nil, restScale: Vector3? = nil,
-                    morphRestWeights: [Float]? = nil) {
+        public init(
+            id: String,
+            name: String? = nil,
+            parentID: String? = nil,
+            restMatrix: Transform3D = .identity,
+            restTranslation: Vector3? = nil,
+            restRotation: Vector4? = nil,
+            restScale: Vector3? = nil,
+            morphRestWeights: [Float]? = nil
+        ) {
             self.id = id
             self.name = name
             self.parentID = parentID
@@ -95,9 +102,18 @@ public struct AnimationLibraryClip: Codable, Equatable, Sendable {
     public var sourceClip: String?
     public var sourceFingerprint: String?
     public var tracks: [AnimationLibraryTrack]
+    public var rigTracks: [AnimationRigControlTrack]?
 
-    public init(id: String = UUID().uuidString, name: String, duration: Double, repeats: Bool = true,
-                sourceClip: String? = nil, sourceFingerprint: String? = nil, tracks: [AnimationLibraryTrack] = []) {
+    public init(
+        id: String = UUID().uuidString,
+        name: String,
+        duration: Double,
+        repeats: Bool = true,
+        sourceClip: String? = nil,
+        sourceFingerprint: String? = nil,
+        tracks: [AnimationLibraryTrack] = [],
+        rigTracks: [AnimationRigControlTrack]? = nil
+    ) {
         self.id = id
         self.name = name
         self.duration = duration
@@ -105,6 +121,7 @@ public struct AnimationLibraryClip: Codable, Equatable, Sendable {
         self.sourceClip = sourceClip
         self.sourceFingerprint = sourceFingerprint
         self.tracks = tracks
+        self.rigTracks = rigTracks
     }
 }
 
@@ -119,8 +136,13 @@ public struct AnimationLibraryTrack: Codable, Equatable, Sendable {
     public var interpolation: Interpolation
     public var keys: [AnimationLibraryKey]
 
-    public init(id: String = UUID().uuidString, nodeID: String, channel: Channel, interpolation: Interpolation = .linear,
-                keys: [AnimationLibraryKey] = []) {
+    public init(
+        id: String = UUID().uuidString,
+        nodeID: String,
+        channel: Channel,
+        interpolation: Interpolation = .linear,
+        keys: [AnimationLibraryKey] = []
+    ) {
         self.id = id
         self.nodeID = nodeID
         self.channel = channel

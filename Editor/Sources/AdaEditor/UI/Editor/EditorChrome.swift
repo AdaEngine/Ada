@@ -289,6 +289,7 @@ enum AdaEditorMaterialSymbolFont {
         0xE48F,
         0xE53B,
         0xE55B,
+        0xE55C,
         0xE564,
         0xE5CA,
         0xE5CB,
@@ -298,6 +299,7 @@ enum AdaEditorMaterialSymbolFont {
         0xE5CE,
         0xE5CF,
         0xE5D0,
+        0xE5D2,
         0xE5D4,
         0xE5D5,
         0xE5D6,
@@ -341,9 +343,11 @@ enum AdaEditorMaterialSymbolFont {
         0xEB82,
         0xEB8E,
         0xEF42,
+        0xF0D3,
         0xF1C4,
         0xF20E,
         0xF720,
+        0xF897,
     ]
 
     private static let resource: FontResource? = {

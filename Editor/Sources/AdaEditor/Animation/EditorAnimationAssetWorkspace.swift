@@ -7,7 +7,7 @@ import Observation
 @Observable
 @MainActor
 final class EditorAnimationAssetWorkspace {
-    enum Mode: String, CaseIterable { case clips, keys, curves, graph }
+    enum Mode: String, CaseIterable { case clips, keys, curves, graph, rig, rigKeys }
     let document: EditorAssetDocument
     let preview = EditorModelAssetPreviewModel()
     let camera = EditorModelPreviewCamera()
@@ -18,6 +18,16 @@ final class EditorAnimationAssetWorkspace {
     var library: EditorAnimationLibraryDocument?
     var modifiers: EditorAnimationModifierDocument?
     var modifierPath = ""
+    var rigPath = ""
+    var rigDocument: EditorAnimationRigDocument?
+    var rigSceneMarkers: [String: AnimationRigSceneBinding] = [:]
+    var rigWireDraft: [AnimationRigGraph.Wire]?
+    var rigWireBase: [AnimationRigGraph.Wire]?
+    var rigGraphError = ""
+    var rotatesRigControls = false
+    var selectedRigControl: String? { didSet { preview.selectedRigControl = selectedRigControl } }
+    var rigUnkeyed: EditorRigUnkeyedPose?
+    @ObservationIgnored var rigDrag: EditorRigControlDrag?
     var selectedModifierID: String? { didSet { preview.selectedPoseModifierID = selectedModifierID } }
     var libraryPath = ""
     var clipName = ""
@@ -37,7 +47,12 @@ final class EditorAnimationAssetWorkspace {
         self.document = document
         self.service = service
         timeline.workspace = self
-        preview.onModifierInput = { [weak self] event, camera in self?.handleModifierInput(event, camera: camera) ?? false }
+        preview.onModifierInput = { [weak self] event, camera in
+            guard let self else {
+                return false
+            }
+            return self.handleRigInput(event, camera: camera) || self.handleModifierInput(event, camera: camera)
+        }
         preview.onSelectBone = { [weak self] index, additive in
             guard let self, timeline.nodes.indices.contains(index) else {
                 return
@@ -50,6 +65,7 @@ final class EditorAnimationAssetWorkspace {
             let assets = String(service.assetsURL.path.dropFirst(service.projectURL.path.count + 1))
             libraryPath = assets + "/Animations/" + URL(fileURLWithPath: document.title).deletingPathExtension().lastPathComponent + ".animlib"
             modifierPath = assets + "/Animations/" + URL(fileURLWithPath: document.title).deletingPathExtension().lastPathComponent + ".animmod"
+            rigPath = assets + "/Animations/" + URL(fileURLWithPath: document.title).deletingPathExtension().lastPathComponent + ".rig3d"
         }
         restoreWorkspaceState()
     }
@@ -60,7 +76,13 @@ final class EditorAnimationAssetWorkspace {
         }
         started = true
         do {
-            if document.kind == .animationModifiers {
+            if document.kind == .animationRig {
+                guard let service else { throw unavailable() }
+                rigPath = document.relativePath
+                try openRig()
+                let url = try service.resolve(rigDocument?.value.binding.sourceAsset ?? "", extensions: ["glb", "gltf"])
+                preview.load(path: url.path, resourceRoot: service.assetsURL)
+            } else if document.kind == .animationModifiers {
                 guard let service else { throw unavailable() }
                 modifierPath = document.relativePath
                 try openModifiers()
@@ -88,6 +110,7 @@ final class EditorAnimationAssetWorkspace {
 
     func cancel() {
         cancelModifierDrag()
+        cancelRigDrag()
         do { try saveWorkspaceState() } catch { self.error = L10n.text("Unable to save animation workspace: \(error.localizedDescription)") }
         workTask?.cancel()
         preview.cancel()
@@ -100,7 +123,7 @@ final class EditorAnimationAssetWorkspace {
         }
         if let rig = asset.animationRig {
             let source =
-                modifiers?.stack.binding.sourceAsset
+                rigDocument?.value.binding.sourceAsset ?? modifiers?.stack.binding.sourceAsset
                 ?? (document.kind == .animationLibrary ? library?.library.binding.sourceAsset ?? document.relativePath : document.relativePath)
             var imported = AnimationLibrary(id: "imported-preview", binding: .init(rig: rig, sourceAsset: source))
             do {
@@ -116,6 +139,7 @@ final class EditorAnimationAssetWorkspace {
         timeline.synchronizeBoneSelection()
         applyRequestedPreview()
         refreshModifiers()
+        refreshRig()
     }
 
     func openLibrary() throws {
@@ -182,7 +206,7 @@ final class EditorAnimationAssetWorkspace {
 
     /// Recompile the shared draft without replacing the viewport, camera or playback clock.
     func refreshLibrary() {
-        guard !timeline.hasUnkeyedPose else {
+        guard !timeline.hasUnkeyedPose, rigUnkeyed == nil else {
             return
         }
         if library?.isDiscarded == true {
@@ -192,7 +216,7 @@ final class EditorAnimationAssetWorkspace {
         guard let asset = preview.asset else {
             return
         }
-        let clock = preview.playbackTime
+        let clock = modePreviewTime
         do {
             let libraries = library.map { [$0.library] } ?? []
             try preview.installAnimationLibraries(libraries)
@@ -214,18 +238,22 @@ final class EditorAnimationAssetWorkspace {
         } catch { self.error = error.localizedDescription }
     }
 
+    private var modePreviewTime: Double {
+        mode == .rigKeys && !preview.playsAnimation ? timeline.time : preview.playbackTime
+    }
+
     func applyModePreview() {
-        guard !timeline.hasUnkeyedPose else {
+        guard !timeline.hasUnkeyedPose, rigUnkeyed == nil else {
             return
         }
-        let clock = preview.playbackTime
+        let clock = modePreviewTime
         if mode == .graph {
             if let graph = graph.validGraph { preview.animationGraph = graph }
         } else {
             preview.animationGraph = nil
-            if mode == .keys || mode == .curves, let library,
+            if mode == .keys || mode == .curves || mode == .rigKeys, let library,
                 let clip = library.library.clips.first(where: { $0.id == library.selectedClipID }) ?? library.library.clips.first {
-                preview.animationRepeats = clip.repeats
+                preview.animationRepeats = clip.repeats && (mode != .rigKeys || preview.playsAnimation)
                 preview.selectedAnimation = library.library.runtimeName(for: clip.id)
             } else {
                 preview.animationRepeats = true
@@ -236,7 +264,7 @@ final class EditorAnimationAssetWorkspace {
     }
 
     func applyRequestedPreview() {
-        guard !timeline.hasUnkeyedPose else {
+        guard !timeline.hasUnkeyedPose, rigUnkeyed == nil else {
             return
         }
         refreshLibrary()
@@ -265,7 +293,7 @@ final class EditorAnimationAssetWorkspace {
     }
 
     func requireNoUnkeyedPose() throws {
-        guard !timeline.hasUnkeyedPose else {
+        guard !timeline.hasUnkeyedPose, rigUnkeyed == nil else {
             throw AnimationAuthoringError(.conflict, itemID: document.id, message: L10n.tr("Insert or discard the unkeyed pose first."))
         }
     }
@@ -274,7 +302,7 @@ final class EditorAnimationAssetWorkspace {
 extension EditorWorkbenchViewModel {
     var animationAssetDocument: EditorAssetDocument? {
         guard case .asset(let document)? = activeDocument,
-            document.kind == .model3D || document.kind == .animationLibrary || document.kind == .animationModifiers
+            document.kind == .model3D || document.kind == .animationLibrary || document.kind == .animationModifiers || document.kind == .animationRig
         else { return nil }
         return document
     }
@@ -294,7 +322,7 @@ extension EditorWorkbenchViewModel {
 extension EditorViewModel {
     func revealAssetAnimatorIfNeeded() {
         guard let asset = workbench.animationAssetDocument,
-            asset.kind == .animationLibrary || asset.kind == .animationModifiers || ["glb", "gltf"].contains(asset.fileExtension.lowercased())
+            asset.kind == .animationLibrary || asset.kind == .animationModifiers || asset.kind == .animationRig || ["glb", "gltf"].contains(asset.fileExtension.lowercased())
         else { return }
         toolStrip.selectLeftBottomTool(.init(identifier: "animator", title: "Animator", icon: "\u{E71C}"))
         showBottomPanel = true

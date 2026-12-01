@@ -1,0 +1,12 @@
+Mannequin by Quaternius
+Universal Animation Library [Standard]
+CC0 1.0 Universal Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/
+https://quaternius.itch.io/universal-animation-library
+
+Source: Unreal-Godot/UAL1_Standard.glb
+Source SHA-256: 69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997
+Bundled SHA-256: 0a67bc1965336dff6d6e61c997719dcae2824b00b97c130d18acbbca31e7dcc6
+
+Removed the 43 animation clips and unused animation buffer ranges.
+The mannequin geometry, materials, node transforms, skin and inverse binds are unchanged.

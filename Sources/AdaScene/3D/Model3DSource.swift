@@ -46,6 +46,9 @@ public struct Model3DSource: Codable, Equatable, Sendable {
     /// Optional reusable `.animmod` stack and instance-local stable scene target bindings.
     public var animationModifiers: String?
     public var modifierBindings: [String: AnimationIKBinding3D]
+    /// A reusable rig graph and optional scene-local marker overrides by stable control ID.
+    public var rigGraph: String?
+    public var rigBindings: [String: AnimationRigSceneBinding]
     public var lod: Model3DSourceLOD?
     /// Import settings for MagicaVoxel (`.vox`) sources; ignored for other formats.
     public var voxel: VoxelImportSettings?
@@ -69,10 +72,14 @@ public struct Model3DSource: Codable, Equatable, Sendable {
         morphWeights: [String: Float] = [:],
         animationLibraries: [String] = [],
         animationModifiers: String? = nil,
-        modifierBindings: [String: AnimationIKBinding3D] = [:]
+        modifierBindings: [String: AnimationIKBinding3D] = [:],
+        rigGraph: String? = nil,
+        rigBindings: [String: AnimationRigSceneBinding] = [:]
     ) {
         self.animationModifiers = animationModifiers
         self.modifierBindings = modifierBindings
+        self.rigGraph = rigGraph
+        self.rigBindings = rigBindings
         self.animationLibraries = animationLibraries
         self.morphWeights = morphWeights
         self.voxel = voxel
@@ -86,6 +93,7 @@ public struct Model3DSource: Codable, Equatable, Sendable {
 
     private enum CodingKeys: CodingKey {
         case source, animation, autoplay, repeats, animationGraph, animationLibraries, animationModifiers, modifierBindings
+        case rigGraph, rigBindings
         case lod, voxel, morphWeights, graphMaterials, lightmapSource, lightmapIntensity
     }
 
@@ -102,6 +110,8 @@ public struct Model3DSource: Codable, Equatable, Sendable {
         animationLibraries = try container.decodeIfPresent([String].self, forKey: .animationLibraries) ?? []
         animationModifiers = try container.decodeIfPresent(String.self, forKey: .animationModifiers)
         modifierBindings = try container.decodeIfPresent([String: AnimationIKBinding3D].self, forKey: .modifierBindings) ?? [:]
+        rigGraph = try container.decodeIfPresent(String.self, forKey: .rigGraph)
+        rigBindings = try container.decodeIfPresent([String: AnimationRigSceneBinding].self, forKey: .rigBindings) ?? [:]
         lod = try container.decodeIfPresent(Model3DSourceLOD.self, forKey: .lod)
         voxel = try container.decodeIfPresent(VoxelImportSettings.self, forKey: .voxel)
         // Scenes written before morph targets have no weights.
@@ -128,6 +138,8 @@ public struct Model3DSource: Codable, Equatable, Sendable {
         try container.encode(animationLibraries, forKey: .animationLibraries)
         try container.encodeIfPresent(animationModifiers, forKey: .animationModifiers)
         if !modifierBindings.isEmpty { try container.encode(modifierBindings, forKey: .modifierBindings) }
+        try container.encodeIfPresent(rigGraph, forKey: .rigGraph)
+        if !rigBindings.isEmpty { try container.encode(rigBindings, forKey: .rigBindings) }
         try container.encodeIfPresent(lod, forKey: .lod)
         try container.encodeIfPresent(voxel, forKey: .voxel)
         try container.encode(morphWeights, forKey: .morphWeights)
@@ -169,12 +181,14 @@ public struct Model3DSource: Codable, Equatable, Sendable {
         alternatives: [ModelAsset3D] = [],
         libraries: [AnimationLibrary] = [],
         modifiers: AnimationModifierStack? = nil,
+        rigGraph: AnimationRigGraph? = nil,
         preloadedLightmap: LightmapSet3D? = nil,
         in world: World,
         under owner: Entity
     ) throws -> Entity {
         let clips = try resolvedAnimationClips(importedClips: model.animationClips, rig: model.animationRig, libraries: libraries)
         try validateModifiers(modifiers, rig: model.animationRig)
+        try validateRigGraph(rigGraph, rig: model.animationRig)
         if let lod, alternatives.count != lod.sources.count {
             throw AssetError.message("Model LOD alternatives have not been loaded.")
         }
@@ -204,11 +218,15 @@ public struct Model3DSource: Codable, Equatable, Sendable {
             guard maps.modelFile.isEmpty || URL(fileURLWithPath: source).lastPathComponent == maps.modelFile else {
                 throw AssetError.message("Lightmap sidecar belongs to another derived model")
             }
-            for mesh in model.meshes { for modelPart in mesh.models { for part in modelPart.parts where maps.materials[part.materialIndex] != nil {
-                guard part.vertexDescriptor.attributes.containsAttribute(by: MeshDescriptor.textureCoordinates1.id.name) else {
-                    throw AssetError.message("Lightmapped model part has no UV1; use the baker's derived GLB")
+            for mesh in model.meshes {
+                for modelPart in mesh.models {
+                    for part in modelPart.parts where maps.materials[part.materialIndex] != nil {
+                        guard part.vertexDescriptor.attributes.containsAttribute(by: MeshDescriptor.textureCoordinates1.id.name) else {
+                            throw AssetError.message("Lightmapped model part has no UV1; use the baker's derived GLB")
+                        }
+                    }
                 }
-            } } }
+            }
             for (index, texture) in maps.materials {
                 guard model.materials.indices.contains(index), let original = model.materials[index] as? PBRMaterial else {
                     throw AssetError.message("Lightmap references an invalid PBR material")
@@ -224,12 +242,14 @@ public struct Model3DSource: Codable, Equatable, Sendable {
         defer {
             if !attached { world.removeEntity(root, recursively: true) }
         }
-        if !libraries.isEmpty, let rig = model.animationRig {
+        if (!libraries.isEmpty || rigGraph != nil), let rig = model.animationRig {
             root.components[ModelAnimation3DComponent.self] = ModelAnimation3DComponent(player: try SkeletalAnimationPlayer(rig: rig, clips: clips))
         }
-        if let modifiers, var animation = root.components[ModelAnimation3DComponent.self] {
-            try animation.player.setPoseModifiers(modifiers.modifiers, binding: modifiers.binding)
+        if var animation = root.components[ModelAnimation3DComponent.self], modifiers != nil || rigGraph != nil {
+            if let modifiers { try animation.player.setPoseModifiers(modifiers.modifiers, binding: modifiers.binding) }
+            if let rigGraph { try animation.player.setRigGraph(rigGraph) }
             animation.modifierBindings = modifierBindings
+            animation.rigBindings = rigBindings
             animation.modifierNamespace = owner.components[AnimationSceneIdentity3D.self]?.namespace ?? ""
             root.components[ModelAnimation3DComponent.self] = animation
         }
@@ -314,6 +334,18 @@ public struct Model3DSource: Codable, Equatable, Sendable {
         }
         for binding in modifierBindings.values { try binding.validate() }
     }
+
+    public func validateRigGraph(_ graph: AnimationRigGraph?, rig: SkeletalRig?) throws {
+        guard rigGraph != nil else {
+            guard graph == nil, rigBindings.isEmpty else { throw AssetError.message("A scene rig binding requires a rig resource path.") }
+            return
+        }
+        guard let graph, let rig, graph.binding.isCompatible(with: rig) else { throw AnimationRigGraphError.incompatibleRig }
+        try graph.validate()
+        let controls = Set(graph.controls.map(\.id))
+        guard rigBindings.count <= 64, rigBindings.keys.allSatisfy(controls.contains) else { throw AnimationRigGraphError.invalidSolver }
+        for binding in rigBindings.values { try binding.validate() }
+    }
 }
 
 /// Runtime status of a model reference. Generated nodes are not part of the authored scene.
@@ -340,6 +372,7 @@ public struct Model3DSourceSystem {
     @Local private var modelHandles: [String: AssetHandle<ModelAsset3D>] = [:]
     @Local private var libraryHandles: [String: AssetHandle<AnimationLibraryResource>] = [:]
     @Local private var modifierHandles: [String: AssetHandle<AnimationModifierResource>] = [:]
+    @Local private var rigHandles: [String: AssetHandle<AnimationRigResource>] = [:]
 
     public init(world _: World) {}
 
@@ -348,17 +381,20 @@ public struct Model3DSourceSystem {
         var livePaths: Set<String> = []
         var liveLibraries: Set<String> = []
         var liveModifiers: Set<String> = []
+        var liveRigs: Set<String> = []
         sources.forEach { entity, reference in
             if !reference.source.isEmpty { livePaths.insert(reference.assetPath) }
             livePaths.formUnion(reference.lod?.sources ?? [])
             liveLibraries.formUnion(reference.animationLibraries)
             if let path = reference.animationModifiers { liveModifiers.insert(path) }
+            if let path = reference.rigGraph { liveRigs.insert(path) }
             let state = entity.components[Model3DSourceState.self]
             if state?.reference != reference { pending.append((entity.id, reference)) }
         }
         for path in modelHandles.keys where !livePaths.contains(path) { modelHandles.removeValue(forKey: path) }
         for path in libraryHandles.keys where !liveLibraries.contains(path) { libraryHandles.removeValue(forKey: path) }
         for path in modifierHandles.keys where !liveModifiers.contains(path) { modifierHandles.removeValue(forKey: path) }
+        for path in rigHandles.keys where !liveRigs.contains(path) { rigHandles.removeValue(forKey: path) }
         instances.forEach { entity, state in
             guard entity.components[Model3DSource.self] == nil else {
                 return
@@ -373,7 +409,7 @@ public struct Model3DSourceSystem {
             }
         }
         for (id, reference) in pending {
-            let result: Result<(ModelAsset3D?, [ModelAsset3D], [AnimationLibrary], AnimationModifierStack?, LightmapSet3D?), AssetError>
+            let result: Result<(ModelAsset3D?, [ModelAsset3D], [AnimationLibrary], AnimationModifierStack?, AnimationRigGraph?, LightmapSet3D?), AssetError>
             do {
                 let model = reference.source.isEmpty ? nil : try await loadModel(reference.assetPath)
                 var alternatives: [ModelAsset3D] = []
@@ -407,6 +443,14 @@ public struct Model3DSourceSystem {
                     modifierHandles[path] = handle
                     modifiers = stack
                 }
+                var rigGraph: AnimationRigGraph?
+                if let path = reference.rigGraph {
+                    let handle: AssetHandle<AnimationRigResource>
+                    if let cached = rigHandles[path] { handle = cached } else { handle = try await AssetsManager.load(AnimationRigResource.self, at: path) }
+                    guard let loaded = handle.asset?.graph else { throw AssetError.message("Rig graph has not loaded: \(path)") }
+                    rigHandles[path] = handle
+                    rigGraph = loaded
+                }
                 let maps: LightmapSet3D?
                 if model != nil, !reference.lightmapSource.isEmpty {
                     let handle = try await AssetsManager.load(LightmapSet3D.self, at: reference.lightmapSource)
@@ -415,18 +459,28 @@ public struct Model3DSourceSystem {
                 } else {
                     maps = nil
                 }
-                result = .success((model, alternatives, libraries, modifiers, maps))
+                result = .success((model, alternatives, libraries, modifiers, rigGraph, maps))
             } catch {
                 result = .failure(.message(error.localizedDescription))
             }
             commands.queue.push { world in
                 guard let owner = world.getEntityByID(id), owner.components[Model3DSource.self] == reference,
-                    owner.components[Model3DSourceState.self]?.reference != reference else { return }
+                    owner.components[Model3DSourceState.self]?.reference != reference
+                else { return }
                 let previousRoot = owner.components[Model3DSourceState.self]?.rootEntityID
                 do {
-                    let (model, alternatives, libraries, modifiers, maps) = try result.get()
+                    let (model, alternatives, libraries, modifiers, rigGraph, maps) = try result.get()
                     if let model {
-                        try reference.instantiate(model, alternatives: alternatives, libraries: libraries, modifiers: modifiers, preloadedLightmap: maps, in: world, under: owner)
+                        try reference.instantiate(
+                            model,
+                            alternatives: alternatives,
+                            libraries: libraries,
+                            modifiers: modifiers,
+                            rigGraph: rigGraph,
+                            preloadedLightmap: maps,
+                            in: world,
+                            under: owner
+                        )
                     } else {
                         owner.components[Model3DSourceState.self] = .init(reference: reference)
                     }

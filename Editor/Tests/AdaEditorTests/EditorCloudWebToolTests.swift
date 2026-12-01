@@ -12,7 +12,11 @@ struct EditorCloudWebToolTests {
         let host = EditorCloudToolHost(projectURL: root, mobile: mobile ? EditorMobileAgentToolService(projectURL: root) : nil)
         let tools = try host.tools()
         #expect(Set(tools.map(\.name)).count == tools.count)
-        #expect(tools.count <= 96)
+        // Legacy requests submit lowercase tool names. Grouped requests submit one definition per family.
+        #expect(tools.filter { $0.name == $0.name.lowercased() }.count <= 96)
+        let platform: EditorCloudToolCatalog.Host = mobile ? .mobile : .desktop
+        let catalog = try EditorCloudToolCatalog.load(version: EditorCloudToolCatalog.storeVersion)
+        #expect(catalog.selection(host: platform, planning: false).definitions.count <= 96)
         for name in ["editor_web_search", "editor_web_fetch", "editor_web_download"] {
             let tool = try #require(tools.first { $0.name == name })
             #expect(tool.readOnly == (name != "editor_web_download"))
@@ -66,9 +70,9 @@ private actor WebFixtureClient: EditorWebHTTPClient {
         let html: String
         if url.host == "search.brave.com" {
             html = """
-            <div class="snippet" data-type="web"><a href="https://example.com/assets"><div class="search-snippet-title">Example assets</div></a>
-            <div class="content">Free game assets and license details.</div></div>
-            """
+                <div class="snippet" data-type="web"><a href="https://example.com/assets"><div class="search-snippet-title">Example assets</div></a>
+                <div class="content">Free game assets and license details.</div></div>
+                """
         } else if url.pathExtension == "png" {
             return .init(data: Data([0, 1, 2, 255]), url: url, mimeType: "image/png", textEncodingName: nil)
         } else {

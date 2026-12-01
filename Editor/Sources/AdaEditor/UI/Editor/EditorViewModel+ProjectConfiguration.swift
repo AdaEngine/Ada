@@ -16,7 +16,9 @@ extension EditorViewModel {
     func scheduleAutosave(documentID: String) {
         autosaveTasks.removeValue(forKey: documentID)?.cancel()
         if case let .asset(document)? = workbench.openDocuments.first(where: { $0.id == documentID }),
-           document.kind == .animationLibrary || document.kind == .animationModifiers { return }
+            document.kind == .animationLibrary || document.kind == .animationModifiers || document.kind == .animationRig {
+            return
+        }
         let delay = autosaveDelay
         autosaveTasks[documentID] = Task { [weak self] in
             do {
@@ -433,8 +435,9 @@ extension EditorViewModel {
             let resolvedRoot = projectURL.resolvingSymlinksInPath().standardizedFileURL
             let resolvedManifest = manifest.resolvingSymlinksInPath().standardizedFileURL
             guard resolvedManifest.deletingLastPathComponent().path == resolvedRoot.path,
-                  (try? resolvedManifest.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
-                  fileManager.isReadableFile(atPath: resolvedManifest.path) else {
+                (try? resolvedManifest.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+                fileManager.isReadableFile(atPath: resolvedManifest.path)
+            else {
                 projectBuildSystemError = L10n.tr("Add a Package.swift at the project root, or select AdaScript.")
                 return
             }
@@ -447,7 +450,9 @@ extension EditorViewModel {
         projectSettingsStatusMessage = manifestContents == nil ? "Checking AdaScript sources…" : "Checking the SwiftPM package…"
         isChangingProjectBuildSystem = true
         workspaceTask = Task { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             let preflight: Result<SwiftPackageModel?, any Error>
             do {
                 if manifestContents != nil {
@@ -459,11 +464,15 @@ extension EditorViewModel {
             } catch {
                 preflight = .failure(error)
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             self.workspaceTask = nil
             self.isChangingProjectBuildSystem = false
             self.projectSettingsStatusMessage = ""
-            guard self.canChangeBuildTarget else { return }
+            guard self.canChangeBuildTarget else {
+                return
+            }
             do {
                 let package = try preflight.get()
                 let currentSettings = try ProjectSystem.loadProject(at: projectURL, fileManager: self.fileManager)
@@ -508,7 +517,8 @@ extension EditorViewModel {
         buildTargets.draft = nil
         buildTargets.refresh(saved)
         projectSidebar.usesSwiftPM = saved.build.system == .swiftpm
-        projectSidebar.sourceRootTarget = saved.build.system.isAdaScript
+        projectSidebar.sourceRootTarget =
+            saved.build.system.isAdaScript
             ? .init(relativePath: saved.paths.sources ?? "Sources", title: saved.runtime.moduleName)
             : nil
         packageModel = package

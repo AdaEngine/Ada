@@ -11,14 +11,23 @@ extension AnimationRigBinding {
     public func makeRig() throws -> SkeletalRig {
         try AnimationLibrary(binding: self).validate()
         let indices = Dictionary(uniqueKeysWithValues: nodes.enumerated().map { ($0.element.id, $0.offset) })
-        return try SkeletalRig(nodes: nodes.map { node in
-            let pose: SkeletalJointPose?
-            if let translation = node.restTranslation, let rotation = node.restRotation, let scale = node.restScale {
-                pose = .init(translation: translation, rotation: Quat(x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w), scale: scale)
-            } else { pose = nil }
-            return .init(parentIndex: node.parentID.flatMap { indices[$0] }, restPose: pose, restMatrix: node.restMatrix,
-                         name: node.name, morphRestWeights: node.morphRestWeights)
-        })
+        return try SkeletalRig(
+            nodes: nodes.map { node in
+                let pose: SkeletalJointPose?
+                if let translation = node.restTranslation, let rotation = node.restRotation, let scale = node.restScale {
+                    pose = .init(translation: translation, rotation: Quat(x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w), scale: scale)
+                } else {
+                    pose = nil
+                }
+                return .init(
+                    parentIndex: node.parentID.flatMap { indices[$0] },
+                    restPose: pose,
+                    restMatrix: node.restMatrix,
+                    name: node.name,
+                    morphRestWeights: node.morphRestWeights
+                )
+            }
+        )
     }
 
     /// Checks full hierarchy/rest data, not just names or a potentially colliding hash.
@@ -29,44 +38,80 @@ extension AnimationRigBinding {
     private static func capture(_ rig: SkeletalRig, ids: [String]) -> [Node] {
         rig.nodes.enumerated().map { index, node in
             let rotation = node.restPose.map { Vector4($0.rotation.x, $0.rotation.y, $0.rotation.z, $0.rotation.w) }
-            return Node(id: ids[index], name: node.name, parentID: node.parentIndex.map { ids[$0] }, restMatrix: node.restMatrix,
-                        restTranslation: node.restPose?.translation, restRotation: rotation, restScale: node.restPose?.scale,
-                        morphRestWeights: node.morphRestWeights)
+            return Node(
+                id: ids[index],
+                name: node.name,
+                parentID: node.parentIndex.map { ids[$0] },
+                restMatrix: node.restMatrix,
+                restTranslation: node.restPose?.translation,
+                restRotation: rotation,
+                restScale: node.restPose?.scale,
+                morphRestWeights: node.morphRestWeights
+            )
         }
     }
 }
 
 extension AnimationLibrary {
     /// Extracts an editable copy of a runtime/imported clip, preserving glTF cubic derivatives and morph keys.
-    public mutating func extract(_ source: SkeletalAnimationClip, rig: SkeletalRig, id clipID: String = UUID().uuidString,
-                                 name: String? = nil, sourceFingerprint: String? = nil) throws {
+    public mutating func extract(
+        _ source: SkeletalAnimationClip,
+        rig: SkeletalRig,
+        id clipID: String = UUID().uuidString,
+        name: String? = nil,
+        sourceFingerprint: String? = nil
+    ) throws {
         guard binding.isCompatible(with: rig) else {
             throw AnimationAuthoringError(.incompatibleRig, itemID: id, message: "The source hierarchy/rest pose has changed; remap explicitly.")
         }
         var tracks: [AnimationLibraryTrack] = []
         for track in source.tracks {
             guard binding.nodes.indices.contains(track.nodeIndex), let channel = AnimationLibraryTrack.Channel(rawValue: track.path.rawValue),
-                let interpolation = track.authoredCurves?.interpolation ?? AnimationLibraryTrack.Interpolation(rawValue: track.interpolation.rawValue) else {
+                let interpolation = track.authoredCurves?.interpolation ?? AnimationLibraryTrack.Interpolation(rawValue: track.interpolation.rawValue)
+            else {
                 throw AnimationAuthoringError(.invalidTrack, itemID: clipID, message: "Source track has an unsupported target/channel.")
             }
             let width = channel == .rotation ? 4 : 3
             let values = track.values.map { Array([$0.x, $0.y, $0.z, $0.w].prefix(width)) }
-            tracks.append(.init(nodeID: binding.nodes[track.nodeIndex].id, channel: channel, interpolation: interpolation,
-                                keys: Self.importKeys(times: track.times, rows: values, cubic: interpolation == .cubicSpline, curves: track.authoredCurves?.metadata)))
+            tracks.append(
+                .init(
+                    nodeID: binding.nodes[track.nodeIndex].id,
+                    channel: channel,
+                    interpolation: interpolation,
+                    keys: Self.importKeys(times: track.times, rows: values, cubic: interpolation == .cubicSpline, curves: track.authoredCurves?.metadata)
+                )
+            )
         }
         for track in source.morphTracks {
             guard binding.nodes.indices.contains(track.nodeIndex),
-                let interpolation = track.authoredCurves?.interpolation ?? AnimationLibraryTrack.Interpolation(rawValue: track.interpolation.rawValue) else {
+                let interpolation = track.authoredCurves?.interpolation ?? AnimationLibraryTrack.Interpolation(rawValue: track.interpolation.rawValue)
+            else {
                 throw AnimationAuthoringError(.invalidTrack, itemID: clipID, message: "Source morph track has an invalid target.")
             }
             let width = track.targetCount
             let rows = stride(from: 0, to: track.values.count, by: width).map { Array(track.values[$0..<($0 + width)]) }
-            tracks.append(.init(nodeID: binding.nodes[track.nodeIndex].id, channel: .weights, interpolation: interpolation,
-                                keys: Self.importKeys(times: track.times, rows: rows, cubic: interpolation == .cubicSpline, curves: track.authoredCurves?.metadata)))
+            tracks.append(
+                .init(
+                    nodeID: binding.nodes[track.nodeIndex].id,
+                    channel: .weights,
+                    interpolation: interpolation,
+                    keys: Self.importKeys(times: track.times, rows: rows, cubic: interpolation == .cubicSpline, curves: track.authoredCurves?.metadata)
+                )
+            )
         }
+        let rigTracks = source.rigTracks.map { $0.authoredCopy() }
         var draft = self
-        draft.clips.append(.init(id: clipID, name: name ?? source.name, duration: source.duration, sourceClip: source.name,
-                                 sourceFingerprint: sourceFingerprint, tracks: tracks))
+        draft.clips.append(
+            .init(
+                id: clipID,
+                name: name ?? source.name,
+                duration: source.duration,
+                sourceClip: source.name,
+                sourceFingerprint: sourceFingerprint,
+                tracks: tracks,
+                rigTracks: rigTracks.isEmpty ? nil : rigTracks
+            )
+        )
         draft.promoteNativeCurveFormat()
         try draft.validate()
         self = draft
@@ -102,12 +147,19 @@ extension AnimationLibrary {
                 }
                 let curves = try CompiledAnimationCurves.make(track, width: track.keys[0].value.count)
                 let rows = track.keys.flatMap { key -> [[Float]] in
-                    if track.interpolation == .cubicSpline { return [key.incoming ?? [], key.value, key.outgoing ?? []] }
+                    if track.interpolation == .cubicSpline {
+                        return [key.incoming ?? [], key.value, key.outgoing ?? []]
+                    }
                     return [key.value]
                 }
                 if track.channel == .weights {
-                    var runtime = try MorphWeightsTrack(nodeIndex: node, interpolation: interpolation, times: track.keys.map(\.time),
-                                                        targetCount: binding.nodes[node].morphRestWeights?.count ?? 0, values: rows.flatMap { $0 })
+                    var runtime = try MorphWeightsTrack(
+                        nodeIndex: node,
+                        interpolation: interpolation,
+                        times: track.keys.map(\.time),
+                        targetCount: binding.nodes[node].morphRestWeights?.count ?? 0,
+                        values: rows.flatMap { $0 }
+                    )
                     runtime.authoredCurves = curves
                     morphTracks.append(runtime)
                 } else {
@@ -115,13 +167,21 @@ extension AnimationLibrary {
                         throw AnimationAuthoringError(.invalidTrack, itemID: track.id, message: "Track channel cannot be compiled.")
                     }
                     let values = rows.map { Vector4($0[0], $0[1], $0[2], $0.count == 4 ? $0[3] : 0) }
-                    var runtime = try SkeletalAnimationTrack(nodeIndex: node, path: path, interpolation: interpolation,
-                                                            times: track.keys.map(\.time), values: values)
+                    var runtime = try SkeletalAnimationTrack(
+                        nodeIndex: node,
+                        path: path,
+                        interpolation: interpolation,
+                        times: track.keys.map(\.time),
+                        values: values
+                    )
                     runtime.authoredCurves = curves
                     poseTracks.append(runtime)
                 }
             }
-            return try .init(name: runtimeName(for: clip.id), tracks: poseTracks, morphTracks: morphTracks, duration: clip.duration)
+            let rigTracks = try (clip.rigTracks ?? []).filter { !$0.keys.isEmpty }.map { try $0.compile() }
+            var compiled = try SkeletalAnimationClip(name: runtimeName(for: clip.id), tracks: poseTracks, morphTracks: morphTracks, duration: clip.duration)
+            compiled.rigTracks = rigTracks
+            return compiled
         }
     }
 
@@ -145,8 +205,13 @@ extension AnimationLibrary {
     private static func importKeys(times: [Double], rows: [[Float]], cubic: Bool, curves: [AnimationKeyCurve?]? = nil) -> [AnimationLibraryKey] {
         times.enumerated().map { index, time in
             let offset = index * (cubic ? 3 : 1)
-            return .init(time: time, value: rows[offset + (cubic ? 1 : 0)], incoming: cubic ? rows[offset] : nil,
-                         outgoing: cubic ? rows[offset + 2] : nil, curve: curves.flatMap { $0[index] })
+            return .init(
+                time: time,
+                value: rows[offset + (cubic ? 1 : 0)],
+                incoming: cubic ? rows[offset] : nil,
+                outgoing: cubic ? rows[offset + 2] : nil,
+                curve: curves.flatMap { $0[index] }
+            )
         }
     }
 }

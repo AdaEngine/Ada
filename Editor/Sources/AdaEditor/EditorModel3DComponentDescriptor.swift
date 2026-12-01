@@ -38,6 +38,10 @@ extension EditorComponentRegistry {
             source.lightmapSource = payload["lightmapSource"]?.stringValue ?? ""
             source.lightmapIntensity = payload["lightmapIntensity"]?.doubleValue.map(Float.init) ?? 1
             if let path = payload["animationModifiers"]?.stringValue, !path.isEmpty { source.animationModifiers = path }
+            if let path = payload["rigGraph"]?.stringValue, !path.isEmpty { source.rigGraph = path }
+            if let bindings = payload["rigBindings"], bindings != .null {
+                source.rigBindings = try JSONDecoder().decode([String: AnimationRigSceneBinding].self, from: JSONEncoder().encode(bindings))
+            }
             if let bindings = payload["modifierBindings"], bindings != .null {
                 source.modifierBindings = try JSONDecoder().decode([String: AnimationIKBinding3D].self, from: JSONEncoder().encode(bindings))
             }

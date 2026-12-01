@@ -170,9 +170,18 @@ final class EditorWorkbenchViewModel {
                 return
             }
             if case let .asset(asset) = document, asset.kind == .animationModifiers,
-                let draft = try? animationService?.openModifiers(asset.relativePath), draft.isDirty { selectDocument(id: document.id); return }
+                let draft = try? animationService?.openModifiers(asset.relativePath), draft.isDirty {
+                selectDocument(id: document.id); return
+            }
+            if case let .asset(asset) = document, asset.kind == .animationRig,
+                let draft = try? animationService?.openRig(asset.relativePath), draft.isDirty {
+                selectDocument(id: document.id); return
+            }
             if let graph = shaderGraphModels[document.id] {
-                if graph.isDirty { selectDocument(id: document.id); return }
+                if graph.isDirty {
+                    selectDocument(id: document.id)
+                    return
+                }
                 graph.reload()
             }
             openDocuments[index] = document
@@ -270,8 +279,10 @@ final class EditorWorkbenchViewModel {
     }
 
     func closeDocument(id documentID: String) {
-        if let workspace = animationWorkspaces[documentID], workspace.timeline.hasUnkeyedPose {
-            workspace.timeline.error = L10n.tr("Insert or discard the unkeyed pose first.")
+        if let workspace = animationWorkspaces[documentID], workspace.timeline.hasUnkeyedPose || workspace.rigUnkeyed != nil {
+            let message = L10n.tr("Insert or discard the unkeyed pose first.")
+            workspace.timeline.error = message
+            if workspace.rigUnkeyed != nil { workspace.error = message }
             return
         }
         guard let closingIndex = openDocuments.firstIndex(where: { $0.id == documentID }) else {
@@ -279,7 +290,7 @@ final class EditorWorkbenchViewModel {
         }
 
         let closingDocument = openDocuments[closingIndex]
-        if case var .asset(asset) = closingDocument, (asset.kind == .animationLibrary || asset.kind == .animationModifiers), asset.isDirty {
+        if case var .asset(asset) = closingDocument, (asset.kind == .animationLibrary || asset.kind == .animationModifiers || asset.kind == .animationRig), asset.isDirty {
             asset.errorMessage = L10n.tr("Save the animation draft explicitly or discard it before closing.")
             openDocuments[closingIndex] = .asset(asset)
             return

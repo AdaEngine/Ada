@@ -136,7 +136,8 @@ extension EditorViewModel {
             let prefix = Array(path.utf8.prefix(3))
             guard prefix.count == 3, prefix[1] == 58,
                 prefix[2] == 47 || prefix[2] == 92,
-                (65...90).contains(prefix[0]) || (97...122).contains(prefix[0]) else { return nil }
+                (65...90).contains(prefix[0]) || (97...122).contains(prefix[0])
+            else { return nil }
             return path
         #else
             return nil
@@ -144,7 +145,9 @@ extension EditorViewModel {
     }
 
     nonisolated static func buildProjectTreeItems(
-        at projectURL: URL, fileManager: FileManager, projectMetadata suppliedMetadata: AdaProject? = nil
+        at projectURL: URL,
+        fileManager: FileManager,
+        projectMetadata suppliedMetadata: AdaProject? = nil
     ) -> [EditorProjectSidebarViewModel.Item] {
         let projectMetadata = suppliedMetadata ?? (try? ProjectSystem.loadProject(at: projectURL, fileManager: fileManager))
         let assetsRoot = projectMetadata?.paths.assets ?? "Assets"
@@ -226,9 +229,12 @@ extension EditorViewModel {
         guard !Task.isCancelled else {
             return []
         }
-        let urls = (try? fileManager.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: []
-        )) ?? []
+        let urls =
+            (try? fileManager.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                options: []
+            )) ?? []
         // On Windows URL resource queries can hit the filesystem even during sorting.
         // Snapshot each entry once instead of issuing two queries per comparison.
         return urls.filter { !shouldSkipProjectTreeURL($0) }.map { url in
@@ -333,6 +339,9 @@ extension EditorViewModel {
         if fileExtension == "animmod" {
             return .animationModifiers
         }
+        if fileExtension == "rig3d" {
+            return .animationRig
+        }
         switch kind {
         case .image:
             return .image
@@ -376,7 +385,8 @@ extension EditorViewModel {
             guard URL(fileURLWithPath: item.title).pathExtension.lowercased() == "tilemap",
                 let assetsRoot = item.assetRoot,
                 let reference = assetReference(for: item.relativePath, assetsRoot: assetsRoot),
-                let absolutePath = absoluteFilePath(from: item.id) else { return nil }
+                let absolutePath = absoluteFilePath(from: item.id)
+            else { return nil }
             return .init(name: item.title, reference: reference, absolutePath: absolutePath)
         }
     }
@@ -385,7 +395,8 @@ extension EditorViewModel {
         items.compactMap { item in
             guard URL(fileURLWithPath: item.title).pathExtension.lowercased() == "spriteanim",
                 let root = item.assetRoot, let reference = assetReference(for: item.relativePath, assetsRoot: root),
-                let absolute = absoluteFilePath(from: item.id) else { return nil }
+                let absolute = absoluteFilePath(from: item.id)
+            else { return nil }
             return .init(name: item.title, reference: reference, absolutePath: absolute)
         }
     }
@@ -394,7 +405,8 @@ extension EditorViewModel {
         items.compactMap { item in
             guard URL(fileURLWithPath: item.title).pathExtension.lowercased() == "particles",
                 let root = item.assetRoot, let reference = assetReference(for: item.relativePath, assetsRoot: root),
-                let absolute = absoluteFilePath(from: item.id) else { return nil }
+                let absolute = absoluteFilePath(from: item.id)
+            else { return nil }
             return .init(name: item.title, reference: reference, absolutePath: absolute)
         }
     }
@@ -422,7 +434,8 @@ extension EditorViewModel {
             guard !item.isFolder, EditorModelResource.extensions.contains(URL(fileURLWithPath: item.title).pathExtension.lowercased()),
                 let assetsRoot = item.assetRoot,
                 let reference = assetReference(for: item.relativePath, assetsRoot: assetsRoot),
-                let absolutePath = absoluteFilePath(from: item.id) else { return nil }
+                let absolutePath = absoluteFilePath(from: item.id)
+            else { return nil }
             return .init(name: item.title, reference: reference, absolutePath: absolutePath)
         }
     }
@@ -463,8 +476,9 @@ extension EditorViewModel {
         inspectorSidebar.shaderGraphAssets = Self.shaderGraphAssets(from: projectSidebar.items)
         inspectorSidebar.spineAssets = projectSidebar.items.compactMap { item in
             guard !item.isFolder, EditorSpineResource.extensions.contains(URL(fileURLWithPath: item.title).pathExtension.lowercased()),
-                  let root = item.assetRoot, let reference = Self.assetReference(for: item.relativePath, assetsRoot: root),
-                  let path = Self.absoluteFilePath(from: item.id) else { return nil }
+                let root = item.assetRoot, let reference = Self.assetReference(for: item.relativePath, assetsRoot: root),
+                let path = Self.absoluteFilePath(from: item.id)
+            else { return nil }
             return .init(name: item.title, reference: reference, absolutePath: path)
         }
         inspectorSidebar.sceneAssets = Self.sceneAssets(from: projectSidebar.items)

@@ -61,7 +61,8 @@ struct EditorShaderGraphEditor: View {
                                     didFit = true
                                 }
                             },
-                            selectedWire: model.selectedWire
+                            selectedWire: model.selectedWire,
+                            cullsOffscreenNodes: true
                         ).contextMenu { graphContextMenu }
                     }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -91,23 +92,25 @@ struct EditorShaderGraphEditor: View {
 
     private func toolbar() -> some View {
         ScrollView(.horizontal) {
-        HStack(spacing: 6) {
-            EditorShaderGraphAction(title: "Undo", glyph: "\u{E166}") { model.undo() }.disabled(!model.canUndo)
-            EditorShaderGraphAction(title: "Redo", glyph: "\u{E15A}") { model.redo() }.disabled(!model.canRedo)
-            EditorShaderGraphAction(title: "Save", glyph: "\u{E161}") { model.save() }.disabled(!model.isDirty || model.isReadOnly).accessibilityIdentifier("AdaEditor.ShaderGraph.Save")
-            EditorShaderGraphAction(title: "Reload", glyph: "\u{E5D5}") { model.reload() }
-            EditorShaderGraphAction(title: "Search Nodes", glyph: "\u{E8B6}", selected: search.isPresented) { search.open(at: canvasPoint) }
-                .accessibilityIdentifier("AdaEditor.ShaderGraph.OpenSearch")
-            Spacer(minLength: 4)
-            Button("−") { canvas.zoom(by: 0.8, around: [canvasViewportSize.width / 2, canvasViewportSize.height / 2]) }
-                .buttonStyle(EditorUIDesignerButtonStyle(colors: theme.editorColors, bordered: true))
-            Button("+") { canvas.zoom(by: 1.25, around: [canvasViewportSize.width / 2, canvasViewportSize.height / 2]) }
-                .buttonStyle(EditorUIDesignerButtonStyle(colors: theme.editorColors, bordered: true))
-            EditorShaderGraphAction(title: "Fit", glyph: "\u{E5D0}") { canvas.fit(model.canvasItems, in: canvasViewportSize) }
-            EditorShaderGraphAction(title: "Pan", glyph: "\u{E925}", selected: canvas.panMode) { canvas.panMode.toggle() }
-            EditorShaderGraphAction(title: "Source", glyph: "\u{E86F}", selected: showsSource) { showsSource.toggle() }
-                .accessibilityIdentifier("AdaEditor.ShaderGraph.Source")
-        }.foregroundColor(theme.editorColors.text).padding(.horizontal, 8).frame(height: 44)
+            HStack(spacing: 6) {
+                EditorShaderGraphAction(title: "Undo", glyph: "\u{E166}") { model.undo() }.disabled(!model.canUndo)
+                EditorShaderGraphAction(title: "Redo", glyph: "\u{E15A}") { model.redo() }.disabled(!model.canRedo)
+                EditorShaderGraphAction(title: "Save", glyph: "\u{E161}") { model.save() }.disabled(!model.isDirty || model.isReadOnly).accessibilityIdentifier(
+                    "AdaEditor.ShaderGraph.Save"
+                )
+                EditorShaderGraphAction(title: "Reload", glyph: "\u{E5D5}") { model.reload() }
+                EditorShaderGraphAction(title: "Search Nodes", glyph: "\u{E8B6}", selected: search.isPresented) { search.open(at: canvasPoint) }
+                    .accessibilityIdentifier("AdaEditor.ShaderGraph.OpenSearch")
+                Spacer(minLength: 4)
+                Button("−") { canvas.zoom(by: 0.8, around: [canvasViewportSize.width / 2, canvasViewportSize.height / 2]) }
+                    .buttonStyle(EditorUIDesignerButtonStyle(colors: theme.editorColors, bordered: true))
+                Button("+") { canvas.zoom(by: 1.25, around: [canvasViewportSize.width / 2, canvasViewportSize.height / 2]) }
+                    .buttonStyle(EditorUIDesignerButtonStyle(colors: theme.editorColors, bordered: true))
+                EditorShaderGraphAction(title: "Fit", glyph: "\u{E5D0}") { canvas.fit(model.canvasItems, in: canvasViewportSize) }
+                EditorShaderGraphAction(title: "Pan", glyph: "\u{E925}", selected: canvas.panMode) { canvas.panMode.toggle() }
+                EditorShaderGraphAction(title: "Source", glyph: "\u{E86F}", selected: showsSource) { showsSource.toggle() }
+                    .accessibilityIdentifier("AdaEditor.ShaderGraph.Source")
+            }.foregroundColor(theme.editorColors.text).padding(.horizontal, 8).frame(height: 44)
         }.frame(height: 44).background(theme.editorColors.surface)
     }
 
@@ -121,7 +124,9 @@ struct EditorShaderGraphEditor: View {
                         cases: availableOperations.map { L10n.tr(EditorShaderGraphModel.operationTitle($0.rawValue)) },
                         selection: Binding(
                             get: { L10n.tr(EditorShaderGraphModel.operationTitle(operation)) },
-                            set: { title in operation = availableOperations.first { L10n.tr(EditorShaderGraphModel.operationTitle($0.rawValue)) == title }?.rawValue ?? "constant" }
+                            set: { title in
+                                operation = availableOperations.first { L10n.tr(EditorShaderGraphModel.operationTitle($0.rawValue)) == title }?.rawValue ?? "constant"
+                            }
                         ),
                         accessibilityID: "AdaEditor.ShaderGraph.Operation"
                     )
@@ -131,8 +136,11 @@ struct EditorShaderGraphEditor: View {
                         .disabled(model.isReadOnly).accessibilityIdentifier("AdaEditor.ShaderGraph.AddNode")
                 }
                 EditorShaderGraphSection(title: "Selected Node", glyph: "\u{E8F0}") {
-                    if let node = model.selectedNode { nodeInspector(node) }
-                    else { Text(L10n.text("Select a node to edit its properties.")).foregroundColor(theme.editorColors.muted) }
+                    if let node = model.selectedNode {
+                        nodeInspector(node)
+                    } else {
+                        Text(L10n.text("Select a node to edit its properties.")).foregroundColor(theme.editorColors.muted)
+                    }
                 }
                 if let graph = model.graph { EditorShaderGraphSection(title: "Output", glyph: "\u{E5DA}") { outputInspector(graph) } }
                 EditorShaderGraphSection(title: "Graph Tools", glyph: "\u{E869}") { organizationPanel }
@@ -140,7 +148,9 @@ struct EditorShaderGraphEditor: View {
         }.font(.system(size: 12)).foregroundColor(theme.editorColors.text).buttonStyle(DefaultButtonStyle()).background(theme.editorColors.surface)
     }
 
-    private var availableOperations: [ShaderGraph.Operation] { ShaderGraph.Operation.allCases.filter { $0 != .output && ($0 != .spriteTexture || model.graph?.target == .sprite) } }
+    private var availableOperations: [ShaderGraph.Operation] {
+        ShaderGraph.Operation.allCases.filter { $0 != .output && ($0 != .spriteTexture || model.graph?.target == .sprite) }
+    }
 
     private var availableTypes: [String] {
         switch ShaderGraph.Operation(rawValue: operation) {
@@ -162,9 +172,10 @@ struct EditorShaderGraphEditor: View {
         VStack(alignment: .leading, spacing: 8) {
             if preview.material != nil {
                 if preview.selectedModel?.isLoading != true {
-                    EditorShaderGraphViewport(model: preview).id("\(preview.material?.program.target.rawValue ?? "")-\(preview.shape)-\(preview.selectedModel?.asset != nil)").frame(
-                        height: 190
-                    )
+                    EditorShaderGraphViewport(model: preview).id("\(preview.material?.program.target.rawValue ?? "")-\(preview.shape)-\(preview.selectedModel?.asset != nil)")
+                        .frame(
+                            height: 190
+                        )
                 }
                 if model.graph?.target == .pbrSurface {
                     EditorEnumField(
@@ -251,7 +262,9 @@ struct EditorShaderGraphEditor: View {
                     EditorShaderGraphAction(title: "Disconnect", glyph: "\u{E14C}") { model.editNode(node.id) { $0.inputs[port] = nil } }
                 }
             }
-            EditorShaderGraphAction(title: "Delete", glyph: "\u{E872}", destructive: true) { model.removeSelection() }.disabled(node.id == model.graph?.output || model.isReadOnly)
+            EditorShaderGraphAction(title: "Delete", glyph: "\u{E872}", destructive: true) { model.removeSelection() }.disabled(
+                node.id == model.graph?.output || model.isReadOnly
+            )
         }.disabled(model.isReadOnly)
     }
 
@@ -264,7 +277,9 @@ struct EditorShaderGraphEditor: View {
                 selection: Binding(
                     get: { L10n.tr(graph.renderSettings.mode.rawValue.capitalized) },
                     set: { title in
-                        if let mode = ShaderGraph.RenderSettings.Mode.allCases.first(where: { L10n.tr($0.rawValue.capitalized) == title }) { model.edit { $0.renderSettings.mode = mode } }
+                        if let mode = ShaderGraph.RenderSettings.Mode.allCases.first(where: { L10n.tr($0.rawValue.capitalized) == title }) {
+                            model.edit { $0.renderSettings.mode = mode }
+                        }
                     }
                 ),
                 accessibilityID: "AdaEditor.ShaderGraph.AlphaMode"
