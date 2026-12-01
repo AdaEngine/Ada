@@ -1,4 +1,8 @@
 @_spi(AdaEngine) import AdaEngine
+#if os(Windows)
+    @_spi(Internal) import AdaPlatform
+    @_spi(Internal) import AdaUI
+#endif
 import Foundation
 
 /// Own the resize state beside the text editor so the transcript does not rebuild on drag.
@@ -25,7 +29,7 @@ struct EditorAgentPromptEditor: View {
     @State private var composerHeight: Float
     @State private var composerDragStart: Float?
     @State private var inlineHelp: InlineHelp?
-    @State private var sceneDropID = UUID()
+    @State private var promptDropID = UUID()
     @Environment(\.theme) private var theme
     @Environment(\.viewProxy) private var viewProxy
 
@@ -98,15 +102,38 @@ struct EditorAgentPromptEditor: View {
                 GeometryReader { geometry in
                     prompt(in: geometry)
                         .overlay {
-                            if viewModel?.sceneEntityDrop.targetedPromptID == sceneDropID {
+                            if viewModel?.sceneEntityDrop.targetedPromptID == promptDropID {
                                 RectangleShape()
                                     .stroke(theme.editorColors.blue, lineWidth: 1)
                                     .allowsHitTesting(false)
                                     .accessibilityIdentifier("AdaEditor.Agent.SceneDropTarget")
                             }
                         }
-                        .onAppear { registerSceneDrop(in: geometry) }
-                        .onDisappear { viewModel?.sceneEntityDrop.unregisterPrompt(id: sceneDropID) }
+                        .overlay {
+                            if viewModel?.fileDrop.targetedPromptID == promptDropID {
+                                RectangleShape()
+                                    .stroke(theme.editorColors.blue, lineWidth: 1)
+                                    .allowsHitTesting(false)
+                                    .accessibilityIdentifier("AdaEditor.Agent.FileDropTarget")
+                            }
+                        }
+                        #if os(macOS)
+                            .overlay { macFileDropTarget }
+                        #elseif os(Windows)
+                            .onChange(of: geometry.frame(in: .global)) { _, _ in updateWindowsFileDrop(in: geometry) }
+                            .onChange(of: viewModel?.fileDrop.revision) { _, _ in updateWindowsFileDrop(in: geometry) }
+                        #endif
+                        .onAppear {
+                            registerSceneDrop(in: geometry)
+                            viewModel?.fileDrop.mount(promptDropID)
+                            #if os(Windows)
+                                updateWindowsFileDrop(in: geometry)
+                            #endif
+                        }
+                        .onDisappear {
+                            viewModel?.sceneEntityDrop.unregisterPrompt(id: promptDropID)
+                            viewModel?.fileDrop.unmount(promptDropID)
+                        }
                 }
                 .frame(height: fillsAvailableHeight ? nil : editorHeight)
             }
@@ -133,7 +160,7 @@ struct EditorAgentPromptEditor: View {
             return
         }
         let proxy = viewProxy
-        viewModel.sceneEntityDrop.registerPrompt(id: sceneDropID, frame: { geometry.frame(in: .global) }) { [weak viewModel] context in
+        viewModel.sceneEntityDrop.registerPrompt(id: promptDropID, frame: { geometry.frame(in: .global) }) { [weak viewModel] context in
             guard let viewModel else {
                 return
             }
@@ -145,10 +172,79 @@ struct EditorAgentPromptEditor: View {
         }
     }
 
+    #if os(macOS)
+        @ViewBuilder
+        private var macFileDropTarget: some View {
+            if let viewModel, viewModel.projectURL != nil {
+                let id = promptDropID
+                EditorNativeFileDropTarget(
+                    isEnabled: true,
+                    onDrop: { [weak viewModel] sequence, files in
+                        guard let viewModel, viewModel.fileDrop.acceptsMacDrop(sequence, prompt: id) else {
+                            return false
+                        }
+                        return Self.attachDroppedFiles(files, to: viewModel, prompt: id, revision: viewModel.fileDrop.revision)
+                    },
+                    onHover: { [weak viewModel] sequence, files, canCopy in
+                        viewModel?.fileDrop.updateMacDrag(sequence, urls: files, prompt: id, canCopy: canCopy) ?? false
+                    },
+                    onExit: { [weak viewModel] in
+                        guard let drop = viewModel?.fileDrop else {
+                            return
+                        }
+                        drop.setTargeted(false, prompt: id, revision: drop.revision)
+                    }
+                )
+                .nativeRenderingMode(.overlay)
+                .allowsHitTesting(false)
+            }
+        }
+    #elseif os(Windows)
+        private func updateWindowsFileDrop(in geometry: GeometryProxy) {
+            guard let viewModel, viewModel.projectURL != nil, let window = geometry.window else {
+                return
+            }
+            let drop = viewModel.fileDrop
+            let id = promptDropID
+            let revision = drop.revision
+            guard drop.isCurrent(id, revision: revision),
+                  let destination = drop.windowsDestination ?? WindowsNativeFileDrop.attach(to: window)
+            else { return }
+            drop.windowsDestination = destination
+            destination.setTarget(
+                id: id,
+                revision: revision,
+                frame: geometry.frame(in: .global),
+                accepts: EditorAgentFileDrop.hasReadableFiles,
+                onHover: { [weak drop] targeted in
+                    drop?.setTargeted(targeted, prompt: id, revision: revision)
+                },
+                onDrop: { [weak viewModel] files in
+                    guard let viewModel else {
+                        return
+                    }
+                    _ = Self.attachDroppedFiles(files, to: viewModel, prompt: id, revision: revision)
+                }
+            )
+        }
+    #endif
+
+    private static func attachDroppedFiles(
+        _ urls: [URL], to model: EditorAgentViewModel, prompt: UUID, revision: UInt64
+    ) -> Bool {
+        guard model.fileDrop.isCurrent(prompt, revision: revision),
+              model.attachDroppedFiles(urls)
+        else { return false }
+        model.dismissCompletions()
+        model.fileDrop.requestFocus()
+        return true
+    }
+
     private var editorHeight: Float { min(maximumHeight, max(composerHeight, isDocked ? 70 : minimumHeight)) }
 
     private func prompt(in geometry: GeometryProxy?) -> some View {
-        TextEditor(
+        let fileDropFocus = viewModel?.fileDrop.focusRequest
+        return TextEditor(
             onCaret == nil ? placeholder : "",
             text: text,
             sourceInteraction: sourceInteraction(in: geometry),
@@ -156,6 +252,7 @@ struct EditorAgentPromptEditor: View {
             showsScrollIndicators: viewModel != nil,
             wrapsLines: true
         )
+        .textEditorAutofocus(fileDropFocus != nil, requestID: fileDropFocus ?? 0)
         .font(.system(size: 14))
         .foregroundColor(theme.editorColors.text)
         .accentColor(.white)

@@ -119,6 +119,7 @@ private struct EditorAgentTranscriptRows: View {
     var body: some View {
         ForEach(state.rows) { row in
             EditorAgentTranscriptRowView(row: row, viewModel: viewModel, a2uiPresentation: a2uiPresentation, compactMessages: compactMessages)
+                .cullDrawingOutsideScrollView(outset: 12)
         }
     }
 }

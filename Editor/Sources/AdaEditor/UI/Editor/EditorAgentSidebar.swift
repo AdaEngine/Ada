@@ -5,6 +5,16 @@ enum EditorAgentChatPresentation {
     case workspace
 }
 
+@MainActor
+private final class EditorAgentCompletionAnchor {
+    var rect: Rect?
+}
+
+private struct EditorAgentCompletionUpdate: Equatable {
+    let caret: Rect
+    let canSend: Bool
+}
+
 struct EditorAgentSidebar: View {
     let viewModel: EditorAgentViewModel
     var onOpenCatalog: (() -> Void)?
@@ -14,7 +24,8 @@ struct EditorAgentSidebar: View {
 
     @State private var showsContextPicker = false
     @State private var contextSearchText = ""
-    @State private var completionCaret: Rect?
+    @State private var completionAnchor = EditorAgentCompletionAnchor()
+    @State private var completionUpdate: EditorAgentCompletionUpdate?
     @State private var promptFocusRequest: UInt64 = 0
     @Environment(\.metrics) private var metrics
     @Environment(\.theme) private var theme
@@ -75,9 +86,9 @@ struct EditorAgentSidebar: View {
                         }
                 }
                 .overlay(anchor: .topLeading) {
-                    if !viewModel.autocompleteSuggestions.isEmpty, let completionCaret {
+                    if !viewModel.autocompleteSuggestions.isEmpty, let caret = completionAnchor.rect ?? completionUpdate?.caret {
                         let frame = EditorAgentCompletionLayout.frame(
-                            caret: completionCaret,
+                            caret: caret,
                             panel: geometry.frame(in: .global),
                             entryCount: viewModel.autocompleteSuggestions.count
                         )
@@ -126,10 +137,21 @@ struct EditorAgentSidebar: View {
             viewModel: viewModel,
             isDocked: isDocked,
             fillsAvailableHeight: fillsEmptyDraft,
-            onCaret: { caret in if completionCaret != caret { completionCaret = caret } },
+            onCaret: updateCompletionCaret,
             maximumEditorHeight: maximumEditorHeight,
             focusRequest: promptFocusRequest
         )
+    }
+
+    private func updateCompletionCaret(_ caret: Rect) {
+        completionAnchor.rect = caret
+        let update = EditorAgentCompletionUpdate(caret: caret, canSend: viewModel.canSend)
+        // A visible list follows the caret, and the footer refreshes when Send changes.
+        guard completionUpdate?.canSend != update.canSend || !viewModel.autocompleteSuggestions.isEmpty,
+            completionUpdate != update else {
+            return
+        }
+        completionUpdate = update
     }
 
     private var chatContent: some View {

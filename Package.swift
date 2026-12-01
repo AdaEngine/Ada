@@ -448,10 +448,20 @@ var targets: [Target] = [
         ],
         swiftSettings: swiftSettings
     ),
+    .target(
+        name: "CWindowsFileDrop",
+        linkerSettings: [
+            .linkedLibrary("Ole32", .when(platforms: [.windows])),
+            .linkedLibrary("Shell32", .when(platforms: [.windows])),
+            .linkedLibrary("User32", .when(platforms: [.windows])),
+            .linkedLibrary("Uuid", .when(platforms: [.windows])),
+        ]
+    ),
     .adaTarget(
         name: "AdaPlatform",
         dependencies: [
             .target(name: "X11", condition: .when(platforms: [.linux])),
+            .target(name: "CWindowsFileDrop", condition: .when(platforms: [.windows])),
             "AdaUtils",
             "AdaECS",
             "AdaApp",

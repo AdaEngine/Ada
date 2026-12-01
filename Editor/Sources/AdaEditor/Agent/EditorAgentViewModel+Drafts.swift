@@ -67,11 +67,15 @@ extension EditorAgentViewModel {
     }
 
     func insertInline(_ item: EditorAgentInlineDraft.Item, replacing range: Range<Int>? = nil) {
+        _ = insertInline([item], replacing: range ?? promptInsertionRange)
+    }
+
+    private func insertInline(_ items: [EditorAgentInlineDraft.Item], replacing range: Range<Int>) -> Bool {
         let previousState = (text: prompt, selection: promptInsertionRange)
         var text = prompt
         var draft = inlineDraft
-        guard let caret = draft.insert(item, replacing: range ?? promptInsertionRange, in: &text) else {
-            return
+        guard let caret = draft.insert(items, replacing: range, in: &text) else {
+            return false
         }
         inlineDraft = draft
         inlineEditRevision &+= 1
@@ -79,29 +83,30 @@ extension EditorAgentViewModel {
         inlineUndoOnMount = previousState
         promptSelection = nil
         positionPromptCaret(at: caret)
+        return true
     }
 
-    func attachPickedFiles(_ urls: [URL], to sessionID: String?, at insertion: Range<Int>) {
+    @discardableResult
+    func attachPickedFiles(_ urls: [URL], to sessionID: String?, at insertion: Range<Int>) -> Bool {
         guard AdaEngineStyleLayoutSpec.usesCompactWorkspace else {
+            let previousCount = pendingAttachments.count
             for url in urls { attachFile(at: url) }
-            return
+            return pendingAttachments.count > previousCount
         }
-        let attachments = urls.compactMap { makeFileAttachment(at: $0) }
-        var next = insertion
+        let items: [EditorAgentInlineDraft.Item] = urls.compactMap(makeFileAttachment(at:)).map { .attachment($0) }
         if activeSessionID == sessionID {
-            for attachment in attachments {
-                insertInline(.attachment(attachment), replacing: next)
-                next = promptInsertionRange
-            }
-        } else if let sessionID, var draft = sessionDrafts[sessionID] {
-            for attachment in attachments {
-                if let offset = draft.inline.insert(.attachment(attachment), replacing: next, in: &draft.prompt) {
-                    draft.caretOffset = offset
-                    next = offset..<offset
-                }
-            }
-            sessionDrafts[sessionID] = draft
+            return insertInline(items, replacing: insertion)
         }
+        guard let sessionID, var draft = sessionDrafts[sessionID],
+              let caret = draft.inline.insert(items, replacing: insertion, in: &draft.prompt)
+        else { return false }
+        draft.caretOffset = caret
+        sessionDrafts[sessionID] = draft
+        return true
+    }
+
+    func attachDroppedFiles(_ urls: [URL]) -> Bool {
+        attachPickedFiles(urls.filter(EditorAgentFileDrop.isReadableFile), to: activeSessionID, at: promptInsertionRange)
     }
 
     func updatePromptSelection(_ range: TextEditorSourceRange?, in text: String) {

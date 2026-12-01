@@ -3,6 +3,29 @@ import assert from "node:assert/strict";
 import { StudioEditor } from "../../../Plugins/AdaWebExportPlugin/Runtime/studio-editor.js";
 import * as M from "../../../Plugins/AdaWebExportPlugin/Runtime/studio-editor-math.js";
 
+test("ground guide follows the project mode and visible geometry", () => {
+  const editor = Object.create(StudioEditor.prototype);
+  const drawn = [];
+  Object.assign(editor, {
+    enabled: true,
+    svg: { replaceChildren() {} },
+    geometry: () => ({}),
+    drawGroundGrid: () => drawn.push(true),
+    state: { zoom: 1, entities: [] },
+    is3DProject: true,
+  });
+  editor.draw();
+  assert.equal(drawn.length, 1, "orthographic 3D keeps the guide");
+  editor.is3DProject = false;
+  editor.state.zoom = undefined;
+  editor.draw();
+  assert.equal(drawn.length, 1, "perspective 2D stays without guides");
+  editor.is3DProject = true;
+  editor.state.entities.push({ id: "cube", visible: true, pickable: true });
+  editor.draw();
+  assert.equal(drawn.length, 1, "visible geometry hides the guide");
+});
+
 function viewport() {
   globalThis.innerWidth = 1000;
   globalThis.innerHeight = 600;
@@ -128,6 +151,38 @@ test("right-drag looks around and never commits a scene transform", () => {
   assert.equal(h.events.length, 0);
   assert.equal(h.editor.drag, null);
 });
+test("camera-only replies retain entities and picking refreshes them", () => {
+  const { editor } = viewport();
+  delete editor.native;
+  const oldEntities = editor.state.entities;
+  editor.selected = null;
+  const commands = [];
+  globalThis.__adaStudioEditor = (payload) => {
+    const request = JSON.parse(payload);
+    commands.push(request);
+    const response = {
+      camera: editor.state.camera,
+      projection: editor.state.projection,
+    };
+    if (!request.cameraOnly)
+      response.entities = [{ ...oldEntities[0], pickable: false }];
+    return JSON.stringify(response);
+  };
+  try {
+    editor.setCamera(editor.pose());
+    assert.equal(commands[0].cameraOnly, true);
+    assert.equal(editor.state.entities, oldEntities);
+    editor.hit([500, 300]);
+    assert.equal(commands[1].type, "state");
+    assert.equal(editor.state.entities[0].pickable, false);
+    editor.selected = "object";
+    editor.setCamera(editor.pose());
+    assert.equal(commands[2].cameraOnly, false);
+  } finally {
+    delete globalThis.__adaStudioEditor;
+  }
+});
+
 test("annotation picking uses scene bounds without selecting, dragging or transforming an object", () => {
   const h = viewport();
   h.editor.state.entities[0].visible = true;

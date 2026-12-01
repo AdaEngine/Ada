@@ -1463,6 +1463,21 @@ strong {
   position: relative;
   overflow: hidden;
 }
+.empty-3d .template-art {
+  background: linear-gradient(#101720, #202d3d 44%, #0b1119 88%);
+}
+.empty-3d .template-art::after {
+  content: "";
+  position: absolute;
+  inset: 42% -35% -70%;
+  background:
+    linear-gradient(90deg, #70abff80 1px, transparent 1px) 50% 0 / 100% 100%,
+    repeating-linear-gradient(90deg, #ffffff29 0 1px, transparent 1px 2.5rem),
+    repeating-linear-gradient(0deg, #ffffff29 0 1px, transparent 1px 1.8rem);
+  transform: perspective(10rem) rotateX(50deg);
+  transform-origin: center top;
+  mask-image: linear-gradient(transparent, black 25%);
+}
 .landscape .template-art {
   background: linear-gradient(150deg, #818d7f, #636d59 50%, #4d5747);
 }

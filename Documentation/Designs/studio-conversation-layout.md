@@ -154,3 +154,55 @@ Its entry in `Editor/Documentation/EditorGuide.md` leads to the existing article
 The example opens a scene beside Agent Chat, drops two different entity rows into
 the draft, and shows how both reference chips remain editable. Walk through that
 example and verify the offline documentation snapshot before review.
+
+## Drag files from Finder and File Explorer into the draft
+
+Status **Accepted**
+
+In native macOS and Windows Studio, drag one or more local files from Finder or File
+Explorer onto the visible message input in Agent or the Agent Chat sidebar. Support
+both a new conversation's prompt and a docked prompt. While an eligible drag is over
+the input, draw the same one-point Studio accent border used for scene entity drops.
+Keep the draft visible. The system drag cursor indicates an accepted copy operation.
+
+On release, insert file chips in the order provided by the platform. Use the current
+draft caret or replace its selection, and append if the draft has no caret. Return
+keyboard focus to the prompt, with the caret after the inserted chips. The user can
+remove them or undo the drop. Dropping an already attached file uses the same move
+and deduplication behavior as choosing it in Add Context. The existing Send action
+submits the draft and its file references. The gesture leaves the source files and
+project directory in place.
+
+Accept existing readable regular files from within or outside the project, including
+images. Skip folders and unavailable files in a mixed selection. Reject a drag with
+no eligible files, and preserve the draft and selection when it does not insert any
+chips. Clear feedback on drag exit, cancellation, a change of conversation, or prompt
+unmount. A drag invalidated by a change of conversation cannot insert into the new
+draft, even if the user switches back before release. The rest of the chat is outside
+the drop target.
+
+The shared prompt owns the drop bounds, highlights and draft identity. Reuse AppKit
+file URL handling from the project navigator's drop surface on macOS. Keep Windows
+drag callbacks and file-path decoding at the native window boundary with an OLE
+[`IDropTarget`](https://learn.microsoft.com/en-us/windows/win32/api/oleidl/nn-oleidl-idroptarget)
+for [`CF_HDROP`](https://learn.microsoft.com/en-us/windows/win32/shell/clipboard#cf_hdrop).
+Route enter, move, leave and release to the prompt in that window using the existing
+window coordinate conventions. This provides hover feedback and keeps the drop scoped
+to the prompt. The composer uses the existing attachment metadata, inline editing and
+provider pipeline shared with Add Context. Native Linux, mobile and browser drops are
+outside this change.
+
+Verify with Finder on macOS and File Explorer on Windows in both desktop chat surfaces.
+Exercise multiple files, external images and text files, names with spaces and Cyrillic,
+caret and selection insertion, duplicates, removal and undo, invalid and mixed drops,
+release outside the input, cancellation and session changes. Check normal and narrow
+layouts, including Windows display scaling, and keep scene drops, navigator imports,
+text editing and the attachment picker working. Confirm attachments reach the existing
+send path only when the user sends the draft.
+
+Update **Attachments in the draft** in the [Agent Interface guide](../../Editor/Documentation/AgentInterface.md)
+for desktop Studio users and keep its entry in the [Editor Guide](../../Editor/Documentation/EditorGuide.md).
+Walk through typing a sentence, dropping a text file and an image between words, and
+removing one chip before sending. Verify the guide links and regenerate and check the
+offline documentation catalog with `python Editor/scripts/update-offline-documentation.py --check`
+after running the generator.

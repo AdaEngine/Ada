@@ -2,6 +2,7 @@
     @_spi(AdaEngine) import AdaEngine
     import AdaInput
     @_spi(Internal) @testable import AdaUI
+    import AppKit
     import Foundation
     import Math
     import Testing
@@ -44,6 +45,104 @@
                 try requireVisible("AdaEditor.Agent.Markdown.\(block)", in: transcript)
             }
             try EditorUISnapshot.check(try await renderer.render(transcript), named: "conversation-markdown")
+        }
+
+        @Test(arguments: [360, 900])
+        func nativeFileDropIntoPrompt(width: Int) async throws {
+            let renderer = try EditorUISnapshotRenderer()
+            let directory = try fixtureDirectory()
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let notes = directory.appendingPathComponent("План проекта.md")
+            try "Reference".write(to: notes, atomically: true, encoding: .utf8)
+            let image = try makePreviewImage(in: directory)
+            let model = EditorAgentViewModel(
+                project: .init(name: "File Drop", path: directory.path),
+                settings: EditorAgentSettingsStore(),
+                service: FakeEditorAgentService()
+            )
+            let firstSession = EditorAgentSession(title: "File Drop")
+            model.activeSession = firstSession
+            let original = "Compare  with the scene"
+            model.prompt = original
+            let container = UIContainerView(rootView: AnyView(
+                EditorAgentPromptEditor(viewModel: model, isDocked: true, onCaret: { _ in }).theme(.adaEditor)
+            ))
+            let frame = Rect(x: 0, y: 0, width: Float(width), height: 140)
+            container.frame = frame
+            container.bounds.size = frame.size
+            _ = NSApplication.shared
+            let nativeWindow = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: CGFloat(width), height: 140),
+                styleMask: [.borderless],
+                backing: .buffered,
+                defer: false
+            )
+            nativeWindow.isReleasedWhenClosed = false
+            defer { nativeWindow.close() }
+            let windowManager = UIWindowManager()
+            let window = UIWindow(frame: frame, configuration: .init(frame: frame), windowManager: windowManager)
+            window.systemWindow = nativeWindow
+            window.addSubview(container)
+            await settle(container)
+
+            let dropView = try #require(nativeWindow.contentView?.subviews.compactMap { $0 as? EditorNativeFileDropTarget.FileDropView }.first)
+            let prompt = UINodeSelector.accessibilityIdentifier("AdaEditor.Agent.Prompt")
+            let highlight = UINodeSelector.accessibilityIdentifier("AdaEditor.Agent.FileDropTarget")
+            let promptFrame = try container.uiNode(matching: prompt).absoluteFrame
+            #expect(abs(Float(dropView.frame.width) - promptFrame.width) < 1)
+            #expect(abs(Float(dropView.frame.height) - promptFrame.height) < 1)
+
+            let pasteboard = NSPasteboard.withUniqueName()
+            defer { pasteboard.releaseGlobally() }
+            // swiftlint:disable:next legacy_objc_type
+            try #require(pasteboard.writeObjects([notes, directory, image].map { $0 as NSURL }))
+            let oldDrag = TestFileDrag(pasteboard: pasteboard, sequence: 1)
+            #expect(dropView.draggingEntered(oldDrag) == .copy)
+            await settle(container)
+            _ = try container.uiNode(matching: highlight)
+            model.activeSession = .init(title: "Different draft")
+            model.activeSession = firstSession
+            #expect(dropView.draggingUpdated(oldDrag).isEmpty)
+            #expect(!dropView.performDragOperation(oldDrag))
+            #expect(model.prompt == original)
+
+            let drag = TestFileDrag(pasteboard: pasteboard, sequence: 2)
+            #expect(dropView.draggingEntered(drag) == .copy)
+            dropView.draggingExited(drag)
+            await settle(container)
+            #expect(container.uiFindNodes(matching: highlight).isEmpty)
+            #expect(dropView.draggingEntered(drag) == .copy)
+            await settle(container)
+            let highlightFrame = try container.uiNode(matching: highlight).absoluteFrame
+            let hovered = try await renderer.render(container)
+            let rows = max(0, Int(highlightFrame.minY) - 1)..<min(hovered.height, Int(highlightFrame.maxY) + 1)
+            let columns = max(0, Int(highlightFrame.minX) - 1)..<min(hovered.width, Int(highlightFrame.maxX) + 1)
+            #expect(rows.contains { y in
+                columns.contains { x in
+                    let pixel = hovered.getPixel(x: x, y: y)
+                    return pixel.blue - pixel.red > 0.2
+                }
+            })
+
+            model.promptCaretOffset = 8
+            #expect(dropView.prepareForDragOperation(drag))
+            #expect(dropView.performDragOperation(drag))
+            await settle(container)
+            #expect(model.inlineDraft.plainText(model.prompt) == "Compare План проекта.md Preview.png with the scene")
+            #expect(container.uiFindNodes(matching: highlight).isEmpty)
+            let attached = try await renderer.render(container)
+            if let output = ProcessInfo.processInfo.environment["ADAEDITOR_CHAT_SNAPSHOTS_OUTPUT"] {
+                let path = URL(fileURLWithPath: output, isDirectory: true)
+                try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
+                try hovered.writePNG(to: path.appendingPathComponent("composer-file-hover-\(width).png"))
+                try attached.writePNG(to: path.appendingPathComponent("composer-file-attached-\(width).png"))
+            }
+            let focusedEditor = try #require(container.inspectionFocusedNode as? TextEditorViewNode)
+            #expect(model.inlineUndoOnMount?.text == original)
+            #expect(focusedEditor.sourceInteraction?.inlineUndoOnMount?.text == original)
+            #expect(focusedEditor.undoStack.last?.text == original)
+            container.onKeyEvent(.init(window: .empty, keyCode: .z, modifiers: [.main], status: .down, time: 0, isRepeated: false))
+            #expect(model.prompt == original)
         }
 
         @Test func renderedProjectLinksAndNavigationArrow() async throws {

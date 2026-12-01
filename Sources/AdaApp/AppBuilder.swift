@@ -136,12 +136,7 @@ extension AppWorlds {
     /// Call on the root AppWorlds so subworld schedulers and extraction are also covered.
     /// Do not call from a running system: it would wait for its own frame to finish.
     public func withWorldAccess<T>(_ operation: @MainActor () throws -> T) async throws -> T {
-        while activeUpdates > 0 {
-            await withCheckedContinuation { updateWaiters.append($0) }
-        }
-        try await waitForPipelinedUpdatesAtSafePoint()
-        try Task.checkCancellation()
-        return try operation()
+        try await withExclusiveWorldAccess { try operation() }
     }
 
     /// Runs an async tooling operation without allowing a frame to enter this world.
@@ -151,7 +146,6 @@ extension AppWorlds {
         while activeUpdates > 0 {
             await withCheckedContinuation { updateWaiters.append($0) }
         }
-        try await waitForPipelinedUpdatesAtSafePoint()
         try Task.checkCancellation()
         activeUpdates += 1
         defer {
@@ -162,6 +156,10 @@ extension AppWorlds {
                 for waiter in waiters { waiter.resume() }
             }
         }
+        // Reserve the safe point before awaiting render work. A new frame
+        // must not enter while tooling is waiting for the previous frame.
+        try await waitForPipelinedUpdatesAtSafePoint()
+        try Task.checkCancellation()
         return try await operation()
     }
 
@@ -176,6 +174,11 @@ extension AppWorlds {
 
     /// Updates this world and its subworlds, serializing concurrent frame requests.
     public func update() async throws {
+        try await update(preparing: nil)
+    }
+
+    /// Prepares frame-owned state after claiming the update slot.
+    package func update(preparing prepare: (@MainActor (World) throws -> Void)?) async throws {
         let stall = PerformanceStallProbe.begin()
         defer {
             if stall != nil { PerformanceStallProbe.end("App.Update.\(main.name ?? "root")", since: stall) }
@@ -194,6 +197,7 @@ extension AppWorlds {
             }
         }
         try await withExecutionContext {
+            try prepare?(main)
             let worldName = main.name ?? "UnknownWorld"
             let framePacing = main.getResource(ApplicationFramePacing.self)
             let profileEntityCount = profilingTargetID != nil && AdaTrace.isEnabled ? main.entities.entities.count : nil

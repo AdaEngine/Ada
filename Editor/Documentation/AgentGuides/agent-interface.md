@@ -65,6 +65,11 @@ these do not establish packaged Studio UI validation. Linux SDK staging and ELF
 linking are checked; the bindings' runtime and Studio UI still need a Linux run.
 Agent Chat includes transcript/session persistence,
 attachments, context selection, permissions, skills and agent settings.
+Native Agent and Agent Chat on macOS and Windows accept local file drops over
+the message input. The platform drop target reports hover and release to the
+current draft. The shared picker insertion path creates ordered attachment chips
+and one undo entry for the batch. Changing the active conversation invalidates
+the drag. Coverage: [EditorAgentFileDropTests.swift](../../Tests/AdaEditorTests/EditorAgentFileDropTests.swift).
 Shared native transcripts render Markdown code blocks, quotes and tables with
 native block layout and selectable text. In the desktop chat, open web links
 or click links to project-relative documents and captures, such as `DESIGN.md`

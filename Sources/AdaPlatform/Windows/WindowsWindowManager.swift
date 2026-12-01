@@ -11,6 +11,7 @@
     import AdaRender
     @_spi(Internal) import AdaUI
     import AdaUtils
+    import CWindowsFileDrop
     import Dispatch
     import Foundation
     import Math
@@ -86,6 +87,23 @@
             }
             uiThread.enqueue(work)
             return true
+        }
+
+        func fileDropDestination(for window: UIWindow) -> WindowsNativeFileDrop? {
+            guard let systemWindow = window.systemWindow as? WindowsSystemWindow,
+                  let handle = windowHandles[window.id]
+            else { return nil }
+            if let destination = systemWindow.fileDropDestination {
+                return destination
+            }
+            let destination = WindowsNativeFileDrop()
+            let address = UInt(bitPattern: handle)
+            let register: @Sendable () -> Bool = { destination.register(onWindow: address) }
+            guard uiThread.sync(register) else {
+                return nil
+            }
+            systemWindow.fileDropDestination = destination
+            return destination
         }
 
         override func createWindow(for window: UIWindow) {
@@ -819,6 +837,7 @@
             return 0
 
         case UInt32(WM_NCDESTROY):
+            unsafe adaWindowsRevokeFileDrop(UnsafeMutableRawPointer(hwnd))
             windowsTitleBars.withLock { $0.removeValue(forKey: UInt(bitPattern: hwnd)) }
             // Non-client area destroyed - final cleanup
             // Clear window handle from mapping
@@ -1210,6 +1229,7 @@
     final class WindowsSystemWindow: SystemWindow {
         let hwnd: HWND
         let surface: WindowsSurface
+        var fileDropDestination: WindowsNativeFileDrop?
 
         init(hwnd: HWND, surface: WindowsSurface) {
             unsafe self.hwnd = unsafe hwnd

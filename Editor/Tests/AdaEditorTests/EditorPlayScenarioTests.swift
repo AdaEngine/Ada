@@ -1,4 +1,5 @@
 @_spi(Internal) @testable import AdaApp
+import AdaECS
 @_spi(AdaEngine) import AdaEngine
 @_spi(Internal) import AdaInput
 @_spi(Internal) import AdaRender
@@ -205,7 +206,7 @@ struct EditorPlayScenarioRunnerTests {
 @MainActor
 @Suite("Offscreen game host", .serialized)
 struct EditorSceneViewScenarioHostTests {
-    private func makeRuntime(label: String) -> OffscreenSceneRuntime {
+    private func makeRuntime(label: String, configure: @escaping @MainActor (AppWorlds) -> Void = { _ in }) -> OffscreenSceneRuntime {
         if unsafe RenderEngine.shared == nil {
             unsafe RenderEngine.configurations.preferredBackend = .headless
             RenderWorldPlugin().setup(in: AppWorlds(main: World(name: "EditorSceneViewScenarioHostTests")))
@@ -217,26 +218,70 @@ struct EditorSceneViewScenarioHostTests {
             camera.projection = .perspective(PerspectiveProjection())
             app.main.spawn("Camera") { camera; Transform() }
             app.main.spawn("Bird") { Transform(position: [-3, 1.5, 0]) }
+            configure(app)
         }
+    }
+
+    @Test("Scenario snapshots wait for an in-flight fixed update")
+    func snapshotWaitsForFixedUpdate() async throws {
+        let gate = ScenarioFrameGate()
+        let runtime = makeRuntime(label: "snapshot-race") { app in
+            app.addPlugin(gate)
+        }
+        let host = try await EditorSceneViewScenarioHost.start(runtime: runtime, logSource: nil, warmUp: .zero)
+        defer {
+            gate.release()
+            host.stop()
+        }
+
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(5)
+        while !gate.isWaiting, clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try #require(gate.isWaiting)
+
+        let read: @MainActor (EditorPlayScenario.Watch) async -> [String: Any] = host.snapshot(watch:)
+        let release = Task {
+            try await Task.sleep(for: .milliseconds(30))
+            gate.release()
+        }
+        let result = await read(.init(entities: ["FrameComplete"]))
+        try await release.value
+        let entities = try #require(result["entities"] as? [[String: Any]])
+        #expect(entities.first?["name"] as? String == "FrameComplete")
     }
 
     @Test("Input reaches the game world and snapshots read entity components")
     func inputAndSnapshot() async throws {
-        let host = try await EditorSceneViewScenarioHost.start(runtime: makeRuntime(label: "game"), logSource: nil, warmUp: .milliseconds(50))
+        var application: AppWorlds?
+        let runtime = makeRuntime(label: "game") { application = $0 }
+        let host = try await EditorSceneViewScenarioHost.start(runtime: runtime, logSource: nil, warmUp: .milliseconds(50))
         defer { host.stop() }
 
-        let world = try #require(SceneViewFrameRegistry.latest(label: "game")?.world)
-        func keyIsPressed() -> Bool { world.getRefResource(Input.self).wrappedValue.isKeyPressed(.space) }
-        // The game world consumes queued input on its next frame.
-        func settle(_ expected: Bool) async -> Bool {
-            for _ in 0..<100 where keyIsPressed() != expected { try? await Task.sleep(for: .milliseconds(20)) }
-            return keyIsPressed() == expected
+        let app = try #require(application)
+        func keyIsPressed() async throws -> Bool {
+            try await app.withWorldAccess {
+                app.main.getRefResource(Input.self).wrappedValue.isKeyPressed(.space)
+            }
         }
-        host.perform(.key(.space, down: true))
-        #expect(await settle(true))
-        host.perform(.key(.space, down: false))
+        // The game world consumes queued input on its next frame.
+        func settle(_ expected: Bool) async throws -> Bool {
+            for _ in 0..<100 {
+                if try await keyIsPressed() == expected {
+                    return true
+                }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            return false
+        }
+        let perform: @MainActor (EditorPlayScenario.Input) async throws -> Void = host.perform
+        try await perform(.key(.space, down: true))
+        #expect(try await settle(true))
+        try await perform(.key(.space, down: false))
 
-        let snapshot = host.snapshot(watch: .init(entities: ["Bird", "Missing"], components: ["Transform"]))
+        let read: @MainActor (EditorPlayScenario.Watch) async -> [String: Any] = host.snapshot(watch:)
+        let snapshot = await read(.init(entities: ["Bird", "Missing"], components: ["Transform"]))
         let entities = try #require(snapshot["entities"] as? [[String: Any]])
         #expect(entities.count == 1)
         #expect(entities.first?["name"] as? String == "Bird")
@@ -256,6 +301,47 @@ struct EditorSceneViewScenarioHostTests {
         }
         await #expect(throws: SceneViewFrameCaptureError.self) {
             _ = try await EditorGameFrameCapture.mcpCaptureOverride(AppWorlds(main: World()), nil, "NoSuchCamera", true, false)
+        }
+    }
+}
+
+@MainActor
+private final class ScenarioFrameGate: AdaECS.Resource, Plugin {
+    private var waiter: CheckedContinuation<Void, Never>?
+    private var released = false
+
+    var isWaiting: Bool { waiter != nil }
+
+    func setup(in app: borrowing AppWorlds) {
+        app.insertResource(self)
+        app.addSystem(ScenarioFrameGateSystem.self, on: .fixedUpdate)
+    }
+
+    func pause() async -> Bool {
+        guard !released else {
+            return false
+        }
+        await withCheckedContinuation { waiter = $0 }
+        return true
+    }
+
+    func release() {
+        released = true
+        waiter?.resume()
+        waiter = nil
+    }
+}
+
+@PlainSystem
+struct ScenarioFrameGateSystem {
+    @Res<ScenarioFrameGate>
+    private var gate
+
+    init(world _: World) {}
+
+    func update(context: UpdateContext) async {
+        if await gate.pause() {
+            context.world.spawn("FrameComplete") { Transform() }
         }
     }
 }

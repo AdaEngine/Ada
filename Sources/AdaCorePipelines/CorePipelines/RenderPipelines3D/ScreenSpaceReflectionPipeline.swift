@@ -15,6 +15,7 @@ public struct ScreenSpaceReflectionPipeline: Resource {
     public let sampler: Sampler
     public let hdrRenderPipeline: RenderPipeline
     let nearest: Sampler
+    let proceduralRenderPipeline: RenderPipeline?
     let supportsBentNormalLighting: Bool
 
     public init(device: RenderDevice) {
@@ -43,6 +44,24 @@ public struct ScreenSpaceReflectionPipeline: Resource {
         descriptor.colorAttachments = [.init(format: .rgba_16f)]
         descriptor.debugName = "HDR Environment Composite"
         hdrRenderPipeline = device.createRenderPipeline(from: descriptor)
+        #if WASM
+        if !pathTracingPresentation {
+            let procedural = ShaderModule.loadRequiredBuiltinVariant(
+                at: "Shaders/screen_space_reflection.wesl",
+                from: .adaModule,
+                defines: ["ADA_PROCEDURAL_COMPOSITE"]
+            )
+            descriptor.vertex = procedural.asset.requiredShader(for: .vertex)
+            descriptor.fragment = procedural.asset.getShader(for: .fragment)
+            descriptor.colorAttachments = [.init(format: .bgra8, isBlendingEnabled: false)]
+            descriptor.debugName = "Procedural Environment Composite"
+            proceduralRenderPipeline = device.createRenderPipeline(from: descriptor)
+        } else {
+            proceduralRenderPipeline = nil
+        }
+        #else
+        proceduralRenderPipeline = nil
+        #endif
         nearest = device.createSampler(from: .init(minFilter: .nearest, magFilter: .nearest, mipFilter: .notMipmapped))
         sampler = device.createSampler(
             from: SamplerDescriptor(
@@ -90,6 +109,18 @@ struct Environment3DUniform: Sendable {
     var atmosphereIlluminance: Vector4 = .zero
     /// x: the cloud layer is drawn over the sky.
     var clouds: Vector4 = .zero
+
+    /// The specialized shader assumes the procedural sky and regular SSR
+    /// path. Match the exact off values before dropping any optional effect.
+    var supportsProceduralComposite: Bool {
+        environmentFlags.x == 1 && environmentFlags.y == 0 && environmentFlags.w == 0
+            && reflection.x == 1 && ibl.x == 0
+            && quality.x == 0 && quality.z == 0 && quality.w == 0
+            && postProcess.y == 0 && postProcess.w == 0 && grading.z == 0 && vignette.y == 0
+            && fogColor.w == 0 && fogRange.z == 0
+            && diffuseGI.x == 0 && diffuseGI.z == 0 && diffuseGI.w == 0
+            && atmosphere.x == 0 && clouds.x == 0
+    }
 }
 
 public struct ScreenSpaceReflectionScratch: Resource, Sendable {
