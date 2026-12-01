@@ -12,7 +12,7 @@ struct EditorAssetStoreClient: Sendable {
 
     struct Asset: Decodable, Identifiable, Sendable {
         private enum CodingKeys: String, CodingKey {
-            case id, title, authorName, category, license, cover, gallery, bytes
+            case id, title, authorName, category, license, cover, gallery, bytes, version
         }
 
         let id: UUID
@@ -23,6 +23,7 @@ struct EditorAssetStoreClient: Sendable {
         let cover: UUID?
         let gallery: [UUID]?
         let bytes: Int64
+        let version: String?
 
         init(from decoder: any Decoder) throws {
             let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -34,6 +35,7 @@ struct EditorAssetStoreClient: Sendable {
             cover = try values.decodeIfPresent(UUID.self, forKey: .cover)
             gallery = try values.decodeIfPresent([UUID].self, forKey: .gallery)
             bytes = try values.decode(Int64.self, forKey: .bytes)
+            version = try values.decodeIfPresent(String.self, forKey: .version)
         }
 
         var artwork: [UUID] {
@@ -162,15 +164,16 @@ struct EditorAssetStoreClient: Sendable {
     }
 
     /// Save a package to a chosen destination; extracting/importing remains a separate action.
-    func download(id: String, to destination: URL, progress: Progress? = nil) async throws {
+    func download(id: String, to destination: URL, maximumBytes: Int64 = Self.maximumArchiveBytes, progress: Progress? = nil) async throws {
         guard UUID(uuidString: id) != nil else { throw StoreError("Invalid asset ID.") }
+        guard (1...Self.maximumArchiveBytes).contains(maximumBytes) else { throw StoreError("Invalid download size limit.") }
         guard let baseURL else { throw StoreError("Invalid Store configuration.") }
         let url = baseURL.appendingPathComponent("v1/store/assets/" + id + "/download")
         var request = URLRequest(url: url); request.timeoutInterval = 300
         #if !canImport(FoundationNetworking)
         let (bytes, response) = try await session.bytes(for: request)
         guard let response = response as? HTTPURLResponse, response.statusCode == 200,
-              response.expectedContentLength <= Self.maximumArchiveBytes else { throw StoreError("Asset download failed or exceeds 300 MB.") }
+              response.expectedContentLength <= maximumBytes else { throw StoreError("Asset download failed or exceeds the size limit.") }
         #endif
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".zip")
         guard FileManager.default.createFile(atPath: temporary.path, contents: nil) else { throw StoreError("Could not create a temporary package.") }
@@ -181,7 +184,7 @@ struct EditorAssetStoreClient: Sendable {
         let (_, response) = try await EditorBoundedHTTPTransfer.load(
             request,
             configuration: session.configuration,
-            maximumBytes: Int(Self.maximumArchiveBytes),
+            maximumBytes: Int(maximumBytes),
             output: handle,
             progress: progress
         )
@@ -194,7 +197,7 @@ struct EditorAssetStoreClient: Sendable {
         var chunk = Data(), count: Int64 = 0
         for try await byte in bytes {
             count += 1
-            guard count <= Self.maximumArchiveBytes else { throw StoreError("Asset exceeds 300 MB.") }
+            guard count <= maximumBytes else { throw StoreError("Asset exceeds the size limit.") }
             chunk.append(byte)
             if chunk.count >= 65536 {
                 try Task.checkCancellation()

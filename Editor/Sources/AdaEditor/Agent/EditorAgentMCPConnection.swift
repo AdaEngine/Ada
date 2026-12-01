@@ -74,12 +74,17 @@ import FoundationNetworking
         private let endpoint: URL?
         private let session: URLSession
         private let imageScope: String?
+        private let validateWorkspace: @Sendable () -> Bool
+        private let workspace: EditorCLIWorkspace.Instance?
         private var sessionID: String?
+        private var verifiedSessionID: String?
         private var protocolVersion: String?
 
-        init(endpoint: URL?, imageScope: String? = nil) {
+        init(endpoint: URL?, imageScope: String? = nil, workspace: EditorCLIWorkspace.Instance? = nil, validateWorkspace: @escaping @Sendable () -> Bool = { true }) {
             self.endpoint = endpoint
             self.imageScope = imageScope
+            self.workspace = workspace
+            self.validateWorkspace = validateWorkspace
             let configuration = URLSessionConfiguration.ephemeral
             configuration.httpCookieStorage = nil
             configuration.urlCache = nil
@@ -124,13 +129,28 @@ import FoundationNetworking
                     var message = try JSONSerialization.jsonObject(with: data) as? [String: Any]
                 else { throw BridgeError.invalidMessage }
                 requestID = message["id"]
+                guard validateWorkspace() else { throw BridgeError.workspaceChanged }
                 guard let endpoint else { throw BridgeError.invalidEndpoint }
-                if message["method"] as? String == "initialize" {
+                let requestMethod = message["method"] as? String
+                if workspace != nil {
+                    try await verifyPinnedRequest(method: requestMethod, params: message["params"] as? [String: Any])
+                }
+                if requestMethod == "initialize" {
                     protocolVersion = (message["params"] as? [String: Any])?["protocolVersion"] as? String
                 }
                 var request = URLRequest(url: endpoint)
                 request.httpMethod = "POST"
-                if let imageScope, message["method"] as? String == "tools/call",
+                if let workspace, requestMethod == "tools/call" {
+                    guard var params = message["params"] as? [String: Any],
+                          let name = params["name"] as? String, name.hasPrefix("editor.") else {
+                        throw BridgeError.workspaceChanged
+                    }
+                    var arguments = params["arguments"] as? [String: Any] ?? [:]
+                    arguments[EditorCLIWorkspace.mcpWorkspaceArgument] = ["key": workspace.key.uuidString, "project": workspace.project]
+                    params["arguments"] = arguments
+                    message["params"] = params
+                    request.httpBody = try JSONSerialization.data(withJSONObject: message)
+                } else if let imageScope, message["method"] as? String == "tools/call",
                     var parameters = message["params"] as? [String: Any], parameters["name"] as? String == "editor.image.generate" {
                     var arguments = parameters["arguments"] as? [String: Any] ?? [:]
                     arguments[EditorAgentImageScopes.toolArgument] = imageScope
@@ -161,11 +181,30 @@ import FoundationNetworking
                 } else {
                     payload = body
                 }
-                let object = try JSONSerialization.jsonObject(with: payload)
-                if message["method"] as? String == "initialize",
+                var object = try JSONSerialization.jsonObject(with: payload)
+                if workspace != nil, requestMethod == "tools/list",
+                   var reply = object as? [String: Any], var result = reply["result"] as? [String: Any],
+                   let tools = result["tools"] as? [[String: Any]] {
+                    result["tools"] = tools.filter {
+                        guard let name = $0["name"] as? String else {
+                            return false
+                        }
+                        return name.hasPrefix("editor.") && name != EditorCLIWorkspace.mcpIdentityCommand
+                    }
+                    reply["result"] = result
+                    object = reply
+                }
+                if requestMethod == "initialize",
                     let result = (object as? [String: Any])?["result"] as? [String: Any],
                     let version = result["protocolVersion"] as? String {
                     protocolVersion = version
+                    if workspace != nil, var reply = object as? [String: Any],
+                       let capabilities = result["capabilities"] as? [String: Any] {
+                        var scoped = result
+                        scoped["capabilities"] = capabilities.filter { $0.key == "tools" }
+                        reply["result"] = scoped
+                        object = reply
+                    }
                 }
                 return try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
             } catch {
@@ -177,6 +216,34 @@ import FoundationNetworking
                     "error": ["code": -32603, "message": "Ada Editor MCP connection failed: \(error.localizedDescription)"]
                 ])
             }
+        }
+
+        private func verifyPinnedRequest(method: String?, params: [String: Any]?) async throws {
+            switch method {
+            case "initialize", "notifications/initialized", "notifications/cancelled", "ping":
+                return
+            case "tools/list", "tools/call":
+                if params?["name"] as? String == EditorCLIWorkspace.mcpIdentityCommand {
+                    return
+                }
+            default:
+                throw BridgeError.unsupportedPinnedMethod
+            }
+            guard let sessionID else { throw BridgeError.workspaceChanged }
+            if verifiedSessionID == sessionID {
+                return
+            }
+            let request = try JSONSerialization.data(withJSONObject: [
+                "jsonrpc": "2.0", "id": UUID().uuidString, "method": "tools/call",
+                "params": ["name": EditorCLIWorkspace.mcpIdentityCommand, "arguments": [:]],
+            ])
+            guard let bytes = await forward(request),
+                  let reply = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+                  let result = reply["result"] as? [String: Any], result["isError"] as? Bool != true,
+                  let content = result["content"] as? [[String: Any]],
+                  content.first?["text"] as? String == EditorCLIWorkspace.mcpIdentityResponse,
+                  self.sessionID == sessionID else { throw BridgeError.workspaceChanged }
+            verifiedSessionID = sessionID
         }
 
         func disconnect() async {
@@ -196,6 +263,8 @@ import FoundationNetworking
             case invalidMessage
             case invalidResponse
             case httpStatus(Int)
+            case workspaceChanged
+            case unsupportedPinnedMethod
 
             var errorDescription: String? {
                 switch self {
@@ -203,6 +272,8 @@ import FoundationNetworking
                 case .invalidMessage: "Invalid JSON-RPC message."
                 case .invalidResponse: "Invalid editor MCP response."
                 case let .httpStatus(status): "Editor MCP returned HTTP \(status)."
+                case .workspaceChanged: "The pinned Studio project is no longer available."
+                case .unsupportedPinnedMethod: "A pinned Studio connection only exposes project-scoped editor tools."
                 }
             }
         }

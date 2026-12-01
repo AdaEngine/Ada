@@ -49,6 +49,9 @@ final class EditorAgentMCPTools {
     func activate(_ viewModel: EditorViewModel) {
         if self.viewModel !== viewModel { workspaceGeneration &+= 1 }
         self.viewModel = viewModel
+        #if os(macOS) || os(Windows)
+        EditorCLIWorkspaceServer.shared.start(for: viewModel)
+        #endif
     }
 
     func deactivate(_ viewModel: EditorViewModel) {
@@ -57,6 +60,9 @@ final class EditorAgentMCPTools {
         }
         workspaceGeneration &+= 1
         self.viewModel = nil
+        #if os(macOS) || os(Windows)
+        EditorCLIWorkspaceServer.shared.stop()
+        #endif
     }
 
     static func tools() -> [Tool] {

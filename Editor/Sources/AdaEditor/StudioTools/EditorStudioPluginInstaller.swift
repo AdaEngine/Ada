@@ -10,11 +10,15 @@ import Foundation
 enum EditorStudioPluginInstaller {
     static let archiveLimit = 512 * 1024
     private static let receiptName = ".install-receipt.json"
+    private static let storeReceiptKey = "@storeAsset"
 
     @MainActor
     static func install(
         _ archive: URL,
         in project: URL,
+        requiresExisting: Bool = false,
+        expectedVersion: String? = nil,
+        storeAsset: UUID? = nil,
         replacing: (String, () throws -> Void) throws -> Void = { _, publish in try publish() }
     ) throws -> String {
         let failure = EditorStudioPluginManifest.Failure.archive
@@ -41,16 +45,64 @@ enum EditorStudioPluginInstaller {
         let tools = try AdaScriptSchemaParser.parseTools(sources: sources)
         guard tools.count == 1, let schema = tools.first, schema.id == manifest.id,
               manifest.supports(apiVersion: schema.apiVersion, permissions: Set(schema.permissions.map(\.rawValue))) else { throw failure }
+        if let expectedVersion, schema.version != expectedVersion {
+            throw EditorCLIError.project("The Store package declares version \(schema.version), expected \(expectedVersion).")
+        }
         guard let platform = EditorStudioToolsPlatform.current, schema.platforms.contains(platform),
               platform != .iPadOS || manifest.version == 2 else { throw EditorStudioPluginManifest.Failure.platform }
-        let root = project.standardizedFileURL.resolvingSymlinksInPath().appendingPathComponent("Tools", isDirectory: true)
+        let projectRoot = project.resolvingSymlinksInPath().standardizedFileURL
+        let root = projectRoot.appendingPathComponent("Tools", isDirectory: true)
         let destination = root.appendingPathComponent(manifest.id, isDirectory: true)
         guard root.resolvingSymlinksInPath().pathComponents == root.pathComponents,
               destination.resolvingSymlinksInPath().pathComponents == destination.pathComponents else { throw failure }
+        return try withDirectoryLock(in: root) {
+            try installLocked(
+                files,
+                schema: schema,
+                sources: sources,
+                manifest: manifest,
+                manifestData: manifestFile.data,
+                project: projectRoot,
+                root: root,
+                destination: destination,
+                requiresExisting: requiresExisting,
+                storeAsset: storeAsset,
+                replacing: replacing
+            )
+        }
+    }
+
+    @MainActor
+    private static func installLocked(
+        _ files: [StudioFile],
+        schema: AdaScriptToolSchema,
+        sources: [AdaScriptCompilerSource],
+        manifest: EditorStudioPluginManifest,
+        manifestData: Data,
+        project: URL,
+        root: URL,
+        destination: URL,
+        requiresExisting: Bool,
+        storeAsset: UUID?,
+        replacing: (String, () throws -> Void) throws -> Void
+    ) throws -> String {
         let manager = FileManager.default
-        let existing = try EditorStudioToolDiscovery.discover(at: project).first { $0.schema.id == manifest.id }
+        let existing = manager.fileExists(atPath: root.path)
+            ? try EditorStudioToolDiscovery.discoverLocked(at: project, in: root).first { $0.schema.id == manifest.id }
+            : nil
+        if requiresExisting {
+            guard let existing, existing.manifest != nil, isManaged(existing) else {
+                throw EditorStudioPluginManifest.Failure.destination
+            }
+        }
         var isUpdate = false
+        var provenance = storeAsset
         if manager.fileExists(atPath: destination.path) {
+            let previousStore = try? storeID(in: destination)
+            if let storeAsset, previousStore != storeAsset {
+                throw EditorStudioPluginManifest.Failure.destination
+            }
+            provenance = provenance ?? previousStore
             let installed = try installedPaths(in: destination)
             if Set(installed) == Set(files.map(\.path)), try files.allSatisfy({
                 try EditorStudioPluginManifest.readFile(destination.appendingPathComponent($0.path)) == $0.data
@@ -73,7 +125,8 @@ enum EditorStudioPluginInstaller {
         for file in files {
             try file.data.write(to: staging.appendingPathComponent(file.path), options: .withoutOverwriting)
         }
-        let receipt = Dictionary(uniqueKeysWithValues: files.map { ($0.path, fingerprint($0.data)) })
+        var receipt = Dictionary(uniqueKeysWithValues: files.map { ($0.path, fingerprint($0.data)) })
+        receipt[storeReceiptKey] = provenance?.uuidString.lowercased()
         try JSONEncoder().encode(receipt).write(to: staging.appendingPathComponent(receiptName), options: .withoutOverwriting)
         var migration: String?
         if manifest.version == 2 {
@@ -82,7 +135,7 @@ enum EditorStudioPluginInstaller {
                 sources: sources,
                 directory: staging,
                 manifest: manifest,
-                manifestRevision: manifestFile.data.base64EncodedString()
+                manifestRevision: manifestData.base64EncodedString()
             ))
             let library = EditorStudioPluginLibrary(project: project, controller: controller, pluginID: manifest.id)
             _ = try EditorStudioCollectionSession(host: nil, library: library)
@@ -165,29 +218,61 @@ enum EditorStudioPluginInstaller {
     }
 
     static func uninstall(_ definition: EditorStudioToolDefinition, in project: URL) throws {
-        let root = project.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent("Tools", isDirectory: true)
+        let projectRoot = project.resolvingSymlinksInPath().standardizedFileURL
+        let root = projectRoot.appendingPathComponent("Tools", isDirectory: true)
         let directory = root.appendingPathComponent(definition.schema.id, isDirectory: true)
         guard definition.manifest != nil, definition.directory.pathComponents == directory.pathComponents,
               root.resolvingSymlinksInPath().pathComponents == root.pathComponents,
               directory.resolvingSymlinksInPath().pathComponents == directory.pathComponents else {
             throw EditorStudioPluginManifest.Failure.destination
         }
-        _ = try ownedFiles(in: directory)
-        let manager = FileManager.default
-        let retired = root.appendingPathComponent(".studio-retired-" + UUID().uuidString, isDirectory: true)
-        try manager.moveItem(at: directory, to: retired)
-        try removeManagedDirectory(retired)
+        try withDirectoryLock(in: root) {
+            let current = try EditorStudioToolDiscovery.discoverLocked(at: projectRoot, in: root)
+                .first { $0.schema.id == definition.schema.id }
+            guard current?.signature == definition.signature else { throw EditorStudioPluginManifest.Failure.destination }
+            _ = try ownedFiles(in: directory)
+            let manager = FileManager.default
+            let retired = root.appendingPathComponent(".studio-retired-" + UUID().uuidString, isDirectory: true)
+            try manager.moveItem(at: directory, to: retired)
+            try removeManagedDirectory(retired)
+        }
+    }
+
+    static func withDirectoryLock<T>(in root: URL, _ operation: () throws -> T) throws -> T {
+        #if os(macOS) || os(Windows) || os(Linux)
+        let storage = EditorProjectStore.defaultStorageURL().deletingLastPathComponent()
+            .appendingPathComponent("StudioPluginLocks", isDirectory: true)
+        // Case folding also unifies spellings on case-insensitive volumes.
+        let canonicalPath = root.resolvingSymlinksInPath().standardizedFileURL.path.lowercased()
+        let key = SHA256.hash(data: Data(canonicalPath.utf8)).map { String(format: "%02x", $0) }.joined()
+        let location = storage.appendingPathComponent(key + ".lock")
+        let lock = try EditorCLIBuildLock(at: location, purpose: "Studio plugin", contentionError: UpdateInProgress())
+        defer { lock.release() }
+        #endif
+        return try operation()
+    }
+
+    struct UpdateInProgress: LocalizedError {
+        var errorDescription: String? { "Studio tools are being read or updated. Retry shortly." }
     }
 
     static func isManaged(_ definition: EditorStudioToolDefinition) -> Bool {
         (try? ownedFiles(in: definition.directory)) != nil
     }
 
+    private static func receipt(in directory: URL) throws -> [String: String] {
+        let file = directory.appendingPathComponent(receiptName)
+        return try JSONDecoder().decode([String: String].self, from: EditorStudioPluginManifest.readFile(file))
+    }
+
+    private static func storeID(in directory: URL) throws -> UUID? {
+        try receipt(in: directory)[storeReceiptKey].flatMap(UUID.init(uuidString:))
+    }
+
     private static func ownedFiles(in directory: URL) throws -> [String] {
         let failure = EditorStudioPluginManifest.Failure.destination
-        let receipt = directory.appendingPathComponent(receiptName)
-        let bytes = try EditorStudioPluginManifest.readFile(receipt)
-        let digests = try JSONDecoder().decode([String: String].self, from: bytes)
+        var digests = try receipt(in: directory)
+        if let source = digests.removeValue(forKey: storeReceiptKey), UUID(uuidString: source) == nil { throw failure }
         let installed = try installedPaths(in: directory)
         guard !installed.isEmpty, installed.count <= 12, Set(digests.keys) == Set(installed),
               installed.contains(EditorStudioPluginManifest.filename) else { throw failure }

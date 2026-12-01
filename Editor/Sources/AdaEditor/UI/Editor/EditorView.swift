@@ -250,6 +250,9 @@ struct EditorWindowContentView: View {
     var body: some View {
         // Keep the window presentation value small as editor overlays grow.
         AnyView(editorContent)
+            #if os(macOS) || os(Windows)
+            .background { EditorCLIWindowBinding(workspace: viewModel).allowsHitTesting(false) }
+            #endif
             .fullScreenCover(
                 isPresented: Binding(
                     get: { viewModel.buildTargets.isPresented },

@@ -18,6 +18,12 @@ enum EditorStudioToolDiscovery {
             return []
         }
         guard tools.resolvingSymlinksInPath() == tools else { throw Failure("Tools must be a project-local directory.") }
+        return try EditorStudioPluginInstaller.withDirectoryLock(in: tools) {
+            try discoverLocked(at: root, in: tools, overrides: overrides)
+        }
+    }
+
+    static func discoverLocked(at root: URL, in tools: URL, overrides: [String: String] = [:]) throws -> [EditorStudioToolDefinition] {
         try EditorStudioPluginInstaller.recoverInterruptedUpdates(in: tools)
         let folders = try FileManager.default.contentsOfDirectory(at: tools, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: .skipsHiddenFiles)
         var result: [EditorStudioToolDefinition] = []

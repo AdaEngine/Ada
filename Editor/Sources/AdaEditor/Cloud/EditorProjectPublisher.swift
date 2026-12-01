@@ -30,6 +30,7 @@ struct EditorPublicationDraft: Codable, Sendable {
 @MainActor
 final class EditorProjectPublisher {
     static let shared = EditorProjectPublisher(
+        stateDirectory: EditorProjectStore.defaultStorageURL().deletingLastPathComponent().appendingPathComponent("CloudPublications", isDirectory: true),
         checkSession: { owner, server in
             guard EditorCloudAccount.shared.accountID == owner, EditorCloudAccount.shared.server == server else { throw EditorAIError.sessionChanged }
         },
@@ -43,20 +44,85 @@ final class EditorProjectPublisher {
     private let submitArchive: @MainActor (URL, String) async throws -> EditorCloudValue
     private let checkSession: @MainActor (String, String) throws -> Void
     private let defaults: UserDefaults
+    private let stateDirectory: URL?
     private var submitting = false
 
     init(
         defaults: UserDefaults = .standard,
+        stateDirectory: URL? = nil,
         checkSession: @escaping @MainActor (String, String) throws -> Void = { _, _ in },
         request: @escaping @MainActor (String, String, EditorCloudValue?) async throws -> EditorCloudValue,
         uploadImage: @escaping @MainActor (Data) async throws -> EditorCloudValue,
         submitArchive: @escaping @MainActor (URL, String) async throws -> EditorCloudValue
     ) {
         self.defaults = defaults
+        self.stateDirectory = stateDirectory
         self.checkSession = checkSession
         self.request = request
         self.uploadImage = uploadImage
         self.submitArchive = submitArchive
+    }
+
+    private func publicationKey(for project: AdaProject, at root: URL, owner: String, server: String) -> String {
+        let projectID = project.project.id ?? root.standardizedFileURL.path
+        let identity = [server, owner, projectID].joined(separator: "|")
+        return "AdaEditor.cloud.projectPublication." + EditorCommunityPackageManifest.digest(Data(identity.utf8))
+    }
+
+    private func state(for key: String) throws -> EditorCloudValue {
+        if let location = stateDirectory?.appendingPathComponent(key + ".json"), FileManager.default.fileExists(atPath: location.path) {
+            return try JSONDecoder().decode(EditorCloudValue.self, from: Data(contentsOf: location))
+        }
+        return try defaults.data(forKey: key).map { try JSONDecoder().decode(EditorCloudValue.self, from: $0) } ?? [:]
+    }
+
+    private func store(_ value: EditorCloudValue, for key: String) throws {
+        let data = try JSONEncoder().encode(value)
+        if let stateDirectory {
+            try FileManager.default.createDirectory(at: stateDirectory, withIntermediateDirectories: true)
+            try data.write(to: stateDirectory.appendingPathComponent(key + ".json"), options: .atomic)
+        } else {
+            defaults.set(data, forKey: key)
+        }
+    }
+
+    #if os(macOS) || os(Windows) || os(Linux)
+    private func publicationLock(for key: String) throws -> EditorCLIBuildLock? {
+        guard let location = stateDirectory?.appendingPathComponent(key + ".lock") else {
+            return nil
+        }
+        return try EditorCLIBuildLock(at: location, purpose: "Ada Cloud project")
+    }
+    #endif
+
+    /// The association is local. Clearing it preserves the remote page and its published releases.
+    func setLinkedPage(_ page: UUID?, for projectURL: URL, owner: String, server: String) async throws {
+        guard !submitting else { throw EditorPublicationError("A publication operation is already in progress.") }
+        submitting = true
+        defer { submitting = false }
+        try checkSession(owner, server)
+        let project = try ProjectSystem.loadProject(at: projectURL)
+        let key = publicationKey(for: project, at: projectURL, owner: owner, server: server)
+        #if os(macOS) || os(Windows) || os(Linux)
+        let lock = try publicationLock(for: key)
+        defer { lock?.release() }
+        #endif
+        let pageID = page?.uuidString.lowercased()
+        if let pageID {
+            let pages = try await request("/pages", "GET", nil)
+            try checkSession(owner, server)
+            guard pages.array.contains(where: { $0["id"].string?.lowercased() == pageID }) else {
+                throw EditorPublicationError("The page does not belong to this Ada Cloud account.")
+            }
+        }
+        var state = try state(for: key)
+        guard state["pageID"].string != pageID else {
+            return
+        }
+        state["pageID"] = pageID.map(EditorCloudValue.string) ?? .null
+        state["fingerprint"] = .null
+        state["release"] = .null
+        try store(state, for: key)
     }
 
     func submit(projectURL: URL, draft: EditorPublicationDraft, owner: String, server: String) async throws -> EditorCloudValue {
@@ -79,11 +145,13 @@ final class EditorProjectPublisher {
             guard size > 0, size <= 5_000_000 else { throw EditorPublicationError("Each image must be at most 5 MB.") }
             return try Data(contentsOf: url)
         }
-        let projectID = project.project.id ?? projectURL.standardizedFileURL.path
-        let identity = [server, owner, projectID].joined(separator: "|")
-        let key = "AdaEditor.cloud.projectPublication." + EditorCommunityPackageManifest.digest(Data(identity.utf8))
-        var state: EditorCloudValue = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(EditorCloudValue.self, from: $0) } ?? [:]
-        func save() throws { defaults.set(try JSONEncoder().encode(state), forKey: key) }
+        let key = publicationKey(for: project, at: projectURL, owner: owner, server: server)
+        #if os(macOS) || os(Windows) || os(Linux)
+        let lock = try publicationLock(for: key)
+        defer { lock?.release() }
+        #endif
+        var state = try state(for: key)
+        func save() throws { try store(state, for: key) }
         var mediaIDs: [EditorCloudValue] = []
         for data in images {
             try Task.checkCancellation()
@@ -130,7 +198,7 @@ final class EditorProjectPublisher {
                 return current
             }
         }
-        let zip = FileManager.default.temporaryDirectory.appendingPathComponent("community-" + pageID + ".zip")
+        let zip = FileManager.default.temporaryDirectory.appendingPathComponent("community-" + UUID().uuidString + ".zip")
         try archive.write(to: zip, options: .atomic)
         defer { try? FileManager.default.removeItem(at: zip) }
         try checkSession(owner, server)

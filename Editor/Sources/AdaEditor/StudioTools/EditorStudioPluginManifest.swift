@@ -38,6 +38,7 @@ struct EditorStudioPluginManifest: Decodable, Sendable {
     let view: String?
     let workbench: String?
     let actions: [Action]
+    let changelog: String?
     let network: EditorStudioNetworkPolicy?
 
     func supports(apiVersion: Int, permissions: Set<String>) -> Bool {
@@ -108,7 +109,7 @@ struct EditorStudioPluginManifest: Decodable, Sendable {
 
     private func validate() throws {
         guard [1, 2].contains(version), Self.acceptsID(id, punctuation: ".-"), actions.count <= 12,
-              Set(actions.map(\.id)).count == actions.count else {
+              Set(actions.map(\.id)).count == actions.count, changelog.map({ $0.utf8.count <= 16_384 }) != false else {
             throw Failure.manifest
         }
         if version == 1 {

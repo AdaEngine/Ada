@@ -132,6 +132,8 @@ final class EditorStudioToolHost {
                     }
                 } catch { self.error = "\(candidate.schema.name): \(error.localizedDescription) Previous working version retained." }
             }
+        } catch is EditorStudioPluginInstaller.UpdateInProgress {
+            scheduleReload()
         } catch {
             for candidate in definitions where candidate.manifest != nil { retire(candidate.schema.id) }
             self.error = error.localizedDescription

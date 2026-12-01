@@ -132,6 +132,133 @@ under `<project>/.ada/cli-build`. Project, output and scratch locks prevent
 concurrent CLI writers. Locks release on process exit. The native exporter
 stages output and retains the previous valid export when a build fails.
 
+## Install a Windows release
+
+Download the portable `adastudio.exe` from the Assets section of an
+[Ada Studio release](https://github.com/AdaEngine/Ada/releases) that publishes
+the Windows distribution. From that directory run:
+
+```powershell
+.\adastudio.exe install latest --format json
+.\adastudio.exe install <release-tag> --destination 'D:\Apps\Ada Studio'
+```
+
+The installed launcher also accepts `install`. Each release uses a separate
+directory by default. Installation checks the published SHA-256 before
+extracting. The JSON result includes the installed path. Open that directory
+to launch Studio or use its `adastudio.exe` for subsequent commands.
+
+## Run and test a game
+
+```sh
+adastudio run --target android --project ./MyGame --emulator AdaStudio_API35
+adastudio test --project ./MyGame --filter movement --format json
+```
+
+Android run needs SDK platform-tools and Build-Tools. It installs and starts
+the Ada-generated APK in the default Android export directory, or the one
+selected with `--artifact <APK>`. Specify `--device <serial>` or
+`--emulator <AVD>` when there is a choice. The command waits for the game's
+startup markers. The test command runs saved AdaScript `@test` declarations
+or uses the project's SwiftPM test runner. It reports failures and treats an
+empty selection as an error.
+
+## Drive an open Studio workspace
+
+On macOS or Windows, open a project with an active scene. From the terminal:
+
+```sh
+adastudio status --format json
+adastudio command editor.scene list --project ./MyGame --format json
+adastudio command editor.playmode start --project ./MyGame
+adastudio command editor.playmode capture --project ./MyGame
+adastudio command editor.playmode stop --project ./MyGame
+```
+
+`adastudio command` lists command groups. `editor.scene get` returns the scene
+revision. Pass that revision and a JSON array of operations in a local file
+to `editor.scene apply --revision <revision> --operations-file <file>`.
+Use `--path <scene>` when selecting an open document and
+`editor.scene undo` to undo the active scene's latest operation.
+Each Studio process advertises one current workspace. Use separate Studio
+processes to target multiple projects from the terminal.
+
+## Terminal agent setup and offline references
+
+`adastudio mcp` bridges an MCP stdio client to the desktop editor. Use
+`mcp --project <directory>` to pin Studio's project-scoped editor tools
+to one open workspace.
+`mcp configure <client> --project <directory>` stores that selection.
+Use
+`mcp configure --list` for supported clients and
+`mcp configure codex --dry-run --format json` to preview registration.
+`setup <client>` also installs bundled Ada skills. Clients include Antigravity,
+Claude Code, Codex, GitHub Copilot CLI, Grok Build, OpenCode, Qwen Code, and VS Code.
+`setup all` uses installed clients on PATH. The VS Code adapter writes the
+default editor-managed profile. Use `copilot` for the native Copilot profile.
+JSON-based adapters preserve existing settings and comments. Use `--dry-run`
+to see which file or command the setup will use.
+`skill list` and `skill show <id>` read bundled skills. Use `--client`
+with skill installation, refresh, sync, enable, disable, and removal.
+
+`docs toc`, `docs search <query>`, and `docs <article-id>` use the bundled
+catalog offline. `docs cache add <release-tag>` downloads a published catalog.
+`docs --version <release-tag>` and the same option on article reads select
+a cached version. `docs cache clear [<release-tag>]` removes downloaded versions.
+
+## Project assets, plugins, and account
+
+`projects create <name> --project <parent-directory>` creates an AdaScript
+project. `projects list`, `add`, `remove`, `open`, `info` and `verify`
+use the Studio project store and validator. Unregistering a project preserves
+its files. `projects close --project <directory>` closes the running project
+window after its changes have been saved in Studio.
+
+`projects pin` and `unpin` change a registered project's priority.
+Use `projects report` to check registered locations and `projects audit`
+to validate a selected project. `projects size` reports its file bytes,
+`projects require` checks the minimum version, and `projects upgrade`
+persists the current project metadata format. `projects clean` lists the
+generated CLI build directories. Pass `--apply` to remove those directories.
+`projects exec --project <directory> -- <executable> [args]` runs one
+executable with explicit arguments in that project's directory.
+
+`projects clone <url> --project <new-directory>` clones and registers an
+Ada project. `projects link vcs --url <origin>` and `projects unlink vcs`
+manage the selected project's Git origin. `projects link cloud <page-id>`
+associates the project with a publication page owned by the active Ada Cloud
+account. `projects unlink cloud` removes the local association and preserves
+the page and its published releases. Use
+`projects export --output <ZIP>` and `projects import <ZIP> --project <new-directory>`
+for the portable AdaScript scene-project format. See the format's existing
+scene, source, resource, and file-size limits in the Studio guide.
+
+`assets export <asset-relative-path> [...] --project <directory> --output <bundle>`
+packages recognized asset files and local glTF dependencies. `assets inspect
+<bundle>` shows its manifest. `assets import <bundle> --project <directory>`
+adds the files and rejects an existing destination file before writing.
+`plugin list`, `install <ZIP>`, `upgrade <ZIP>`, and `remove <id>` manage
+project-local Studio Tool packages. `plugin changelog <id>` reads the installed
+package's optional `changelog` text. Pass a Store asset UUID instead of a ZIP
+for `install` or `upgrade`. `--version <x.y.z>` verifies the version currently
+published under that UUID, and `--version latest` selects that published version.
+The Store endpoint exposes one version per asset. Store upgrades require an installation from that same Store asset. The CLI uses
+Studio's package validation and ownership checks. Open Studio's settings to grant access to a
+newly installed tool.
+
+`auth login` opens Ada Cloud sign-in and saves the account in the platform
+credential store. `auth accounts` lists saved account IDs for the configured
+server. Use `auth switch <account-id>` to select an account, or set a preferred
+account with `auth default <account-id>` and run `auth switch` without an ID.
+`auth status` shows the selected account. `auth consumers` lists the active
+account's server sessions and `auth revoke <session-id>` revokes a listed session.
+`auth logout` revokes all sessions associated with the selected account. If the
+server has already rejected the credentials, logout clears the expired local
+session and reports that remote revocation was unavailable.
+
+`analytics status`, `opt-in`, and `opt-out` manage local consent. Analytics
+reporting currently has no service endpoint.
+
 To add a terminal command, create a user-managed symlink to the bundled
 `adastudio` executable. Studio does not change PATH or install files automatically.
 
