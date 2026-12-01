@@ -182,6 +182,9 @@ struct EditorInspectorSidebar: View {
             if !isCollapsed && component.typeName == EditorBuiltInComponentType.locomotion3D {
                 locomotionFields(component)
             } else if !isCollapsed {
+                if component.typeName == EditorBuiltInComponentType.environment3D {
+                    environmentLookPresetRow(component)
+                }
                 if viewModel.requiresTerrainTransformSubmission(component.typeName) {
                     Text(L10n.tr(viewModel.terrainEditing?.sourceFailure ?? "Press Enter to apply the transform."))
                         .font(.system(size: 11))

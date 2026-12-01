@@ -3452,5 +3452,9 @@
   "Clear the scene marker or edit it in the scene.": "Clear the scene marker or edit it in the scene.",
   "Connect Base Pose to the Full Body IK pose input.": "Connect Base Pose to the Full Body IK pose input.",
   "Connect Character Pose to Full Body IK or Base Pose.": "Connect Character Pose to Full Body IK or Base Pose.",
-  "Connect Rig Controls to the Full Body IK goals input.": "Connect Rig Controls to the Full Body IK goals input."
+  "Connect Rig Controls to the Full Body IK goals input.": "Connect Rig Controls to the Full Body IK goals input.",
+  "Look Preset": "Look Preset",
+  "Neutral": "Neutral",
+  "Filmic": "Filmic",
+  "Applies a set of exposure, bloom and vignette values. You can edit them afterwards.": "Applies a set of exposure, bloom and vignette values. You can edit them afterwards."
 }
