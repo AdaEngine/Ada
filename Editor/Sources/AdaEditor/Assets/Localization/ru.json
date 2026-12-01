@@ -3452,5 +3452,11 @@
   "Clear the scene marker or edit it in the scene.": "Уберите привязку к маркеру или измените маркер в сцене.",
   "Connect Base Pose to the Full Body IK pose input.": "Соедините базовую позу со входом позы Full Body IK.",
   "Connect Character Pose to Full Body IK or Base Pose.": "Соедините позу персонажа с Full Body IK или базовой позой.",
-  "Connect Rig Controls to the Full Body IK goals input.": "Соедините контролы рига со входом целей Full Body IK."
+  "Connect Rig Controls to the Full Body IK goals input.": "Соедините контролы рига со входом целей Full Body IK.",
+  "Click to type or drag to adjust": "Нажмите для ввода или потяните влево или вправо",
+  "Enter a number.": "Введите число.",
+  "Enter a whole number.": "Введите целое число.",
+  "Enter a number from {0} to {1}.": "Введите число от {0} до {1}.",
+  "Unlimited": "Без ограничения",
+  "Marker Offset": "Смещение маркера"
 }

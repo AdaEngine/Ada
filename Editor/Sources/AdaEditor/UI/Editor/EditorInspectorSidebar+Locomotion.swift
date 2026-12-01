@@ -180,40 +180,28 @@ extension EditorInspectorSidebar {
 private struct EditorLocomotionNumberField: View {
     let sidebar: EditorInspectorSidebar
     let item: EditorInspectorSidebarViewModel.ComponentField
-    @State private var draft: String?
-
     var body: some View {
         let binding = sidebar.viewModel.componentFieldBinding(typeName: item.typeName, field: item.field)
-        let accepted = draft.flatMap {
-            item.field.numberRule?.value($0.replacingOccurrences(of: ",", with: "."))
-        }
-        let isInvalid = draft != nil && accepted == nil
+        let value = binding.wrappedValue
+        let selected = sidebar.viewModel.selectedEntity?.editorID
         return VStack(alignment: .leading, spacing: 4) {
             sidebar.fieldLabel(item.field.label)
-            sidebar.editorTextField(
-                text: Binding(get: { draft ?? binding.wrappedValue }, set: { draft = $0 }),
-                onSubmit: {
-                    guard let draft, let accepted = item.field.numberRule?.value(draft.replacingOccurrences(of: ",", with: ".")) else {
-                        return
-                    }
-                    self.draft = nil
-                    binding.wrappedValue = String(accepted)
-                },
-                hasError: isInvalid
-            )
+            EditorNumericField(
+                title: item.field.label,
+                value: value,
+                rule: .init(minimum: 0),
+                revision: "\(selected ?? "")|\(value)",
+                isCurrent: { selected == sidebar.viewModel.selectedEntity?.editorID && value == binding.wrappedValue }
+            ) { text in
+                guard let accepted = item.field.numberRule?.value(text) else {
+                    throw EditorNumericField.Rejection(L10n.tr(
+                        item.field.numberRule == .nonnegativeDouble ? "Enter zero or a positive number." : "Enter a positive number."
+                    ))
+                }
+                binding.wrappedValue = String(accepted)
+            }
             .accessibilityIdentifier("AdaEditor.Inspector.Locomotion.\(item.field.key)")
-
-            let hint = isInvalid
-                ? L10n.tr(item.field.numberRule == .nonnegativeDouble ? "Enter zero or a positive number." : "Enter a positive number.")
-                : L10n.tr("Press Enter to apply.")
-            Text(hint)
-                .font(.system(size: 10))
-                .foregroundColor(isInvalid ? .red : sidebar.theme.editorColors.muted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: 28, alignment: .topLeading)
-                .opacity(draft == nil ? 0 : 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onChange(of: item.value) { _, _ in draft = nil }
     }
 }

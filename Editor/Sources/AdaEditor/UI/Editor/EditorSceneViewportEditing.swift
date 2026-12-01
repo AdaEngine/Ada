@@ -139,6 +139,7 @@ extension EditorSceneViewportView {
             }
         )
         inspectorViewModel.decalViewport = showsDecalTool ? viewportModel : nil
+        inspectorViewModel.numericViewport = document.isReadOnly ? nil : viewportModel
         inspectorViewModel.csgPreview = viewportModel.csgPreview
         inspectorViewModel.csgReadOnly = document.isReadOnly
         inspectorViewModel.editCSG = { [weak viewportModel] edit in

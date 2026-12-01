@@ -19,10 +19,16 @@ struct EditorAnimationCurveInspector: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(L10n.tr("Outgoing segment easing")).font(.system(size: 11, weight: .semibold))
-            EditorEnumField(cases: AnimationEasing.Family.allCases.map(\.rawValue), selection: $family,
-                accessibilityID: "AdaEditor.Animation.Key.Easing.Family")
-            EditorEnumField(cases: AnimationEasing.Direction.allCases.map(\.rawValue), selection: $direction,
-                accessibilityID: "AdaEditor.Animation.Key.Easing.Direction")
+            EditorEnumField(
+                cases: AnimationEasing.Family.allCases.map(\.rawValue),
+                selection: $family,
+                accessibilityID: "AdaEditor.Animation.Key.Easing.Family"
+            )
+            EditorEnumField(
+                cases: AnimationEasing.Direction.allCases.map(\.rawValue),
+                selection: $direction,
+                accessibilityID: "AdaEditor.Animation.Key.Easing.Direction"
+            )
             if family == "back" { field("Overshoot", text: $overshoot, id: "Easing.Overshoot") }
             if family == "elastic" {
                 field("Amplitude", text: $amplitude, id: "Easing.Amplitude")
@@ -30,8 +36,13 @@ struct EditorAnimationCurveInspector: View {
             }
             if track.interpolation == .bezier, track.channel != .rotation {
                 Text(L10n.tr("Bezier handles")).font(.system(size: 11, weight: .semibold))
-                EditorEnumField(cases: key.value.indices.map(String.init), selection: Binding(get: { String(component) }, set: { component = Int($0) ?? 0 }),
-                    accessibilityID: "AdaEditor.Animation.Key.Bezier.Component", labels: componentLabels, localizesValues: false)
+                EditorEnumField(
+                    cases: key.value.indices.map(String.init),
+                    selection: Binding(get: { String(component) }, set: { component = Int($0) ?? 0 }),
+                    accessibilityID: "AdaEditor.Animation.Key.Bezier.Component",
+                    labels: componentLabels,
+                    localizesValues: false
+                )
                 Text(L10n.tr("Handle offsets use seconds and value units.")).font(.system(size: 10)).foregroundColor(theme.editorColors.muted)
                 if neighbor(incoming: true) != nil { handleFields(incoming: true) }
                 if neighbor(incoming: false) != nil { handleFields(incoming: false) }
@@ -54,14 +65,18 @@ struct EditorAnimationCurveInspector: View {
     }
 
     private func neighbor(incoming: Bool) -> AnimationLibraryKey? {
-        guard let index = track.keys.firstIndex(where: { $0.id == key.id }) else { return nil }
+        guard let index = track.keys.firstIndex(where: { $0.id == key.id }) else {
+            return nil
+        }
         let next = index + (incoming ? -1 : 1)
         return track.keys.indices.contains(next) ? track.keys[next] : nil
     }
 
     private func handle(incoming: Bool, component: Int) -> AnimationBezierHandle {
         let values = incoming ? key.curve?.incoming : key.curve?.outgoing
-        if let values, values.indices.contains(component) { return values[component] }
+        if let values, values.indices.contains(component) {
+            return values[component]
+        }
         guard let other = neighbor(incoming: incoming), key.value.indices.contains(component), other.value.indices.contains(component) else {
             return .init(timeOffset: 0, valueOffset: 0)
         }
@@ -119,7 +134,7 @@ struct EditorAnimationCurveInspector: View {
     private func field(_ title: String, text: Binding<String>, id: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(L10n.tr(title)).font(.system(size: 10)).foregroundColor(theme.editorColors.muted)
-            TextField(L10n.tr(title), text: text).textFieldStyle(EditorAnimationFieldStyle(colors: theme.editorColors))
+            EditorNumericField.bound(title, text: text, context: { "\(key.id)|\(revision)|\(component)" }, height: 28)
                 .accessibilityIdentifier("AdaEditor.Animation.Key." + id)
         }
     }

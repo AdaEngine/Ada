@@ -1,0 +1,427 @@
+@_spi(AdaEngine) import AdaEngine
+import Foundation
+import Math
+
+struct EditorNumericField: View {
+    enum Kind: Equatable { case decimal, integer, unsigned }
+
+    struct Rejection: LocalizedError {
+        let errorDescription: String?
+
+        init(_ message: String) { errorDescription = message }
+    }
+
+    struct Rule {
+        var kind = Kind.decimal
+        var minimum: Double?
+        var maximum: Double?
+        var step: Double = 0.01
+        var specialText: String?
+        var acceptsEmpty = false
+        var adjustmentSeed: String?
+        var clampsTypedValue = false
+
+        func number(_ text: String) -> EditorNumericValue? {
+            switch kind {
+            case .decimal: Double(text).flatMap { $0.isFinite ? .decimal($0) : nil }
+            case .integer: Int64(text).map(EditorNumericValue.integer)
+            case .unsigned: UInt64(text).map(EditorNumericValue.unsigned)
+            }
+        }
+
+        func contains(_ number: EditorNumericValue) -> Bool {
+            (minimum.map { number.approximate >= $0 } ?? true) && (maximum.map { number.approximate <= $0 } ?? true)
+        }
+    }
+
+    private struct Adjustment {
+        let initial: EditorNumericValue
+        let preview: ((String?) throws -> String?)?
+        let commit: (String) throws -> Void
+        var anchor: EditorNumericValue
+        var raw: EditorNumericValue
+        var lastValidSource: EditorNumericValue
+        var displayed: String
+        var pixels: Float = 0
+        var ticks: Float = 0
+        var steps = 0
+    }
+
+    let title: String
+    let value: String
+    var axis: String?
+    var displayOverride: String?
+    var rule = Rule()
+    var revision = ""
+    var identity = ""
+    var isCurrent: () -> Bool = { true }
+    var activate: () -> Bool = { false }
+    var preview: ((String?) throws -> String?)?
+    var preferredHeight: Float?
+    var onBegin: (() -> Void)?
+    var onSubmit: (() -> Void)?
+    let commit: (String) throws -> Void
+
+    @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var state = TextFieldHorizontalAdjustment.State.idle
+    @State private var draft = ""
+    @State private var adjustment: Adjustment?
+    @State private var error: String?
+
+    static var height: Float {
+        #if os(iOS)
+            44
+        #else
+            32
+        #endif
+    }
+
+    private var axisWidth: Float { AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 18 : 24 }
+    private var fieldHeight: Float {
+        #if os(iOS)
+            Self.height
+        #else
+            preferredHeight ?? Self.height
+        #endif
+    }
+
+    static func bound(
+        _ title: String,
+        text: Binding<String>,
+        axis: String? = nil,
+        rule: Rule = .init(),
+        context: @escaping () -> String = { "" },
+        height: Float? = nil,
+        preview: ((String?) throws -> String?)? = nil,
+        activate: @escaping () -> Bool = { false },
+        onSubmit: (() -> Void)? = nil
+    ) -> Self {
+        let value = text.wrappedValue
+        let owner = context()
+        return Self(
+            title: title,
+            value: value,
+            axis: axis,
+            rule: rule,
+            revision: "\(owner)|\(value)",
+            identity: owner,
+            isCurrent: { context() == owner && text.wrappedValue == value },
+            activate: activate,
+            preview: preview,
+            preferredHeight: height,
+            onSubmit: onSubmit,
+            commit: { text.wrappedValue = $0 }
+        )
+    }
+
+    var body: some View {
+        let colors = theme.editorColors
+        let active = state == .editing || state == .adjusting || state == .focused
+        let radius = AdaEngineStyleLayoutSpec.workspaceControlRadius
+        let field = RoundedRectangleShape(cornerRadius: radius)
+        let label = axis.map { L10n.text("\(L10n.tr(title)), \($0) axis") } ?? L10n.tr(title)
+        TextField(label, text: .init(get: displayText, set: { draft = $0; error = nil }))
+            .horizontalAdjustment(TextFieldHorizontalAdjustment(
+                revision: revision,
+                identity: identity,
+                leadingInset: axis == nil ? 0 : axisWidth,
+                isCurrent: isCurrent,
+                activate: activate,
+                beginEditing: {
+                    error = nil
+                    draft = localized(value)
+                    return draft
+                },
+                endEditing: submit,
+                onAdjustment: adjust,
+                onStateChange: { next in
+                    if next != state && (next == .editing || next == .adjusting) { onBegin?() }
+                    state = next
+                }
+            ))
+            .textFieldStyle(PlainTextFieldStyle())
+            .font(.system(size: 11))
+            .foregroundColor(isEnabled ? colors.text : colors.muted)
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: fieldHeight, maxHeight: fieldHeight)
+            .background(field.fill(state == .adjusting ? colors.blue.opacity(0.18) : state == .pressed ? colors.border : colors.surface))
+            .overlay(anchor: .leading) {
+                if let axis {
+                    Text(axis).font(.system(size: 10, weight: .bold)).foregroundColor(.white)
+                        .frame(width: axisWidth, height: fieldHeight)
+                        .background(RoundedRectangleShape(cornerRadius: radius).fill(Self.axisColor(axis, fallback: colors.muted)))
+                        .allowsHitTesting(false)
+                }
+            }
+            .overlay(anchor: .bottomLeading) {
+                if state == .adjusting, let adjustment {
+                    scale(adjustment)
+                }
+            }
+            .overlay {
+                if state == .hover, value.count <= 8 {
+                    GeometryReader { geometry in
+                        if geometry.size.width >= (axis == nil ? 96 : 120) {
+                            HStack {
+                                Spacer()
+                                Text("\u{EA18}").font(AdaEditorMaterialSymbolFont.font(size: 13))
+                                    .foregroundColor(colors.muted)
+                                    .padding(.trailing, 7)
+                            }
+                            .frame(height: fieldHeight)
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+            .overlay {
+                field.stroke(error != nil ? .red : active ? colors.blue : state == .hover ? colors.muted : colors.border, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .overlay(anchor: .bottomLeading) {
+                if let error {
+                    Text(verbatim: error).font(.system(size: 10)).foregroundColor(.red)
+                        .padding(.horizontal, 4)
+                        .background(field.fill(colors.surfaceElevated))
+                        .offset(y: 13)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+
+    private func displayText() -> String {
+        if state == .editing {
+            return draft
+        }
+        let text = adjustment?.displayed ?? displayOverride ?? value
+        return localized(rule.number(text)?.displayText ?? text)
+    }
+
+    private func localized(_ text: String) -> String {
+        guard rule.kind == .decimal, rule.number(text) != nil, EditorLocalization.shared.language == .russian else {
+            return text
+        }
+        return text.replacingOccurrences(of: ".", with: ",")
+    }
+
+    private func submit(_ text: String, _ reason: TextFieldHorizontalAdjustment.EditingEnd) -> Bool {
+        error = nil
+        guard reason != .cancelled else {
+            return true
+        }
+        if text == localized(value) {
+            if reason == .submit { onSubmit?() }
+            return true
+        }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "−", with: "-")
+        let normalized = EditorLocalization.shared.language == .russian ? trimmed.replacingOccurrences(of: ",", with: ".") : trimmed
+        do {
+            if trimmed.isEmpty, rule.acceptsEmpty {
+                try commit("")
+            } else if let specialText = rule.specialText, trimmed.localizedCaseInsensitiveCompare(specialText) == .orderedSame {
+                try commit(specialText)
+            } else if let parsed = rule.number(normalized), rule.contains(parsed) || rule.clampsTypedValue {
+                let accepted = rule.clampsTypedValue ? parsed.clamped(to: rule) : parsed
+                if accepted != rule.number(value) { try commit(accepted.text) }
+            } else if reason == .submit {
+                if let minimum = rule.minimum, let maximum = rule.maximum, rule.number(normalized) != nil {
+                    error = L10n.text("Enter a number from \(minimum) to \(maximum).")
+                } else {
+                    error = rule.kind == .decimal ? L10n.tr("Enter a number.") : L10n.tr("Enter a whole number.")
+                }
+                return false
+            }
+            if reason == .submit { onSubmit?() }
+        } catch {
+            if reason == .submit {
+                self.error = error.localizedDescription
+                return false
+            }
+        }
+        return true
+    }
+
+    private func adjust(_ event: TextFieldHorizontalAdjustment.Event) {
+        switch event {
+        case .moved(let delta): move(delta)
+        case .cancelled: clearAdjustment()
+        case .committed:
+            let completed = adjustment
+            clearAdjustment()
+            if let completed, completed.lastValidSource != completed.initial {
+                commitAdjustment(completed.lastValidSource, using: completed.commit)
+            }
+        case .step(let direction):
+            guard let initial = adjustmentStart() else {
+                return
+            }
+            let next = initial.advanced(by: direction, rule: rule)
+            if next != initial { commitAdjustment(next, using: commit) }
+        }
+    }
+
+    private func move(_ delta: Float) {
+        guard delta.isFinite, let initial = adjustment?.initial ?? adjustmentStart() else {
+            return
+        }
+        var drag = adjustment ?? Adjustment(
+            initial: initial,
+            preview: preview,
+            commit: commit,
+            anchor: initial,
+            raw: initial,
+            lastValidSource: initial,
+            displayed: value
+        )
+        drag.pixels += delta
+        drag.ticks = (drag.ticks + delta).truncatingRemainder(dividingBy: 8)
+        guard let steps = Int(exactly: (drag.pixels / 3).rounded(.towardZero)) else {
+            return
+        }
+        drag.pixels -= Float(steps) * 3
+        let previous = drag.raw
+        let (totalSteps, overflow) = drag.steps.addingReportingOverflow(steps)
+        guard !overflow else {
+            return
+        }
+        drag.steps = totalSteps
+        drag.raw = drag.anchor.advanced(by: drag.steps, rule: rule)
+        if delta < 0 && (rule.minimum.map { drag.raw.approximate <= $0 } ?? false) ||
+            delta > 0 && (rule.maximum.map { drag.raw.approximate >= $0 } ?? false) {
+            drag.pixels = 0
+            drag.anchor = drag.raw
+            drag.steps = 0
+        }
+        if drag.raw != previous {
+            do {
+                drag.displayed = try drag.preview?(drag.raw.text) ?? drag.raw.text
+                drag.lastValidSource = drag.raw
+            } catch {
+                // A coupled value may be invalid at a single step. Keep the last valid preview.
+            }
+        }
+        adjustment = drag
+    }
+
+    private func adjustmentStart() -> EditorNumericValue? {
+        rule.number(value) ?? rule.adjustmentSeed.flatMap(rule.number)
+    }
+
+    private func clearAdjustment() {
+        let preview = adjustment?.preview
+        adjustment = nil
+        _ = try? preview?(nil)
+    }
+
+    private func commitAdjustment(_ number: EditorNumericValue, using commit: (String) throws -> Void) {
+        do {
+            try commit(number.text)
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func scale(_ drag: Adjustment) -> some View {
+        let colors = theme.editorColors
+        return Canvas { context, size in
+            if let minimum = rule.minimum, let maximum = rule.maximum, minimum < maximum,
+               let value = rule.number(drag.displayed)?.approximate {
+                let fraction = Float(max(0, min(1, (value - minimum) / (maximum - minimum))))
+                context.drawRect(Rect(x: 0, y: -3, width: size.width, height: 2), color: colors.border)
+                context.drawRect(Rect(x: 0, y: -3, width: size.width * fraction, height: 2), color: colors.blue)
+            } else {
+                let firstTick = drag.ticks < 0 ? drag.ticks + 8 : drag.ticks
+                for x in stride(from: firstTick, to: size.width, by: 8) {
+                    context.drawRect(Rect(x: x, y: -3, width: 1, height: 3), color: colors.muted)
+                }
+                context.drawRect(Rect(x: size.width * 0.5, y: -4, width: 2, height: 4), color: colors.blue)
+            }
+        }
+        .frame(height: 4)
+        .padding(.leading, axis == nil ? 8 : axisWidth + 8)
+        .padding(.trailing, 8)
+        .padding(.bottom, 3)
+    }
+
+    static func axisColor(_ axis: String, fallback: Color) -> Color {
+        switch axis {
+        case "X", "R": Color(red: 0.78, green: 0.24, blue: 0.28)
+        case "Y", "G": Color(red: 0.24, green: 0.60, blue: 0.31)
+        case "Z", "B": Color(red: 0.22, green: 0.43, blue: 0.82)
+        case "W": Color(red: 0.57, green: 0.32, blue: 0.76)
+        default: fallback
+        }
+    }
+}
+
+enum EditorNumericValue: Equatable {
+    case decimal(Double)
+    case integer(Int64)
+    case unsigned(UInt64)
+
+    var text: String {
+        switch self {
+        case .decimal(let value): value == 0 ? "0" : String(value)
+        case .integer(let value): String(value)
+        case .unsigned(let value): String(value)
+        }
+    }
+
+    var displayText: String {
+        if case .decimal(let value) = self {
+            return value == 0 ? "0" : String(format: "%.6g", value)
+        }
+        return text
+    }
+
+    var approximate: Double {
+        switch self {
+        case .decimal(let value): value
+        case .integer(let value): Double(value)
+        case .unsigned(let value): Double(value)
+        }
+    }
+
+    func advanced(by steps: Int, rule: EditorNumericField.Rule) -> Self {
+        guard steps != 0 else {
+            return self
+        }
+        let candidate: Self
+        switch self {
+        case .decimal(let value):
+            let difference = Double(steps) * rule.step
+            let next = value + difference
+            guard next.isFinite else {
+                return self
+            }
+            candidate = .decimal(next)
+        case .integer(let value):
+            let (next, overflow) = value.addingReportingOverflow(Int64(steps))
+            candidate = .integer(overflow ? steps > 0 ? .max : .min : next)
+        case .unsigned(let value):
+            let magnitude = UInt64(steps.magnitude)
+            let (next, overflow) = steps > 0 ? value.addingReportingOverflow(magnitude) : value.subtractingReportingOverflow(magnitude)
+            candidate = .unsigned(overflow ? steps > 0 ? .max : .min : next)
+        }
+        return candidate.clamped(to: rule)
+    }
+
+    func clamped(to rule: EditorNumericField.Rule) -> Self {
+        if let minimum = rule.minimum, approximate < minimum {
+            return bound(minimum) ?? self
+        }
+        if let maximum = rule.maximum, approximate > maximum {
+            return bound(maximum) ?? self
+        }
+        return self
+    }
+
+    private func bound(_ value: Double) -> Self? {
+        switch self {
+        case .decimal: .decimal(value)
+        case .integer: Int64(exactly: value).map(Self.integer)
+        case .unsigned: UInt64(exactly: value).map(Self.unsigned)
+        }
+    }
+}

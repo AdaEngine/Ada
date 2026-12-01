@@ -334,7 +334,9 @@ struct EditorAnimationInspector: View {
 
     private func keyFields(_ track: AnimationLibraryTrack, key: AnimationLibraryKey) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            field("Seconds", text: $keyTime).accessibilityIdentifier("AdaEditor.Animation.Key.Time")
+            Text(L10n.tr("Seconds")).font(.system(size: 10)).foregroundColor(theme.editorColors.muted)
+            EditorNumericField.bound("Seconds", text: $keyTime, rule: .init(minimum: 0), context: { keyRevision }, height: 28)
+                .accessibilityIdentifier("AdaEditor.Animation.Key.Time")
             field("Key values, separated by commas", text: $keyValue).accessibilityIdentifier("AdaEditor.Animation.Key.Value")
             if track.interpolation == .cubicSpline {
                 field("Incoming derivative", text: $incoming)

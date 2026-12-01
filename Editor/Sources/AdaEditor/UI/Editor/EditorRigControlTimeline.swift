@@ -5,7 +5,6 @@ import Math
 struct EditorRigControlTimeline: View {
     let workspace: EditorAnimationAssetWorkspace
     @Environment(\.theme) private var theme
-    @State private var keyTime: String?
     @State private var selectedTrack: TrackSelection?
     @State private var selectedKey: KeySelection?
     private var timeline: EditorAnimationTimelineModel { workspace.timeline }
@@ -74,7 +73,6 @@ struct EditorRigControlTimeline: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onChange(of: timeline.clip?.id) { _, _ in
-            keyTime = nil
             selectedTrack = nil
             selectedKey = nil
         }
@@ -107,18 +105,18 @@ struct EditorRigControlTimeline: View {
             if workspace.rigUnkeyed != nil { button("Revert") { workspace.revertRigKeyDraft() } }
             button("Save") { try document.save(expectedRevision: document.revision) }.disabled(!document.isDirty || workspace.rigUnkeyed != nil)
             TimelineView(.animation(minimumInterval: 1 / 30)) { _ in
-                TextField(
-                    L10n.tr("Time"),
-                    text: Binding(
-                        get: { keyTime ?? String(format: "%.3f", timeline.time) },
-                        set: { value in
-                            workspace.preview.playsAnimation = false
-                            keyTime = value
-                        }
-                    ),
-                    onSubmit: { if let keyTime, let value = Double(keyTime), value.isFinite { seek(value) } }
-                )
-                .textFieldStyle(EditorAnimationFieldStyle(colors: theme.editorColors))
+                let revision = document.revision
+                let clipID = timeline.clip?.id
+                EditorNumericField(
+                    title: "Time",
+                    value: String(timeline.time),
+                    rule: .init(minimum: 0, maximum: timeline.clip?.duration),
+                    revision: revision + (clipID ?? ""),
+                    isCurrent: { workspace.library === document && document.revision == revision && timeline.clip?.id == clipID },
+                    preferredHeight: 28
+                ) { text in
+                    if let value = Double(text) { seek(value) }
+                }
                 .accessibilityIdentifier("AdaEditor.Rig.Time")
             }.frame(width: 74, height: 30)
         }
@@ -208,7 +206,6 @@ struct EditorRigControlTimeline: View {
         if workspace.preview.playsAnimation {
             seek(timeline.time)
         } else {
-            keyTime = nil
             workspace.preview.playsAnimation = true
             workspace.applyModePreview()
         }
@@ -220,7 +217,6 @@ struct EditorRigControlTimeline: View {
         }
         workspace.preview.playsAnimation = false
         timeline.seek(min(clip.duration, max(0, time)))
-        keyTime = nil
     }
 
     private func button(_ title: String, selected: Bool = false, localized: Bool = true, _ action: @escaping () throws -> Void) -> some View {

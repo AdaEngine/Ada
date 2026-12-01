@@ -114,10 +114,22 @@ extension EditorShaderGraphEditor {
                     if let note = graph.notes[id] {
                         field("Comment", value: note.text) { value in model.edit(semantic: false) { $0.notes[id]?.text = value } }
                         HStack {
-                            field("X", value: String(note.position.x)) { text in
+                            field(
+                                "X",
+                                value: String(note.position.x),
+                                rule: .init(step: 1),
+                                identity: id,
+                                isCurrent: { model.graph?.notes[id]?.position.x == note.position.x }
+                            ) { text in
                                 if let value = Float(text), value.isFinite { model.edit(semantic: false) { $0.notes[id]?.position.x = value } }
                             }
-                            field("Y", value: String(note.position.y)) { text in
+                            field(
+                                "Y",
+                                value: String(note.position.y),
+                                rule: .init(step: 1),
+                                identity: id,
+                                isCurrent: { model.graph?.notes[id]?.position.y == note.position.y }
+                            ) { text in
                                 if let value = Float(text), value.isFinite { model.edit(semantic: false) { $0.notes[id]?.position.y = value } }
                             }
                         }

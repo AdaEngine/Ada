@@ -379,7 +379,7 @@ extension UIContainerView: UIInspectableViewContainer {
             parentPath: targetNode?.uiParentPath(focusedNode: focusedNode) ?? [],
             children: targetNode?.uiChildren().map { $0.uiSummary(focusedNode: focusedNode) } ?? [],
             hasScrollContainer: targetNode?.uiNearestScrollContainer() != nil,
-            textInputFocused: focusedNode is TextFieldViewNode,
+            textInputFocused: (focusedNode as? TextFieldViewNode)?.isFocused == true,
             subtree: targetNode?.uiSnapshot(focusedNode: focusedNode, maxDepth: depth)
         )
     }

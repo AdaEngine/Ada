@@ -61,7 +61,6 @@ struct EditorShaderGraphValueEditor: View {
     let model: EditorShaderGraphModel
     let node: ShaderGraph.Node
     @Environment(\.theme) private var theme
-    @State private var drafts: [Int: String] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -80,30 +79,37 @@ struct EditorShaderGraphValueEditor: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(verbatim: channel(index)).environment(\.font, .system(size: 10, weight: .semibold))
                                 .foregroundColor(theme.editorColors.muted)
-                            EditorUIDesignerField(placeholder: "", text: Binding(
-                                get: { drafts[index] ?? String(format: "%.5g", values.indices.contains(index) ? values[index] : 0) },
-                                set: { text in
-                                    drafts[index] = text
-                                    guard let value = Float(text), value.isFinite else { return }
-                                    model.editNode(node.id) { if $0.value.indices.contains(index) { $0.value[index] = value } }
-                                }
-                            )).accessibilityIdentifier("AdaEditor.ShaderGraph.Value.\(index)")
+                            EditorNumericField.bound(
+                                "Value",
+                                text: Binding(
+                                    get: { String(values.indices.contains(index) ? values[index] : 0) },
+                                    set: { text in
+                                        guard let value = Float(text), value.isFinite else {
+                                        return
+                                    }
+                                        model.editNode(node.id) { if $0.value.indices.contains(index) { $0.value[index] = value } }
+                                    }
+                                ),
+                                axis: node.value.count > 1 ? channel(index) : nil,
+                                context: { node.id }
+                            )
+                            .accessibilityIdentifier("AdaEditor.ShaderGraph.Value.\(index)")
                         }.frame(maxWidth: .infinity)
                     }
                 }
             }
-        }.disabled(model.isReadOnly).onChange(of: values) { _, updated in
-            for index in drafts.keys where !updated.indices.contains(index) || Float(drafts[index] ?? "") != updated[index] {
-                drafts[index] = nil
-            }
-        }
+        }.disabled(model.isReadOnly)
     }
 
     private var values: [Float] { model.graph?.nodes.first { $0.id == node.id }?.value ?? node.value }
 
     private func channel(_ index: Int) -> String {
-        if node.type == .color { return ["R", "G", "B", "A"][min(index, 3)] }
-        if node.value.count > 1 { return ["X", "Y", "Z", "W"][min(index, 3)] }
+        if node.type == .color {
+            return ["R", "G", "B", "A"][min(index, 3)]
+        }
+        if node.value.count > 1 {
+            return ["X", "Y", "Z", "W"][min(index, 3)]
+        }
         return L10n.tr("Value")
     }
 
@@ -113,7 +119,6 @@ struct EditorShaderGraphValueEditor: View {
         return Button {
             #if (canImport(AppKit) && os(macOS)) || (canImport(UIKit) && os(iOS)) || os(Windows)
             EditorPlatformColorPicker.present(value: value) { updated in
-                drafts = [:]
                 model.editNode(node.id) { $0.value = updated.components }
             }
             #endif

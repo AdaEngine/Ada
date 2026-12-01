@@ -206,7 +206,7 @@ struct EditorAnimationGraphEditor: View {
                 localizesValues: false
             )
             HStack {
-                number("Speed", value: node.speed, id: "Speed") { value in model.editNode(node.id) { $0.speed = value } }
+                number("Speed", value: node.speed, id: "Speed", nodeID: node.id) { $0.speed = $1 }
                 button(node.repeats ? "Loop: On" : "Loop: Off", id: "Loop", selected: node.repeats) { model.editNode(node.id) { $0.repeats.toggle() } }
             }
             eventsEditor(node)
@@ -231,8 +231,8 @@ struct EditorAnimationGraphEditor: View {
                     ),
                     accessibilityID: "AdaEditor.AnimationGraph.Input.\(edge)"
                 )
-                number("Weight", value: Double(input.weight), id: "Weight.\(edge)") { value in
-                    model.editNode(node.id) { $0.inputs[edge].weight = Float(value) }
+                number("Weight", value: Double(input.weight), id: "Weight.\(edge)", nodeID: node.id, rule: .init(minimum: 0, maximum: 1_000)) {
+                    $0.inputs[edge].weight = Float($1)
                 }
                 button("×", id: "RemoveInput.\(edge)") { model.editNode(node.id) { $0.inputs.remove(at: edge) } }
             }
@@ -249,8 +249,8 @@ struct EditorAnimationGraphEditor: View {
 
     @ViewBuilder
     private func maskEditor(_ node: AnimationGraph.Node, edge: Int, mask: AnimationGraph.Mask) -> some View {
-        number("Other bones", value: Double(mask.defaultWeight), id: "MaskDefault.\(edge)") { value in
-            model.editNode(node.id) { $0.inputs[edge].mask?.defaultWeight = Float(value) }
+        number("Other bones", value: Double(mask.defaultWeight), id: "MaskDefault.\(edge)", nodeID: node.id, rule: .init(minimum: 0, maximum: 1)) {
+            $0.inputs[edge].mask?.defaultWeight = Float($1)
         }
         ForEach(Array(mask.joints.indices), id: \.self) { entry in
             let joint = mask.joints[entry]
@@ -268,8 +268,8 @@ struct EditorAnimationGraphEditor: View {
                     ),
                     accessibilityID: "AdaEditor.AnimationGraph.Joint.\(edge).\(entry)"
                 )
-                number("Weight", value: Double(joint.weight), id: "JointWeight.\(edge).\(entry)") { value in
-                    model.editNode(node.id) { $0.inputs[edge].mask?.joints[entry].weight = Float(value) }
+                number("Weight", value: Double(joint.weight), id: "JointWeight.\(edge).\(entry)", nodeID: node.id, rule: .init(minimum: 0, maximum: 1)) {
+                    $0.inputs[edge].mask?.joints[entry].weight = Float($1)
                 }
                 button(joint.includesDescendants ? "Subtree" : "Bone only", id: "Descendants.\(edge).\(entry)") {
                     model.editNode(node.id) { $0.inputs[edge].mask?.joints[entry].includesDescendants.toggle() }
@@ -284,11 +284,12 @@ struct EditorAnimationGraphEditor: View {
 
     @ViewBuilder
     private func eventsEditor(_ node: AnimationGraph.Node) -> some View {
+        let duration = model.clips.first { $0.name == node.clip }?.duration
         Text(L10n.text("CLIP EVENTS")).font(.system(size: 10, weight: .semibold)).foregroundColor(theme.editorColors.muted)
         ForEach(Array(node.events.indices), id: \.self) { index in
             HStack(spacing: 5) {
-                number("Seconds", value: node.events[index].time, id: "EventTime.\(index)") { value in
-                    model.editNode(node.id) { $0.events[index].time = value }
+                number("Seconds", value: node.events[index].time, id: "EventTime.\(index)", nodeID: node.id, rule: .init(minimum: 0, maximum: duration)) {
+                    $0.events[index].time = $1
                 }
                 TextField(
                     L10n.text("Event name"),
@@ -326,42 +327,43 @@ struct EditorAnimationGraphEditor: View {
         return "\(index): \(rig.nodes[index].name ?? "Node")"
     }
 
-    private func number(_ title: String, value: Double, id: String, set: @escaping (Double) -> Void) -> some View {
-        EditorAnimationGraphNumberField(title: title, value: value, identifier: id, set: set)
+    private func number(
+        _ title: String,
+        value: Double,
+        id: String,
+        nodeID: String,
+        rule: EditorNumericField.Rule = .init(),
+        edit: @escaping (inout AnimationGraph.Node, Double) -> Void
+    ) -> some View {
+        let revision = model.revision
+        return HStack(spacing: 4) {
+            Text(L10n.tr(title)).font(.system(size: 10)).foregroundColor(theme.editorColors.muted)
+            EditorNumericField(
+                title: title,
+                value: String(value),
+                rule: rule,
+                revision: revision,
+                identity: nodeID,
+                isCurrent: { model.revision == revision && model.selectedNodeID == nodeID },
+                preview: { text in
+                    let number = text.flatMap { Double($0) }
+                    try model.previewNumericEdit(nodeID, at: revision, edit: number.map { value in { edit(&$0, value) } })
+                    return text
+                },
+                preferredHeight: 28
+            ) { text in
+                if let number = Double(text), number.isFinite {
+                    model.editNode(nodeID) { edit(&$0, number) }
+                }
+            }
+            .frame(width: 64)
+            .accessibilityIdentifier("AdaEditor.AnimationGraph.\(id)")
+        }
     }
 
     private func button(_ title: String, id: String, selected: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) { Text(L10n.tr(title)).font(.system(size: 11)) }
             .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors, selected: selected))
             .accessibilityIdentifier("AdaEditor.AnimationGraph.\(id)")
-    }
-}
-
-/// Keep intermediate input such as "0." or "-" while updating valid values live.
-private struct EditorAnimationGraphNumberField: View {
-    let title: String
-    let value: Double
-    let identifier: String
-    let set: (Double) -> Void
-    @State private var draft = ""
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(L10n.tr(title)).font(.system(size: 10)).foregroundColor(theme.editorColors.muted)
-            TextField(L10n.tr(title), text: $draft)
-                .textFieldStyle(EditorAnimationFieldStyle(colors: theme.editorColors)).frame(width: 64, height: 28)
-                .accessibilityIdentifier("AdaEditor.AnimationGraph.\(identifier)")
-        }
-        .onAppear { draft = String(format: "%.6g", value) }
-        .onChange(of: draft) { _, text in
-            if let number = Double(text), number.isFinite { set(number) }
-        }
-        .onChange(of: value) { _, number in
-            if let current = Double(draft), abs(current - number) <= max(1, abs(number)) * 0.000001 {
-                return
-            }
-            draft = String(format: "%.6g", number)
-        }
     }
 }

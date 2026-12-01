@@ -740,6 +740,37 @@ export class Studio {
       })
       .catch((error) => this.fail(error));
   }
+  previewInspectorTransform(document, generation, id, transform) {
+    if (
+      !this.preview.ready ||
+      this.playing ||
+      this.document !== document ||
+      document.contentGeneration !== generation ||
+      this.renderedGeneration !== generation
+    )
+      return;
+    const { position, rotation, scale } = transform;
+    if (
+      ![position, rotation, scale].every(
+        (values, index) =>
+          Array.isArray(values) &&
+          values.length === [3, 4, 3][index] &&
+          values.every(
+            (number) => Number.isFinite(number) && Math.abs(number) < 1_000_000,
+          ),
+      )
+    )
+      return;
+    // The Player applies this only to its live transform. setField still owns the edit.
+    void this.preview
+      .message("editor", {
+        action: "previewTransform",
+        revision: this.preview.editorRevision,
+        id,
+        transform: { position, rotation, scale },
+      })
+      .catch(() => {});
+  }
   editorEvent(type, value) {
     if (this.playing || !this.document || this.view !== "editor") return;
     if (type === "select") {

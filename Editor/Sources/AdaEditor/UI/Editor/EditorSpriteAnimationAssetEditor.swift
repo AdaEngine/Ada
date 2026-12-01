@@ -68,10 +68,14 @@ struct EditorSpriteAnimationAssetEditor: View {
             .font(.system(size: 12))
             if !targetScenes.isEmpty {
                 HStack {
-                    EditorEnumField(cases: targetScenes.map(\.relativePath), selection: Binding(
-                        get: { sceneSelection.isEmpty ? targetScenes.first?.relativePath ?? "" : sceneSelection },
-                        set: { sceneSelection = $0 }
-                    ), accessibilityID: "AdaEditor.SpriteAnimation.Scene")
+                    EditorEnumField(
+                        cases: targetScenes.map(\.relativePath),
+                        selection: Binding(
+                            get: { sceneSelection.isEmpty ? targetScenes.first?.relativePath ?? "" : sceneSelection },
+                            set: { sceneSelection = $0 }
+                        ),
+                        accessibilityID: "AdaEditor.SpriteAnimation.Scene"
+                    )
                     Button(L10n.text("Add to Scene")) {
                         let scene = targetScenes.first { $0.relativePath == sceneSelection } ?? targetScenes.first
                         if let scene { workbench.addSpriteAnimation(document, to: scene.id) }
@@ -87,7 +91,9 @@ struct EditorSpriteAnimationAssetEditor: View {
 
     private var targetScenes: [EditorSceneDocument] {
         workbench.openDocuments.compactMap {
-            guard case let .scene(scene) = $0, !scene.isReadOnly, scene.sceneModel != nil else { return nil }
+            guard case let .scene(scene) = $0, !scene.isReadOnly, scene.sceneModel != nil else {
+                return nil
+            }
             return scene
         }
     }
@@ -165,10 +171,16 @@ struct EditorSpriteAnimationAssetEditor: View {
                     )).accessibilityIdentifier("AdaEditor.SpriteAnimation.ClipName")
                 }
                 row("Frames / sec") {
-                    EditorUIDesignerField(placeholder: "12", text: Binding(
-                        get: { String(format: "%.4g", clip.framesPerSecond) },
-                        set: { if let value = Float($0), value.isFinite, value > 0 { model.updateClip { $0.framesPerSecond = value } } }
-                    )).accessibilityIdentifier("AdaEditor.SpriteAnimation.FPS")
+                    EditorNumericField.bound(
+                        "Frames / sec",
+                        text: Binding(
+                            get: { String(clip.framesPerSecond) },
+                            set: { if let value = Float($0), value.isFinite, value > 0 { model.updateClip { $0.framesPerSecond = value } } }
+                        ),
+                        rule: .init(minimum: Double(Float.leastNonzeroMagnitude), step: 0.1),
+                        context: { String(model.selectedClip) }
+                    )
+                    .accessibilityIdentifier("AdaEditor.SpriteAnimation.FPS")
                 }
                 row("Playback") {
                     EditorEnumField(
@@ -190,9 +202,9 @@ struct EditorSpriteAnimationAssetEditor: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(L10n.text("Frames")).font(.system(size: 11, weight: .bold))
             HStack(spacing: 4) {
-                EditorUIDesignerField(placeholder: "Row", text: $gridRow).frame(width: 48)
-                EditorUIDesignerField(placeholder: "From", text: $gridFrom).frame(width: 48)
-                EditorUIDesignerField(placeholder: "To", text: $gridThrough).frame(width: 48)
+                EditorNumericField.bound("Row", text: $gridRow, rule: .init(kind: .integer, minimum: 0)).frame(width: 48)
+                EditorNumericField.bound("From", text: $gridFrom, rule: .init(kind: .integer, minimum: 0)).frame(width: 48)
+                EditorNumericField.bound("To", text: $gridThrough, rule: .init(kind: .integer, minimum: 0)).frame(width: 48)
                 Button(L10n.text("Add Row Frames")) {
                     if let row = Int(gridRow), let from = Int(gridFrom), let through = Int(gridThrough) {
                         model.addGridFrames(row: row, from: from, through: through)
@@ -211,14 +223,22 @@ struct EditorSpriteAnimationAssetEditor: View {
         HStack(spacing: 4) {
             Text("\(index + 1)").frame(width: 24, alignment: .leading)
             Text(Self.sourceSummary(frame)).font(.system(size: 10)).frame(width: 78, alignment: .leading)
-            EditorUIDesignerField(placeholder: "1", text: Binding(
-                get: { String(format: "%.3g", frame.duration) },
-                set: { if let value = Float($0), value.isFinite, value >= 0 { model.updateFrame(at: index) { $0.duration = value } } }
-            )).frame(width: 44)
-            EditorUIDesignerField(placeholder: "Marker", text: Binding(
-                get: { frame.marker ?? "" },
-                set: { value in model.updateFrame(at: index) { $0.marker = value.isEmpty ? nil : value } }
-            ))
+            EditorNumericField.bound(
+                "Duration",
+                text: Binding(
+                    get: { String(frame.duration) },
+                    set: { if let value = Float($0), value.isFinite, value >= 0 { model.updateFrame(at: index) { $0.duration = value } } }
+                ),
+                rule: .init(minimum: 0),
+                context: { String(model.selectedClip) }
+            ).frame(width: 44)
+            EditorUIDesignerField(
+                placeholder: "Marker",
+                text: Binding(
+                    get: { frame.marker ?? "" },
+                    set: { value in model.updateFrame(at: index) { $0.marker = value.isEmpty ? nil : value } }
+                )
+            )
             Button("\u{2191}") { model.moveFrame(at: index, by: -1) }.disabled(index == 0)
             Button("\u{2193}") { model.moveFrame(at: index, by: 1) }
             Button("\u{00D7}") { model.removeFrame(at: index) }.foregroundColor(.red)
@@ -252,9 +272,14 @@ struct EditorSpriteAnimationAssetEditor: View {
     }
 
     private func integerField(_ value: Int?, set: @escaping (Int) -> Void) -> some View {
-        EditorUIDesignerField(placeholder: "Whole image", text: Binding(
-            get: { value.map(String.init) ?? "" }, set: { if let number = Int($0), number > 0 { set(number) } }
-        ))
+        EditorNumericField.bound(
+            "Whole image",
+            text: Binding(
+                get: { value.map(String.init) ?? "" },
+                set: { if let number = Int($0), number > 0 { set(number) } }
+            ),
+            rule: .init(kind: .integer, minimum: 1, adjustmentSeed: "16")
+        )
     }
 
     /// Cell size is edited one axis at a time; the other axis keeps its value or starts from the image-sized default.
@@ -269,7 +294,9 @@ struct EditorSpriteAnimationAssetEditor: View {
         if let region = frame.region {
             return "\(region.origin.x),\(region.origin.y) \(region.size.width)×\(region.size.height)"
         }
-        if let cell = frame.atlasCoordinates { return "cell \(cell.x),\(cell.y)" }
+        if let cell = frame.atlasCoordinates {
+            return "cell \(cell.x),\(cell.y)"
+        }
         return "—"
     }
 }

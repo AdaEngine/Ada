@@ -32,17 +32,21 @@ struct EditorRuntimeProjectSettingsView: View {
     private var physics3DSettings: some View {
         settingsGroup("PHYSICS 3D") {
             HStack(spacing: 10) {
-                settingsField("0", detail: "Gravity X", text: viewModel.runtimeTextBinding(\.physics3DGravityX))
-                settingsField("-9.81", detail: "Gravity Y", text: viewModel.runtimeTextBinding(\.physics3DGravityY))
-                settingsField("0", detail: "Gravity Z", text: viewModel.runtimeTextBinding(\.physics3DGravityZ))
+                numericField("Gravity X", text: viewModel.runtimeTextBinding(\.physics3DGravityX))
+                numericField("Gravity Y", text: viewModel.runtimeTextBinding(\.physics3DGravityY))
+                numericField("Gravity Z", text: viewModel.runtimeTextBinding(\.physics3DGravityZ))
             }
-            settingsField("2", detail: "Sub-steps per fixed update (1-16).", text: viewModel.runtimeTextBinding(\.physics3DSubStepCount))
+            numericField(
+                "Sub-steps per fixed update (1-16).",
+                text: viewModel.runtimeTextBinding(\.physics3DSubStepCount),
+                rule: .init(kind: .integer, minimum: 1, maximum: 16)
+            )
         }
     }
 
     private var audioSettings: some View {
         settingsGroup("AUDIO") {
-            settingsField("1", detail: "Master volume, 0 to 1.", text: viewModel.runtimeTextBinding(\.audioMasterVolume))
+            numericField("Master volume, 0 to 1.", text: viewModel.runtimeTextBinding(\.audioMasterVolume), rule: .init(minimum: 0, maximum: 1))
         }
     }
 
@@ -59,7 +63,7 @@ struct EditorRuntimeProjectSettingsView: View {
                     viewModel.selectUpscaling(.spatial)
                 }
             }
-            settingsField("0.75", detail: "Render scale for spatial upscaling, 0.5 to 1.", text: viewModel.runtimeTextBinding(\.renderScale))
+            numericField("Render scale for spatial upscaling, 0.5 to 1.", text: viewModel.runtimeTextBinding(\.renderScale), rule: .init(minimum: 0.5, maximum: 1))
             Text(L10n.text("Applies to exported players. Play inside Ada Studio keeps the editor's own render settings."))
                 .font(.system(size: 11))
                 .foregroundColor(theme.editorColors.muted)
@@ -194,8 +198,8 @@ struct EditorRuntimeProjectSettingsView: View {
     private var physicsSettings: some View {
         settingsGroup("PHYSICS 2D") {
             HStack(spacing: 10) {
-                settingsField("0", detail: "Gravity X", text: viewModel.runtimeTextBinding(\.gravityX))
-                settingsField("-9.81", detail: "Gravity Y", text: viewModel.runtimeTextBinding(\.gravityY))
+                numericField("Gravity X", text: viewModel.runtimeTextBinding(\.gravityX))
+                numericField("Gravity Y", text: viewModel.runtimeTextBinding(\.gravityY))
             }
         }
     }
@@ -208,8 +212,8 @@ struct EditorRuntimeProjectSettingsView: View {
                 text: viewModel.runtimeTextBinding(\.windowTitle)
             )
             HStack(spacing: 10) {
-                settingsField("1024", detail: "Width", text: viewModel.runtimeTextBinding(\.windowWidth))
-                settingsField("700", detail: "Height", text: viewModel.runtimeTextBinding(\.windowHeight))
+                numericField("Width", text: viewModel.runtimeTextBinding(\.windowWidth))
+                numericField("Height", text: viewModel.runtimeTextBinding(\.windowHeight))
             }
             selectionButton(
                 viewModel.runtimeDraft.windowIsResizable ? "Resizable" : "Fixed Size",
@@ -259,6 +263,13 @@ struct EditorRuntimeProjectSettingsView: View {
             control()
         }
         .padding(.vertical, 8)
+    }
+
+    private func numericField(_ title: String, text: Binding<String>, rule: EditorNumericField.Rule = .init()) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(L10n.tr(title)).font(.system(size: 11)).foregroundColor(theme.editorColors.muted)
+            EditorNumericField.bound(title, text: text, rule: rule, context: { projectName })
+        }
     }
 
     private func settingsField(_ placeholder: String, detail: String, text: Binding<String>) -> some View {

@@ -248,7 +248,7 @@ final class EditorAnimationAssetWorkspace {
         }
         let clock = modePreviewTime
         if mode == .graph {
-            if let graph = graph.validGraph { preview.animationGraph = graph }
+            if let graph = graph.previewGraph { preview.animationGraph = graph }
         } else {
             preview.animationGraph = nil
             if mode == .keys || mode == .curves || mode == .rigKeys, let library,

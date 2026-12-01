@@ -218,8 +218,8 @@ struct EditorTileSourceAssetEditor: View {
                 }
                 Divider()
                 heading("Tile Set")
-                field("Tile width", text: binding(\.displayWidth))
-                field("Tile height", text: binding(\.displayHeight))
+                field("Tile width", text: binding(\.displayWidth), rule: .init(kind: .integer, minimum: 1))
+                field("Tile height", text: binding(\.displayHeight), rule: .init(kind: .integer, minimum: 1))
                 imageInspector
                 action("Apply settings", id: "ApplySettings") { model.applySettings() }.disabled(!model.isEditable)
                 if model.canEditSource {
@@ -249,12 +249,12 @@ struct EditorTileSourceAssetEditor: View {
                     .foregroundColor(theme.editorColors.muted)
             }
             field("Name", text: binding(\.name))
-            field("Cell width", text: binding(\.width))
-            field("Cell height", text: binding(\.height))
-            field("Margin X", text: binding(\.marginX))
-            field("Margin Y", text: binding(\.marginY))
-            field("Spacing X", text: binding(\.spacingX))
-            field("Spacing Y", text: binding(\.spacingY))
+            field("Cell width", text: binding(\.width), rule: .init(kind: .integer, minimum: 1))
+            field("Cell height", text: binding(\.height), rule: .init(kind: .integer, minimum: 1))
+            field("Margin X", text: binding(\.marginX), rule: .init(kind: .integer, minimum: 0))
+            field("Margin Y", text: binding(\.marginY), rule: .init(kind: .integer, minimum: 0))
+            field("Spacing X", text: binding(\.spacingX), rule: .init(kind: .integer, minimum: 0))
+            field("Spacing Y", text: binding(\.spacingY), rule: .init(kind: .integer, minimum: 0))
         }
     }
 
@@ -266,8 +266,8 @@ struct EditorTileSourceAssetEditor: View {
             action(model.hasTile(tile) ? "Remove tile" : "Create tile", id: "ToggleTile") { model.toggleTile() }
             if model.hasTile(tile) {
                 heading("Animation")
-                field("Frames", text: binding(\.frames))
-                field("Duration (s)", text: binding(\.duration))
+                field("Frames", text: binding(\.frames), rule: .init(kind: .integer, minimum: 1))
+                field("Duration (s)", text: binding(\.duration), rule: .init(minimum: 0))
                 action(model.verticalAnimation ? "Direction: Vertical" : "Direction: Horizontal", id: "Direction") {
                     model.verticalAnimation.toggle()
                 }
@@ -299,17 +299,30 @@ struct EditorTileSourceAssetEditor: View {
         Text(text).font(.system(size: 12, weight: .bold)).foregroundColor(theme.editorColors.text)
     }
 
-    private func field(_ title: String, text: Binding<String>) -> some View {
+    private func field(_ title: String, text: Binding<String>, rule: EditorNumericField.Rule? = nil) -> some View {
         HStack(spacing: 8) {
             Text(L10n.tr(title)).font(.system(size: 11)).foregroundColor(theme.editorColors.muted).frame(width: 96)
-            TextField(L10n.tr(title), text: text)
-                .textFieldStyle(PlainTextFieldStyle())
-                .font(.system(size: 11))
-                .foregroundColor(theme.editorColors.text)
-                .padding(.horizontal, 6)
-                .frame(height: 26)
-                .background(theme.editorColors.surface)
+            if let rule {
+                EditorNumericField.bound(
+                    title,
+                    text: text,
+                    rule: rule,
+                    context: {
+                        "\(model.selectedSource)|\(String(describing: model.selectedTile))"
+                    },
+                    height: 26
+                )
                 .accessibilityIdentifier("AdaEditor.TileSourceEditor.Field.\(title)")
+            } else {
+                TextField(L10n.tr(title), text: text)
+                    .textFieldStyle(PlainTextFieldStyle())
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.editorColors.text)
+                    .padding(.horizontal, 6)
+                    .frame(height: 26)
+                    .background(theme.editorColors.surface)
+                    .accessibilityIdentifier("AdaEditor.TileSourceEditor.Field.\(title)")
+            }
         }
     }
 

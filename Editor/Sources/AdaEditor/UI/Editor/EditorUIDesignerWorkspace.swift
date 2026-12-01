@@ -122,10 +122,10 @@ extension EditorUISceneEditor {
     var dimensions: some View {
         HStack(spacing: 6) {
             Text("W").font(.system(size: 10, weight: .semibold)).foregroundColor(theme.editorColors.muted)
-            EditorUIDesignerField(placeholder: "Width", text: floatBinding(\.width)).frame(width: 58)
+            EditorNumericField.bound("Width", text: floatBinding(\.width), rule: .init(minimum: 100, maximum: 8192, step: 1), height: 28).frame(width: 58)
                 .accessibilityIdentifier("AdaEditor.UIScene.Width")
             Text("H").font(.system(size: 10, weight: .semibold)).foregroundColor(theme.editorColors.muted)
-            EditorUIDesignerField(placeholder: "Height", text: floatBinding(\.height)).frame(width: 58)
+            EditorNumericField.bound("Height", text: floatBinding(\.height), rule: .init(minimum: 100, maximum: 8192, step: 1), height: 28).frame(width: 58)
                 .accessibilityIdentifier("AdaEditor.UIScene.Height")
         }
         .frame(height: 30)
@@ -171,8 +171,11 @@ extension EditorUISceneEditor {
                     if let preview = model.preview {
                         GeometryReader { canvasGeometry in
                             let surface = EditorUISceneSurface(
-                                preview: preview, model: model, zoom: zoom,
-                                windowFrame: { canvasGeometry.frame(in: .global) }, isCompact: !layout.showsSidebars
+                                preview: preview,
+                                model: model,
+                                zoom: zoom,
+                                windowFrame: { canvasGeometry.frame(in: .global) },
+                                isCompact: !layout.showsSidebars
                             )
                             if model.isInteractive {
                                 surface
