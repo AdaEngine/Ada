@@ -6,6 +6,12 @@ Run commands from the repository root. Use a Python 3.11+ interpreter containing
 
 ## Start and Approve
 
+For new work, start with the [Spec Kit contributor guide](../../Documentation/SpecKit.md).
+`spec-kit start` registers the work-item paths, `spec-kit draft` shows the spec hash,
+and `approve-design --design-sha256 <reviewed-sha256>` binds the approval reference to that revision.
+The task ID is the feature directory name or `bug-<slug>`. The commands below also support older
+in-flight tasks and routine maintenance.
+
 ```text
 python script/check_contribution.py init --task importer-svg --kind improvement --design Documentation/Designs/image-import.md --files Sources/AdaAssets/SVGSerializer.swift Tests/AdaAssetsTests/SVGSerializerTests.swift
 python script/check_contribution.py approve-design --task importer-svg --source "Explicit human approval in the project conversation"

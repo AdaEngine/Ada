@@ -7,6 +7,8 @@ description: Guide AdaEngine features and improvements through requirements, Eng
 
 Read [the accepted workflow](../../../Documentation/Designs/contributor-workflow.md) and
 [workflow commands](../../knowledge/workflow.md). Resolve links relative to this skill's directory.
+Use the [Spec Kit contributor guide](../../../Documentation/SpecKit.md) for new work. The
+instructions for legacy paths below apply to tasks already registered before adoption.
 
 ## Classify and Enrich
 
@@ -20,7 +22,8 @@ An improvement may need only a focused clarification rather than a full feature 
 
 ## Design and Human Approval
 
-Create or update the relevant design under `Documentation/Designs/`, in English. Include scope,
+For new work, use `$speckit-specify` and `$speckit-clarify` to write the English design in
+`specs/<id>-<slug>/spec.md`. For existing tasks, use their registered design. Include scope,
 behavior, ownership, important alternatives, constraints, platform impact, and acceptance criteria.
 An improvement updates the existing design; create a concise design if one is missing.
 Include a user-documentation delivery plan: article source, navigation, verified example and docs checks.
@@ -31,13 +34,14 @@ supersede changed decisions instead of rewriting their historical meaning.
 
 Give the actual document to the user to study. Wait for their explicit approval before planning or
 implementation. Silence, a generated status field, or the agent's own judgment is not approval.
-Record the source using `approve-design`; explain that a local record is an attestation, not authentication.
+Record the source using `approve-design` with the reviewed spec's `--design-sha256` for a Spec Kit task.
+Explain that a local record is an attestation, not authentication.
 
 ## Plan, Implement, Validate
 
-After approval, create the feature implementation plan under `Documentation/Plans/`. Additional
-approval of that plan is required only when the user requests it. Improvements do not need a new
-permanent plan for every task. Use [adaengine-development](../adaengine-development/SKILL.md) and
+After approval, use `$speckit-plan`, `$speckit-checklist`, `$speckit-tasks`, and `$speckit-analyze`.
+Legacy feature plans use their registered `Documentation/Plans/` path. Additional approval of
+the plan is required only when the user requests it. Use [adaengine-development](../adaengine-development/SKILL.md) and
 [adaengine-tdd](../adaengine-tdd/SKILL.md) for implementation.
 Declare article/navigation paths with `documentation`; implement the guide in the same change as the code.
 An ADR, design, changelog or API comment does not satisfy the user-article requirement. Update DocC Topics,
@@ -50,7 +54,8 @@ Missing tools and unavailable required platforms block completion; use correspon
 
 ## Independent Review and Completion
 
-After the full Code → Review validation, invoke [adaengine-review](../adaengine-review/SKILL.md)
+For Spec Kit, run `$speckit-converge` after implementation and fix any remaining gaps. After the whole
+Code → Review validation, invoke [adaengine-review](../adaengine-review/SKILL.md)
 in a separate subagent context. A different model is optional. Supply the task, approved design,
 plan, boundaries, diff, and validation report. Keep the reviewer independent of implementation.
 

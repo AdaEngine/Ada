@@ -1,0 +1,115 @@
+schema_version: "1.0"
+workflow:
+  id: ada-feature
+  name: AdaEngine feature and improvement
+  version: "1.0.0"
+  description: Author, approve, implement, and independently review an AdaEngine specification.
+  integration: codex
+inputs:
+  item:
+    type: string
+    required: true
+    prompt: "Work item path under specs/"
+  kind:
+    type: string
+    default: feature
+    options: [feature, improvement]
+  request:
+    type: string
+    required: true
+    prompt: "What should AdaEngine do?"
+  design_decision:
+    type: string
+    default: ""
+  review_decision:
+    type: string
+    default: ""
+steps:
+  - id: start
+    type: shell
+    strict: true
+    output_format: json
+    env:
+      ADA_SPEC_ITEM: "{{ inputs.item }}"
+      ADA_SPEC_KIND: "{{ inputs.kind }}"
+    run: python script/check_contribution.py spec-kit start --json
+  - id: specify
+    command: speckit.specify
+    input:
+      args: |-
+        Draft {{ steps.start.output.data.item }}. Record any questions for the human reviewing the spec.
+        {{ inputs.request }}
+  - id: draft
+    type: shell
+    strict: true
+    env: &item
+      ADA_SPEC_ITEM: "{{ steps.start.output.data.item }}"
+    run: python script/check_contribution.py spec-kit draft
+  - id: design-check
+    type: shell
+    strict: true
+    env: *item
+    run: python script/check_contribution.py spec-kit check-design
+  - id: human-design
+    type: gate
+    verdict_input: design_decision
+    message: "Review and clarify {{ steps.start.output.data.item }}/spec.md. Record the human approval with the reviewed SHA-256 before continuing."
+    show_file: "{{ steps.start.output.data.item }}/spec.md"
+    options: [approve, reject]
+    on_reject: abort
+  - id: require-approval
+    type: shell
+    strict: true
+    env: *item
+    run: python script/check_contribution.py spec-kit plan
+  - id: plan
+    command: speckit.plan
+    input:
+      args: "Use the approved spec at {{ steps.start.output.data.item }}. Preserve its approved revision."
+  - id: checklist
+    command: speckit.checklist
+    input:
+      args: "Check requirements for AdaEngine at {{ steps.start.output.data.item }}. Record results for requirements, documentation and platforms."
+  - id: tasks
+    command: speckit.tasks
+    input:
+      args: "Create tasks and declare Ada documentation and path scope for {{ steps.start.output.data.item }}."
+  - id: analyze
+    command: speckit.analyze
+    input:
+      args: "Analyze {{ steps.start.output.data.item }} and write its analysis.md with the Ada readiness result."
+  - id: plan-check
+    type: shell
+    strict: true
+    env: *item
+    run: python script/check_contribution.py spec-kit check-plan
+  - id: code-gate
+    type: shell
+    strict: true
+    env: *item
+    run: python script/check_contribution.py spec-kit code
+  - id: implement
+    command: speckit.implement
+    input:
+      args: "Implement {{ steps.start.output.data.item }} following the analysis and Ada TDD requirements."
+  - id: converge
+    command: speckit.converge
+    input:
+      args: "Check {{ steps.start.output.data.item }} against its approved spec and record any remaining work."
+  - id: validate
+    type: shell
+    strict: true
+    timeout: 28800
+    env: *item
+    run: python script/check_contribution.py spec-kit review
+  - id: independent-review
+    type: gate
+    verdict_input: review_decision
+    message: "Obtain independent Ada review for {{ steps.start.output.data.item }} and import the verdict using record-review before resuming."
+    options: [continue, reject]
+    on_reject: abort
+  - id: finish
+    type: shell
+    strict: true
+    env: *item
+    run: python script/check_contribution.py spec-kit done

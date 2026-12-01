@@ -1,0 +1,63 @@
+schema_version: "1.0"
+workflow:
+  id: ada-bug
+  name: AdaEngine bug fix
+  version: "1.0.0"
+  description: Assess, fix, reproduce, and independently review an AdaEngine bug.
+  integration: codex
+inputs:
+  slug:
+    type: string
+    required: true
+    prompt: "Bug slug in .specify/bugs/"
+  report:
+    type: string
+    required: true
+    prompt: "Symptom, expected behavior, and reproduction"
+  review_decision:
+    type: string
+    default: ""
+steps:
+  - id: start
+    type: shell
+    strict: true
+    output_format: json
+    env:
+      ADA_SPEC_ITEM: ".specify/bugs/{{ inputs.slug }}"
+      ADA_SPEC_KIND: bug
+    run: python script/check_contribution.py spec-kit start --json
+  - id: assess
+    command: speckit.bug.assess
+    input:
+      args: "{{ inputs.report }} slug={{ steps.start.output.data.slug }}"
+  - id: require-assessment
+    type: shell
+    strict: true
+    env: &item
+      ADA_SPEC_ITEM: "{{ steps.start.output.data.item }}"
+    run: python script/check_contribution.py spec-kit code
+  - id: fix
+    command: speckit.bug.fix
+    input:
+      args: "slug={{ steps.start.output.data.slug }}. Fix only within the current contract and use Ada TDD."
+  - id: test
+    command: speckit.bug.test
+    input:
+      args: "slug={{ steps.start.output.data.slug }}. Re-run the original reproduction and report the result."
+  - id: validate
+    type: shell
+    strict: true
+    timeout: 28800
+    env: *item
+    run: python script/check_contribution.py spec-kit review
+  - id: independent-review
+    type: gate
+    verdict_input: review_decision
+    message: "Obtain independent Ada review for bug {{ steps.start.output.data.slug }} and import the verdict using record-review before resuming."
+    options: [continue, reject]
+    on_reject: abort
+  - id: finish
+    type: shell
+    strict: true
+    env: *item
+    run: python script/check_contribution.py spec-kit done

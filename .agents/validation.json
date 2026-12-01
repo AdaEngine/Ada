@@ -86,6 +86,7 @@
         "script/contribution-requirements.txt",
         ".github/workflows/contributor-validation.yml",
         ".agents/secret-exceptions.json",
+        ".specify/workflows/*",
         "script/test_publication.py"
       ]
     }
@@ -94,6 +95,13 @@
     "script/contribution/*": [
       "script/test_contribution.py",
       "script/test_publication.py"
+    ],
+    "script/contribution/spec_kit.py": [
+      "script/test_spec_kit.py",
+      "script/test_spec_kit_assets.py"
+    ],
+    ".specify/scripts/*": [
+      "script/test_spec_kit_assets.py"
     ],
     "script/check_contribution.py": [
       "script/test_contribution.py",

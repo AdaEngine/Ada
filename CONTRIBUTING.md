@@ -16,11 +16,12 @@ Thanks for considering a contribution. We welcome fixes, features, docs, and exa
 
 ## Development workflow
 
+Start with [Spec Kit](Documentation/SpecKit.md) for features, improvements, and bug fixes.
 Follow [the contributor workflow](Documentation/Designs/contributor-workflow.md) and
 [the command guide](.agents/knowledge/workflow.md). These requirements apply to humans and agents.
 
-- A new standalone capability follows Task → Enrich → Design → human approval → Plan → Code → Review.
-  Design documents are English-only and must be given to the human for explicit approval before proceeding.
+- A new standalone capability follows specification and clarification → human approval → plan and tasks →
+  implementation → convergence → independent review. The English spec must be approved before planning.
 - Extending/reworking an existing subsystem is an improvement, including adding a new serializer format.
   Update its design, or create a concise design if missing. Fixes within an existing contract do not
   require a separate set of permanent task documents.
