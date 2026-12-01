@@ -2,6 +2,8 @@
 
 Start with [the contributor workflow](Designs/contributor-workflow.md),
 [the command guide](../.agents/knowledge/workflow.md), and [validation guidance](../.agents/knowledge/validation.md).
+Use [the Spec Kit contributor guide](SpecKit.md) for authoring specs, plans, tasks, and bug reports
+and for running or resuming the Ada workflows.
 
 ## Local Installation
 

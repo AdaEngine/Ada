@@ -96,15 +96,17 @@ Game-authored UI follows its own art direction unless the task explicitly adopts
 ### Contributor workflow and required validation
 
 - Follow [the accepted contributor workflow](Documentation/Designs/contributor-workflow.md).
+  Use [Spec Kit](Documentation/SpecKit.md) as the entry point for features, improvements, and bug fixes.
   Use [adaengine-feature-flow](.agents/skills/adaengine-feature-flow/SKILL.md) for new features
   and extensions/reworking of existing subsystems. Adding SVGSerializer to an existing importer
   is an improvement. Ask the human if classification is uncertain.
-- For features, use Task → Enrich → Design → human approval → Plan → Code → Review.
-  Offer the project flow when detecting a new feature; use the repository-local
-  [Enrich skill](.agents/skills/adaengine-enrich/SKILL.md), not a personally installed dependency.
+- For features, use `$speckit-specify` and `$speckit-clarify` with the repository-local
+  [Enrich skill](.agents/skills/adaengine-enrich/SKILL.md). After design approval, use the Spec Kit
+  plan, checklist, tasks, analyze, implement, and converge stages before independent Ada review.
 - Design documents are English-only. Give the actual document to the human and wait for explicit
-  approval before the next stage. Improvements update the existing design or create a concise one
-  if missing. Bugs within the existing contract do not need a new permanent PRD/design/plan.
+  approval before the next stage. New Spec Kit tasks use `specs/<id>-<slug>/spec.md` for design approval.
+  Update the relevant durable design when the contract changes. Bugs within the existing contract use
+  the Spec Kit assess, fix, and test skills, and keep the existing Ada evidence requirements.
 - Use [the TDD skill](.agents/skills/adaengine-tdd/SKILL.md) for testable behavior and fixes.
   Record meaningful Red → Green → Refactor evidence; infrastructure failures are not Red.
 - Every feature ships a discoverable user-facing article or substantial relevant guide update in the same change.

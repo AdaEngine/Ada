@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-from . import adapters, hooks, workflow
+from . import adapters, hooks, spec_kit, workflow
 from .execution import execute, tool_state, write_json
 from .evidence import find_full_report
 from .profiles import build_checks, select_profiles
@@ -45,6 +45,8 @@ def parser():
             command.add_argument("--dependency-command", type=json.loads)
         if name in ("approve-design", "explain-tdd"):
             command.add_argument("--source" if name == "approve-design" else "--reason", required=True)
+            if name == "approve-design":
+                command.add_argument("--design-sha256")
             if name == "explain-tdd":
                 command.add_argument("--evidence-files", nargs="*", default=[])
         if name == "record-review":
@@ -63,6 +65,13 @@ def parser():
             command.add_argument("--test-files", nargs="+", required=True)
             command.add_argument("--expected", default="")
             command.add_argument("--reason", default="")
+    kit = commands.add_parser("spec-kit", help="Apply Ada workflow gates to a Spec Kit work item")
+    kit.add_argument("action", choices=("path", "start", "draft", "plan", "analysis-inputs", "record-analysis", "code",
+                                        "check-design", "check-plan", "review", "done"))
+    kit.add_argument("--item", help="A work item under specs/ or .specify/bugs/")
+    kit.add_argument("--kind", choices=("feature", "improvement", "bug"))
+    kit.add_argument("--json", action="store_true", help="Print the registered work item as JSON on start")
+    kit.add_argument("--inputs-sha256", help="The spec, plan, and tasks revision read by the analysis")
     commands.add_parser("install-hooks")
     ci_files = commands.add_parser("ci-files")
     ci_files.add_argument("--output", type=Path, required=True)
@@ -213,6 +222,8 @@ def main(argv=None):
         config = json.loads((root / ".agents/validation.json").read_text(encoding="utf-8"))
         if config.get("version") != 1:
             raise ValueError("Unsupported validation configuration version")
+        if args.command == "spec-kit":
+            return spec_kit.dispatch(root, args, main)
         if args.command == "install-hooks":
             print("Installed hooks in " + str(hooks.install(root)))
         elif args.command == "ci-files":
@@ -244,7 +255,7 @@ def main(argv=None):
             workflow.initialize(root, args.task, args.kind, paths, args.design, args.plan, args.implementer)
             print("Initialized task " + args.task)
         elif args.command == "approve-design":
-            workflow.approve_design(root, args.task, args.source)
+            workflow.approve_design(root, args.task, args.source, args.design_sha256)
             print("Recorded approval reference; the human source remains subject to review")
         elif args.command == "tdd":
             command = json.loads(args.command_file.read_text(encoding="utf-8")) if args.command_file else args.command_json

@@ -95,7 +95,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_macos_editor_has_time_to_finish_a_cold_build_and_analysis(self):
         with patch.object(sys, "platform", "darwin"):
-            paths = ["Editor/Sources/AdaEditor/StudioTools/EditorExternalAssetGallery.swift", "Sources/AdaScripting/AdaScriptToolRuntime.swift"]
+            paths = ["Editor/Sources/AdaEditor/StudioTools/EditorAssetStoreGallery.swift", "Sources/AdaScripting/AdaScriptToolRuntime.swift"]
             checks = build_checks(REPO, paths, CONFIG, REPO / "files.json", REPO,
                                   platform_command=["xcodebuild"])
         timeouts = {check.name: check.timeout for check in checks}

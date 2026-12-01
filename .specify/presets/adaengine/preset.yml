@@ -1,0 +1,67 @@
+schema_version: "1.0"
+preset:
+  id: adaengine
+  name: AdaEngine
+  version: "1.0.0"
+  description: AdaEngine contributor stages and evidence
+  author: AdaEngine contributors
+requires:
+  speckit_version: ">=1.4.5"
+provides:
+  templates:
+    - type: command
+      name: speckit.specify
+      file: specify.md
+      strategy: wrap
+    - type: command
+      name: speckit.clarify
+      file: clarify.md
+      strategy: wrap
+    - type: command
+      name: speckit.plan
+      file: plan.md
+      strategy: wrap
+    - type: command
+      name: speckit.tasks
+      file: tasks.md
+      strategy: wrap
+    - type: command
+      name: speckit.checklist
+      file: checklist.md
+      strategy: wrap
+    - type: command
+      name: speckit.analyze
+      file: analyze.md
+      strategy: replace
+    - type: command
+      name: speckit.implement
+      file: implement.md
+      strategy: wrap
+    - type: command
+      name: speckit.converge
+      file: converge.md
+      strategy: wrap
+    - type: command
+      name: speckit.constitution
+      file: constitution.md
+      strategy: wrap
+    - type: command
+      name: speckit.bug.assess
+      file: bug.assess.md
+      strategy: wrap
+    - type: command
+      name: speckit.bug.fix
+      file: bug.fix.md
+      strategy: wrap
+    - type: command
+      name: speckit.bug.test
+      file: bug.test.md
+      strategy: wrap
+    - type: template
+      name: spec-template
+      file: design.md
+      strategy: append
+    - type: template
+      name: plan-template
+      file: validation.md
+      strategy: append

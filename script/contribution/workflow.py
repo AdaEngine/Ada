@@ -62,11 +62,16 @@ def evidence_hash(state):
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
-def approve_design(root, task, source):
+def approve_design(root, task, source, expected_hash=None):
     state = load_task(root, task)
     if not source.strip() or not state.get("design"):
         raise ValueError("A design path and an explicit human approval source are required")
-    state["approval"] = {"source": source, "design_hash": document_hash(root, state["design"]),
+    if state["design"].startswith("specs/") and not expected_hash:
+        raise ValueError("Supply the reviewed Spec Kit revision with --design-sha256")
+    actual_hash = document_hash(root, state["design"])
+    if expected_hash is not None and actual_hash != expected_hash:
+        raise ValueError("The current design differs from the reviewed revision")
+    state["approval"] = {"source": source, "design_hash": actual_hash,
                          "recorded": time.time(), "trust": "local attestation; human source must be reviewed"}
     save_task(root, task, state)
 
@@ -77,13 +82,18 @@ def configure_documentation(root, task, articles, navigation, reason=""):
     save_task(root, task, state)
 
 
-def gate(root, state, stage):
-    check_scope(root, state)
-    if stage in ("plan", "code", "review", "done") and state["kind"] in ("feature", "improvement"):
+def require_design_approval(root, state):
+    if state["kind"] in ("feature", "improvement"):
         if not state.get("design") or not state.get("approval"):
-            raise ValueError("Give the design to the human and record their explicit approval before proceeding")
+            raise ValueError("Present the design for explicit approval and record the explicit human approval before proceeding")
         if document_hash(root, state["design"]) != state["approval"]["design_hash"]:
             raise ValueError("Design changed after human approval; return the document for approval")
+
+
+def gate(root, state, stage):
+    check_scope(root, state)
+    if stage in ("plan", "code", "review", "done"):
+        require_design_approval(root, state)
     if stage in ("plan", "code", "review", "done") and state["kind"] == "feature":
         if not state.get("plan") or not safe_path(root, state["plan"]).is_file():
             raise ValueError("An implementation plan is required after design approval")

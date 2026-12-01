@@ -7,6 +7,11 @@ Scope: development of AdaEngine, its editor, tools, and infrastructure in this r
 Implementation: **Partial — local implementation; hosted rollout pending**.
 See [the implementation plan](../Plans/2026-11-04-ContributorWorkflow.md).
 
+New tasks use [the approved Spec Kit integration](spec-kit-integration.md) as the entry point.
+Follow the [Spec Kit contributor guide](../SpecKit.md) for commands, setup and resume. The
+engineering requirements, validation stages, and review semantics below apply to both Spec Kit and
+in-flight tasks using the original layout.
+
 ## 1. Problem and Intended Outcome
 
 Human contributors and AI agents must follow the same engineering requirements. Completing a task
@@ -45,11 +50,14 @@ proportional to its risk and cannot silently change architectural constraints.
    The agent investigates repository facts; the human resolves product and architectural decisions.
 3. **Design:** produce an English document covering requirements, boundaries, behavior, decisions,
    and acceptance criteria. Give it to the human to study and wait for explicit approval before proceeding.
+   New Spec Kit tasks use `specs/<id>-<slug>/spec.md` and record approval against that revision.
 4. **Plan:** after approval, prepare an implementation, testing, and platform validation plan.
-   Connect requirements to owning subsystems and evidence needed for acceptance.
+   Connect requirements to owning subsystems and evidence needed for acceptance. Spec Kit tasks
+   use `plan.md` and `tasks.md` in their work-item directory, with checklist and consistency checks.
 5. **Code:** use the repository's `adaengine-tdd` skill for testable behavior and invoke validation scripts.
    Implement the user-facing article/update and navigation promised in Design and Plan in the same change.
-6. **Review:** a separate subagent independently checks the request, design, code, and validation evidence.
+6. **Review:** converge against the accepted spec, then have a separate subagent independently check
+   the request, design, code, and validation evidence.
 7. **Done:** all mandatory checks pass, findings are resolved, and review covers the final code state.
 
 Additional approval of the implementation plan is unnecessary unless the human explicitly requests it.
@@ -107,6 +115,8 @@ Documentation and other changes without testable runtime behavior may record a j
 | `Documentation/Designs/` | Current subsystem requirements and designs; small PRDs may be included in the design |
 | `Documentation/ArchitectureDecisions/` | Existing ADR directory with decisions, rationale, and statuses |
 | `Documentation/Plans/` | Durable implementation plans for features where needed |
+| `specs/` | Approved Spec Kit requirements, plan, tasks, and supporting evidence |
+| `.specify/bugs/` | Spec Kit bug assessment, fix, and verification records |
 | `.build-tools/contribution/` | Local reports, logs, and validation state; excluded from Git |
 
 The knowledge base describes the actual code and verified limitations. Cover macOS/iOS and other

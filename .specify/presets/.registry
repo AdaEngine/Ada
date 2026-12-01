@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "presets": {
+    "adaengine": {
+      "version": "1.0.0",
+      "source": "local",
+      "manifest_hash": "sha256:4d164ff33f1cd04a8d9b800812022e815a99acc404ca9aaef26279b90a31c21a",
+      "enabled": true,
+      "priority": 10,
+      "registered_commands": {
+        "codex": [
+          "speckit.specify",
+          "speckit.clarify",
+          "speckit.plan",
+          "speckit.tasks",
+          "speckit.checklist",
+          "speckit.analyze",
+          "speckit.implement",
+          "speckit.converge",
+          "speckit.constitution",
+          "speckit.bug.assess",
+          "speckit.bug.fix",
+          "speckit.bug.test"
+        ]
+      },
+      "registered_skills": {
+        "codex": [
+          "speckit-specify",
+          "speckit-clarify",
+          "speckit-plan",
+          "speckit-tasks",
+          "speckit-checklist",
+          "speckit-analyze",
+          "speckit-implement",
+          "speckit-converge",
+          "speckit-constitution",
+          "speckit-bug-assess",
+          "speckit-bug-fix",
+          "speckit-bug-test"
+        ]
+      },
+      "installed_at": "2026-12-01T12:28:27.914936+00:00"
+    }
+  }
+}

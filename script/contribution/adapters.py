@@ -52,7 +52,8 @@ def content(root, paths):
                 errors.append(f"{name}:{number}: trailing whitespace")
             if re.match(r"^(<{7}|={7}|>{7})(?: |$)", line):
                 errors.append(f"{name}:{number}: unresolved merge conflict marker")
-        if name.startswith("Documentation/Designs/") and re.search(r"[\u0400-\u052f]", text):
+        is_spec_design = name.startswith("specs/") and path.name == "spec.md"
+        if (name.startswith("Documentation/Designs/") or is_spec_design) and re.search(r"[\u0400-\u052f]", text):
             errors.append(name + ": design documents must be English")
         if path.suffix == ".md":
             for match in re.finditer(r"(?<!!)\[[^\]\n]+\]\(([^)\n]+)\)", text):
