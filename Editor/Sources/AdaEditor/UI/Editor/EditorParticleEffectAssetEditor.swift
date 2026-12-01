@@ -62,10 +62,14 @@ struct EditorParticleEffectAssetEditor: View {
             .font(.system(size: 12))
             if !targetScenes.isEmpty {
                 HStack {
-                    EditorEnumField(cases: targetScenes.map(\.relativePath), selection: Binding(
-                        get: { sceneSelection.isEmpty ? targetScenes.first?.relativePath ?? "" : sceneSelection },
-                        set: { sceneSelection = $0 }
-                    ), accessibilityID: "AdaEditor.ParticleFX.Scene")
+                    EditorEnumField(
+                        cases: targetScenes.map(\.relativePath),
+                        selection: Binding(
+                            get: { sceneSelection.isEmpty ? targetScenes.first?.relativePath ?? "" : sceneSelection },
+                            set: { sceneSelection = $0 }
+                        ),
+                        accessibilityID: "AdaEditor.ParticleFX.Scene"
+                    )
                     Button(L10n.text("Add to Scene")) {
                         let scene = targetScenes.first { $0.relativePath == sceneSelection } ?? targetScenes.first
                         if let scene { workbench.addParticleEffect(document, to: scene.id) }
@@ -81,7 +85,9 @@ struct EditorParticleEffectAssetEditor: View {
 
     private var targetScenes: [EditorSceneDocument] {
         workbench.openDocuments.compactMap {
-            guard case let .scene(scene) = $0, !scene.isReadOnly, scene.sceneModel != nil else { return nil }
+            guard case let .scene(scene) = $0, !scene.isReadOnly, scene.sceneModel != nil else {
+                return nil
+            }
             return scene
         }
     }
@@ -89,10 +95,14 @@ struct EditorParticleEffectAssetEditor: View {
     private var inspector: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                EditorEnumField(cases: model.descriptor.emitters.indices.map { "\($0 + 1): \(model.descriptor.emitters[$0].name)" }, selection: Binding(
-                    get: { "\(model.selectedEmitter + 1): \(model.emitter.name)" },
-                    set: { if let number = Int($0.split(separator: ":").first ?? "") { model.selectedEmitter = number - 1 } }
-                ), accessibilityID: "AdaEditor.ParticleFX.Emitter")
+                EditorEnumField(
+                    cases: model.descriptor.emitters.indices.map { "\($0 + 1): \(model.descriptor.emitters[$0].name)" },
+                    selection: Binding(
+                        get: { "\(model.selectedEmitter + 1): \(model.emitter.name)" },
+                        set: { if let number = Int($0.split(separator: ":").first ?? "") { model.selectedEmitter = number - 1 } }
+                    ),
+                    accessibilityID: "AdaEditor.ParticleFX.Emitter"
+                )
                 .drawingGroup()
                 HStack {
                     Button(L10n.text("Add Emitter")) { model.addEmitter() }.disabled(model.descriptor.emitters.count >= 16)
@@ -158,9 +168,14 @@ struct EditorParticleEffectAssetEditor: View {
     private func number(_ title: String, get: @escaping () -> Float, set: @escaping (Float) -> Void) -> some View {
         HStack {
             Text(L10n.tr(title)).frame(width: 100, alignment: .leading)
-            EditorUIDesignerField(placeholder: title, text: Binding(
-                get: { String(format: "%.3g", get()) }, set: { if let value = Float($0), value.isFinite { set(value) } }
-            )).accessibilityIdentifier("AdaEditor.ParticleFX.Field.\(title)")
+            EditorNumericField.bound(
+                title,
+                text: Binding(
+                    get: { String(get()) },
+                    set: { if let value = Float($0), value.isFinite { set(value) } }
+                ),
+                context: { String(model.selectedEmitter) }
+            ).accessibilityIdentifier("AdaEditor.ParticleFX.Field.\(title)")
         }
         .drawingGroup()
     }
@@ -168,9 +183,15 @@ struct EditorParticleEffectAssetEditor: View {
     private func integer(_ title: String, _ path: WritableKeyPath<ParticleEmitterDescriptor, Int>) -> some View {
         HStack {
             Text(L10n.tr(title)).frame(width: 100, alignment: .leading)
-            EditorUIDesignerField(placeholder: title, text: Binding(
-                get: { String(model.emitter[keyPath: path]) }, set: { if let value = Int($0) { model.updateEmitter { $0[keyPath: path] = value } } }
-            ))
+            EditorNumericField.bound(
+                title,
+                text: Binding(
+                    get: { String(model.emitter[keyPath: path]) },
+                    set: { if let value = Int($0) { model.updateEmitter { $0[keyPath: path] = value } } }
+                ),
+                rule: .init(kind: .integer),
+                context: { String(model.selectedEmitter) }
+            )
         }
         .drawingGroup()
     }

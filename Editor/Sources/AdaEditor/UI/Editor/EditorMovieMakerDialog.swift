@@ -64,17 +64,17 @@ struct EditorMovieMakerDialog: View {
                         .accessibilityIdentifier("AdaEditor.MovieMaker.Target.\(target.rawValue)")
                 }
             }
-            field("FPS", key: \.framesPerSecond, id: "FPS")
+            field("FPS", key: \.framesPerSecond, id: "FPS", rule: .init(kind: .integer, minimum: 1, maximum: 1000))
             HStack(spacing: 10) {
-                field("Width", key: \.width, id: "Width")
-                field("Height", key: \.height, id: "Height")
+                field("Width", key: \.width, id: "Width", rule: .init(kind: .integer, minimum: 1, maximum: 8192))
+                field("Height", key: \.height, id: "Height", rule: .init(kind: .integer, minimum: 1, maximum: 8192))
             }
             HStack(spacing: 8) {
                 resolution("720p", width: "1280", height: "720")
                 resolution("1080p", width: "1920", height: "1080")
                 resolution("4K", width: "3840", height: "2160")
             }
-            field("Duration (seconds)", key: \.duration, id: "Duration")
+            field("Duration (seconds)", key: \.duration, id: "Duration", rule: .init(minimum: 0, step: 0.1))
             field("Save path (.png)", key: \.outputPath, id: "Path")
             Button(L10n.text("Choose Folder…"), action: onBrowse)
                 .foregroundColor(theme.editorColors.blue)
@@ -117,16 +117,24 @@ struct EditorMovieMakerDialog: View {
         }
     }
 
-    private func field(_ title: String, key: WritableKeyPath<EditorMovieMakerSettings, String>, id: String) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+    private func field(
+        _ title: String, key: WritableKeyPath<EditorMovieMakerSettings, String>, id: String, rule: EditorNumericField.Rule? = nil
+    ) -> some View {
+        let text = Binding(get: { model.settings[keyPath: key] }, set: { model.settings[keyPath: key] = $0 })
+        return VStack(alignment: .leading, spacing: 5) {
             Text(L10n.tr(title)).font(.system(size: 12))
-            TextField("", text: Binding(get: { model.settings[keyPath: key] }, set: { model.settings[keyPath: key] = $0 }))
-                .font(.system(size: 12))
-                .textFieldStyle(PlainTextFieldStyle())
-                .padding(.horizontal, 8).frame(height: 32)
-                .background(RoundedRectangleShape(cornerRadius: 6).fill(theme.editorColors.surface))
-                .overlay { RoundedRectangleShape(cornerRadius: 6).stroke(theme.editorColors.border, lineWidth: 1) }
-                .accessibilityIdentifier("AdaEditor.MovieMaker.\(id)")
+            if let rule {
+                EditorNumericField.bound(title, text: text, rule: rule)
+                    .accessibilityIdentifier("AdaEditor.MovieMaker.\(id)")
+            } else {
+                TextField("", text: text)
+                    .font(.system(size: 12))
+                    .textFieldStyle(PlainTextFieldStyle())
+                    .padding(.horizontal, 8).frame(height: 32)
+                    .background(RoundedRectangleShape(cornerRadius: 6).fill(theme.editorColors.surface))
+                    .overlay { RoundedRectangleShape(cornerRadius: 6).stroke(theme.editorColors.border, lineWidth: 1) }
+                    .accessibilityIdentifier("AdaEditor.MovieMaker.\(id)")
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

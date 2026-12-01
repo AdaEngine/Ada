@@ -11,6 +11,12 @@ struct EditorRigInspector: View {
     @State private var sceneModel = ""
     @State private var sceneRevision = ""
     @State private var markerBindings: [String: AnimationRigSceneBinding] = [:]
+    @State private var rotationPreview: RotationPreview?
+
+    private struct RotationPreview {
+        let group: String
+        let rotation: Quat
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -57,13 +63,20 @@ struct EditorRigInspector: View {
                     .font(.system(size: 10)).foregroundColor(theme.editorColors.muted)
             } else if let value = workspace.selectedRigTarget {
                 heading("Target Position")
-                vector(value.position) { axis, component in
+                vector(value.position, title: "Target Position", preview: { axis, component in
+                    var target = value
+                    if let component { target.position[axis] = component }
+                    try workspace.previewRigTarget(component == nil ? nil : target, id: id)
+                }) { axis, component in
                     var next = workspace.selectedRigTarget ?? value
                     next.position[axis] = component
                     try workspace.commitRigTarget(next, id: id, channel: .position)
                 }
                 heading("Target Rotation (XYZW)")
-                rotation(value.rotation, control: id) { rotation in
+                rotation(value.rotation, control: id, title: "Target Rotation (XYZW)", preview: { rotation in
+                    let target = rotation.map { AnimationRigGraph.Target(position: value.position, rotation: $0) }
+                    try workspace.previewRigTarget(target, id: id)
+                }) { rotation in
                     try workspace.commitRigTarget(.init(position: value.position, rotation: rotation), id: id, channel: .rotation)
                 }
             }
@@ -83,12 +96,22 @@ struct EditorRigInspector: View {
                     L10n.tr("Pin Target"),
                     isOn: Binding(get: { effector.pinned }, set: { value in workspace.timeline.perform { try updateEffector(id) { $0.pinned = value } } })
                 )
-                number("Position Weight", effector.positionWeight) { value in try updateEffector(id) { $0.positionWeight = value } }
-                number("Rotation Weight", effector.rotationWeight) { value in try updateEffector(id) { $0.rotationWeight = value } }
+                number("Position Weight", effector.positionWeight, rule: .init(minimum: 0, maximum: 1), preview: { value in
+                    try previewEffector(id, value.map { weight in { $0.positionWeight = weight } })
+                    return value
+                }) { value in try updateEffector(id) { $0.positionWeight = value } }
+                number("Rotation Weight", effector.rotationWeight, rule: .init(minimum: 0, maximum: 1), preview: { value in
+                    try previewEffector(id, value.map { weight in { $0.rotationWeight = weight } })
+                    return value
+                }) { value in try updateEffector(id) { $0.rotationWeight = value } }
                 heading("Bone-local Contact Offset")
-                vector(effector.offset.position) { axis, value in try updateEffector(id) { $0.offset.position[axis] = value } }
+                vector(effector.offset.position, title: "Bone-local Contact Offset", preview: { axis, value in
+                    try previewEffector(id, value.map { offset in { $0.offset.position[axis] = offset } })
+                }) { axis, value in try updateEffector(id) { $0.offset.position[axis] = value } }
                 heading("Contact Rotation (XYZW)")
-                rotation(effector.offset.rotation, control: id) { value in try updateEffector(id) { $0.offset.rotation = value } }
+                rotation(effector.offset.rotation, control: id, title: "Contact Rotation (XYZW)", preview: { value in
+                    try previewEffector(id, value.map { rotation in { $0.offset.rotation = rotation } })
+                }) { value in try updateEffector(id) { $0.offset.rotation = value } }
             }
             button("Remove Control") { try workspace.removeRigControl(id) }
         }
@@ -130,7 +153,9 @@ struct EditorRigInspector: View {
         bonePicker()
         if !joint.isEmpty {
             let setting = document.value.solver.bones.first { $0.bone == joint } ?? .init(bone: joint)
-            number("Rotation Stiffness", setting.stiffness) { value in try updateBone { $0.stiffness = value } }
+                number("Rotation Stiffness", setting.stiffness, rule: .init(minimum: 0, maximum: 1)) { value in
+                    try updateBone { $0.stiffness = value }
+                }
             Toggle(
                 L10n.tr("Use Preferred Bend"),
                 isOn: Binding(
@@ -140,13 +165,13 @@ struct EditorRigInspector: View {
             )
             if let bend = setting.preferredBend {
                 heading("Preferred Bend (degrees)")
-                vector(bend * (180 / .pi)) { axis, value in
+                    vector(bend * (180 / .pi), title: "Preferred Bend (degrees)") { axis, value in
                     try updateBone {
                         var bend = $0.preferredBend ?? .zero
                         bend[axis] = value * .pi / 180
                         $0.preferredBend = bend
                     }
-                }
+                    }
             }
             axisLimit("X", value: setting.x, axis: \.x)
             axisLimit("Y", value: setting.y, axis: \.y)
@@ -177,14 +202,14 @@ struct EditorRigInspector: View {
     private func solverSettings(_ document: EditorAnimationRigDocument) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             heading("Solver Settings")
-            number("Iterations", Float(document.value.solver.iterations)) { value in
-                guard let integer = Int(exactly: value) else { throw AnimationRigGraphError.invalidSolver }
+            numericField("Iterations", value: String(document.value.solver.iterations), rule: .init(kind: .integer, minimum: 1, maximum: 64)) { value in
+                guard let integer = Int(value) else { throw AnimationRigGraphError.invalidSolver }
                 try workspace.updateRig { $0.solver.iterations = integer }
             }
-            number("Position Tolerance", document.value.solver.positionTolerance ?? 0) { value in
+            number("Position Tolerance", document.value.solver.positionTolerance ?? 0, rule: .init(minimum: 0, step: 0.001)) { value in
                 try workspace.updateRig { $0.solver.positionTolerance = value == 0 ? nil : value }
             }
-            number("Angle Tolerance (degrees)", document.value.solver.rotationTolerance * (180 / .pi)) { value in
+            number("Angle Tolerance (degrees)", document.value.solver.rotationTolerance * (180 / .pi), rule: .init(maximum: 180, step: 0.1)) { value in
                 try workspace.updateRig { $0.solver.rotationTolerance = value * .pi / 180 }
             }
         }
@@ -225,9 +250,9 @@ struct EditorRigInspector: View {
                     if let binding = markerBindings[id] {
                         Text(L10n.tr("Marker offsets use local space. Asset preview uses model-space points."))
                             .font(.system(size: 10)).foregroundColor(theme.editorColors.muted)
-                        vector(binding.offset.position) { axis, value in markerBindings[id]?.offset.position[axis] = value }
+                        vector(binding.offset.position, title: "Marker Offset") { axis, value in markerBindings[id]?.offset.position[axis] = value }
                         heading("Marker Rotation (XYZW)")
-                        rotation(binding.offset.rotation, control: id) { value in markerBindings[id]?.offset.rotation = value }
+                        rotation(binding.offset.rotation, control: id, title: "Marker Rotation (XYZW)") { value in markerBindings[id]?.offset.rotation = value }
                     }
                 }
                 button("Bind Rig to Scene") {
@@ -345,6 +370,16 @@ struct EditorRigInspector: View {
         }
     }
 
+    private func previewEffector(_ id: String, _ update: ((inout AnimationRigGraph.Effector) -> Void)?) throws {
+        try workspace.previewRigFields(update.map { apply in
+            { graph in
+                if let index = graph.solver.effectors.firstIndex(where: { $0.control == id }) {
+                    apply(&graph.solver.effectors[index])
+                }
+            }
+        })
+    }
+
     private func updateBone(_ update: (inout AnimationRigGraph.BoneSetting) -> Void) throws {
         try workspace.updateRig { graph in
             let index = graph.solver.bones.firstIndex { $0.bone == joint } ?? graph.solver.bones.endIndex
@@ -353,35 +388,112 @@ struct EditorRigInspector: View {
         }
     }
 
-    private func rotation(_ value: Quat, control id: String, set: @escaping (Quat) throws -> Void) -> some View {
+    private func rotation(
+        _ value: Quat,
+        control id: String,
+        title: String,
+        preview: ((Quat?) throws -> Void)? = nil,
+        set: @escaping (Quat) throws -> Void
+    ) -> some View {
         let components = [value.x, value.y, value.z, value.w]
         let names = ["X", "Y", "Z", "W"]
+        let shown = rotationPreview.flatMap { $0.group == title ? $0.rotation : nil }
+        func candidate(_ component: Float, axis: Int) throws -> Quat {
+            var parts = components
+            parts[axis] = component
+            let rotation = Quat(x: parts[0], y: parts[1], z: parts[2], w: parts[3])
+            guard rotation.squaredLength.isFinite, rotation.squaredLength > 1e-8 else { throw AnimationRigGraphError.invalidControl(id) }
+            return rotation.normalized
+        }
         return HStack(spacing: 3) {
             ForEach(Array(names.indices), id: \.self) { axis in
-                number(names[axis], components[axis]) { component in
-                    var parts = components
-                    parts[axis] = component
-                    let rotation = Quat(x: parts[0], y: parts[1], z: parts[2], w: parts[3])
-                    guard rotation.squaredLength.isFinite, rotation.squaredLength > 1e-8 else { throw AnimationRigGraphError.invalidControl(id) }
-                    try set(rotation.normalized)
+                number(title, components[axis], axis: names[axis], displayOverride: shown.map { [$0.x, $0.y, $0.z, $0.w][axis] }, preview: { component in
+                    let rotation = try component.map { try candidate($0, axis: axis) }
+                    try preview?(rotation)
+                    rotationPreview = rotation.map { RotationPreview(group: title, rotation: $0) }
+                    return rotation.map { [$0.x, $0.y, $0.z, $0.w][axis] }
+                }) { component in
+                    try set(candidate(component, axis: axis))
                 }
             }
         }
     }
 
-    private func vector(_ value: Vector3, set: @escaping (Int, Float) throws -> Void) -> some View {
-        HStack(spacing: 3) {
-            number("X", value.x) { try set(0, $0) }
-            number("Y", value.y) { try set(1, $0) }
-            number("Z", value.z) { try set(2, $0) }
+    private func vector(
+        _ value: Vector3,
+        title: String,
+        preview: ((Int, Float?) throws -> Void)? = nil,
+        set: @escaping (Int, Float) throws -> Void
+    ) -> some View {
+        let names = ["X", "Y", "Z"]
+        return HStack(spacing: 3) {
+            ForEach(Array(names.indices), id: \.self) { axis in
+                number(title, value[axis], axis: names[axis], preview: { component in
+                    try preview?(axis, component)
+                    return component
+                }) { try set(axis, $0) }
+            }
         }
     }
 
-    private func number(_ name: String, _ value: Float, save: @escaping (Float) throws -> Void) -> some View {
-        EditorRigField(title: name, value: String(format: "%.5g", value)) { text in
+    private func number(
+        _ name: String,
+        _ value: Float,
+        axis: String? = nil,
+        displayOverride: Float? = nil,
+        rule: EditorNumericField.Rule = .init(),
+        preview: ((Float?) throws -> Float?)? = nil,
+        save: @escaping (Float) throws -> Void
+    ) -> some View {
+        numericField(name, value: String(value), axis: axis, displayOverride: displayOverride.map { String($0) }, rule: rule, preview: preview.map { apply in
+            { candidate in
+                let parsed = candidate.flatMap { Float($0) }
+                guard candidate == nil || parsed?.isFinite == true else { throw AnimationRigGraphError.invalidSolver }
+                return try apply(parsed).map { String($0) }
+            }
+        }) { text in
             guard let value = Float(text), value.isFinite else { throw AnimationRigGraphError.invalidSolver }
             try save(value)
         }
+    }
+
+    private func numericField(
+        _ name: String,
+        value: String,
+        axis: String? = nil,
+        displayOverride: String? = nil,
+        rule: EditorNumericField.Rule,
+        preview: ((String?) throws -> String?)? = nil,
+        save: @escaping (String) throws -> Void
+    ) -> some View {
+        let revision = numericRevision
+        return EditorNumericField(
+            title: name,
+            value: value,
+            axis: axis,
+            displayOverride: displayOverride,
+            rule: rule,
+            revision: revision,
+            identity: numericIdentity,
+            isCurrent: { numericRevision == revision },
+            preview: preview,
+            commit: save
+        )
+        .accessibilityIdentifier("AdaEditor.Rig.Number.\(name)\(axis.map { "." + $0 } ?? "")")
+        .disabled(workspace.rigDocument?.isReadOnly == true)
+    }
+
+    private var numericRevision: String {
+        let document = workspace.rigDocument?.revision ?? ""
+        let library = workspace.library?.revision ?? ""
+        let clip = workspace.timeline.clip?.id ?? ""
+        let time = workspace.mode == .rigKeys ? String(workspace.timeline.time) : ""
+        return "\(numericIdentity)|\(document)|\(library)|\(clip)|\(time)"
+    }
+
+    private var numericIdentity: String {
+        let document = workspace.rigDocument.map { String(describing: ObjectIdentifier($0)) } ?? ""
+        return "\(document)|\(workspace.selectedRigControl ?? "")|\(joint)|\(sceneModel)"
     }
 
     private func picker(_ title: String, values: [String], selected: String, labels: [String: String] = [:], set: @escaping (String) throws -> Void)

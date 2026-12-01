@@ -136,7 +136,7 @@ private struct EditorDecalDimensions: View {
             }
             HStack(spacing: 5) {
                 number("Rotation", text: $rotation)
-                number("Priority", text: $priority)
+                number("Priority", text: $priority, rule: .init(kind: .integer))
             }
             Button(action: commit) { Text(L10n.text("Apply decal settings")).font(.system(size: 12)) }
                 .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors))
@@ -150,10 +150,10 @@ private struct EditorDecalDimensions: View {
         .onChange(of: entry) { _, _ in refresh() }
     }
 
-    private func number(_ title: String, text: Binding<String>) -> some View {
+    private func number(_ title: String, text: Binding<String>, rule: EditorNumericField.Rule = .init()) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(L10n.tr(title)).font(.system(size: 11)).foregroundColor(theme.editorColors.muted)
-            TextField("", text: text).textFieldStyle(EditorAnimationFieldStyle(colors: theme.editorColors))
+            EditorNumericField.bound(title, text: text, rule: rule, height: 28)
                 .accessibilityIdentifier("AdaEditor.Inspector.Decals.\(title)")
         }
     }

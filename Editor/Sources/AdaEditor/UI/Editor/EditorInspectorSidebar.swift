@@ -265,10 +265,12 @@ struct EditorInspectorSidebar: View {
                 fieldControl(
                     fieldID: "\(field.typeName).\(field.field.key)",
                     value: field.value,
-                    kind: field.field.kind,
-                    isEditable: field.field.isEditable,
+                    field: field.field,
                     scalarBinding: viewModel.componentFieldBinding(typeName: field.typeName, field: field.field),
                     axisBinding: { viewModel.componentVectorAxisBinding(typeName: field.typeName, field: field.field, axisIndex: $0) },
+                    previewAxis: field.typeName == EditorBuiltInComponentType.transform && !submitsTerrainTransform
+                        ? transformPreview(field.field) : nil,
+                    activateVector: { submitsTerrainTransform && viewModel.submitTerrainTransformIfStaged(field.field) },
                     onVectorSubmit: submitsTerrainTransform ? { viewModel.submitTerrainTransform(field.field) } : nil
                 )
                 .disabled(submitsTerrainTransform && viewModel.terrainEditing?.isSourceBusy == true)
@@ -283,18 +285,45 @@ struct EditorInspectorSidebar: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private func transformPreview(_ field: EditorComponentField) -> ((Int, String?) -> String?)? {
+        guard let id = viewModel.selectedEntity?.editorID, let viewport = viewModel.numericViewport else {
+            return nil
+        }
+        return { [weak viewport] axis, value in
+            viewport?.previewInspectorTransform(field, axis: axis, value: value, editorID: id)
+            return value
+        }
+    }
+
+    private var numericSelection: String {
+        "\(String(describing: viewModel.sceneViewportActionOwner))|\(viewModel.selectedEntity?.editorID ?? "")"
+    }
+
     @ViewBuilder
     func fieldControl(
         fieldID: String,
         value: String,
-        kind: EditorComponentFieldKind,
-        isEditable: Bool,
+        field: EditorComponentField,
         scalarBinding: Binding<String>,
         axisBinding: @escaping (Int) -> Binding<String>,
+        previewAxis: ((Int, String?) -> String?)? = nil,
+        activateVector: @escaping () -> Bool = { false },
         onVectorSubmit: (() -> Void)? = nil
     ) -> some View {
+        let kind = field.kind
+        let isEditable = field.isEditable
         if let axes = axisLabels(for: kind) {
-            vectorField(fieldID: fieldID, axes: axes, value: value, isEditable: isEditable, axisBinding: axisBinding, onSubmit: onVectorSubmit)
+            vectorField(
+                fieldID: fieldID,
+                title: field.label,
+                axes: axes,
+                value: value,
+                isEditable: isEditable,
+                axisBinding: axisBinding,
+                previewAxis: previewAxis,
+                activate: activateVector,
+                onSubmit: onVectorSubmit
+            )
         } else if case .bool = kind, isEditable {
             boolField(text: scalarBinding)
                 .accessibilityIdentifier("AdaEditor.Inspector.Bool.\(fieldID)")
@@ -306,6 +335,15 @@ struct EditorInspectorSidebar: View {
             assetReferenceField(fieldID: fieldID, value: value, text: scalarBinding)
         } else if case .sceneReference = kind, isEditable {
             sceneReferenceField(fieldID: fieldID, value: value)
+        } else if isEditable, kind == .int || kind == .float {
+            let numericKind: EditorNumericField.Kind = field.coding == .unsignedInteger ? .unsigned : kind == .int ? .integer : .decimal
+            EditorNumericField.bound(
+                field.label,
+                text: scalarBinding,
+                rule: .init(kind: numericKind, minimum: field.minimumValue, adjustmentSeed: field.defaultValue?.stringValue),
+                context: { numericSelection }
+            )
+            .accessibilityIdentifier("AdaEditor.Inspector.Value.\(fieldID)")
         } else if isEditable {
             editorTextField(text: scalarBinding)
                 .accessibilityIdentifier("AdaEditor.Inspector.Value.\(fieldID)")
@@ -316,29 +354,38 @@ struct EditorInspectorSidebar: View {
 
     private func vectorField(
         fieldID: String,
+        title: String,
         axes: [String],
         value: String,
         isEditable: Bool,
         axisBinding: @escaping (Int) -> Binding<String>,
+        previewAxis: ((Int, String?) -> String?)?,
+        activate: @escaping () -> Bool,
         onSubmit: (() -> Void)?
     ) -> some View {
         HStack(spacing: 4) {
             ForEach(Array(axes.indices), id: \.self) { index in
-                vectorAxisField(
-                    label: axes[index],
-                    value: vectorDisplayValue(from: value, index: index),
-                    isEditable: isEditable,
-                    text: axisBinding(index),
-                    onSubmit: onSubmit
-                )
-                .accessibilityIdentifier("AdaEditor.Inspector.Axis.\(fieldID).\(axes[index])")
+                if isEditable {
+                    EditorNumericField.bound(
+                        title,
+                        text: axisBinding(index),
+                        axis: axes[index],
+                        context: { numericSelection },
+                        preview: previewAxis.map { preview in { preview(index, $0) } },
+                        activate: activate,
+                        onSubmit: onSubmit
+                    )
+                    .accessibilityIdentifier("AdaEditor.Inspector.Axis.\(fieldID).\(axes[index])")
+                } else {
+                    readOnlyVectorAxis(label: axes[index], value: vectorDisplayValue(from: value, index: index))
+                        .accessibilityIdentifier("AdaEditor.Inspector.Axis.\(fieldID).\(axes[index])")
+                }
             }
         }
-        .frame(height: vectorFieldHeight)
         .frame(maxWidth: .infinity)
     }
 
-    private func vectorAxisField(label: String, value: String, isEditable: Bool, text: Binding<String>, onSubmit: (() -> Void)?) -> some View {
+    private func readOnlyVectorAxis(label: String, value: String) -> some View {
         let compact = AdaEngineStyleLayoutSpec.usesCompactWorkspace
         let radius = AdaEngineStyleLayoutSpec.workspaceControlRadius
         return HStack(spacing: 0) {
@@ -347,24 +394,15 @@ struct EditorInspectorSidebar: View {
                 .foregroundColor(.white)
                 .frame(width: compact ? 18 : 24, height: vectorFieldHeight)
                 .background(RoundedRectangleShape(cornerRadius: radius).fill(axisColor(for: label)))
-            if isEditable {
-                TextField("", text: text, onSubmit: onSubmit)
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(theme.editorColors.text)
-                    .multilineTextAlignment(.leading)
-                    .textFieldStyle(PlainTextFieldStyle())
-                    .padding(.horizontal, compact ? 4 : 7)
-            } else {
-                Text(value)
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(theme.editorColors.muted)
-                    .lineLimit(1)
-                    .padding(.horizontal, compact ? 4 : 7)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            Text(value)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(theme.editorColors.muted)
+                .lineLimit(1)
+                .padding(.horizontal, compact ? 4 : 7)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(minWidth: compact ? 0 : 72, maxWidth: .infinity, minHeight: vectorFieldHeight, maxHeight: vectorFieldHeight, alignment: .leading)
-        .background(RoundedRectangleShape(cornerRadius: radius).fill(isEditable ? theme.editorColors.surface : theme.editorColors.surfaceElevated))
+        .background(RoundedRectangleShape(cornerRadius: radius).fill(theme.editorColors.surfaceElevated))
         .overlay { RoundedRectangleShape(cornerRadius: radius).stroke(theme.editorColors.border.opacity(0.92), lineWidth: 1).allowsHitTesting(false) }
     }
 
@@ -385,13 +423,7 @@ struct EditorInspectorSidebar: View {
     }
 
     func axisColor(for label: String) -> Color {
-        switch label {
-        case "X": Color(red: 0.78, green: 0.24, blue: 0.28)
-        case "Y": Color(red: 0.24, green: 0.60, blue: 0.31)
-        case "Z": Color(red: 0.22, green: 0.43, blue: 0.82)
-        case "W": Color(red: 0.57, green: 0.32, blue: 0.76)
-        default: theme.editorColors.muted
-        }
+        EditorNumericField.axisColor(label, fallback: theme.editorColors.muted)
     }
 
     func boolField(text: Binding<String>) -> some View {

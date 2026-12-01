@@ -11,6 +11,9 @@ On macOS, project windows open maximized within the display's usable area.
 
 ## Explore and edit
 
+See [Edit numeric fields](NumericFields.md) for precise keyboard entry and horizontal
+adjustment in the Inspector and other Studio panels.
+
 The Project Navigator shows project files. Select a source file to edit it, or a `.ascn` scene to open the scene viewport. Use the scene hierarchy to select entities and the Inspector to edit their components. Use **File > New File** to create files and **File > Import Assets** to bring assets into the project.
 
 In the editing viewport, use the eye icon in the hierarchy to hide or show

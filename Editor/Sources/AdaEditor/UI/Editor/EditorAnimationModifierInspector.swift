@@ -73,10 +73,10 @@ struct EditorAnimationModifierInspector: View {
                 action("Pole", selected: usesPole) { usesPole.toggle() }
                 if usesPole { vectorFields($pole, identifier: "Pole") }
             }
-            field("Influence", value: $influence)
+            field("Influence", value: $influence, rule: .init(minimum: 0, maximum: 1))
             if modifier.kind == .fabrik {
-                field("Iterations", value: $iterations)
-                field("Tolerance (empty = automatic)", value: $tolerance)
+                field("Iterations", value: $iterations, rule: .init(kind: .integer, minimum: 1))
+                field("Tolerance (empty = automatic)", value: $tolerance, rule: .init(minimum: 0, step: 0.001, acceptsEmpty: true, adjustmentSeed: "0"))
             }
             action("Apply IK", primary: true) { try apply(modifier) }
             HStack(spacing: 4) {
@@ -90,15 +90,21 @@ struct EditorAnimationModifierInspector: View {
     private func bonePicker(_ title: String, selection: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(L10n.tr(title)).font(.system(size: 11))
-            EditorEnumField(cases: document?.stack.binding.nodes.map(\.id) ?? [], selection: selection,
-                            accessibilityID: "AdaEditor.Animation.Modifier.\(title)",
-                            labels: (document?.stack.binding.nodes ?? []).reduce(into: [:]) { $0[$1.id] = ($1.name ?? $1.id) + " (\($1.id))" }, localizesValues: false)
+            EditorEnumField(
+                cases: document?.stack.binding.nodes.map(\.id) ?? [],
+                selection: selection,
+                accessibilityID: "AdaEditor.Animation.Modifier.\(title)",
+                labels: (document?.stack.binding.nodes ?? []).reduce(into: [:]) { $0[$1.id] = ($1.name ?? $1.id) + " (\($1.id))" },
+                localizesValues: false
+            )
         }
     }
 
     private var sceneCandidates: [(id: String, label: String, scene: EditorSceneDocument, entity: String)] {
         (workspace.workbench?.openDocuments ?? []).flatMap { document -> [(String, String, EditorSceneDocument, String)] in
-            guard case let .scene(scene) = document, !scene.isReadOnly else { return [] }
+            guard case let .scene(scene) = document, !scene.isReadOnly else {
+                return []
+            }
             return (scene.sceneModel?.entities ?? []).filter { $0.components[EditorBuiltInComponentType.model3DSource] != nil }.map {
                 (scene.id + "|" + $0.id, scene.title + " / " + $0.name, scene, $0.id)
             }
@@ -108,9 +114,13 @@ struct EditorAnimationModifierInspector: View {
     private var sceneControls: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(L10n.tr("Scene target bindings")).font(.system(size: 12, weight: .semibold))
-            EditorEnumField(cases: [""] + sceneCandidates.map(\.id), selection: $sceneTarget,
-                            accessibilityID: "AdaEditor.Animation.Modifier.Scene",
-                            labels: sceneCandidates.reduce(into: ["": L10n.tr("Choose scene model")]) { $0[$1.id] = $1.label }, localizesValues: false)
+            EditorEnumField(
+                cases: [""] + sceneCandidates.map(\.id),
+                selection: $sceneTarget,
+                accessibilityID: "AdaEditor.Animation.Modifier.Scene",
+                labels: sceneCandidates.reduce(into: ["": L10n.tr("Choose scene model")]) { $0[$1.id] = $1.label },
+                localizesValues: false
+            )
             TextField(L10n.tr("Target entity ID (empty = model point)"), text: sceneValue(\.targetEntity))
                 .textFieldStyle(EditorAnimationFieldStyle(colors: theme.editorColors))
                 .accessibilityIdentifier("AdaEditor.Animation.Modifier.SceneTarget")
@@ -147,18 +157,24 @@ struct EditorAnimationModifierInspector: View {
         }.foregroundColor(theme.editorColors.muted)
     }
 
-    private func field(_ title: String, value: Binding<String>) -> some View {
+    private func field(_ title: String, value: Binding<String>, rule: EditorNumericField.Rule) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(L10n.tr(title)).font(.system(size: 11))
-            TextField(L10n.tr(title), text: value).textFieldStyle(EditorAnimationFieldStyle(colors: theme.editorColors))
+            EditorNumericField.bound(title, text: value, rule: rule, context: { modifier?.id ?? "" }, height: 28)
         }
     }
 
     private func vectorFields(_ values: Binding<[String]>, identifier: String) -> some View {
         HStack(spacing: 4) {
             ForEach(0..<3, id: \.self) { index in
-                EditorAnimationAxisField(axis: ["X", "Y", "Z"][index], text: Binding(get: { values.wrappedValue[index] },
-                    set: { values.wrappedValue[index] = $0 }), identifier: "AdaEditor.Animation.Modifier.\(identifier).\(index)")
+                EditorAnimationAxisField(
+                    axis: ["X", "Y", "Z"][index],
+                    text: Binding(
+                        get: { values.wrappedValue[index] },
+                        set: { values.wrappedValue[index] = $0 }
+                    ),
+                    identifier: "AdaEditor.Animation.Modifier.\(identifier).\(index)"
+                )
             }
         }
     }
@@ -169,7 +185,9 @@ struct EditorAnimationModifierInspector: View {
     }
 
     private func synchronize() {
-        guard let modifier else { return }
+        guard let modifier else {
+            return
+        }
         name = modifier.name ?? L10n.tr(modifier.kind == .twoBone ? "Two-bone IK" : "FABRIK")
         rootBone = modifier.joints.first ?? ""; endBone = modifier.joints.last ?? ""
         influence = String(modifier.influence); iterations = String(modifier.iterations)
@@ -205,7 +223,9 @@ struct EditorAnimationModifierInspector: View {
     }
 
     private func move(_ modifier: AnimationPoseModifier, delta: Int) throws {
-        guard let values = document?.stack.modifiers, let index = values.firstIndex(where: { $0.id == modifier.id }), values.indices.contains(index + delta) else { return }
+        guard let values = document?.stack.modifiers, let index = values.firstIndex(where: { $0.id == modifier.id }), values.indices.contains(index + delta) else {
+            return
+        }
         try workspace.editModifiers([.init(kind: .move, modifierID: modifier.id, index: index + delta)])
     }
 
@@ -218,9 +238,18 @@ struct EditorAnimationModifierInspector: View {
             bindings = try JSONDecoder().decode([String: AnimationIKBinding3D].self, from: JSONEncoder().encode(value))
         }
         bindings[modifier.id] = try sceneDraft.binding()
-        _ = try await service.execute(.init(action: .modifierBind, path: document.relativePath, expectedRevision: document.revision,
-            scenePath: candidate.scene.relativePath, entityID: candidate.entity,
-            sceneRevision: sceneDraft.sceneRevision, modifierBindings: bindings), workbench: workbench)
+        _ = try await service.execute(
+            .init(
+                action: .modifierBind,
+                path: document.relativePath,
+                expectedRevision: document.revision,
+                scenePath: candidate.scene.relativePath,
+                entityID: candidate.entity,
+                sceneRevision: sceneDraft.sceneRevision,
+                modifierBindings: bindings
+            ),
+            workbench: workbench
+        )
         synchronizeSceneBinding()
     }
 
@@ -234,7 +263,9 @@ struct EditorAnimationModifierInspector: View {
               let payload = selected.scene.sceneModel?.entities.first(where: { $0.id == selected.entity })?.components[EditorBuiltInComponentType.model3DSource] else { return }
         do {
             let bindings = try payload["modifierBindings"].flatMap { value -> [String: AnimationIKBinding3D]? in
-                if value == .null { return nil }
+                if value == .null {
+                    return nil
+                }
                 return try JSONDecoder().decode([String: AnimationIKBinding3D].self, from: JSONEncoder().encode(value))
             } ?? [:]
             sceneDraft.load(bindings[modifier.id], sceneRevision: EditorAgentSceneToolService.revision(for: selected.scene.content))

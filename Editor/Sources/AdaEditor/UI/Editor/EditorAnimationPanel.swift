@@ -445,11 +445,15 @@ struct EditorAnimationPanel: View {
     private func labeledField(_ label: String, text: Binding<String>, width: Float) -> some View {
         HStack(spacing: 3) {
             Text(L10n.tr(label)).font(.system(size: 9)).foregroundColor(theme.editorColors.muted)
-            TextField("", text: text)
-                .font(.system(size: 10))
-                .foregroundColor(theme.editorColors.text)
-                .frame(width: width, height: 22)
-                .background(RoundedRectangleShape(cornerRadius: 4).fill(theme.editorColors.background))
+            EditorNumericField.bound(
+                label,
+                text: text,
+                context: {
+                    "\(viewModel.selectedAnimationClip?.id ?? "")|\(viewModel.selectedAnimationKeyframe?.id ?? "")"
+                },
+                height: 26
+            )
+            .frame(width: width)
         }
     }
 
@@ -459,7 +463,7 @@ struct EditorAnimationPanel: View {
 
     private func clipDurationBinding(_ clip: EditorAnimationClip) -> Binding<String> {
         Binding(
-            get: { EditorAnimationPanelFormatting.number(viewModel.selectedAnimationClip?.duration ?? clip.duration) },
+            get: { String(viewModel.selectedAnimationClip?.duration ?? clip.duration) },
             set: {
                 if let value = Double($0) {
                     viewModel.updateSelectedAnimationClip(duration: value)
@@ -470,7 +474,7 @@ struct EditorAnimationPanel: View {
 
     private func keyframeTimeBinding(_ keyframe: EditorAnimationKeyframe) -> Binding<String> {
         Binding(
-            get: { EditorAnimationPanelFormatting.number(viewModel.selectedAnimationKeyframe?.time ?? keyframe.time) },
+            get: { String(viewModel.selectedAnimationKeyframe?.time ?? keyframe.time) },
             set: {
                 if let value = Double($0) {
                     viewModel.updateSelectedAnimationKeyframe(time: value)
@@ -481,7 +485,7 @@ struct EditorAnimationPanel: View {
 
     private func keyframeValueBinding(_ keyframe: EditorAnimationKeyframe) -> Binding<String> {
         Binding(
-            get: { EditorAnimationPanelFormatting.number(viewModel.selectedAnimationKeyframe?.value ?? keyframe.value) },
+            get: { String(viewModel.selectedAnimationKeyframe?.value ?? keyframe.value) },
             set: {
                 if let value = Double($0) {
                     viewModel.updateSelectedAnimationKeyframe(value: value)

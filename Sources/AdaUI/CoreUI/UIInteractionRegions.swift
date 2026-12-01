@@ -17,7 +17,8 @@ extension UIContainerView {
         let viewport = Rect(origin: .zero, size: bounds.size)
         func walk(_ node: ViewNode) {
             // Editing already has caret/selection feedback; gaze must not wash out the input.
-            if node === focusManager.focusedNode, node is TextFieldViewNode || node is TextEditorViewNode {
+            if node === focusManager.focusedNode,
+               (node as? TextFieldViewNode)?.isFocused == true || node is TextEditorViewNode {
                 return
             }
             let isTap = (node as? GestureAreaViewNode)?.gestures.contains { $0 is TapGestureRecognizer } == true

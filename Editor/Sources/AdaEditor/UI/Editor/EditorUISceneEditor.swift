@@ -52,9 +52,7 @@ struct EditorUISceneEditor: View {
                     )
                     Button("×") { model.edit { $0.inputs.removeAll { $0.name == input.name } } }
                 }
-                TextField(
-                    L10n.text("Default (JSON)"),
-                    text: Binding(
+                let defaultText = Binding(
                         get: { Self.format(input.defaultValue ?? .null) },
                         set: { text in
                             guard let value = Self.parse(text, type: input.type) else {
@@ -67,8 +65,12 @@ struct EditorUISceneEditor: View {
                             }
                             model.session?.context.set(input.name, to: value)
                         }
-                    )
                 )
+                if input.type == .number {
+                    EditorNumericField.bound("Default (JSON)", text: defaultText, context: { input.name })
+                } else {
+                    TextField(L10n.text("Default (JSON)"), text: defaultText)
+                }
                 ScrollView(.horizontal) {
                     HStack(spacing: 2) {
                         ForEach(UIValueType.allCases, id: \.self) { type in
@@ -207,6 +209,16 @@ struct EditorUISceneEditor: View {
                     )
                     .accessibilityIdentifier("AdaEditor.UIScene.Enum.\(parameter.name)")
                 }
+            } else if argument?.binding == nil, parameter.type == .number {
+                EditorNumericField.bound(
+                    parameter.name,
+                    text: Binding(
+                        get: { Self.format(argument?.value ?? parameter.defaultValue ?? .number(0)) },
+                        set: { if let value = Self.parse($0, type: .number) { onChange(.init(value: value)) } }
+                    ),
+                    context: { "\(model.selectedID)|\(modifierID ?? "")" }
+                )
+                .accessibilityIdentifier("AdaEditor.UIScene.Parameter.\(parameter.name)")
             } else {
                 TextField(
                     parameter.type.rawValue,
@@ -243,7 +255,7 @@ struct EditorUISceneEditor: View {
 
     func floatBinding(_ key: ReferenceWritableKeyPath<EditorUISceneModel, Float>) -> Binding<String> {
         Binding(
-            get: { String(Int(model[keyPath: key])) },
+            get: { String(model[keyPath: key]) },
             set: {
                 if let value = Float($0), value.isFinite, value >= 100, value <= 8192 {
                     model[keyPath: key] = value

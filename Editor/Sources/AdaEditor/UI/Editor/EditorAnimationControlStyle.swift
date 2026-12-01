@@ -50,30 +50,8 @@ struct EditorAnimationAxisField: View {
     let axis: String
     let text: Binding<String>
     let identifier: String
-    @Environment(\.theme) private var theme
-
     var body: some View {
-        HStack(spacing: 0) {
-            Text(axis).font(.system(size: 10, weight: .bold)).foregroundColor(.white)
-                .frame(width: 24, height: 32)
-                .background(RoundedRectangleShape(cornerRadius: 5).fill(axisColor))
-            TextField("", text: text).textFieldStyle(PlainTextFieldStyle())
-                .font(.system(size: 11, weight: .bold)).foregroundColor(theme.editorColors.text)
-                .padding(.horizontal, 7).frame(minWidth: 0, maxWidth: .infinity)
-                .accessibilityIdentifier(identifier)
-        }
-        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 32, maxHeight: 32)
-        .background(RoundedRectangleShape(cornerRadius: 5).fill(theme.editorColors.surface))
-        .overlay { RoundedRectangleShape(cornerRadius: 5).stroke(theme.editorColors.border.opacity(0.92), lineWidth: 1) }
-    }
-
-    private var axisColor: Color {
-        switch axis {
-        case "X": Color(red: 0.78, green: 0.24, blue: 0.28)
-        case "Y": Color(red: 0.24, green: 0.60, blue: 0.31)
-        case "Z": Color(red: 0.22, green: 0.43, blue: 0.82)
-        case "W": Color(red: 0.57, green: 0.32, blue: 0.76)
-        default: theme.editorColors.muted
-        }
+        EditorNumericField.bound(axis, text: text, axis: axis)
+            .accessibilityIdentifier(identifier)
     }
 }

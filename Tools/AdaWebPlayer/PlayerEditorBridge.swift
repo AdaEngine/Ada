@@ -16,7 +16,9 @@ final class PlayerEditorBridge {
     #endif
 
     func install(entities: [String: Entity], in world: World) {
-        guard PlayerBrowserSession.editMode else { return }
+        guard PlayerBrowserSession.editMode else {
+            return
+        }
         self.entities = entities
         let cameras = entities.values.filter { $0.components[Camera.self]?.isActive == true && Self.visible($0) }
             .sorted {
@@ -58,7 +60,7 @@ final class PlayerEditorBridge {
                 throw AdaWebPlayerProjectError.invalid("Editor camera unavailable")
             }
             switch type {
-            case "transform":
+            case "transform", "previewTransform":
                 guard let id = command["id"] as? String, let entity = entities[id],
                     let value = command["transform"] as? [String: Any] else {
                     throw AdaWebPlayerProjectError.invalid("Unknown scene entity")
@@ -66,11 +68,13 @@ final class PlayerEditorBridge {
                 let position = try numbers(value["position"], count: 3)
                 let rotation = try numbers(value["rotation"], count: 4)
                 let scale = try numbers(value["scale"], count: 3)
-                let length = rotation.reduce(Float.zero) { $0 + $1 * $1 }.squareRoot()
-                guard length > 0.00001 else { throw AdaWebPlayerProjectError.invalid("Invalid rotation") }
+                // Inspector previews use the authored quaternion, just like scene loading.
+                let divisor = type == "previewTransform" ? 1 : rotation.reduce(Float.zero) { $0 + $1 * $1 }.squareRoot()
+                guard divisor > 0.00001 else { throw AdaWebPlayerProjectError.invalid("Invalid rotation") }
                 entity.components += Transform(
-                    rotation: Quat(x: rotation[0] / length, y: rotation[1] / length, z: rotation[2] / length, w: rotation[3] / length),
-                    scale: Vector3(scale[0], scale[1], scale[2]), position: Vector3(position[0], position[1], position[2])
+                    rotation: Quat(x: rotation[0] / divisor, y: rotation[1] / divisor, z: rotation[2] / divisor, w: rotation[3] / divisor),
+                    scale: Vector3(scale[0], scale[1], scale[2]),
+                    position: Vector3(position[0], position[1], position[2])
                 )
             case "camera":
                 let position = try numbers(command["position"], count: 3)
@@ -117,10 +121,10 @@ final class PlayerEditorBridge {
             }
             if case let .orthographic(projection) = camera.projection { result["zoom"] = projection.scale }
             let encoded = try JSONSerialization.data(withJSONObject: result)
-            return String(decoding: encoded, as: UTF8.self)
+            return String(bytes: encoded, encoding: .utf8) ?? ""
         } catch {
             let encoded = (try? JSONSerialization.data(withJSONObject: ["error": String(describing: error)])) ?? Data()
-            return String(decoding: encoded, as: UTF8.self)
+            return String(bytes: encoded, encoding: .utf8) ?? ""
         }
     }
 
@@ -147,19 +151,27 @@ final class PlayerEditorBridge {
         var current: Entity? = entity
         var visited: Set<Entity.ID> = []
         while let node = current {
-            guard visited.insert(node.id).inserted, node.isActive, node.components[Visibility.self] != .hidden else { return false }
+            guard visited.insert(node.id).inserted, node.isActive, node.components[Visibility.self] != .hidden else {
+                return false
+            }
             current = node.parent
         }
         return true
     }
 
     private static func bounds(_ entity: Entity) -> AABB {
-        if let mesh = entity.components[Mesh3DComponent.self] { return mesh.mesh.bounds }
-        if let component = entity.components[BoundingComponent.self], case let .aabb(bounds) = component.bounds { return bounds }
+        if let mesh = entity.components[Mesh3DComponent.self] {
+            return mesh.mesh.bounds
+        }
+        if let component = entity.components[BoundingComponent.self], case let .aabb(bounds) = component.bounds {
+            return bounds
+        }
         if let sprite = entity.components[Sprite.self] {
             let size = sprite.size?.asVector2 ?? sprite.texture?.asset?.size.toSize().asVector2 ?? .one
-            return AABB(center: Vector3(-sprite.anchor.x * size.x, -sprite.anchor.y * size.y, 0),
-                halfExtents: Vector3(size.x / 2, size.y / 2, 0.01))
+            return AABB(
+                center: Vector3(-sprite.anchor.x * size.x, -sprite.anchor.y * size.y, 0),
+                halfExtents: Vector3(size.x / 2, size.y / 2, 0.01)
+            )
         }
         // Imported model meshes live below their authored entity. Aggregate child
         // boxes in the authored local space so picking/focus select the model root.

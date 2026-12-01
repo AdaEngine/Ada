@@ -37,6 +37,17 @@
       },
       {
         "kind": "text",
+        "text": "See Edit numeric fields for precise keyboard entry and horizontal\nadjustment in the Inspector and other Studio panels.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Edit numeric fields",
+            "destination": "NumericFields"
+          }
+        ]
+      },
+      {
+        "kind": "text",
         "text": "The Project Navigator shows project files. Select a source file to edit it, or a `.ascn` scene to open the scene viewport. Use the scene hierarchy to select entities and the Inspector to edit their components. Use **File > New File** to create files and **File > Import Assets** to bring assets into the project.",
         "level": 0,
         "links": []
@@ -3579,6 +3590,44 @@
       {
         "kind": "text",
         "text": "Drag the divider between the hierarchy and viewport to change its width. The\nwidth is remembered on this computer and constrained to leave viewport space.",
+        "level": 0,
+        "links": []
+      }
+    ]
+  },
+  {
+    "id": "NumericFields",
+    "title": "Edit numeric fields",
+    "section": "Editor",
+    "source": "Editor/Documentation/NumericFields.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Click a numeric field to select its current number. Type a replacement and press\n**Enter**. In the Russian interface, you can enter a decimal with a comma or a point.\n**Esc** restores the previous value. **Tab** confirms a valid value and moves focus.\nWhile a number field has keyboard focus, use the arrow keys to change it by one step.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To adjust a field with a pointer, press it and move horizontally. Move right to\nincrease the number or left to decrease it. The field shows a scale during the\ngesture. A weight like **Position Weight** has a filled scale between 0 and 1.\nCoordinates show moving ticks. Release to finish, or press **Esc** to cancel.\nUse **Edit > Undo** to undo a completed change in the document. In forms with\nan **Apply** button, the field updates the draft for that form.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Try it in a scene",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Select an object in the scene hierarchy and find **Position** under **Transform**.\n2\\. Click **X**, type `2.5`, and press **Enter**.\n3\\. Drag **X** to the right, then release. The X coordinate increases.\n4\\. Choose **Edit > Undo** to restore X to `2.5` in one step.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In the desktop IK inspector, the contact offset has three separate coordinates.\nThe contact rotation has four quaternion components. Studio normalizes the whole\nrotation when you edit a component. The web scene inspector supports numeric fields\nfor the scene properties it exposes. On a touch screen, tap a field to type or drag\nhorizontally to adjust it. Swipe vertically to scroll the inspector.",
         "level": 0,
         "links": []
       }

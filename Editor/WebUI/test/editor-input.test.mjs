@@ -84,7 +84,7 @@ function viewport() {
     },
     native(value) {
       commands.push(value);
-      if (value.type === "transform") {
+      if (value.type === "transform" || value.type === "previewTransform") {
         const e = this.state.entities[0];
         Object.assign(e, structuredClone(value.transform));
         e.matrix = [...M.identity];
@@ -107,6 +107,27 @@ function viewport() {
     });
   return { editor, events, commands, input };
 }
+test("inspector previews preserve the authored quaternion and emit no scene edit", () => {
+  const { editor, events, commands } = viewport();
+  const transform = {
+    position: [1, 0, 0],
+    rotation: [0.5, 0, 0, 1],
+    scale: [1, 1, 1],
+  };
+  const command = { action: "previewTransform", id: "object", transform };
+  assert.deepEqual(editor.command({ ...command, revision: "old" }), {
+    ok: false,
+  });
+  assert.equal(commands.length, 0);
+  assert.deepEqual(editor.command({ ...command, revision: "scene-1" }), {
+    ok: true,
+  });
+  assert.deepEqual(commands, [
+    { type: "previewTransform", id: "object", transform },
+  ]);
+  assert.deepEqual(editor.state.entities[0].rotation, transform.rotation);
+  assert.equal(events.length, 0);
+});
 test("captured input maps Studio coordinates to engine coordinates and commits one gesture", () => {
   const h = viewport();
   h.input("down");

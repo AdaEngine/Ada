@@ -1,0 +1,159 @@
+.numeric-vector-input {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: 0.30769rem;
+}
+.numeric-vector {
+  container-type: inline-size;
+}
+@container (max-width: 260px) {
+  .numeric-vector-input[data-columns="4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.numeric-field {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  flex: 1;
+  min-width: 0;
+  min-height: 2.15385rem;
+  border: 1px solid color-mix(in srgb, currentColor 50%, transparent);
+  border-radius: 0.38462rem;
+  background: #ffffff06;
+}
+.numeric-field > :is(button, input) {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: #cdd0d3;
+  padding: 0 0.46154rem;
+  font-size: 0.84615rem;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+.numeric-field > button {
+  cursor: ew-resize;
+  touch-action: pan-y;
+  user-select: none;
+}
+.numeric-field > button > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.numeric-field > input {
+  caret-color: white;
+}
+.numeric-field > :is(button, input):focus-visible {
+  outline-offset: -1px;
+}
+.numeric-field:focus-within,
+.numeric-field[data-phase="adjust"] {
+  border-color: var(--accent);
+}
+.numeric-field[data-phase="pressed"] {
+  background: #ffffff14;
+}
+.numeric-field[data-phase="adjust"] {
+  background: color-mix(in srgb, var(--accent) 15%, var(--panel));
+}
+.numeric-field[data-phase="adjust"] > button {
+  padding-bottom: 4px;
+}
+@media (hover: hover) {
+  .numeric-field[data-phase="idle"]:hover {
+    border-color: currentColor;
+  }
+}
+.numeric-field > .numeric-axis {
+  position: absolute;
+  inset: 0 auto 0 0;
+  min-width: 1.15rem;
+  display: grid;
+  place-items: center;
+  margin-right: -1px;
+  border-radius: 0.3rem 0.15rem 0.15rem 0.3rem;
+  background: color-mix(in srgb, currentColor 19%, transparent);
+  font-size: 0.75rem;
+  font-weight: 550;
+  pointer-events: none;
+}
+.numeric-field > .numeric-axis + :is(button, input) {
+  padding-left: 1.55rem;
+}
+.numeric-scale {
+  position: absolute;
+  inset: auto 0.38rem 2px;
+  height: 4px;
+  pointer-events: none;
+}
+.numeric-axis ~ .numeric-scale {
+  left: 1.55rem;
+}
+.numeric-scale.relative {
+  background: repeating-linear-gradient(
+    to right,
+    currentColor 0 1px,
+    transparent 1px 8px
+  );
+  background-position-x: var(--ticks);
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    black 20%,
+    black 80%,
+    transparent
+  );
+}
+.numeric-scale.relative::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 2px;
+  background: var(--accent);
+}
+.numeric-scale.bounded {
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--fraction),
+    #ffffff24 var(--fraction)
+  );
+}
+.numeric-field[data-invalid] {
+  border-color: #ef9191;
+}
+.numeric-field[data-invalid] input:focus-visible {
+  outline-color: #ef9191;
+}
+.numeric-error {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 4px);
+  left: 0;
+  width: max-content;
+  max-width: min(12rem, 55vw);
+  color: #ef9191;
+  border: 1px solid currentColor;
+  border-radius: 0.3rem;
+  background: var(--panel);
+  padding: 0.2rem 0.4rem;
+}
+@media (pointer: coarse) {
+  .numeric-field {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .numeric-field > :is(button, input) {
+    font-size: max(16px, 0.84615rem);
+  }
+  @container (max-width: 154px) {
+    .numeric-vector-input {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}

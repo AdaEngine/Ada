@@ -63,7 +63,9 @@ struct EditorAnimationTimeline: View {
                     .onChange(of: geometry.size) { _, size in model.viewportSize = size }
                     .onChange(of: model.clip?.id) { _, _ in fit(size: geometry.size) }
                     .onFocusedKeyEvent { event in
-                        guard event.status == .down else { return }
+                        guard event.status == .down else {
+                            return
+                        }
                         if event.keyCode == .escape { model.cancelPointer() }
                         if event.keyCode == .delete || event.keyCode == .backspace { model.perform { try model.deleteKeys() } }
                         if event.keyCode == .space { togglePlayback() }
@@ -90,10 +92,13 @@ struct EditorAnimationTimeline: View {
                 .accessibilityIdentifier("AdaEditor.AnimationTimeline.SelectedOnly")
             action(model.animatedOnly ? "All tracks" : "Animated only", selected: model.animatedOnly) { model.animatedOnly.toggle() }
                 .accessibilityIdentifier("AdaEditor.AnimationTimeline.AnimatedOnly")
-            EditorEnumField(cases: ["all"] + AnimationLibraryTrack.Channel.allCases.map(\.rawValue),
+            EditorEnumField(
+                cases: ["all"] + AnimationLibraryTrack.Channel.allCases.map(\.rawValue),
                 selection: Binding(get: { model.channelFilter }, set: { model.channelFilter = $0 }),
-                accessibilityID: "AdaEditor.AnimationTimeline.ChannelFilter", labels: ["all": L10n.tr("All channels")])
-                .frame(width: 140)
+                accessibilityID: "AdaEditor.AnimationTimeline.ChannelFilter",
+                labels: ["all": L10n.tr("All channels")]
+            )
+            .frame(width: 140)
             Spacer(minLength: 0)
         }.frame(height: 27)
     }
@@ -102,9 +107,14 @@ struct EditorAnimationTimeline: View {
         GeometryReader { geometry in
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
-                    EditorEnumField(cases: clipIDs, selection: Binding(get: { model.clip?.id ?? "" }, set: { model.selectClip($0) }),
-                        accessibilityID: "AdaEditor.AnimationTimeline.Clip", labels: clipLabels, localizesValues: false)
-                        .frame(width: min(180, max(100, geometry.size.width * 0.2)))
+                    EditorEnumField(
+                        cases: clipIDs,
+                        selection: Binding(get: { model.clip?.id ?? "" }, set: { model.selectClip($0) }),
+                        accessibilityID: "AdaEditor.AnimationTimeline.Clip",
+                        labels: clipLabels,
+                        localizesValues: false
+                    )
+                    .frame(width: min(180, max(100, geometry.size.width * 0.2)))
                     icon("⏮", title: "Stop", id: "Stop") { model.seek(0) }
                     icon("‹◆", title: "Previous Key", id: "PreviousKey") { model.step(-1, byKey: true) }
                     icon("‹", title: "Previous Frame", id: "PreviousFrame") { model.step(-1, byKey: false) }
@@ -112,18 +122,39 @@ struct EditorAnimationTimeline: View {
                     icon("›", title: "Next Frame", id: "NextFrame") { model.step(1, byKey: false) }
                     icon("◆›", title: "Next Key", id: "NextKey") { model.step(1, byKey: true) }
                     TimelineView(.animation(minimumInterval: 1 / 30)) { _ in
-                        field("Seconds", text: Binding(get: {
-                            seekDraft ?? String(format: "%.4f", model.time)
-                        }, set: { workspace.preview.playsAnimation = false; seekDraft = $0 }), width: 75)
-                    }.frame(width: 75, height: 25)
-                    action("Seek") { model.perform {
-                        guard let time = Double(seekDraft ?? String(model.time)), time.isFinite else { throw numericInputError() }
-                        model.seek(time)
-                        seekDraft = nil
-                    } }
-                    EditorEnumField(cases: ["0.25", "0.5", "1", "2"], selection: Binding(get: { String(format: "%.3g", model.speed) }, set: {
-                        if let speed = Double($0) { model.speed = speed; workspace.preview.playbackSpeed = speed }
-                    }), accessibilityID: "AdaEditor.AnimationTimeline.Speed", localizesValues: false).frame(width: 70)
+                        let clipID = model.clip?.id
+                        let revision = workspace.library?.revision
+                        EditorNumericField(
+                            title: "Seconds",
+                            value: seekDraft ?? String(model.time),
+                            revision: "\(clipID ?? "")|\(revision ?? "")",
+                            isCurrent: { model.clip?.id == clipID && workspace.library?.revision == revision },
+                            preferredHeight: 26,
+                            onBegin: { workspace.preview.playsAnimation = false }
+                        ) { text in
+                            workspace.preview.playsAnimation = false
+                            seekDraft = text
+                        }
+                        .accessibilityIdentifier("AdaEditor.AnimationTimeline.Time")
+                    }.frame(width: 75, height: 26)
+                    action("Seek") {
+                        model.perform {
+                            guard let time = Double(seekDraft ?? String(model.time)), time.isFinite else { throw numericInputError() }
+                            model.seek(time)
+                            seekDraft = nil
+                        }
+                    }
+                    EditorEnumField(
+                        cases: ["0.25", "0.5", "1", "2"],
+                        selection: Binding(
+                            get: { String(format: "%.3g", model.speed) },
+                            set: {
+                                if let speed = Double($0) { model.speed = speed; workspace.preview.playbackSpeed = speed }
+                            }
+                        ),
+                        accessibilityID: "AdaEditor.AnimationTimeline.Speed",
+                        localizesValues: false
+                    ).frame(width: 70)
                     if geometry.size.width >= 950 { editControls }
                     Spacer(minLength: 0)
                 }
@@ -138,7 +169,8 @@ struct EditorAnimationTimeline: View {
         action("Apply") { model.perform {
             guard let value = Double(model.durationText), value.isFinite else { throw numericInputError() }
             try model.configureDuration(value)
-        } }.disabled(!model.isEditable)
+        }
+        }.disabled(!model.isEditable)
         action(model.clip?.repeats == true ? "Loop: On" : "Loop: Off", selected: model.clip?.repeats == true) {
             model.perform { if let clip = model.clip { try model.apply([.init(kind: .configureClip, clipID: clip.id, repeats: !clip.repeats)]) } }
         }.disabled(!model.isEditable)
@@ -180,8 +212,11 @@ struct EditorAnimationTimeline: View {
         for index in first..<end {
             let row = rows[index]
             let y = Self.rulerHeight + Float(index) * Self.rowHeight - model.verticalOffset
-            context.drawRect(Rect(x: 0, y: y, width: size.width, height: Self.rowHeight - 1),
-                color: model.selectedNodes.contains(row.nodeID) ? theme.editorColors.blue.opacity(0.09) : theme.editorColors.surface.opacity(index % 2 == 0 ? 0.5 : 0.15))
+            context.drawRect(
+                Rect(x: 0, y: y, width: size.width, height: Self.rowHeight - 1),
+                color: model.selectedNodes.contains(row.nodeID)
+                    ? theme.editorColors.blue.opacity(0.09) : theme.editorColors.surface.opacity(index % 2 == 0 ? 0.5 : 0.15)
+            )
             let start = model.timeOffset - 4 / Double(model.pixelsPerSecond)
             let end = model.timeOffset + Double(max(0, size.width - Self.labelsWidth) + 4) / Double(model.pixelsPerSecond)
             for (ref, key) in model.keys(in: row, timeRange: start...end) {
@@ -201,7 +236,9 @@ struct EditorAnimationTimeline: View {
     }
 
     private func history(redo: Bool) {
-        guard let document = workspace.library else { return }
+        guard let document = workspace.library else {
+            return
+        }
         model.perform {
             if redo { try document.redo(expectedRevision: document.revision) } else { try document.undo(expectedRevision: document.revision) }
             workspace.refreshLibrary()
@@ -209,14 +246,17 @@ struct EditorAnimationTimeline: View {
     }
 
     private func togglePlayback() {
-        guard !model.hasUnkeyedPose else { model.error = L10n.tr("Insert or discard the unkeyed pose first."); return }
+        guard !model.hasUnkeyedPose else {
+            model.error = L10n.tr("Insert or discard the unkeyed pose first.")
+            return
+        }
         if workspace.preview.playsAnimation { model.timeText = String(format: "%.4f", model.time) }
         workspace.preview.playsAnimation.toggle()
     }
 
     private func field(_ title: String, text: Binding<String>, width: Float) -> some View {
-        TextField(L10n.tr(title), text: text).textFieldStyle(EditorAnimationFieldStyle(colors: theme.editorColors, height: 25))
-            .frame(width: width, height: 25)
+        EditorNumericField.bound(title, text: text, context: { model.clip?.id ?? "" }, height: 26)
+            .frame(width: width)
     }
 
     private func icon(_ glyph: String, title: String, id: String, action: @escaping () -> Void) -> some View {
@@ -245,8 +285,11 @@ private struct EditorAnimationTimelineRowsLayout: Layout {
         childProposal.width = EditorAnimationTimeline.labelsWidth
         childProposal.height = EditorAnimationTimeline.rowHeight
         for (index, child) in subviews.enumerated() {
-            child.place(at: Point(bounds.minX, bounds.minY + EditorAnimationTimeline.rulerHeight + Float(first + index) * EditorAnimationTimeline.rowHeight - scroll),
-                anchor: .topLeading, proposal: childProposal)
+            child.place(
+                at: Point(bounds.minX, bounds.minY + EditorAnimationTimeline.rulerHeight + Float(first + index) * EditorAnimationTimeline.rowHeight - scroll),
+                anchor: .topLeading,
+                proposal: childProposal
+            )
         }
     }
 }

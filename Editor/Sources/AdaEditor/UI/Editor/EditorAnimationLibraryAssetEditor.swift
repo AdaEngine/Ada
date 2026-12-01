@@ -137,7 +137,13 @@ struct EditorAnimationLibraryEditor: View {
                         if let clip {
                             Text(clip.name).font(.system(size: 12, weight: .semibold))
                             HStack {
-                                field(L10n.text("Duration"), text: $duration).frame(width: 65, height: 28)
+                                EditorNumericField.bound(
+                                    "Duration",
+                                    text: $duration,
+                                    rule: .init(minimum: 0),
+                                    context: { document.revision },
+                                    height: 28
+                                ).frame(width: 65)
                                 action("Set Duration") {
                                     guard let value = Double(duration) else { throw inputError() }
                                     try edit(.init(kind: .configureClip, clipID: clip.id, duration: value))
@@ -172,7 +178,13 @@ struct EditorAnimationLibraryEditor: View {
                             if let track {
                                 timeline(track, duration: clip.duration).frame(height: 30)
                                 HStack {
-                                    field(L10n.text("Seconds"), text: $keyTime).frame(width: 70, height: 28)
+                                    EditorNumericField.bound(
+                                        "Seconds",
+                                        text: $keyTime,
+                                        rule: .init(minimum: 0),
+                                        context: { "\(document.revision)|\(trackID)|\(keyID)" },
+                                        height: 28
+                                    ).frame(width: 70)
                                         .accessibilityIdentifier("AdaEditor.AnimationLibrary.KeyTime")
                                     if track.channel == .rotation {
                                         action(eulerDegrees ? "Euler degrees (Z, X, Y)" : "Quaternion XYZW") {

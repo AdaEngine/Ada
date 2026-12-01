@@ -2,8 +2,9 @@ import { t } from "../localization.js";
 import { parseSceneValue, stringifySceneValue } from "../scene-codec.js";
 import React from "react";
 import { studio } from "./state.js";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Icon, Mark, Button, act, entityIcon } from "./controls.jsx";
+import { isNumeric, NumericField } from "./numeric-field.jsx";
 
 const componentLabels = {
   Transform: () => t("Transform"),
@@ -20,6 +21,21 @@ const componentLabels = {
 function Inspector() {
   const s = studio,
     e = s.entity;
+  const document = s.document;
+  const generation = document?.contentGeneration;
+  const selection = e?.id;
+  const revision = useMemo(
+    () => ({ document, generation, selection }),
+    [document, generation, selection],
+  );
+  function currentRevision() {
+    return s.document === document &&
+      s.selected === selection &&
+      document?.contentGeneration === generation &&
+      !s.running
+      ? revision
+      : null;
+  }
   if (!e) return null;
   return (
     <section className="panel inspector-panel">
@@ -81,10 +97,36 @@ function Inspector() {
             </h3>
             {Object.entries(fields).map(([name, value]) => (
               <Property
-                key={name}
+                key={`${e.id}.${name}`}
+                component={component.split(".").at(-1)}
                 name={name}
                 value={value}
-                onChange={(v) => s.action(() => s.setField(component, name, v))}
+                revision={revision}
+                currentRevision={currentRevision}
+                onPreview={
+                  component === "AdaTransform.Transform" ||
+                  component === "AdaEngine.Transform"
+                    ? (candidate) =>
+                        s.previewInspectorTransform(
+                          document,
+                          generation,
+                          e.id,
+                          {
+                            ...e.components[component],
+                            [name]: candidate ?? value,
+                          },
+                        )
+                    : undefined
+                }
+                onChange={(v) => {
+                  try {
+                    s.setField(component, name, v);
+                    return true;
+                  } catch (error) {
+                    s.fail(error);
+                    return false;
+                  }
+                }}
               />
             ))}
           </div>
@@ -125,41 +167,89 @@ const fieldLabels = {
   loops: () => t("Loop"),
   autoplay: () => t("Autoplay"),
 };
-function Property({ name, value, onChange }) {
+function Property({
+  component,
+  name,
+  value,
+  revision,
+  currentRevision,
+  onPreview,
+  onChange,
+}) {
   const [draft, setDraft] = useState(stringifySceneValue(value));
   useEffect(
     () =>
       setDraft(typeof value === "string" ? value : stringifySceneValue(value)),
     [stringifySceneValue(value)],
   );
-  if (Array.isArray(value) && value.every((n) => typeof n === "number"))
+  const label = fieldLabels[name] ? fieldLabels[name]() : name;
+  if (Array.isArray(value) && value.every(isNumeric))
     return (
-      <label className="field-label">
-        {fieldLabels[name] ? fieldLabels[name]() : name}
-        <div className="vector-input">
-          {value.map((n, i) => (
-            <div key={i}>
-              <span className={"axis-" + i}>{["X", "Y", "Z", "W"][i]}</span>
-              <input
-                aria-label={t(
-                  "{0}, {1} axis",
-                  fieldLabels[name] ? fieldLabels[name]() : name,
-                  ["X", "Y", "Z", "W"][i],
-                )}
-                type="number"
-                step="0.1"
-                value={Number(n.toFixed(4))}
-                onChange={(e) => {
+      <div
+        className="field-label numeric-vector"
+        role="group"
+        aria-label={label}
+      >
+        {label}
+        <div
+          className="numeric-vector-input"
+          data-columns={value.length}
+          style={{ "--columns": value.length }}
+        >
+          {value.map((number, index) => {
+            const axis = ["X", "Y", "Z", "W"][index] ?? String(index + 1);
+            return (
+              <NumericField
+                key={index}
+                label={t("{0}, {1} axis", label, axis)}
+                value={number}
+                axis={axis}
+                axisIndex={index}
+                revision={revision}
+                currentRevision={currentRevision}
+                onPreview={
+                  onPreview
+                    ? (candidate) => {
+                        if (candidate === null) {
+                          onPreview(null);
+                          return;
+                        }
+                        const next = [...value];
+                        next[index] = candidate;
+                        onPreview(next);
+                      }
+                    : undefined
+                }
+                onChange={(candidate) => {
                   const next = [...value];
-                  next[i] = Number(e.target.value);
-                  onChange(next);
+                  next[index] = candidate;
+                  return onChange(next);
                 }}
               />
-            </div>
-          ))}
+            );
+          })}
         </div>
-      </label>
+      </div>
     );
+  if (isNumeric(value)) {
+    const materialFactor =
+      component === "Mesh3DComponent" &&
+      ["roughness", "metallic"].includes(name);
+    return (
+      <div className="field-label" role="group" aria-label={label}>
+        {label}
+        <NumericField
+          label={label}
+          value={value}
+          revision={revision}
+          currentRevision={currentRevision}
+          onChange={onChange}
+          bounds={materialFactor ? [0, 1] : undefined}
+          integer={component === "Camera" && name === "renderOrder"}
+        />
+      </div>
+    );
+  }
   if (value && typeof value === "object" && "red" in value) {
     const hex =
       "#" +

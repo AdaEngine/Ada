@@ -23,7 +23,7 @@ extension UIContainerView: UITextEditingCommandHandling {
             return true
         }
 
-        if let textField = focusManager.focusedNode as? TextFieldViewNode {
+        if let textField = focusManager.focusedNode as? TextFieldViewNode, textField.isFocused {
             textField.perform(command)
             return true
         }

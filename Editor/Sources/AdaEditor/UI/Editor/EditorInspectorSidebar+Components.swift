@@ -68,10 +68,9 @@ extension EditorInspectorSidebar {
                         fieldControl(
                             fieldID: "\(object.identifier).\(field.field.key)",
                             value: field.value,
-                            kind: field.field.kind,
-                            isEditable: field.field.isEditable,
+                            field: field.field,
                             scalarBinding: viewModel.scriptableObjectFieldBinding(identifier: object.identifier, field: field.field),
-                            axisBinding: { _ in viewModel.scriptableObjectFieldBinding(identifier: object.identifier, field: field.field) }
+                            axisBinding: { viewModel.scriptableObjectVectorAxisBinding(identifier: object.identifier, field: field.field, axis: $0) }
                         )
                     }
                     .padding(.leading, Float(row.level) * 10)
