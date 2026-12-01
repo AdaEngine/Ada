@@ -284,10 +284,11 @@ struct EditorAnimationGraphEditor: View {
 
     @ViewBuilder
     private func eventsEditor(_ node: AnimationGraph.Node) -> some View {
+        let duration = model.clips.first { $0.name == node.clip }?.duration
         Text(L10n.text("CLIP EVENTS")).font(.system(size: 10, weight: .semibold)).foregroundColor(theme.editorColors.muted)
         ForEach(Array(node.events.indices), id: \.self) { index in
             HStack(spacing: 5) {
-                number("Seconds", value: node.events[index].time, id: "EventTime.\(index)", nodeID: node.id) {
+                number("Seconds", value: node.events[index].time, id: "EventTime.\(index)", nodeID: node.id, rule: .init(minimum: 0, maximum: duration)) {
                     $0.events[index].time = $1
                 }
                 TextField(
@@ -346,7 +347,7 @@ struct EditorAnimationGraphEditor: View {
                 isCurrent: { model.revision == revision && model.selectedNodeID == nodeID },
                 preview: { text in
                     let number = text.flatMap { Double($0) }
-                    model.previewNumericEdit(nodeID, at: revision, edit: number.map { value in { edit(&$0, value) } })
+                    try model.previewNumericEdit(nodeID, at: revision, edit: number.map { value in { edit(&$0, value) } })
                     return text
                 },
                 preferredHeight: 28

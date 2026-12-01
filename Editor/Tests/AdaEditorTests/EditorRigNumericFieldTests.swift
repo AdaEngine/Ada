@@ -7,7 +7,7 @@ import Testing
 
 extension EditorAnimationAuthoringTests {
     @Test
-    func graphNumericPreviewDoesNotChangeHistoryUntilRelease() throws {
+    func graphNumericPreviewDoesNotChangeHistoryUntilRelease() async throws {
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Tests/AdaEngineTests/Fixtures/SkeletalGardenAssets/GardenRobot.glb")
@@ -18,22 +18,49 @@ extension EditorAnimationAuthoringTests {
         let revision = model.revision
         let nodeID = original.root
 
-        model.previewNumericEdit(nodeID, at: revision) { $0.inputs[0].weight = 0.25 }
+        try model.previewNumericEdit(nodeID, at: revision) { $0.inputs[0].weight = 0.25 }
         #expect(model.previewGraph?.nodes.last?.inputs.first?.weight == 0.25)
         #expect(model.graph == original)
         #expect(model.revision == revision)
         #expect(model.undoStack.isEmpty)
-        model.previewNumericEdit(nodeID, at: revision) { $0.inputs[0].weight = -1 }
+        #expect(throws: AnimationGraphError.invalidWeight) {
+            try model.previewNumericEdit(nodeID, at: revision) { $0.inputs[0].weight = -1 }
+        }
         #expect(model.previewGraph?.nodes.last?.inputs.first?.weight == 0.25)
 
-        model.previewNumericEdit(nodeID, at: revision, edit: nil)
+        try model.previewNumericEdit(nodeID, at: revision, edit: nil)
         #expect(model.previewGraph == original)
-        model.previewNumericEdit(nodeID, at: revision) { $0.inputs[0].weight = 0.75 }
+        try model.previewNumericEdit(nodeID, at: revision) { $0.inputs[0].weight = 0.75 }
         model.editNode(nodeID) { $0.inputs[0].weight = 0.75 }
         #expect(model.previewGraph == model.graph)
         #expect(model.undoStack.count == 1)
-        model.previewNumericEdit(nodeID, at: revision) { $0.inputs[0].weight = 0.25 }
+        try model.previewNumericEdit(nodeID, at: revision) { $0.inputs[0].weight = 0.25 }
         #expect(model.previewGraph?.nodes.last?.inputs.first?.weight == 0.75)
+
+        let clipNode = try #require(model.graph.nodes.first { $0.kind == .clip })
+        model.selectedNodeID = clipNode.id
+        model.editNode(clipNode.id) { $0.events.append(.init(time: 0.1, name: "Step")) }
+        let beforeDrag = model.graph
+        let beforeHistory = model.undoStack.count
+        let container = UIContainerView(rootView: EditorAnimationGraphEditor(model: model, presentation: .inspector).theme(.adaEditor))
+        container.frame = Rect(x: 0, y: 0, width: 420, height: 600)
+        container.bounds.size = container.frame.size
+        for _ in 0..<4 {
+            await Task.yield()
+            container.update(1 / 60)
+            container.layoutIfNeeded()
+        }
+        let selector = UINodeSelector.accessibilityIdentifier("AdaEditor.AnimationGraph.EventTime.0")
+        let field = try #require(container.uiFindNodes(matching: selector).first?.absoluteFrame)
+        let start = Point(field.midX, field.midY)
+        let end = start + Point(-47, 0)
+        container.onMouseEvent(MouseEvent(window: RID(), button: .left, mousePosition: start, phase: .began, modifierKeys: [], time: 0))
+        container.onMouseEvent(MouseEvent(window: RID(), button: .left, mousePosition: end, phase: .changed, modifierKeys: [], time: 0))
+        #expect(model.graph == beforeDrag)
+        #expect(model.previewGraph?.nodes.first?.events.first?.time == 0)
+        container.onMouseEvent(MouseEvent(window: RID(), button: .left, mousePosition: end, phase: .ended, modifierKeys: [], time: 0))
+        #expect(model.validGraph?.nodes.first?.events.first?.time == 0)
+        #expect(model.undoStack.count == beforeHistory + 1)
     }
 
     @Test

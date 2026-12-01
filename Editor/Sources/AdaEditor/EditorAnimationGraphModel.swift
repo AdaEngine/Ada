@@ -159,7 +159,7 @@ final class EditorAnimationGraphModel {
         edit(&graph.nodes[index])
     }
 
-    func previewNumericEdit(_ id: String, at expectedRevision: String, edit: ((inout AnimationGraph.Node) -> Void)?) {
+    func previewNumericEdit(_ id: String, at expectedRevision: String, edit: ((inout AnimationGraph.Node) -> Void)?) throws {
         guard revision == expectedRevision else {
             return
         }
@@ -171,13 +171,9 @@ final class EditorAnimationGraphModel {
             return
         }
         edit(&candidate.nodes[index])
-        do {
-            try checkGraphBudget(candidate)
-            try candidate.validate(rig: rig, clips: clips)
-            numericPreview = candidate
-        } catch {
-            // Keep the last preview while the draft crosses an invalid value.
-        }
+        try checkGraphBudget(candidate)
+        try candidate.validate(rig: rig, clips: clips)
+        numericPreview = candidate
     }
 
     func addNode(_ kind: AnimationGraph.Node.Kind) {
