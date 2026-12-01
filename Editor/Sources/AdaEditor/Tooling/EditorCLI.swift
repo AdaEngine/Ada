@@ -273,6 +273,8 @@ enum EditorCLI {
             let path = FileManager.default.fileExists(atPath: root.appendingPathComponent(relative).path) ? relative : source.path
             return AdaScriptSource(path: path, source: source.source)
         }
+        let swiftProtocols = try AdaScriptSwiftProtocol.contracts(at: root)
+        try AdaScriptSwiftProtocolAnalyzer.validate(sources: sources, contracts: swiftProtocols)
         var environment = AdaScriptTypeEnvironment.standard
         environment.register(schemas: try AdaScriptSchemaParser.parse(sources: sources))
         try AdaScriptAnalyzer.analyze(sources: sources, environment: environment).requireValidTypes(mode: project.build.adaScriptTypeChecking)
@@ -345,6 +347,16 @@ enum EditorCLI {
         if error is CancellationError {
             report.exitCode = 130
             report.diagnostics = [.init(code: "cancelled", message: "Command cancelled.")]
+        } else if let interfaceError = error as? AdaScriptSwiftProtocolValidationError {
+            report.diagnostics = interfaceError.diagnostics.map { issue in
+                .init(
+                    code: "adascript.swift-protocol",
+                    message: issue.message,
+                    file: issue.path,
+                    line: issue.range.start.line + 1,
+                    column: issue.range.start.utf16Column + 1
+                )
+            }
         } else if let typeError = error as? AdaScriptTypeCheckingError {
             report.diagnostics = typeError.issues.map { issue in
                 .init(

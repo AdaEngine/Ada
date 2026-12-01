@@ -240,6 +240,10 @@ struct EditorInspectorSidebar: View {
             }
             if [EditorBuiltInComponentType.uiComponent, EditorBuiltInComponentType.companionPanel].contains(field.typeName), field.field.key == "scriptBindings" {
                 scriptUIBindingsEditor(field)
+            } else if [EditorBuiltInComponentType.uiComponent, EditorBuiltInComponentType.companionPanel].contains(field.typeName),
+                field.field.key == "scriptActions" {
+                EditorScriptActionsView(model: viewModel, field: field)
+                    .id(viewModel.selectedEntity?.editorID)
             } else if [EditorBuiltInComponentType.physicsBody2D, EditorBuiltInComponentType.physicsBody3D].contains(field.typeName), field.field.key == "shapes" {
                 EditorPhysicsShapesField(
                     text: viewModel.componentFieldBinding(typeName: field.typeName, field: field.field),

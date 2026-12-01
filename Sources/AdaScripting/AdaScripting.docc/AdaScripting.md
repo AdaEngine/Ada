@@ -43,6 +43,7 @@ AdaEditor projects configure automatic script discovery by default. For an exist
 - <doc:AdaScriptLanguage>
 - <doc:AdaScriptAnnotations>
 - <doc:AdaScriptLibraries>
+- <doc:AdaScriptSwiftProtocols>
 
 ### ECS Integration
 

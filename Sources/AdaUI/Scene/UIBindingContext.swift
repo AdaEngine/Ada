@@ -9,6 +9,7 @@ public final class UIBindingContext {
     private var values: [String: UIValue]
     @ObservationIgnored private var bindings: [String: Binding<UIValue>] = [:]
     @ObservationIgnored private var handlers: [String: Action] = [:]
+    @ObservationIgnored var declaredActions: [String: UIActionSignature] = [:]
     public private(set) var diagnostics: [UIDiagnostic] = []
     public private(set) var revision: UInt64 = 0
 
@@ -76,6 +77,10 @@ public final class UIBindingContext {
 
     public func on(_ name: String, perform action: @escaping Action) { handlers[name] = action }
     public func hasAction(_ name: String) -> Bool { handlers[name] != nil || parent?.hasAction(name) == true }
+
+    func actionSignature(_ name: String) -> UIActionSignature? {
+        declaredActions[name] ?? parent?.actionSignature(name)
+    }
     public func invalidate() { revision &+= 1 }
 
     public func perform(_ name: String, arguments: [String: UIValue] = [:]) {
@@ -86,6 +91,13 @@ public final class UIBindingContext {
                     return
                 }
                 throw UIDiagnostic("Missing action '\(name)'.")
+            }
+            if let signature = actionSignature(name) {
+                for parameter in signature.parameters {
+                    guard let value = arguments[parameter.name], parameter.type.accepts(value) else {
+                        throw UIDiagnostic("Invalid '\(parameter.name)' argument for action '\(name)'.")
+                    }
+                }
             }
             try action(arguments)
             revision &+= 1
@@ -104,13 +116,15 @@ public final class UIBindingContext {
         let values: [String: UIValue]
         let bindings: [String: Binding<UIValue>]
         let handlers: [String: Action]
+        let declaredActions: [String: UIActionSignature]
     }
 
-    func snapshot() -> Snapshot { Snapshot(values: values, bindings: bindings, handlers: handlers) }
+    func snapshot() -> Snapshot { Snapshot(values: values, bindings: bindings, handlers: handlers, declaredActions: declaredActions) }
     func restore(_ snapshot: Snapshot) {
         values = snapshot.values
         bindings = snapshot.bindings
         handlers = snapshot.handlers
+        declaredActions = snapshot.declaredActions
         revision &+= 1
     }
 

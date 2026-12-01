@@ -14,6 +14,8 @@ struct EditorCenterWorkbench: View {
     var onSceneInspectorRequested: (() -> Void)?
     let onSourceHover: ((EditorTextDocument, EditorSourceLocation?) -> Void)?
     let onGoToDefinition: ((EditorTextDocument, EditorSourceLocation) -> Void)?
+    var onOpenSourceReference: ((EditorSourceReference) -> Void)? = nil
+    var onSourceReferenceViewport: ((EditorTextDocument, Range<Int>) -> Void)? = nil
     let onCompletionPosition: ((EditorTextDocument, EditorSourceLocation, String) -> Void)?
     let onCompletionRequest: ((EditorTextDocument, EditorSourceLocation, String) -> Void)?
     let onApplyCompletion: ((EditorCompletionItem, EditorTextDocument) -> Void)?
@@ -706,6 +708,8 @@ extension EditorCenterWorkbench {
             colorPalette: viewModel.codeColorPalette,
             onSourceHover: onSourceHover,
             onGoToDefinition: onGoToDefinition,
+            onOpenSourceReference: onOpenSourceReference,
+            onSourceReferenceViewport: onSourceReferenceViewport,
             onCompletionPosition: onCompletionPosition,
             onCompletionRequest: onCompletionRequest,
             onApplyCompletion: onApplyCompletion,

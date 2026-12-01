@@ -84,6 +84,12 @@ public struct GravityDefinition: Equatable, Hashable, Sendable {
     }
 }
 
+public struct GravityReferenceGroup: Equatable, Sendable {
+    public let name: String
+    public let range: GravitySourceRange
+    public let references: [GravityDefinition]
+}
+
 public enum GravityCompletionKind: Int, Equatable, Hashable, Sendable {
     case method = 2
     case function = 3

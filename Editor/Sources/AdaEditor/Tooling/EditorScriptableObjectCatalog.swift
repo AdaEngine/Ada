@@ -17,6 +17,7 @@ struct EditorScriptableObjectDescriptor: Equatable, Sendable {
     var requiredComponentTypeNames: [String]
     var sourcePath: String
     var version: Int
+    var uiActions: [String: Int] = [:]
 }
 
 struct EditorScenePlayRuntime: Sendable {
@@ -92,9 +93,14 @@ enum EditorScriptableObjectCatalogLoader {
     static func makeResult(project: AdaProject, sources: [AdaScriptSource]) throws -> Result {
         let schemas = try AdaScriptSchemaParser.parseScriptables(sources: sources)
         let componentDescriptors = EditorComponentRegistry.descriptors
+        let uiActions = AdaScriptUIActionDeclarations.analyze(sources: sources).actions
         return Result(
             dataComponents: EditorScriptComponentCatalog.makeComponents(from: try AdaScriptSchemaParser.parse(sources: sources)),
-            descriptors: schemas.map { makeEditorDescriptor($0, componentDescriptors: componentDescriptors) }.sorted { $0.name < $1.name },
+            descriptors: schemas.map { schema in
+                var descriptor = makeEditorDescriptor(schema, componentDescriptors: componentDescriptors)
+                descriptor.uiActions = uiActions[schema.name] ?? [:]
+                return descriptor
+            }.sorted { $0.name < $1.name },
             playRuntime: EditorScenePlayRuntime(
                 moduleName: project.runtime.moduleName,
                 schemas: schemas.map(makeRuntimeSchema),

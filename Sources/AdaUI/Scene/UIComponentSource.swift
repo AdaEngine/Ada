@@ -14,6 +14,7 @@ public struct UIComponentSource: Codable, Hashable, Sendable {
     public var inputs: [String: UIValue]
     /// Input names mapped to exported fields of scripts attached to this UI entity.
     public var scriptBindings: [String: UIScriptFieldBinding]
+    public var scriptActions: [String: UIScriptActionBinding]
 
     public init(
         kind: Kind = .ui,
@@ -21,7 +22,8 @@ public struct UIComponentSource: Codable, Hashable, Sendable {
         identifier: String = "",
         contextName: String = "",
         inputs: [String: UIValue] = [:],
-        scriptBindings: [String: UIScriptFieldBinding] = [:]
+        scriptBindings: [String: UIScriptFieldBinding] = [:],
+        scriptActions: [String: UIScriptActionBinding] = [:]
     ) {
         self.kind = kind
         self.path = path
@@ -29,9 +31,10 @@ public struct UIComponentSource: Codable, Hashable, Sendable {
         self.contextName = contextName
         self.inputs = inputs
         self.scriptBindings = scriptBindings
+        self.scriptActions = scriptActions
     }
 
-    private enum CodingKeys: String, CodingKey { case kind, path, identifier, contextName, inputs, scriptBindings }
+    private enum CodingKeys: String, CodingKey { case kind, path, identifier, contextName, inputs, scriptBindings, scriptActions }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -41,7 +44,8 @@ public struct UIComponentSource: Codable, Hashable, Sendable {
             identifier: try container.decodeIfPresent(String.self, forKey: .identifier) ?? "",
             contextName: try container.decodeIfPresent(String.self, forKey: .contextName) ?? "",
             inputs: try container.decodeIfPresent([String: UIValue].self, forKey: .inputs) ?? [:],
-            scriptBindings: try container.decodeIfPresent([String: UIScriptFieldBinding].self, forKey: .scriptBindings) ?? [:]
+            scriptBindings: try container.decodeIfPresent([String: UIScriptFieldBinding].self, forKey: .scriptBindings) ?? [:],
+            scriptActions: try container.decodeIfPresent([String: UIScriptActionBinding].self, forKey: .scriptActions) ?? [:]
         )
     }
 }
@@ -54,6 +58,17 @@ public struct UIScriptFieldBinding: Codable, Hashable, Sendable {
     public init(script: String, field: String) {
         self.script = script
         self.field = field
+    }
+}
+
+/// An action handler on a script attached to the same entity as the UI component.
+public struct UIScriptActionBinding: Codable, Hashable, Sendable {
+    public var script: String
+    public var method: String
+
+    public init(script: String, method: String) {
+        self.script = script
+        self.method = method
     }
 }
 
@@ -74,7 +89,7 @@ public final class UIComponentRuntime {
 
     /// Validates persisted mappings without constructing a view or executing gameplay scripts.
     public func validateScriptBindings(source: UIComponentSource) throws {
-        guard !source.scriptBindings.isEmpty else {
+        guard !source.scriptBindings.isEmpty || !source.scriptActions.isEmpty else {
             return
         }
         guard source.kind == .ui else {
@@ -86,6 +101,9 @@ public final class UIComponentRuntime {
         let document = try resources.load(resources.resolve(source.path))
         if let name = source.scriptBindings.keys.first(where: { name in !document.inputs.contains { $0.name == name } }) {
             throw UIDiagnostic("UI input '\(name)' is not declared in '\(source.path)'.")
+        }
+        if let name = source.scriptActions.keys.first(where: { key in !document.actions.contains { $0.name == key } }) {
+            throw UIDiagnostic("UI action '\(name)' is not declared in '\(source.path)'.")
         }
     }
 
@@ -154,13 +172,13 @@ final class UIComponentStorage: Sendable {
     @MainActor var scriptData: UIScriptBindingData?
 
     @MainActor func bindingData() -> UIScriptBindingData? {
-        guard let source, !source.scriptBindings.isEmpty else {
+        guard let source, !source.scriptBindings.isEmpty || !source.scriptActions.isEmpty else {
             return nil
         }
         if let scriptData {
             return scriptData
         }
-        let data = UIScriptBindingData(values: source.inputs)
+        let data = UIScriptBindingData(values: source.inputs, actions: source.scriptActions)
         scriptData = data
         return data
     }

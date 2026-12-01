@@ -17,6 +17,8 @@ struct EditorCodeFileView: View {
     let colorPalette: EditorCodeColorPalette
     let onSourceHover: ((EditorTextDocument, EditorSourceLocation?) -> Void)?
     let onGoToDefinition: ((EditorTextDocument, EditorSourceLocation) -> Void)?
+    var onOpenSourceReference: ((EditorSourceReference) -> Void)? = nil
+    var onSourceReferenceViewport: ((EditorTextDocument, Range<Int>) -> Void)? = nil
     let onCompletionPosition: ((EditorTextDocument, EditorSourceLocation, String) -> Void)?
     let onCompletionRequest: ((EditorTextDocument, EditorSourceLocation, String) -> Void)?
     let onApplyCompletion: ((EditorCompletionItem, EditorTextDocument) -> Void)?
@@ -32,6 +34,7 @@ struct EditorCodeFileView: View {
     var debugger: EditorDebugger?
     var appearanceSettings: EditorAppearanceSettings = .shared
 
+    @State private var referencePlacements: [TextEditorLineAnnotationPlacement] = []
     @State private var caret = EditorCodeCaretState()
     @State private var highlighting = EditorCodeHighlightState()
     @Environment(\.theme) private var theme
@@ -56,7 +59,8 @@ struct EditorCodeFileView: View {
             } else {
                 codeEditor
                     .overlay(anchor: .topLeading) {
-                        ZStack {
+                        ZStack(anchor: .topLeading) {
+                            referenceAnnotations
                             if let description = document.sourceHoverDescription,
                                 !description.isEmpty,
                                 document.sourceHoverRange != nil {
@@ -304,10 +308,31 @@ extension EditorCodeFileView {
         }
     }
 
+    private var referenceAnnotations: some View {
+        GeometryReader { geometry in
+            let visible = referencePlacements.filter {
+                document.referenceGroups.indices.contains($0.id) && $0.bounds.minY >= 0 && $0.bounds.maxY <= geometry.size.height - 20
+            }
+            EditorReferenceAnnotationLayout(placements: visible) {
+                ForEach(visible, id: \.id) { placement in
+                    if let onOpenSourceReference {
+                        let group = document.referenceGroups[placement.id]
+                        EditorReferenceAnnotation(
+                            group: group,
+                            showsName: document.referenceGroups.filter { $0.declaration.start.line == group.declaration.start.line }.count > 1,
+                            font: AdaEditorCodeFont.font(family: fontFamily, weight: fontWeight, size: max(10, fontSize * 0.8)),
+                            open: onOpenSourceReference
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     private var sourceInteraction: TextEditorSourceInteraction? {
         let supportsLanguageTooling = document.language.supportsLanguageTooling
 
-        return TextEditorSourceInteraction(
+        var interaction = TextEditorSourceInteraction(
             lineMarkers: debugLineMarkers,
             gutterHoverColor: supportsBreakpoints ? Color.red.opacity(0.38) : nil,
             executionLine: debugExecutionLine,
@@ -318,6 +343,7 @@ extension EditorCodeFileView {
             },
             hoveredRange: document.sourceHoverRange?.textEditorRange,
             focusedRange: document.focusedRange?.textEditorRange,
+            focusRevision: document.sourceFocusRevision,
             onHover: { position in
                 guard supportsLanguageTooling else {
                     return
@@ -381,6 +407,18 @@ extension EditorCodeFileView {
                 border: theme.editorColors.border.opacity(0.65)
             )
         )
+        if let onSourceReferenceViewport {
+            interaction.onVisibleSourceLines = { onSourceReferenceViewport(document, $0) }
+        }
+        if onOpenSourceReference != nil {
+            interaction.lineAnnotations = document.referenceGroups.enumerated().map {
+                TextEditorLineAnnotation(id: $0.offset, line: $0.element.declaration.start.line)
+            }
+            interaction.onLineAnnotationLayout = { placements in
+                if referencePlacements != placements { referencePlacements = placements }
+            }
+        }
+        return interaction
     }
 
     private var debugLineMarkers: [TextEditorLineMarker] {

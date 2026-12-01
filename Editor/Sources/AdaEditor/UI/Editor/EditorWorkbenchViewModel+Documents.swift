@@ -284,6 +284,9 @@ extension EditorWorkbenchViewModel {
         }
         if didSave, let saved = textDocument(id: documentID) {
             recordAchievementSave(text: saved, previousContent: previousContent)
+            if let path = saved.absolutePath, saved.content != previousContent {
+                onSourceDocumentSaved?(path)
+            }
         }
         return didSave
     }

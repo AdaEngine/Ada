@@ -48,6 +48,7 @@ extension TextEditorViewNode {
         self.textLayoutCache.removeAll(keepingCapacity: true)
         self.foldRangesCache = nil
         self.displayedLinesCache = nil
+        self.annotationsLayoutCache = nil
         self.collapsedFoldLines.removeAll()
         self.cachedOccurrenceSelectionRange = nil
         self.cachedOccurrenceWord = nil
@@ -102,7 +103,12 @@ extension TextEditorViewNode {
 
         let y = max(0, point.y - textRect.origin.y)
         let x = max(0, point.x - textRect.origin.x)
-        let line = self.sourceLine(atDisplayRow: Int(y / max(1, lineHeight)))
+        let count = displayedLines().count
+        let layout = annotationLayout()
+        let visualCount = layout?.rows.count ?? count
+        let visualIndex = min(max(0, visualCount - 1), Int(y / max(1, lineHeight)))
+        let textRow = sourceRow(atVisualRow: visualIndex, count: count, layout: layout, includeAnnotationRows: true) ?? 0
+        let line = self.sourceLine(atDisplayRow: textRow)
         let column = self.closestColumn(toX: x, in: lines[line].text, font: font, pointSize: pointSize)
         return self.offset(line: line, column: column, lines: lines)
     }
@@ -203,7 +209,7 @@ extension TextEditorViewNode {
         let lineText = lines.indices.contains(position.line) ? lines[position.line].text : ""
         return Rect(
             x: textRect.minX + self.caretXOffset(forColumn: position.column, in: lineText, font: font, pointSize: pointSize),
-            y: textRect.minY + Float(self.displayRow(forLine: position.line)) * lineHeight,
+            y: textRect.minY + Float(visualRow(forSourceRow: displayRow(forLine: position.line), layout: annotationLayout())) * lineHeight,
             width: Constants.caretLineWidth,
             height: lineHeight
         )
@@ -221,12 +227,12 @@ extension TextEditorViewNode {
     }
 
     func visibleLineRange(lineHeight: Float, viewportHeight: Float) -> Range<Int> {
-        let displayed = self.displayedLines()
+        let displayedCount = annotationLayout()?.rows.count ?? displayedLines().count
         let scrollY = self.nearestScrollView()?.contentOffset.y ?? 0
         let firstLine = max(0, Int(max(0, scrollY - self.textContentRect().minY) / max(1, lineHeight)))
         let visibleCount = max(1, Int((viewportHeight / max(1, lineHeight)).rounded(.up)) + 2)
-        let lowerBound = min(displayed.count, firstLine)
-        return lowerBound..<min(displayed.count, lowerBound + visibleCount)
+        let lowerBound = min(displayedCount, firstLine)
+        return lowerBound..<min(displayedCount, lowerBound + visibleCount)
     }
 
     func isTap(at position: Point, start: Point?) -> Bool {

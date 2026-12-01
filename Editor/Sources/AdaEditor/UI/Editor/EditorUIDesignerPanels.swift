@@ -143,7 +143,7 @@ extension EditorUISceneEditor {
                                         placeholder: "Handler name",
                                         text: Binding(
                                             get: { model.selectedNode?.actions[action.name] ?? "" },
-                                            set: { value in model.updateSelected { $0.actions[action.name] = value.isEmpty ? nil : value } }
+                                            set: { value in model.setAction(value, for: action, on: node.id) }
                                         )
                                     )
                                 }

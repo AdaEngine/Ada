@@ -71,6 +71,28 @@
         ]
       },
       {
+        "kind": "text",
+        "text": "Above AdaScript and Swift declarations, the editor can show the number of source references. Select a count to view its locations and jump to a usage. See Find references from the code editor for examples and Swift indexing behavior.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Find references from the code editor",
+            "destination": "CodeReferenceCounts"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "To connect a game button or text field to a script on the same entity, follow UI Scene actions.",
+        "level": 0,
+        "links": [
+          {
+            "title": "UI Scene actions",
+            "destination": "UIScenes"
+          }
+        ]
+      },
+      {
         "kind": "heading",
         "text": "Generate pixel art",
         "level": 2,
@@ -1161,7 +1183,7 @@
       },
       {
         "kind": "text",
-        "text": "• Getting Started with AdaScript\n• AdaScript Basics\n• AdaScript Language\n• AdaScript Annotation Reference\n• AdaScript Libraries",
+        "text": "• Getting Started with AdaScript\n• AdaScript Basics\n• AdaScript Language\n• AdaScript Annotation Reference\n• AdaScript Libraries\n• Implement Swift protocols in AdaScript",
         "level": 0,
         "links": [
           {
@@ -1183,6 +1205,10 @@
           {
             "title": "AdaScript Libraries",
             "destination": "AdaScriptLibraries"
+          },
+          {
+            "title": "Implement Swift protocols in AdaScript",
+            "destination": "AdaScriptSwiftProtocols"
           }
         ]
       },
@@ -2446,6 +2472,286 @@
       {
         "kind": "text",
         "text": "Benchmark scripting changes with multiple archetypes and chunks and compare\nthem with a typed Swift query. Validate semantics before drawing performance\nconclusions.",
+        "level": 0,
+        "links": []
+      }
+    ]
+  },
+  {
+    "id": "CodeReferenceCounts",
+    "title": "Find references from the code editor",
+    "section": "Editor",
+    "source": "Editor/Documentation/CodeReferenceCounts.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Ada Studio displays reference counts above functions, methods, variables and\nproperties in AdaScript and Swift files in the desktop workbench. A count covers\nsource occurrences that the language service can resolve in the current project.\nFor variables the count includes reads and writes.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Select a positive count to open the references menu. It groups locations by\nproject-relative file path and shows each location's line, column and nearby\nsource. Select a row to open the file and reveal the occurrence. From the\nkeyboard, focus the count, press Enter, choose a row with Up or Down, and press\nEnter to jump. Escape closes the menu.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "AdaScript example",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "    func reward() {\n        return 2;\n    }",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "    func collect() {\n        var coins = reward();\n        System.print(coins);\n    }",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The two counts above reward and coins each show one reference. The reference\non reward opens the initializer of coins. AdaScript counts current open\nbuffers, including unsaved edits.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Swift example",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "    func reward() -> Int {\n        2\n    }",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "    func collect() {\n        let coins = reward()\n        print(coins)\n    }",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In an indexed SwiftPM workspace, selecting the count above reward opens the\ncall in collect. The local count for coins uses the active Swift buffer.\nProject-wide Swift counts require a current SourceKit-LSP index. If a\ncross-file count has not reappeared after a source edit, build the package\nto refresh its index.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A zero count means the analysis found zero resolved uses. Dynamic calls and\nengine callbacks may still use the declaration. During analysis or when a\ncurrent index is unavailable, the editor withholds the count.",
+        "level": 0,
+        "links": []
+      }
+    ]
+  },
+  {
+    "id": "UIScenes",
+    "title": "UI scenes",
+    "section": "Editor",
+    "source": "Editor/Documentation/UIScenes.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Create a **UI Scene** from the project browser's **New** menu. `.ui` files contain\nversioned YAML and open in a dedicated designer. They are reusable AdaUI resources,\nnot entity scenes.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The palette inserts into the selected container. Compose with HStack, VStack,\nZStack, Grid and lazy stacks; use ScrollView around overflowing content. Drag\ncomponents from the palette, existing hierarchy rows, or elements on the canvas.\nThe highlighted container accepts the drop; VStack/HStack show an insertion line.\nHierarchy rows accept nesting in the middle and sibling insertion at their edges.\nEmpty canvas space creates a `FreeLayout` around the existing root, preserving its\nlayout. Free children use the `relativePosition` modifier: X/Y run from 0 to 1 over\nthe space remaining after measuring the child, so resizing needs no manual anchors.\nMoving back into a stack removes free positioning. Each drop is one Undo step;\nEscape, cancelled touches and dropping outside the designer cancel the operation.\nOn iPad, hold for 300 ms to drag; a quick swipe scrolls. Compact layouts reveal the\ncanvas while retaining the active drag. New FreeLayout assets require a runtime\nthat includes these descriptors; existing assets keep their layout.\nThe inspector edits properties, bindings, actions and ordered modifiers. Select\n**Add content from palette** on a background/overlay modifier to fill its content\nslot. **Design** selects and arranges nodes; **Interact** runs the controls against preview data.\n**YAML** exposes the source, including diagnostics for unresolved exports.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The root inspector declares inputs with types and preview defaults, and named\nactions. Property **Value / Binding** switches between a literal and a data path.\nIf reads a boolean binding; ForEach reads an array and a stable `idKey`, exposing\nits current object as `item`. View state survives reordering by ID. A UI node\nincludes another `.ui`, with explicit input and action mappings. Open that source\nwith **Open UI source**. Include cycles are errors.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Runtime",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "let data = UIBindingContext(values: [\"playerName\": .string(\"Ada\")])\ndata.on(\"startGame\") { arguments in /* start the game */ }\nlet component = try UIComponent(\n    ui: \"HUD.ui\", context: data, behaviour: .overlay,\n    resourceRoot: assetsDirectory\n)",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`data.bind(\"playerName\", to: ...)` connects a `Binding<UIValue>` to existing game\nstate. Contexts are main-actor isolated. Factories receive detached values,\nbindings and scoped actions; they must not access a VM or mutate the ECS world\nwhile constructing a View. Custom control event callbacks use `inputs.perform`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Bind a designed Text to a gameplay script",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. In the UI Editor, declare a string input `title` under **Inputs & actions**,\n   with a preview default such as `Hello`.\n2\\. Select the Text, switch its `text` property to **Binding**, and select/type `title`.\n3\\. In the entity scene, attach the gameplay script and a **UI Component** to the\n   same entity. Choose the `.ui` file as the component source.\n4\\. Under **Script field bindings**, press **+ Binding**. Choose the UI input,\n   the attached script's identifier, and its exported field. Leave **Data context** empty.\n5\\. Save the entity scene and press Play. The UI Editor uses preview defaults;\n   gameplay fields are evaluated in Play mode.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For example, attach this AdaScript:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@scriptable(id: \"game.hud\")\nclass HUD {\n    @export var title = \"Hello\";\n\n    func ready(context) {\n        title = \"Game started\";\n    }\n\n    // Assign title from update, event, or other gameplay code as needed.\n}",
+        "language": "adascript",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The mapping is stored in the `.ascn` UI component, so it survives reopening the\nproject. Only exported fields of scripts on the same entity are eligible. UI\ninput and field types must agree: for a Text's `text`, export a string (format\nnumeric scores in game code). Object inputs also support paths such as `player.name`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The equivalent runtime setup is:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "let ui = UIComponent(source: .init(\n    path: \"@res://HUD.ui\",\n    scriptBindings: [\"title\": .init(script: \"game.hud\", field: \"title\")]\n))\n// Attach ui and the registered game.hud script to the same entity.\n// DefaultPlugins includes ScriptableObjectPlugin; custom hosts must add it.",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "After script updates, `ScriptUIBindingSystem` publishes detached values into the\ncomponent's context. AdaUI refreshes when those values change. TextField/TextEditor\nedits queue a write back to the exported field on the next synchronization pass;\nview construction never calls the script VM. Replacing the script discards pending\nedits for the old instance. Missing scripts, unavailable fields and rejected writes\nare recorded in `ui.scriptBindingContext?.diagnostics`. The inspector also flags\nmissing inputs/fields and incompatible scalar types.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Swift game models can continue using `UIBindingContext.bind` directly. Native\n`ScriptableObject` subclasses using the same entity mapping implement\n`readExportedField(_:)` and `writeExportedField(_:value:)`, and register their field\nmetadata. AdaScript supplies these accessors automatically for `@export` fields.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "See [BoundLabel.ui](../../Documentation/Examples/UIScenes/Assets/BoundLabel.ui)\nand [HUD.ada](../../Documentation/Examples/UIScenes/Scripts/HUD.ada) for a minimal pair.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Bind a Button to an AdaScript method",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. In the `.ui` root inspector, add an action named `addCoin` under **Inputs & actions**.\n2\\. Select the Button and assign `addCoin` to its **Action** slot.\n3\\. Attach this script and the UI Component to the same entity in the entity scene.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@scriptable(id: \"game.coin-hud\")\nclass CoinHUD {\n    @export var coins = 0;\n\n    @uiAction\n    func addCoin() {\n        coins += 1;\n    }\n}",
+        "language": "adascript",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "4\\. Under **Script action bindings** on the UI Component, add a binding for `addCoin`,\n   choose `game.coin-hud`, and select `addCoin` as the handler. Save the scene and press Play.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Button activations are delivered in order after the scene applies any pending script field edits.\nThe inspector indicates when the scene action or the script handler is missing.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Pointer, focus, and text edits",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Button and TextField expose `pointerEnter`, `pointerLeave`, `focusGained`, and\n`focusLost`. Map an event slot to a named UI action and bind its handler in the\nsame way as Button activation.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For a TextField, add a named action under **Inputs & actions**, then assign it to\n`textInserted` or `textDeleted`. The designer fills in the event's parameters when\nthe named action has none. In YAML, use string parameters named `text` and `inserted`\nfor insertion or `text` and `deleted` for deletion. A handler with one untyped\nparameter receives an object with those fields.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "    @uiAction\n    func searchUpdated(edit) {\n        query = edit.text;\n    }",
+        "language": "adascript",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Here, `query` is a field on the attached script. Typing, paste, and committed IME input\ngenerate insertion events. Backspace, Delete, and cut generate deletion events.\nReplacing selected text queues deletion before insertion. Both events carry\nthe final field text. Programmatic updates, provisional IME changes, undo, and redo\nleave these two action slots quiet.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Connect a UI Scene to a game",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In an entity inspector, add **UI Component**, choose the `.ui` source, and\nconfigure inputs. `.ascn` stores this reference. For code that decodes entities\noutside the editor, insert a\n`UIComponentRuntimeResource(UIComponentRuntime(resourceRoot: assetsDirectory))`\ninto the world before updating UI. Named game contexts are registered in\n`runtime.contexts`; arbitrary Swift View instances and closures are not Codable.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Resource paths accept `@res://` (relative to the resource root), or paths relative\nto the including `.ui`. Resources must stay inside that root. File watchers can\nsend `UISceneResourceChanged` through the view's event manager. Invalid updates\nretain the last working tree and expose a diagnostic on the session.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Explicit exports",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Swift modules implement `UIExportProvider`, returning `UINativeViewDescriptor`\nand `UINativeModifierDescriptor` values. Signatures declare stable IDs, versions,\nparameter types, bindings, actions and content slots. Register the same descriptors\nin the game's UICatalog. The editor reads `.ada/ui-exports.json`, builds native\nproviders using the existing Swift Preview builder, and verifies their compiled\nsignatures before activating them. Keep export providers outside executable entry\npoint files.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Swift factories must be compiled into the host on iPadOS. Desktop SwiftPM\nprojects can build their exports locally; portable AdaScript projects cannot\ncompile arbitrary Swift sources on iPadOS.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "See [the inventory example](../../Documentation/Examples/UIScenes) for Grid,\nForEach, a nested ItemCard.ui and an explicitly exported Swift badge. The example\nis a SwiftPM library that can be opened in the editor or linked into a game.",
         "level": 0,
         "links": []
       }
@@ -7939,6 +8245,98 @@
       {
         "kind": "text",
         "text": "The editor's `AdaScriptLibraryProvider` protocol accepts a provider/location/revision reference and\nreturns a pinned manifest plus source files. An Assets Store adapter can implement this same contract\nwithout changing source imports, runtime loading, or the lock format. The store service, catalog,\nauthentication, and purchasing flows are future work.",
+        "level": 0,
+        "links": []
+      }
+    ]
+  },
+  {
+    "id": "AdaScriptSwiftProtocols",
+    "title": "Implement Swift protocols in AdaScript",
+    "section": "AdaScript",
+    "source": "Sources/AdaScripting/AdaScripting.docc/AdaScriptSwiftProtocols.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Register a Swift protocol with the app, implement its methods in AdaScript, and pass the resulting adapter to Swift code.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Register a plugin contract",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use the macro for synchronous throwing methods on a main-actor protocol.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@MainActor\n@AdaScriptInterface(id: \"arcade.score-rule\")\npublic protocol ScoreRule {\n    func points(combo: Int) throws -> Int\n}\n\npublic struct ArcadePlugin: Plugin {\n    public init() {}\n\n    @MainActor\n    public func setup(in app: borrowing AppWorlds) {\n        app.adaScriptInterfaces.register(ScoreRuleAdaScript.descriptor)\n    }\n}",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Install the plugin before the script module. After registering the contracts in a tooling host,\ncall `try app.adaScriptInterfaces.writeSchema(to: projectRoot)`. Keep the resulting\n`.ada/swift-protocols.json` with the project so Studio and the SwiftPM AdaScript build plugin\ncan validate `@implements`. The app still needs the compiled Swift plugin at runtime.\nStudio Play and the generated native export player provide engine contracts such as Noise2D.\nFor a custom contract, link the declaring plugin into a Swift host and register it before\ninstalling the script module. A custom native AOT host passes the original script sources to\nthe native plugin to validate the compiled implementations against the registered schemas.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@implements(\"arcade.score-rule\", id: \"arcade.combo-score\")\nclass ComboScore {\n    func points(combo: Int) -> Int {\n        return combo * 100;\n    }\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "let rule: any ScoreRule = try scripts.makeInterface(\n    ScoreRuleAdaScript.descriptor,\n    implementation: \"arcade.combo-score\"\n)\nlet points = try rule.points(combo: 3) // 300",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The first ID names the contract. The implementation ID names one script class within the\nmodule. Method names, parameter names, and AdaScript types must match the schema.\nThe Swift throwing method forwards invocation and result conversion failures.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Use AdaScript as a FractalNoise source",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`math.noise-2d` is the engine contract for a `Math.Noise` source with `Point = Vector2`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@implements(\"math.noise-2d\", id: \"game.ramp-noise\")\nclass RampNoise {\n    func sample(point: Vector2, frequency: Float) -> Float {\n        return point[0] * frequency;\n    }\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "let source = try scripts.makeInterface(\n    Noise2DAdaScript.descriptor,\n    implementation: \"game.ramp-noise\"\n)\nlet fractal = FractalNoise(source: source, octaves: 3, frequency: 0.1)\nlet height = fractal.sample(at: Vector2(10, 4)) // Approximately 12 / 7\nif !height.isFinite, let diagnostic = source.firstFailure {\n    print(diagnostic)\n}",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A script call or result conversion failure returns `Double.nan`. `firstFailure` retains\nthe original error for that bound instance. Check `isFinite` even when\n`firstFailure` is empty, because invalid numeric input can also produce a non-finite value.\nEach interpreted adapter owns its own script instance and module globals. An error in one adapter\nleaves other adapters and the gameplay VM available. Create a new adapter after replacing the\nscript module.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Native AOT stores bridge lists in the module's allocation arena. Sustained sampling uses that\narena's finite budget until the module is released. Measure repeated sampling with a representative\nworkload before using a script-backed source for bulk terrain generation.",
         "level": 0,
         "links": []
       }

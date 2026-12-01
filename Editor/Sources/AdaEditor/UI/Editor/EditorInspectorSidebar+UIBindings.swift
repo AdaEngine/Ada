@@ -13,7 +13,8 @@ extension EditorInspectorSidebarViewModel {
     }
 
     func uiBindingsText(for typeName: String) -> String {
-        uiFields(for: typeName).first { $0.field.key == "scriptBindings" }?.value ?? "{}"
+        let stored = uiFields(for: typeName).first { $0.field.key == "scriptBindings" }?.value ?? ""
+        return stored.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "{}" : stored
     }
 
     func uiBindingsError(for typeName: String) -> String? {

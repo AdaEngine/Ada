@@ -545,10 +545,14 @@ protocol SwiftPMWorkspaceServicing: Sendable {
     func completions(fileURL: URL, language: EditorSourceLanguage, text: String, position: EditorSourceLocation) async -> [EditorCompletionItem]
     func definition(fileURL: URL, language: EditorSourceLanguage, text: String, position: EditorSourceLocation) async -> [EditorSourceSymbolTarget]
     func references(fileURL: URL, language: EditorSourceLanguage, text: String, position: EditorSourceLocation) async -> [EditorSourceReference]
+    func sourceReferenceGroups(
+        fileURL: URL, language: EditorSourceLanguage, text: String, buffers: [EditorSourceBuffer], sourceLines: Range<Int>?
+    ) async -> [EditorReferenceGroup]
     func hover(fileURL: URL, language: EditorSourceLanguage, text: String, position: EditorSourceLocation) async -> EditorSymbolHover?
     func documentHighlights(fileURL: URL, language: EditorSourceLanguage, text: String, position: EditorSourceLocation) async -> [EditorDocumentHighlight]
     func setDiagnosticsHandler(_ handler: @Sendable @escaping (String, [EditorDiagnostic]) async -> Void) async
     func configureSourceWorkspace(projectURL: URL) async
+    func referenceSourceFilesDidChange(_ files: [URL], projectURL: URL) async
     func cancel() async
 }
 
@@ -576,9 +580,16 @@ extension SwiftPMWorkspaceServicing {
         []
     }
 
+    func sourceReferenceGroups(
+        fileURL _: URL, language _: EditorSourceLanguage, text _: String, buffers _: [EditorSourceBuffer], sourceLines _: Range<Int>?
+    ) async -> [EditorReferenceGroup] {
+        []
+    }
+
     func setDiagnosticsHandler(_: @Sendable @escaping (String, [EditorDiagnostic]) async -> Void) async {}
 
     func configureSourceWorkspace(projectURL _: URL) async {}
+    func referenceSourceFilesDidChange(_: [URL], projectURL _: URL) async {}
 }
 
 actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
@@ -587,6 +598,8 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
     private let processRunner: any EditorProcessRunning
     private let gravityWorkspace = GravityWorkspace()
     private var sourceWorkspaceURL: URL?
+    private var indexedSwiftWorkspace: URL?
+    private var swiftSourceRevision: UInt64 = 0
     private var toolchain: SwiftToolchain?
     private var sourceKitClient: SourceKitLSPClient?
     private var diagnosticsHandler: (@Sendable (String, [EditorDiagnostic]) async -> Void)?
@@ -733,6 +746,7 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
         let packageModel = describeResult.succeeded ? SwiftPackageModel.parse(from: describeResult.standardOutput) : nil
 
         let indexBuildResult: EditorProcessResult?
+        let indexSourceRevision = swiftSourceRevision
         if resolveResult.succeeded && describeResult.succeeded {
             indexBuildResult = await buildWorkspaceIndex(
                 projectURL: projectURL,
@@ -744,6 +758,10 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
             indexBuildResult = nil
         }
 
+        if indexBuildResult?.succeeded == true, !Task.isCancelled,
+            indexSourceRevision == swiftSourceRevision, sourceWorkspaceURL == projectURL.standardizedFileURL {
+            indexedSwiftWorkspace = projectURL.standardizedFileURL
+        }
         if resolveResult.succeeded && describeResult.succeeded {
             let lspTitle = resolvedToolchain.hasSourceKitLSP ? "Starting SourceKit-LSP" : "SourceKit-LSP unavailable"
             await progress(SwiftPMWorkspaceProgress(phase: .startingSourceKitLSP, title: lspTitle, detail: resolvedToolchain.sourceKitLSPExecutablePath))
@@ -847,10 +865,16 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
             toolchain = resolvedToolchain
         }
 
-        return await processRunner.run(
+        let indexSourceRevision = swiftSourceRevision
+        let result = await processRunner.run(
             makeCommand(kind, projectURL: projectURL, toolchain: resolvedToolchain),
             output: output
         )
+        if case .build = kind, result.succeeded, !Task.isCancelled, indexSourceRevision == swiftSourceRevision,
+            sourceWorkspaceURL == projectURL.standardizedFileURL {
+            indexedSwiftWorkspace = projectURL.standardizedFileURL
+        }
+        return result
     }
 
     func cancel() async {
@@ -867,7 +891,18 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
             return
         }
         sourceWorkspaceURL = root
+        indexedSwiftWorkspace = nil
+        swiftSourceRevision &+= 1
         gravityWorkspace.configure(rootURIs: [root.absoluteString])
+    }
+
+    func referenceSourceFilesDidChange(_ files: [URL], projectURL: URL) async {
+        guard projectURL.standardizedFileURL == sourceWorkspaceURL else { return }
+        if files.contains(where: { $0.pathExtension.lowercased() == "swift" }) {
+            indexedSwiftWorkspace = nil
+            swiftSourceRevision &+= 1
+        }
+        gravityWorkspace.refreshReferenceFiles(uris: files.map { $0.standardizedFileURL.absoluteString })
     }
 
     func semanticTokens(fileURL: URL, language: EditorSourceLanguage, text: String) async -> [EditorSemanticToken] {
@@ -951,6 +986,150 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
         } catch {
             return []
         }
+    }
+
+    func sourceReferenceGroups(
+        fileURL: URL, language: EditorSourceLanguage, text: String, buffers: [EditorSourceBuffer], sourceLines: Range<Int>?
+    ) async -> [EditorReferenceGroup] {
+        switch language {
+        case .ada:
+            var live: [String: String] = [:]
+            for buffer in buffers where EditorSourceLanguage.detect(fileName: buffer.path) == .ada {
+                let uri = URL(fileURLWithPath: buffer.path, isDirectory: false).standardizedFileURL.absoluteString
+                live[uri] = buffer.content
+            }
+            let uri = fileURL.standardizedFileURL.absoluteString
+            live[uri] = text
+            gravityWorkspace.setReferenceBuffers(live)
+            return adaReferenceGroups(fileURL: fileURL, text: text)
+        case .swift, .packageManifest:
+            guard let sourceLines else { return [] }
+            return await swiftReferenceGroups(fileURL: fileURL, language: language, text: text, buffers: buffers, sourceLines: sourceLines)
+        default:
+            return []
+        }
+    }
+
+    private struct ReferenceSourceText {
+        let lines: [String]
+        let hash: Int
+
+        init(_ content: String) {
+            lines = EditorSourceLines.split(content)
+            hash = content.hashValue
+        }
+    }
+
+    private func adaReferenceGroups(fileURL: URL, text: String) -> [EditorReferenceGroup] {
+        let uri = fileURL.standardizedFileURL.absoluteString
+        let current = ReferenceSourceText(text)
+        var contents = [uri: current]
+        return (gravityWorkspace.referenceGroups(uri: uri) ?? []).map { group in
+            let locations = group.references.compactMap { target -> EditorSourceReference? in
+                guard let url = URL(string: target.uri),
+                    let content = contents[target.uri] ?? gravityWorkspace.referenceText(for: target.uri).map(ReferenceSourceText.init) else { return nil }
+                contents[target.uri] = content
+                return Self.reference(
+                    uri: target.uri, url: url,
+                    range: SourceKitLSPClient.editorRange(fromLSPRange: Self.referenceRange(target.range), inLines: content.lines),
+                    content: content, workspace: sourceWorkspaceURL
+                )
+            }
+            let range = SourceKitLSPClient.editorRange(fromLSPRange: Self.referenceRange(group.range), inLines: current.lines)
+            return EditorReferenceGroup(name: group.name, declaration: range, locations: locations)
+        }
+    }
+
+    private func swiftReferenceGroups(
+        fileURL: URL, language: EditorSourceLanguage, text: String, buffers: [EditorSourceBuffer], sourceLines: Range<Int>?
+    ) async -> [EditorReferenceGroup] {
+        guard let client = sourceKitClient else { return [] }
+        let workspace = sourceWorkspaceURL
+        let revision = swiftSourceRevision
+        let hasDirtySwiftFile = buffers.contains {
+            $0.isDirty && ($0.path.hasSuffix(".swift") || $0.path.hasSuffix("Package.swift"))
+        }
+        let canUseIndex = workspace != nil && workspace == indexedSwiftWorkspace && !hasDirtySwiftFile
+        let currentPath = Self.referenceFilePath(fileURL)
+        let declarations = EditorSwiftReferenceDeclaration.parse(text).filter { sourceLines?.contains($0.range.start.line) == true }
+        var groups: [EditorReferenceGroup] = []
+        do {
+            try await client.openDocument(fileURL: fileURL, language: language, text: text)
+            let unsaved = Dictionary(buffers.map { ($0.path, $0.content) }, uniquingKeysWith: { first, _ in first })
+            let current = ReferenceSourceText(text)
+            var contents = [currentPath: current]
+            for declaration in declarations {
+                guard !Task.isCancelled, sourceWorkspaceURL == workspace else { return [] }
+                let location = declaration.range.start
+                let references: [EditorSourceReference]
+                if declaration.isLocal {
+                    let highlights = try await client.documentHighlights(fileURL: fileURL, position: location)
+                    guard highlights.contains(where: { $0.range.start == location }) else { continue }
+                    references = highlights.filter { $0.range.start != location }.map {
+                        Self.reference(uri: fileURL.absoluteString, url: fileURL, range: $0.range, content: current, workspace: workspace)
+                    }
+                } else {
+                    guard canUseIndex, let raw = try await client.referenceResults(
+                        fileURL: fileURL, position: location, includeDeclaration: false
+                    ) else { continue }
+                    references = raw.compactMap { reference in
+                        guard let url = URL(string: reference.uri), url.isFileURL,
+                            workspace.map({ url.standardizedFileURL.path.hasPrefix($0.path + "/") }) == true else { return nil }
+                        let path = Self.referenceFilePath(url)
+                        guard let targetText = contents[path]
+                            ?? (unsaved[path] ?? (try? String(contentsOf: url, encoding: .utf8))).map(ReferenceSourceText.init) else { return nil }
+                        contents[path] = targetText
+                        var range = SourceKitLSPClient.editorRange(fromLSPRange: reference.range, inLines: targetText.lines)
+                        if range.start == range.end, targetText.lines.indices.contains(range.start.line),
+                            let tokenRange = EditorSwiftReferenceDeclaration.tokenRange(startingAt: range.start, in: targetText.lines[range.start.line]) {
+                            range = tokenRange
+                        }
+                        return Self.reference(
+                            uri: reference.uri, url: url, range: range, content: targetText, workspace: workspace
+                        )
+                    }
+                }
+                groups.append(EditorReferenceGroup(
+                    name: declaration.name, declaration: declaration.range,
+                    locations: references.filter { $0.filePath != currentPath || $0.range.start != location }
+                ))
+            }
+        } catch {
+            return []
+        }
+        return swiftSourceRevision == revision ? groups : []
+    }
+
+    private static func reference(
+        uri: String, url: URL, range: EditorSourceRange, content: ReferenceSourceText, workspace: URL?
+    ) -> EditorSourceReference {
+        let path = referenceFilePath(url)
+        let relative = workspace.map { root in
+            let rootPath = referenceFilePath(root).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let file = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            return file.hasPrefix(rootPath + "/") ? String(file.dropFirst(rootPath.count + 1)) : url.lastPathComponent
+        } ?? url.lastPathComponent
+        let lines = content.lines
+        return EditorSourceReference(
+            uri: uri, filePath: path, range: range, projectPath: relative,
+            sourceLine: lines.indices.contains(range.start.line) ? lines[range.start.line] : nil, contentHash: content.hash
+        )
+    }
+
+    private static func referenceRange(_ range: GravitySourceRange) -> EditorSourceRange {
+        EditorSourceRange(
+            start: EditorSourceLocation(line: range.start.line, character: range.start.utf16Column),
+            end: EditorSourceLocation(line: range.end.line, character: range.end.utf16Column)
+        )
+    }
+
+    private static func referenceFilePath(_ url: URL) -> String {
+        #if os(Windows)
+            let path = url.standardizedFileURL.path
+            return path.first == "/" ? String(path.dropFirst()) : path
+        #else
+            return url.standardizedFileURL.path
+        #endif
     }
 
     func hover(fileURL: URL, language: EditorSourceLanguage, text: String, position: EditorSourceLocation) async -> EditorSymbolHover? {

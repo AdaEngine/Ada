@@ -153,6 +153,11 @@ public struct TextEditorSourceInteraction {
     public var inlineUndoOnMount: (text: String, selection: Range<Int>)?
     /// Reports the inline item under the pointer or selected with the keyboard in viewport coordinates.
     public var onInlineItemHelp: ((String?, Rect) -> Void)?
+    public var lineAnnotations: [TextEditorLineAnnotation] = []
+    /// Called after layout when the visible annotation frames change.
+    public var onLineAnnotationLayout: (([TextEditorLineAnnotationPlacement]) -> Void)?
+    /// Reports the range of logical source lines visible in the viewport.
+    public var onVisibleSourceLines: ((Range<Int>) -> Void)?
     public var lineMarkers: [TextEditorLineMarker]
     public var gutterHoverColor: Color?
     public var executionLine: Int?
@@ -161,6 +166,8 @@ public struct TextEditorSourceInteraction {
     public var sourceHighlights: [TextEditorSourceHighlight]
     public var hoveredRange: TextEditorSourceRange?
     public var focusedRange: TextEditorSourceRange?
+    /// A new revision reapplies the range even when its coordinates are unchanged.
+    public var focusRevision: UInt64
     public var onHover: ((TextEditorSourcePosition?) -> Void)?
     public var onPrimaryClick: ((TextEditorSourcePosition) -> Void)?
     /// Called when the caret changes, with its source position and bounds in the visible editor viewport.
@@ -185,6 +192,7 @@ public struct TextEditorSourceInteraction {
         sourceHighlights: [TextEditorSourceHighlight] = [],
         hoveredRange: TextEditorSourceRange? = nil,
         focusedRange: TextEditorSourceRange? = nil,
+        focusRevision: UInt64 = 0,
         onHover: ((TextEditorSourcePosition?) -> Void)? = nil,
         onPrimaryClick: ((TextEditorSourcePosition) -> Void)? = nil,
         onCaretViewportRectChange: ((TextEditorSourcePosition, Rect) -> Void)? = nil,
@@ -206,6 +214,7 @@ public struct TextEditorSourceInteraction {
         self.sourceHighlights = sourceHighlights
         self.hoveredRange = hoveredRange
         self.focusedRange = focusedRange
+        self.focusRevision = focusRevision
         self.onHover = onHover
         self.onPrimaryClick = onPrimaryClick
         self.onCaretViewportRectChange = onCaretViewportRectChange

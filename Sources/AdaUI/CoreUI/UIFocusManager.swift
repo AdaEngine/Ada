@@ -23,9 +23,27 @@ final class UIFocusManager {
             return
         }
 
+        let previousObservers = observers(containing: focusedNode)
+        let nextObservers = observers(containing: node)
         focusedNode?.onFocusChanged(isFocused: false)
         focusedNode = node
         focusedNode?.onFocusChanged(isFocused: true)
+        for observer in previousObservers where !nextObservers.contains(where: { $0 === observer }) {
+            observer.report(false)
+        }
+        for observer in nextObservers where !previousObservers.contains(where: { $0 === observer }) {
+            observer.report(true)
+        }
+    }
+
+    private func observers(containing node: ViewNode?) -> [FocusObservationNode] {
+        var current = node
+        var observers: [FocusObservationNode] = []
+        while let node = current {
+            if let observer = node as? FocusObservationNode { observers.append(observer) }
+            current = node.parent
+        }
+        return observers
     }
 
     func focusNext() {

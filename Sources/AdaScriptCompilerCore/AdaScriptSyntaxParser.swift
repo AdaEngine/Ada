@@ -111,6 +111,7 @@ struct AdaScriptSyntaxParser {
                     at: declarationIndex,
                     annotations: prefix.annotations,
                     isAsync: prefix.isAsync,
+                    isStatic: prefix.isStatic,
                     visibility: prefix.isPrivate ? .private : .public,
                     upperBound: range.upperBound
                 ) else {
@@ -133,6 +134,7 @@ struct AdaScriptSyntaxParser {
                 guard let parsed = parseBinding(
                     at: declarationIndex,
                     annotations: prefix.annotations,
+                    isStatic: prefix.isStatic,
                     visibility: prefix.isPrivate ? .private : .public,
                     upperBound: range.upperBound
                 ) else {
@@ -182,6 +184,7 @@ struct AdaScriptSyntaxParser {
         var annotations: [AdaScriptAnnotationSyntax] = []
         var cursor = index
         var isAsync = false
+        var isStatic = false
         var isPrivate = false
         while cursor < upperBound {
             if tokens[cursor].text == "@", let parsed = parseAnnotation(at: cursor, upperBound: upperBound) {
@@ -191,13 +194,14 @@ struct AdaScriptSyntaxParser {
             }
             if Self.declarationModifiers.contains(tokens[cursor].text) {
                 isAsync = isAsync || tokens[cursor].text == "async"
+                isStatic = isStatic || tokens[cursor].text == "static"
                 isPrivate = isPrivate || tokens[cursor].text == "private"
                 cursor += 1
                 continue
             }
             break
         }
-        return DeclarationPrefix(annotations: annotations, isAsync: isAsync, isPrivate: isPrivate, nextIndex: cursor, startIndex: index)
+        return DeclarationPrefix(annotations: annotations, isAsync: isAsync, isStatic: isStatic, isPrivate: isPrivate, nextIndex: cursor, startIndex: index)
     }
 
     private func parseAnnotation(
@@ -326,10 +330,11 @@ struct AdaScriptSyntaxParser {
         )
     }
 
-    private func parseFunction(
+    func parseFunction(
         at index: Int,
         annotations: [AdaScriptAnnotationSyntax],
         isAsync: Bool,
+        isStatic: Bool = false,
         visibility: AdaScriptDeclarationVisibility,
         upperBound: Int
     ) -> (value: AdaScriptParsedFunction, nextIndex: Int)? {
@@ -376,6 +381,7 @@ struct AdaScriptSyntaxParser {
         let syntax = AdaScriptFunctionSyntax(
             annotations: annotations,
             isAsync: isAsync,
+            isStatic: isStatic,
             name: nameToken.text,
             parameters: parameters,
             range: AdaScriptSourceRange(start: tokens[index].range.start, end: tokens[endIndex].range.end),
@@ -385,7 +391,7 @@ struct AdaScriptSyntaxParser {
         return (AdaScriptParsedFunction(bodyRange: bodyRange, syntax: syntax), endIndex + 1)
     }
 
-    private func parseParameters(in range: Range<Int>) -> [AdaScriptParameterSyntax] {
+    func parseParameters(in range: Range<Int>) -> [AdaScriptParameterSyntax] {
         splitTopLevel(range, separator: ",").compactMap { parameterRange in
             var cursor = parameterRange.lowerBound
             while cursor < parameterRange.upperBound, tokens[cursor].text == "@" {
@@ -417,9 +423,10 @@ struct AdaScriptSyntaxParser {
         }
     }
 
-    private func parseBinding(
+    func parseBinding(
         at index: Int,
         annotations: [AdaScriptAnnotationSyntax],
+        isStatic: Bool = false,
         visibility: AdaScriptDeclarationVisibility,
         upperBound: Int
     ) -> (value: AdaScriptParsedBinding, nextIndex: Int)? {
@@ -446,6 +453,7 @@ struct AdaScriptSyntaxParser {
             annotations: annotations,
             declaredType: declaredType,
             isConstant: tokens[index].text == "const",
+            isStatic: isStatic,
             name: nameToken.text,
             range: AdaScriptSourceRange(start: tokens[index].range.start, end: tokens[max(index + 1, endIndex - 1)].range.end),
             visibility: visibility
@@ -604,6 +612,7 @@ private struct ParsedDeclarations {
 private struct DeclarationPrefix {
     var annotations: [AdaScriptAnnotationSyntax]
     var isAsync: Bool
+    var isStatic: Bool
     var isPrivate: Bool
     var nextIndex: Int
     var startIndex: Int

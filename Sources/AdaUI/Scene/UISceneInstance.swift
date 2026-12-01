@@ -87,6 +87,7 @@ public final class UISceneInstance {
 
     private func makeRoot(_ document: UISceneDocument) throws -> AnyView {
         usedInstances.removeAll(keepingCapacity: true)
+        context.declaredActions = Dictionary(uniqueKeysWithValues: document.actions.map { ($0.name, $0) })
         let view = try renderNode(document.root, context: context, scope: "root", source: sourceURL, ancestry: sourceURL.map { [$0] } ?? [])
         instances = instances.filter { usedInstances.contains($0.key) }
         return view
@@ -213,6 +214,7 @@ public final class UISceneInstance {
         let childDocument = try resources.load(url)
         let childContext = instance(identity)
         childContext.applyDefaults(childDocument.inputs)
+        childContext.declaredActions = Dictionary(uniqueKeysWithValues: childDocument.actions.map { ($0.name, $0) })
         for input in childDocument.inputs {
             guard let argument = node.arguments[input.name] else {
                 continue
@@ -282,8 +284,19 @@ public final class UISceneInstance {
             }
         }
         for (event, target) in actions where signature.id != "ForEach" {
-            guard signature.actions.contains(where: { $0.name == event }), context.hasAction(target) else {
+            guard let slot = signature.actions.first(where: { $0.name == event }), context.hasAction(target) else {
                 throw UIDiagnostic("Unknown or unresolved action '\(event)' → '\(target)'.", nodeID: nodeID)
+            }
+            if let declared = context.actionSignature(target),
+                !declared.parameters.isEmpty || signature.id == "TextField" && !slot.parameters.isEmpty {
+                let supplied = Dictionary(uniqueKeysWithValues: slot.parameters.map { ($0.name, $0.type) })
+                let compatible = declared.parameters.count == supplied.count && declared.parameters.allSatisfy { parameter in
+                    guard let eventType = supplied[parameter.name] else { return false }
+                    return parameter.type == eventType || parameter.type == .any || eventType == .any
+                }
+                guard compatible else {
+                    throw UIDiagnostic("Action '\(target)' has incompatible parameters for '\(event)'.", nodeID: nodeID)
+                }
             }
         }
         return UIFactoryContext(arguments: values, bindings: bindings, actions: actions, context: context, children: children)

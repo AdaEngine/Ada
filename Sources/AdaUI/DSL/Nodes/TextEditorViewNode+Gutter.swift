@@ -39,8 +39,10 @@ extension TextEditorViewNode {
             color: colors.background
         )
 
+        let annotations = annotationLayout()
         for row in visibleRows {
-            let lineIndex = displayedLines[row]
+            guard let textRow = sourceRow(atVisualRow: row, count: displayedLines.count, layout: annotations) else { continue }
+            let lineIndex = displayedLines[textRow]
             let rowY = contentRect.minY + Float(row) * lineHeight
             if self.isFocused, caretLine == lineIndex {
                 context.drawRect(

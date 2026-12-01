@@ -7,6 +7,7 @@ import AdaScriptCompilerCore
 import AdaTransform
 import Foundation
 import Gravity
+import Synchronization
 
 /// Builds a world-local Swift implementation for an authored `@system` identifier.
 /// The plugin retains the authored scheduler, ordering and access declarations.
@@ -49,6 +50,9 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
     }
     private var runtime: AnnotatedGravityRuntime
     private let nativeSystemFactories: [String: AdaScriptNativeSystemFactory]
+    private let communityPolicy: AdaScriptCommunityPolicy?
+    private var interfaceSources: [AdaScriptSource]
+    @MainActor private var interfaceRegistry: AdaScriptInterfaceRegistry?
 
     public convenience init(contentsOf fileURL: URL) throws {
         try self.init(
@@ -146,6 +150,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
             plans.insert(startupPlan, at: 0)
         }
         self.name = name
+        self.interfaceSources = sources
         self.tests = module.tests
         self.dataSchemas = dataSchemas
         self.networkCommands = networkCommands
@@ -153,6 +158,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         self.runtime = runtime
         self.plans = plans
         self.nativeSystemFactories = nativeSystemFactories
+        self.communityPolicy = communityPolicy
         try runtime.instantiateSystems(plans)
         runtime.testWorldFactory?.build = { [unowned self, runtime] in
             let world = World(name: "Ada Script test")
@@ -216,11 +222,14 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
             sources: sources,
             name: name,
             startupSystemIdentifier: startupSystemIdentifier,
+            communityPolicy: communityPolicy,
             nativeSystemFactories: nativeSystemFactories
         )
         guard candidate.dataSchemas == dataSchemas, candidate.networkCommands == networkCommands else {
             throw AdaScriptError.invalidManifest("AdaScript component, resource, and network schemas require a game restart.")
         }
+        let interfaces = interfaceRegistry ?? app.adaScriptInterfaces
+        try AdaScriptSwiftProtocolAnalyzer.validate(sources: sources, contracts: interfaces.contracts)
         try await app.withExclusiveWorldAccess {
             let prepared = try candidate.plans.map { plan in
                 try (plan, Self.prepare(plan, pluginIdentifier: name, world: app.main), candidate.nativeSystemFactories[plan.identifier]?(app.main))
@@ -248,7 +257,9 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
             dataSchemas = candidate.dataSchemas
             networkCommands = candidate.networkCommands
             runtimeComponents = candidate.runtimeComponents
+            interfaceSources = sources
             AdaScriptRuntimeCoordinator.lock.withLock {
+                runtime.retireInterfaces()
                 runtime = candidate.runtime
             }
             let startupSystems = prepared.filter { $0.0.scheduler == .startup }
@@ -273,6 +284,13 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
 
     @MainActor
     public func setup(in app: borrowing AppWorlds) {
+        let interfaces = app.adaScriptInterfaces
+        let interfaceAnalysis = AdaScriptSwiftProtocolAnalyzer.analyze(sources: interfaceSources, contracts: interfaces.contracts)
+        guard interfaceAnalysis.diagnostics.isEmpty else {
+            runtime.appendDiagnostic(AdaScriptSwiftProtocolValidationError(diagnostics: interfaceAnalysis.diagnostics).description)
+            return
+        }
+        interfaceRegistry = interfaces
         for descriptor in runtimeComponents {
             app.main.registerRuntimeComponent(descriptor)
         }
@@ -407,8 +425,38 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
     }
 
     @MainActor
+    public func makeInterface<Adapter>(
+        _ descriptor: AdaScriptInterfaceDescriptor<Adapter>, implementation id: String
+    ) throws -> Adapter {
+        guard let interfaceRegistry, let registered = interfaceRegistry.descriptor(matching: descriptor) else {
+            throw AdaScriptInterfaceError.unavailable(descriptor.contract.id)
+        }
+        let analysis = AdaScriptSwiftProtocolAnalyzer.analyze(sources: interfaceSources, contracts: interfaceRegistry.contracts)
+        guard analysis.diagnostics.isEmpty else {
+            throw AdaScriptInterfaceError.execution(analysis.diagnostics.map { issue in
+                "\(issue.path):\(issue.range.start.line + 1): \(issue.message)"
+            })
+        }
+        guard let conformance = analysis.conformances.first(where: { $0.id == id && $0.protocolID == descriptor.contract.id }) else {
+            throw AdaScriptInterfaceError.unavailable(id)
+        }
+        // An AdaScript trap permanently aborts its Gravity VM. Instantiate each adapter
+        // in a dedicated VM so its failure cannot stop gameplay or other adapters.
+        let interfaceRuntime = try AnnotatedGravityRuntime(
+            module: GravityScriptModuleResolver.resolve(interfaceSources),
+            componentConstructors: AdaScriptComponentRuntime.linkedConstructors(),
+            runtimeComponents: runtimeComponents,
+            networkCommands: networkCommands,
+            communityPolicy: communityPolicy
+        )
+        return try registered.makeAdapter(interfaceRuntime.makeInterface(conformance, contract: descriptor.contract, generation: runtime.interfaceGeneration))
+    }
+
+    @MainActor
     public func destroy(for app: borrowing AppWorlds) {
         runtime.cancelTasks(forWorld: "world:\(ObjectIdentifier(app.main).hashValue)")
+        runtime.retireInterfaces()
+        interfaceRegistry = nil
     }
 
     private static func prepare(
@@ -1114,6 +1162,10 @@ private enum GlobalScalar {
     case string(String)
 }
 
+private final class AdaScriptInterfaceGeneration: Sendable {
+    let isActive = Mutex(true)
+}
+
 private final class AnnotatedGravityRuntime: @unchecked Sendable {
     let annotations: [GravityAnnotation]
 
@@ -1130,6 +1182,8 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
     let testWorldFactory: AdaScriptTestWorldFactory?
     private let globalVariableNames: [String]
     private var instances: [String: GSValue] = [:]
+    private var interfaceInstances: Set<String> = []
+    let interfaceGeneration = AdaScriptInterfaceGeneration()
 
     deinit {
         AdaScriptRuntimeCoordinator.lock.withLock {
@@ -1265,6 +1319,73 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
         // Enable the real-time policy after module initialization has published
         // its classes/functions. Compiler transfer temporarily holds unrooted code.
         virtualMachine.setGCAllocationBudget(AdaScriptRuntimeCoordinator.garbageCollectionAllocationBudget)
+    }
+
+    func makeInterface(
+        _ conformance: AdaScriptSwiftConformance, contract: AdaScriptSwiftProtocol, generation: AdaScriptInterfaceGeneration
+    ) throws -> AdaScriptInterfaceInvocation {
+        let key = "__ada_live_interface_" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        let methods = Set(contract.methods.map(\.name))
+        try AdaScriptRuntimeCoordinator.lock.withLock {
+            let start = delegate.errors.count
+            communityBudget?.reset()
+            let type = virtualMachine.getValue(forKey: conformance.className)
+            let factory = virtualMachine.getValue(forKey: "__ada_instantiate_system")
+            guard generation.isActive.withLock({ $0 }), type.isClass, let instance = factory.callConstructor(with: [type]), instance.isInstance else {
+                if delegate.errors.count > start {
+                    throw AdaScriptInterfaceError.execution(Array(delegate.errors.dropFirst(start)))
+                }
+                throw AdaScriptInterfaceError.unavailable(conformance.id)
+            }
+            virtualMachine.setValue(instance, forKey: key)
+            interfaceInstances.insert(key)
+        }
+        return AdaScriptInterfaceInvocation(
+            definition: conformance,
+            invoke: { [self] method, arguments in
+                guard methods.contains(method) else { throw AdaScriptInterfaceError.unavailable(method) }
+                return try callInterface(key: key, implementation: conformance, method: method, arguments: arguments, generation: generation)
+            },
+            release: { [self] in
+                AdaScriptRuntimeCoordinator.lock.withLock {
+                    if interfaceInstances.remove(key) != nil {
+                        virtualMachine.setValue(GSValue(nullIn: virtualMachine), forKey: key)
+                    }
+                }
+            }
+        )
+    }
+
+    func retireInterfaces() {
+        AdaScriptRuntimeCoordinator.lock.withLock {
+            interfaceGeneration.isActive.withLock { $0 = false }
+        }
+    }
+
+    private func callInterface(
+        key: String, implementation: AdaScriptSwiftConformance, method: String,
+        arguments: [ReflectedFieldValue], generation: AdaScriptInterfaceGeneration
+    ) throws -> ReflectedFieldValue {
+        try AdaScriptRuntimeCoordinator.lock.withLock {
+            let id = implementation.id
+            let context = "\(implementation.sourcePath):\(implementation.range.start.line + 1): Swift interface '\(id).\(method)'"
+            guard generation.isActive.withLock({ $0 }), interfaceInstances.contains(key) else { throw AdaScriptInterfaceError.unavailable(context) }
+            let instance = virtualMachine.getValue(forKey: key)
+            guard instance.hasMethod(named: method) else { throw AdaScriptInterfaceError.unavailable("\(id).\(method)") }
+            communityBudget?.reset()
+            let start = delegate.errors.count
+            virtualMachine.setGCEnabled(false)
+            defer { virtualMachine.setGCEnabled(true) }
+            let values = arguments.map { AnnotatedGravityValueBridge.makeGravityValue($0, virtualMachine: virtualMachine) }
+            let result = instance.callMethod(named: method, with: values)
+            if delegate.errors.count > start {
+                throw AdaScriptInterfaceError.execution([context] + delegate.errors.dropFirst(start))
+            }
+            guard let result, let value = AnnotatedGravityValueBridge.makeReflectedFieldValue(result) else {
+                throw AdaScriptInterfaceError.invalidResult(context)
+            }
+            return value
+        }
     }
 
     func instantiateSystems(_ plans: [AnnotatedSystemPlan]) throws {

@@ -26,6 +26,10 @@ On desktop, drag the divider beside the Project Navigator or Inspector to resize
 
 The mode icon beside the project name switches between Editor and Agent. Turn on **Larger sidebar icons** under **Settings > General > Appearance** to increase the icon size in both sidebar tool strips. The choice applies immediately and is remembered across projects and launches. See the [Agent Interface guide](AgentInterface.md) for the conversation layout and its keyboard controls.
 
+Above AdaScript and Swift declarations, the editor can show the number of source references. Select a count to view its locations and jump to a usage. See [Find references from the code editor](CodeReferenceCounts.md) for examples and Swift indexing behavior.
+
+To connect a game button or text field to a script on the same entity, follow [UI Scene actions](UIScenes.md#bind-a-button-to-an-adascript-method).
+
 ## Generate pixel art
 
 Ask the Studio agent for a pixel sprite or a short animation. The

@@ -70,6 +70,10 @@ final class TextFieldViewNode: ViewNode {
     var selectionHead: Int = 0 { didSet { if oldValue != selectionHead { invalidateInputComposition() } } }
 
     var inputComposition = TextInputComposition()
+    var compositionStartText: String?
+    var compositionRemovedText = ""
+    var compositionMarkedText = ""
+    var userEdit: ((TextFieldUserEdit) -> Void)?
     var nativeInputSession: TextInputEvent.Session?
     var hasNativeInputSession = false
     var isApplyingInputComposition = false
@@ -82,6 +86,7 @@ final class TextFieldViewNode: ViewNode {
         self.onSubmit = content.onSubmit
         self.keyHandler = content.keyHandler
         self.caretChanged = content.caretChanged
+        self.userEdit = content.userEdit
         self.textBinding = content.text
         self.text = Self.normalizeInputText(content.text.wrappedValue)
         super.init(content: content)
@@ -136,6 +141,7 @@ final class TextFieldViewNode: ViewNode {
         self.onSubmit = node.onSubmit
         self.keyHandler = node.keyHandler
         self.caretChanged = node.caretChanged
+        self.userEdit = node.userEdit
         self.textBinding = node.textBinding
 
         let externalText = Self.normalizeInputText(node.textBinding.wrappedValue)
@@ -163,6 +169,7 @@ final class TextFieldViewNode: ViewNode {
     }
 
     override func onFocusChanged(isFocused: Bool) {
+        compositionStartText = nil
         self.nativeInputSession?.invalidate()
         self.nativeInputSession = nil
         self.inputComposition = TextInputComposition()
@@ -686,7 +693,7 @@ extension TextFieldViewNode {
     }
 
     func replaceSelection(with insertedText: String) {
-        self.performEdit { [self] in
+        self.performEdit(replaced: selectionRange, inserted: insertedText) { [self] in
             let range = self.selectionRange
             let start = self.index(forOffset: range.lowerBound)
             let end = self.index(forOffset: range.upperBound)
@@ -715,7 +722,7 @@ extension TextFieldViewNode {
             return
         }
 
-        self.performEdit { [self] in
+        self.performEdit(replaced: (caretOffset - 1)..<caretOffset) { [self] in
             let removeFrom = self.index(forOffset: self.caretOffset - 1)
             let removeTo = self.index(forOffset: self.caretOffset)
             var newText = self.text
@@ -742,7 +749,7 @@ extension TextFieldViewNode {
             return
         }
 
-        self.performEdit { [self] in
+        self.performEdit(replaced: caretOffset..<(caretOffset + 1)) { [self] in
             let removeFrom = self.index(forOffset: self.caretOffset)
             let removeTo = self.index(forOffset: self.caretOffset + 1)
             var newText = self.text
@@ -815,7 +822,7 @@ extension TextFieldViewNode {
         self.restore(next)
     }
 
-    func performEdit(_ block: () -> Bool) {
+    func performEdit(replaced: Range<Int>? = nil, inserted: String = "", _ block: () -> Bool) {
         let previous = self.snapshot()
         guard block() else {
             return
@@ -833,6 +840,10 @@ extension TextFieldViewNode {
         self.syncBinding()
         self.ensureCaretVisibleIfNeeded()
         self.requestDisplay()
+        if let replaced, let userEdit, previous.text != text {
+            let removed = previous.text.dropFirst(replaced.lowerBound).prefix(replaced.count)
+            userEdit(TextFieldUserEdit(text: text, inserted: inserted, deleted: String(removed)))
+        }
     }
 
     private func restore(_ snapshot: Snapshot) {

@@ -534,10 +534,11 @@ extension EditorViewModel {
 
     func scheduleSourceAnalysis(documentID: String) {
         sourceAnalysisTasks[documentID]?.cancel()
-        guard let document = workbench.textDocument(id: documentID), document.language == .ada else {
+        guard let document = workbench.textDocument(id: documentID), document.language.supportsLanguageTooling else {
             sourceAnalysisTasks[documentID] = nil
             return
         }
+        invalidateReferenceGroups()
         let content = document.content
         sourceAnalysisTasks[documentID] = Task { [weak self] in
             do {
@@ -548,7 +549,12 @@ extension EditorViewModel {
             guard let self, self.workbench.textDocument(id: documentID)?.content == content else {
                 return
             }
-            self.refreshSemanticTokens(for: .text(document))
+            if document.language == .ada {
+                self.refreshSemanticTokens(for: .text(document))
+            } else if let path = document.absolutePath {
+                self.refreshSourceReferences(for: document, path: path)
+            }
+            self.refreshOtherReferenceDocuments(excluding: documentID)
             self.sourceAnalysisTasks[documentID] = nil
         }
     }
@@ -562,6 +568,7 @@ extension EditorViewModel {
             return
         }
 
+        refreshSourceReferences(for: textDocument, path: absolutePath)
         Task { [weak self] in
             guard let self else {
                 return
@@ -597,6 +604,101 @@ extension EditorViewModel {
         }
     }
 
+    private var referenceBuffers: [EditorSourceBuffer] {
+        workbench.openDocuments.compactMap { document in
+            guard case let .text(text) = document, let path = text.absolutePath, text.language.supportsLanguageTooling else { return nil }
+            return EditorSourceBuffer(path: path, content: text.content, isDirty: text.isDirty)
+        }
+    }
+
+    func sourceReferenceViewportChanged(_ document: EditorTextDocument, visibleLines: Range<Int>) {
+        guard document.language != .ada, document.language.supportsLanguageTooling, let path = document.absolutePath else { return }
+        if let current = referenceViewports[document.id],
+            current.lowerBound <= visibleLines.lowerBound, current.upperBound >= visibleLines.upperBound { return }
+        referenceViewports[document.id] = max(0, visibleLines.lowerBound - 18)..<(visibleLines.upperBound + 18)
+        refreshSourceReferences(for: document, path: path)
+    }
+
+    func invalidateReferenceGroups() {
+        for task in referenceTasks.values { task.cancel() }
+        referenceTasks.removeAll(keepingCapacity: true)
+        let documents = workbench.openDocuments
+        for document in documents {
+            guard case let .text(text) = document, !text.referenceGroups.isEmpty else { continue }
+            workbench.updateTextDocument(id: text.id) { $0.referenceGroups = [] }
+        }
+    }
+
+    func sourceReferenceFilesDidChange(_ files: [URL]) {
+        let sources = files.filter { ["ada", "gravity", "swift"].contains($0.pathExtension.lowercased()) }
+        guard !sources.isEmpty, let projectURL else { return }
+        invalidateReferenceGroups()
+        Task { [weak self] in
+            guard let self else { return }
+            await self.workspaceService.configureSourceWorkspace(projectURL: projectURL)
+            await self.workspaceService.referenceSourceFilesDidChange(sources, projectURL: projectURL)
+            guard self.projectURL == projectURL else { return }
+            self.refreshOtherReferenceDocuments()
+        }
+    }
+
+    func refreshOtherReferenceDocuments(excluding documentID: String? = nil) {
+        for document in workbench.openDocuments {
+            guard case let .text(text) = document, text.id != documentID,
+                text.language.supportsLanguageTooling, let path = text.absolutePath else { continue }
+            refreshSourceReferences(for: text, path: path)
+        }
+    }
+
+    func refreshSourceReferences(for document: EditorTextDocument, path: String) {
+        let id = document.id
+        guard let projectURL, !document.isReadOnly else { return }
+        let sourceLines = referenceViewports[id]
+        if document.language != .ada, sourceLines == nil { return }
+        referenceTasks[id]?.cancel()
+        referenceTasks[id] = Task { [weak self] in
+            guard let self else { return }
+            await self.workspaceService.configureSourceWorkspace(projectURL: projectURL)
+            let buffers = self.referenceBuffers
+            let file = URL(fileURLWithPath: path, isDirectory: false)
+            let groups = await self.workspaceService.sourceReferenceGroups(
+                fileURL: file, language: document.language, text: document.content, buffers: buffers, sourceLines: sourceLines
+            )
+            guard !Task.isCancelled, self.projectURL == projectURL, buffers == self.referenceBuffers,
+                self.workbench.textDocument(id: id)?.content == document.content else { return }
+            self.workbench.updateTextDocument(id: id) { document in
+                if document.language == .ada || sourceLines == nil {
+                    document.referenceGroups = groups
+                } else if let sourceLines {
+                    let retained = document.referenceGroups.filter { !sourceLines.contains($0.declaration.start.line) }
+                    document.referenceGroups = (retained + groups).sorted {
+                        ($0.declaration.start.line, $0.declaration.start.character) < ($1.declaration.start.line, $1.declaration.start.character)
+                    }
+                }
+            }
+            self.referenceTasks[id] = nil
+        }
+    }
+
+    func openSourceReference(_ reference: EditorSourceReference) {
+        let matchingDocument = workbench.openDocuments.lazy.compactMap { document -> EditorTextDocument? in
+            guard case let .text(text) = document, text.absolutePath == reference.filePath || text.sourceURI == reference.uri else { return nil }
+            return text
+        }.first
+        let content = matchingDocument?.content ?? (try? String(
+            contentsOf: URL(fileURLWithPath: reference.filePath, isDirectory: false), encoding: .utf8
+        ))
+        guard let content, reference.contentHash == content.hashValue else {
+            if let document = workbench.textDocument(id: workbench.activeDocumentID), let path = document.absolutePath {
+                refreshSourceReferences(for: document, path: path)
+            }
+            return
+        }
+        openSourceTarget(EditorSourceSymbolTarget(
+            uri: reference.uri, filePath: reference.filePath, range: reference.range, selectionRange: reference.range
+        ))
+    }
+
     func supportsSourceNavigation(_ document: EditorTextDocument) -> Bool {
         document.language.supportsLanguageTooling && document.absolutePath != nil
     }
@@ -615,6 +717,7 @@ extension EditorViewModel {
         }) {
             workbench.updateTextDocument(id: document.id) { document in
                 document.focusedRange = target.selectionRange
+                document.sourceFocusRevision &+= 1
                 document.symbolHighlights = [target.selectionRange]
                 document.symbolDocumentation = target.documentation
             }

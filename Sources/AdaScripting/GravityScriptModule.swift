@@ -267,6 +267,7 @@ enum GravityScriptModuleResolver {
     }
 
     private static let rootAnnotations: Set<String> = [
+        "implements",
         "component",
         "network_command",
         "rpc",

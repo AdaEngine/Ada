@@ -586,7 +586,7 @@ final class ScrollViewNode: LayoutViewContainerNode {
         }
 
         contentOffset = newValue
-        ContextMenuPresentationCenter.dismissForViewportChange?(owner?.window)
+        ContextMenuPresentationCenter.viewportDidChange(in: owner)
         if deferringWheelRefresh, Self.deferredWheelScrolls != nil {
             Self.deferredWheelScrolls?[ObjectIdentifier(self)] = self
         } else {
@@ -633,15 +633,29 @@ final class ScrollViewNode: LayoutViewContainerNode {
     override func draw(with context: UIGraphicsContext) {
         var context = context
         context.environment = environment
-        // The viewport follows ancestor scrolling, but not its own content offset.
-        context.pushClipRect(self.visualAbsoluteFrame())
-        context.translateBy(x: -contentOffset.x, y: contentOffset.y)
-        super.draw(with: context)
-        context.popClipRect()
-        context.translateBy(x: contentOffset.x + frame.origin.x, y: -contentOffset.y - frame.origin.y)
+        drawClippedContent(in: &context) { contentContext in
+            super.draw(with: contentContext)
+        }
+        context.translateBy(x: frame.origin.x, y: -frame.origin.y)
         for rect in scrollIndicatorRects {
             let shape = RoundedRectangleShape(cornerRadius: min(rect.width, rect.height) * 0.5)
             context.fill(shape.path(in: rect), with: .white.opacity(0.45))
+        }
+    }
+
+    private func drawClippedContent(in context: inout UIGraphicsContext, draw: (UIGraphicsContext) -> Void) {
+        // The viewport follows the containing view and ancestor scrolling.
+        let usesScissor = context.pushTransformedClipRect(frame)
+        if !usesScissor {
+            context.pushClipPath(RectangleShape().path(in: frame))
+        }
+        var contentContext = context
+        contentContext.translateBy(x: -contentOffset.x, y: contentOffset.y)
+        draw(contentContext)
+        if usesScissor {
+            context.popClipRect()
+        } else {
+            context.popClipPath()
         }
     }
 
@@ -676,11 +690,11 @@ final class ScrollViewNode: LayoutViewContainerNode {
 
         var contentContext = context
         contentContext.environment = environment
-        contentContext.pushClipRect(self.visualAbsoluteFrame())
-        contentContext.translateBy(x: -contentOffset.x, y: contentOffset.y)
-        contentContext.translateBy(x: self.frame.origin.x, y: -self.frame.origin.y)
-        super.drawInspectionChildLayoutBounds(with: contentContext)
-        contentContext.popClipRect()
+        drawClippedContent(in: &contentContext) { context in
+            var context = context
+            context.translateBy(x: frame.origin.x, y: -frame.origin.y)
+            super.drawInspectionChildLayoutBounds(with: context)
+        }
     }
 
     override func drawInspectionSelectionBounds(
@@ -699,17 +713,16 @@ final class ScrollViewNode: LayoutViewContainerNode {
 
         var contentContext = context
         contentContext.environment = environment
-        contentContext.pushClipRect(self.visualAbsoluteFrame())
-        contentContext.translateBy(x: -contentOffset.x, y: contentOffset.y)
-        contentContext.translateBy(x: self.frame.origin.x, y: -self.frame.origin.y)
-        super
-            .drawInspectionChildSelectionBounds(
-                with: contentContext,
+        drawClippedContent(in: &contentContext) { context in
+            var context = context
+            context.translateBy(x: frame.origin.x, y: -frame.origin.y)
+            super.drawInspectionChildSelectionBounds(
+                with: context,
                 mode: mode,
                 focusedNode: focusedNode,
                 hitTestNode: hitTestNode
             )
-        contentContext.popClipRect()
+        }
     }
 
     override func drawInspectionRedrawFlashes(
@@ -724,15 +737,14 @@ final class ScrollViewNode: LayoutViewContainerNode {
 
         var contentContext = context
         contentContext.environment = environment
-        contentContext.pushClipRect(self.visualAbsoluteFrame())
-        contentContext.translateBy(x: -contentOffset.x, y: contentOffset.y)
-        contentContext.translateBy(x: self.frame.origin.x, y: -self.frame.origin.y)
-        super
-            .drawInspectionChildRedrawFlashes(
-                with: contentContext,
+        drawClippedContent(in: &contentContext) { context in
+            var context = context
+            context.translateBy(x: frame.origin.x, y: -frame.origin.y)
+            super.drawInspectionChildRedrawFlashes(
+                with: context,
                 baselineRevision: baselineRevision
             )
-        contentContext.popClipRect()
+        }
     }
 
     func scrollToViewNodeIfFoundIt(_ id: AnyHashable, anchor: AnchorPoint? = nil) {
@@ -801,6 +813,11 @@ final class ScrollViewNode: LayoutViewContainerNode {
 
         setContentOffset(clampOffset(offset))
         return true
+    }
+
+    func adjustVerticalOffset(by delta: Float, from previous: Point) {
+        guard axis.contains(.vertical), contentOffset == previous else { return }
+        setContentOffset(clampOffset(Point(previous.x, previous.y + delta)))
     }
 
     func isNearBottom(threshold: Float) -> Bool {

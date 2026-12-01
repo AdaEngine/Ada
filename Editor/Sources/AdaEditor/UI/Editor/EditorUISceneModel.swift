@@ -95,6 +95,19 @@ final class EditorUISceneModel {
         } catch { self.error = error.localizedDescription }
     }
 
+    func setAction(_ name: String, for slot: UIActionSignature, on nodeID: String) {
+        edit { document in
+            if !slot.parameters.isEmpty,
+                let index = document.actions.firstIndex(where: { $0.name == name }),
+                document.actions[index].parameters.isEmpty {
+                document.actions[index].parameters = slot.parameters
+            }
+            Self.modify(&document.root, id: nodeID) { node in
+                node.actions[slot.name] = name.isEmpty ? nil : name
+            }
+        }
+    }
+
     func updateSelected(_ change: (inout UINodeDescription) -> Void) {
         let id = selectedID
         edit { Self.modify(&$0.root, id: id, change) }

@@ -17,7 +17,8 @@ struct AdaScriptBuildPlugin: BuildToolPlugin {
 
         let libraryInputs = libraryInputFiles(at: context.package.directoryURL)
         let projectSettings = context.package.directoryURL.appendingPathComponent(".ada/project.json")
-        let projectInputs = FileManager.default.fileExists(atPath: projectSettings.path) ? [projectSettings] : []
+        let schema = context.package.directoryURL.appendingPathComponent(".ada/swift-protocols.json")
+        let projectInputs = [projectSettings, schema].filter { FileManager.default.fileExists(atPath: $0.path) }
         let typeCheckingArguments = isStrictTypeCheckingEnabled(at: projectSettings) ? ["--strict"] : []
 
         return [

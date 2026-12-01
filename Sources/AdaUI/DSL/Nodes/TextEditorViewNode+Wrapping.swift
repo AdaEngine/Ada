@@ -30,6 +30,7 @@ extension TextEditorViewNode {
         let font: Font?
         let pointSize: Float
         let rows: [WrappedRow]
+        let annotations: TextEditorAnnotationLayout?
     }
 
     /// Visual rows retain source offsets; wrapping never changes the user's text or undo history.
@@ -71,7 +72,9 @@ extension TextEditorViewNode {
                 start = end
             } while start < characters.count
         }
-        wrappedRowsCache = WrappedRowsCache(width: width, font: font, pointSize: pointSize, rows: rows)
+        let annotations = sourceInteraction?.lineAnnotations ?? []
+        let layout = annotations.isEmpty ? nil : TextEditorAnnotationLayout(sourceLines: rows.map(\.sourceLine), annotations: annotations)
+        wrappedRowsCache = WrappedRowsCache(width: width, font: font, pointSize: pointSize, rows: rows, annotations: layout)
         return rows
     }
 
@@ -89,7 +92,10 @@ extension TextEditorViewNode {
         let rows = wrappedRows()
         let pointSize = resolvedFontPointSize()
         let rect = textRect()
-        let index = max(0, min(rows.count - 1, Int(max(0, point.y - rect.minY) / lineHeight(for: pointSize))))
+        let layout = wrappedRowsCache?.annotations
+        let count = layout?.rows.count ?? rows.count
+        let visualIndex = max(0, min(count - 1, Int(max(0, point.y - rect.minY) / lineHeight(for: pointSize))))
+        let index = sourceRow(atVisualRow: visualIndex, count: rows.count, layout: layout, includeAnnotationRows: true) ?? 0
         let row = rows[index]
         let font = resolvedFontForRendering()
         let x = max(0, point.x - rect.minX)
@@ -110,7 +116,7 @@ extension TextEditorViewNode {
         let x = inline?.xOffset(for: column) ?? caretXOffset(forColumn: column, in: row.line.text, font: font, pointSize: pointSize)
         return Rect(
             x: textRect().minX + x,
-            y: textRect().minY + Float(index) * height,
+            y: textRect().minY + Float(visualRow(forSourceRow: index, layout: wrappedRowsCache?.annotations)) * height,
             width: Constants.caretLineWidth,
             height: height
         )
@@ -149,12 +155,15 @@ extension TextEditorViewNode {
         let rect = textRect()
         let viewport = viewportChromeRect()
         let first = max(0, Int(max(0, viewport.minY - rect.minY) / height))
-        let end = max(0, min(rows.count, Int(((viewport.maxY - rect.minY) / height).rounded(.up)) + 1))
+        let annotations = wrappedRowsCache?.annotations
+        let count = annotations?.rows.count ?? rows.count
+        let end = max(0, min(count, Int(((viewport.maxY - rect.minY) / height).rounded(.up)) + 1))
         let caret = wrappedCaretRect()
         context.clip(to: visualAbsoluteContentRect()) { clipped in
             var clipped = clipped
             for index in min(first, end)..<end {
-                let row = rows[index]
+                guard let textRow = sourceRow(atVisualRow: index, count: rows.count, layout: annotations) else { continue }
+                let row = rows[textRow]
                 let y = rect.minY + Float(index) * height
                 let inline = inlineLine(row.line.text, font: font, pointSize: pointSize, maximumWidth: inlineMaximumWidth(for: frame.width))
                 if isFocused, caret.minY == y {

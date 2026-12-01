@@ -121,6 +121,7 @@ final class TextEditorViewNode: ViewNode {
     var lastTapPosition: Point?
     var lastHoveredSourcePosition: TextEditorSourcePosition?
     var appliedFocusedRange: TextEditorSourceRange?
+    var appliedFocusRevision: UInt64 = 0
     var preferredColumn: Int? {
         didSet { if preferredColumn == nil { preferredWrappedX = nil } }
     }
@@ -157,6 +158,9 @@ final class TextEditorViewNode: ViewNode {
     var tokenSpanIndexBuilds = 0
     var foldRangesCache: [Int: Range<Int>]?
     var displayedLinesCache: [Int]?
+    var annotationsLayoutCache: TextEditorAnnotationLayout?
+    var lastAnnotationPlacements: [TextEditorLineAnnotationPlacement] = []
+    var lastVisibleSourceLines: Range<Int>?
     var collapsedFoldLines: Set<Int> = []
     var cachedOccurrenceSelectionRange: Range<Int>?
     var cachedOccurrenceWord: String?
@@ -195,7 +199,7 @@ final class TextEditorViewNode: ViewNode {
         let maxLineWidth = Float(maxLineCharacterCount) * self.characterAdvance(for: pointSize)
         let ideal = Size(
             width: max(Constants.minimumWidth, Constants.horizontalInset * 2 + self.gutterInset + maxLineWidth),
-            height: max(Constants.minimumHeight, Constants.verticalInset * 2 + lineHeight * Float(max(displayedLines.count, 1)))
+            height: max(Constants.minimumHeight, Constants.verticalInset * 2 + lineHeight * Float(max(annotationLayout()?.rows.count ?? displayedLines.count, 1)))
         )
 
         var result = proposal.replacingUnspecifiedDimensions(by: ideal)
@@ -207,7 +211,9 @@ final class TextEditorViewNode: ViewNode {
         }
 
         if wrapsLines, result.width.isFinite {
-            result.height = max(Constants.minimumHeight, Constants.verticalInset * 2 + lineHeight * Float(wrappedRows(width: result.width).count))
+            let rowCount = wrappedRows(width: result.width).count
+            let displayedCount = wrappedRowsCache?.annotations?.rows.count ?? rowCount
+            result.height = max(Constants.minimumHeight, Constants.verticalInset * 2 + lineHeight * Float(displayedCount))
             if let height = proposal.height, height.isFinite { result.height = height }
         }
         return result
@@ -232,7 +238,17 @@ final class TextEditorViewNode: ViewNode {
             self.tokenSpans = node.tokenSpans
         }
         let oldInteraction = self.sourceInteraction
+        let annotationsChanged = self.sourceInteraction?.lineAnnotations != node.sourceInteraction?.lineAnnotations
+        let viewportAnchor = annotationsChanged && self.text == Self.normalizeInputText(node.textBinding.wrappedValue)
+            ? self.annotationViewportAnchor() : nil
         self.sourceInteraction = node.sourceInteraction
+        if annotationsChanged {
+            self.annotationsLayoutCache = nil
+            self.wrappedRowsCache = nil
+            self.markNeedsLayout()
+            self.requestDisplay()
+            if let viewportAnchor { self.restoreAnnotationViewport(viewportAnchor) }
+        }
         let historyScopeChanged = oldInteraction?.inlineHistoryScope != sourceInteraction?.inlineHistoryScope
         if historyScopeChanged {
             undoStack.removeAll(keepingCapacity: true)
@@ -254,6 +270,7 @@ final class TextEditorViewNode: ViewNode {
             self.foldingStyle = node.foldingStyle
             self.foldRangesCache = nil
             self.displayedLinesCache = nil
+            self.annotationsLayoutCache = nil
             self.collapsedFoldLines.removeAll()
             self.markNeedsLayout()
         }
@@ -514,6 +531,7 @@ final class TextEditorViewNode: ViewNode {
     }
 
     override func update(_ deltaTime: AdaUtils.TimeInterval) {
+        updateAnnotationPlacements()
         advanceTouchHold(deltaTime)
         guard self.isFocused else {
             return
@@ -564,6 +582,7 @@ final class TextEditorViewNode: ViewNode {
             let viewportHeight = min(contentRect.height, self.nearestScrollView()?.frame.height ?? contentRect.height)
             let visibleRows = self.visibleLineRange(lineHeight: lineHeight, viewportHeight: viewportHeight)
             let displayedLines = self.displayedLines()
+            let annotations = self.annotationLayout()
             let lines = self.lines()
             let caretPosition = self.position(forOffset: self.selectionHead, lines: lines)
             let textColor = self.resolvedTextColor()
@@ -580,7 +599,8 @@ final class TextEditorViewNode: ViewNode {
             clippedContext.clip(to: codeClipRect) { codeContext in
                 var codeContext = codeContext
                 for row in visibleRows {
-                    let lineIndex = displayedLines[row]
+                    guard let textRow = sourceRow(atVisualRow: row, count: displayedLines.count, layout: annotations) else { continue }
+                    let lineIndex = displayedLines[textRow]
                     let line = lines[lineIndex]
                     let rowY = contentRect.origin.y + Float(row) * lineHeight
                     let rowRect = Rect(x: contentRect.minX, y: rowY, width: contentRect.width, height: lineHeight)
@@ -665,7 +685,7 @@ final class TextEditorViewNode: ViewNode {
                 if self.isFocused, self.caretVisible, !self.hasSelection {
                     let caretLineText = lines.indices.contains(caretPosition.line) ? lines[caretPosition.line].text : ""
                     let caretX = textRect.minX + self.caretXOffset(forColumn: caretPosition.column, in: caretLineText, font: resolvedFont, pointSize: pointSize)
-                    let caretY = contentRect.minY + Float(self.displayRow(forLine: caretPosition.line)) * lineHeight
+                    let caretY = contentRect.minY + Float(visualRow(forSourceRow: displayRow(forLine: caretPosition.line), layout: annotations)) * lineHeight
                     let caretPath = RoundedRectangleShape(cornerRadius: Constants.caretLineWidth * 0.5).path(
                         in: Rect(
                             x: caretX - Constants.caretLineWidth * 0.5,

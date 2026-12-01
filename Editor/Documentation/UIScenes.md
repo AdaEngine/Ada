@@ -104,6 +104,55 @@ metadata. AdaScript supplies these accessors automatically for `@export` fields.
 See [BoundLabel.ui](../../Documentation/Examples/UIScenes/Assets/BoundLabel.ui)
 and [HUD.ada](../../Documentation/Examples/UIScenes/Scripts/HUD.ada) for a minimal pair.
 
+## Bind a Button to an AdaScript method
+
+1. In the `.ui` root inspector, add an action named `addCoin` under **Inputs & actions**.
+2. Select the Button and assign `addCoin` to its **Action** slot.
+3. Attach this script and the UI Component to the same entity in the entity scene.
+
+```adascript
+@scriptable(id: "game.coin-hud")
+class CoinHUD {
+    @export var coins = 0;
+
+    @uiAction
+    func addCoin() {
+        coins += 1;
+    }
+}
+```
+
+4. Under **Script action bindings** on the UI Component, add a binding for `addCoin`,
+   choose `game.coin-hud`, and select `addCoin` as the handler. Save the scene and press Play.
+
+Button activations are delivered in order after the scene applies any pending script field edits.
+The inspector indicates when the scene action or the script handler is missing.
+
+### Pointer, focus, and text edits
+
+Button and TextField expose `pointerEnter`, `pointerLeave`, `focusGained`, and
+`focusLost`. Map an event slot to a named UI action and bind its handler in the
+same way as Button activation.
+
+For a TextField, add a named action under **Inputs & actions**, then assign it to
+`textInserted` or `textDeleted`. The designer fills in the event's parameters when
+the named action has none. In YAML, use string parameters named `text` and `inserted`
+for insertion or `text` and `deleted` for deletion. A handler with one untyped
+parameter receives an object with those fields.
+
+```adascript
+    @uiAction
+    func searchUpdated(edit) {
+        query = edit.text;
+    }
+```
+
+Here, `query` is a field on the attached script. Typing, paste, and committed IME input
+generate insertion events. Backspace, Delete, and cut generate deletion events.
+Replacing selected text queues deletion before insertion. Both events carry
+the final field text. Programmatic updates, provisional IME changes, undo, and redo
+leave these two action slots quiet.
+
 ## Connect a UI Scene to a game
 
 In an entity inspector, add **UI Component**, choose the `.ui` source, and

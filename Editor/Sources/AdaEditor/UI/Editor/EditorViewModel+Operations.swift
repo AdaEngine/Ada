@@ -446,6 +446,7 @@ extension EditorViewModel {
                 self.workspaceOutputIsGame = false
                 self.pendingWebRunURL = nil
                 self.buildActivity?.finish(succeeded: result.succeeded)
+                if case .build = kind, result.succeeded { self.refreshOtherReferenceDocuments() }
                 self.replaceBuildDiagnostics(with: EditorDiagnostic.diagnostics(from: result, projectURL: projectURL))
                 if case .test = kind {
                     if self.activeOutputTab != "Tests" { self.showProblemsIfNeeded() }

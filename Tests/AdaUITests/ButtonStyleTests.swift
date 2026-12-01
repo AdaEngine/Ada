@@ -29,6 +29,48 @@ struct ButtonStyleTests {
     }
 
     @Test
+    func pointerHoverRemainsActiveWhilePressingAControl() throws {
+        var transitions: [Bool] = []
+        var activated = false
+        let tester = ViewTester {
+            VStack(spacing: 0) {
+                Spacer().frame(height: 40)
+                HStack(spacing: 0) {
+                    Spacer().frame(width: 60)
+                    Button("Activate") { activated = true }
+                        .frame(width: 100, height: 32)
+                        .onHover { transitions.append($0) }
+                        .accessibilityIdentifier("Test.HoverButton")
+                    Spacer()
+                }
+                Spacer()
+            }
+        }
+        .setSize(Size(width: 300, height: 160))
+        .performLayout()
+
+        let node = try #require(tester.containerView.viewTree.rootNode.findNodyByAccessibilityIdentifier("Test.HoverButton"))
+        let frame = node.visualAbsoluteFrame()
+        let center = Point(frame.midX, frame.midY)
+        tester.sendMouseEvent(at: center, button: .none, phase: .changed, time: 0)
+        tester.sendMouseEvent(at: center, phase: .began, time: 0.1)
+        tester.sendMouseEvent(at: center, phase: .ended, time: 0.2)
+        tester.sendMouseEvent(at: center, button: .none, phase: .changed, time: 0.3)
+        #expect(activated)
+        #expect(transitions == [true])
+
+        let outside = Point(295, 155)
+        tester.sendMouseEvent(at: outside, button: .none, phase: .changed, time: 0.4)
+        #expect(transitions == [true, false])
+
+        tester.sendMouseEvent(at: center, button: .none, phase: .changed, time: 0.5)
+        tester.sendMouseEvent(at: center, phase: .began, time: 0.6)
+        tester.sendMouseEvent(at: outside, phase: .changed, time: 0.7)
+        tester.sendMouseEvent(at: outside, phase: .ended, time: 0.8)
+        #expect(transitions == [true, false, true, false])
+    }
+
+    @Test
     func buttonStyle_focusStateSurvivesHoverLeave() {
         let recorder = ButtonStyleStateRecorder()
 

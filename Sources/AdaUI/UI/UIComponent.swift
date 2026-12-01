@@ -38,6 +38,14 @@ public struct UIComponent: Sendable, Codable {
         storage.bindingData()?.synchronize(mappings: source.scriptBindings, read: read, write: write)
     }
 
+    @MainActor package func dispatchScriptActions(
+        owner: (UIScriptActionBinding) throws -> UIScriptActionOwner,
+        invoke: (UIScriptActionBinding, [String: UIValue]) throws -> Void
+    ) {
+        guard let source else { return }
+        storage.bindingData()?.dispatch(mappings: source.scriptActions, owner: owner, invoke: invoke)
+    }
+
     @MainActor public var view: UIView {
         do { return try storage.resolve(runtime: nil) } catch { return UIContainerView(rootView: Text(error.localizedDescription).foregroundColor(.red)) }
     }

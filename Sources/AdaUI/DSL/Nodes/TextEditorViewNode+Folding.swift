@@ -78,10 +78,8 @@ extension TextEditorViewNode {
             return nil
         }
         let row = Int((point.y - self.textContentRect().minY) / self.lineHeight(for: self.resolvedFontPointSize()))
-        guard row >= 0, row < self.displayedLines().count else {
-            return nil
-        }
-        let line = self.sourceLine(atDisplayRow: row)
+        guard let source = sourceRow(atVisualRow: row, count: displayedLines().count, layout: annotationLayout()) else { return nil }
+        let line = self.sourceLine(atDisplayRow: source)
         return self.foldRanges()[line] == nil ? nil : line
     }
 
@@ -103,6 +101,8 @@ extension TextEditorViewNode {
             }
         }
         self.displayedLinesCache = nil
+        self.annotationsLayoutCache = nil
+        self.wrappedRowsCache = nil
         self.markNeedsLayout()
         self.requestDisplay()
     }
@@ -116,6 +116,8 @@ extension TextEditorViewNode {
         }
         self.collapsedFoldLines.subtract(hiddenBy)
         self.displayedLinesCache = nil
+        self.annotationsLayoutCache = nil
+        self.wrappedRowsCache = nil
         self.markNeedsLayout()
         self.requestDisplay()
     }

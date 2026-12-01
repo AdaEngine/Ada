@@ -121,6 +121,7 @@ extension EditorViewModel {
                 }
                 self.refreshProjectFiles(logsRefresh: false)
                 self.refreshSourceControl()
+                self.sourceReferenceFilesDidChange(paths.filter { !$0.isEmpty }.map { projectURL.appendingPathComponent($0) })
                 for path in paths where !path.isEmpty {
                     self.reloadOpenProjectFile(relativePath: path)
                 }

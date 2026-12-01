@@ -75,12 +75,16 @@ struct AdaScriptGeneratorTool {
         let compilerSources = scripts.map {
             AdaScriptCompilerSource(path: $0.path, source: $0.source)
         }
+        let contracts = try librariesRoot.map { try AdaScriptSwiftProtocol.contracts(at: $0) } ?? [.noise2D]
+        let interfaces = AdaScriptSwiftProtocolAnalyzer.analyze(sources: compilerSources, contracts: contracts)
+        guard interfaces.diagnostics.isEmpty else { throw AdaScriptSwiftProtocolValidationError(diagnostics: interfaces.diagnostics) }
         let schemas = try AdaScriptSchemaParser.parse(sources: compilerSources)
         var analysisEnvironment = AdaScriptTypeEnvironment.standard
         analysisEnvironment.register(schemas: schemas)
         let analysis = AdaScriptAnalyzer.analyze(sources: compilerSources, environment: analysisEnvironment)
         try analysis.requireValidTypes(mode: typeChecking)
         _ = try AdaScriptSchemaParser.parseNetworkCommands(sources: compilerSources)
+        _ = try AdaScriptUIActionDeclarations.parse(sources: compilerSources)
         let scriptables = try AdaScriptSchemaParser.parseScriptables(sources: compilerSources)
         let views = try AdaScriptSchemaParser.parseViews(sources: compilerSources)
         let hasSystems = try !AdaScriptSchemaParser.parseSystemCapabilities(sources: compilerSources).isEmpty
@@ -94,7 +98,7 @@ struct AdaScriptGeneratorTool {
         let scriptableRegistration = scriptableRegistration(scriptables)
         let viewAccessors = AdaScriptViewSourceGenerator.accessors(views, moduleName: moduleName)
         let viewRegistration = AdaScriptViewSourceGenerator.registration(views, moduleName: moduleName)
-        let systemRegistration = systemRegistration(hasSystems: hasSystems, moduleName: moduleName)
+        let systemRegistration = systemRegistration(hasSystems: hasSystems || !interfaces.conformances.isEmpty, moduleName: moduleName)
 
         let multiplayerImport = schemas.contains(where: { $0.replication != nil }) ? "import AdaMultiplayer" : ""
         return """

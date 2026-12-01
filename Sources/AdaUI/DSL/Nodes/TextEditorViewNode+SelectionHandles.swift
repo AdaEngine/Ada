@@ -20,7 +20,7 @@ extension TextEditorViewNode {
             let row = rows[index]
             return Rect(
                 x: rect.minX + caretXOffset(forColumn: offset - row.line.startOffset, in: row.line.text, font: font, pointSize: pointSize),
-                y: rect.minY + Float(index) * height,
+                y: rect.minY + Float(visualRow(forSourceRow: index, layout: wrappedRowsCache?.annotations)) * height,
                 width: Constants.caretLineWidth,
                 height: height
             )
@@ -29,7 +29,7 @@ extension TextEditorViewNode {
         let position = position(forOffset: offset, lines: lines)
         return Rect(
             x: rect.minX + caretXOffset(forColumn: position.column, in: lines[position.line].text, font: font, pointSize: pointSize),
-            y: rect.minY + Float(displayRow(forLine: position.line)) * height,
+            y: rect.minY + Float(visualRow(forSourceRow: displayRow(forLine: position.line), layout: annotationLayout())) * height,
             width: Constants.caretLineWidth,
             height: height
         )

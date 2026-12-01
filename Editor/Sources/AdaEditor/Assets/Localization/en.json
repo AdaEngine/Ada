@@ -3361,5 +3361,19 @@
   "The sign-in service could not be reached. Try again.": "The sign-in service could not be reached. Try again.",
   "The downloaded archive is invalid or unsupported.": "The downloaded archive is invalid or unsupported.",
   "The download does not contain a supported GLB model.": "The download does not contain a supported GLB model.",
-  "Choose which model to import from the download.": "Choose which model to import from the download."
+  "Choose which model to import from the download.": "Choose which model to import from the download.",
+  "{0} reference": "{0} reference",
+  "{0} references": "{0} references",
+  "{0} references (few)": "{0} references",
+  "Script action bindings": "Script action bindings",
+  "UI action": "UI action",
+  "Handler": "Handler",
+  "Add binding": "Add binding",
+  "Remove binding": "Remove binding",
+  "Choose a .ui source with named actions.": "Choose a .ui source with named actions.",
+  "Select action": "Select action",
+  "Select script": "Select script",
+  "Select handler": "Select handler",
+  "The action or handler is missing or incompatible.": "The action or handler is missing or incompatible.",
+  "Invalid script actions JSON.": "Invalid script actions JSON."
 }

@@ -6,6 +6,7 @@
 import AdaECS
 import AdaInput
 import AdaUtils
+import Foundation
 
 /// Contains a heterogeneous collection of registered ``ScriptableObject`` values.
 @Component
@@ -30,6 +31,18 @@ public struct ScriptableComponents: Codable {
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(scripts.map(ScriptableObjectEnvelope.init(script:)), forKey: .scripts)
+    }
+}
+
+public enum ScriptableObjectUIActionError: LocalizedError, Sendable {
+    case unavailable(String)
+    case invalidArguments(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case let .unavailable(method): "UI action handler '\(method)' is unavailable."
+        case let .invalidArguments(method): "UI action handler '\(method)' received incompatible arguments."
+        }
     }
 }
 
@@ -63,6 +76,20 @@ open class ScriptableObject: Codable, @unchecked Sendable {
     /// Applies a queued UI edit outside view construction. Return false for unknown or incompatible values.
     @MainActor
     open func writeExportedField(_: String, value _: ReflectedFieldValue) -> Bool { false }
+
+    /// The arity of an explicitly exported UI action handler, or nil if unavailable.
+    @MainActor
+    open func uiActionArity(_: String) -> Int? { nil }
+
+    /// Changes when a script instance is retired or replaced.
+    @MainActor
+    open var uiActionGeneration: UInt64 { 0 }
+
+    /// Called after queued UI field edits have been applied.
+    @MainActor
+    open func invokeUIAction(_ method: String, arguments _: [String: ReflectedFieldValue], context _: ScriptableObjectContext) throws {
+        throw ScriptableObjectUIActionError.unavailable(method)
+    }
 
     /// Called exactly once after successful attachment.
     @MainActor

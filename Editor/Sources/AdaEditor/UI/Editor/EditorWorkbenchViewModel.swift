@@ -137,6 +137,8 @@ final class EditorWorkbenchViewModel {
         onActiveDocumentWillChange = handler
     }
 
+    @ObservationIgnored var onSourceDocumentSaved: ((String) -> Void)?
+
     func setDocumentEditedHandler(_ handler: @escaping (String) -> Void) {
         onDocumentEdited = handler
     }

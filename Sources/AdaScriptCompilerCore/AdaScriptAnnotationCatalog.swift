@@ -29,6 +29,7 @@ public enum AdaScriptAnnotationCatalog {
             rule("environment", [.property], "Read an AdaUI environment value"),
             rule("eventWriter", [.property], "Bind a writer for one event name"),
             rule("events", [.property], "Bind the events of one name received since the previous frame"),
+            rule("implements", [.class], "Implement a registered Swift protocol"),
             rule("exclusiveWorld", [.class], "Allow immediate structural world changes"),
             rule("export", [.property], "Export a stored field; group: \"Camera/Auto Exposure\" defines up to four inspector subgroup levels"),
             rule("local", [.property], "Keep a replicated field local"),
@@ -48,6 +49,7 @@ public enum AdaScriptAnnotationCatalog {
             rule("system", [.class], "Declare an AdaEngine ECS system"),
             rule("test", [.function], "Declare an Ada Script test"),
             rule("tool", [.class], "Declare an AdaEditor tool"),
+            rule("uiAction", [.method], "Export a scriptable method for UI Scene actions"),
             rule("view", [.class, .struct], "Declare an AdaUI view"),
         ]
     )
