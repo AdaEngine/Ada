@@ -2,8 +2,39 @@
 import Math
 
 extension EditorModelAssetPreviewModel {
+    var staticModelHierarchy: StaticHierarchy? {
+        guard let asset, asset.animationRig == nil else {
+            return nil
+        }
+        let id = ObjectIdentifier(asset)
+        if let cached = staticHierarchyCache, cached.assetID == id {
+            return cached
+        }
+        var parents = [Int?](repeating: nil, count: asset.nodes.count)
+        for (index, node) in asset.nodes.enumerated() {
+            for child in node.children where parents.indices.contains(child) { parents[child] = index }
+        }
+        let nodes = asset.nodes.enumerated().map { index, node in
+            SkeletalRig.Node(parentIndex: parents[index], restPose: nil, restMatrix: node.transform, name: node.name)
+        }
+        guard let rig = try? SkeletalRig(nodes: nodes) else {
+            return nil
+        }
+        let binding = AnimationRigBinding(rig: rig, sourceAsset: "")
+        var transforms = [Transform3D](repeating: .identity, count: rig.nodes.count)
+        for index in rig.evaluationOrder {
+            let node = rig.nodes[index]
+            transforms[index] = (node.parentIndex.map { transforms[$0] } ?? .identity) * node.restMatrix
+        }
+        let hierarchy = StaticHierarchy(assetID: id, nodes: binding.nodes, transforms: transforms)
+        staticHierarchyCache = hierarchy
+        return hierarchy
+    }
+
     func handleBoneSelection(_ input: any InputEvent, camera: EditorModelPreviewCamera) {
-        guard let event = input as? MouseEvent, event.button == .left else { return }
+        guard let event = input as? MouseEvent, event.button == .left else {
+            return
+        }
         switch event.phase {
         case .began: bonePress = event.mousePosition; boneMoved = false
         case .changed:
@@ -12,7 +43,8 @@ extension EditorModelAssetPreviewModel {
         case .ended:
             defer { bonePress = nil }
             guard bonePress != nil, !boneMoved, showsBones,
-                  let asset, let player = capturedAnimationPlayer() else { return }
+                let asset, let player = capturedAnimationPlayer()
+            else { return }
             var closest: (Int, Float)?
             let joints = Set(asset.skins.flatMap(\.joints))
             for joint in joints where player.globalTransforms.indices.contains(joint) {
@@ -28,10 +60,13 @@ extension EditorModelAssetPreviewModel {
     }
 
     func selectedWorldPoints() -> [Vector3] {
-        guard let player = capturedAnimationPlayer() else { return [] }
+        let transforms = capturedAnimationPlayer()?.globalTransforms ?? staticModelHierarchy?.transforms ?? []
+        let normalization = normalizationTransform.matrix
         return selectedNodeIndices.sorted().compactMap { index in
-            guard player.globalTransforms.indices.contains(index) else { return nil }
-            return (normalizationTransform.matrix * player.globalTransforms[index] * Vector4(0, 0, 0, 1)).xyz
+            guard transforms.indices.contains(index) else {
+                return nil
+            }
+            return (normalization * transforms[index] * Vector4(0, 0, 0, 1)).xyz
         }
     }
 }

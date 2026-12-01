@@ -229,6 +229,7 @@ enum EditorProjectFileKind: Equatable, Sendable {
 enum EditorAssetPreviewKind: String, Equatable, Sendable {
     case animationLibrary
     case animationModifiers
+    case animationRig
     case shaderGraph
     case spine2D
     case particleEffect

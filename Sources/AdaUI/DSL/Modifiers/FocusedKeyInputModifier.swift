@@ -3,9 +3,16 @@ import Math
 
 private final class FocusedKeyInputNode: ViewModifierNode {
     var handler: @MainActor (KeyEvent) -> Void
+    var focusChanged: (@MainActor (Bool) -> Void)?
 
-    init(contentNode: ViewNode, content: some View, handler: @escaping @MainActor (KeyEvent) -> Void) {
+    init(
+        contentNode: ViewNode,
+        content: some View,
+        focusChanged: (@MainActor (Bool) -> Void)?,
+        handler: @escaping @MainActor (KeyEvent) -> Void
+    ) {
         self.handler = handler
+        self.focusChanged = focusChanged
         super.init(contentNode: contentNode, content: content)
     }
 
@@ -23,22 +30,32 @@ private final class FocusedKeyInputNode: ViewModifierNode {
             return
         }
         handler = other.handler
+        focusChanged = other.focusChanged
         super.update(from: other)
     }
 
     override func onKeyEvent(_ event: KeyEvent) { if environment.isEnabled { handler(event) } }
+    override func onFocusChanged(isFocused: Bool) { focusChanged?(isFocused) }
 }
 
 private struct FocusedKeyInputModifier<Content: View>: ViewModifier, ViewNodeBuilder {
     typealias Body = Never
     let content: Content
+    let focusChanged: (@MainActor (Bool) -> Void)?
     let handler: @MainActor (KeyEvent) -> Void
 
-    func buildViewNode(in context: BuildContext) -> ViewNode { FocusedKeyInputNode(contentNode: context.makeNode(from: content), content: content, handler: handler) }
+    func buildViewNode(in context: BuildContext) -> ViewNode {
+        FocusedKeyInputNode(contentNode: context.makeNode(from: content), content: content, focusChanged: focusChanged, handler: handler)
+    }
 }
 
 extension View {
     /// Makes this surface focusable and receives keys only while it owns keyboard focus.
     /// Unlike global shortcuts, this does not intercept typing in sibling text controls.
-    public func onFocusedKeyEvent(_ handler: @escaping @MainActor (KeyEvent) -> Void) -> some View { modifier(FocusedKeyInputModifier(content: self, handler: handler)) }
+    public func onFocusedKeyEvent(
+        onFocusChanged: (@MainActor (Bool) -> Void)? = nil,
+        _ handler: @escaping @MainActor (KeyEvent) -> Void
+    ) -> some View {
+        modifier(FocusedKeyInputModifier(content: self, focusChanged: onFocusChanged, handler: handler))
+    }
 }

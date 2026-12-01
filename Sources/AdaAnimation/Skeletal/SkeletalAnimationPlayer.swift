@@ -20,6 +20,14 @@ public struct SkeletalAnimationPlayer: Sendable {
     public private(set) var basePoseGeneration: UInt64 = 0
     public private(set) var modifierDiagnostics: [AnimationPoseModifierDiagnostic] = []
     private var poseModifierState: CompiledPoseModifiers?
+    private var rigState: FullBodyIKSolver?
+    private var rigControls: CompiledRigControls?
+    public var rigGraph: AnimationRigGraph? { rigState?.definition.graph }
+    public var hasActiveRigGraph: Bool { rigState.map { !$0.definition.bypassed && !$0.definition.goals.isEmpty } ?? false }
+    public private(set) var rigDiagnostics: [AnimationRigDiagnostic] = []
+    /// Clips whose control tracks only apply as a base contribution, since additive overlays do not add rig targets.
+    public private(set) var ignoredAdditiveRigClips: [String] = []
+    private var controlOverrides: [String: AnimationRigControlInput] = [:]
     public var poseModifiers: [AnimationPoseModifier] { poseModifierState?.entries.map(\.configuration) ?? [] }
     /// Enabled constraints require finalization even when base animation sampling is skipped.
     public var hasActivePoseModifiers: Bool { poseModifierState?.entries.contains(where: { $0.configuration.enabled }) ?? false }
@@ -68,7 +76,9 @@ public struct SkeletalAnimationPlayer: Sendable {
     /// Non-finite start times are treated as zero; looping and clamping follow `repeats`.
     public mutating func play(_ name: String, transitionDuration: Double = 0.15, startTime: Double) throws(SkeletalAnimationError) {
         guard let index = clips.firstIndex(where: { $0.name == name }) else { throw .unknownClip(name) }
+        captureRigTransition()
         graphState = nil
+        ignoredAdditiveRigClips.removeAll()
         pendingGraphEvents.removeAll(keepingCapacity: true)
         self.transitionSource = basePoses
         self.transitionMorphSource = morphWeights
@@ -130,7 +140,9 @@ public struct SkeletalAnimationPlayer: Sendable {
     /// Installs a validated graph atomically. Invalid edits leave current playback unchanged.
     public mutating func play(_ graph: AnimationGraph, transitionDuration: Double = 0.15) throws(AnimationGraphError) {
         let compiled = try CompiledAnimationGraph(graph: graph, rig: rig, clips: clips)
+        captureRigTransition()
         graphState = compiled
+        ignoredAdditiveRigClips = rigState == nil ? [] : compiled.ignoredRigOverlays(clips: clips)
         clipIndex = nil
         transitionSource = basePoses
         transitionMorphSource = morphWeights
@@ -147,7 +159,8 @@ public struct SkeletalAnimationPlayer: Sendable {
     public mutating func setGraphWeight(_ weight: Float, node: String, input: Int) throws(AnimationGraphError) {
         guard weight.isFinite, (0...1_000).contains(weight) else { throw .invalidWeight }
         guard let index = graphState?.graph.nodes.firstIndex(where: { $0.id == node }),
-            graphState?.graph.nodes[index].inputs.indices.contains(input) == true else { throw .invalidNode(node) }
+            graphState?.graph.nodes[index].inputs.indices.contains(input) == true
+        else { throw .invalidNode(node) }
         graphState?.graph.nodes[index].inputs[input].weight = weight
         evaluate()
     }
@@ -169,14 +182,73 @@ public struct SkeletalAnimationPlayer: Sendable {
         finalizePoseModifiers()
     }
 
+    /// Installs a rig atomically and evaluates it against the current presented pose.
+    public mutating func setRigGraph(_ graph: AnimationRigGraph?) throws {
+        let compiled = try graph.map { try CompiledFullBodyRig(graph: $0, rig: rig) }
+        let controls = try compiled.map { try CompiledRigControls(definition: $0, clips: clips) }
+        rigState = compiled.map(FullBodyIKSolver.init)
+        rigControls = controls
+        ignoredAdditiveRigClips = graph == nil ? [] : graphState?.ignoredRigOverlays(clips: clips) ?? []
+        controlOverrides.removeAll()
+        rigDiagnostics.removeAll()
+        finalizePoseModifiers()
+    }
+
+    /// A game or preview can update one playback instance without modifying the rig resource.
+    public mutating func setRigControl(_ id: String, input: AnimationRigControlInput?) throws(AnimationRigGraphError) {
+        guard rigGraph?.controls.contains(where: { $0.id == id }) == true else { throw .invalidControl(id) }
+        controlOverrides[id] = input
+        finalizePoseModifiers()
+    }
+
+    /// The animated target used by editor handles, including an active instance override.
+    public func rigControlTarget(_ id: String) -> AnimationRigGraph.Target? {
+        if let override = controlOverrides[id] {
+            return override.target
+        }
+        guard let index = rigGraph?.controls.firstIndex(where: { $0.id == id }) else {
+            return nil
+        }
+        return rigControls?.targets[index]
+    }
+
     /// Rebuilds the final pose from the unchanged presented animation pose.
     /// Call after updating model-space targets, including while playback is paused.
-    public mutating func finalizePoseModifiers(inputs: [String: AnimationPoseModifierInput] = [:]) {
+    public mutating func finalizePoseModifiers(inputs: [String: AnimationPoseModifierInput] = [:], rigInputs: [String: AnimationRigControlInput] = [:]) {
         for index in poses.indices { poses[index] = basePoses[index] }
         rebuildTransforms()
         let rig = self.rig
-        poseModifierState?.apply(rig: rig, inputs: inputs, poses: &poses, locals: &localTransforms,
-                                 globals: &globalTransforms, diagnostics: &modifierDiagnostics)
+        poseModifierState?.apply(
+            rig: rig,
+            inputs: inputs,
+            poses: &poses,
+            locals: &localTransforms,
+            globals: &globalTransforms,
+            diagnostics: &modifierDiagnostics
+        )
+        sampleRigControls()
+        if let sampled = rigControls?.targets {
+            let controls = rigInputs.isEmpty ? controlOverrides : controlOverrides.merging(rigInputs) { _, scene in scene }
+            rigState?.apply(
+                rig: rig,
+                sampled: sampled,
+                inputs: controls,
+                poses: &poses,
+                locals: &localTransforms,
+                globals: &globalTransforms,
+                diagnostics: &rigDiagnostics
+            )
+        }
+    }
+
+    private mutating func sampleRigControls() {
+        let amount = transitionDuration > 0 && transitionTime < transitionDuration ? Float(transitionTime / transitionDuration) : nil
+        rigControls?.sample(time: time, clipIndex: clipIndex, repeats: repeats, clips: clips, graph: graphState, transition: amount)
+    }
+
+    private mutating func captureRigTransition() {
+        sampleRigControls()
+        rigControls?.captureTransition()
     }
 
     /// Interpolates visual poses; playback/transition clocks remain unchanged.
@@ -252,8 +324,7 @@ public struct SkeletalAnimationPlayer: Sendable {
     private mutating func captureBasePose(finalizeModifiers: Bool) {
         for index in poses.indices { basePoses[index] = poses[index] }
         basePoseGeneration &+= 1
-        if finalizeModifiers { finalizePoseModifiers() }
-        else { rebuildTransforms() }
+        if finalizeModifiers { finalizePoseModifiers() } else { rebuildTransforms() }
     }
 
     private mutating func rebuildTransforms() {

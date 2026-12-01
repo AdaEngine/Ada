@@ -26,7 +26,9 @@ final class EditorNodeCanvasInputView: UIView {
     private var button: MouseButton?
 
     override func onMouseEvent(_ event: MouseEvent) {
-        guard let input else { return }
+        guard let input else {
+            return
+        }
         // Cursor/anchor changes only affect the retained Canvas drawing, not the view tree.
         // Request a frame for movement AND release, including a rejected or cancelled wire.
         defer { setNeedsDisplay() }
@@ -37,7 +39,9 @@ final class EditorNodeCanvasInputView: UIView {
         }
         switch event.phase {
         case .began:
-            guard event.button == .left || event.button == .middle else { return }
+            guard event.button == .left || event.button == .middle else {
+                return
+            }
             start = point
             button = event.button
             drag(to: point)
@@ -60,7 +64,9 @@ final class EditorNodeCanvasInputView: UIView {
     }
 
     override func onTouchesEvent(_ touches: Set<TouchEvent>) {
-        guard let touch = touches.first else { return }
+        guard let touch = touches.first else {
+            return
+        }
         defer { setNeedsDisplay() }
         let point = Vector2(touch.location.x, touch.location.y)
         switch touch.phase {
@@ -79,21 +85,26 @@ final class EditorNodeCanvasInputView: UIView {
     }
 
     private func drag(to point: Vector2) {
-        guard let start, let input else { return }
+        guard let start, let input else {
+            return
+        }
         input.interaction?.drag(
-            from: start, to: point, geometry: currentGeometry(input), wires: input.wires,
-            selection: input.selection, state: input.state, panning: button == .middle
+            from: start,
+            to: point,
+            geometry: input.state.currentGeometry(input.geometry),
+            wires: input.wires,
+            selection: input.selection,
+            state: input.state,
+            panning: button == .middle
         )
     }
 
     private func finish(at point: Vector2) {
-        guard start != nil, let input else { return }
-        input.interaction?.end(at: point, geometry: currentGeometry(input))
+        guard start != nil, let input else {
+            return
+        }
+        input.interaction?.end(at: point, geometry: input.state.currentGeometry(input.geometry))
         start = nil
         button = nil
-    }
-
-    private func currentGeometry(_ input: EditorNodeCanvasInput) -> EditorNodeCanvasGeometry {
-        .init(nodes: input.geometry.nodes, pan: input.state.pan, zoom: input.state.zoom)
     }
 }

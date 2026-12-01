@@ -82,6 +82,252 @@ struct EditorAnimationAuthoringTests {
         #expect(try service.open(document.relativePath) !== document)
     }
 
+    @Test func rigRequestsShareRevisionAndUndoWithTheSavedDocument() async throws {
+        let fixture = try makeFixture()
+        defer {
+            fixture.editor.studioTools.close()
+            try? FileManager.default.removeItem(at: fixture.root)
+        }
+        let workbench = fixture.editor.workbench
+        let service = try #require(workbench.animationService)
+        let path = "Assets/Character.rig3d"
+        let binding = AnimationRigBinding(
+            sourceAsset: "Assets/Character.glb",
+            nodes: [
+                .init(id: "root", restTranslation: .zero, restRotation: [0, 0, 0, 1], restScale: [1, 1, 1])
+            ]
+        )
+        let document = try service.createRig(path, binding: binding)
+        let revision = document.revision
+        let control = AnimationRigGraph.Control(id: "hips", name: "Hips")
+        let edit = AnimationAuthoringRequest(action: .rigApply, path: path, expectedRevision: revision, rigEdit: .init(controls: [control]))
+        let response = try await service.execute(edit, workbench: workbench)
+        #expect(response["revision"] as? String == document.revision)
+        #expect(document.value.controls == [control])
+        #expect(try service.openRig(path) === document)
+        #expect(!FileManager.default.fileExists(atPath: document.url.path))
+
+        await #expect(throws: AnimationAuthoringError.self) { _ = try await service.execute(edit, workbench: workbench) }
+        let undo = AnimationAuthoringRequest(action: .rigUndo, path: path, expectedRevision: document.revision)
+        _ = try await service.execute(undo, workbench: workbench)
+        #expect(document.value.controls.isEmpty)
+        try document.redo(expectedRevision: document.revision)
+        let save = AnimationAuthoringRequest(action: .rigSave, path: path, expectedRevision: document.revision)
+        _ = try await service.execute(save, workbench: workbench)
+        #expect(try AnimationRigGraph.decode(Data(contentsOf: document.url)) == document.value)
+
+        let discard = AnimationAuthoringRequest(action: .rigDiscard, path: path, expectedRevision: document.revision, discardChanges: true)
+        _ = try await service.execute(discard, workbench: workbench)
+        let reopened = try service.openRig(path)
+        #expect(reopened !== document && !reopened.isDirty)
+        #expect(reopened.value.controls == [control])
+        let asset = try #require(
+            workbench.openDocuments.compactMap { document -> EditorAssetDocument? in
+                if case .asset(let asset) = document, asset.relativePath == path {
+                    return asset
+                }
+                return nil
+            }.first
+        )
+        let workspace = workbench.animationWorkspace(for: asset)
+        workspace.rigUnkeyed = .init(
+            id: control.id,
+            target: control.target,
+            clip: "reach",
+            libraryRevision: "fixture",
+            rigRevision: reopened.revision,
+            time: 0,
+            channels: [.position]
+        )
+        workbench.closeDocument(id: asset.id)
+        #expect(workbench.openDocuments.contains { $0.id == asset.id })
+        #expect(workspace.rigUnkeyed != nil)
+        workspace.rigUnkeyed = nil
+        workbench.closeDocument(id: asset.id)
+        var candidate = reopened.value
+        candidate.controls[0].name = "Shared Hips"
+        try reopened.commit(candidate, expectedRevision: reopened.revision)
+        #expect(workbench.openDocuments.contains { $0.id == asset.id && $0.isDirty })
+    }
+
+    @Test func rigSamplingReturnsTheFinalKeyOfARepeatingClip() async throws {
+        let fixture = try makeFixture()
+        defer {
+            fixture.editor.studioTools.close()
+            try? FileManager.default.removeItem(at: fixture.root)
+        }
+        let workbench = fixture.editor.workbench
+        let service = try #require(workbench.animationService)
+        let binding = AnimationRigBinding(
+            sourceAsset: "Assets/Robot.glb",
+            nodes: [
+                .init(id: "root", restTranslation: .zero, restRotation: [0, 0, 0, 1], restScale: [1, 1, 1])
+            ]
+        )
+        let rig = try service.createRig("Assets/Robot.rig3d", binding: binding)
+        var graph = rig.value
+        graph.controls = [.init(id: "hips", name: "Hips")]
+        graph.solver.effectors = [.init(control: "hips", bone: "root")]
+        try rig.commit(graph, expectedRevision: rig.revision)
+
+        var clip = AnimationLibraryClip(id: "reach", name: "Reach", duration: 1)
+        clip.rigTracks = clip.rigTracksByKeying(rigID: graph.id, controlID: "hips", target: .init(), at: 0, channels: [.position])
+        clip.rigTracks = clip.rigTracksByKeying(
+            rigID: graph.id,
+            controlID: "hips",
+            target: .init(position: [0.3, 0, 0]),
+            at: 1,
+            channels: [.position]
+        )
+        var library = AnimationLibrary(binding: binding)
+        try library.apply([.init(kind: .createClip, clip: clip)])
+        let draft = try service.create("Assets/Robot.animlib", library: library)
+
+        func position(at time: Double) async throws -> Float {
+            let request = AnimationAuthoringRequest(
+                action: .rigSample,
+                path: rig.relativePath,
+                clipID: clip.id,
+                time: time,
+                rigLibraryPath: draft.relativePath,
+                rigLibraryRevision: draft.revision
+            )
+            let sample = try await service.execute(request, workbench: workbench)
+            let poses = try #require(sample["poses"] as? [[String: Any]])
+            let matrix = try #require(poses.first?["matrix"] as? [Float])
+            return matrix[12]
+        }
+        let first = try await position(at: 0)
+        let last = try await position(at: 1)
+        #expect(abs(first) < 0.001)
+        #expect(abs(last - 0.3) < 0.001)
+    }
+
+    @Test func agentAndProjectToolSampleAndBindTheSameRig() async throws {
+        let fixture = try makeFixture()
+        let host = EditorStudioToolHost(defaults: try #require(UserDefaults(suiteName: "RigTools-\(UUID())")))
+        defer {
+            host.close()
+            fixture.editor.studioTools.close()
+            try? FileManager.default.removeItem(at: fixture.root)
+        }
+        let tool = fixture.root.appendingPathComponent("Tools/RigParity")
+        try FileManager.default.createDirectory(at: tool, withIntermediateDirectories: true)
+        try """
+        @tool(id: "test.rig-parity", api: 2, platforms: ["macos", "windows"],
+            permissions: ["editor.animations.read", "editor.animations.write", "editor.documents.read", "editor.documents.write"])
+        class RigParity {
+            @export var revision = "";
+            @export var job = "";
+            @export var status = "";
+            @export var total = 0.0;
+            func activate(editor) { editor.addPanel(id: "main", title: "Rig Test", location: "right", ui: "Panel.ui"); }
+            func sample(editor) {
+                job = editor.animations.submit(["action": "rigSample", "path": "Assets/Robot.rig3d", "limit": 5]);
+            }
+            func bind(editor) {
+                job = editor.animations.submit(["action": "rigBind", "path": "Assets/Robot.rig3d", "expectedRevision": revision,
+                    "scenePath": editor.scenePath, "sceneRevision": editor.sceneRevision, "entityID": "tool-robot"]);
+            }
+            func poll(editor) {
+                var envelope = editor.animations.poll(job);
+                status = envelope["status"];
+                if (status == "pending") { return; }
+                job = "";
+                if (status == "failed") { status = envelope["error"]; return; }
+                var result = envelope["result"];
+                if (result["total"] != null) { total = result["total"]; }
+            }
+        }
+        """.write(to: tool.appendingPathComponent("RigParity.ada"), atomically: true, encoding: .utf8)
+        try """
+        format: ada.ui
+        schemaVersion: 1
+        inputs:
+          - {name: revision, type: string, defaultValue: ''}
+        actions:
+          - {name: sample}
+          - {name: bind}
+          - {name: poll}
+        root:
+          id: rig-test
+          type: Text
+          arguments:
+            text: {value: 'Rig Test'}
+        """.write(to: tool.appendingPathComponent("Panel.ui"), atomically: true, encoding: .utf8)
+
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Tests/AdaEngineTests/Fixtures/SkeletalGardenAssets/GardenRobot.glb")
+        try FileManager.default.copyItem(at: source, to: fixture.root.appendingPathComponent("Assets/Robot.glb"))
+        let workbench = fixture.editor.workbench
+        let sceneID = "scene:Assets/Main.ascn"
+        workbench.updateSceneModelDocument(id: sceneID, status: "Rig fixture") { scene in
+            for id in ["agent-robot", "tool-robot"] {
+                scene.entities.append(
+                    .init(
+                        id: id,
+                        name: id,
+                        enabled: true,
+                        parent: nil,
+                        components: [
+                            EditorBuiltInComponentType.transform: EditorComponentRegistry.defaultPayload(for: EditorBuiltInComponentType.transform),
+                            EditorBuiltInComponentType.model3DSource: ["source": .string("@res://Robot.glb")],
+                        ]
+                    )
+                )
+            }
+        }
+        workbench.selectDocument(id: sceneID)
+        let service = try #require(workbench.animationService)
+        let path = "Assets/Robot.rig3d"
+        _ = try await service.execute(.init(action: .rigCreate, path: path, modelPath: "Assets/Robot.glb"), workbench: workbench)
+        let rig = try service.openRig(path)
+        try rig.save(expectedRevision: rig.revision)
+
+        func agent(_ request: AnimationAuthoringRequest) async throws -> [String: Any] {
+            try await EditorAgentAnimationTools.execute(
+                name: "editor.animation.\(request.action.rawValue)",
+                arguments: ["requestJSON": .string(try EditorAgentToolEncoding.string(JSONEncoder().encode(request)))],
+                viewModel: fixture.editor
+            )
+        }
+        let result = try await agent(.init(action: .rigSample, path: path, limit: 5))
+        let total = try #require(result["total"] as? Int)
+        #expect(total == rig.value.binding.nodes.count)
+        let scene = try #require(workbench.sceneDocument(id: sceneID))
+        let bind = AnimationAuthoringRequest(
+            action: .rigBind,
+            path: path,
+            expectedRevision: rig.revision,
+            scenePath: scene.relativePath,
+            entityID: "agent-robot",
+            sceneRevision: EditorAgentSceneToolService.revision(for: scene.content)
+        )
+        _ = try await agent(bind)
+
+        host.open(projectURL: fixture.root, editor: fixture.editor)
+        host.enable("test.rig-parity")
+        host.approve(try #require(host.permissionRequest).id)
+        let panel = try #require(host.selectedPanel)
+        panel.session.context.set("revision", to: .string(rig.revision))
+        for action in ["sample", "bind"] {
+            panel.session.context.perform(action)
+            for _ in 0..<200 {
+                try await Task.sleep(for: .milliseconds(10))
+                panel.session.context.perform("poll")
+                if panel.runtime.values["job"] == .string("") || panel.error != nil { break }
+            }
+            #expect(panel.error == nil)
+            #expect(panel.runtime.values["status"] == .string("completed"))
+        }
+        #expect(panel.runtime.values["total"] == .double(Double(total)))
+        let bound = try #require(workbench.sceneDocument(id: sceneID)?.sceneModel?.entities)
+        for id in ["agent-robot", "tool-robot"] {
+            let model = bound.first { $0.id == id }?.components[EditorBuiltInComponentType.model3DSource]
+            #expect(model?["rigGraph"] == .string("@res://Robot.rig3d"))
+        }
+    }
+
     @Test func failedAtomicClipSaveLeavesTheSharedDraftUntouched() throws {
         let fixture = try makeFixture()
         defer {

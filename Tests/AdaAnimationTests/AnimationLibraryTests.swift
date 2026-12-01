@@ -7,9 +7,12 @@ import Testing
 struct AnimationLibraryTests {
     @Test
     func rejectsNegativeDurationWhenDecodingAnAuthoredLibrary() throws {
-        let library = AnimationLibrary(binding: .init(sourceAsset: "hero.glb", nodes: []), clips: [
-            .init(id: "wave", name: "Wave", duration: -1)
-        ])
+        let library = AnimationLibrary(
+            binding: .init(sourceAsset: "hero.glb", nodes: []),
+            clips: [
+                .init(id: "wave", name: "Wave", duration: -1)
+            ]
+        )
         let data = try JSONEncoder().encode(library)
         #expect(throws: AnimationAuthoringError.self) {
             _ = try AnimationLibrary.decode(data)
@@ -20,7 +23,7 @@ struct AnimationLibraryTests {
     func rejectsMalformedBindingsAndTracks(_ scenario: Int) throws {
         var library = Self.library()
         switch scenario {
-        case 0: library.version = 3
+        case 0: library.version = 4
         case 1: library.clips.append(library.clips[0])
         case 2: library.binding.nodes[0].parentID = "bone"
         case 3: library.clips[0].tracks[0].nodeID = "missing"
@@ -52,12 +55,27 @@ struct AnimationLibraryTests {
     @Test
     func extractionPreservesCubicPoseAndMorphSamples() throws {
         let rig = try Self.rig()
-        let translation = try SkeletalAnimationTrack(nodeIndex: 1, path: .translation, interpolation: .cubicSpline, times: [0, 2],
-                                                    values: [.zero, .zero, [1, 0, 0, 0], .zero, [2, 0, 0, 0], .zero])
-        let rotation = try SkeletalAnimationTrack(nodeIndex: 1, path: .rotation, interpolation: .cubicSpline, times: [0, 2],
-                                                 values: [.zero, [0, 0, 0, 1], [0, 0, 1, 0], .zero, [0, 0, 1, 0], .zero])
-        let morph = try MorphWeightsTrack(nodeIndex: 1, interpolation: .cubicSpline, times: [0, 2], targetCount: 2,
-                                         values: [0, 0, 0.25, 0.75, 1, -1, 0, 0, 0.75, 0.25, 0, 0])
+        let translation = try SkeletalAnimationTrack(
+            nodeIndex: 1,
+            path: .translation,
+            interpolation: .cubicSpline,
+            times: [0, 2],
+            values: [.zero, .zero, [1, 0, 0, 0], .zero, [2, 0, 0, 0], .zero]
+        )
+        let rotation = try SkeletalAnimationTrack(
+            nodeIndex: 1,
+            path: .rotation,
+            interpolation: .cubicSpline,
+            times: [0, 2],
+            values: [.zero, [0, 0, 0, 1], [0, 0, 1, 0], .zero, [0, 0, 1, 0], .zero]
+        )
+        let morph = try MorphWeightsTrack(
+            nodeIndex: 1,
+            interpolation: .cubicSpline,
+            times: [0, 2],
+            targetCount: 2,
+            values: [0, 0, 0.25, 0.75, 1, -1, 0, 0, 0.75, 0.25, 0, 0]
+        )
         let source = SkeletalAnimationClip(name: "Walk", tracks: [translation, rotation], morphTracks: [morph])
         var library = AnimationLibrary(id: "hero", binding: .init(rig: rig, sourceAsset: "hero.glb"))
         try library.extract(source, rig: rig, id: "copy", sourceFingerprint: "source-checksum")
@@ -120,11 +138,17 @@ struct AnimationLibraryTests {
         library.clips.append(second)
         let rig = try library.binding.makeRig()
         var player = try SkeletalAnimationPlayer(rig: rig, clips: library.compiledClips(for: rig))
-        try player.play(AnimationGraph(root: "blend", nodes: [
-            .init(id: "a", clip: library.runtimeName(for: "wave")),
-            .init(id: "b", clip: library.runtimeName(for: "other")),
-            .init(id: "blend", kind: .blend, inputs: [.init(node: "a", weight: 0.5), .init(node: "b", weight: 0.5)])
-        ]), transitionDuration: 0)
+        try player.play(
+            AnimationGraph(
+                root: "blend",
+                nodes: [
+                    .init(id: "a", clip: library.runtimeName(for: "wave")),
+                    .init(id: "b", clip: library.runtimeName(for: "other")),
+                    .init(id: "blend", kind: .blend, inputs: [.init(node: "a", weight: 0.5), .init(node: "b", weight: 0.5)]),
+                ]
+            ),
+            transitionDuration: 0
+        )
         #expect(player.poses[0].translation.x == 2)
     }
 
@@ -134,7 +158,7 @@ struct AnimationLibraryTests {
         let original = library
         let edits: [AnimationEdit] = [
             .init(id: "rename", kind: .configureClip, clipID: "wave", name: "Changed"),
-            .init(id: "bad-key", kind: .putKey, clipID: "wave", trackID: "hand-position", key: .init(time: 2, value: [1, 0, 0]))
+            .init(id: "bad-key", kind: .putKey, clipID: "wave", trackID: "hand-position", key: .init(time: 2, value: [1, 0, 0])),
         ]
         do {
             try library.apply(edits)
@@ -156,8 +180,15 @@ struct AnimationLibraryTests {
         try library.apply([.init(kind: .putKey, clipID: "wave", trackID: "hand-position", key: replacement, replaceExisting: true)])
         #expect(try library.sample(clipID: "wave", at: 0).poses[0].translation.x == 2)
         #expect(throws: AnimationEditError.self) {
-            try library.apply([.init(kind: .putKey, clipID: "wave", trackID: "hand-position",
-                                    key: .init(id: "different", time: 0, value: [4, 0, 0]), replaceExisting: true)])
+            try library.apply([
+                .init(
+                    kind: .putKey,
+                    clipID: "wave",
+                    trackID: "hand-position",
+                    key: .init(id: "different", time: 0, value: [4, 0, 0]),
+                    replaceExisting: true
+                )
+            ])
         }
     }
 
@@ -179,7 +210,7 @@ struct AnimationLibraryTests {
         let pose = try library.poseClip(id: "pose", name: "Pose", duration: 2, from: player)
         try library.apply([
             .init(kind: .createClip, clip: pose),
-            .init(kind: .duplicateClip, clipID: "wave", newID: "duplicate", name: "Copy")
+            .init(kind: .duplicateClip, clipID: "wave", newID: "duplicate", name: "Copy"),
         ])
         let copyIndex = try #require(library.clips.firstIndex { $0.id == "duplicate" })
         library.clips[copyIndex].tracks[0].keys[0].value = [5, 0, 0]
@@ -192,7 +223,7 @@ struct AnimationLibraryTests {
         let staticMatrix = Transform3D(translation: [3, 0, 0])
         let rig = try SkeletalRig(nodes: [
             .init(parentIndex: nil, restPose: nil, restMatrix: staticMatrix, morphRestWeights: [0.3]),
-            .init(parentIndex: 0, restPose: .init(), restMatrix: .identity)
+            .init(parentIndex: 0, restPose: .init(), restMatrix: .identity),
         ])
         let player = try SkeletalAnimationPlayer(rig: rig, clips: [])
         var library = AnimationLibrary(binding: .init(rig: rig, sourceAsset: "mixed.glb"))
@@ -209,19 +240,36 @@ struct AnimationLibraryTests {
         let child = SkeletalJointPose(translation: [0, 1, 0])
         return try SkeletalRig(nodes: [
             .init(parentIndex: nil, restPose: .init(), restMatrix: .identity, name: "Bone"),
-            .init(parentIndex: 0, restPose: child, restMatrix: child.matrix, name: "Bone", morphRestWeights: [0.25, 0.75])
+            .init(parentIndex: 0, restPose: child, restMatrix: child.matrix, name: "Bone", morphRestWeights: [0.25, 0.75]),
         ])
     }
 
     private static func library() -> AnimationLibrary {
-        .init(id: "hero", binding: .init(sourceAsset: "hero.glb", nodes: [
-            .init(id: "bone", name: "Hand", restTranslation: .zero, restRotation: [0, 0, 0, 1], restScale: .one)
-        ]), clips: [
-            .init(id: "wave", name: "Wave", duration: 1, tracks: [
-                .init(id: "hand-position", nodeID: "bone", channel: .translation, keys: [
-                    .init(id: "start", time: 0, value: [0, 0, 0])
-                ])
-            ])
-        ])
+        .init(
+            id: "hero",
+            binding: .init(
+                sourceAsset: "hero.glb",
+                nodes: [
+                    .init(id: "bone", name: "Hand", restTranslation: .zero, restRotation: [0, 0, 0, 1], restScale: .one)
+                ]
+            ),
+            clips: [
+                .init(
+                    id: "wave",
+                    name: "Wave",
+                    duration: 1,
+                    tracks: [
+                        .init(
+                            id: "hand-position",
+                            nodeID: "bone",
+                            channel: .translation,
+                            keys: [
+                                .init(id: "start", time: 0, value: [0, 0, 0])
+                            ]
+                        )
+                    ]
+                )
+            ]
+        )
     }
 }

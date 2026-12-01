@@ -18,7 +18,10 @@ struct EditorAnimationInspector: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             adaEditorInspectorTitle(theme: theme)
-            if model.inspectorMode == "modifiers" || workspace.document.kind == .animationModifiers && model.inspectorMode != "preview" && model.inspectorMode != "graph" {
+            if model.inspectorMode == "rig" {
+                ScrollView(.vertical, showsIndicators: true) { EditorRigInspector(workspace: workspace).padding(12) }
+            } else if model.inspectorMode == "modifiers"
+                || workspace.document.kind == .animationModifiers && model.inspectorMode != "preview" && model.inspectorMode != "graph" {
                 ScrollView(.vertical, showsIndicators: true) { EditorAnimationModifierInspector(workspace: workspace).padding(12) }
             } else if workspace.mode == .graph && model.inspectorMode == "graph" {
                 Text(L10n.tr("Asset preview draft")).font(.system(size: 11)).padding(8)
@@ -47,20 +50,33 @@ struct EditorAnimationInspector: View {
                         }
                         if let track = model.selectedTrack {
                             Text(L10n.tr(track.channel.rawValue)).font(.system(size: 11, weight: .semibold))
-                            EditorEnumField(cases: AnimationLibraryTrack.Interpolation.allCases.filter { track.channel != .rotation || $0 != .bezier }.map(\.rawValue),
-                                selection: Binding(get: { track.interpolation.rawValue }, set: { value in
-                                    model.perform {
-                                        if let clip = model.clip, let interpolation = AnimationLibraryTrack.Interpolation(rawValue: value) {
-                                            try model.apply([.init(kind: .configureTrack, clipID: clip.id, trackID: track.id, interpolation: interpolation)])
+                            EditorEnumField(
+                                cases: AnimationLibraryTrack.Interpolation.allCases.filter { track.channel != .rotation || $0 != .bezier }.map(\.rawValue),
+                                selection: Binding(
+                                    get: { track.interpolation.rawValue },
+                                    set: { value in
+                                        model.perform {
+                                            if let clip = model.clip, let interpolation = AnimationLibraryTrack.Interpolation(rawValue: value) {
+                                                try model.apply([.init(kind: .configureTrack, clipID: clip.id, trackID: track.id, interpolation: interpolation)])
+                                            }
                                         }
                                     }
-                                }), accessibilityID: "AdaEditor.Animation.Track.Interpolation")
-                            EditorEnumField(cases: model.clip?.tracks.filter { model.selectedNodes.contains($0.nodeID) }.map(\.id) ?? [],
-                                selection: Binding(get: { track.id }, set: { id in
-                                    model.selectedTrackID = id; model.selectedKeys = []
-                                    model.selectedChannel = model.clip?.tracks.first { $0.id == id }?.channel
-                                }),
-                                accessibilityID: "AdaEditor.Animation.Track", labels: trackLabels, localizesValues: false)
+                                ),
+                                accessibilityID: "AdaEditor.Animation.Track.Interpolation"
+                            )
+                            EditorEnumField(
+                                cases: model.clip?.tracks.filter { model.selectedNodes.contains($0.nodeID) }.map(\.id) ?? [],
+                                selection: Binding(
+                                    get: { track.id },
+                                    set: { id in
+                                        model.selectedTrackID = id; model.selectedKeys = []
+                                        model.selectedChannel = model.clip?.tracks.first { $0.id == id }?.channel
+                                    }
+                                ),
+                                accessibilityID: "AdaEditor.Animation.Track",
+                                labels: trackLabels,
+                                localizesValues: false
+                            )
                             if model.selectedKeys.count > 1 {
                                 Text(L10n.tr("Mixed values")).font(.system(size: 11))
                             } else if let ref = model.selectedKeys.first, ref.track == track.id, let key = track.keys.first(where: { $0.id == ref.key }) {
@@ -75,7 +91,9 @@ struct EditorAnimationInspector: View {
             .foregroundColor(theme.editorColors.text).accessibilityIdentifier("AdaEditor.Animation.Inspector")
             .onChange(of: model.selectedKeys) { _, _ in synchronizeKey() }
             .onChange(of: model.selectedTrackID) { _, _ in synchronizeKey() }
-            .onChange(of: workspace.library?.revision) { _, _ in synchronizeKey(); resetPoseDrafts() }
+            .onChange(of: workspace.library?.revision) { _, _ in
+                synchronizeKey(); resetPoseDrafts()
+            }
             .onChange(of: model.selectedNodes) { _, _ in resetPoseDrafts() }
             .onChange(of: model.timeText) { _, _ in resetPoseDrafts() }
             .onChange(of: model.clip?.id) { _, _ in resetPoseDrafts() }
@@ -96,8 +114,12 @@ struct EditorAnimationInspector: View {
     }
 
     private func nodeType(_ id: String) -> String {
-        guard let index = model.nodes.firstIndex(where: { $0.id == id }), let asset = workspace.preview.asset else { return "Node" }
-        if asset.skins.contains(where: { $0.joints.contains(index) }) { return "Bone" }
+        guard let index = model.nodes.firstIndex(where: { $0.id == id }), let asset = workspace.preview.asset else {
+            return "Node"
+        }
+        if asset.skins.contains(where: { $0.joints.contains(index) }) {
+            return "Bone"
+        }
         return asset.nodes.indices.contains(index) && asset.nodes[index].meshIndex != nil ? "Mesh" : "Node"
     }
 
@@ -121,18 +143,37 @@ struct EditorAnimationInspector: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L10n.tr("Preview Settings")).font(.system(size: 13, weight: .semibold))
             Text(workspace.document.title).font(.system(size: 11))
-            EditorEnumField(cases: ["perspective", "orthographic"], selection: Binding(
-                get: { workspace.camera.isOrthographic ? "orthographic" : "perspective" },
-                set: { workspace.camera.isOrthographic = $0 == "orthographic" }), accessibilityID: "AdaEditor.Animation.Projection",
-                labels: ["perspective": L10n.tr("Perspective"), "orthographic": L10n.tr("Orthographic")], localizesValues: false)
+            EditorEnumField(
+                cases: ["perspective", "orthographic"],
+                selection: Binding(
+                    get: { workspace.camera.isOrthographic ? "orthographic" : "perspective" },
+                    set: { workspace.camera.isOrthographic = $0 == "orthographic" }
+                ),
+                accessibilityID: "AdaEditor.Animation.Projection",
+                labels: ["perspective": L10n.tr("Perspective"), "orthographic": L10n.tr("Orthographic")],
+                localizesValues: false
+            )
             Text(L10n.tr("Background")).font(.system(size: 11))
-            EditorEnumField(cases: ["dark", "gray", "light"], selection: Binding(
-                get: { workspace.camera.backgroundStyle }, set: { workspace.camera.backgroundStyle = $0 }), accessibilityID: "AdaEditor.Animation.Background",
-                labels: ["dark": L10n.tr("Dark"), "gray": L10n.tr("Gray"), "light": L10n.tr("Light")], localizesValues: false)
+            EditorEnumField(
+                cases: ["dark", "gray", "light"],
+                selection: Binding(
+                    get: { workspace.camera.backgroundStyle },
+                    set: { workspace.camera.backgroundStyle = $0 }
+                ),
+                accessibilityID: "AdaEditor.Animation.Background",
+                labels: ["dark": L10n.tr("Dark"), "gray": L10n.tr("Gray"), "light": L10n.tr("Light")],
+                localizesValues: false
+            )
             Text(L10n.tr("Lighting intensity")).font(.system(size: 11))
-            Slider(value: Binding(get: { Double(workspace.camera.lightingIntensity) }, set: {
-                if $0.isFinite { workspace.camera.lightingIntensity = Float(max(0, min(8, $0))) }
-            }), in: 0...8).frame(maxWidth: .infinity).accessibilityIdentifier("AdaEditor.Animation.Lighting")
+            Slider(
+                value: Binding(
+                    get: { Double(workspace.camera.lightingIntensity) },
+                    set: {
+                        if $0.isFinite { workspace.camera.lightingIntensity = Float(max(0, min(8, $0))) }
+                    }
+                ),
+                in: 0...8
+            ).frame(maxWidth: .infinity).accessibilityIdentifier("AdaEditor.Animation.Lighting")
             Text(String(format: "%.2f", workspace.camera.lightingIntensity)).font(.system(size: 11))
             action(workspace.camera.showsGrid ? "Hide grid" : "Show grid", selected: workspace.camera.showsGrid) { workspace.camera.showsGrid.toggle() }
             action(workspace.camera.showsAxes ? "Hide axes" : "Show axes", selected: workspace.camera.showsAxes) { workspace.camera.showsAxes.toggle() }
@@ -156,7 +197,9 @@ struct EditorAnimationInspector: View {
                     if eulerDegrees {
                         let rotation = Quat.euler(Vector3(values[0], values[1], values[2]) * (Float.pi / 180)).normalized
                         converted = [rotation.x, rotation.y, rotation.z, rotation.w]
-                    } else { converted = EditorAnimationTimelineModel.eulerDegrees(values) }
+                    } else {
+                        converted = EditorAnimationTimelineModel.eulerDegrees(values)
+                    }
                     guard !converted.isEmpty else { throw invalidNumbers() }
                     if editedComponents["rotation"]?.isEmpty == false {
                         // Apply edited components in their original representation to each bone first.
@@ -172,8 +215,11 @@ struct EditorAnimationInspector: View {
                     Text(L10n.tr(channel.rawValue)).font(.system(size: 10))
                     HStack(spacing: 4) {
                         ForEach(0..<(channel == .rotation && !eulerDegrees ? 4 : 3), id: \.self) { index in
-                            EditorAnimationAxisField(axis: ["X", "Y", "Z", "W"][index], text: poseBinding(channel, index: index),
-                                identifier: "AdaEditor.Animation.Pose.\(channel.rawValue).\(index)")
+                            EditorAnimationAxisField(
+                                axis: ["X", "Y", "Z", "W"][index],
+                                text: poseBinding(channel, index: index),
+                                identifier: "AdaEditor.Animation.Pose.\(channel.rawValue).\(index)"
+                            )
                         }
                     }.accessibilityIdentifier("AdaEditor.Animation.Pose.\(channel.rawValue)")
                     if (0..<(channel == .rotation && !eulerDegrees ? 4 : 3)).contains(where: { isMixed(channel, index: $0) }) {
@@ -198,30 +244,41 @@ struct EditorAnimationInspector: View {
 
     private func poseBinding(_ channel: AnimationLibraryTrack.Channel, index: Int) -> Binding<String> {
         func values() -> [String] {
-            if let draft = poseDrafts[channel.rawValue] { return draft }
+            if let draft = poseDrafts[channel.rawValue] {
+                return draft
+            }
             let values = model.sampledValues(channel)
             return (channel == .rotation && eulerDegrees ? EditorAnimationTimelineModel.eulerDegrees(values) : values).map { String(format: "%.7g", $0) }
         }
-        return Binding(get: { let data = values(); return data.indices.contains(index) ? data[index] : "0" }, set: { text in
-            workspace.preview.playsAnimation = false
-            var data = values()
-            while data.count <= index { data.append("0") }
-            data[index] = text
-            poseDrafts[channel.rawValue] = data
-            editedComponents[channel.rawValue, default: []].insert(index)
-        })
+        return Binding(
+            get: {
+                let data = values(); return data.indices.contains(index) ? data[index] : "0"
+            },
+            set: { text in
+                workspace.preview.playsAnimation = false
+                var data = values()
+                while data.count <= index { data.append("0") }
+                data[index] = text
+                poseDrafts[channel.rawValue] = data
+                editedComponents[channel.rawValue, default: []].insert(index)
+            }
+        )
     }
 
     private func resetPoseDrafts() { poseDrafts = [:]; editedComponents = [:] }
 
     private func isMixed(_ channel: AnimationLibraryTrack.Channel, index: Int) -> Bool {
-        guard editedComponents[channel.rawValue]?.contains(index) != true else { return false }
+        guard editedComponents[channel.rawValue]?.contains(index) != true else {
+            return false
+        }
         let values = model.selectedNodes.compactMap { id -> Float? in
             let sampled = model.sampledValues(channel, nodeID: id)
             let components = channel == .rotation && eulerDegrees ? EditorAnimationTimelineModel.eulerDegrees(sampled) : sampled
             return components.indices.contains(index) ? components[index] : nil
         }
-        guard let first = values.first else { return false }
+        guard let first = values.first else {
+            return false
+        }
         return values.contains { abs($0 - first) > 0.000001 }
     }
 
@@ -261,8 +318,7 @@ struct EditorAnimationInspector: View {
             action("Open Library") { workspace.run { try workspace.openLibrary() } }.disabled(model.hasUnkeyedPose)
             action("Insert Key", prominent: true) { model.perform { try model.insertKeys() } }.disabled(!model.isEditable || model.selectedNodes.isEmpty)
             action(model.autoKey ? "Auto Key: On" : "Auto Key: Off", selected: model.autoKey) {
-                if model.hasUnkeyedPose { model.error = L10n.tr("Insert or discard the unkeyed pose first.") }
-                else { model.autoKey.toggle() }
+                if model.hasUnkeyedPose { model.error = L10n.tr("Insert or discard the unkeyed pose first.") } else { model.autoKey.toggle() }
             }
         }
     }
@@ -300,7 +356,8 @@ struct EditorAnimationInspector: View {
 
     private func synchronizeKey() {
         guard let reference = model.selectedKeys.first, let track = model.clip?.tracks.first(where: { $0.id == reference.track }),
-              let key = track.keys.first(where: { $0.id == reference.key }) else { return }
+            let key = track.keys.first(where: { $0.id == reference.key })
+        else { return }
         keyTime = String(key.time)
         keyRevision = workspace.library?.revision ?? ""
         keyValue = key.value.map(String.init(describing:)).joined(separator: ", ")

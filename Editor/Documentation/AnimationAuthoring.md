@@ -322,6 +322,41 @@ loader. The scene Animator reads initial clip names through the CPU authoring se
 
 ## IK modifiers
 
+Open the scene entity picker and choose **3D → 3D Character** to place the
+Quaternius mannequin with its skeleton. Choose **3D → Humanoid Rig** to place
+the same character, create a separate editable rig, and open the Rig Graph.
+Select **Right Hand** in the Controls panel and drag its Y arrow a little
+upward. The arm follows the control while the two foot goals hold their pose.
+Save the rig and scene to keep the pose and its binding when you reopen them.
+
+The project shares a copy of the mannequin across these templates. Each
+**Humanoid Rig** gets its own rig file, so editing one has no effect on the
+others.
+
+In native desktop Studio, open a writable scene and ask an agent that exposes
+the placement tool in Build mode, “Add a humanoid rig to this scene.” The
+agent reads the scene revision, then places the mannequin with a saved Full
+Body IK graph in one creation call. For a direct MCP call, use
+`editor.scene.add_humanoid_rig` with
+`expectedRevision` returned by `editor.scene.get` and, optionally, the scene
+`path` and a `parentID` from that scene. See the
+[agent example](../../Sources/AdaEngine/AdaEngine.docc/Articles/Developers/FullBodyIK.md#add-a-ready-to-pose-mannequin-with-the-agent).
+
+For a pose with several coordinated contacts, use **Animator → Rig Graph** to
+create a `.rig3d`. Select the Full Body IK node, choose a root, and add controls
+for a hand and both feet. Assign each driven bone, pin the feet, then move the
+hand. **Rig Keys** records control poses in an editable clip. Save both assets
+before binding them to a scene model. The
+[Pose characters with Full Body IK](../../Sources/AdaEngine/AdaEngine.docc/Articles/Developers/FullBodyIK.md)
+guide covers the full workflow and solver settings.
+
+In the rig workspace, drag the divider between **Controls** and **Model** to
+make room for either list. In **Model**, choose **Bones**, search for a hand,
+and choose **Frame Selection** after selecting the bone. **Meshes** filters
+for geometry and **All** shows the full hierarchy. To raise the hand, select
+its control, activate **Move Rig Controls**, and drag the green Y arrow.
+Use the center of the gizmo for free movement along the view plane.
+
 Open a GLB/glTF or `.animmod` asset and expand **Modifiers** in the resizable Model panel.
 Select a contiguous bone chain (three joints for two-bone IK), then add **Two-bone IK** or
 **FABRIK**. The existing Inspector edits the root/end chain, model-space target and pole,

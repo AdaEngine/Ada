@@ -13,18 +13,22 @@ struct EditorNodeCanvas: View {
     var onKeyEvent: (KeyEvent) -> Void = { _ in }
     var viewportSizeChanged: (Size) -> Void = { _ in }
     var selectedWire: EditorNodeCanvasWire?
+    // Large editable graphs cull cards. The fixed rig graph retains its four cards through a drag.
+    var cullsOffscreenNodes = false
     @Environment(\.theme) private var theme
 
     var body: some View {
         GeometryReader { proxy in
             let ordered = items.filter { !selection.contains($0.id) } + items.filter { selection.contains($0.id) }
-            let geometry = EditorNodeCanvasGeometry(nodes: ordered, pan: state.pan, zoom: state.zoom)
+            let geometry = EditorNodeCanvasGeometry(nodes: ordered, pan: cullsOffscreenNodes ? state.pan : .zero, zoom: state.zoom)
             ZStack(anchor: .topLeading) {
                 RectangleShape().fill(theme.editorColors.background)
                 ForEach(decorations) { item in
                     let point = geometry.screen([item.bounds.minX, item.bounds.minY])
                     VStack(alignment: .leading) {
-                        Text(verbatim: item.title).font(.system(size: 12, weight: .semibold)).lineLimit(item.isNote ? 5 : 1).foregroundColor(theme.editorColors.text).padding(8)
+                        Text(verbatim: item.title).font(.system(size: 12, weight: .semibold)).lineLimit(item.isNote ? 5 : 1).foregroundColor(theme.editorColors.text).padding(
+                            8
+                        )
                         Spacer(minLength: 0)
                     }.frame(width: item.bounds.width, height: item.bounds.height, alignment: .topLeading).background(
                         RoundedRectangleShape(cornerRadius: 6).fill(theme.editorColors.blue.opacity(item.isNote ? 0.16 : 0.06))
@@ -33,13 +37,25 @@ struct EditorNodeCanvas: View {
                         anchor: .topLeading
                     ).offset(x: point.x, y: point.y).allowsHitTesting(false)
                 }
+                if !cullsOffscreenNodes {
+                    // Node drags do not move the grid. Give it its own retained geometry.
+                    Canvas(drawingRevision: { state.viewportRevision }) { context, size in
+                        drawGrid(context: &context, size: size, pan: state.pan, zoom: geometry.zoom)
+                    }
+                }
                 Canvas(drawingRevision: { revision &+ state.revision &+ (interaction?.revision ?? 0) }) { context, size in
-                    drawGrid(context: &context, size: size)
+                    // The cards retain their mounted scale until the next layout.
+                    let geometry = cullsOffscreenNodes ? geometry : state.currentGeometry(geometry, zoom: geometry.zoom)
+                    if cullsOffscreenNodes {
+                        drawGrid(context: &context, size: size, pan: geometry.pan, zoom: geometry.zoom)
+                    }
                     for wire in wires {
                         if let start = geometry.port(wire.source), let end = geometry.port(wire.target) {
                             if max(start.y, end.y) >= -20, min(start.y, end.y) <= size.height + 20 {
                                 Self.drawWire(
-                                    context: &context, start: start, end: end,
+                                    context: &context,
+                                    start: start,
+                                    end: end,
                                     color: wire == selectedWire ? theme.editorColors.blue : Self.portColor(wire.type),
                                     lineWidth: wire == selectedWire ? 4 : 2
                                 )
@@ -58,69 +74,110 @@ struct EditorNodeCanvas: View {
                 }
                 ForEach(ordered) { item in
                     let bounds = geometry.bounds(item)
-                    if bounds.maxX > -80, bounds.minX < proxy.size.width + 80, bounds.maxY > -80, bounds.minY < proxy.size.height + 80 {
-                        card(item).scaleEffect([state.zoom, state.zoom], anchor: .topLeading).offset(x: bounds.minX, y: bounds.minY).allowsHitTesting(false)
+                    if !cullsOffscreenNodes || isNearViewport(bounds, size: proxy.size) {
+                        let positionedCard = cardContent(item)
+                            .scaleEffect([geometry.zoom, geometry.zoom], anchor: .topLeading)
+                            .offset(x: bounds.minX, y: bounds.minY)
+                            .allowsHitTesting(false)
+                        if cullsOffscreenNodes {
+                            positionedCard
+                        } else {
+                            positionedCard.drawingOffset {
+                                let rendered = state.currentGeometry(geometry, zoom: geometry.zoom).bounds(item)
+                                return Point(rendered.minX - bounds.minX, rendered.minY - bounds.minY)
+                            }
+                        }
                     }
                 }
                 EditorNodeCanvasInput(
-                    geometry: geometry, wires: wires, selection: selection,
-                    state: state, interaction: interaction
+                    geometry: geometry,
+                    wires: wires,
+                    selection: selection,
+                    state: state,
+                    interaction: interaction
                 )
-            }.frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading).mask(RectangleShape()).accessibilityIdentifier("AdaEditor.NodeCanvas").onFocusedKeyEvent(onKeyEvent)
+            }.frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading).mask(RectangleShape()).accessibilityIdentifier("AdaEditor.NodeCanvas")
+                .onFocusedKeyEvent(onKeyEvent)
                 .onAppear { viewportSizeChanged(proxy.size) }
                 .onChange(of: proxy.size) { _, size in viewportSizeChanged(size) }
         }
     }
 
+    private func isNearViewport(_ bounds: Rect, size: Size) -> Bool {
+        bounds.maxX > -80 && bounds.minX < size.width + 80 && bounds.maxY > -80 && bounds.minY < size.height + 80
+    }
+
+    @ViewBuilder private func cardContent(_ item: EditorNodeCanvasItem) -> some View {
+        if cullsOffscreenNodes {
+            card(item)
+        } else {
+            // Record card geometry separately so dragging one card can reuse the others.
+            card(item).drawingGroup()
+        }
+    }
+
     private func card(_ item: EditorNodeCanvasItem) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let selected = selection.contains(item.id)
+        let borderWidth: Float = selected ? 2 : 1
+        let borderColor = item.hasError ? Color.red : selected ? theme.editorColors.blue : theme.editorColors.border
+        return VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: item.title).font(.system(size: 12, weight: .semibold)).lineLimit(1).foregroundColor(theme.editorColors.text).padding(.horizontal, 10).frame(
                 width: EditorNodeCanvasGeometry.nodeWidth,
-                height: 34,
+                height: EditorNodeCanvasGeometry.headerHeight,
                 alignment: .leading
             ).background(theme.editorColors.blue.opacity(0.13))
             ForEach(0..<max(1, max(item.inputs.count, item.outputs.count)), id: \.self) { row in
                 HStack(spacing: 5) {
-                    if item.inputs.indices.contains(row) { port(item.inputs[row], output: false) }
+                    if item.inputs.indices.contains(row) { portLabel(item.inputs[row]) }
                     Spacer(minLength: 4)
-                    if item.outputs.indices.contains(row) { port(item.outputs[row], output: true) }
-                }.padding(.horizontal, 8).frame(height: 24)
+                    if item.outputs.indices.contains(row) { portLabel(item.outputs[row]) }
+                }.padding(.horizontal, 12).frame(height: EditorNodeCanvasGeometry.portRowHeight)
             }
             if let subtitle = item.subtitle {
                 Text(verbatim: subtitle).font(.system(size: 10)).foregroundColor(theme.editorColors.muted).padding(.horizontal, 10).frame(height: 18).lineLimit(1)
             }
             Spacer(minLength: 0)
-        }.frame(width: EditorNodeCanvasGeometry.nodeWidth, height: item.height, alignment: .topLeading).background(
-            RoundedRectangleShape(cornerRadius: 7).fill(theme.editorColors.surfaceElevated)
-        ).overlay {
-            RoundedRectangleShape(cornerRadius: 7).stroke(
-                item.hasError ? .red : selection.contains(item.id) ? theme.editorColors.blue : theme.editorColors.border,
-                lineWidth: selection.contains(item.id) ? 2 : 1
-            )
+        }.frame(width: EditorNodeCanvasGeometry.nodeWidth, height: item.height, alignment: .topLeading).background {
+            // Keep the border in the same fill pass as the sockets so it cannot cut through them.
+            ZStack {
+                RoundedRectangleShape(cornerRadius: 7).fill(borderColor)
+                RoundedRectangleShape(cornerRadius: 7 - borderWidth).fill(theme.editorColors.surfaceElevated).padding(borderWidth)
+            }
+        }.overlay(anchor: .topLeading) {
+            ZStack(anchor: .topLeading) {
+                sockets(item.inputs, isOutput: false)
+                sockets(item.outputs, isOutput: true)
+            }.frame(width: EditorNodeCanvasGeometry.nodeWidth, height: item.height, alignment: .topLeading)
         }.accessibilityIdentifier("AdaEditor.NodeCanvas.Node.\(item.id)")
     }
 
-    private func port(_ item: EditorNodeCanvasPort, output: Bool) -> some View {
-        HStack(spacing: 5) {
-            if !output { CircleShape().fill(Self.portColor(item.type)).frame(width: 10, height: 10) }
-            Text(verbatim: item.title).font(.system(size: 10)).foregroundColor(theme.editorColors.text).lineLimit(1)
-            if output { CircleShape().fill(Self.portColor(item.type)).frame(width: 10, height: 10) }
+    private func portLabel(_ port: EditorNodeCanvasPort) -> some View {
+        Text(verbatim: port.title).font(.system(size: 10)).foregroundColor(theme.editorColors.text).lineLimit(1)
+    }
+
+    private func sockets(_ ports: [EditorNodeCanvasPort], isOutput: Bool) -> some View {
+        ForEach(Array(ports.enumerated()), id: \.element.id) { row, port in
+            let center = EditorNodeCanvasGeometry.socketOffset(row: row, isOutput: isOutput)
+            let diameter = EditorNodeCanvasGeometry.socketDiameter
+            CircleShape().fill(Self.portColor(port.type)).frame(width: diameter, height: diameter)
+                .offset(x: center.x - diameter * 0.5, y: center.y - diameter * 0.5)
         }
     }
 
-    private func drawGrid(context: inout UIGraphicsContext, size: Size) {
-        let step = 24 * state.zoom
+    private func drawGrid(context: inout UIGraphicsContext, size: Size, pan: Vector2, zoom: Float) {
+        let step = 24 * zoom
         guard size.width.isFinite, size.height.isFinite, step > 0 else {
             return
         }
-        var x = state.pan.x.truncatingRemainder(dividingBy: step)
+        let color = theme.editorColors.border.opacity(0.25)
+        var x = pan.x.truncatingRemainder(dividingBy: step)
         while x < size.width {
-            context.drawLine(start: [x, 0], end: [x, -size.height], lineWidth: 1, color: theme.editorColors.border.opacity(0.25))
+            context.drawLine(start: [x, 0], end: [x, -size.height], lineWidth: 1, color: color)
             x += step
         }
-        var y = state.pan.y.truncatingRemainder(dividingBy: step)
+        var y = pan.y.truncatingRemainder(dividingBy: step)
         while y < size.height {
-            context.drawLine(start: [0, -y], end: [size.width, -y], lineWidth: 1, color: theme.editorColors.border.opacity(0.25))
+            context.drawLine(start: [0, -y], end: [size.width, -y], lineWidth: 1, color: color)
             y += step
         }
     }

@@ -22,6 +22,8 @@ enum EditorSceneEntityTemplate: String, CaseIterable, Hashable, Sendable {
     case camera3D
     case model3D
     case importedModel3D
+    case character3D
+    case humanoidRig
     case csgGroup
     case directionalLight3D
     case pointLight3D
@@ -46,6 +48,8 @@ enum EditorSceneEntityTemplate: String, CaseIterable, Hashable, Sendable {
         case .camera3D,
             .model3D,
             .importedModel3D,
+            .character3D,
+            .humanoidRig,
             .csgGroup,
             .directionalLight3D,
             .pointLight3D,
@@ -72,6 +76,8 @@ enum EditorSceneEntityTemplate: String, CaseIterable, Hashable, Sendable {
         case .camera3D: "Camera 3D"
         case .model3D: "Model Entity 3D"
         case .importedModel3D: "Imported Model 3D"
+        case .character3D: "3D Character"
+        case .humanoidRig: "Humanoid Rig"
         case .csgGroup: "CSG Group"
         case .directionalLight3D: "Directional Light 3D"
         case .pointLight3D: "Point Light 3D"
@@ -96,6 +102,8 @@ enum EditorSceneEntityTemplate: String, CaseIterable, Hashable, Sendable {
         case .camera3D: "Perspective camera and visibility"
         case .model3D: "PBR mesh, material, and visibility"
         case .importedModel3D: "GLB/glTF hierarchy, materials and animation"
+        case .character3D: "Quaternius mannequin with a skeleton"
+        case .humanoidRig: "Mannequin with Full Body IK controls"
         case .csgGroup: "Editable solid geometry with a base box"
         case .directionalLight3D: "Sun-like light with shadows"
         case .pointLight3D: "Omnidirectional 3D light"

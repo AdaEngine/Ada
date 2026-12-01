@@ -6,7 +6,20 @@ import Observation
 @Observable
 @MainActor
 final class EditorModelAssetPreviewModel {
-    var asset: ModelAsset3D?
+    struct RigMoveGizmo {
+        let controlID: String
+        let geometry: EditorTransformGizmo
+    }
+
+    struct StaticHierarchy {
+        let assetID: ObjectIdentifier
+        let nodes: [AnimationRigBinding.Node]
+        let transforms: [Transform3D]
+    }
+
+    var asset: ModelAsset3D? {
+        didSet { if asset !== oldValue { staticHierarchyCache = nil } }
+    }
     var previewLighting: AssetHandle<ImageBasedLighting3D>?
     var error: String?
     var isLoading = true
@@ -19,6 +32,15 @@ final class EditorModelAssetPreviewModel {
     @ObservationIgnored var onSelectBone: ((Int, Bool) -> Void)?
     @ObservationIgnored var onModifierInput: ((any InputEvent, EditorModelPreviewCamera) -> Bool)?
     var selectedPoseModifierID: String?
+    var selectedRigControl: String?
+    var showsRigControls = true
+    @ObservationIgnored private(set) var rigMoveGizmo: RigMoveGizmo?
+    @ObservationIgnored private(set) var rigMoveGizmoRevision: UInt64 = 0
+    @ObservationIgnored var rigMoveHighlight: EditorTransformGizmo.Handle? {
+        didSet { if rigMoveHighlight != oldValue { rigMoveGizmoRevision &+= 1 } }
+    }
+    var rigDiagnostics: [AnimationRigDiagnostic] = []
+    var ignoredAdditiveRigClips: [String] = []
     var playsAnimation = true { didSet { updatePlayback() } }
     var animationGraph: AnimationGraph? { didSet { updatePlayback() } }
     var animationRepeats = true { didSet { updatePlayback() } }
@@ -29,6 +51,7 @@ final class EditorModelAssetPreviewModel {
     var morphWeights: [String: Float] = [:] { didSet { applyMorphWeights() } }
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var normalizationCache: (ObjectIdentifier, Transform, AABB)?
+    @ObservationIgnored var staticHierarchyCache: StaticHierarchy?
     @ObservationIgnored private weak var world: World?
     @ObservationIgnored private var animationRoot: Entity.ID?
     @ObservationIgnored private var voxelRoot: Entity.ID?
@@ -37,6 +60,7 @@ final class EditorModelAssetPreviewModel {
     @ObservationIgnored private var appliedLibraryGeneration: UInt64?
     @ObservationIgnored private var pendingSeekTime: Double?
     @ObservationIgnored private var modifierStack: AnimationModifierStack?
+    @ObservationIgnored private var rigGraph: AnimationRigGraph?
     @ObservationIgnored private var modifierNodeIndices: [String: Int] = [:]
 
     func modifierNodeIndex(_ id: String) -> Int? { modifierNodeIndices[id] }
@@ -51,10 +75,91 @@ final class EditorModelAssetPreviewModel {
         updatePlayback()
     }
 
+    func installRigGraph(_ graph: AnimationRigGraph?) throws {
+        if let graph {
+            guard let rig = asset?.animationRig, graph.binding.isCompatible(with: rig) else { throw AnimationRigGraphError.incompatibleRig }
+            if var player = capturedAnimationPlayer() { try player.setRigGraph(graph) } else { try graph.validate() }
+        }
+        guard rigGraph != graph else {
+            return
+        }
+        rigGraph = graph
+        updatePlayback()
+    }
+
+    func setRigPreviewControl(_ id: String, target: AnimationRigGraph.Target?) throws {
+        guard let world, let animationRoot, let root = world.getEntityByID(animationRoot),
+            var component = root.components[ModelAnimation3DComponent.self]
+        else { return }
+        try component.player.setRigControl(id, input: target.map { .init(target: $0) })
+        root.components[ModelAnimation3DComponent.self] = component
+        rigDiagnostics = component.player.rigDiagnostics
+    }
+
+    func rigHandles() -> [EditorSkeleton3DOverlay.RigHandle] {
+        guard showsRigControls, let player = capturedAnimationPlayer(), let graph = player.rigGraph else {
+            return []
+        }
+        let normalization = normalizationTransform.matrix
+        return graph.controls.compactMap { control in
+            guard let target = player.rigControlTarget(control.id) else {
+                return nil
+            }
+            let effector = graph.solver.effectors.first { $0.control == control.id }
+            let boneName = effector.flatMap { goal in graph.binding.nodes.first { $0.id == goal.bone }?.name } ?? control.name
+            let color = EditorRigControlSide(boneName: boneName).color
+            let selected = control.id == selectedRigControl
+            return .init(
+                transform: normalization * target.matrix,
+                shape: control.shape,
+                color: color,
+                selected: selected,
+                pinned: effector?.pinned == true,
+                showsAxes: selected && rigMoveGizmo?.controlID != control.id
+            )
+        }
+    }
+
+    func updateRigMoveGizmo(camera: EditorModelPreviewCamera, enabled: Bool) {
+        guard enabled, showsRigControls, let id = selectedRigControl,
+            let target = capturedAnimationPlayer()?.rigControlTarget(id)
+        else {
+            if rigMoveGizmo != nil {
+                rigMoveGizmo = nil
+                rigMoveGizmoRevision &+= 1
+            }
+            return
+        }
+        let parent = normalizationTransform.matrix
+        let viewProjection = camera.viewProjection
+        let viewportSize = camera.viewportSize
+        let currentOrigin = (parent * Vector4(target.position, 1)).xyz
+        if let frame = rigMoveGizmo, frame.controlID == id, frame.geometry.origin == currentOrigin,
+            frame.geometry.parentMatrix == parent, frame.geometry.viewProjection == viewProjection, frame.geometry.size == viewportSize {
+            return
+        }
+        let geometry = EditorTransformGizmo(
+            tool: .translate,
+            transform: Transform(position: target.position),
+            parent: parent,
+            viewProjection: viewProjection,
+            size: viewportSize,
+            is2D: false,
+            screenScale: min(1, max(0.65, min(viewportSize.width, viewportSize.height) / 360)),
+            showsEndOnAxes: true
+        )
+        if geometry != nil || rigMoveGizmo != nil {
+            rigMoveGizmo = geometry.map { .init(controlID: id, geometry: $0) }
+            rigMoveGizmoRevision &+= 1
+        }
+    }
+
     /// Compiles before publication. A bad library leaves the previous rendered player intact.
     func installAnimationLibraries(_ libraries: [AnimationLibrary]) throws {
         guard let rig = asset?.animationRig else {
-            if libraries.isEmpty { return }
+            if libraries.isEmpty {
+                return
+            }
             throw AssetError.message("Model has no animation rig.")
         }
         var clips: [SkeletalAnimationClip] = []
@@ -71,7 +176,9 @@ final class EditorModelAssetPreviewModel {
     }
 
     func capturedAnimationPlayer() -> SkeletalAnimationPlayer? {
-        guard let world, let animationRoot else { return nil }
+        guard let world, let animationRoot else {
+            return nil
+        }
         return world.getEntityByID(animationRoot)?.components[ModelAnimation3DComponent.self]?.player
     }
 
@@ -97,8 +204,11 @@ final class EditorModelAssetPreviewModel {
             do {
                 guard let path else { throw AssetError.message("Model file is unavailable.") }
                 let loaded: ModelAsset3D?
-                if let resourceRoot { loaded = try await Self.loadAuthoringModel(path: path, resourceRoot: resourceRoot) }
-                else { loaded = try await AssetsManager.load(ModelAsset3D.self, at: path).asset }
+                if let resourceRoot {
+                    loaded = try await Self.loadAuthoringModel(path: path, resourceRoot: resourceRoot)
+                } else {
+                    loaded = try await AssetsManager.load(ModelAsset3D.self, at: path).asset
+                }
                 let lightingPath = Bundle.editor.resourceURL?.appendingPathComponent("Assets/PreviewLighting/Studio.ibl").path
                 let lighting = try await AssetsManager.load(ImageBasedLighting3D.self, at: lightingPath ?? "Assets/PreviewLighting/Studio.ibl")
                 try Task.checkCancellation()
@@ -120,8 +230,10 @@ final class EditorModelAssetPreviewModel {
     private static func loadAuthoringModel(path: String, resourceRoot: URL) async throws -> ModelAsset3D {
         try Task.checkCancellation()
         let url = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL
-        let model = try await ModelAsset3D(gltfAt: url,
-                                          loader: NativeGLTFLoader(resourceRoot: resourceRoot, maximumTotalBytes: 32 * 1024 * 1024))
+        let model = try await ModelAsset3D(
+            gltfAt: url,
+            loader: NativeGLTFLoader(resourceRoot: resourceRoot, maximumTotalBytes: 32 * 1024 * 1024)
+        )
         try Task.checkCancellation()
         return model
     }
@@ -137,7 +249,9 @@ final class EditorModelAssetPreviewModel {
     }
 
     private func applyMorphWeights() {
-        guard let world, !morphWeights.isEmpty else { return }
+        guard let world, !morphWeights.isEmpty else {
+            return
+        }
         for entity in world.getEntities() {
             guard var component = entity.components[MorphWeights3DComponent.self] else { continue }
             var changed = false
@@ -158,7 +272,8 @@ final class EditorModelAssetPreviewModel {
 
     private func updateVoxelPlayback() {
         guard let world, let voxelRoot, let root = world.getEntityByID(voxelRoot),
-            var playback = root.components[VoxelAnimationPlayback3DComponent.self] else { return }
+            var playback = root.components[VoxelAnimationPlayback3DComponent.self]
+        else { return }
         playback.isPlaying = playsAnimation
         root.components[VoxelAnimationPlayback3DComponent.self] = playback
     }
@@ -166,7 +281,8 @@ final class EditorModelAssetPreviewModel {
     private func updatePlayback() {
         updateVoxelPlayback()
         guard let world, let animationRoot, let root = world.getEntityByID(animationRoot),
-            var component = root.components[ModelAnimation3DComponent.self] else { return }
+            var component = root.components[ModelAnimation3DComponent.self]
+        else { return }
         do {
             let priorClock = component.player.time
             let replacedLibrary = appliedLibraryGeneration != libraryGeneration
@@ -197,8 +313,11 @@ final class EditorModelAssetPreviewModel {
                 let binding = modifierStack?.binding ?? AnimationRigBinding(rig: component.player.rig, sourceAsset: "")
                 try component.player.setPoseModifiers(modifiers, binding: binding)
             }
+            if component.player.rigGraph != rigGraph { try component.player.setRigGraph(rigGraph) }
             root.components[ModelAnimation3DComponent.self] = component
             modifierDiagnostics = component.player.modifierDiagnostics
+            rigDiagnostics = component.player.rigDiagnostics
+            ignoredAdditiveRigClips = component.player.ignoredAdditiveRigClips
             appliedLibraryGeneration = libraryGeneration
             self.error = nil
         } catch {
@@ -207,9 +326,12 @@ final class EditorModelAssetPreviewModel {
     }
 
     func seekGraph(to time: Double) {
-        guard time.isFinite else { return }
+        guard time.isFinite else {
+            return
+        }
         guard let world, let animationRoot, let root = world.getEntityByID(animationRoot),
-            var component = root.components[ModelAnimation3DComponent.self] else {
+            var component = root.components[ModelAnimation3DComponent.self]
+        else {
             pendingSeekTime = time
             return
         }
@@ -217,11 +339,15 @@ final class EditorModelAssetPreviewModel {
         component.player.seek(to: time)
         root.components[ModelAnimation3DComponent.self] = component
         modifierDiagnostics = component.player.modifierDiagnostics
+        rigDiagnostics = component.player.rigDiagnostics
     }
 
     func pollGraphEvents(in world: World) {
-        if let animationRoot, let player = world.getEntityByID(animationRoot)?.components[ModelAnimation3DComponent.self]?.player,
-           modifierDiagnostics != player.modifierDiagnostics { modifierDiagnostics = player.modifierDiagnostics }
+        if let animationRoot, let player = world.getEntityByID(animationRoot)?.components[ModelAnimation3DComponent.self]?.player {
+            if modifierDiagnostics != player.modifierDiagnostics { modifierDiagnostics = player.modifierDiagnostics }
+            if rigDiagnostics != player.rigDiagnostics { rigDiagnostics = player.rigDiagnostics }
+            if ignoredAdditiveRigClips != player.ignoredAdditiveRigClips { ignoredAdditiveRigClips = player.ignoredAdditiveRigClips }
+        }
         guard animationGraph != nil, world.supportsEventDelivery else {
             return
         }
@@ -240,9 +366,13 @@ final class EditorModelAssetPreviewModel {
     var normalizedBounds: AABB { normalization().2 }
 
     private func normalization() -> (ObjectIdentifier?, Transform, AABB) {
-        guard let asset else { return (nil, Transform(), .empty) }
+        guard let asset else {
+            return (nil, Transform(), .empty)
+        }
         let id = ObjectIdentifier(asset)
-        if let cached = normalizationCache, cached.0 == id { return (id, cached.1, cached.2) }
+        if let cached = normalizationCache, cached.0 == id {
+            return (id, cached.1, cached.2)
+        }
         let bounds = Self.bounds(of: asset)
         let extent = max(bounds.halfExtents.x, max(bounds.halfExtents.y, bounds.halfExtents.z))
         let scale = extent > 0.0001 ? 1.5 / extent : 1
@@ -283,6 +413,37 @@ final class EditorModelAssetPreviewModel {
             for root in asset.scenes[scene] { visit(root, parent: .identity) }
         }
         return minimum.x == Float.greatestFiniteMagnitude ? .empty : AABB(min: minimum, max: maximum)
+    }
+}
+
+enum EditorRigControlSide: CaseIterable {
+    case body, right, left
+
+    init(boneName: String) {
+        let name = boneName.lowercased()
+        if name.hasSuffix(".r") || name.hasSuffix("_r") || name.contains("right") {
+            self = .right
+        } else if name.hasSuffix(".l") || name.hasSuffix("_l") || name.contains("left") {
+            self = .left
+        } else {
+            self = .body
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .body: "Body"
+        case .right: "Right Side"
+        case .left: "Left Side"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .body: Color(0.78, 0.54, 1, 1)
+        case .right: Color(0.36, 0.63, 1, 1)
+        case .left: Color(1, 0.47, 0.51, 1)
+        }
     }
 }
 
@@ -372,8 +533,10 @@ struct EditorModelAssetPreview: View {
                 .font(.system(size: 12))
         }
         .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors, prominent: true))
-        .disabled(model.asset == nil || targetScenes.isEmpty || document.assetReference == nil || workspace.library?.isDirty == true
-            || workspace.mode == .graph && workspace.graph.validGraph == nil)
+        .disabled(
+            model.asset == nil || targetScenes.isEmpty || document.assetReference == nil || workspace.library?.isDirty == true
+                || workspace.mode == .graph && workspace.graph.validGraph == nil
+        )
         .accessibilityIdentifier("AdaEditor.ModelPreview.AddToScene")
     }
 
@@ -385,8 +548,15 @@ struct EditorModelAssetPreview: View {
             let graph = workspace.mode == .graph ? workspace.graph.validGraph : nil
             let library = workspace.library
             workspace.run {
-                _ = try await workbench.addAnimatedModelAsset(document, to: sceneID, animation: animation,
-                    autoplay: autoplay, repeats: repeats, graph: graph, library: library)
+                _ = try await workbench.addAnimatedModelAsset(
+                    document,
+                    to: sceneID,
+                    animation: animation,
+                    autoplay: autoplay,
+                    repeats: repeats,
+                    graph: graph,
+                    library: library
+                )
             }
         } else {
             workbench.addModelAsset(document, to: sceneID, animation: model.animation, autoplay: model.playsAnimation)
@@ -397,12 +567,20 @@ struct EditorModelAssetPreview: View {
 
 extension EditorWorkbenchViewModel {
     @discardableResult
-    func addModelAsset(_ asset: EditorAssetDocument, to documentID: String, animation: String = "", autoplay: Bool = false,
-                       animationGraph: AnimationGraph? = nil, animationLibraries: [String] = [], repeats: Bool = true) -> Bool {
+    func addModelAsset(
+        _ asset: EditorAssetDocument,
+        to documentID: String,
+        animation: String = "",
+        autoplay: Bool = false,
+        animationGraph: AnimationGraph? = nil,
+        animationLibraries: [String] = [],
+        repeats: Bool = true
+    ) -> Bool {
         guard let reference = asset.assetReference, asset.kind == .model3D,
-            let document = sceneDocument(id: documentID), !document.isReadOnly, document.sceneModel != nil else {
-                return false
-            }
+            let document = sceneDocument(id: documentID), !document.isReadOnly, document.sceneModel != nil
+        else {
+            return false
+        }
         let graphValue: EditorSceneValue?
         do { graphValue = try animationGraph.map(EditorAnimationGraphPayload.encode) } catch { return false }
         selectDocument(id: documentID)

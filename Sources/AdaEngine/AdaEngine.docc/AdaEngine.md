@@ -41,6 +41,7 @@ For more details and guides, check out the tutorials below.
 - <doc:AnimationAuthoring>
 - <doc:CharacterLocomotion3D>
 - <doc:AnimationIK>
+- <doc:FullBodyIK>
 - <doc:Atmosphere>
 - <doc:GameDiagnosticsOverlay>
 - <doc:MovieMaker>

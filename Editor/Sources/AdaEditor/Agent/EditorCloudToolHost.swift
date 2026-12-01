@@ -71,6 +71,8 @@ final class EditorCloudToolHost {
         let result: CallTool.Result?
         if let value = EditorAgentMCPTools.shared.handle(name: name, arguments: args) {
             result = value
+        } else if let value = await EditorAgentMCPTools.shared.handleAsync(name: name, arguments: args) {
+            result = value
         } else if let value = EditorAgentWorkspaceMCPTools.shared.handle(name: name, arguments: args) {
             result = value
         } else if let value = await EditorAgentWorkspaceMCPTools.shared.handleAsync(name: name, arguments: args) {

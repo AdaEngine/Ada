@@ -28,6 +28,7 @@ public struct Model3DPlugin: Plugin {
         Model3DSource.registerComponent()
         AnimationSceneIdentity3D.registerComponent()
         AssetsManager.registerAssetType(AnimationModifierResource.self)
+        AssetsManager.registerAssetType(AnimationRigResource.self)
         Model3DSourceState.registerComponent()
         ModelAnimationPlayback3DComponent.registerComponent()
         RuntimeTypeRegistry.registerComponent(

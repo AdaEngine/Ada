@@ -33,6 +33,7 @@ struct EditorTransformGizmo {
     struct Shape {
         let handle: Handle
         let points: [Vector2]
+        var screenDragDirection: Vector2?
     }
 
     let tool: EditorSceneViewportTool
@@ -50,7 +51,30 @@ struct EditorTransformGizmo {
     let shapes: [Shape]
 
     init?(tool: EditorSceneViewportTool, transform: Transform, parent: Transform3D, camera: EditorSceneViewportModel.CameraState, size: Size, is2D: Bool, screenScale: Float = 1) {
-        guard tool != .select, size.width > 0, size.height > 0, screenScale.isFinite, screenScale > 0, abs(parent.determinant) > 0.000001 else {
+        self.init(
+            tool: tool,
+            transform: transform,
+            parent: parent,
+            viewProjection: camera.projection.makeClipView() * camera.transform.matrix.inverse,
+            size: size,
+            is2D: is2D,
+            screenScale: screenScale
+        )
+    }
+
+    init?(
+        tool: EditorSceneViewportTool,
+        transform: Transform,
+        parent: Transform3D,
+        viewProjection: Transform3D,
+        size: Size,
+        is2D: Bool,
+        screenScale: Float = 1,
+        showsEndOnAxes: Bool = false
+    ) {
+        let determinant = parent.determinant
+        guard tool != .select, size.width > 0, size.height > 0, screenScale.isFinite, screenScale > 0,
+              determinant.isFinite, (1 / determinant).isFinite else {
             return nil
         }
         self.tool = tool
@@ -58,7 +82,7 @@ struct EditorTransformGizmo {
         self.size = size
         self.screenScale = screenScale
         origin = (parent * Vector4(transform.position, 1)).xyz
-        viewProjection = camera.projection.makeClipView() * camera.transform.matrix.inverse
+        self.viewProjection = viewProjection
         let clip = viewProjection * Vector4(origin, 1)
         guard clip.w > 0.00001 else {
             return nil
@@ -82,6 +106,7 @@ struct EditorTransformGizmo {
         ])
         let handles: [Handle] = is2D ? (tool == .rotate ? [.z] : [.x, .y]) : [.x, .y, .z]
         var shapes: [Shape] = []
+        var endOnHandles: [Handle] = []
         for handle in handles {
             if tool == .rotate {
                 let (u, v) = handle.planeAxes
@@ -102,8 +127,25 @@ struct EditorTransformGizmo {
                 if let end = Self.project(origin + direction * worldLength, matrix: viewProjection, size: size), (end - projected).squaredLength > 256 * screenScale * screenScale {
                     let start = projected + (end - projected).normalized * (12 * screenScale)
                     shapes.append(Shape(handle: handle, points: [start, end]))
+                } else if tool == .translate, showsEndOnAxes {
+                    endOnHandles.append(handle)
                 }
             }
+        }
+        for handle in endOnHandles {
+            // Put camera-aligned handles in the gap between the projected arrows.
+            let occupied = shapes.compactMap { $0.points.last.map { ($0 - projected).normalized } }
+            let directions = [Vector2(-1, 1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, -1)].map(\.normalized)
+            let visible = directions.filter {
+                let end = projected + $0 * (52 * screenScale)
+                return end.x >= 0 && end.x <= size.width && end.y >= 0 && end.y <= size.height
+            }
+            let fallback = (visible.isEmpty ? directions : visible).min { a, b in
+                (occupied.map { $0.dot(a) }.max() ?? 0) < (occupied.map { $0.dot(b) }.max() ?? 0)
+            } ?? directions[0]
+            let start = projected + fallback * (12 * screenScale)
+            let end = projected + fallback * (44 * screenScale)
+            shapes.append(Shape(handle: handle, points: [start, end], screenDragDirection: fallback))
         }
         self.shapes = shapes
     }
@@ -127,7 +169,7 @@ struct EditorTransformGizmo {
     }
 
     @MainActor
-    func draw(in context: inout UIGraphicsContext, highlighted: Handle?, only handle: Handle? = nil) {
+    func draw(in context: inout UIGraphicsContext, highlighted: Handle?, only handle: Handle? = nil, labelsAxes: Bool = false) {
         for shape in shapes where handle == nil || shape.handle == handle {
             let color = shape.handle == highlighted ? Color.yellow : shape.handle.color
             var path = Path()
@@ -149,6 +191,7 @@ struct EditorTransformGizmo {
                 arrow.addLine(to: end - direction * (9 * screenScale) - normal * (5 * screenScale))
                 arrow.closeSubpath()
                 context.fill(arrow, with: color)
+                if labelsAxes { drawAxisLabel(shape.handle, at: end + direction * (14 * screenScale), color: color, in: context) }
             } else {
                 context.drawRect(Rect(x: end.x - 5 * screenScale, y: end.y - 5 * screenScale, width: 10 * screenScale, height: 10 * screenScale), color: color)
             }
@@ -157,6 +200,21 @@ struct EditorTransformGizmo {
             let rect = Rect(x: screenOrigin.x - 6 * screenScale, y: screenOrigin.y - 6 * screenScale, width: 12 * screenScale, height: 12 * screenScale)
             context.fill(RectangleShape().path(in: rect), with: highlighted == .center ? .yellow : .white.opacity(0.9))
         }
+    }
+
+    @MainActor private func drawAxisLabel(_ handle: Handle, at point: Vector2, color: Color, in context: UIGraphicsContext) {
+        let x = min(max(7, point.x), max(7, size.width - 7))
+        let y = min(max(8, point.y), max(8, size.height - 8))
+        var attributes = TextAttributeContainer()
+        attributes.font = .system(size: 10, weight: .semibold)
+        attributes.foregroundColor = color
+        let label = String(describing: handle).uppercased()
+        let layout = TextLayoutManager()
+        layout.setTextContainer(TextContainer(text: AttributedText(label, attributes: attributes)))
+        layout.fitToSize(Size(width: 14, height: 14))
+        var labelContext = context
+        labelContext.translateBy(x: x - 3, y: -y - 4)
+        for line in layout.textLines { labelContext.draw(line) }
     }
 
     func ray(at point: Vector2) -> Ray? {
@@ -260,6 +318,8 @@ extension EditorTransformGizmo {
                         return result
                     }
                     worldDelta = b - a
+                } else if let direction = gizmo.shapes.first(where: { $0.handle == handle })?.screenDragDirection {
+                    worldDelta = handle.axis * delta.dot(direction) * gizmo.worldUnitsPerPixel
                 } else {
                     guard let a = gizmo.axisParameter(at: start, handle: handle), let b = gizmo.axisParameter(at: point, handle: handle) else {
                         return result

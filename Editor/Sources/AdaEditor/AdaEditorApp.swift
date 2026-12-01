@@ -215,6 +215,9 @@ struct AdaEditorApp: App {
                             if let result = EditorAgentMCPTools.shared.handle(name: name, arguments: arguments) {
                                 return result
                             }
+                            if let result = await EditorAgentMCPTools.shared.handleAsync(name: name, arguments: arguments) {
+                                return result
+                            }
                             if let result = EditorAgentWorkspaceMCPTools.shared.handle(name: name, arguments: arguments) {
                                 return result
                             }

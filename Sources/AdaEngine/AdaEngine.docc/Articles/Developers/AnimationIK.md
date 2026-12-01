@@ -5,6 +5,8 @@ Constrain a skeletal chain after its clip, Animation Graph and visual LOD pose h
 IK belongs to each playback instance. Editing a target does not rewrite the imported GLB or
 bake corrections into an animation library. An ordered stack supports two-bone IK and FABRIK.
 
+To solve multiple contacts together on a shared skeleton, see <doc:FullBodyIK>.
+
 ## Solve an editable chain
 
 This complete example constructs two unit segments and moves their endpoint. For an imported

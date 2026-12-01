@@ -17,6 +17,19 @@ struct CompiledAnimationGraph: Sendable {
     let duration: Double
     let loops: Bool
 
+    func ignoredRigOverlays(clips: [SkeletalAnimationClip]) -> [String] {
+        var pending: [Int] = []
+        for index in order where graph.nodes[index].kind == .additive { pending.append(contentsOf: inputs[index].dropFirst()) }
+        var visited: Set<Int> = []
+        var clipsWithRigTracks: Set<String> = []
+        while let index = pending.popLast() {
+            guard visited.insert(index).inserted else { continue }
+            if let clip = clipIndices[index], !clips[clip].rigTracks.isEmpty { clipsWithRigTracks.insert(clips[clip].name) }
+            pending.append(contentsOf: inputs[index])
+        }
+        return clipsWithRigTracks.sorted()
+    }
+
     init(graph: AnimationGraph, rig: SkeletalRig, clips: [SkeletalAnimationClip]) throws(AnimationGraphError) {
         guard !graph.nodes.isEmpty, graph.nodes.count <= 256 else { throw .invalidNode(graph.root) }
         var indices: [String: Int] = [:]

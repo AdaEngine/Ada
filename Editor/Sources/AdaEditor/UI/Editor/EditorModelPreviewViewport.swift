@@ -1,4 +1,5 @@
 @_spi(AdaEngine) import AdaEngine
+@_spi(Internal) import AdaUI
 import Foundation
 import Math
 import Observation
@@ -97,19 +98,21 @@ final class EditorModelPreviewCamera {
     }
 
     func project(_ position: Vector3) -> Vector2? {
-        let clip = makeProjection().cameraProjection.makeClipView() * cameraTransform().matrix.inverse * Vector4(position, 1)
+        let clip = viewProjection * Vector4(position, 1)
         guard clip.w > 0.000001, clip.z / clip.w >= 0, clip.z / clip.w <= 1 else {
             return nil
         }
         return Vector2((clip.x / clip.w + 1) * viewportSize.width * 0.5, (1 - clip.y / clip.w) * viewportSize.height * 0.5)
     }
 
+    var viewProjection: Transform3D { makeProjection().cameraProjection.makeClipView() * cameraTransform().matrix.inverse }
+
     /// Projects the pointer onto a camera-facing plane through a world-space handle.
     func unproject(_ point: Point, atDepthOf position: Vector3) -> Vector3? {
         guard viewportSize.width > 0, viewportSize.height > 0 else {
             return nil
         }
-        let matrix = makeProjection().cameraProjection.makeClipView() * cameraTransform().matrix.inverse
+        let matrix = viewProjection
         let depth = matrix * Vector4(position, 1)
         guard depth.w > 1e-6 else {
             return nil
@@ -278,6 +281,8 @@ struct EditorModelPreviewViewport: View {
     let model: EditorModelAssetPreviewModel
     let camera: EditorModelPreviewCamera
     var isInteractive = true
+    var isFlush = false
+    var showsRigMoveGizmo = false
     var onFrameRendered: (@MainActor (Texture2D) -> Void)?
     @Environment(\.theme) private var theme
 
@@ -334,27 +339,41 @@ struct EditorModelPreviewViewport: View {
                             }
                         }
                         camera.update(deltaTime: Float(deltaTime))
+                        model.updateRigMoveGizmo(camera: camera, enabled: isInteractive && showsRigMoveGizmo)
                         model.pollGraphEvents(in: world)
                         world.getResource(EditorSkeleton3DOverlay.self)?.isEnabled = model.showsBones
                         world.getResource(EditorSkeleton3DOverlay.self)?.selectedNodes = model.selectedNodeIndices
+                        world.getResource(EditorSkeleton3DOverlay.self)?.staticSelection = model.asset?.animationRig == nil && !model.selectedNodeIndices.isEmpty
+                            ? model.selectedWorldPoints() : []
                         world.getResource(EditorSkeleton3DOverlay.self)?.showsGrid = camera.showsGrid
                         world.getResource(EditorSkeleton3DOverlay.self)?.showsAxes = camera.showsAxes
                         world.getResource(EditorSkeleton3DOverlay.self)?.gridHeight = model.normalizedBounds.min.y
                         world.getResource(EditorSkeleton3DOverlay.self)?.modifierHandles = model.modifierHandleSegments()
+                        world.getResource(EditorSkeleton3DOverlay.self)?.rigHandles = model.rigHandles()
                     },
                     onFrameRendered: onFrameRendered
                 )
                 .frame(width: geometry.size.width, height: geometry.size.height)
+                if isInteractive && showsRigMoveGizmo {
+                    Canvas(drawingRevision: { model.rigMoveGizmoRevision }) { context, _ in
+                        model.rigMoveGizmo?.geometry.draw(in: &context, highlighted: model.rigMoveHighlight, labelsAxes: true)
+                    }
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .allowsHitTesting(false)
+                }
                 if isInteractive, geometry.size.width >= 360, geometry.size.height >= 240 {
                     Text(L10n.text("Drag: orbit · Middle drag: pan · Scroll: zoom\nRight drag: look · WASD: move · Q/E: down/up · Shift: faster"))
                     .font(.system(size: 11))
-                    .foregroundColor(theme.editorColors.muted)
-                    .padding(16)
+                    .foregroundColor(theme.editorColors.text)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 6)
+                    .background(RoundedRectangleShape(cornerRadius: 6).fill(theme.editorColors.surfaceElevated.opacity(0.94)))
+                    .padding(8)
                     .allowsHitTesting(false)
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
-            .mask(RoundedRectangleShape(cornerRadius: 10))
+            .mask(RoundedRectangleShape(cornerRadius: isFlush ? 0 : 10))
         }
         .onDisappear { camera.endNavigation() }
         .accessibilityIdentifier("AdaEditor.ModelPreview.Viewport")

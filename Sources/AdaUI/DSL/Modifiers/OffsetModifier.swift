@@ -22,6 +22,52 @@ extension View {
     public func offset(_ point: Point) -> some View {
         modifier(OffsetViewModifier(x: point.x, y: point.y, content: self))
     }
+
+    /// Samples a presentation offset when drawn, without requesting layout.
+    /// Use for drawing-only content. The caller requests display when the offset changes.
+    @_spi(Internal)
+    public func drawingOffset(_ offset: @escaping () -> Point) -> some View {
+        modifier(DrawingOffsetModifier(content: self, offset: offset))
+    }
+}
+
+private struct DrawingOffsetModifier<Content: View>: ViewModifier, ViewNodeBuilder {
+    typealias Body = Never
+
+    let content: Content
+    let offset: () -> Point
+
+    func buildViewNode(in context: BuildContext) -> ViewNode {
+        DrawingOffsetViewNode(contentNode: context.makeNode(from: content), content: content, offset: offset)
+    }
+}
+
+final class DrawingOffsetViewNode: ViewModifierNode {
+    private var offset: () -> Point
+    var drawingOffset: Point { offset() }
+
+    init<Content: View>(contentNode: ViewNode, content: Content, offset: @escaping () -> Point) {
+        self.offset = offset
+        super.init(contentNode: contentNode, content: content)
+    }
+
+    override func update(from newNode: ViewNode) {
+        if let drawingNode = newNode as? DrawingOffsetViewNode {
+            offset = drawingNode.offset
+        }
+        super.update(from: newNode)
+    }
+
+    override func draw(with context: UIGraphicsContext) {
+        contentNode.draw(with: inspectionLocalContext(from: context))
+    }
+
+    override func inspectionLocalContext(from context: UIGraphicsContext) -> UIGraphicsContext {
+        var context = super.inspectionLocalContext(from: context)
+        let offset = drawingOffset
+        context.translateBy(x: offset.x, y: -offset.y)
+        return context
+    }
 }
 
 struct OffsetViewModifier<Content: View>: ViewModifier, ViewNodeBuilder {

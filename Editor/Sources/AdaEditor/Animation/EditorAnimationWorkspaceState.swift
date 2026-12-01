@@ -10,6 +10,7 @@ struct EditorAnimationWorkspaceState: Codable {
     var sourceClip: String
     var mode: String
     var panelWidth: Float
+    var rigControlsPanelFraction: Float?
     var showsPanel: Bool
     var selectedNodes: Set<String>
     var collapsedNodes: Set<String>
@@ -35,6 +36,7 @@ struct EditorAnimationWorkspaceState: Codable {
         sourceClip = workspace.sourceClip
         mode = workspace.mode.rawValue
         panelWidth = workspace.timeline.modelPanelWidth
+        rigControlsPanelFraction = workspace.timeline.rigControlsPanelFraction
         showsPanel = workspace.timeline.showsModelPanel
         selectedNodes = workspace.timeline.selectedNodes
         collapsedNodes = workspace.timeline.collapsedNodes
@@ -44,8 +46,13 @@ struct EditorAnimationWorkspaceState: Codable {
         positions = workspace.graph.positions.filter { ids.contains($0.key) }.mapValues { [$0.x, $0.y] }
         pan = [workspace.graph.canvas.pan.x, workspace.graph.canvas.pan.y]
         zoom = workspace.graph.canvas.zoom
-        preview = .init(orthographic: workspace.camera.isOrthographic, background: workspace.camera.backgroundStyle,
-                        lighting: workspace.camera.lightingIntensity, grid: workspace.camera.showsGrid, axes: workspace.camera.showsAxes)
+        preview = .init(
+            orthographic: workspace.camera.isOrthographic,
+            background: workspace.camera.backgroundStyle,
+            lighting: workspace.camera.lightingIntensity,
+            grid: workspace.camera.showsGrid,
+            axes: workspace.camera.showsAxes
+        )
     }
 
     @MainActor private static func url(project: URL, asset: String) throws -> URL {
@@ -53,13 +60,16 @@ struct EditorAnimationWorkspaceState: Codable {
         for byte in asset.utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
         let url = project.appendingPathComponent(".ada/workspace/animation/" + String(hash, radix: 16) + ".json").standardizedFileURL
         guard EditorAnimationAuthoringService.canonicalDestination(url).path == url.path,
-              url.path.hasPrefix(project.path + "/") else { throw invalid() }
+            url.path.hasPrefix(project.path + "/")
+        else { throw invalid() }
         return url
     }
 
     @MainActor static func load(project: URL, asset: String) throws -> Self? {
         let url = try url(project: project, asset: asset)
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return nil
+        }
         guard (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max) <= 2 * 1024 * 1024 else { throw invalid() }
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
@@ -85,12 +95,14 @@ struct EditorAnimationWorkspaceState: Codable {
     @MainActor private func validate(asset: String) throws {
         let ids = graph.nodes.map(\.id)
         guard version == 1, assetPath == asset, asset.utf8.count <= 4096,
-              panelWidth.isFinite, (100...4000).contains(panelWidth), zoom.isFinite, (0.25...2.5).contains(zoom),
-              pan.count == 2, pan.allSatisfy({ $0.isFinite && abs($0) < 10_000_000 }),
-              graph.nodes.count <= 1024, Set(ids).count == ids.count, ids.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 256 }),
-              graph.nodes.reduce(0, { $0 + $1.inputs.count }) <= 4096,
-              positions.count <= 1024, positions.values.allSatisfy({ $0.count == 2 && $0.allSatisfy { $0.isFinite && abs($0) < 10_000_000 } }),
-              selectedNodes.count <= 16_384, collapsedNodes.count <= 16_384, expandedChannels.count <= 16_384 else { throw Self.invalid() }
+            panelWidth.isFinite, (100...4000).contains(panelWidth), zoom.isFinite, (0.25...2.5).contains(zoom),
+            pan.count == 2, pan.allSatisfy({ $0.isFinite && abs($0) < 10_000_000 }),
+            graph.nodes.count <= 1024, Set(ids).count == ids.count, ids.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 256 }),
+            graph.nodes.reduce(0, { $0 + $1.inputs.count }) <= 4096,
+            positions.count <= 1024, positions.values.allSatisfy({ $0.count == 2 && $0.allSatisfy { $0.isFinite && abs($0) < 10_000_000 } }),
+            selectedNodes.count <= 16_384, collapsedNodes.count <= 16_384, expandedChannels.count <= 16_384
+        else { throw Self.invalid() }
+        if let rigControlsPanelFraction, !(0...1).contains(rigControlsPanelFraction) { throw Self.invalid() }
         if let preview {
             guard preview.lighting.isFinite, (0...8).contains(preview.lighting), ["dark", "gray", "light"].contains(preview.background) else { throw Self.invalid() }
         }
@@ -103,10 +115,15 @@ struct EditorAnimationWorkspaceState: Codable {
 
 extension EditorAnimationAssetWorkspace {
     func restoreWorkspaceState() {
-        guard let service else { return }
+        guard let service else {
+            return
+        }
         do {
-            guard let saved = try EditorAnimationWorkspaceState.load(project: service.projectURL, asset: document.relativePath) else { return }
+            guard let saved = try EditorAnimationWorkspaceState.load(project: service.projectURL, asset: document.relativePath) else {
+                return
+            }
             timeline.modelPanelWidth = saved.panelWidth
+            timeline.rigControlsPanelFraction = saved.rigControlsPanelFraction ?? timeline.rigControlsPanelFraction
             timeline.showsModelPanel = saved.showsPanel
             timeline.selectedNodes = saved.selectedNodes
             timeline.collapsedNodes = saved.collapsedNodes
@@ -140,7 +157,9 @@ extension EditorAnimationAssetWorkspace {
     }
 
     func saveWorkspaceState() throws {
-        guard let service else { return }
+        guard let service else {
+            return
+        }
         try EditorAnimationWorkspaceState(self).save(project: service.projectURL)
     }
 }

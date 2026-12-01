@@ -7,10 +7,15 @@ struct EditorAnimationLibraryAssetEditor: View {
     let workbench: EditorWorkbenchViewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(document.title).font(.system(size: 14, weight: .bold))
-            EditorAnimationAssetViewport(workspace: workbench.animationWorkspace(for: document))
-        }.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        let viewport = EditorAnimationAssetViewport(workspace: workbench.animationWorkspace(for: document))
+        if document.kind == .animationRig {
+            viewport
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(document.title).font(.system(size: 14, weight: .bold))
+                viewport
+            }.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
     }
 }
 
@@ -35,8 +40,12 @@ struct EditorAnimationLibraryEditor: View {
     @State private var error = ""
     @Environment(\.theme) private var theme
 
-    init(document: EditorAnimationLibraryDocument, service: EditorAnimationAuthoringService,
-         preview: EditorModelAssetPreviewModel? = nil, showsPreview: Bool = true) {
+    init(
+        document: EditorAnimationLibraryDocument,
+        service: EditorAnimationAuthoringService,
+        preview: EditorModelAssetPreviewModel? = nil,
+        showsPreview: Bool = true
+    ) {
         self.document = document
         self.service = service
         self._preview = State(wrappedValue: preview ?? EditorModelAssetPreviewModel())
@@ -50,8 +59,9 @@ struct EditorAnimationLibraryEditor: View {
     }
 
     var body: some View {
-        if document.isDiscarded { Text(L10n.text("Draft discarded. Open the library again.")) }
-        else {
+        if document.isDiscarded {
+            Text(L10n.text("Draft discarded. Open the library again."))
+        } else {
             GeometryReader { geometry in
                 ScrollView(.horizontal, showsIndicators: true) {
                     editorContent.frame(width: max(760, geometry.size.width), height: geometry.size.height)
@@ -79,24 +89,29 @@ struct EditorAnimationLibraryEditor: View {
             }
             HStack(alignment: .top, spacing: 8) {
                 if showsPreview {
-                VStack {
-                    if preview.asset != nil { EditorModelPreviewViewport(model: preview, camera: camera).frame(minHeight: 150, maxHeight: .infinity) }
-                    else { Text(preview.error ?? L10n.tr("Loading animation model…")) }
-                    HStack {
-                        action(preview.playsAnimation ? "Pause" : "Play", selected: preview.playsAnimation) { preview.playsAnimation.toggle() }
-                        action("Seek") {
-                            guard let time = Double(keyTime), time.isFinite else { throw inputError() }
-                            preview.playsAnimation = false
-                            preview.seekGraph(to: time)
+                    VStack {
+                        if preview.asset != nil {
+                            EditorModelPreviewViewport(model: preview, camera: camera).frame(minHeight: 150, maxHeight: .infinity)
+                        } else {
+                            Text(preview.error ?? L10n.tr("Loading animation model…"))
                         }
-                    }
-                }.frame(width: 210)
+                        HStack {
+                            action(preview.playsAnimation ? "Pause" : "Play", selected: preview.playsAnimation) { preview.playsAnimation.toggle() }
+                            action("Seek") {
+                                guard let time = Double(keyTime), time.isFinite else { throw inputError() }
+                                preview.playsAnimation = false
+                                preview.seekGraph(to: time)
+                            }
+                        }
+                    }.frame(width: 210)
                 }
                 ScrollView(.vertical, showsIndicators: true) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L10n.text("Clips")).font(.system(size: 11, weight: .semibold))
                         ForEach(document.library.clips, id: \.id) { value in
-                            Button { selectClip(value) } label: {
+                            Button {
+                                selectClip(value)
+                            } label: {
                                 Text(value.name).font(.system(size: 11)).foregroundColor(value.id == clip?.id ? theme.editorColors.blue : theme.editorColors.text)
                             }
                             .accessibilityIdentifier("AdaEditor.AnimationLibrary.Clip.\(value.id)")
@@ -145,7 +160,9 @@ struct EditorAnimationLibraryEditor: View {
                                     }
                                 }
                                 ForEach(clip.tracks.filter { $0.nodeID == node.id }, id: \.id) { value in
-                                    Button { selectTrack(value) } label: {
+                                    Button {
+                                        selectTrack(value)
+                                    } label: {
                                         Text(L10n.tr(value.channel.rawValue)).font(.system(size: 11))
                                             .foregroundColor(value.id == track?.id ? theme.editorColors.blue : theme.editorColors.text)
                                     }
@@ -172,8 +189,10 @@ struct EditorAnimationLibraryEditor: View {
                                 HStack {
                                     action("Insert Key") { try putKey(replace: false) }
                                     action("Update Key") { try putKey(replace: true) }.disabled(keyID.isEmpty)
-                                    action("Delete Key") { try edit(.init(kind: .removeKey, clipID: clip.id, trackID: track.id, keyID: keyID)); keyID = "" }
-                                        .disabled(keyID.isEmpty)
+                                    action("Delete Key") {
+                                        try edit(.init(kind: .removeKey, clipID: clip.id, trackID: track.id, keyID: keyID)); keyID = ""
+                                    }
+                                    .disabled(keyID.isEmpty)
                                     action(track.interpolation.rawValue) {
                                         let choices: [AnimationLibraryTrack.Interpolation] = [.linear, .step]
                                         let value = track.interpolation == .linear ? choices[1] : choices[0]
@@ -181,7 +200,11 @@ struct EditorAnimationLibraryEditor: View {
                                     }
                                 }
                                 ForEach(track.keys, id: \.id) { key in
-                                    Button { selectKey(key) } label: { Text("\(key.time) · \(key.value.map(String.init(describing:)).joined(separator: ", "))").font(.system(size: 10)) }
+                                    Button {
+                                        selectKey(key)
+                                    } label: {
+                                        Text("\(key.time) · \(key.value.map(String.init(describing:)).joined(separator: ", "))").font(.system(size: 10))
+                                    }
                                 }
                             }
                         }
@@ -190,27 +213,32 @@ struct EditorAnimationLibraryEditor: View {
                 }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }.padding(8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onAppear {
-            if showsPreview {
-                preview.showsBones = true
-                preview.playsAnimation = false
-                do { preview.load(path: try service.resolve(document.library.binding.sourceAsset, extensions: ["glb", "gltf"]).path, resourceRoot: service.assetsURL) }
-                catch { self.error = L10n.text("Animation edit failed: \(error.localizedDescription)") }
+            .onAppear {
+                if showsPreview {
+                    preview.showsBones = true
+                    preview.playsAnimation = false
+                    do {
+                        preview.load(path: try service.resolve(document.library.binding.sourceAsset, extensions: ["glb", "gltf"]).path, resourceRoot: service.assetsURL)
+                    } catch { self.error = L10n.text("Animation edit failed: \(error.localizedDescription)") }
+                }
+                if let clip { selectClip(clip) }
             }
-            if let clip { selectClip(clip) }
-        }
-        .onDisappear { if showsPreview { preview.cancel() } }
-        .onChange(of: preview.asset.map(ObjectIdentifier.init)) { _, _ in
-            refreshPreview()
-            if document.previewSerial > 0 { preview.playsAnimation = false; preview.seekGraph(to: document.previewTime) }
-        }
-        .onChange(of: document.revision) { _, _ in refreshPreview(); synchronizeSelection() }
-        .onChange(of: document.previewSerial) { _, _ in refreshPreview(); preview.playsAnimation = false; preview.seekGraph(to: document.previewTime) }
-        .onChange(of: document.selectedClipID) { _, _ in
-            refreshPreview()
-            synchronizeSelection()
-        }
-        .accessibilityIdentifier("AdaEditor.AnimationLibrary.Editor")
+            .onDisappear { if showsPreview { preview.cancel() } }
+            .onChange(of: preview.asset.map(ObjectIdentifier.init)) { _, _ in
+                refreshPreview()
+                if document.previewSerial > 0 { preview.playsAnimation = false; preview.seekGraph(to: document.previewTime) }
+            }
+            .onChange(of: document.revision) { _, _ in
+                refreshPreview(); synchronizeSelection()
+            }
+            .onChange(of: document.previewSerial) { _, _ in
+                refreshPreview(); preview.playsAnimation = false; preview.seekGraph(to: document.previewTime)
+            }
+            .onChange(of: document.selectedClipID) { _, _ in
+                refreshPreview()
+                synchronizeSelection()
+            }
+            .accessibilityIdentifier("AdaEditor.AnimationLibrary.Editor")
     }
 
     private func field(_ placeholder: String, text: Binding<String>) -> some View {
@@ -221,9 +249,11 @@ struct EditorAnimationLibraryEditor: View {
     private func action(_ title: String, selected: Bool = false, _ perform: @escaping () throws -> Void) -> some View {
         Button {
             do { try perform(); error = "" } catch { self.error = L10n.text("Animation edit failed: \(error.localizedDescription)") }
-        } label: { Text(L10n.tr(title)).font(.system(size: 11)) }
-            .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors, selected: selected))
-            .accessibilityIdentifier("AdaEditor.AnimationLibrary.Action.\(title)")
+        } label: {
+            Text(L10n.tr(title)).font(.system(size: 11))
+        }
+        .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors, selected: selected))
+        .accessibilityIdentifier("AdaEditor.AnimationLibrary.Action.\(title)")
     }
 
     private func selectClip(_ value: AnimationLibraryClip) {
@@ -235,15 +265,20 @@ struct EditorAnimationLibraryEditor: View {
 
     /// Refresh field drafts after edits from any client, without overriding an explicit API preview seek.
     private func synchronizeSelection(seek: Bool = false) {
-        guard let clip else { trackID = ""; keyID = ""; return }
+        guard let clip else {
+            trackID = ""
+            keyID = ""
+            return
+        }
         duration = String(format: "%.5g", clip.duration)
         if let selected = clip.tracks.first(where: { $0.id == trackID && $0.nodeID == node?.id }) {
-            if let key = selected.keys.first(where: { $0.id == keyID }) { selectKey(key, seek: seek) }
-            else { selectTrack(selected, seek: seek) }
+            if let key = selected.keys.first(where: { $0.id == keyID }) { selectKey(key, seek: seek) } else { selectTrack(selected, seek: seek) }
         } else if let first = clip.tracks.first(where: { $0.nodeID == node?.id && $0.channel == .rotation })
             ?? clip.tracks.first(where: { $0.nodeID == node?.id }) {
             selectTrack(first, seek: seek)
-        } else { trackID = ""; keyID = "" }
+        } else {
+            trackID = ""; keyID = ""
+        }
     }
 
     private func selectKey(_ value: AnimationLibraryKey, seek: Bool = true) {
@@ -256,7 +291,10 @@ struct EditorAnimationLibraryEditor: View {
 
     private func selectTrack(_ value: AnimationLibraryTrack, seek: Bool = true) {
         trackID = value.id; keyID = ""; eulerDegrees = false
-        if let first = value.keys.first { selectKey(first, seek: seek); return }
+        if let first = value.keys.first {
+            selectKey(first, seek: seek)
+            return
+        }
         keyTime = "0"; incoming = ""; outgoing = ""
         switch value.channel {
         case .translation: keyValue = "0, 0, 0"
@@ -280,9 +318,13 @@ struct EditorAnimationLibraryEditor: View {
         }
         let cubic = track.interpolation == .cubicSpline
         let zero = Array(repeating: Float(0), count: values.count)
-        let key = AnimationLibraryKey(id: replace ? keyID : UUID().uuidString, time: time, value: values,
+        let key = AnimationLibraryKey(
+            id: replace ? keyID : UUID().uuidString,
+            time: time,
+            value: values,
             incoming: cubic ? (incoming.isEmpty ? zero : try numbers(incoming)) : nil,
-            outgoing: cubic ? (outgoing.isEmpty ? zero : try numbers(outgoing)) : nil)
+            outgoing: cubic ? (outgoing.isEmpty ? zero : try numbers(outgoing)) : nil
+        )
         try edit(.init(kind: .putKey, clipID: clip.id, trackID: track.id, key: key, replaceExisting: replace))
         selectKey(key)
     }
@@ -306,7 +348,9 @@ struct EditorAnimationLibraryEditor: View {
     }
 
     private func refreshPreview() {
-        guard preview.asset != nil, let clip else { return }
+        guard preview.asset != nil, let clip else {
+            return
+        }
         do {
             try preview.installAnimationLibraries([document.library])
             preview.animationGraph = nil
@@ -320,8 +364,12 @@ struct EditorAnimationLibraryEditor: View {
             ZStack(anchor: .topLeading) {
                 RectangleShape().fill(theme.editorColors.muted.opacity(0.4)).frame(height: 1).offset(y: 12)
                 ForEach(track.keys, id: \.id) { key in
-                    Button { selectKey(key) } label: { Text("◆").foregroundColor(key.id == keyID ? .yellow : theme.editorColors.blue) }
-                        .offset(x: Float(duration > 0 ? key.time / duration : 0) * max(0, geometry.size.width - 15), y: 3)
+                    Button {
+                        selectKey(key)
+                    } label: {
+                        Text("◆").foregroundColor(key.id == keyID ? .yellow : theme.editorColors.blue)
+                    }
+                    .offset(x: Float(duration > 0 ? key.time / duration : 0) * max(0, geometry.size.width - 15), y: 3)
                 }
             }.frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
         }
