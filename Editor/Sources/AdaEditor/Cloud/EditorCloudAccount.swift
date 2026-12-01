@@ -72,7 +72,7 @@ final class EditorCloudAccount: NSObject {
 
     override init() {
         super.init()
-        if let data = try? Self.keychainRead(), let value = try? JSONDecoder().decode(EditorCloudValue.self, from: data), value["server"].string == server {
+        if let value = try? profiles.selected() {
             credentials = value
             accountID = value["accountId"].string
         }
@@ -84,6 +84,7 @@ final class EditorCloudAccount: NSObject {
         }
         loop = Task { [weak self] in
             while !Task.isCancelled {
+                try? self?.synchronizeSelectedProfile()
                 if let self, self.accountID != nil {
                     await self.refreshAICredits()
                     do { try await self.sync() } catch { self.status = "Settings saved locally. Sync will retry: \(error.localizedDescription)" }
@@ -118,7 +119,7 @@ final class EditorCloudAccount: NSObject {
             throw CloudError.message("Cloud sign-in is not configured for this build.")
         }
         if credentials["server"].string != nil && credentials["server"].string != server {
-            try clearSession()
+            try applySession(nil)
         }
         let verifier = Self.base64URL(Data((0..<32).map { _ in UInt8.random(in: 0...255) }))
         let state = Self.base64URL(Data((0..<32).map { _ in UInt8.random(in: 0...255) }))
@@ -202,22 +203,10 @@ final class EditorCloudAccount: NSObject {
         return code
     }
     private func saveSession(_ value: EditorCloudValue) async throws {
-        if let owner = value["accountId"].string, owner != accountID {
-            let neutralKey = "AdaEditor.cloud.neutralSettings"
-            if UserDefaults.standard.data(forKey: neutralKey) == nil {
-                UserDefaults.standard.set(try JSONEncoder().encode(localSettings()), forKey: neutralKey)
-            }
-            let existing = UserDefaults.standard.data(forKey: "AdaEditor.cloud.sync." + owner).flatMap { try? JSONDecoder().decode(EditorCloudValue.self, from: $0) }?["baseline"]
-            let neutral = UserDefaults.standard.data(forKey: neutralKey).flatMap { try? JSONDecoder().decode(EditorCloudValue.self, from: $0) }
-            if let baseline = existing ?? neutral {
-                try applyLocal(baseline)
-            }
-        }
-        invalidateAISession()
-        credentials = value
-        credentials["server"] = .string(server)
-        accountID = value["accountId"].string
-        try Self.keychainWrite(JSONEncoder().encode(credentials))
+        var session = value
+        session["server"] = .string(server)
+        try withProfileLock { try profiles.save(session) }
+        try applySession(session)
         try await refreshPlan()
         if cloudServicesAvailable {
             try await sync()
@@ -226,6 +215,73 @@ final class EditorCloudAccount: NSObject {
             status = "Signed in. Cloud Services will open soon."
         }
         start()
+    }
+    private func applySession(_ session: EditorCloudValue?) throws {
+        let owner = session?["accountId"].string
+        if owner == accountID, credentials["server"].string == session?["server"].string {
+            credentials = session ?? [:]
+            return
+        }
+        let defaults = UserDefaults.standard
+        let neutralKey = "AdaEditor.cloud.neutralSettings"
+        if owner != nil, defaults.data(forKey: neutralKey) == nil {
+            defaults.set(try JSONEncoder().encode(localSettings()), forKey: neutralKey)
+        }
+        let existing = owner.flatMap { defaults.data(forKey: "AdaEditor.cloud.sync." + $0) }
+            .flatMap { try? JSONDecoder().decode(EditorCloudValue.self, from: $0) }?["baseline"]
+        let neutral = defaults.data(forKey: neutralKey).flatMap { try? JSONDecoder().decode(EditorCloudValue.self, from: $0) }
+        if let baseline = existing ?? neutral { try applyLocal(baseline) }
+        invalidateAISession()
+        credentials = session ?? [:]
+        accountID = owner
+        pro = false
+        publicationURL = nil
+        expiresAt = nil
+        cloudServicesAvailable = false
+        billingAvailable = false
+        availability = [:]
+    }
+
+    private var profiles: EditorCloudProfiles { profiles(for: server) }
+
+    private func profiles(for origin: String) -> EditorCloudProfiles {
+        let scope = Self.base64URL(Data(SHA256.hash(data: Data(origin.utf8))))
+        return EditorCloudProfiles(read: Self.keychainRead, write: Self.keychainWrite, delete: Self.keychainDelete, scope: scope, server: origin)
+    }
+
+    private struct ProfileStorageBusy: LocalizedError {
+        var errorDescription: String? { "Ada Cloud credentials are being updated. Retry shortly." }
+    }
+
+    private func withProfileLock<T>(_ operation: () throws -> T) throws -> T {
+        #if os(macOS) || os(Windows)
+        let lockURL = EditorProjectStore.defaultStorageURL().deletingLastPathComponent().appendingPathComponent("CloudProfiles.lock")
+        let lock = try EditorCLIBuildLock(at: lockURL, purpose: "Ada Cloud credentials", contentionError: ProfileStorageBusy())
+        defer { lock.release() }
+        #endif
+        return try operation()
+    }
+
+    func synchronizeSelectedProfile() throws {
+        try applySession(profiles.selected())
+    }
+
+    func savedProfiles() throws -> EditorCloudProfiles.Index {
+        try profiles.index()
+    }
+
+    func selectProfile(_ requested: UUID?) throws {
+        let selected = try withProfileLock {
+            guard let id = try requested ?? profiles.index().preferred else {
+                throw CloudError.message("Set a default Ada Cloud account or specify its UUID.")
+            }
+            return try profiles.select(id)
+        }
+        try applySession(selected)
+    }
+
+    func preferProfile(_ id: UUID) throws {
+        try withProfileLock { try profiles.setDefault(id) }
     }
     func refreshPlan() async throws {
         let plan = try await request("/billing")
@@ -245,24 +301,26 @@ final class EditorCloudAccount: NSObject {
         applyAvailability(try await request("/availability"))
     }
     func signOut() async throws {
-        try? await sync()
-        _ = try await request("/auth/logout", method: "POST", body: [:])
-        try clearSession()
-        status = "Signed out on all devices."
+        _ = try await signOutWithRevocation()
     }
-    private func clearSession() throws {
-        invalidateAISession()
-        credentials = [:]
-        accountID = nil
-        pro = false
-        publicationURL = nil
-        cloudServicesAvailable = false
-        billingAvailable = false
-        availability = [:]
-        Self.keychainDelete()
-        if let data = UserDefaults.standard.data(forKey: "AdaEditor.cloud.neutralSettings"), let neutral = try? JSONDecoder().decode(EditorCloudValue.self, from: data) {
-            try applyLocal(neutral)
+
+    func signOutWithRevocation() async throws -> Bool {
+        let owner = accountID
+        let origin = server
+        try? await sync()
+        guard accountID == owner, server == origin else { throw EditorAIError.sessionChanged }
+        let revoked: Bool
+        do {
+            _ = try await request("/auth/logout", method: "POST", body: [:])
+            revoked = true
+        } catch CloudError.http(401, _) {
+            revoked = false
         }
+        guard accountID == owner, server == origin else { throw EditorAIError.sessionChanged }
+        try withProfileLock { try profiles.signOut(credentials) }
+        try synchronizeSelectedProfile()
+        status = revoked ? "Signed out on all devices." : "Removed the expired local session."
+        return revoked
     }
     private func localSettings() -> EditorCloudValue {
         var result: EditorCloudValue = [:]
@@ -512,8 +570,17 @@ final class EditorCloudAccount: NSObject {
         retry: Bool = true,
         rawBody: Data? = nil
     ) async throws -> EditorCloudValue {
+        if authenticated {
+            let previous = accountID
+            let credentialServer = credentials["server"].string
+            try synchronizeSelectedProfile()
+            guard accountID == previous, credentials["server"].string == credentialServer else {
+                throw EditorAIError.sessionChanged
+            }
+        }
         let revision = sessionRevision
         let origin = server
+        let initialCredentials = credentials
         guard let base = URL(string: server), Self.isAllowedCloudURL(base), let url = URL(string: server.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/v1" + path) else {
             throw CloudError.message("Cloud server is not configured.")
         }
@@ -536,19 +603,29 @@ final class EditorCloudAccount: NSObject {
             throw CloudError.message("Invalid server response")
         }
         let result = (try? JSONDecoder().decode(EditorCloudValue.self, from: data)) ?? [:]
-        if http.statusCode == 401, authenticated, retry, let refresh = credentials["refreshToken"].string {
+        if http.statusCode == 401, authenticated, retry, initialCredentials["refreshToken"].string != nil {
+            try synchronizeSelectedProfile()
+            guard sessionRevision == revision else { throw EditorAIError.sessionChanged }
+            if credentials["refreshToken"] != initialCredentials["refreshToken"] {
+                return try await self.request(path, method: method, body: body, authenticated: authenticated, retry: false, rawBody: rawBody)
+            }
             if refreshTask == nil {
-                refreshTask = Task { try await self.request("/auth/refresh", method: "POST", body: ["refreshToken": .string(refresh)], authenticated: false, retry: false) }
+                refreshTask = Task { try await self.refreshStoredProfile(initialCredentials, origin: origin) }
             }
             guard let task = refreshTask else {
                 throw CloudError.message("Unable to refresh session")
             }
             defer { if sessionRevision == revision { refreshTask = nil } }
-            let refreshed = try await task.value
+            do {
+                _ = try await task.value
+            } catch {
+                guard server == origin, let selected = try profiles.selected(),
+                      selected["accountId"] == initialCredentials["accountId"],
+                      selected["refreshToken"] != initialCredentials["refreshToken"] else { throw error }
+            }
             guard server == origin, sessionRevision == revision else { throw EditorAIError.sessionChanged }
-            credentials["accessToken"] = refreshed["accessToken"]
-            credentials["refreshToken"] = refreshed["refreshToken"]
-            try Self.keychainWrite(JSONEncoder().encode(credentials))
+            try synchronizeSelectedProfile()
+            guard sessionRevision == revision else { throw EditorAIError.sessionChanged }
             return try await self.request(path, method: method, body: body, authenticated: authenticated, retry: false, rawBody: rawBody)
         }
         guard (200..<300).contains(http.statusCode) else {
@@ -556,6 +633,38 @@ final class EditorCloudAccount: NSObject {
         }
         return result
     }
+    /// The server consumes a refresh token once. Finish saving its replacement even if another account is selected.
+    private func refreshStoredProfile(_ previous: EditorCloudValue, origin: String) async throws -> EditorCloudValue {
+        guard let base = URL(string: origin), Self.isAllowedCloudURL(base),
+              let refresh = previous["refreshToken"].string else { throw EditorAIError.sessionChanged }
+        var request = URLRequest(url: base.appendingPathComponent("v1/auth/refresh"), timeoutInterval: 30)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(["refreshToken": refresh])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw CloudError.message("Invalid server response") }
+        let result = (try? JSONDecoder().decode(EditorCloudValue.self, from: data)) ?? [:]
+        guard (200..<300).contains(http.statusCode) else {
+            throw CloudError.http(http.statusCode, result["error"]["message"].string ?? "Cloud request failed (\(http.statusCode))")
+        }
+        guard let access = result["accessToken"].string, let refresh = result["refreshToken"].string else {
+            throw CloudError.message("Cloud returned invalid refreshed credentials.")
+        }
+        var updated = previous
+        updated["accessToken"] = .string(access)
+        updated["refreshToken"] = .string(refresh)
+        let vault = profiles(for: origin)
+        for _ in 0..<20 {
+            do {
+                _ = try withProfileLock { try vault.rotate(updated, replacing: previous) }
+                return updated
+            } catch is ProfileStorageBusy {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+        }
+        throw ProfileStorageBusy()
+    }
+
     /// A turn-scoped transport: switching accounts or servers invalidates every later tool round.
     func hostedAIGenerator() async throws -> EditorCloudAIConnection {
         let revision = sessionRevision
@@ -652,7 +761,6 @@ final class EditorCloudAccount: NSObject {
 
     private func invalidateAISession() {
         sessionRevision = UUID()
-        refreshTask?.cancel()
         refreshTask = nil
         aiCredits.reset(signedIn: accountID != nil && credentials["server"].string == server)
     }
@@ -727,11 +835,11 @@ final class EditorCloudAccount: NSObject {
             .replacingOccurrences(of: "=", with: "")
     }
     #if canImport(Security)
-    private static var keychainQuery: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "org.adaengine.cloud", kSecAttrAccount as String: "session"]
+    private static func keychainQuery(_ slot: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "org.adaengine.cloud", kSecAttrAccount as String: slot]
     }
-    private static func keychainRead() throws -> Data? {
-        var query = keychainQuery
+    private static func keychainRead(_ slot: String) throws -> Data? {
+        var query = keychainQuery(slot)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var value: CFTypeRef?
@@ -741,10 +849,10 @@ final class EditorCloudAccount: NSObject {
         }
         return value as? Data
     }
-    private static func keychainWrite(_ data: Data) throws {
-        let result = SecItemUpdate(keychainQuery as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+    private static func keychainWrite(_ data: Data, _ slot: String) throws {
+        let result = SecItemUpdate(keychainQuery(slot) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if result == errSecItemNotFound {
-            var query = keychainQuery
+            var query = keychainQuery(slot)
             query[kSecValueData as String] = data
             query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
             guard SecItemAdd(query as CFDictionary, nil) == errSecSuccess else {
@@ -754,21 +862,21 @@ final class EditorCloudAccount: NSObject {
             throw CloudError.message("Unable to update Keychain")
         }
     }
-    private static func keychainDelete() { SecItemDelete(keychainQuery as CFDictionary) }
+    private static func keychainDelete(_ slot: String) { SecItemDelete(keychainQuery(slot) as CFDictionary) }
     #elseif os(Android)
-    private static func keychainRead() throws -> Data? { AndroidStudioCredentials.load(key: "org.adaengine.cloud:session") }
-    private static func keychainWrite(_ data: Data) throws { try AndroidStudioCredentials.save(data, key: "org.adaengine.cloud:session") }
-    private static func keychainDelete() { try? AndroidStudioCredentials.delete(key: "org.adaengine.cloud:session") }
+    private static func keychainRead(_ slot: String) throws -> Data? { AndroidStudioCredentials.load(key: "org.adaengine.cloud:" + slot) }
+    private static func keychainWrite(_ data: Data, _ slot: String) throws { try AndroidStudioCredentials.save(data, key: "org.adaengine.cloud:" + slot) }
+    private static func keychainDelete(_ slot: String) { try? AndroidStudioCredentials.delete(key: "org.adaengine.cloud:" + slot) }
     #elseif os(Windows)
-    private static func keychainRead() throws -> Data? { try EditorWindowsCloudCredentials.read() }
-    private static func keychainWrite(_ data: Data) throws { try EditorWindowsCloudCredentials.write(data) }
-    private static func keychainDelete() { EditorWindowsCloudCredentials.delete() }
+    private static func keychainRead(_ slot: String) throws -> Data? { try EditorWindowsCloudCredentials.read(target: "org.adaengine.cloud/" + slot) }
+    private static func keychainWrite(_ data: Data, _ slot: String) throws { try EditorWindowsCloudCredentials.write(data, target: "org.adaengine.cloud/" + slot) }
+    private static func keychainDelete(_ slot: String) { EditorWindowsCloudCredentials.delete(target: "org.adaengine.cloud/" + slot) }
     #else
-    private static func keychainRead() throws -> Data? { nil }
-    private static func keychainWrite(_ data: Data) throws {
+    private static func keychainRead(_ slot: String) throws -> Data? { nil }
+    private static func keychainWrite(_ data: Data, _ slot: String) throws {
         throw CloudError.message("Ada Cloud credential storage is unavailable on this platform.")
     }
-    private static func keychainDelete() {}
+    private static func keychainDelete(_ slot: String) {}
     #endif
     enum CloudError: LocalizedError {
         case message(String)

@@ -11,13 +11,17 @@ enum EditorCommandLineProject {
         if words.first == "--ada-studio-cli" { words.removeFirst() }
         let explicitPath = words.first == "--"
         if explicitPath { words.removeFirst() }
-        guard let first = words.first else { return nil }
-        let commands: Set<String> = ["help", "version", "doctor", "project", "inspect", "validate", "build", "export", "agent-resources"]
-        if !explicitPath, first.hasPrefix("-") || commands.contains(first) { return nil }
+        guard let first = words.first else {
+            return nil
+        }
+        if !explicitPath, first.hasPrefix("-") || first == "project" || EditorCLIInvocation.Command(rawValue: first) != nil {
+            return nil
+        }
         guard words.count == 1, !first.isEmpty else {
             throw EditorCLIError.argument("Pass one project directory: adastudio <directory>.")
         }
-        let path = (first as NSString).expandingTildeInPath
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let path = first == "~" || first.hasPrefix("~/") ? home + first.dropFirst() : first
         let base = URL(fileURLWithPath: directory.path, isDirectory: true)
         return URL(fileURLWithPath: path, relativeTo: base).standardizedFileURL
     }

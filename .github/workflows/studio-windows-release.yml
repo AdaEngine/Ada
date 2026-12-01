@@ -14,6 +14,7 @@ on:
       - 'Editor/scripts/*build_sdk*'
       - 'Editor/scripts/stage-build-sdk.py'
       - 'Editor/scripts/adastudio-launcher.c'
+      - 'Editor/scripts/adastudio-install.ps1'
       - 'Editor/Sources/AdaEditor/AdaEditorApp.swift'
       - 'Editor/Sources/AdaEditor/Tooling/EditorCLIWindowsInterrupt.swift'
       - 'Editor/Sources/AdaEditor/Tooling/EditorBuildSDK.swift'
@@ -84,6 +85,8 @@ jobs:
         run: |
           $studioVersion = if ($env:RELEASE_TAG) { $env:RELEASE_TAG } else { "ci-$($env:GITHUB_SHA.Substring(0, 12))" }
           python script/package_studio_windows.py --bin "$env:STUDIO_BIN" --compiler-root "$env:STUDIO_GRAVITY" --version "$studioVersion"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -LiteralPath 'Editor/Sources/AdaEditor/Assets/Documentation/catalog.json' -Destination 'dist/ada-studio-docs.json' -ErrorAction Stop
           if ($LASTEXITCODE -ne 0) { throw 'Studio packaging failed.' }
       - name: Upload ZIP and SHA-256
         uses: actions/upload-artifact@v4
@@ -92,6 +95,8 @@ jobs:
           path: |
             AdaEngine/dist/*.zip
             AdaEngine/dist/*.zip.sha256
+            AdaEngine/dist/adastudio.exe
+            AdaEngine/dist/ada-studio-docs.json
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -124,4 +129,4 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           # Avoid overwriting an existing published binary on a workflow rerun.
-          gh release upload "$RELEASE_TAG" dist/*.zip dist/*.zip.sha256
+          gh release upload "$RELEASE_TAG" dist/*.zip dist/*.zip.sha256 dist/adastudio.exe dist/ada-studio-docs.json

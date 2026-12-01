@@ -22,6 +22,9 @@ final class EditorViewModel {
         let playerSession = EditorPlayerSession()
     #endif
     var playerPairingWindow: UIWindow?
+    #if os(macOS) || os(Windows)
+        @ObservationIgnored weak var cliHostWindow: UIWindow?
+    #endif
     let debugger = EditorDebugger()
     let textSearch = EditorTextSearchModel()
     var showsNotifications = false

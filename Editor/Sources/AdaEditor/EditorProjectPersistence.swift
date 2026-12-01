@@ -3,12 +3,18 @@ import Foundation
 extension EditorProjectStore {
     /// Removes only the recent-project reference, preserving all project files.
     public func removeRecentProject(_ reference: EditorProjectReference) throws {
-        try saveProjects(loadProjects().filter { $0.id != reference.id })
+        try withRegistryLock {
+            try saveProjects(loadProjects().filter { $0.id != reference.id })
+        }
     }
 
     /// Updates the display name without changing the folder, build targets, or project identity.
     @discardableResult
     public func renameProject(_ reference: EditorProjectReference, to name: String) throws -> EditorProjectReference {
+        try withRegistryLock { try renameRegisteredProject(reference, to: name) }
+    }
+
+    private func renameRegisteredProject(_ reference: EditorProjectReference, to name: String) throws -> EditorProjectReference {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else {
             throw EditorProjectStoreError.emptyProjectName
@@ -40,6 +46,27 @@ extension EditorProjectStore {
         return references[index]
     }
 
+    func withRegistryLock<T>(_ operation: () throws -> T) throws -> T {
+        #if os(macOS) || os(Windows) || os(Linux)
+        let lock = try EditorCLIBuildLock(at: storageURL.appendingPathExtension("lock"), purpose: "Studio project registry")
+        defer { lock.release() }
+        #endif
+        return try operation()
+    }
+
+    func setPinned(_ pinned: Bool, for projectURL: URL) throws -> EditorProjectReference {
+        try withRegistryLock {
+            let path = projectURL.resolvingSymlinksInPath().standardizedFileURL.path
+            var projects = try loadProjects()
+            guard let index = projects.firstIndex(where: { resolveProjectURL(for: $0).resolvingSymlinksInPath().standardizedFileURL.path == path }) else {
+                throw EditorCLIError.project("The project directory is not registered.")
+            }
+            projects[index].pinned = pinned ? true : nil
+            try saveProjects(projects)
+            return projects[index]
+        }
+    }
+
     public static func defaultStorageURL(fileManager: FileManager = .default) -> URL {
         let applicationSupport: URL
         if let applicationSupportURL = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
@@ -68,7 +95,7 @@ extension EditorProjectStore {
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode([EditorProjectReference].self, from: data)
             .map(restoringProjectLocation)
-            .sorted { $0.lastOpenedAt > $1.lastOpenedAt }
+            .sorted(by: Self.recentProjectOrder)
     }
 
     public func saveProjects(_ projects: [EditorProjectReference]) throws {
@@ -78,9 +105,15 @@ extension EditorProjectStore {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
-        let recentProjects = Array(projects.sorted { $0.lastOpenedAt > $1.lastOpenedAt }.prefix(Self.maximumRecentProjectCount))
+        let recentProjects = Array(projects.sorted(by: Self.recentProjectOrder).prefix(Self.maximumRecentProjectCount))
         let data = try encoder.encode(recentProjects)
         try data.write(to: storageURL, options: [.atomic])
+    }
+
+    private static func recentProjectOrder(_ first: EditorProjectReference, _ second: EditorProjectReference) -> Bool {
+        let firstPinned = first.pinned == true
+        let secondPinned = second.pinned == true
+        return firstPinned != secondPinned ? firstPinned : first.lastOpenedAt > second.lastOpenedAt
     }
 
     /// Resolves a persisted project location against the current application container.

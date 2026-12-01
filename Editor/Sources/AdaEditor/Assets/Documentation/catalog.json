@@ -3788,6 +3788,289 @@
     ]
   },
   {
+    "id": "CLI",
+    "title": "Ada Studio CLI",
+    "section": "Editor",
+    "source": "Editor/Documentation/CLI.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "The standalone macOS application includes `Contents/MacOS/adastudio`; the Windows\ndistribution includes a console `adastudio.exe` beside `AdaEditor.exe`. Linux\nincludes an `adastudio` launcher beside `ada-studio`. Each launcher forwards to\nthe installed editor. CLI dispatch happens before `AppRuntime` starts\nand uses the editor's project validator, AdaScript builder and native exporter.\nNo window, recent-project update or agent connection is required. The iOS entry\npoint, embedded runtime and mobile agent tools retain their existing behavior;\nCLI implementation and SDK staging are available on macOS, Linux and Windows.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Install the command and open projects",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In the standalone desktop app, choose **Install adastudio Command in PATH…**\nfrom the application menu (Ada Studio on macOS, Studio on Linux/Windows).\nRestart your terminal after installation, then open a project from its folder:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "adastudio .\nadastudio \"../My Game\"\nadastudio -- ./build",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A directory argument opens the existing project in a new Studio window and\nreturns to the terminal. Relative paths resolve against the terminal's current\ndirectory. Use `--` or `./` for directory names that match a CLI command.\nInvalid projects report an error before launching a window.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Installation needs no administrator rights. macOS/Linux install a launcher in\n`~/.local/bin` and add that directory to bash, zsh and fish startup files,\npreserving existing settings. Windows adds the distribution folder to the current\nuser's persistent PATH. Repeating installation does not duplicate PATH entries;\nan unrelated `~/.local/bin/adastudio` is never overwritten. Keep the installed\nStudio folder in place; repeat installation after moving it. This menu action is\nunavailable in App Store and mobile editions.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Linux supports help/version, `project inspect`, `validate`, `doctor` and\n`agent-resources`. CLI app export is unavailable on Linux; use the Studio\nworkbench for local Build/Run.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": ".\\adastudio.exe --help\n.\\adastudio.exe --version --format json\n.\\adastudio.exe project inspect --project 'D:\\Games\\My Game' --format json\n.\\adastudio.exe validate --project 'D:\\Games\\My Game' --format json",
+        "language": "powershell",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Windows `inspect`, `validate`, help/version and `agent-resources` run without\nopening a window or initializing a graphics adapter. Validation needs no external\nSwift compiler. `doctor` checks the bundled SDK and host Swift; Web/Android\nexport uses the configured WSL worker and destination toolchains. A standalone\nWindows game executable is not an export target yet; macOS app packaging requires\nmacOS. Unsupported targets return a structured environment diagnostic rather\nthan invoking macOS tools on Windows. `AdaEditor.exe --ada-studio-cli <command>`\nalso dispatches to the CLI; `adastudio.exe` preserves ordinary console wait,\nstdout/stderr and Ctrl+C behavior.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "STUDIO=\"/Applications/Ada Studio.app/Contents/MacOS/adastudio\"\n\"$STUDIO\" --help\n\"$STUDIO\" --version --format json\n\"$STUDIO\" doctor --format json\n\"$STUDIO\" project inspect --project ./MyGame --format json\n\"$STUDIO\" validate --project ./MyGame --format json\n\"$STUDIO\" build --project ./MyGame --target macos --configuration release \\\n  --output ./Build/MyGame --format json\n\"$STUDIO\" export --project ./MyGame --target web --swift /path/to/swift \\\n  --swift-sdk swift-6.3.2-RELEASE_wasm --output ./Build/Web --format json",
+        "language": "bash",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Source development uses `swift run --package-path Editor AdaEditor\n--ada-studio-cli <command>`. `ADAENGINE_GRAVITY_PACKAGE_PATH` selects the local\nAdaScript compiler checkout. Installed Studio resolves its SDK from its own\nbundle and never falls back to the developer's checkout. `--sdk` or\n`ADA_STUDIO_SDK` explicitly selects another SDK.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Commands and scope",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• `project inspect`: decode, migrate in memory and validate metadata/layout;\n  return the resolved project without rewriting metadata.\n• `validate`: read saved AdaScript, enforce the project's type-checking mode,\n  check the entry scene and validate runtime bindings through the existing\n  builder. This does not import every asset, execute gameplay or compile Swift.\n  SwiftPM projects receive metadata/layout validation only; the JSON report\n  states `validationScope` explicitly.\n  Style warnings are included by default. Add `--lint strict` to return exit\n  code 3 for style violations in authored sources and tests, or `--lint off` to\n  skip those checks. See [AdaScriptLint.md](AdaScriptLint.md) for the rules.\n• `doctor`: locate the build SDK, Swift, Clang and Python 3. Web builds additionally\n  need a matching installed Swift WebAssembly SDK.\n• `build`: build and package an AdaScript macOS `.app`.\n• `export`: the same native pipeline for macOS or Web.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The initial CLI does not implement iOS export, SwiftPM app packaging, preset\nmanagement, project creation or a headless gameplay runner. On iPad/iPhone,\nvalidation and Play continue through the embedded mobile services; producing\na separate signed iOS application requires a future Mac/remote build backend.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "SDK and distribution",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Standalone macOS stages the CLI and `Contents/Resources/BuildSDK`; the Windows\nrelease packager stages the console executable and adjacent `BuildSDK`.\nThe SDK contains the engine/compiler sources, resources, manifests, licenses\nand a prebuilt AdaScript compiler. External Swift/Xcode tools and Python 3 are\nrequired; SwiftPM may need network access to resolve package dependencies.\nThis is a source SDK, not a precompiled player template.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`scripts/stage-build-sdk.py` builds a missing compiler in the staged copy, never\ninside the original checkout. The website signing lane signs the compiler and\nCLI before the outer application. The CLI reads distribution metadata from its\ncontaining app; a missing/unknown channel remains restricted. App Store and\nmobile wrappers do not include this CLI or SDK.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Automation contract",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`--format json` writes one JSON report to stdout. Tool output goes to stderr.\nReports include `schemaVersion`, `cliVersion`, `command`, `ok`, `exitCode`,\n`diagnostics`, `artifacts`, `details`, and optionally `project`. Diagnostics\ninclude `code`, `severity`, `message`, and compiler-provided `file`, one-based\n`line` and one-based UTF-16 `column`. Human messages may change; integrations\nshould use codes and fields. Syntax/runtime failures without structured source\nlocations have a message and code only.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Exit codes: `0` success, `2` invalid command/options, `3` invalid project,\n`4` missing environment/toolchain or busy build, `5` failed native build/export,\n`130` cancelled.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Unknown, repeated and missing options are rejected. Relative `--project`, SDK,\noutput and scratch paths resolve from the calling shell's working directory.\nThe default output is `<project>/Exports/macOS` (or `Web` / `Android`); default caches are\nunder `<project>/.ada/cli-build`. Project, output and scratch locks prevent\nconcurrent CLI writers. Locks release on process exit. The native exporter\nstages output and retains the previous valid export when a build fails.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Install a Windows release",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Download the portable `adastudio.exe` from the Assets section of an\nAda Studio release that publishes\nthe Windows distribution. From that directory run:",
+        "level": 0,
+        "links": [
+          {
+            "title": "Ada Studio release",
+            "destination": "https://github.com/AdaEngine/Ada/releases"
+          }
+        ]
+      },
+      {
+        "kind": "code",
+        "text": ".\\adastudio.exe install latest --format json\n.\\adastudio.exe install <release-tag> --destination 'D:\\Apps\\Ada Studio'",
+        "language": "powershell",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The installed launcher also accepts `install`. Each release uses a separate\ndirectory by default. Installation checks the published SHA-256 before\nextracting. The JSON result includes the installed path. Open that directory\nto launch Studio or use its `adastudio.exe` for subsequent commands.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Run and test a game",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "adastudio run --target android --project ./MyGame --emulator AdaStudio_API35\nadastudio test --project ./MyGame --filter movement --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Android run needs SDK platform-tools and Build-Tools. It installs and starts\nthe Ada-generated APK in the default Android export directory, or the one\nselected with `--artifact <APK>`. Specify `--device <serial>` or\n`--emulator <AVD>` when there is a choice. The command waits for the game's\nstartup markers. The test command runs saved AdaScript `@test` declarations\nor uses the project's SwiftPM test runner. It reports failures and treats an\nempty selection as an error.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Drive an open Studio workspace",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On macOS or Windows, open a project with an active scene. From the terminal:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "adastudio status --format json\nadastudio command editor.scene list --project ./MyGame --format json\nadastudio command editor.playmode start --project ./MyGame\nadastudio command editor.playmode capture --project ./MyGame\nadastudio command editor.playmode stop --project ./MyGame",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`adastudio command` lists command groups. `editor.scene get` returns the scene\nrevision. Pass that revision and a JSON array of operations in a local file\nto `editor.scene apply --revision <revision> --operations-file <file>`.\nUse `--path <scene>` when selecting an open document and\n`editor.scene undo` to undo the active scene's latest operation.\nEach Studio process advertises one current workspace. Use separate Studio\nprocesses to target multiple projects from the terminal.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Terminal agent setup and offline references",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`adastudio mcp` bridges an MCP stdio client to the desktop editor. Use\n`mcp --project <directory>` to pin Studio's project-scoped editor tools\nto one open workspace.\n`mcp configure <client> --project <directory>` stores that selection.\nUse\n`mcp configure --list` for supported clients and\n`mcp configure codex --dry-run --format json` to preview registration.\n`setup <client>` also installs bundled Ada skills. Clients include Antigravity,\nClaude Code, Codex, GitHub Copilot CLI, Grok Build, OpenCode, Qwen Code, and VS Code.\n`setup all` uses installed clients on PATH. The VS Code adapter writes the\ndefault editor-managed profile. Use `copilot` for the native Copilot profile.\nJSON-based adapters preserve existing settings and comments. Use `--dry-run`\nto see which file or command the setup will use.\n`skill list` and `skill show <id>` read bundled skills. Use `--client`\nwith skill installation, refresh, sync, enable, disable, and removal.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`docs toc`, `docs search <query>`, and `docs <article-id>` use the bundled\ncatalog offline. `docs cache add <release-tag>` downloads a published catalog.\n`docs --version <release-tag>` and the same option on article reads select\na cached version. `docs cache clear [<release-tag>]` removes downloaded versions.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Project assets, plugins, and account",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`projects create <name> --project <parent-directory>` creates an AdaScript\nproject. `projects list`, `add`, `remove`, `open`, `info` and `verify`\nuse the Studio project store and validator. Unregistering a project preserves\nits files. `projects close --project <directory>` closes the running project\nwindow after its changes have been saved in Studio.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`projects pin` and `unpin` change a registered project's priority.\nUse `projects report` to check registered locations and `projects audit`\nto validate a selected project. `projects size` reports its file bytes,\n`projects require` checks the minimum version, and `projects upgrade`\npersists the current project metadata format. `projects clean` lists the\ngenerated CLI build directories. Pass `--apply` to remove those directories.\n`projects exec --project <directory> -- <executable> [args]` runs one\nexecutable with explicit arguments in that project's directory.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`projects clone <url> --project <new-directory>` clones and registers an\nAda project. `projects link vcs --url <origin>` and `projects unlink vcs`\nmanage the selected project's Git origin. `projects link cloud <page-id>`\nassociates the project with a publication page owned by the active Ada Cloud\naccount. `projects unlink cloud` removes the local association and preserves\nthe page and its published releases. Use\n`projects export --output <ZIP>` and `projects import <ZIP> --project <new-directory>`\nfor the portable AdaScript scene-project format. See the format's existing\nscene, source, resource, and file-size limits in the Studio guide.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`assets export <asset-relative-path> [...] --project <directory> --output <bundle>`\npackages recognized asset files and local glTF dependencies. `assets inspect\n<bundle>` shows its manifest. `assets import <bundle> --project <directory>`\nadds the files and rejects an existing destination file before writing.\n`plugin list`, `install <ZIP>`, `upgrade <ZIP>`, and `remove <id>` manage\nproject-local Studio Tool packages. `plugin changelog <id>` reads the installed\npackage's optional `changelog` text. Pass a Store asset UUID instead of a ZIP\nfor `install` or `upgrade`. `--version <x.y.z>` verifies the version currently\npublished under that UUID, and `--version latest` selects that published version.\nThe Store endpoint exposes one version per asset. Store upgrades require an installation from that same Store asset. The CLI uses\nStudio's package validation and ownership checks. Open Studio's settings to grant access to a\nnewly installed tool.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`auth login` opens Ada Cloud sign-in and saves the account in the platform\ncredential store. `auth accounts` lists saved account IDs for the configured\nserver. Use `auth switch <account-id>` to select an account, or set a preferred\naccount with `auth default <account-id>` and run `auth switch` without an ID.\n`auth status` shows the selected account. `auth consumers` lists the active\naccount's server sessions and `auth revoke <session-id>` revokes a listed session.\n`auth logout` revokes all sessions associated with the selected account. If the\nserver has already rejected the credentials, logout clears the expired local\nsession and reports that remote revocation was unavailable.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`analytics status`, `opt-in`, and `opt-out` manage local consent. Analytics\nreporting currently has no service endpoint.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To add a terminal command, create a user-managed symlink to the bundled\n`adastudio` executable. Studio does not change PATH or install files automatically.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Android",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Standalone Studio can export AdaScript AOT and Swift AdaEngine App projects to\nAndroid APKs. `export --target android --device <adb serial>` also installs and\nruns; `--emulator <AVD name>` boots an available AVD first. `--product` selects a\nSwift executable product. See [Android export and run](Android.md) for tool setup,\nsigning, supported manifest shapes and the validation boundary.",
+        "level": 0,
+        "links": []
+      }
+    ]
+  },
+  {
     "id": "EditorTerrain",
     "title": "Terrain",
     "section": "Editor",

@@ -1,6 +1,7 @@
 #if os(macOS) || os(Windows) || os(Linux)
 import AdaEngine
 import AdaScriptCompilerCore
+import AdaStudioCore
 #if os(macOS)
 import Darwin
 #elseif os(Linux)
@@ -35,6 +36,8 @@ struct EditorCLIReport: Codable, Sendable {
     var diagnostics: [EditorCLIDiagnostic] = []
     var artifacts: [String] = []
     var details: [String: String] = [:]
+    var entries: [[String: String]]?
+    var result: StudioValue?
     var project: AdaProject?
 
     func encoded() throws -> Data {
@@ -57,8 +60,11 @@ enum EditorCLI {
         let invocation: EditorCLIInvocation
         do {
             if let project = try EditorCommandLineProject.projectURL(arguments: arguments) {
-                do { _ = try EditorProjectStore().projectForOpening(at: project) }
-                catch { throw EditorCLIError.project(error.localizedDescription) }
+                do {
+                    _ = try EditorProjectStore().projectForOpening(at: project)
+                } catch {
+                    throw EditorCLIError.project(error.localizedDescription)
+                }
                 try EditorCommandLineProject.open(project)
                 return 0
             }
@@ -68,6 +74,30 @@ enum EditorCLI {
             let wantsJSON = zip(words, words.dropFirst()).contains { $0 == "--format" && $1 == "json" }
             emit(report, format: wantsJSON ? .json : .text)
             return report.exitCode
+        }
+        if invocation.command == .mcp, invocation.operands.isEmpty {
+            #if os(macOS) || os(Windows)
+            do {
+                let pinned = try invocation.options["project"].map { _ in try EditorCLIWorkspace.select(invocation.projectURL) }
+                let port = pinned?.port ?? invocation.options["port"].flatMap(Int.init) ?? EditorMCPServerAddress.port
+                let address = "http://\(EditorMCPServerAddress.host):\(port)\(EditorMCPServerAddress.endpoint)"
+                let bridge = EditorAgentMCPStdioBridge(endpoint: URL(string: address), workspace: pinned, validateWorkspace: {
+                    guard let pinned else {
+                        return true
+                    }
+                    let matches = EditorCLIWorkspace.instances().filter { $0.port == pinned.port }
+                    return matches.count == 1 && matches.contains { $0.id == pinned.id && $0.key == pinned.key && $0.project == pinned.project }
+                })
+                try await bridge.run()
+                return 0
+            } catch {
+                try? FileHandle.standardError.write(contentsOf: Data((error.localizedDescription + "\n").utf8))
+                return 4
+            }
+            #else
+            try? FileHandle.standardError.write(contentsOf: Data("Studio MCP stdio is available on macOS and Windows.\n".utf8))
+            return 4
+            #endif
         }
         let runner = EditorProcessRunner()
         let task = Task {
@@ -128,6 +158,49 @@ enum EditorCLI {
                     "engine": sdk.engineRoot.path, "compiler": sdk.compilerRoot.path, "swift": swift,
                     "distribution": EditorDistribution.current.rawValue, "nativeTargets": nativeTargets, "validation": "available"
                 ]
+            case .run, .test:
+                let root = invocation.projectURL
+                let project = try ProjectSystem.validateProjectLayout(at: root)
+                try validateProjectPaths(project, at: root)
+                report.project = project
+                report.details["projectPath"] = root.path
+                if invocation.command == .run {
+                    try await EditorCLIGameCommands.run(invocation, project: project, runner: runner, log: log, report: &report)
+                } else {
+                    try await EditorCLIGameCommands.test(invocation, project: project, runner: runner, log: log, report: &report)
+                }
+            case .docs:
+                try await EditorCLIResources.documentation(invocation, report: &report)
+            case .skill:
+                try EditorCLIAgentSetup.skills(invocation, report: &report)
+            case .plugin:
+                try await EditorCLIResources.plugins(invocation, report: &report)
+            case .assets:
+                try EditorCLIAssetBundle.execute(invocation, report: &report)
+            case .status, .command:
+                try await EditorCLIWorkspace.execute(invocation, report: &report)
+            case .install:
+                throw EditorCLIError.environment("Release installation is provided by the portable Windows adastudio.exe launcher.")
+            case .auth:
+                try await EditorCLIResources.account(invocation.operands, report: &report)
+            case .analytics:
+                report.details = try EditorCLIResources.analytics(invocation.operands)
+            case .mcp, .setup:
+                try await EditorCLIAgentSetup.configure(invocation, runner: runner, log: log, report: &report)
+            case .projects:
+                if let operation = invocation.operands.first, ["info", "verify", "audit"].contains(operation), invocation.operands.count == 1 {
+                    if invocation.options["template"] != nil || invocation.options["url"] != nil
+                        || invocation.options["apply"] != nil || invocation.options["output"] != nil
+                        || (operation == "info" && invocation.options["lint"] != nil) {
+                        throw EditorCLIError.argument("Unsupported option for 'projects \(operation)'.")
+                    }
+                    var arguments = [operation == "info" ? "inspect" : "validate", "--project", invocation.projectURL.path]
+                    if let lint = invocation.options["lint"] { arguments += ["--lint", lint] }
+                    var result = await execute(try EditorCLIInvocation(arguments: arguments), runner: runner, log: log)
+                    result.command = "projects \(operation)"
+                    return result
+                }
+                try await EditorCLIResources.projects(invocation, runner: runner, log: log, report: &report)
             case .inspect, .validate, .build, .export:
                 let root = invocation.projectURL
                 let project = try ProjectSystem.validateProjectLayout(at: root)
@@ -160,7 +233,10 @@ enum EditorCLI {
                 }
                 #if os(Windows)
                 guard let requestedTarget = invocation.options["target"], requestedTarget != "macos" else {
-                    throw EditorCLIError.environment("Windows Studio can validate and run AdaScript projects locally. CLI app export supports --target web or android through the configured WSL toolchain; macOS app packaging requires macOS.")
+                    throw EditorCLIError.environment(
+                        "Windows Studio can validate and run AdaScript projects locally. "
+                            + "CLI app export supports --target web or android through the configured WSL toolchain; macOS app packaging requires macOS."
+                    )
                 }
                 #endif
                 #if os(Linux)
@@ -183,23 +259,43 @@ enum EditorCLI {
                     let tools = EditorAndroidTools(runner: runner)
                     var serial = invocation.options["device"]
                     if let avd = invocation.options["emulator"] {
-                        serial = try await tools.resolve(EditorAndroidTarget(id: "avd:" + avd, name: avd, kind: .emulator, serial: nil, avd: avd, state: "stopped"),
-                                                         configuration: configuration, at: root, log: log)
+                        let target = EditorAndroidTarget(id: "avd:" + avd, name: avd, kind: .emulator, serial: nil, avd: avd, state: "stopped")
+                        serial = try await tools.resolve(target, configuration: configuration, at: root, log: log)
                     }
                     let abi: String
-                    if let serial { abi = try await tools.abi(serial: serial, configuration: configuration, at: root) }
-                    else { abi = invocation.options["abi"] ?? "arm64-v8a" }
+                    if let serial {
+                        abi = try await tools.abi(serial: serial, configuration: configuration, at: root)
+                    } else {
+                        abi = invocation.options["abi"] ?? "arm64-v8a"
+                    }
                     let output = URL(fileURLWithPath: invocation.options["output"] ?? root.appendingPathComponent("Exports/Android").path).standardizedFileURL
                     try validateOutput(output, project: root)
                     let lock = try EditorCLIBuildLock(at: root.appendingPathComponent(".ada/cli-build.lock"))
                     defer { lock.release() }
                     let scratch = invocation.options["scratch-path"].map { URL(fileURLWithPath: $0) }
-                    let result = try await EditorAndroidProjectExporter(runner: runner).export(project: project, at: root, to: output, sdk: sdk,
-                        configuration: configuration, abi: abi, product: invocation.options["product"], buildConfiguration: invocation.options["configuration"] ?? "debug", scratchDirectory: scratch, log: log)
+                    let result = try await EditorAndroidProjectExporter(runner: runner).export(
+                        project: project,
+                        at: root,
+                        to: output,
+                        sdk: sdk,
+                        configuration: configuration,
+                        abi: abi,
+                        product: invocation.options["product"],
+                        buildConfiguration: invocation.options["configuration"] ?? "debug",
+                        scratchDirectory: scratch,
+                        log: log
+                    )
                     let apk = try EditorAndroidProjectExporter.apk(in: result)
                     if let serial {
-                        try await tools.launch(apk: apk, applicationID: EditorAndroidConfiguration.applicationID(for: project.project.name ?? root.lastPathComponent),
-                                               serial: serial, configuration: configuration, at: root, requiresAOTReady: project.build.system.isAdaScript, log: log)
+                        try await tools.launch(
+                            apk: apk,
+                            applicationID: EditorAndroidConfiguration.applicationID(for: project.project.name ?? root.lastPathComponent),
+                            serial: serial,
+                            configuration: configuration,
+                            at: root,
+                            requiresAOTReady: project.build.system.isAdaScript,
+                            log: log
+                        )
                         report.details["device"] = serial
                     }
                     report.artifacts = [apk.path]
@@ -311,7 +407,9 @@ enum EditorCLI {
         }
         #if os(Windows)
             // An empty override lets the WSL worker select its installed Linux Swift.
-            if invocation.options["target"] == "web" { return "" }
+            if invocation.options["target"] == "web" {
+                return ""
+            }
         #endif
         return await SwiftToolchainLocator.locate().swiftExecutablePath
     }
@@ -383,10 +481,17 @@ enum EditorCLI {
             let text: String
             if let help = report.details["help"] {
                 text = help
+            } else if let content = report.details["content"] {
+                text = content
             } else {
+                let result = report.result.flatMap { try? $0.encoded() }.flatMap { String(bytes: $0, encoding: .utf8) }
                 text = (["\(report.command): \(report.ok ? "succeeded" : "failed")"]
                     + report.details.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }
+                    + (report.entries ?? []).map { entry in
+                        entry.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "\t")
+                    }
                     + report.artifacts.map { "artifact: \($0)" }
+                    + (result.map { [$0] } ?? [])
                     + report.diagnostics.map(\.text)).joined(separator: "\n")
             }
             try? (report.ok ? FileHandle.standardOutput : FileHandle.standardError).write(contentsOf: Data((text + "\n").utf8))

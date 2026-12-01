@@ -122,6 +122,7 @@ public struct EditorProjectReference: Codable, Equatable, Identifiable, Sendable
     public var lastOpenedAt: Date
     public var bookmarkData: Data?
     public var documentsRelativePath: String?
+    public var pinned: Bool?
 
     public init(
         id: String = UUID().uuidString,
@@ -129,7 +130,8 @@ public struct EditorProjectReference: Codable, Equatable, Identifiable, Sendable
         path: String,
         lastOpenedAt: Date = Date(),
         bookmarkData: Data? = nil,
-        documentsRelativePath: String? = nil
+        documentsRelativePath: String? = nil,
+        pinned: Bool? = nil
     ) {
         self.id = id
         self.name = name
@@ -137,6 +139,7 @@ public struct EditorProjectReference: Codable, Equatable, Identifiable, Sendable
         self.lastOpenedAt = lastOpenedAt
         self.bookmarkData = bookmarkData
         self.documentsRelativePath = documentsRelativePath
+        self.pinned = pinned
     }
 }
 
@@ -221,6 +224,10 @@ public struct EditorProjectStore {
 
     @discardableResult
     public func rememberProject(at projectURL: URL, name: String? = nil, openedAt: Date = Date()) throws -> EditorProjectReference {
+        try withRegistryLock { try rememberRegisteredProject(at: projectURL, name: name, openedAt: openedAt) }
+    }
+
+    private func rememberRegisteredProject(at projectURL: URL, name: String?, openedAt: Date) throws -> EditorProjectReference {
         var projects = try loadProjects()
         let resolvedPath = projectURL.resolvingSymlinksInPath().path
         let existingProject = projects.first { URL(fileURLWithPath: $0.path).resolvingSymlinksInPath().path == resolvedPath }
@@ -232,7 +239,8 @@ public struct EditorProjectStore {
             path: standardizedPath,
             lastOpenedAt: openedAt,
             bookmarkData: makeBookmarkData(for: projectURL) ?? existingProject?.bookmarkData,
-            documentsRelativePath: documentsRelativePath(for: projectURL) ?? existingProject?.documentsRelativePath
+            documentsRelativePath: documentsRelativePath(for: projectURL) ?? existingProject?.documentsRelativePath,
+            pinned: existingProject?.pinned
         )
 
         projects.removeAll { URL(fileURLWithPath: $0.path).resolvingSymlinksInPath().path == resolvedPath }

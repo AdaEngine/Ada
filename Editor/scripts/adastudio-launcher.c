@@ -9,6 +9,10 @@
 #include <wchar.h>
 
 static volatile LONG editor_process_id;
+static const wchar_t installer_command[] =
+    L"powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand "
+#include "adastudio-install-command.h"
+    ;
 
 static BOOL WINAPI handle_interrupt(DWORD event) {
     if (event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT) {
@@ -103,9 +107,95 @@ static DWORD start_editor(const wchar_t *editor, wchar_t *command, STARTUPINFOEX
     return error;
 }
 
-int wmain(void) {
+static DWORD installer_path(wchar_t *path, DWORD capacity) {
+    UINT length = GetSystemDirectoryW(path, capacity);
+    if (length == 0) {
+        return GetLastError();
+    }
+    const wchar_t suffix[] = L"\\WindowsPowerShell\\v1.0\\powershell.exe";
+    if (length >= capacity || ARRAYSIZE(suffix) > capacity - length) {
+        return ERROR_FILENAME_EXCED_RANGE;
+    }
+    memcpy(path + length, suffix, sizeof(suffix));
+    return ERROR_SUCCESS;
+}
+
+static BOOL install_arguments(int argc, wchar_t **argv) {
+    if (argc < 3) {
+        return FALSE;
+    }
+    const wchar_t *destination = NULL;
+    const wchar_t *format = NULL;
+    for (int index = 3; index < argc; index += 2) {
+        if (index + 1 == argc || argv[index + 1][0] == L'\0' || wcsncmp(argv[index + 1], L"--", 2) == 0) {
+            return FALSE;
+        }
+        if (wcscmp(argv[index], L"--destination") == 0 && destination == NULL) {
+            destination = argv[index + 1];
+        } else if (wcscmp(argv[index], L"--format") == 0 && format == NULL &&
+                   (wcscmp(argv[index + 1], L"json") == 0 || wcscmp(argv[index + 1], L"text") == 0)) {
+            format = argv[index + 1];
+        } else {
+            return FALSE;
+        }
+    }
+    return SetEnvironmentVariableW(L"ADA_STUDIO_INSTALL_TAG", argv[2]) &&
+           SetEnvironmentVariableW(L"ADA_STUDIO_INSTALL_DESTINATION", destination != NULL ? destination : L"") &&
+           SetEnvironmentVariableW(L"ADA_STUDIO_INSTALL_JSON", format != NULL && wcscmp(format, L"json") == 0 ? L"1" : L"0");
+}
+
+static DWORD installed_editor_path(wchar_t *path, DWORD capacity) {
+    wchar_t root[32768];
+    DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", root, ARRAYSIZE(root));
+    if (length == 0 || length >= ARRAYSIZE(root)) {
+        return ERROR_PATH_NOT_FOUND;
+    }
+    wchar_t pattern[32768];
+    if (swprintf_s(pattern, ARRAYSIZE(pattern), L"%ls\\Programs\\AdaStudio\\AdaStudio-*-windows-x86_64", root) < 0) {
+        return ERROR_FILENAME_EXCED_RANGE;
+    }
+    WIN32_FIND_DATAW entry;
+    HANDLE search = FindFirstFileW(pattern, &entry);
+    if (search == INVALID_HANDLE_VALUE) {
+        return GetLastError();
+    }
+    DWORD result = ERROR_FILE_NOT_FOUND;
+    FILETIME newest = { 0 };
+    do {
+        if ((entry.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 ||
+            (entry.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 ||
+            CompareFileTime(&entry.ftCreationTime, &newest) < 0) {
+            continue;
+        }
+        wchar_t candidate[32768];
+        if (swprintf_s(candidate, ARRAYSIZE(candidate), L"%ls\\Programs\\AdaStudio\\%ls\\AdaEditor.exe", root, entry.cFileName) < 0) {
+            continue;
+        }
+        DWORD attributes = GetFileAttributesW(candidate);
+        if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) == 0 &&
+            wcscpy_s(path, capacity, candidate) == 0) {
+            newest = entry.ftCreationTime;
+            result = ERROR_SUCCESS;
+        }
+    } while (FindNextFileW(search, &entry));
+    FindClose(search);
+    return result;
+}
+
+int wmain(int argc, wchar_t **argv) {
+    BOOL installing = argc > 1 && wcscmp(argv[1], L"install") == 0;
+    if (installing && !install_arguments(argc, argv)) {
+        fputs("Usage: adastudio install <latest|tag> [--destination <directory>] [--format text|json]\n", stderr);
+        return 2;
+    }
     wchar_t editor[32768];
-    DWORD error = editor_path(editor, ARRAYSIZE(editor));
+    DWORD error = installing ? installer_path(editor, ARRAYSIZE(editor)) : editor_path(editor, ARRAYSIZE(editor));
+    if (!installing && error == ERROR_SUCCESS && GetFileAttributesW(editor) == INVALID_FILE_ATTRIBUTES) {
+        error = installed_editor_path(editor, ARRAYSIZE(editor));
+        if (error != ERROR_SUCCESS) {
+            fputs("Run 'adastudio install latest' to install Ada Studio.\n", stderr);
+        }
+    }
     if (error != ERROR_SUCCESS) {
         return report_error(error);
     }
@@ -115,7 +205,7 @@ int wmain(void) {
     if (!SetConsoleCtrlHandler(handle_interrupt, TRUE)) {
         return report_error(GetLastError());
     }
-    wchar_t *command = _wcsdup(GetCommandLineW());
+    wchar_t *command = _wcsdup(installing ? installer_command : GetCommandLineW());
     if (command == NULL) {
         return report_error(ERROR_NOT_ENOUGH_MEMORY);
     }

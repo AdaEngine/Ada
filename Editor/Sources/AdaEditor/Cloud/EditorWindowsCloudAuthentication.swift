@@ -1,5 +1,4 @@
 #if os(Windows)
-import AdaEngine
 import Foundation
 import WinSDK
 
@@ -15,7 +14,9 @@ enum EditorWindowsCloudAuthentication {
 
     static func receiveLaunchCallback(_ arguments: [String], callbackDirectory: URL? = nil) throws -> Bool {
         let directory = callbackDirectory ?? Self.directory
-        guard let argument = arguments.first(where: { $0.hasPrefix("--cloud-callback=") }) else { return false }
+        guard let argument = arguments.first(where: { $0.hasPrefix("--cloud-callback=") }) else {
+            return false
+        }
         guard let url = URL(string: String(argument.dropFirst("--cloud-callback=".count))),
               let state = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "state" })?.value,
               state.range(of: "^[A-Za-z0-9_-]{43}$", options: .regularExpression) != nil else {
@@ -41,7 +42,12 @@ enum EditorWindowsCloudAuthentication {
             try? FileManager.default.removeItem(at: pending)
             try? FileManager.default.removeItem(at: callback)
         }
-        guard Application.shared.openURL(url) else {
+        let opened = url.absoluteString.withCString(encodedAs: UTF16.self) { address in
+            "open".withCString(encodedAs: UTF16.self) { operation in
+                ShellExecuteW(nil, operation, address, nil, nil, SW_SHOWNORMAL)
+            }
+        }
+        guard Int(bitPattern: opened) > 32 else {
             throw EditorCloudAccount.CloudError.message("Could not open the sign-in browser.")
         }
         let deadline = Date().addingTimeInterval(300)
@@ -64,8 +70,11 @@ enum EditorWindowsCloudAuthentication {
         try setRegistryValue(path: "Software\\Classes\\adaeditor", name: nil, value: "URL:Ada Studio")
         try setRegistryValue(path: "Software\\Classes\\adaeditor", name: "URL Protocol", value: "")
         let windowsPath = executable.path.replacingOccurrences(of: "/", with: "\\")
-        try setRegistryValue(path: "Software\\Classes\\adaeditor\\shell\\open\\command", name: nil,
-                             value: "\"" + windowsPath + "\" \"--cloud-callback=%1\"")
+        try setRegistryValue(
+            path: "Software\\Classes\\adaeditor\\shell\\open\\command",
+            name: nil,
+            value: "\"" + windowsPath + "\" \"--cloud-callback=%1\""
+        )
     }
 
     private static func setRegistryValue(path: String, name: String?, value: String) throws {
@@ -100,11 +109,15 @@ enum EditorWindowsCloudCredentials {
         var credential: PCREDENTIALW?
         let found = target.withCString(encodedAs: UTF16.self) { CredReadW($0, DWORD(CRED_TYPE_GENERIC), 0, &credential) }
         guard found, let credential else {
-            if GetLastError() == ERROR_NOT_FOUND { return nil }
+            if GetLastError() == ERROR_NOT_FOUND {
+                return nil
+            }
             throw EditorCloudAccount.CloudError.message("Windows credential storage is unavailable.")
         }
         defer { CredFree(credential) }
-        guard let blob = credential.pointee.CredentialBlob else { return nil }
+        guard let blob = credential.pointee.CredentialBlob else {
+            return nil
+        }
         return Data(bytes: blob, count: Int(credential.pointee.CredentialBlobSize))
     }
 

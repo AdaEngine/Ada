@@ -123,7 +123,12 @@ def stage_executables(binary_directory, directory):
     # application instead of creating an extra console on double-click.
     run("llvm-objcopy", "--subsystem=windows", binary_directory / "AdaEditor.exe", directory / "AdaEditor.exe")
     # Use the console subsystem for shell wait semantics without shipping the editor twice.
-    run("clang-cl", "-fuse-ld=lld", "/O2", "/W4", "/WX", "/MT", ROOT / "Editor/scripts/adastudio-launcher.c",
+    installer = (ROOT / "Editor/scripts/adastudio-install.ps1").read_text(encoding="utf-8")
+    encoded = base64.b64encode(installer.encode("utf-16-le")).decode("ascii")
+    header = directory.parent / "adastudio-install-command.h"
+    chunks = [encoded[index:index + 160] for index in range(0, len(encoded), 160)]
+    header.write_text("\n".join(f'L"{chunk}"' for chunk in chunks) + "\n", encoding="ascii")
+    run("clang-cl", "-fuse-ld=lld", "/O2", "/W4", "/WX", "/MT", f"/I{header.parent}", ROOT / "Editor/scripts/adastudio-launcher.c",
         f"/Fe{directory / 'adastudio.exe'}", "/link", "/SUBSYSTEM:CONSOLE", cwd=directory.parent)
 
 
@@ -235,6 +240,7 @@ def package(binary_directory, compiler, output, version, smoke_test=True, *, sta
                     zipped.extractall(relocated)
                 smoke(Path(relocated) / name)
         os.replace(staged_archive, archive)
+        shutil.copy2(directory / "adastudio.exe", output / "adastudio.exe")
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n", encoding="ascii")
     print(archive)

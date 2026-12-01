@@ -4,7 +4,8 @@ import Foundation
 /// Strict, noninteractive command contract shared by the bundled CLI and its tests.
 struct EditorCLIInvocation: Sendable {
     enum Command: String, Sendable {
-        case help, version, doctor, inspect, validate, build, export
+        case help, version, doctor, inspect, validate, build, export, run, test, docs, skill, projects, plugin, auth, analytics, mcp, setup, assets
+        case status, command, install
         case agentResources = "agent-resources"
     }
     enum Format: String, Sendable { case text, json }
@@ -13,6 +14,8 @@ struct EditorCLIInvocation: Sendable {
     let format: Format
     let projectURL: URL
     let options: [String: String]
+    let operands: [String]
+    let childArguments: [String]
 
     init(arguments: [String], directory: URL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)) throws {
         var words = arguments
@@ -24,13 +27,11 @@ struct EditorCLIInvocation: Sendable {
         switch first {
         case "--help", "help", "-h": command = .help
         case "--version", "version": command = .version
-        case "doctor": command = .doctor
-        case "inspect": command = .inspect
-        case "validate": command = .validate
-        case "build": command = .build
-        case "export": command = .export
-        case "agent-resources": command = .agentResources
-        default: throw EditorCLIError.argument("Unknown command '\(first)'. Use --help.")
+        default:
+            guard let parsedCommand = Command(rawValue: first) else {
+                throw EditorCLIError.argument("Unknown command '\(first)'. Use --help.")
+            }
+            command = parsedCommand
         }
         let common: Set<String> = ["format"]
         let project: Set<String> = ["project"]
@@ -43,12 +44,42 @@ struct EditorCLIInvocation: Sendable {
         case .inspect: allowed = common.union(project)
         case .validate: allowed = common.union(project).union(["lint"])
         case .build, .export: allowed = common.union(project).union(toolchain).union(build)
+        case .run: allowed = common.union(project).union(["target", "artifact", "device", "emulator", "android-sdk"])
+        case .test: allowed = common.union(project).union(["filter", "swift"])
+        case .docs: allowed = common.union(["version"])
+        case .auth, .analytics: allowed = common
+        case .skill: allowed = common.union(["client"])
+        case .plugin: allowed = common.union(project).union(["version"])
+        case .assets: allowed = common.union(project).union(["output"])
+        case .mcp: allowed = common.union(project).union(["port"])
+        case .setup: allowed = common
+        case .status: allowed = common
+        case .install: allowed = common.union(["destination"])
+        case .command: allowed = common.union(project).union(["path", "revision", "operations-file", "camera-name", "max-dimension"])
+        case .projects: allowed = common.union(project).union(["template", "lint", "url", "output"])
         case .agentResources: allowed = common.union(["output"])
         }
         var parsed: [String: String] = [:]
         var index = 1
+        if [.docs, .skill, .projects, .plugin, .auth, .analytics, .mcp, .setup, .assets, .command, .install].contains(command) {
+            while index < words.count && !words[index].hasPrefix("--") { index += 1 }
+        }
+        operands = Array(words[1..<index])
+        var remainder: [String] = []
         while index < words.count {
             let flag = words[index]
+            if command == .projects, operands == ["exec"], flag == "--" {
+                remainder = Array(words.dropFirst(index + 1))
+                break
+            }
+            if ([.mcp, .setup].contains(command) && ["--dry-run", "--list"].contains(flag))
+                || (command == .projects && flag == "--apply") {
+                let key = String(flag.dropFirst(2))
+                guard parsed[key] == nil else { throw EditorCLIError.argument("Duplicate option '\(flag)'.") }
+                parsed[key] = "true"
+                index += 1
+                continue
+            }
             guard flag.hasPrefix("--"), allowed.contains(String(flag.dropFirst(2))) else {
                 throw EditorCLIError.argument("Unknown option '\(flag)' for \(command.rawValue).")
             }
@@ -75,6 +106,18 @@ struct EditorCLIInvocation: Sendable {
         if command == .build, parsed["target"] == "web" {
             throw EditorCLIError.argument("Use 'export --target web' for Web output.")
         }
+        if command == .run, parsed["target"] != "android" {
+            throw EditorCLIError.argument("Use 'run --target android' to run a completed Android export.")
+        }
+        if let port = parsed["port"], !(Int(port).map { (1...65535).contains($0) } ?? false) {
+            throw EditorCLIError.argument("--port requires a number from 1 to 65535.")
+        }
+        if command == .mcp, operands.isEmpty, parsed.keys.contains(where: { !["port", "project"].contains($0) }) {
+            throw EditorCLIError.argument("MCP stdio accepts --port or --project; use 'mcp configure' for client settings.")
+        }
+        if command == .mcp, parsed["project"] != nil, parsed["port"] != nil {
+            throw EditorCLIError.argument("Choose --project or --port.")
+        }
         let androidOptions: Set<String> = ["product", "abi", "device", "emulator", "android-sdk", "ndk", "swift-sdks", "saga"]
         if parsed["target"] != "android", !androidOptions.isDisjoint(with: parsed.keys) {
             throw EditorCLIError.argument("Android options require --target android.")
@@ -89,6 +132,7 @@ struct EditorCLIInvocation: Sendable {
             throw EditorCLIError.argument("agent-resources requires --output <file>.")
         }
         options = parsed
+        childArguments = remainder
         projectURL = URL(fileURLWithPath: parsed["project"] ?? directory.path, relativeTo: directory).standardizedFileURL
     }
 
@@ -105,11 +149,30 @@ struct EditorCLIInvocation: Sendable {
       validate                   Check metadata, AdaScript and the entry scene
       build                      Build an AdaScript macOS .app
       export                     Export a macOS .app, Web bundle or Android APK
+      run --target android       Install and launch an existing Android APK
+      test                       Run the project's AdaScript or SwiftPM tests
+      docs [toc|<article-id>]    Browse the bundled Studio documentation
+      docs search <query>        Search the bundled Studio documentation
+      skill <operation>          Read or manage bundled agent skills
+      projects <operation>       List, create, register, inspect, validate or open projects
+      plugin <operation>         Manage project-local Studio Tool ZIP packages
+      assets inspect|export|import
+                                  Inspect or transfer Ada asset bundles
+      auth <operation>           Use your Ada Cloud account and manage sessions
+      analytics <operation>      View or change consent for usage analytics
+      mcp                        Connect a stdio MCP client to the running desktop editor
+      mcp configure <client>     Register the Studio MCP server in an AI client
+      setup <client>             Configure MCP and install Ada skills for an AI client
+      status                     List running Studio workspaces
+      command [group] [action]   Discover or call a running editor command
+      install <latest|tag>       Install an official GitHub release (Windows console launcher)
       agent-resources            Export native agent contracts with --output <file>
 
     Common:    --format text|json
     Project:   --project <directory> (default: current directory)
     Validate:  --lint warning|strict|off (default: warning; strict fails on style issues)
+    Run:       --artifact <APK> (default: project Exports/Android); --device or --emulator
+    Test:      --filter <name>; --swift <Swift executable> for SwiftPM
     Build:     --target macos|web|android --configuration debug|release --output <directory>
                --scratch-path <directory> --swift-sdk <SDK identifier> (Web)
     Android:   --product <Swift product> --abi arm64-v8a|x86_64|all
