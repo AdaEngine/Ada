@@ -284,17 +284,36 @@ struct EditorShaderGraphEditor: View {
                 ),
                 accessibilityID: "AdaEditor.ShaderGraph.AlphaMode"
             )
-            field("Alpha Cutoff", value: String(graph.renderSettings.alphaCutoff)) { text in
-                if let value = Float(text), value.isFinite, (0...1).contains(value) { model.edit { $0.renderSettings.alphaCutoff = value } }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L10n.tr("Alpha Cutoff"))
+                EditorNumericField(
+                    title: "Alpha Cutoff",
+                    value: String(graph.renderSettings.alphaCutoff),
+                    rule: .init(minimum: 0, maximum: 1),
+                    revision: String(graph.renderSettings.alphaCutoff)
+                ) { text in
+                    if let value = Float(text) { model.edit { $0.renderSettings.alphaCutoff = value } }
+                }
             }
             Toggle(L10n.text("Double Sided"), isOn: Binding(get: { graph.renderSettings.doubleSided }, set: { value in model.edit { $0.renderSettings.doubleSided = value } }))
         }.disabled(model.isReadOnly)
     }
 
-    func field(_ title: String, value: String, set: @escaping (String) -> Void) -> some View {
+    func field(
+        _ title: String,
+        value: String,
+        rule: EditorNumericField.Rule? = nil,
+        identity: String = "",
+        isCurrent: @escaping () -> Bool = { true },
+        set: @escaping (String) -> Void
+    ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(L10n.tr(title))
-            EditorUIDesignerField(placeholder: title, text: Binding(get: { value }, set: set))
+            if let rule {
+                EditorNumericField(title: title, value: value, rule: rule, revision: value, identity: identity, isCurrent: isCurrent, commit: set)
+            } else {
+                EditorUIDesignerField(placeholder: title, text: Binding(get: { value }, set: set))
+            }
         }.drawingGroup()
     }
 }

@@ -229,26 +229,16 @@ struct EditorAgentGlowSettings: View {
             Button("−") { onChange(value - step) }
                 .frame(width: 28, height: 28)
                 .accessibilityIdentifier("AdaEditor.Settings.AgentGlow.\(id).Decrease")
-            TextField(
-                "0",
-                text: Binding(
-                    get: { String(format: "%.0f", value) },
-                    set: { text in
-                        if let number = Double(text.replacingOccurrences(of: ",", with: ".")), number.isFinite {
-                            onChange(number)
-                        }
-                    }
-                )
-            )
-            .textFieldStyle(PlainTextFieldStyle())
-            .font(.system(size: 12))
-            .foregroundColor(theme.editorColors.text)
-            .padding(.horizontal, 8)
-            .frame(width: 52, height: 28)
-            .background(RoundedRectangleShape(cornerRadius: 6).fill(theme.editorColors.surface))
-            .overlay {
-                RoundedRectangleShape(cornerRadius: 6).stroke(theme.editorColors.border, lineWidth: 1)
+            EditorNumericField(
+                title: title,
+                value: String(value),
+                rule: .init(minimum: id == "Radius" ? 4 : 0, maximum: 100, step: step, clampsTypedValue: true),
+                revision: String(value),
+                preferredHeight: 28
+            ) { text in
+                if let number = Double(text) { onChange(number) }
             }
+            .frame(width: 52)
             .accessibilityIdentifier("AdaEditor.Settings.AgentGlow.\(id)")
             Text(unit).font(.system(size: 11))
             Button("+") { onChange(value + step) }

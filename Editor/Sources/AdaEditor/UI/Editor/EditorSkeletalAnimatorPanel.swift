@@ -58,8 +58,8 @@ struct EditorSkeletalAnimatorPanel: View {
         HStack(spacing: 8) {
             Text(L10n.text("SKELETAL GRAPH")).font(.system(size: 11, weight: .semibold))
             action(preview.playsAnimation ? "Pause" : "Play", id: "Play") { preview.playsAnimation.toggle() }
-            TextField(L10n.text("Seconds"), text: $seekTime)
-                .textFieldStyle(EditorAnimationFieldStyle(colors: theme.editorColors, height: 26)).frame(width: 70, height: 26)
+            EditorNumericField.bound("Seconds", text: $seekTime, rule: .init(minimum: 0), height: 26)
+                .frame(width: 70)
                 .accessibilityIdentifier("AdaEditor.AnimationGraph.SeekTime")
             action("Seek", id: "Seek") {
                 if let value = Double(seekTime), value.isFinite { preview.seekGraph(to: value) }
@@ -86,8 +86,13 @@ struct EditorSkeletalAnimatorPanel: View {
 
     private func action(_ title: String, id: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { Text(L10n.tr(title)).font(.system(size: 11)) }
-            .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors, prominent: id == "Apply",
-                selected: id == "Autoplay" && autoplay || id == "Play" && preview.playsAnimation))
+            .buttonStyle(
+                EditorAnimationButtonStyle(
+                    colors: theme.editorColors,
+                    prominent: id == "Apply",
+                    selected: id == "Autoplay" && autoplay || id == "Play" && preview.playsAnimation
+                )
+            )
             .accessibilityIdentifier("AdaEditor.AnimationGraph.\(id)")
     }
 

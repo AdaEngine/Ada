@@ -11,6 +11,7 @@ import { t, languagePreference, resolveLanguage } from "./localization.js";
 import { installNavigation } from "./navigation.js";
 import { CloudPanel } from "./ui/cloud-panel.jsx";
 import "./style.css";
+import "./numeric-field.css";
 import "./playground.css";
 function App() {
   useSyncExternalStore(studio.subscribe, studio.getVersion);

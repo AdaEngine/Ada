@@ -125,6 +125,16 @@ export class StudioEditor {
       this.cancel();
       return { ok: true };
     }
+    if (options.action === "previewTransform") {
+      if (this.drag || options.revision !== this.revision) return { ok: false };
+      this.native({
+        type: "previewTransform",
+        id: options.id,
+        transform: options.transform,
+      });
+      this.draw();
+      return { ok: true };
+    }
     if (this.drag) this.cancel();
     if ("selected" in options) {
       this.refreshEntities();

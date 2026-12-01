@@ -1199,6 +1199,28 @@ extension EditorSceneViewportModel {
         }
     }
 
+    func previewInspectorTransform(_ field: EditorComponentField, axis: Int, value: String?, editorID: String) {
+        guard transformDrag == nil, spatialEdit == nil,
+              let entity = runtimeEntity(for: editorID),
+              let authored = sceneModel?.entities.first(where: { $0.id == editorID })?.components[EditorBuiltInComponentType.transform] else { return }
+        var payload = authored
+        if let value {
+            guard editorID == selectedEditorID else {
+                return
+            }
+            var parts = field.displayValue(in: authored).split(separator: ",").map(String.init)
+            guard parts.indices.contains(axis) else {
+                return
+            }
+            parts[axis] = value
+            field.write(parts.joined(separator: ", "), to: &payload)
+        }
+        if let transform = try? EditorComponentPayloadDecoder.decode(Transform.self, payload: payload) as? Transform {
+            // Leave the installed authored record and document history at the committed value.
+            entity.components += transform
+        }
+    }
+
     func vector(_ value: EditorSceneValue?, count: Int, defaultValues: [Double]) -> [Double] {
         guard case let .array(values)? = value else {
             return Array(defaultValues.prefix(count))

@@ -12,7 +12,7 @@ import AdaUtils
 import Foundation
 import Math
 
-final class TextFieldViewNode: ViewNode {
+class TextFieldViewNode: ViewNode {
     private struct Snapshot: Equatable {
         let text: String
         let selectionAnchor: Int
@@ -97,6 +97,8 @@ final class TextFieldViewNode: ViewNode {
     override var canBecomeFocused: Bool {
         true
     }
+
+    var additionalLeadingTextInset: Float { 0 }
 
     override func sizeThatFits(_ proposal: ProposedViewSize) -> Size {
         let pointSize = self.resolvedFontPointSize()
@@ -347,7 +349,9 @@ final class TextFieldViewNode: ViewNode {
     }
 
     override func onTextInputEvent(_ event: TextInputEvent) {
-        guard self.isFocused, event.session?.isActive != false else { return }
+        guard self.isFocused, event.session?.isActive != false else {
+            return
+        }
 
         self.resetCaretBlink()
 
@@ -366,7 +370,9 @@ final class TextFieldViewNode: ViewNode {
             return
         }
 
-        if self.keyHandler?(event) == true { return }
+        if self.keyHandler?(event) == true {
+            return
+        }
 
         if self.handleShortcut(event) {
             self.resetCaretBlink()
@@ -1073,31 +1079,21 @@ extension TextFieldViewNode {
 
     func textContentRect() -> Rect {
         Rect(
-            x: Constants.horizontalInset,
+            x: Constants.horizontalInset + additionalLeadingTextInset,
             y: Constants.verticalInset,
-            width: max(0, self.frame.width - Constants.horizontalInset * 2),
+            width: max(0, self.frame.width - Constants.horizontalInset * 2 - additionalLeadingTextInset),
             height: max(0, self.frame.height - Constants.verticalInset * 2)
         )
     }
 
     func absoluteContentRect() -> Rect {
-        let absoluteFrame = self.absoluteFrame()
-        return Rect(
-            x: absoluteFrame.origin.x + Constants.horizontalInset,
-            y: absoluteFrame.origin.y + Constants.verticalInset,
-            width: max(0, absoluteFrame.width - Constants.horizontalInset * 2),
-            height: max(0, absoluteFrame.height - Constants.verticalInset * 2)
-        )
+        let content = textContentRect()
+        return Rect(origin: absoluteFrame().origin + content.origin, size: content.size)
     }
 
     func visualAbsoluteContentRect() -> Rect {
-        let absoluteFrame = self.visualAbsoluteFrame()
-        return Rect(
-            x: absoluteFrame.origin.x + Constants.horizontalInset,
-            y: absoluteFrame.origin.y + Constants.verticalInset,
-            width: max(0, self.frame.width - Constants.horizontalInset * 2),
-            height: max(0, self.frame.height - Constants.verticalInset * 2)
-        )
+        let content = textContentRect()
+        return Rect(origin: visualAbsoluteFrame().origin + content.origin, size: content.size)
     }
 
     func convertPointToRoot(_ point: Point) -> Point {

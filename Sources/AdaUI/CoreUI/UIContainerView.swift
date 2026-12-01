@@ -330,6 +330,11 @@ public final class UIContainerView<Content: View>: UIView, ViewOwner {
             return
         }
 
+        if let field = focusManager.focusedNode as? TextFieldAdjustmentViewNode, field.claimsKeyBeforeShortcuts(event) {
+            field.onKeyEvent(event)
+            return
+        }
+
         // Local shortcuts (`.keyboardShortcut`) run before focused controls so navigation keys
         // still work when a ``TextField`` has focus. Remove dead weak entries opportunistically.
         self.keyboardShortcutHandles.removeAll { $0.target == nil }

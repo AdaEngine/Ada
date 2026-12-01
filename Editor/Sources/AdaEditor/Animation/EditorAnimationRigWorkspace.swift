@@ -93,6 +93,29 @@ extension EditorAnimationAssetWorkspace {
         refreshRig()
     }
 
+    func previewRigFields(_ update: ((inout AnimationRigGraph) -> Void)?) throws {
+        guard let update else {
+            refreshRig()
+            return
+        }
+        try requireNoUnkeyedPose()
+        guard let document = rigDocument else { throw rigFailure("Open a rig first.") }
+        var candidate = document.value
+        update(&candidate)
+        if preview.asset != nil { try preview.installRigGraph(candidate) } else { try candidate.validate() }
+    }
+
+    func previewRigTarget(_ target: AnimationRigGraph.Target?, id: String) throws {
+        if let target {
+            guard selectedRigControl == id, rigSceneMarkers[id] == nil else {
+                return
+            }
+            try preview.setRigPreviewControl(id, target: target)
+        } else {
+            try preview.setRigPreviewControl(id, target: rigUnkeyed?.id == id ? rigUnkeyed?.target : nil)
+        }
+    }
+
     func editRigWires(_ wires: [AnimationRigGraph.Wire]) {
         guard let document = rigDocument else {
             return

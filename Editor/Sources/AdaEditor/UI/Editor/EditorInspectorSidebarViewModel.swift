@@ -87,6 +87,7 @@ final class EditorInspectorSidebarViewModel {
     var isInspectingPlayMode = false
     var csgPreview: EditorCSGPreview?
     var decalViewport: EditorSceneViewportModel?
+    @ObservationIgnored weak var numericViewport: EditorSceneViewportModel?
     var csgReadOnly = false
     @ObservationIgnored var editCSG: ((EditorCSGEdit) -> Void)?
     private(set) var terrainEditing: EditorTerrainEditingState?
@@ -198,6 +199,7 @@ final class EditorInspectorSidebarViewModel {
             createTerrainAction = nil
             detachTerrainAction = nil
             terrainSettingsChangedAction = nil
+            numericViewport = nil
         }
         sceneViewportActionOwner = ObjectIdentifier(owner)
         self.applyGizmoChange = applyGizmoChange
@@ -242,6 +244,7 @@ final class EditorInspectorSidebarViewModel {
         sceneViewportActionOwner = nil
         csgPreview = nil
         decalViewport = nil
+        numericViewport = nil
         editCSG = nil
         terrainEditing = nil
         createTerrainAction = nil
@@ -426,6 +429,19 @@ final class EditorInspectorSidebarViewModel {
         )
     }
 
+    func scriptableObjectVectorAxisBinding(identifier: String, field: EditorComponentField, axis: Int) -> Binding<String> {
+        let whole = scriptableObjectFieldBinding(identifier: identifier, field: field)
+        let count = field.kind.vectorComponentCount
+        return Binding(
+            get: { self.vectorComponents(from: whole.wrappedValue, count: count)[axis] },
+            set: { value in
+                var fields = self.vectorComponents(from: whole.wrappedValue, count: count)
+                fields[axis] = value
+                whole.wrappedValue = fields.joined(separator: ", ")
+            }
+        )
+    }
+
     func transformFieldBinding(_ field: TransformField) -> Binding<String> {
         componentFieldBinding(typeName: EditorBuiltInComponentType.transform, field: field.field)
     }
@@ -461,6 +477,16 @@ final class EditorInspectorSidebarViewModel {
         for key in drafts { vectorAxisDrafts[key] = nil }
         terrainEditing?.sourceFailure = nil
         updateComponentField?(typeName, field, values.joined(separator: ", "))
+    }
+
+    func submitTerrainTransformIfStaged(_ field: EditorComponentField) -> Bool {
+        let typeName = EditorBuiltInComponentType.transform
+        guard requiresTerrainTransformSubmission(typeName), terrainEditing?.isSourceBusy != true,
+              (0..<field.kind.vectorComponentCount).contains(where: {
+                  vectorAxisDrafts[VectorAxisDraftKey(typeName: typeName, fieldKey: field.key, axisIndex: $0)] != nil
+              }) else { return false }
+        submitTerrainTransform(field)
+        return true
     }
 
     func componentVectorAxisBinding(typeName: String, field: EditorComponentField, axisIndex: Int) -> Binding<String> {

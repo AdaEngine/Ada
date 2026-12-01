@@ -4,7 +4,6 @@ import Foundation
 struct EditorPhysicsShapesField: View {
     let text: Binding<String>
     var is3D = false
-    @State private var numericDrafts: [String: String] = [:]
     @State private var errorMessage: String?
     @Environment(\.theme) private var theme
 
@@ -50,7 +49,6 @@ struct EditorPhysicsShapesField: View {
                         return
                     }
                     values.remove(at: index)
-                    numericDrafts = [:]
                     save(values)
                 }
                 .accessibilityIdentifier("AdaEditor.Physics.Shapes.Remove.\(index)")
@@ -107,7 +105,6 @@ struct EditorPhysicsShapesField: View {
                 }
                 var values = shapes
                 values[index] = EditorPhysicsShapeValue.make(kind, is3D: is3D)
-                numericDrafts = [:]
                 save(values)
             }
         )
@@ -121,39 +118,25 @@ struct EditorPhysicsShapesField: View {
         scale: Double = 1,
         positive: Bool = false
     ) -> some View {
-        HStack {
+        let source = text.wrappedValue
+        let path = EditorPhysicsShapeValue.path(kind, property)
+        let number = shapes[index].value(at: path[...])?.doubleValue ?? 0
+        return HStack {
             Text(L10n.tr(title)).frame(width: 90, alignment: .leading)
-            TextField(
-                "0",
-                text: Binding(
-                    get: {
-                        if let draft = numericDrafts["\(index).\(property)"] {
-                            return draft
-                        }
-                        guard shapes.indices.contains(index) else {
-                            return "0"
-                        }
-                        let value = shapes[index].value(at: EditorPhysicsShapeValue.path(kind, property)[...])?.doubleValue ?? 0
-                        return EditorSceneModelFormatting.format(value * scale)
-                    },
-                    set: { rawValue in
-                        numericDrafts["\(index).\(property)"] = rawValue
-                        guard
-                            let number = Double(rawValue), Float(number).isFinite, !positive || number > 0,
-                            shapes.indices.contains(index)
-                        else {
-                            return
-                        }
-                        var values = shapes
-                        values[index].setValue(.double(number / scale), at: EditorPhysicsShapeValue.path(kind, property)[...])
-                        save(values)
-                    }
-                )
-            )
-            .textFieldStyle(PlainTextFieldStyle())
-            .padding(.horizontal, 8)
-            .frame(height: 28)
-            .background(RoundedRectangleShape(cornerRadius: 4).fill(theme.editorColors.background))
+            EditorNumericField(
+                title: title,
+                value: String(number * scale),
+                rule: .init(minimum: positive ? Double(Float.leastNonzeroMagnitude) : nil),
+                revision: source,
+                isCurrent: { text.wrappedValue == source }
+            ) { raw in
+                guard let number = Double(raw), Float(number).isFinite, shapes.indices.contains(index) else {
+                    throw EditorNumericField.Rejection(L10n.tr("Enter a number."))
+                }
+                var values = shapes
+                values[index].setValue(.double(number / scale), at: path[...])
+                save(values)
+            }
             .accessibilityIdentifier("AdaEditor.Physics.Shapes.\(index).\(property)")
         }
     }

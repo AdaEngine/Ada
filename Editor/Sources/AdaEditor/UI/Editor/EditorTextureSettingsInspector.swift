@@ -204,44 +204,28 @@ struct EditorTextureSettingsInspector: View {
         unlimited: Bool = false,
         set: @escaping (Double) -> Void
     ) -> some View {
-        EditorTextureNumberField(title: title, id: id, value: value, integer: integer, unlimited: unlimited, set: set)
-    }
-}
-
-private struct EditorTextureNumberField: View {
-    let title: String
-    let id: String
-    let value: Double
-    let integer: Bool
-    let unlimited: Bool
-    let set: (Double) -> Void
-    @State private var draft = ""
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        HStack(spacing: 8) {
+        let sentinel = Double(Float.greatestFiniteMagnitude)
+        let display = unlimited && value == sentinel ? L10n.tr("Unlimited") : integer ? String(Int(value)) : String(value)
+        return HStack(spacing: 8) {
             Text(L10n.tr(title)).font(.system(size: 11)).foregroundColor(theme.editorColors.muted)
             Spacer()
-            TextField(L10n.tr(title), text: $draft)
-                .font(.system(size: 11))
-                .textFieldStyle(PlainTextFieldStyle())
-                .padding(.horizontal, 8)
-                .frame(width: 108, height: 28)
-                .background(RoundedRectangleShape(cornerRadius: 4).fill(theme.editorColors.background))
-                .accessibilityIdentifier("AdaEditor.TextureSettings.\(id)")
-        }
-        .onAppear { draft = formattedValue }
-        .onChange(of: value) { _, _ in draft = formattedValue }
-        .onChange(of: draft) { _, text in
-            if unlimited && text.lowercased() == "unlimited" {
-                set(Double(Float.greatestFiniteMagnitude))
-                return
+            EditorNumericField(
+                title: title,
+                value: display,
+                rule: .init(kind: integer ? .integer : .decimal, specialText: unlimited ? L10n.tr("Unlimited") : nil, adjustmentSeed: unlimited ? "0" : nil),
+                revision: display,
+                preferredHeight: 28
+            ) { text in
+                if unlimited && text == L10n.tr("Unlimited") {
+                    set(sentinel)
+                } else if let number = Double(text), number.isFinite, abs(number) < Double(Int.max) {
+                    set(number)
+                } else {
+                    throw EditorNumericField.Rejection(L10n.tr("Enter a number."))
+                }
             }
-            if let number = Double(text), number.isFinite, abs(number) < Double(Int.max), !integer || number.rounded() == number { set(number) }
+            .frame(width: 108)
+            .accessibilityIdentifier("AdaEditor.TextureSettings.\(id)")
         }
-    }
-
-    private var formattedValue: String {
-        unlimited && value == Double(Float.greatestFiniteMagnitude) ? "Unlimited" : String(format: "%.6g", value)
     }
 }

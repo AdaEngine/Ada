@@ -249,7 +249,7 @@ struct EditorAnimationGraphEditor: View {
 
     @ViewBuilder
     private func maskEditor(_ node: AnimationGraph.Node, edge: Int, mask: AnimationGraph.Mask) -> some View {
-        number("Other bones", value: Double(mask.defaultWeight), id: "MaskDefault.\(edge)") { value in
+        number("Other bones", value: Double(mask.defaultWeight), id: "MaskDefault.\(edge)", rule: .init(minimum: 0, maximum: 1)) { value in
             model.editNode(node.id) { $0.inputs[edge].mask?.defaultWeight = Float(value) }
         }
         ForEach(Array(mask.joints.indices), id: \.self) { entry in
@@ -268,7 +268,7 @@ struct EditorAnimationGraphEditor: View {
                     ),
                     accessibilityID: "AdaEditor.AnimationGraph.Joint.\(edge).\(entry)"
                 )
-                number("Weight", value: Double(joint.weight), id: "JointWeight.\(edge).\(entry)") { value in
+                number("Weight", value: Double(joint.weight), id: "JointWeight.\(edge).\(entry)", rule: .init(minimum: 0, maximum: 1)) { value in
                     model.editNode(node.id) { $0.inputs[edge].mask?.joints[entry].weight = Float(value) }
                 }
                 button(joint.includesDescendants ? "Subtree" : "Bone only", id: "Descendants.\(edge).\(entry)") {
@@ -326,42 +326,34 @@ struct EditorAnimationGraphEditor: View {
         return "\(index): \(rig.nodes[index].name ?? "Node")"
     }
 
-    private func number(_ title: String, value: Double, id: String, set: @escaping (Double) -> Void) -> some View {
-        EditorAnimationGraphNumberField(title: title, value: value, identifier: id, set: set)
+    private func number(
+        _ title: String,
+        value: Double,
+        id: String,
+        rule: EditorNumericField.Rule = .init(),
+        set: @escaping (Double) -> Void
+    ) -> some View {
+        let revision = model.revision
+        return HStack(spacing: 4) {
+            Text(L10n.tr(title)).font(.system(size: 10)).foregroundColor(theme.editorColors.muted)
+            EditorNumericField(
+                title: title,
+                value: String(value),
+                rule: rule,
+                revision: revision,
+                isCurrent: { model.revision == revision },
+                preferredHeight: 28
+            ) { text in
+                if let number = Double(text), number.isFinite { set(number) }
+            }
+            .frame(width: 64)
+            .accessibilityIdentifier("AdaEditor.AnimationGraph.\(id)")
+        }
     }
 
     private func button(_ title: String, id: String, selected: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) { Text(L10n.tr(title)).font(.system(size: 11)) }
             .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors, selected: selected))
             .accessibilityIdentifier("AdaEditor.AnimationGraph.\(id)")
-    }
-}
-
-/// Keep intermediate input such as "0." or "-" while updating valid values live.
-private struct EditorAnimationGraphNumberField: View {
-    let title: String
-    let value: Double
-    let identifier: String
-    let set: (Double) -> Void
-    @State private var draft = ""
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(L10n.tr(title)).font(.system(size: 10)).foregroundColor(theme.editorColors.muted)
-            TextField(L10n.tr(title), text: $draft)
-                .textFieldStyle(EditorAnimationFieldStyle(colors: theme.editorColors)).frame(width: 64, height: 28)
-                .accessibilityIdentifier("AdaEditor.AnimationGraph.\(identifier)")
-        }
-        .onAppear { draft = String(format: "%.6g", value) }
-        .onChange(of: draft) { _, text in
-            if let number = Double(text), number.isFinite { set(number) }
-        }
-        .onChange(of: value) { _, number in
-            if let current = Double(draft), abs(current - number) <= max(1, abs(number)) * 0.000001 {
-                return
-            }
-            draft = String(format: "%.6g", number)
-        }
     }
 }

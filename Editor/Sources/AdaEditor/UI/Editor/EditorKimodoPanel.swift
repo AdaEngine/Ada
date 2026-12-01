@@ -131,10 +131,17 @@ struct EditorKimodoPanel: View {
                     field("Clip name", value: $name)
                     Text(L10n.text("Previewing generated animation")).font(.system(size: 12))
                 } else {
-                    field("Describe the movement", value: $prompt)
-                    field("Duration in seconds", value: $duration)
-                }
-                if !progress.status.isEmpty { Text(progress.status).font(.system(size: 12)) }
+                        field("Describe the movement", value: $prompt)
+                        Text(L10n.tr("Duration in seconds")).font(.system(size: 12))
+                        EditorNumericField.bound(
+                            "Duration in seconds",
+                            text: $duration,
+                            rule: .init(minimum: 1, maximum: 10, step: 0.1),
+                            height: 28
+                        )
+                        .disabled(job != nil)
+                    }
+                    if !progress.status.isEmpty { Text(progress.status).font(.system(size: 12)) }
                 if !error.isEmpty { Text(error).font(.system(size: 12)).foregroundColor(.red) }
                 HStack(spacing: 8) {
                     action(draft == nil ? "Cancel" : "Discard") { close() }

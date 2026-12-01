@@ -70,21 +70,13 @@ extension EditorInspectorSidebar {
 
     private func colorChannelField(fieldID: String, index: Int, text: Binding<String>) -> some View {
         let label = ["R", "G", "B", "A"][index]
-        return HStack(spacing: 2) {
-            Text(L10n.tr(label))
-                .font(.system(size: 10, weight: .bold))
-                .foregroundColor(index == 3 ? theme.editorColors.muted : axisColor(for: ["X", "Y", "Z"][index]))
-                .frame(width: 11)
-            TextField("", text: colorChannelBinding(fieldID: fieldID, index: index, text: text))
-                .font(.system(size: 10, weight: .bold))
-                .foregroundColor(theme.editorColors.text)
-                .textFieldStyle(PlainTextFieldStyle())
-                .multilineTextAlignment(.leading)
-        }
-        .padding(.horizontal, 4)
-        .frame(minWidth: 48, maxWidth: .infinity, minHeight: 28, maxHeight: 28, alignment: .leading)
-        .background(RoundedRectangleShape(cornerRadius: 5).fill(theme.editorColors.surface))
-        .overlay { RoundedRectangleShape(cornerRadius: 5).stroke(theme.editorColors.border.opacity(0.92), lineWidth: 1) }
+        return EditorNumericField.bound(
+            label,
+            text: colorChannelBinding(fieldID: fieldID, index: index, text: text),
+            axis: label,
+            rule: .init(minimum: 0, maximum: 1, clampsTypedValue: true),
+            context: { viewModel.selectedEntity?.editorID ?? "" }
+        )
         .accessibilityIdentifier("AdaEditor.Inspector.ColorChannel.\(fieldID).\(label)")
     }
 
@@ -96,10 +88,10 @@ extension EditorInspectorSidebar {
                     ?? EditorInspectorColorValue.format(EditorInspectorColorValue(text.wrappedValue).components[index])
             },
             set: { updatedText in
-                colorTextDrafts[draftID] = updatedText
                 guard let component = Float(updatedText), component.isFinite else {
                     return
                 }
+                colorTextDrafts[draftID] = nil
                 let updated = EditorInspectorColorValue(text.wrappedValue).replacingComponent(at: index, with: component)
                 text.wrappedValue = updated.rgbaString
             }
@@ -169,10 +161,21 @@ extension EditorInspectorSidebar {
                     Text("\u{E3F4}")
                         .font(AdaEditorMaterialSymbolFont.font(size: 17))
                         .foregroundColor(theme.editorColors.purple)
-                    Text(value.isEmpty ? (isSpineField(fieldID) ? L10n.text("Choose skeleton...") : isSpriteAnimationField(fieldID) ? L10n.text("Choose sprite animation…") : isParticleField(fieldID) ? L10n.text("Choose particle effect…") : isModelField(fieldID) ? L10n.text("Choose model…") : fieldID.hasSuffix(".map") ? L10n.text("Choose tile map…") : L10n.text("Choose texture…")) : value)
-                        .font(.system(size: 10))
-                        .foregroundColor(value.isEmpty ? theme.editorColors.muted : theme.editorColors.text)
-                        .lineLimit(1)
+                    Text(
+                        value.isEmpty
+                            ? (isSpineField(fieldID)
+                                ? L10n.text("Choose skeleton...")
+                                : isSpriteAnimationField(fieldID)
+                                    ? L10n.text("Choose sprite animation…")
+                                    : isParticleField(fieldID)
+                                        ? L10n.text("Choose particle effect…")
+                                        : isModelField(fieldID)
+                                            ? L10n.text("Choose model…")
+                                            : fieldID.hasSuffix(".map") ? L10n.text("Choose tile map…") : L10n.text("Choose texture…")) : value
+                    )
+                    .font(.system(size: 10))
+                    .foregroundColor(value.isEmpty ? theme.editorColors.muted : theme.editorColors.text)
+                    .lineLimit(1)
                     Spacer()
                     Text("\u{E8B6}")
                         .font(AdaEditorMaterialSymbolFont.font(size: 15))
@@ -195,9 +198,14 @@ extension EditorInspectorSidebar {
                                 assetSearchText = ""
                             },
                             onDrop: { url in
-                                let asset = isSpriteAnimationField(fieldID) ? viewModel.spriteAnimationAssets.first(where: { $0.absolutePath == url.path }) : isParticleField(fieldID) ? viewModel.particleEffectAssets.first(where: { $0.absolutePath == url.path }) : fieldID.hasSuffix(".map")
-                                    ? viewModel.tileMapAssets.first(where: { $0.absolutePath == url.path })
-                                    : viewModel.textureAsset(droppedFileURL: url)
+                                let asset =
+                                    isSpriteAnimationField(fieldID)
+                                    ? viewModel.spriteAnimationAssets.first(where: { $0.absolutePath == url.path })
+                                    : isParticleField(fieldID)
+                                        ? viewModel.particleEffectAssets.first(where: { $0.absolutePath == url.path })
+                                        : fieldID.hasSuffix(".map")
+                                            ? viewModel.tileMapAssets.first(where: { $0.absolutePath == url.path })
+                                            : viewModel.textureAsset(droppedFileURL: url)
                                 guard let asset else {
                                     return
                                 }
@@ -210,7 +218,14 @@ extension EditorInspectorSidebar {
             }
 
             if activeAssetFieldID == fieldID {
-                assetPicker(text: text, tileMaps: fieldID.hasSuffix(".map"), models: isModelField(fieldID), particles: isParticleField(fieldID), spines: isSpineField(fieldID), spriteAnimations: isSpriteAnimationField(fieldID))
+                assetPicker(
+                    text: text,
+                    tileMaps: fieldID.hasSuffix(".map"),
+                    models: isModelField(fieldID),
+                    particles: isParticleField(fieldID),
+                    spines: isSpineField(fieldID),
+                    spriteAnimations: isSpriteAnimationField(fieldID)
+                )
             }
         }
     }
@@ -338,15 +353,37 @@ extension EditorInspectorSidebar {
         fieldID == "\(EditorBuiltInComponentType.particleEmitter).effect"
     }
 
-    func assetPicker(text: Binding<String>, tileMaps: Bool = false, models: Bool = false, particles: Bool = false, spines: Bool = false, spriteAnimations: Bool = false) -> some View {
-        let assets = spriteAnimations ? viewModel.spriteAnimationAssets(matching: assetSearchText) : spines ? viewModel.spineAssets.filter { assetSearchText.isEmpty || $0.reference.localizedCaseInsensitiveContains(assetSearchText) } : particles ? viewModel.particleEffectAssets(matching: assetSearchText) : models ? viewModel.modelAssets(matching: assetSearchText)
-            : tileMaps ? viewModel.tileMapAssets(matching: assetSearchText) : viewModel.textureAssets(matching: assetSearchText)
+    func assetPicker(
+        text: Binding<String>,
+        tileMaps: Bool = false,
+        models: Bool = false,
+        particles: Bool = false,
+        spines: Bool = false,
+        spriteAnimations: Bool = false
+    ) -> some View {
+        let assets =
+            spriteAnimations
+            ? viewModel.spriteAnimationAssets(matching: assetSearchText)
+            : spines
+                ? viewModel.spineAssets.filter { assetSearchText.isEmpty || $0.reference.localizedCaseInsensitiveContains(assetSearchText) }
+                : particles
+                    ? viewModel.particleEffectAssets(matching: assetSearchText)
+                    : models
+                        ? viewModel.modelAssets(matching: assetSearchText)
+                        : tileMaps ? viewModel.tileMapAssets(matching: assetSearchText) : viewModel.textureAssets(matching: assetSearchText)
         return VStack(alignment: .leading, spacing: 5) {
             TextField(
-                spriteAnimations ? L10n.text("Search sprite animations") : spines ? L10n.text("Search Spine skeletons") : particles ? L10n.text("Search particle effects") : models ? L10n.text("Search project models") : tileMaps ? L10n.text("Search project tile maps") : L10n.text("Search project textures"),
+                spriteAnimations
+                    ? L10n.text("Search sprite animations")
+                    : spines
+                        ? L10n.text("Search Spine skeletons")
+                        : particles
+                            ? L10n.text("Search particle effects")
+                            : models
+                                ? L10n.text("Search project models") : tileMaps ? L10n.text("Search project tile maps") : L10n.text("Search project textures"),
                 text: Binding(get: { assetSearchText }, set: { assetSearchText = $0 })
             )
-                .font(.system(size: 10, weight: .bold))
+            .font(.system(size: 10, weight: .bold))
                 .foregroundColor(theme.editorColors.text)
                 .padding(.horizontal, 8)
                 .frame(height: 28)
@@ -372,10 +409,18 @@ extension EditorInspectorSidebar {
                     }
                     .buttonStyle(DefaultButtonStyle())
                     if assets.isEmpty {
-                        Text(spriteAnimations ? L10n.text("Create a Sprite Animation resource in Assets first.") : spines ? L10n.text("Import a Spine skeleton and its atlas into Assets first.") : models ? L10n.text("Import a GLB or glTF into Assets first.") : tileMaps ? L10n.text("No tile maps found in this project.") : L10n.text("No image assets found in this project."))
-                            .font(.system(size: 9))
-                            .foregroundColor(theme.editorColors.muted)
-                            .padding(6)
+                        Text(
+                            spriteAnimations
+                                ? L10n.text("Create a Sprite Animation resource in Assets first.")
+                                : spines
+                                    ? L10n.text("Import a Spine skeleton and its atlas into Assets first.")
+                                    : models
+                                        ? L10n.text("Import a GLB or glTF into Assets first.")
+                                        : tileMaps ? L10n.text("No tile maps found in this project.") : L10n.text("No image assets found in this project.")
+                        )
+                        .font(.system(size: 9))
+                        .foregroundColor(theme.editorColors.muted)
+                        .padding(6)
                     } else {
                         ForEach(assets, id: \.id) { asset in
                             Button(action: {

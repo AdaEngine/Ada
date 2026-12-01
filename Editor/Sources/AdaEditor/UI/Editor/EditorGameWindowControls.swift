@@ -194,13 +194,33 @@ struct EditorGameWindowToolbar: View {
                 )
                 .frame(width: 128)
                 if controls.selectedSize == .custom {
-                    TextField(L10n.text("Width"), text: Binding(get: { controls.customWidth }, set: { controls.customWidth = $0; controls.applySize(); viewProxy.redraw() }))
-                        .frame(width: 58)
-                        .accessibilityIdentifier("AdaEditor.GameWindow.Width")
+                    EditorNumericField.bound(
+                        "Width",
+                        text: Binding(
+                            get: { controls.customWidth },
+                            set: {
+                                controls.customWidth = $0; controls.applySize(); viewProxy.redraw()
+                            }
+                        ),
+                        rule: .init(minimum: 320, maximum: 4096, step: 1),
+                        height: 28
+                    )
+                    .frame(width: 58)
+                    .accessibilityIdentifier("AdaEditor.GameWindow.Width")
                     Text("×").foregroundColor(theme.editorColors.muted)
-                    TextField(L10n.text("Height"), text: Binding(get: { controls.customHeight }, set: { controls.customHeight = $0; controls.applySize(); viewProxy.redraw() }))
-                        .frame(width: 58)
-                        .accessibilityIdentifier("AdaEditor.GameWindow.Height")
+                    EditorNumericField.bound(
+                        "Height",
+                        text: Binding(
+                            get: { controls.customHeight },
+                            set: {
+                                controls.customHeight = $0; controls.applySize(); viewProxy.redraw()
+                            }
+                        ),
+                        rule: .init(minimum: 240, maximum: 4096, step: 1),
+                        height: 28
+                    )
+                    .frame(width: 58)
+                    .accessibilityIdentifier("AdaEditor.GameWindow.Height")
                 }
             #endif
         }
