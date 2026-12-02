@@ -568,15 +568,11 @@ struct EditorSettingsWindowView: View {
     private var content: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 0) {
-                ScrollView(.vertical) {
-                    selectedSectionContent
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 24)
-                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
-                }
-                .id("\(viewModel.selectedSection.rawValue).\(viewModel.selectedPage ?? "overview")")
+                settingsScroll
+                    .id("\(viewModel.selectedSection.rawValue).\(viewModel.selectedPage ?? "overview")")
 
-                if (viewModel.editorViewModel != nil || viewModel.selectedSection == .buildExport), viewModel.selectedSection != .achievements,
+                if (viewModel.editorViewModel != nil || viewModel.selectedSection == .buildExport || showsACPConnection),
+                   viewModel.selectedSection != .achievements,
                    !viewModel.showsPage(EditorSettingsPage.studioTools), !viewModel.showsPage(EditorSettingsPage.localMCP) {
                     if !viewModel.showsPage(EditorSettingsPage.imageGeneration) {
                         settingsFooter
@@ -595,6 +591,32 @@ struct EditorSettingsWindowView: View {
         }
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         .background(theme.editorColors.background)
+    }
+
+    private var showsACPConnection: Bool {
+        viewModel.selectedSection == .agent && viewModel.showsPage("ACP CONNECTION")
+    }
+
+    @ViewBuilder
+    private var settingsScroll: some View {
+        if showsACPConnection {
+            GeometryReader { geometry in
+                ScrollView(.vertical, showsIndicators: true) {
+                    acpConnectionSettings(viewModel.agent, width: geometry.size.width)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 24)
+                        .frame(width: geometry.size.width, alignment: .topLeading)
+                }
+                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
+            }
+        } else {
+            ScrollView(.vertical) {
+                selectedSectionContent
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 24)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
+            }
+        }
     }
 
     private var navigationBarTrailingContent: some View {
@@ -849,20 +871,6 @@ struct EditorSettingsWindowView: View {
                 blenderMCPSettings(EditorBlenderMCPSettings.shared)
             }
             #endif
-            settingsGroup("ACP CONNECTION") {
-                Text(L10n.text("Configure the agent used by all projects in AdaEditor."))
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.editorColors.muted)
-                selectionButton(
-                    agent.agentEnabled ? "Enabled" : "Disabled",
-                    selected: agent.agentEnabled,
-                    action: agent.toggleAgentEnabled
-                )
-                settingsInput("Agent executable, e.g. codex-acp", text: agent.agentCommandBinding)
-                settingsInput("Arguments, comma separated", text: agent.agentArgumentsBinding)
-                settingsInput("Working directory (relative to each project)", text: agent.agentWorkingDirectoryBinding)
-                settingsInput("Environment KEY=VALUE, comma separated", text: agent.agentEnvironmentBinding)
-            }
             #if os(macOS) || os(Windows) || os(Linux)
                 if viewModel.showsPage(EditorSettingsPage.imageGeneration), let projectURL = agent.projectURL {
                     EditorDesktopImageProviderSettings(projectURL: projectURL, agent: agent)
@@ -890,6 +898,26 @@ struct EditorSettingsWindowView: View {
                     .foregroundColor(theme.editorColors.muted)
                     .lineLimit(3)
             }
+        }
+    }
+
+    private func acpConnectionSettings(
+        _ agent: EditorAgentViewModel,
+        width: Float
+    ) -> some View {
+        settingsGroup("ACP CONNECTION") {
+            Text(L10n.text("Configure the agent used by all projects in AdaEditor."))
+                .font(.system(size: 11))
+                .foregroundColor(theme.editorColors.muted)
+            selectionButton(
+                agent.agentEnabled ? "Enabled" : "Disabled",
+                selected: agent.agentEnabled,
+                action: agent.toggleAgentEnabled
+            )
+            settingsInput("Agent executable, e.g. codex-acp", text: agent.agentCommandBinding)
+            EditorAgentConnectionList(agent: agent, kind: .arguments, compact: width < 570, stacksHeader: width < 320)
+            settingsInput("Working directory (relative to each project)", text: agent.agentWorkingDirectoryBinding)
+            EditorAgentConnectionList(agent: agent, kind: .environment, compact: width < 570, stacksHeader: width < 320)
         }
     }
 
@@ -1132,7 +1160,10 @@ struct EditorSettingsWindowView: View {
             return ("Save Build Settings", viewModel.buildExportSettingsStatusMessage, viewModel.applyBuildExportSettings)
         }
         if viewModel.selectedSection == .agent {
-            return ("Save Agent Settings", viewModel.agent.settingsStatusMessage, viewModel.agent.saveAgentSettings)
+            return ("Save Agent Settings", viewModel.agent.settingsStatusMessage, {
+                viewModel.agent.saveAgentSettings()
+                if viewModel.agent.connectionIssue != nil { viewModel.selectedPage = "ACP CONNECTION" }
+            })
         }
         guard let editorViewModel = viewModel.editorViewModel else {
             if viewModel.selectedSection == .general {

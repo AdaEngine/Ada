@@ -1,3 +1,4 @@
+@_spi(AdaEngine) import AdaEngine
 import Foundation
 import Testing
 
@@ -545,24 +546,161 @@ struct EditorAgentTests {
         )
         viewModel.agentEnabled = true
         viewModel.agentCommand = "/usr/local/bin/codex-acp"
-        viewModel.agentArguments = "--stdio, --profile=editor"
+        let unusualArgument = #"C:\My Tools\Codex, ACP\dist\index.js"#
+        let arguments = ["--stdio", unusualArgument, "", "--stdio", " a=b, \"quoted\" "]
+        viewModel.settings.arguments = arguments.map { EditorAgentArgumentDraft(text: $0) }
         viewModel.agentWorkingDirectory = "Tools"
-        viewModel.agentEnvironment = "OPENAI_ORGANIZATION=ada, LOG_LEVEL=info"
+        let pathValue = #"C:\My Tools\Codex, ACP\codex.exe"#
+        let environment = ["CODEX_PATH": pathValue, "EMPTY": "", "EXACT": " a=b, \"цитата\" "]
+        viewModel.settings.variables = environment.map { EditorAgentVariableDraft(name: $0.key, value: $0.value) }
         viewModel.agentSkillsDirectories = [".skills", ".codex/skills", "Skills, Shared"]
         viewModel.agentPermissionMode = .deny
 
         viewModel.saveAgentSettings()
 
-        let saved = EditorAgentSettingsStore(fileURL: rootURL.appendingPathComponent("global/settings.json")).configuration
+        let reloaded = EditorAgentSettingsStore(fileURL: rootURL.appendingPathComponent("global/settings.json"))
+        let saved = reloaded.configuration
         #expect(try ProjectSystem.loadProject(at: rootURL).ai.agent == AdaProjectAgent())
         #expect(saved.enabled)
         #expect(saved.target.command == "/usr/local/bin/codex-acp")
-        #expect(saved.target.arguments == ["--stdio", "--profile=editor"])
+        #expect(saved.target.arguments == arguments)
+        #expect(reloaded.arguments.map(\.text) == arguments)
         #expect(saved.target.cwd == "Tools")
-        #expect(saved.target.environment == ["OPENAI_ORGANIZATION": "ada", "LOG_LEVEL": "info"])
+        #expect(saved.target.environment == environment)
+        #expect(reloaded.variables.map(\.name) == environment.keys.sorted())
         #expect(saved.skillsDirectories == [".skills", ".codex/skills", "Skills, Shared"])
         #expect(saved.permissionMode == .deny)
     }
+
+    @Test("invalid ACP rows keep both saved lists and can be corrected in place")
+    @MainActor
+    func connectionInputValidationPreservesSettings() throws {
+        let settings = EditorAgentSettingsStore()
+        let original = AdaProjectAgent(target: .init(arguments: ["existing", ""], environment: [" LEGACY ": " old ", "KEEP": "1"]))
+        try settings.save(original)
+        let agent = EditorAgentViewModel(project: nil, settings: settings, service: FakeEditorAgentService())
+        agent.addArgument()
+        let argument = try #require(settings.arguments.last)
+        #expect(agent.connectionFocus?.field == .argument(argument.id))
+        agent.argumentBinding(argument.id).wrappedValue = "new,arg"
+        agent.addVariable()
+        let variable = try #require(settings.variables.last)
+        #expect(agent.connectionFocus?.field == .variableName(variable.id))
+        agent.saveAgentSettings()
+        #expect(agent.connectionIssue?.field == .variableName(variable.id))
+        #expect(settings.configuration == original)
+
+        agent.variableBinding(variable.id, \.name).wrappedValue = " KEEP "
+        agent.saveAgentSettings()
+        #expect(agent.connectionIssue?.message == "A variable with this name already exists.")
+        #expect(settings.configuration == original)
+        #expect(settings.arguments.last?.text == "new,arg")
+
+        agent.variableBinding(variable.id, \.name).wrappedValue = "NEW_VALUE\n"
+        agent.saveAgentSettings()
+        #expect(agent.connectionIssue?.field == .variableName(variable.id))
+        #expect(settings.configuration == original)
+
+        agent.variableBinding(variable.id, \.name).wrappedValue = " NEW_VALUE "
+        agent.variableBinding(variable.id, \.value).wrappedValue = "lit,eral= \"значение\" \n"
+        let first = try #require(settings.arguments.first)
+        agent.removeArgument(first.id)
+        let survivor = try #require(settings.arguments.first)
+        #expect(agent.connectionFocus?.field == .argument(survivor.id))
+        let keep = try #require(settings.variables.first { $0.name == "KEEP" })
+        agent.removeVariable(keep.id)
+        agent.saveAgentSettings()
+        #expect(agent.connectionIssue == nil)
+        #expect(settings.configuration.target.arguments == ["", "new,arg"])
+        #expect(settings.configuration.target.environment == [" LEGACY ": " old ", "NEW_VALUE": "lit,eral= \"значение\" \n"])
+    }
+
+    @Test("Narrow ACP arguments reveal keyboard focus and preserve inserted text")
+    @MainActor
+    func connectionInputFocusAndLiteralText() async throws {
+        if unsafe RenderEngine.shared == nil {
+            unsafe RenderEngine.configurations.preferredBackend = .headless
+            RenderWorldPlugin().setup(in: AppWorlds(main: World(name: "ACPInputFocusTests")))
+        }
+        let settings = EditorAgentSettingsStore()
+        try settings.save(AdaProjectAgent(target: .init(arguments: Array(repeating: "--flag", count: 8))))
+        let agent = EditorAgentViewModel(project: nil, settings: settings, service: FakeEditorAgentService())
+        let container = UIContainerView(
+            rootView: ScrollView(.vertical, showsIndicators: true) {
+                EditorAgentConnectionList(agent: agent, kind: .arguments, compact: true)
+                    .frame(width: 350)
+            }
+        )
+        let frame = Rect(x: 0, y: 0, width: 360, height: 190)
+        let manager = UIWindowManager()
+        let window = UIWindow(frame: frame, configuration: .init(frame: frame), windowManager: manager)
+        container.frame = frame
+        container.bounds.size = frame.size
+        window.addSubview(container)
+        container.layoutIfNeeded()
+
+        let addButton = UINodeSelector.accessibilityIdentifier("AdaEditor.Settings.Agent.Arguments.Add")
+        _ = try container.uiTapNode(matching: addButton)
+        let row = try #require(settings.arguments.last)
+        #expect(settings.arguments.count == 9)
+
+        for _ in 0..<40 where agent.connectionFocus != nil {
+            try await Task.sleep(for: .milliseconds(5))
+            container.update(1 / 60)
+            container.layoutIfNeeded()
+        }
+        let field = EditorAgentConnectionField.argument(row.id)
+        let selector = UINodeSelector.accessibilityIdentifier("AdaEditor.Settings.Agent.Arguments.Field.\(field)")
+        let node = try container.uiNode(matching: selector)
+        #expect(node.absoluteFrame.minY >= 0)
+        #expect(node.absoluteFrame.maxY <= container.frame.height)
+        let literal = " x,y\r\nz=\"value\" "
+        container.onTextInputEvent(.init(window: .empty, text: literal, action: .commitText, time: 0))
+        #expect(settings.arguments.last?.text == literal)
+
+        _ = container.uiFocusNext()
+        _ = container.uiFocusNext()
+        #expect(try container.uiNode(matching: addButton).absoluteFrame.minY >= 0)
+    }
+
+    #if os(Windows)
+        @Test("saved ACP settings pass exact arguments and environment to a Windows process",
+              .enabled(if: ProcessInfo.processInfo.environment["ADAEDITOR_TEST_NODE"] != nil))
+        @MainActor
+        func connectionInputsReachAgentProcess() async throws {
+            let node = try #require(ProcessInfo.processInfo.environment["ADAEDITOR_TEST_NODE"])
+            let root = try makeAgentTemporaryDirectory(named: "ACPInputs")
+            defer { removeAgentTemporaryDirectory(root) }
+            let script = root.appendingPathComponent("agent tools, local.cjs")
+            try "console.log(JSON.stringify([...process.argv.slice(2), process.env.CODEX_PATH]))"
+                .write(to: script, atomically: true, encoding: .utf8)
+
+            let settings = EditorAgentSettingsStore(fileURL: root.appendingPathComponent("settings.json"))
+            let agent = EditorAgentViewModel(project: nil, settings: settings, service: FakeEditorAgentService())
+            let expected = ["two words, one value", "", "a\"b", "--flag", "--flag", "line\r\nbreak"]
+            let customPath = root.appendingPathComponent("Codex, местный.exe").path
+            agent.agentCommand = node
+            settings.arguments = (["--conditions=development", script.path] + expected).map { EditorAgentArgumentDraft(text: $0) }
+            settings.variables = [EditorAgentVariableDraft(name: "CODEX_PATH", value: customPath)]
+            agent.saveAgentSettings()
+
+            let saved = EditorAgentSettingsStore(fileURL: root.appendingPathComponent("settings.json")).configuration.target
+            let command = try #require(saved.command)
+            let environment = EditorWindowsAgentCommand.environment(saved.environment)
+            let invocation = try EditorWindowsAgentCommand.resolve(command, arguments: saved.arguments, environment: environment)
+            let process = try EditorWindowsProcess(
+                executable: invocation.executable,
+                arguments: invocation.arguments,
+                directory: root,
+                environment: environment
+            )
+            try process.input.close()
+            var data = Data()
+            for try await chunk in EditorWindowsACPTransport.chunks(process.output) { data.append(chunk) }
+            for await status in process.exit { #expect(status == 0) }
+            #expect(try JSONDecoder().decode([String].self, from: data) == expected + [customPath])
+        }
+    #endif
 
     @Test("command L selection opens agent chat with a draft")
     @MainActor

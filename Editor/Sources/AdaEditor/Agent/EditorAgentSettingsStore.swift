@@ -1,6 +1,40 @@
 import Foundation
 import Observation
 
+struct EditorAgentArgumentDraft: Identifiable {
+    let id = UUID()
+    var text = ""
+}
+
+struct EditorAgentVariableDraft: Identifiable {
+    let id = UUID()
+    var name = ""
+    var value = ""
+    var savedName: String?
+
+    var launchName: String {
+        name == savedName ? name : name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+enum EditorAgentConnectionField: Hashable {
+    case argument(UUID)
+    case variableName(UUID)
+    case variableValue(UUID)
+    case addArgument
+    case addVariable
+}
+
+struct EditorAgentConnectionIssue: Error {
+    let field: EditorAgentConnectionField
+    let message: String
+}
+
+struct EditorAgentConnectionFocus: Equatable {
+    let field: EditorAgentConnectionField
+    let revision = UUID()
+}
+
 /// App-wide connection preferences. Project files remain readable for one-time migration.
 @Observable
 @MainActor
@@ -13,9 +47,9 @@ final class EditorAgentSettingsStore {
     private(set) var configuration = AdaProjectAgent()
     var agentEnabled = false
     var agentCommand = ""
-    var agentArguments = ""
+    var arguments: [EditorAgentArgumentDraft] = []
     var agentWorkingDirectory = ""
-    var agentEnvironment = ""
+    var variables: [EditorAgentVariableDraft] = []
     var agentSkillsDirectories: [String] = []
     var agentPermissionMode = AdaProjectAgentPermissionMode.allowOnce
     private(set) var loadError: String?
@@ -55,15 +89,44 @@ final class EditorAgentSettingsStore {
         loadDraft()
     }
 
+    func validatedLaunchInputs() throws(EditorAgentConnectionIssue) -> (arguments: [String], environment: [String: String]) {
+        var launchArguments: [String] = []
+        for argument in arguments {
+            guard !argument.text.contains("\0") else {
+                throw EditorAgentConnectionIssue(field: .argument(argument.id), message: "An argument cannot contain a null character.")
+            }
+            launchArguments.append(argument.text)
+        }
+
+        var environment: [String: String] = [:]
+        for variable in variables {
+            let name = variable.launchName
+            let nameField = EditorAgentConnectionField.variableName(variable.id)
+            guard !variable.name.contains("="), !variable.name.contains(where: \.isNewline), !variable.name.contains("\0") else {
+                throw EditorAgentConnectionIssue(field: nameField, message: "A variable name cannot contain an equals sign, line break, or null character.")
+            }
+            guard !name.isEmpty else {
+                throw EditorAgentConnectionIssue(field: nameField, message: "Enter a variable name.")
+            }
+            guard environment[name] == nil else {
+                throw EditorAgentConnectionIssue(field: nameField, message: "A variable with this name already exists.")
+            }
+            guard !variable.value.contains("\0") else {
+                throw EditorAgentConnectionIssue(field: .variableValue(variable.id), message: "A variable value cannot contain a null character.")
+            }
+            environment[name] = variable.value
+        }
+        return (launchArguments, environment)
+    }
+
     private func loadDraft() {
         agentEnabled = configuration.enabled
         agentCommand = configuration.target.command ?? ""
-        agentArguments = configuration.target.arguments.joined(separator: "\n")
+        arguments = configuration.target.arguments.map { EditorAgentArgumentDraft(text: $0) }
         agentWorkingDirectory = configuration.target.cwd ?? ""
-        agentEnvironment = configuration.target.environment
+        variables = configuration.target.environment
             .sorted { $0.key < $1.key }
-            .map { "\($0.key)=\($0.value)" }
-            .joined(separator: "\n")
+            .map { EditorAgentVariableDraft(name: $0.key, value: $0.value, savedName: $0.key) }
         agentSkillsDirectories = configuration.skillsDirectories
         agentPermissionMode = configuration.permissionMode
     }

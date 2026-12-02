@@ -95,6 +95,17 @@
       },
       {
         "kind": "text",
+        "text": "Set launch arguments and environment variables for a local ACP agent in Agent Settings.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Agent Settings",
+            "destination": "AgentCatalog"
+          }
+        ]
+      },
+      {
+        "kind": "text",
         "text": "Above AdaScript and Swift declarations, the editor can show the number of source references. Select a count to view its locations and jump to a usage. See Find references from the code editor for examples and Swift indexing behavior.",
         "level": 0,
         "links": [
@@ -2937,6 +2948,188 @@
         "text": "Annotation picking suppresses transform gizmos and scene selection writes.\nCamera navigation still works. Choose another editing tool or press Escape in\nthe viewport to leave picking mode. Scene Play and standalone model previews do\nnot expose annotation authoring. This operates on authored scene entities; it\ndoes not identify individual pixels or nested widgets inside a rendered UI.",
         "level": 0,
         "links": []
+      }
+    ]
+  },
+  {
+    "id": "AgentCatalog",
+    "title": "Agent catalog",
+    "section": "Editor",
+    "source": "Editor/Documentation/AgentCatalog.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Open **Agent Settings** from the application menu. The **ACP Registry** section\nfinds local agents and loads the official ACP Registry.\nOpen ACP connection arguments and environment to customize a local agent's launch.",
+        "level": 0,
+        "links": [
+          {
+            "title": "official ACP Registry",
+            "destination": "https://agentclientprotocol.com/get-started/registry"
+          },
+          {
+            "title": "ACP connection arguments and environment",
+            "destination": "AgentCatalog"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "• **Add & Connect** registers an existing ACP executable, selects it for all projects,\n  and starts the connection without sending a message.\n• **Install & Connect** installs the registry distribution, selects it globally and connects in the current project.\n  For discovered Codex and Claude CLIs, this action appears directly beside the found CLI\n  and installs the matching ACP adapter.\n• **Connect** selects an already added agent, saves its connection globally in `Application Support/AdaEditor/Agents/settings.json`,\n  creates a new chat session and starts the ACP connection. The selected agent and any\n  connection or authentication error are shown in the catalog. Open **Agent Chat** to chat.\n• **Remove** removes the catalog registration. The executable and global connection\n  settings are retained, so existing sessions can continue using the agent.\n• Without an open project, these actions appear as **Add & Use**, **Install & Use**\n  and **Use Agent**. They save the global selection without starting a project session.\n• **Refresh** repeats discovery and reloads the registry. A saved catalog and local\n  discovery remain available if the registry cannot be reached.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Discovery checks PATH, Homebrew, user CLI directories, NVM installations and\nCodex.app. Codex and Claude CLIs are recommendations: they require their ACP\nadapters. Already installed adapters can be added directly. Gemini CLI, OpenCode,\nGitHub Copilot and Sloppy ACP are also recognized.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On Windows, discovery also checks Sloppy's local installation and Codex Desktop's\nversioned executable folders under `%LOCALAPPDATA%/OpenAI/Codex/bin`. Empty folders\nleft by updates are ignored; the newest executable is preferred. Refresh rereads\nthe Windows environment and rescans these folders without restarting Studio.\nAdapter launches include current host/application paths even when their saved\nPATH refers to a removed Codex version. Added agents also show the executable\npath detected by the current scan.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Node agents require Node.js/npm; Python agents require uv. The installer uses\nprivate installation directories rather than global package installations. macOS\nbinary distributions support zip, tar.gz and tar.bz2 archives. SHA-256 is checked\nwhen supplied by the registry. Archives containing links or unsafe paths are\nrejected with a manual-install message. Packages with ambiguous executable names\nalso require manual configuration.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Registry metadata and registrations live in\n`~/Library/Application Support/AdaEditor/Agents`. Installation does not sign in,\ncopy credentials, or send prompts. Authentication and subscriptions belong to the\nagent, as described in Zed's external-agent documentation.\nLocal processes are supported on macOS and Windows; iPad displays an availability message.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Zed's external-agent documentation",
+            "destination": "https://github.com/zed-industries/zed/blob/main/docs/src/ai/external-agents.md"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "Validation:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "swift test --filter EditorAgentCatalogTests\nADAEDITOR_ACP_LIVE_TEST=1 swift test --filter EditorAgentCatalogTests/liveInstall",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The opt-in live test downloads the official registry, installs Codex ACP in a\nfresh temporary directory, performs `initialize`, terminates the process, and\nremoves the installation. It does not authenticate or send a prompt.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If the registry names an npm version that has not been published, an `ETARGET`\nresponse triggers a lookup of the same package's published stable release. The\ninstaller pins that exact version and displays the actual installed version in\nthe catalog. Other installation failures do not trigger version substitution.\nFor diagnosis only, `ADAEDITOR_ACP_TEST_CODEX_VERSION` can override the registry\nversion in the opt-in live test.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Agent connection settings, permissions and skill search directories apply to every project.\nThey can be edited without an open project. Relative working and skill directories resolve\nagainst the current project; chat histories and file access remain project scoped.\nOn first use, an existing project agent command is imported if no global settings have been\nsaved yet. Subsequent projects cannot override the global selection; project metadata is preserved.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "ACP connection arguments and environment",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In desktop Studio, open **Agent Settings → ACP Connection**. Choose **Add Argument**\nand enter one item per row in the order the agent expects them. With `node` as the\nagent executable, enter `--conditions=development` in one row and the path to your\ninstalled ACP adapter's entry script in the next. A path such as\n`C:\\My Tools\\Codex, ACP\\dist\\index.js` fits in one row. Studio passes spaces,\ncommas and quotes literally. An empty row passes an empty argument.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Choose **Add Variable** to enter a name and a value. For example, with the Codex\nACP adapter, enter `CODEX_PATH` as the name and the full path to an installed\nCodex executable as the value. Edit either field in place. Use the remove button\nbeside a row to remove that argument or variable. A variable can have an empty\nvalue, and each variable needs a unique name.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Select **Save Agent Settings** to save both lists. The next agent process started\nwith these settings receives the changes. If a field shows an error, correct the\nentry and save again.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Built-in game building workflow",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For the hosted agent, see Ada AI tools and permissions.\nTo add your own tools, see connect a local MCP server.\nOn Windows, see connect Blender MCP to Ada AI.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Ada AI tools and permissions",
+            "destination": "CloudAI"
+          },
+          {
+            "title": "connect a local MCP server",
+            "destination": "CloudAI"
+          },
+          {
+            "title": "connect Blender MCP to Ada AI",
+            "destination": "CloudAI"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "`ada-game-builder` is bundled with Studio for desktop and mobile agents. Every\ndesktop prompt advertises discovered workflows; mobile prompts advertise the\nbundled catalog. Agents load matching instructions with `editor.skills.read`\nusing `id: \"ada-game-builder\"`; `editor.skills.list` also exposes the workflow.\nNo per-project installation or manual skill selection is needed for discovery.\nThe catalog instructs agents to load matching workflows; actual selection depends\non the agent following that guidance. Full instructions are loaded on demand.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The workflow covers a playable loop, persistent scene/script/resource wiring,\n2D/3D authoring, desktop/touch controls, HUD and restart, and separate build,\nsimulation and visible Play checks. It reuses the current AdaScript or Swift\nproject and tools advertised by the host. It does not add engine capabilities.\nPixel-art sprites and animation strips are covered by the bundled\n`ada-pixel-art` skill: locked palettes (including user palettes extracted from\nreference images), layers, Aseprite-compatible sheet metadata and GIF chat\npreviews — see AI-assisted pixel art.",
+        "level": 0,
+        "links": [
+          {
+            "title": "AI-assisted pixel art",
+            "destination": "AgentPixelArt"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "For multi-session games, it reuses project design/progress notes and records\nremaining checks. It does not require a new planning ceremony for each feature.\nThe public make-game workflow\nwas reviewed as a reference for game-development phases and iteration; the\nbundled instructions are written for AdaEngine's own authoring and runtime paths.",
+        "level": 0,
+        "links": [
+          {
+            "title": "make-game workflow",
+            "destination": "https://github.com/PlayableIntelligence/game-creator/tree/main/skills/make-game"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Studio interaction flows",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use a separate macOS workbench session to replay Studio interaction flows from YAML. The same file can run through the CLI or the host's AdaMCP tool.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Studio interaction flows",
+            "destination": "StudioInteractionFlows"
+          }
+        ]
       }
     ]
   },

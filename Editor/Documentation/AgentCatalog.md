@@ -2,6 +2,7 @@
 
 Open **Agent Settings** from the application menu. The **ACP Registry** section
 finds local agents and loads the [official ACP Registry](https://agentclientprotocol.com/get-started/registry).
+Open [ACP connection arguments and environment](AgentCatalog.md#acp-connection-arguments-and-environment) to customize a local agent's launch.
 
 - **Add & Connect** registers an existing ACP executable, selects it for all projects,
   and starts the connection without sending a message.
@@ -67,6 +68,25 @@ They can be edited without an open project. Relative working and skill directori
 against the current project; chat histories and file access remain project scoped.
 On first use, an existing project agent command is imported if no global settings have been
 saved yet. Subsequent projects cannot override the global selection; project metadata is preserved.
+
+## ACP connection arguments and environment
+
+In desktop Studio, open **Agent Settings → ACP Connection**. Choose **Add Argument**
+and enter one item per row in the order the agent expects them. With `node` as the
+agent executable, enter `--conditions=development` in one row and the path to your
+installed ACP adapter's entry script in the next. A path such as
+`C:\My Tools\Codex, ACP\dist\index.js` fits in one row. Studio passes spaces,
+commas and quotes literally. An empty row passes an empty argument.
+
+Choose **Add Variable** to enter a name and a value. For example, with the Codex
+ACP adapter, enter `CODEX_PATH` as the name and the full path to an installed
+Codex executable as the value. Edit either field in place. Use the remove button
+beside a row to remove that argument or variable. A variable can have an empty
+value, and each variable needs a unique name.
+
+Select **Save Agent Settings** to save both lists. The next agent process started
+with these settings receives the changes. If a field shows an error, correct the
+entry and save again.
 
 ## Built-in game building workflow
 

@@ -46,6 +46,7 @@ class TextFieldViewNode: ViewNode {
     private var caretChanged: ((Int) -> Void)?
     private var lastReportedCaret: Int?
     private var textBinding: Binding<String>
+    private var keepsLineBreaks: Bool
 
     var text: String { didSet { if oldValue != text { invalidateInputComposition() } } }
     private var textLayout: TextLayoutManager?
@@ -88,7 +89,9 @@ class TextFieldViewNode: ViewNode {
         self.caretChanged = content.caretChanged
         self.userEdit = content.userEdit
         self.textBinding = content.text
-        self.text = Self.normalizeInputText(content.text.wrappedValue)
+        self.keepsLineBreaks = content.keepsLineBreaks
+        let boundText = content.text.wrappedValue
+        self.text = content.keepsLineBreaks ? boundText : Self.normalizeInputText(boundText)
         super.init(content: content)
         self.updateEnvironment(inputs.environment)
         self.clampSelectionToBounds()
@@ -145,8 +148,9 @@ class TextFieldViewNode: ViewNode {
         self.caretChanged = node.caretChanged
         self.userEdit = node.userEdit
         self.textBinding = node.textBinding
+        self.keepsLineBreaks = node.keepsLineBreaks
 
-        let externalText = Self.normalizeInputText(node.textBinding.wrappedValue)
+        let externalText = inputText(node.textBinding.wrappedValue)
         if externalText != self.text {
             // Place the caret after the externally replaced span (completion, paste, etc.).
             let prefix = zip(self.text, externalText).prefix(while: { $0 == $1 }).count
@@ -420,7 +424,7 @@ class TextFieldViewNode: ViewNode {
         // when the binding already matches the displayed text.
         let boundText = textBinding.wrappedValue
         if boundText != text {
-            let externalText = Self.normalizeInputText(boundText)
+            let externalText = inputText(boundText)
             if externalText != text {
                 text = externalText
                 undoStack.removeAll(keepingCapacity: true)
@@ -690,7 +694,7 @@ extension TextFieldViewNode {
     }
 
     func insertText(_ rawText: String) {
-        let inserted = Self.normalizeInputText(rawText)
+        let inserted = inputText(rawText)
         guard !inserted.isEmpty else {
             return
         }
@@ -800,7 +804,7 @@ extension TextFieldViewNode {
             return
         }
 
-        let sanitized = Self.normalizeInputText(pasted)
+        let sanitized = inputText(pasted)
         guard !sanitized.isEmpty else {
             return
         }
@@ -988,9 +992,10 @@ extension TextFieldViewNode {
         let layout = self.textLayout ?? TextLayoutManager()
         self.textLayout = layout
 
+        let displayedText = keepsLineBreaks ? String(text.map { $0.isNewline ? "↵" : $0 }) : text
         let attributes = self.makeTextAttributes(font: font, color: color)
         var container = TextContainer(
-            text: AttributedText(text, attributes: attributes),
+            text: AttributedText(displayedText, attributes: attributes),
             textAlignment: .leading,
             lineBreakMode: .byCharWrapping,
             lineSpacing: 0,
@@ -1155,6 +1160,10 @@ extension TextFieldViewNode {
 
     func resolvedTextColor() -> Color {
         self.environment.foregroundColor ?? .black
+    }
+
+    func inputText(_ value: String) -> String {
+        keepsLineBreaks ? value : Self.normalizeInputText(value)
     }
 
     static func normalizeInputText(_ value: String) -> String {

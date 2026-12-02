@@ -99,17 +99,9 @@ final class EditorAgentViewModel {
         get { settings.agentCommand }
         set { settings.agentCommand = newValue }
     }
-    var agentArguments: String {
-        get { settings.agentArguments }
-        set { settings.agentArguments = newValue }
-    }
     var agentWorkingDirectory: String {
         get { settings.agentWorkingDirectory }
         set { settings.agentWorkingDirectory = newValue }
-    }
-    var agentEnvironment: String {
-        get { settings.agentEnvironment }
-        set { settings.agentEnvironment = newValue }
     }
     var agentSkillsDirectories: [String] {
         get { settings.agentSkillsDirectories }
@@ -120,6 +112,8 @@ final class EditorAgentViewModel {
         set { settings.agentPermissionMode = newValue }
     }
     var settingsStatusMessage = ""
+    private(set) var connectionIssue: EditorAgentConnectionIssue?
+    private(set) var connectionFocus: EditorAgentConnectionFocus?
     let catalog: EditorAgentCatalogViewModel
     var isConnectingCatalogAgent = false {
         didSet { refreshPromptSuggestions() }
@@ -307,16 +301,8 @@ final class EditorAgentViewModel {
         Binding(get: { self.agentCommand }, set: { self.agentCommand = $0 })
     }
 
-    var agentArgumentsBinding: Binding<String> {
-        Binding(get: { self.agentArguments }, set: { self.agentArguments = $0 })
-    }
-
     var agentWorkingDirectoryBinding: Binding<String> {
         Binding(get: { self.agentWorkingDirectory }, set: { self.agentWorkingDirectory = $0 })
-    }
-
-    var agentEnvironmentBinding: Binding<String> {
-        Binding(get: { self.agentEnvironment }, set: { self.agentEnvironment = $0 })
     }
 
     func skillDirectoryBinding(at index: Int) -> Binding<String> {
@@ -660,27 +646,91 @@ final class EditorAgentViewModel {
         agentPermissionMode = mode
     }
 
+    func didFocusConnectionField(_ request: EditorAgentConnectionFocus) {
+        if connectionFocus == request { connectionFocus = nil }
+    }
+
+    func addArgument() {
+        let row = EditorAgentArgumentDraft()
+        settings.arguments.append(row)
+        connectionFocus = .init(field: .argument(row.id))
+    }
+
+    func removeArgument(_ id: UUID) {
+        guard let index = settings.arguments.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        settings.arguments.remove(at: index)
+        if connectionIssue?.field == .argument(id) { connectionIssue = nil }
+        let next = settings.arguments.dropFirst(index).first.map { EditorAgentConnectionField.argument($0.id) }
+        connectionFocus = .init(field: next ?? .addArgument)
+    }
+
+    func addVariable() {
+        let row = EditorAgentVariableDraft()
+        settings.variables.append(row)
+        connectionFocus = .init(field: .variableName(row.id))
+    }
+
+    func removeVariable(_ id: UUID) {
+        guard let index = settings.variables.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        settings.variables.remove(at: index)
+        clearVariableNameIssue()
+        if connectionIssue?.field == .variableValue(id) { connectionIssue = nil }
+        let next = settings.variables.dropFirst(index).first.map { EditorAgentConnectionField.variableName($0.id) }
+        connectionFocus = .init(field: next ?? .addVariable)
+    }
+
+    func argumentBinding(_ id: UUID) -> Binding<String> {
+        Binding(
+            get: { self.settings.arguments.first { $0.id == id }?.text ?? "" },
+            set: { text in
+                guard let index = self.settings.arguments.firstIndex(where: { $0.id == id }) else {
+                    return
+                }
+                self.settings.arguments[index].text = text
+                if self.connectionIssue?.field == .argument(id) { self.connectionIssue = nil }
+            }
+        )
+    }
+
+    func variableBinding(_ id: UUID, _ property: WritableKeyPath<EditorAgentVariableDraft, String>) -> Binding<String> {
+        Binding(
+            get: { self.settings.variables.first { $0.id == id }?[keyPath: property] ?? "" },
+            set: { text in
+                guard let index = self.settings.variables.firstIndex(where: { $0.id == id }) else {
+                    return
+                }
+                self.settings.variables[index][keyPath: property] = text
+                if property == \.name {
+                    self.clearVariableNameIssue()
+                } else if self.connectionIssue?.field == .variableValue(id) {
+                    self.connectionIssue = nil
+                }
+            }
+        )
+    }
+
+    private func clearVariableNameIssue() {
+        if case .variableName? = connectionIssue?.field { connectionIssue = nil }
+    }
+
     func saveAgentSettings() {
         guard !isSending else {
             settingsStatusMessage = "Stop the running agent before changing its settings."
             return
         }
+        connectionIssue = nil
         do {
-            let oldTarget = settings.configuration.target
-            let arguments =
-                agentArguments == oldTarget.arguments.joined(separator: "\n")
-                ? oldTarget.arguments : Self.lineList(from: agentArguments)
-            let oldEnvironment = oldTarget.environment.sorted { $0.key < $1.key }
-                .map { "\($0.key)=\($0.value)" }.joined(separator: "\n")
-            let environment =
-                agentEnvironment == oldEnvironment
-                ? oldTarget.environment : Self.environment(from: agentEnvironment)
+            let inputs = try settings.validatedLaunchInputs()
             let configuration = AdaProjectAgent(
                 enabled: agentEnabled,
                 target: AdaProjectAgentTarget(
                     command: agentCommand.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,
-                    arguments: arguments,
-                    environment: environment,
+                    arguments: inputs.arguments,
+                    environment: inputs.environment,
                     cwd: agentWorkingDirectory.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
                 ),
                 permissionMode: agentPermissionMode,
@@ -692,6 +742,10 @@ final class EditorAgentViewModel {
             settingsStatusMessage = "Agent settings saved for all projects."
             sessionConfiguration = .empty
             connectionState = .disconnected
+        } catch let issue as EditorAgentConnectionIssue {
+            connectionIssue = issue
+            connectionFocus = .init(field: issue.field)
+            settingsStatusMessage = ""
         } catch {
             settingsStatusMessage = "Failed to save agent settings: \(error.localizedDescription)"
         }
@@ -1223,28 +1277,6 @@ final class EditorAgentViewModel {
             directories: settings.configuration.skillsDirectories,
             fileManager: fileManager
         )
-    }
-
-    private static func lineList(from text: String) -> [String] {
-        text.components(separatedBy: CharacterSet.newlines.union(CharacterSet(charactersIn: ",")))
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-    }
-
-    private static func environment(from text: String) -> [String: String] {
-        var result: [String: String] = [:]
-        for line in lineList(from: text) {
-            guard let separator = line.firstIndex(of: "=") else {
-                continue
-            }
-            let key = line[..<separator].trimmingCharacters(in: .whitespacesAndNewlines)
-            let value = line[line.index(after: separator)...].trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !key.isEmpty else {
-                continue
-            }
-            result[key] = value
-        }
-        return result
     }
 
     private func appendEvent(_ event: EditorAgentEvent) {

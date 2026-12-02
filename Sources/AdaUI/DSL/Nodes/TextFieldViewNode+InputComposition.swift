@@ -4,7 +4,9 @@ extension TextFieldViewNode {
     /// Native editing state belongs to this caret and document version. Restarting
     /// the host discards its old Editable and invalidates queued connection replies.
     func invalidateInputComposition() {
-        guard !isApplyingInputComposition else { return }
+        guard !isApplyingInputComposition else {
+            return
+        }
         var shouldRestart = hasNativeInputSession
         #if os(Android)
         shouldRestart = shouldRestart || isFocused
@@ -28,8 +30,11 @@ extension TextFieldViewNode {
         nativeInputSession = event.session
         let previous = text
         let edit = inputComposition.apply(
-            event, text: text, selectionAnchor: selectionAnchor, selectionHead: selectionHead,
-            insertedText: Self.normalizeInputText(event.text)
+            event,
+            text: text,
+            selectionAnchor: selectionAnchor,
+            selectionHead: selectionHead,
+            insertedText: inputText(event.text)
         )
         if event.action == .setComposingText {
             if compositionStartText == nil {
@@ -56,7 +61,9 @@ extension TextFieldViewNode {
             }
         case .deleteSurroundingText, .deleteSurroundingTextInCodePoints:
             if let baseline = compositionStartText, let marked = inputComposition.range {
-                guard !edit.deleted.isEmpty else { return }
+                guard !edit.deleted.isEmpty else {
+                    return
+                }
                 var committed = Array(text.utf16)
                 committed.replaceSubrange(marked, with: compositionRemovedText.utf16)
                 let committedText = String(decoding: committed, as: UTF16.self)
@@ -72,7 +79,9 @@ extension TextFieldViewNode {
     }
 
     private func reportCommittedEdit(previous: String, inserted: String, deleted: String) {
-        guard previous != text, !inserted.isEmpty || !deleted.isEmpty else { return }
+        guard previous != text, !inserted.isEmpty || !deleted.isEmpty else {
+            return
+        }
         userEdit?(TextFieldUserEdit(text: text, inserted: inserted, deleted: deleted))
     }
 }

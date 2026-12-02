@@ -10,6 +10,7 @@ struct EditorSceneToolbarButton: View {
     var compact = false
     var tint: Color?
     var restingFill: Color = .clear
+    var size: Float?
     var showsTooltip = true
     let action: () -> Void
 
@@ -21,7 +22,7 @@ struct EditorSceneToolbarButton: View {
             Text(symbol)
                 .font(AdaEditorMaterialSymbolFont.font(size: AdaEngineStyleLayoutSpec.usesCompactWorkspace ? AdaEngineStyleLayoutSpec.workspaceIconSize : 17))
                 .foregroundColor(tint ?? (isSelected ? theme.editorColors.blue : theme.editorColors.text))
-                .frame(width: compact ? (AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 26 : 24) : 28, height: 26)
+                .frame(width: size ?? (compact ? (AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 26 : 24) : 28), height: size ?? 26)
         }
         .buttonStyle(EditorPickerRowButtonStyle(
             theme: theme,
@@ -40,7 +41,7 @@ struct EditorSceneToolbarButton: View {
                     .padding(.vertical, 6)
                     .background(RoundedRectangleShape(cornerRadius: 5).fill(theme.editorColors.surfaceElevated))
                     .overlay { adaEditorPanelBorder(theme: theme, cornerRadius: 5) }
-                    .offset(y: 32)
+                    .offset(y: (size ?? 26) + 6)
                     .allowsHitTesting(false)
                     .accessibilityIdentifier("\(identifier).Tooltip")
             }
