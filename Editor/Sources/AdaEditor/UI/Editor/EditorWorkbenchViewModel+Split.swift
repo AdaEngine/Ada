@@ -38,7 +38,7 @@ extension EditorWorkbenchViewModel {
                 return
             }
             selectDocument(id: document.id)
-        } else if focusedPane != pane {
+        } else if focusedPane != pane || !activeDocumentID.isEmpty {
             onActiveDocumentWillChange?()
             focusedPane = pane
             activeDocumentID = ""

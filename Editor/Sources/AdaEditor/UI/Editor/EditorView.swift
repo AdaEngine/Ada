@@ -328,7 +328,13 @@ struct EditorWindowContentView: View {
                     Text(L10n.text("\(item.title) will be permanently deleted from the project."))
                 }
             )
-            .menuBar(EditorMenuBar.makeMenus(), foregroundColor: theme.editorColors.text, backgroundColor: theme.editorColors.surface)
+            .menuBar(
+                EditorMenuBar.makeMenus(includesAssetStore: viewModel.projectURL != nil) { [weak viewModel] command in
+                    viewModel?.handleMenuCommand(command) ?? false
+                },
+                foregroundColor: theme.editorColors.text,
+                backgroundColor: theme.editorColors.surface
+            )
             .keyboardShortcuts(editorKeyboardShortcuts)
             #if os(macOS) || os(Windows) || os(Linux)
                 .onChange(of: viewModel.settingsPresentationToken) { _, _ in
@@ -391,7 +397,7 @@ struct EditorWindowContentView: View {
     }
 
     private var editorKeyboardShortcuts: [KeyboardShortcutAction] {
-        EditorHistoryShortcuts.actions { EditorMenuCommandRouter.shared.perform($0) } + [
+        let shortcuts = EditorHistoryShortcuts.actions { EditorMenuCommandRouter.shared.perform($0) } + [
             KeyboardShortcutAction(.f, modifiers: .command) {
                 _ = viewModel.handleMenuCommand(.findInFile)
             },
@@ -429,6 +435,22 @@ struct EditorWindowContentView: View {
                 viewModel.workbench.resetCodeFontSize()
             },
         ]
+        #if os(Windows)
+            // Shortcut matching accepts extra modifiers, so handle the more specific close commands first.
+            return shortcuts + [
+                KeyboardShortcutAction(.w, modifiers: [.control, .shift]) {
+                    EditorMenuCommandRouter.shared.perform(.closeEditor)
+                },
+                KeyboardShortcutAction(.w, modifiers: [.control, .alt]) {
+                    viewModel.handleMenuCommand(.closeAllEditorTabs)
+                },
+                KeyboardShortcutAction(.w, modifiers: .control) {
+                    viewModel.handleMenuCommand(.closeEditorTab)
+                },
+            ]
+        #else
+            return shortcuts
+        #endif
     }
 }
 

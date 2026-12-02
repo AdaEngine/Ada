@@ -13,7 +13,15 @@ project access, schema validation, and entity references.
 
 ## Ada Asset Store
 
-Open the store in a Studio workbench tab. Use the existing Studio controls, theme, and
+Open the Store from **Project → Ada Asset Store** in a project window on Windows or
+macOS. The command creates or selects a single tab in the main editor group. The
+tab starts closed when a project opens. It stays available with its browse state
+as users switch to other workbench content. The tab close button and the standard
+close-tab command for the focused Store return users to the group's selected
+document. Closing an inactive Store tab preserves the current document and focus.
+See the approved [Store tab specification](../../specs/003-asset-store-menu/spec.md).
+
+Use the existing Studio controls, theme, and
 English and Russian localization. Keep search, category, and sort visible above the
 responsive cover grid. In wide layouts, the selected asset opens alongside the grid. In
 narrow layouts, details replace the grid and Back returns focus to the selected card.

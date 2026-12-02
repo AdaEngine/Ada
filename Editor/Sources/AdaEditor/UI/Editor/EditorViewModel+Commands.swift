@@ -880,6 +880,19 @@ extension EditorViewModel {
             if let projectURL {
                 _ = EditorPlatformFileActions.openInTerminal(projectURL)
             }
+        case .showAssetStore:
+            #if os(Windows) || os(macOS)
+                guard projectURL != nil else {
+                    return false
+                }
+                if interface.mode == .agent {
+                    interface.showsArtifact = true
+                }
+                studioTools.showsPluginWorkbench = false
+                workbench.openAssetStore()
+            #else
+                return false
+            #endif
         case .showProjectSettings:
             presentSettings(.project)
         case .showProjectDependencies:
@@ -917,8 +930,9 @@ extension EditorViewModel {
         case .rebuildPreview:
             rebuildSelectedPreview()
         case .closeEditorTab:
-            workbench.closeDocument(id: workbench.activeDocumentID)
+            workbench.closeFocusedEditorTab()
         case .closeAllEditorTabs:
+            workbench.closeAssetStore()
             workbench.closeAllDocuments()
         case .increaseCodeFontSize:
             workbench.increaseCodeFontSize()

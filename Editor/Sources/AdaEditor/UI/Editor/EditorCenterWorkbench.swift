@@ -57,7 +57,7 @@ struct EditorCenterWorkbench: View {
         nonmutating set { viewModel.filesBrowserPanes = newValue }
     }
     @State private var splitResizeState = EditorWorkbenchResizeState()
-    @State private var showsAssetStore = false
+    @State private var isAssetStoreCloseHovered = false
 
     var body: some View {
         workbenchContent
@@ -74,14 +74,13 @@ struct EditorCenterWorkbench: View {
                     filesBrowserPanes.remove(viewModel.pane(for: id))
                     if viewModel.pane(for: id) == .primary {
                         studioTools?.showsPluginWorkbench = false
-                        showsAssetStore = false
                     }
                 }
             }
             .onChange(of: studioTools?.showsPluginWorkbench) { _, active in
                 if active == true {
                     filesBrowserPanes.remove(.primary)
-                    showsAssetStore = false
+                    viewModel.deselectAssetStore()
                 }
             }
             .onChange(of: playModeState) { _, state in
@@ -119,37 +118,60 @@ extension EditorCenterWorkbench {
                             .allowsHitTesting(false)
                     }
             }
-            if pane == .primary, showsAssetStore {
-                EditorAssetStoreGallery(toolsHost: studioTools)
-                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-                    .layoutPriority(100)
-            } else if pane == .primary, let studioTools, studioTools.showsPluginWorkbench, let library = studioTools.activePluginLibrary {
-                EditorStudioPluginWorkbench(host: studioTools, library: library)
-                    .id(ObjectIdentifier(library))
-                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-                    .layoutPriority(100)
-            } else {
-                activeDocumentView(in: pane)
-                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-                    .layoutPriority(100)
-            }
+            paneContent(in: pane)
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+                .layoutPriority(100)
+                .onPrimaryInteraction { focusDocumentPane(pane) }
         }
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-        .onPrimaryInteraction {
-            if pane == .primary, showsAssetStore || studioTools?.showsPluginWorkbench == true {
-                viewModel.focusedPane = pane
-                return
+        .overlay(anchor: .topTrailing) {
+            if pane == .primary, isAssetStoreCloseHovered, viewModel.assetStoreBrowseState != nil {
+                Text(L10n.text("Close Ada Asset Store tab"))
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.editorColors.text)
+                    .lineLimit(1)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 6)
+                    .background(RoundedRectangleShape(cornerRadius: 5).fill(theme.editorColors.surfaceElevated))
+                    .overlay { adaEditorPanelBorder(theme: theme, cornerRadius: 5) }
+                    .offset(x: -8, y: max(AdaEngineStyleLayoutSpec.workspaceHeaderHeight, tabHeight + (compactChrome ? 0 : 8)) + 4)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("studio.asset-store.tab.close.tooltip")
             }
-            guard let document = viewModel.selectedDocument(in: pane) else {
-                viewModel.focusPane(pane)
-                return
-            }
-            guard document.id != viewModel.activeDocumentID else {
-                return
-            }
-            onSelectDocument?(document.id) ?? viewModel.selectDocument(id: document.id)
         }
         .accessibilityIdentifier("AdaEditor.Workbench.Pane.\(pane.rawValue)")
+    }
+
+    @ViewBuilder
+    private func paneContent(in pane: EditorWorkbenchPane) -> some View {
+        if pane == .primary, viewModel.isAssetStoreSelected, let browseState = viewModel.assetStoreBrowseState {
+            EditorAssetStoreGallery(browseState: browseState, toolsHost: studioTools)
+        } else if pane == .primary, let studioTools, studioTools.showsPluginWorkbench, let library = studioTools.activePluginLibrary {
+            EditorStudioPluginWorkbench(host: studioTools, library: library)
+                .id(ObjectIdentifier(library))
+        } else {
+            activeDocumentView(in: pane)
+        }
+    }
+
+    private func focusDocumentPane(_ pane: EditorWorkbenchPane) {
+        if pane == .primary, viewModel.isAssetStoreSelected {
+            viewModel.openAssetStore()
+            return
+        }
+        if pane == .primary, studioTools?.showsPluginWorkbench == true {
+            viewModel.focusedPane = pane
+            return
+        }
+        guard let document = viewModel.selectedDocument(in: pane) else {
+            viewModel.focusPane(pane)
+            return
+        }
+        guard document.id != viewModel.activeDocumentID else {
+            viewModel.focusedPane = pane
+            return
+        }
+        onSelectDocument?(document.id) ?? viewModel.selectDocument(id: document.id)
     }
 
     private func splitResizeHandle(availableWidth: Float) -> some View {
@@ -179,27 +201,19 @@ extension EditorCenterWorkbench {
                         editorTab(
                             document,
                             active: !filesBrowserPanes.contains(pane) && document.id == viewModel.selectedDocument(in: pane)?.id
-                                && (pane != .primary || (!showsAssetStore && studioTools?.showsPluginWorkbench != true))
+                                && (pane != .primary || (!viewModel.isAssetStoreSelected && studioTools?.showsPluginWorkbench != true))
                         )
                     }
                     #if os(macOS) || os(Windows)
-                        if pane == .primary {
-                            Button(L10n.text("Ada Asset Store")) {
-                                filesBrowserPanes.remove(.primary)
-                                studioTools?.showsPluginWorkbench = false
-                                showsAssetStore = true
-                            }
-                            .font(.system(size: 12))
-                            .padding(.horizontal, 10)
-                            .frame(height: tabHeight)
-                            .modifier(EditorWorkspaceTabChrome(isSelected: showsAssetStore, isDropTarget: false))
-                            .accessibilityIdentifier("studio.asset-store.tab")
+                        if pane == .primary, viewModel.assetStoreBrowseState != nil {
+                            assetStoreTab
                         }
                     #endif
                     if pane == .primary, let studioTools {
                         ForEach(studioTools.pluginLibraries.keys.sorted(), id: \.self) { id in
                             let isSelected = studioTools.showsPluginWorkbench && studioTools.selectedPluginWorkbenchID == id
                             Button {
+                                viewModel.focusedPane = .primary
                                 studioTools.openPluginWorkbench(id)
                             } label: {
                                 Text(studioTools.workbenchTitle(id))
@@ -240,13 +254,53 @@ extension EditorCenterWorkbench {
         .background(compactChrome ? theme.editorColors.surface : theme.editorColors.surfaceElevated)
     }
 
+    private var assetStoreTab: some View {
+        let isSelected = viewModel.isAssetStoreSelected
+        let closeTitle = L10n.text("Close Ada Asset Store tab")
+        return HStack(spacing: 0) {
+            Button {
+                studioTools?.showsPluginWorkbench = false
+                viewModel.openAssetStore()
+            } label: {
+                Text(L10n.text("Ada Asset Store"))
+                    .font(.system(size: 12))
+                    .foregroundColor(isSelected ? theme.editorColors.text : theme.editorColors.muted)
+                    .lineLimit(1)
+                    .padding(.horizontal, compactChrome ? 6 : 10)
+                    .frame(height: tabHeight)
+            }
+            .buttonStyle(EditorChromeHoverButtonStyle(theme: theme, cornerRadius: compactChrome ? 0 : 5))
+            .accessibilityIdentifier("studio.asset-store.tab")
+
+            Button {
+                isAssetStoreCloseHovered = false
+                viewModel.closeAssetStore()
+            } label: {
+                Text("\u{E5CD}")
+                    .font(AdaEditorMaterialSymbolFont.font(size: 12))
+                    .foregroundColor(isSelected ? theme.editorColors.text.opacity(0.75) : theme.editorColors.muted.opacity(0.70))
+                    .frame(width: compactChrome ? 24 : 18, height: compactChrome ? 24 : 18)
+                    .background(RoundedRectangleShape(cornerRadius: 4).fill(isSelected && !compactChrome ? theme.editorColors.surface.opacity(0.62) : .clear))
+            }
+            .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
+            .accessibilityLabel(closeTitle)
+            .accessibilityIdentifier("studio.asset-store.tab.close")
+            .onHover { isAssetStoreCloseHovered = $0 }
+            .onDisappear { isAssetStoreCloseHovered = false }
+            .padding(.trailing, 6)
+        }
+        .frame(height: tabHeight)
+        .modifier(EditorWorkspaceTabChrome(isSelected: isSelected, isDropTarget: false))
+    }
+
     #if !os(macOS) && !os(Windows) && !os(Linux)
         private func filesTab(in pane: EditorWorkbenchPane) -> some View {
             Button {
                 if pane == .primary {
                     studioTools?.showsPluginWorkbench = false
-                    showsAssetStore = false
+                    viewModel.deselectAssetStore()
                 }
+                viewModel.focusPane(pane)
                 filesBrowserPanes.insert(pane)
             } label: {
                 HStack(spacing: 7) {
@@ -287,7 +341,6 @@ extension EditorCenterWorkbench {
                 filesBrowserPanes.remove(viewModel.pane(for: document.id))
                 if viewModel.pane(for: document.id) == .primary {
                     studioTools?.showsPluginWorkbench = false
-                    showsAssetStore = false
                 }
                 onSelectDocument?(document.id) ?? viewModel.selectDocument(id: document.id)
             }) {
