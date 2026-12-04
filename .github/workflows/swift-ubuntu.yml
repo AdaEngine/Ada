@@ -40,3 +40,32 @@ jobs:
         env:
           ADAENGINE_HEADLESS: "0"
         run: swift build --scratch-path "$RUNNER_TEMP/ada-vulkan" --jobs 2 --target AdaRender
+
+  StudioExtensions:
+    name: Native Linux Studio extensions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ADAENGINE_HEADLESS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-ubuntu-swift
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libx11-dev libxi-dev libasound2-dev libvulkan-dev
+      - name: Test signed native worker lifecycle
+        run: |
+          export ADAENGINE_PACKAGE_PATH="$GITHUB_WORKSPACE"
+          LORE_LINUX_SDK_PATH="$(python3 script/ensure_linux_lore.py)"
+          ADAEDITOR_LORE_PACKAGE_PATH="$(python3 script/ensure_linux_lore.py --package)"
+          ADA_MCP_LOCAL_PATH="$(python3 script/ensure_windows_mcp.py)"
+          export LORE_LINUX_SDK_PATH ADAEDITOR_LORE_PACKAGE_PATH ADA_MCP_LOCAL_PATH
+          export LD_LIBRARY_PATH="$LORE_LINUX_SDK_PATH${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export ADAENGINE_NATIVE_EXTENSION_WORKER="$RUNNER_TEMP/ada-extension-worker"
+          go build -trimpath -o "$ADAENGINE_NATIVE_EXTENSION_WORKER" Editor/Tests/Fixtures/StudioExtensionWorker/main.go
+          swift test --package-path Editor --jobs 2 --filter 'EditorStudioExtension(Store|Package)Tests'

@@ -16,7 +16,7 @@ See the [External Asset Library walkthrough](EditorGuide.md#asset-store).
 
 ## Choose a tool launcher
 
-On Windows and macOS, declare a primary `placement` in the AdaScript `@tool`
+On Windows, Linux, and macOS, declare a primary `placement` in the AdaScript `@tool`
 annotation. Enable the tool for the current project in Studio Tools.
 
 | Placement | Where to open the tool |
@@ -192,7 +192,7 @@ object string. It runs in a fresh restricted runtime without the editor context.
 See [Ada AI permissions](CloudAI.md#studio-plugin-intents-and-tools).
 
 Studio APIs 1 and 2 support project-local AdaScript tools with a `.ui` panel in the
-native macOS/Windows workspace's right sidebar. Declare the desired hosts in `platforms`.
+native macOS, Windows, or Linux workspace's right sidebar. Declare the desired hosts in `platforms`.
 API 2 adds [animation authoring jobs](AnimationAuthoring.md) through the shared
 Animator/agent service. API 1 retains its existing document capabilities.
 Copy the complete [Animation Helper](Examples/StudioTools/AnimationHelper) into
@@ -228,12 +228,36 @@ persists it. The example creates empty entities with Transform components.
 
 ## Lifecycle and UI contract
 
-On Windows, separately distributed animation extensions also appear in Studio Tools
-after installation. **File → Install Extension from File…** verifies a signed archive.
-Compare the displayed publisher fingerprint with the release before installing. Each
-project separately grants access to the open model's rig. Studio owns preview and
-saving. Disable the extension before uninstalling it. Game assets saved by the
-extension remain readable. See [the complete animation workflow](AnimationAuthoring.md#generate-an-animation-with-kimodo-on-windows).
+On Windows x64 and Linux x64, an animation extension can ship the Studio tool and native worker in a
+signed archive. **File → Install Extension from File…** verifies the signature
+and file digests. Check the publisher fingerprint and enable the installed
+release in the current project's Studio Tools. See [the animation workflow](AnimationAuthoring.md#generate-animation-with-a-signed-extension).
+
+The protocol 4 archive manifest identifies the signed `.ada` source with `entryPoint`,
+the native executable with `worker`, and the target with `platform` (`windows-x64`
+or `linux-x64`). Set `transport` to `native`. Studio starts the verified executable
+with one absolute path to the protocol 3 job request. The `@tool` ID matches
+`extensionID`. The tool declares placement and registers the package's signed
+`.ui` with `editor.addPanel`. API 2 tools can request the `editor.animations.read`,
+`editor.animations.preview` and `editor.animations.write` permissions their panel uses.
+
+Windows workers use an `.exe` entry point. Studio gives the declared Linux worker
+permission to execute when staging the package. The extension owns any language
+runtime, dependencies, and setup messages. Install a matching native archive to
+upgrade an earlier package. Existing `.animlib` files remain portable.
+
+From a panel action or a `result` notification, a verified and enabled package
+can submit a map with `editor.requestExtension`. Other notifications update
+tool fields. To start work, pass `action: "run"` and the package's
+`parameters` map. Studio provides the authorized rig binding to that package's
+worker. The `onExtensionEvent(editor, notification)` callback receives `context` with
+`model` and `language`, `progress` with `code`, and `result` with a session-scoped
+`result` handle. Use the handle with `preview`, `discard` or `save`. Supply `name`
+when saving. An action can submit `cancel` to stop the active job. Studio reports
+`previewed`, `discarded`, `saved`, `cancelled` and `failed` events to the tool.
+Handles expire when the panel closes, consent changes or the originating target
+becomes stale. This interface is limited to the owning signed package. Project
+tools use `editor.animations.submit` and `editor.animations.poll` for their jobs.
 
 `@tool` supplies metadata. `activate(editor)` registers panels with:
 

@@ -24,11 +24,16 @@ public struct UISceneAsset: Asset {
 @MainActor
 public final class UISceneResources {
     public let rootURL: URL
+    private let verifiedFiles: [String: Data]?
     private var images: [URL: Image] = [:]
     private var documents: [URL: UISceneDocument] = [:]
     public private(set) var dependencies: Set<URL> = []
 
-    public init(rootURL: URL) { self.rootURL = rootURL.resolvingSymlinksInPath().standardizedFileURL }
+    /// When provided, verified files are the only source of resource bytes for this session.
+    public init(rootURL: URL, verifiedFiles: [String: Data]? = nil) {
+        self.rootURL = rootURL.resolvingSymlinksInPath().standardizedFileURL
+        self.verifiedFiles = verifiedFiles
+    }
 
     public func resolve(_ path: String, relativeTo source: URL? = nil) throws -> URL {
         let url: URL
@@ -54,7 +59,12 @@ public final class UISceneResources {
         if let image = images[url] {
             return image
         }
-        let image = try Image(contentsOf: url)
+        let image: Image
+        if let data = try verifiedBytes(at: url) {
+            image = try Image.decode(from: data, fileExtension: url.pathExtension)
+        } else {
+            image = try Image(contentsOf: url)
+        }
         images[url] = image
         return image
     }
@@ -64,13 +74,31 @@ public final class UISceneResources {
         if let document = documents[url] {
             return document
         }
-        let document = try UISceneDocument.decode(String(contentsOf: url, encoding: .utf8))
+        let source: String
+        if let data = try verifiedBytes(at: url) {
+            guard let text = String(data: data, encoding: .utf8) else { throw UIDiagnostic("Invalid signed UI text.") }
+            source = text
+        } else {
+            source = try String(contentsOf: url, encoding: .utf8)
+        }
+        let document = try UISceneDocument.decode(source)
         documents[url] = document
         return document
     }
 
+    private func verifiedBytes(at url: URL) throws -> Data? {
+        guard let verifiedFiles else {
+            return nil
+        }
+        guard url.path.hasPrefix(rootURL.path + "/"), let bytes = verifiedFiles[String(url.path.dropFirst(rootURL.path.count + 1))] else {
+            throw UIDiagnostic("The UI resource is outside the verified files.")
+        }
+        return bytes
+    }
+
     /// Publishes validated content from an unsaved editor document.
     public func publish(_ document: UISceneDocument, at url: URL) throws {
+        guard verifiedFiles == nil else { throw UIDiagnostic("Verified UI resources cannot be replaced by editor changes.") }
         try document.validate()
         documents[url.resolvingSymlinksInPath().standardizedFileURL] = document
     }

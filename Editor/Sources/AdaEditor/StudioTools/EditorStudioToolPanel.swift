@@ -22,7 +22,8 @@ final class EditorStudioToolPanel {
         catalog: UICatalog,
         overrides: [String: String],
         projectURL: URL,
-        previous: EditorStudioToolPanel? = nil
+        previous: EditorStudioToolPanel? = nil,
+        verifiedFiles: [String: Data]? = nil
     ) throws {
         id = definition.schema.id + ":" + contribution.id
         toolID = definition.schema.id
@@ -38,7 +39,13 @@ final class EditorStudioToolPanel {
             throw EditorStudioToolDiscovery.Failure("Panel UI must be a .ui resource inside the tool directory.")
         }
         let relative = String(sourceURL.path.dropFirst(projectURL.resolvingSymlinksInPath().path.count + 1))
-        let document = try UISceneDocument.decode(overrides[relative] ?? String(contentsOf: sourceURL, encoding: .utf8))
+        let resources = UISceneResources(rootURL: root, verifiedFiles: verifiedFiles)
+        let document: UISceneDocument
+        if verifiedFiles != nil {
+            document = try resources.load(sourceURL)
+        } else {
+            document = try UISceneDocument.decode(overrides[relative] ?? String(contentsOf: sourceURL, encoding: .utf8))
+        }
         let values = runtime.values.mapValues(Self.uiValue)
         let context = UIBindingContext(values: values)
         for input in document.inputs {
@@ -58,7 +65,6 @@ final class EditorStudioToolPanel {
             try runtime.validateAction(action)
             context.on(action) { _ in }
         }
-        let resources = UISceneResources(rootURL: root)
         for (path, content) in overrides where path.hasSuffix(".ui") {
             let url = projectURL.appendingPathComponent(path).resolvingSymlinksInPath().standardizedFileURL
             if url.path.hasPrefix(root.path + "/") {

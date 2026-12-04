@@ -98,7 +98,7 @@ final class EditorViewModel {
     @ObservationIgnored var csgPlayPreparation: Task<Void, Never>?
     var trackedScenePlay: EditorTrackedScenePlay?
     var isNewFileDialogPresented = false
-    #if os(Windows)
+    #if os(Windows) || os(Linux)
         let extensions = EditorStudioExtensionViewModel()
     #endif
     var pendingDeleteProjectItem: EditorProjectSidebarViewModel.Item?

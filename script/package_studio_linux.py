@@ -75,6 +75,12 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 exec "$root/ada-studio" --ada-studio-cli "$@"
 ''', encoding="utf-8")
         (directory / "adastudio").chmod(0o755)
+        (directory / "release.json").write_text(json.dumps({
+            "version": version,
+            "distribution": "standalone",
+            "platform": "linux",
+            "architecture": triple.split("-")[0],
+        }, indent=2) + "\n", encoding="utf-8")
         shutil.copy2(ROOT / "LICENSE", directory / "LICENSE-AdaEngine")
         # Swiftly's `swift` is a launcher, so derive the actual toolchain from compiler metadata.
         toolchain = Path(metadata["paths"]["runtimeResourcePath"]).parent.parent

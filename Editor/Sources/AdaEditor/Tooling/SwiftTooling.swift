@@ -1,4 +1,7 @@
 @preconcurrency import Foundation
+#if os(Linux)
+import Glibc
+#endif
 import GravityLanguageCore
 
 struct SwiftToolchain: Equatable, Sendable {
@@ -293,7 +296,23 @@ actor SwiftPMBuildProgressTracker {
 
 #if os(macOS) || os(Linux)
     actor EditorProcessRunner: EditorProcessRunning {
-        private var activeProcesses: [UUID: Process] = [:]
+        private struct RunningProcess {
+            let process: Process
+            let superviseTree: Bool
+
+            func stop() {
+                #if os(Linux)
+                // Foundation spawns Linux children in their own process group.
+                if superviseTree, process.processIdentifier > 0 {
+                    _ = Glibc.kill(-process.processIdentifier, SIGKILL)
+                    return
+                }
+                #endif
+                if process.isRunning { process.terminate() }
+            }
+        }
+
+        private var activeProcesses: [UUID: RunningProcess] = [:]
 
         func run(_ command: EditorProcessCommand) async -> EditorProcessResult {
             await run(command) { _ in }
@@ -318,7 +337,8 @@ actor SwiftPMBuildProgressTracker {
             process.standardError = error
             process.environment = EditorHostTools.mergedEnvironment(command.environment)
 
-            activeProcesses[processID] = process
+            let running = RunningProcess(process: process, superviseTree: command.superviseProcessTree)
+            activeProcesses[processID] = running
             defer { activeProcesses[processID] = nil }
 
             let terminationEvents = AsyncStream<Void> { continuation in
@@ -349,12 +369,17 @@ actor SwiftPMBuildProgressTracker {
             }
 
             let outputTask = Task {
-                await Self.collectOutput(from: output, stream: .standardOutput, output: outputHandler)
+                await Self.collectOutput(from: output, stream: .standardOutput, captureLimit: command.captureLimit, output: outputHandler)
             }
             let errorTask = Task {
-                await Self.collectOutput(from: error, stream: .standardError, output: outputHandler)
+                await Self.collectOutput(from: error, stream: .standardError, captureLimit: command.captureLimit, output: outputHandler)
             }
-            await terminationTask.value
+            await withTaskCancellationHandler {
+                await terminationTask.value
+            } onCancel: {
+                Task { await self.stopProcess(processID) }
+            }
+            if running.superviseTree { running.stop() }
 
             return await EditorProcessResult(
                 command: command,
@@ -367,10 +392,11 @@ actor SwiftPMBuildProgressTracker {
         nonisolated private static func collectOutput(
             from pipe: Pipe,
             stream: EditorProcessOutputStream,
+            captureLimit: Int?,
             output: @Sendable @escaping (EditorProcessOutputEvent) async -> Void
         ) async -> String {
             let handle = pipe.fileHandleForReading
-            let chunks = AsyncStream<Data> { continuation in
+            let chunks = AsyncStream<Data>(bufferingPolicy: captureLimit == nil ? .unbounded : .bufferingNewest(32)) { continuation in
                 handle.readabilityHandler = { readableHandle in
                     let data = readableHandle.availableData
                     guard !data.isEmpty else {
@@ -386,17 +412,21 @@ actor SwiftPMBuildProgressTracker {
             var collected = Data()
             for await data in chunks {
                 collected.append(data)
+                if let captureLimit, collected.count > captureLimit { collected = Data(collected.suffix(captureLimit)) }
                 if let text = String(bytes: data, encoding: .utf8), !text.isEmpty {
                     await output(EditorProcessOutputEvent(stream: stream, text: text))
                 }
             }
-            return String(bytes: collected, encoding: .utf8) ?? ""
+            return String(decoding: collected, as: UTF8.self)
+        }
+
+        private func stopProcess(_ id: UUID) {
+            guard let process = activeProcesses[id], process.superviseTree else { return }
+            process.stop()
         }
 
         func cancelAll() {
-            for process in activeProcesses.values where process.isRunning {
-                process.terminate()
-            }
+            for process in activeProcesses.values { process.stop() }
         }
     }
 #elseif !os(Windows)

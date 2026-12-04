@@ -7,6 +7,7 @@ struct EditorProcessCommand: Equatable, Sendable {
     var environment: [String: String]
     var displayName: String
     var captureLimit: Int?
+    var superviseProcessTree: Bool
 
     init(
         executablePath: String,
@@ -14,7 +15,8 @@ struct EditorProcessCommand: Equatable, Sendable {
         workingDirectory: URL,
         environment: [String: String] = [:],
         displayName: String? = nil,
-        captureLimit: Int? = nil
+        captureLimit: Int? = nil,
+        superviseProcessTree: Bool = false
     ) {
         self.executablePath = executablePath
         self.arguments = arguments
@@ -22,6 +24,7 @@ struct EditorProcessCommand: Equatable, Sendable {
         self.environment = environment
         self.displayName = displayName ?? ([URL(fileURLWithPath: executablePath).lastPathComponent] + arguments).joined(separator: " ")
         self.captureLimit = captureLimit
+        self.superviseProcessTree = superviseProcessTree
     }
 
     var shellDescription: String {

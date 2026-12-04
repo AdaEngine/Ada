@@ -46,7 +46,10 @@ extension UICatalog {
         let controlStateActions = ["pointerEnter", "pointerLeave", "focusGained", "focusLost"].map { UIActionSignature($0) }
         return [
             view("Text", [string("text", "Text")]) { AnyView(Text($0.string("text"))) },
-            view("ItemBoard", [.init("snapshot", type: .string, defaultValue: .string(""), isBinding: true), .init("command", type: .string, defaultValue: .string(""), isBinding: true)]) { c in
+            view(
+                "ItemBoard",
+                [.init("snapshot", type: .string, defaultValue: .string(""), isBinding: true), .init("command", type: .string, defaultValue: .string(""), isBinding: true)]
+            ) { c in
                 _ = try ItemBoardDocument.decode(c.string("snapshot"))
                 guard let resources = c.resources else { throw UIDiagnostic("ItemBoard requires a UI resource context.") }
                 return AnyView(ItemBoard(snapshot: c.textBinding("snapshot"), resources: resources, sourceURL: c.sourceURL, command: c.textBinding("command")))
@@ -156,7 +159,12 @@ extension UICatalog {
                 }
                 return c.controlStateEvents(for: Button(c.string("title")) { value.wrappedValue = .number((value.wrappedValue.number ?? 0) + 1) })
             },
-            view("ToggleButton", [string("title", "Toggle"), .init("isOn", type: .bool, defaultValue: .bool(false), isBinding: true)], content: .children, actions: controlStateActions) { c in
+            view(
+                "ToggleButton",
+                [string("title", "Toggle"), .init("isOn", type: .bool, defaultValue: .bool(false), isBinding: true)],
+                content: .children,
+                actions: controlStateActions
+            ) { c in
                 guard let binding = c.bindings["isOn"] else {
                     throw UIDiagnostic("ToggleButton requires an isOn binding.")
                 }
@@ -179,7 +187,15 @@ extension UICatalog {
                     set: { binding.wrappedValue = .bool($0) }
                 )))
             },
-            view("ChoicePicker", [string("label"), string("identifier"), .init("selection", type: .string, defaultValue: .string(""), isBinding: true), .init("options", type: .array, defaultValue: .array([.object(["label": .string("Option"), "value": .string("option")])]))]) { c in
+            view(
+                "ChoicePicker",
+                [
+                    string("label"),
+                    string("identifier"),
+                    .init("selection", type: .string, defaultValue: .string(""), isBinding: true),
+                    .init("options", type: .array, defaultValue: .array([.object(["label": .string("Option"), "value": .string("option")])])),
+                ]
+            ) { c in
                 guard let values = c.arguments["options"]?.array, !values.isEmpty, values.count <= 64 else {
                     throw UIDiagnostic("ChoicePicker requires 1...64 options.")
                 }
@@ -198,7 +214,8 @@ extension UICatalog {
                 return AnyView(Slider(value: Binding(get: { value.wrappedValue.number ?? lower }, set: { value.wrappedValue = .number($0) }), in: lower...upper, step: step))
             },
             view(
-                "TextField", [string("placeholder"), .init("text", type: .string, defaultValue: .string(""), isBinding: true)],
+                "TextField",
+                [string("placeholder"), .init("text", type: .string, defaultValue: .string(""), isBinding: true)],
                 actions: controlStateActions + [
                     .init("textInserted", parameters: [string("text"), string("inserted")]),
                     .init("textDeleted", parameters: [string("text"), string("deleted")])
@@ -216,8 +233,22 @@ extension UICatalog {
                         }
                 )
             },
-            view("TextEditor", [.init("text", type: .string, defaultValue: .string(""), isBinding: true)], actions: controlStateActions) { c in
-                c.controlStateEvents(for: TextEditor(text: c.textBinding("text")))
+            view(
+                "TextEditor",
+                [
+                    string("placeholder"),
+                    .init("text", type: .string, defaultValue: .string(""), isBinding: true),
+                    bool("showsLineNumbers", true),
+                    bool("wrapsLines"),
+                ],
+                actions: controlStateActions
+            ) { c in
+                c.controlStateEvents(for: TextEditor(
+                    c.string("placeholder"),
+                    text: c.textBinding("text"),
+                    showsLineNumbers: c.bool("showsLineNumbers"),
+                    wrapsLines: c.bool("wrapsLines")
+                ))
             },
             view("SearchBar", [string("prompt", "Search"), .init("text", type: .string, defaultValue: .string(""), isBinding: true)], actions: controlStateActions) { c in
                 c.controlStateEvents(for: SearchBar(text: c.textBinding("text"), prompt: c.string("prompt")))
@@ -237,7 +268,7 @@ extension UICatalog {
 }
 
 extension UIFactoryContext {
-    fileprivate func controlStateEvents(for control: some View) -> AnyView {
+    func controlStateEvents(for control: some View) -> AnyView {
         guard actions["focusGained"] != nil || actions["focusLost"] != nil ||
             actions["pointerEnter"] != nil || actions["pointerLeave"] != nil else { return AnyView(control) }
         return AnyView(control

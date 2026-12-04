@@ -9,7 +9,7 @@ extension EditorViewModel {
             toolStrip.rightTools.append(.init(identifier: "studioTools", title: "Studio Tools", icon: "\u{E869}"))
         }
         studioTools.open(projectURL: projectURL, editor: self)
-        #if os(Windows)
+        #if os(Windows) || os(Linux)
         Task { await extensions.reload() }
         #endif
     }

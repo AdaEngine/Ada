@@ -151,9 +151,9 @@ for placement, editing and supported surfaces.
 
 ## Edit bone animation
 
-On Windows, see [Generate an animation with Kimodo](AnimationAuthoring.md#generate-an-animation-with-kimodo-on-windows)
-to enable the separate extension in Studio Tools, launch it with **Plugins → Kimodo**,
-and save generated motion as an editable clip. Tool authors can [choose a launcher location](StudioTools.md#choose-a-tool-launcher).
+On Windows and Linux, see [Generate animation with a signed extension](AnimationAuthoring.md#generate-animation-with-a-signed-extension)
+to enable an extension in Studio Tools, open its panel and save generated motion as
+an editable clip. Tool authors can [choose a launcher location](StudioTools.md#choose-a-tool-launcher).
 
 Select a Model 3D entity and open **Animator → Bone Keyframes**. Extract an editable
 copy of an imported clip or create a clip from the rig's rest pose. Select bones,
