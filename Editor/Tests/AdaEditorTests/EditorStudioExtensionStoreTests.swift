@@ -7,20 +7,24 @@ import Testing
 
 @Suite
 struct EditorStudioExtensionStoreTests {
+    private static let platform = EditorStudioExtensionPlatform.current ?? .windowsX64
     @Test
     func rejectedUpdatePreservesInstalledWorkerAndUninstallRemovesIt() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
             .resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let store = EditorStudioExtensionStore(root: directory.appendingPathComponent("extensions", isDirectory: true), studioVersion: "1.2.0")
-        let first = try archive(in: directory, version: "1.0.0", key: .init())
+        let store = EditorStudioExtensionStore(root: directory.appendingPathComponent("extensions", isDirectory: true), studioVersion: "1.2.0", hostPlatform: Self.platform)
+        let signer = Curve25519.Signing.PrivateKey()
+        let first = try archive(in: directory, version: "1.0.0", key: signer)
         let candidate = try await store.inspect(first)
         let item = try await store.install(candidate)
 
         let differentPublisher = try archive(in: directory, version: "1.1.0", key: .init())
         let update = try await store.inspect(differentPublisher)
         await #expect(throws: EditorStudioExtensionError.publisherChanged) { try await store.install(update) }
+        let invalidWorker = try archive(in: directory, version: "1.2.0", key: signer, worker: Data("signed invalid worker".utf8))
+        await #expect(throws: EditorStudioExtensionError.invalidPackage) { try await store.inspect(invalidWorker) }
         #expect(await store.inventory() == [item])
 
         let worker = try await store.withWorker(for: item) { url in
@@ -34,7 +38,26 @@ struct EditorStudioExtensionStoreTests {
         #expect(!FileManager.default.fileExists(atPath: worker.path))
     }
 
-    #if os(Windows)
+    #if os(Windows) || os(Linux)
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["ADAENGINE_SIGNED_PANEL_TEST_ZIP"] != nil)) @MainActor
+    func packagedPanelParsesAndMounts() async throws {
+        let archive = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["ADAENGINE_SIGNED_PANEL_TEST_ZIP"]))
+        let contents = try EditorStudioExtensionManifest.open(archive)
+        for (name, data) in contents where name.hasSuffix(".ui") {
+            _ = try UISceneDocument.decode(try #require(String(data: data, encoding: .utf8)))
+        }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = EditorStudioExtensionStore(root: root, studioVersion: "1.2.0", hostPlatform: Self.platform)
+        let candidate = try await store.inspect(archive)
+        let item = try await store.install(candidate)
+        let package = try await store.toolPackage(for: item)
+        let workbench = EditorWorkbenchViewModel()
+        let panel = try EditorStudioExtensionSession.makePanel(package, catalog: workbench.uiCatalog, project: root)
+        defer { panel.runtime.deactivate() }
+        #expect(!panel.session.document.actions.isEmpty)
+    }
+
     @Test @MainActor
     func draftSaveChecksTheUnopenedLibraryAndWritesOrdinaryTracks() throws {
         let project = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -81,60 +104,151 @@ struct EditorStudioExtensionStoreTests {
         #expect(try saved.compiledClips(for: rig).count == 1)
     }
 
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["ADAENGINE_EXTENSION_WSL_TEST"] == "1"))
-    func signedWorkerProducesAnOrdinaryClipThroughWSL() async throws {
+    @Test @MainActor
+    func installedPanelUsesVerifiedResourcesAndPackageScopedRequests() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
             .resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let store = EditorStudioExtensionStore(root: directory.appendingPathComponent("extensions", isDirectory: true), studioVersion: "1.2.0")
-        let candidate = try await store.inspect(archive(in: directory, version: "1.0.0", key: .init(), worker: Self.animationWorker))
+        let store = EditorStudioExtensionStore(root: directory.appendingPathComponent("extensions", isDirectory: true), studioVersion: "1.2.0", hostPlatform: Self.platform)
+        let candidate = try await store.inspect(archive(in: directory, version: "1.0.0", key: .init()))
+        let item = try await store.install(candidate)
+        let package = try await store.toolPackage(for: item)
+
+        let ui = package.root.appendingPathComponent("Fixture.ui")
+        try Data("tampered UI".utf8).write(to: ui)
+        let workbench = EditorWorkbenchViewModel()
+        let panel = try EditorStudioExtensionSession.makePanel(package, catalog: workbench.uiCatalog, project: directory)
+        defer { panel.runtime.deactivate() }
+        #expect(panel.session.document.root.id == "fixture-controls")
+        let resources = try #require(panel.session.resources)
+        let replacement = try UISceneDocument.decode("format: ada.ui\nschemaVersion: 1\nroot: {id: injected, type: VStack}\n")
+        #expect(throws: UIDiagnostic.self) { try resources.publish(replacement, at: ui) }
+        #expect(try resources.load(ui).root.id == "fixture-controls")
+        try panel.runtime.deliverExtensionEvent(.object(["kind": .string("ready")]), inputs: [:])
+        #expect(panel.runtime.values["message"] == .string("ready"))
+        _ = try panel.runtime.perform("run", inputs: [:], scene: nil)
+        #expect(panel.runtime.takeExtensionRequests() == [.object(["action": .string("run"), "parameters": .object(["custom": .string("Two steps")])])])
+        await #expect(throws: EditorStudioExtensionError.invalidPackage) { try await store.toolPackage(for: item) }
+
+        let local = try AdaScriptToolRuntime(sources: package.verified.sources, schema: item.schema, grantedPermissions: item.schema.permissions)
+        try local.activate()
+        defer { local.deactivate() }
+        #expect(throws: (any Error).self) { try local.perform("run", inputs: [:], scene: nil) }
+        #expect(local.takeExtensionRequests().isEmpty)
+    }
+
+    @Test @MainActor
+    func preflightRejectsAnUnknownControlInAnInactiveBranch() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            .resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = EditorStudioExtensionStore(root: directory.appendingPathComponent("extensions", isDirectory: true), studioVersion: "1.2.0", hostPlatform: Self.platform)
+        let invalid = """
+            format: ada.ui
+            schemaVersion: 1
+            root:
+              id: branch
+              type: If
+              arguments: {condition: {value: false}}
+              children:
+                - {id: hidden, type: UnknownControl}
+                - {id: visible, type: VStack}
+            """
+        let candidate = try await store.inspect(archive(in: directory, version: "1.0.0", key: .init(), panel: invalid))
+        let package = EditorStudioExtensionStore.ToolPackage(root: directory, verified: candidate.verified, contents: candidate.contents)
+        #expect(throws: UIDiagnostic.self) {
+            try EditorStudioExtensionSession.makePanel(package, catalog: EditorWorkbenchViewModel().uiCatalog, project: directory)
+        }
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["ADAENGINE_NATIVE_EXTENSION_WORKER"] != nil))
+    func signedNativeWorkerProducesAnOrdinaryClipAndCancelsDescendants() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Motion Проверка " + UUID().uuidString, isDirectory: true)
+            .resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = EditorStudioExtensionStore(root: directory.appendingPathComponent("extensions", isDirectory: true), studioVersion: "1.2.0", hostPlatform: Self.platform)
+        let executable = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["ADAENGINE_NATIVE_EXTENSION_WORKER"]))
+        let payload = try Data(contentsOf: executable)
+        let candidate = try await store.inspect(archive(in: directory, version: "1.0.0", key: .init(), worker: payload))
         let item = try await store.install(candidate)
         let binding = AnimationRigBinding(sourceAsset: "Models/reference.glb", nodes: [
             .init(id: "root", name: "Root", restTranslation: .zero, restRotation: [0, 0, 0, 1], restScale: [1, 1, 1]),
         ])
         let worker = EditorStudioExtensionWorker(store: store)
-        let clip = try await worker.generate(item: item, prompt: "Two steps", duration: 1, binding: binding) { _ in }
+        let clip = try await worker.generate(item: item, parameters: .object(["custom": .string("Two steps")]), binding: binding) { _ in }
         #expect(clip.tracks.first?.nodeID == "root")
         #expect(clip.tracks.first?.keys.last?.value == [0, 0, 1])
         #expect(await store.inventory() == [item])
+
+        let marker = directory.appendingPathComponent("child-marker")
+        let events = AsyncStream<String>.makeStream()
+        let job = Task {
+            defer { events.continuation.finish() }
+            return try await worker.generate(
+                item: item,
+                parameters: .object(["custom": .string("Two steps"), "marker": .string(marker.path)]),
+                binding: binding
+            ) { status in events.continuation.yield(status) }
+        }
+        var statuses = events.stream.makeAsyncIterator()
+        #expect(await statuses.next() == "fixtureChildStarted")
+        job.cancel()
+        await #expect(throws: CancellationError.self) { try await job.value }
+        try await Task.sleep(for: .seconds(2.2))
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
     }
 
-    private static let animationWorker = """
-    #!/bin/bash
-    set -eu
-    python3 -B - "$1" <<'PY'
-    import json
-    from pathlib import Path
-    import sys
-    path = Path(sys.argv[1])
-    request = json.loads(path.read_text())
-    assert request['binding']['sourceAsset'] == ''
-    identity = {'protocolVersion': request['protocolVersion'], 'jobID': request['jobID']}
-    track = {'id': 'root-motion', 'nodeID': request['binding']['nodes'][0]['id'], 'channel': 'translation',
-             'interpolation': 'linear', 'keys': [{'id': 'first', 'time': 0, 'value': [0, 0, 0]},
-                                                  {'id': 'last', 'time': 1, 'value': [0, 0, 1]}]}
-    clip = {'id': 'generated-clip', 'name': 'Fixture motion', 'duration': 1, 'repeats': True, 'tracks': [track]}
-    path.with_name('clip.json').write_text(json.dumps({**identity, 'clip': clip}))
-    print(json.dumps({**identity, 'status': 'completed'}))
-    PY
-    """
     #endif
 
-    private func archive(in directory: URL, version: String, key: Curve25519.Signing.PrivateKey, worker: String = "exit 0\n") throws -> URL {
-        let body = Data(worker.utf8)
+    private func archive(
+        in directory: URL,
+        version: String,
+        key: Curve25519.Signing.PrivateKey,
+        worker: Data? = nil,
+        panel: String? = nil
+    ) throws -> URL {
+        let workerName = Self.platform == .windowsX64 ? "worker.exe" : "worker"
+        let payload = [
+            workerName: worker ?? StudioExtensionTestExecutable.header(for: Self.platform),
+            "Fixture.ada": Data("""
+                @tool(id: "org.example.smoke-motion", name: "Motion Fixture", api: 2,
+                platforms: ["windows", "linux"], permissions: ["editor.animations.read"])
+                class MotionFixture {
+                    @export var message = "";
+                    func activate(editor) { editor.addPanel(id: "main", title: "Motion Fixture", location: "right", ui: "Fixture.ui"); }
+                    func onExtensionEvent(editor, notification) { message = notification["kind"]; }
+                    func run(editor) { editor.requestExtension(["action": "run", "parameters": ["custom": "Two steps"]]); }
+                }
+                """.utf8),
+            "Fixture.ui": Data((panel ?? """
+                format: ada.ui
+                schemaVersion: 1
+                inputs:
+                  - {name: message, type: string, defaultValue: ''}
+                actions:
+                  - {name: run}
+                root:
+                  id: fixture-controls
+                  type: Button
+                  arguments: {title: {binding: message}}
+                  actions: {action: run}
+                """).utf8),
+        ]
         let manifest = try JSONSerialization.data(withJSONObject: [
-            "extensionID": "org.example.smoke-motion", "platform": "windows-x64", "version": version,
-            "minimumStudioVersion": "1.2.0", "protocolVersion": 2, "worker": "worker.sh", "distribution": "Ubuntu",
+            "extensionID": "org.example.smoke-motion", "platform": Self.platform.rawValue, "version": version,
+            "minimumStudioVersion": "1.2.0", "protocolVersion": 4, "worker": workerName,
+            "entryPoint": "Fixture.ada", "transport": "native",
             "publisherKey": key.publicKey.rawRepresentation.base64EncodedString(), "capability": "animation.generate",
-            "panel": ["title": ["en": "Fixture", "ru": "Пример"], "clipName": ["en": "Motion", "ru": "Движение"]],
-            "files": ["worker.sh": EditorStudioExtensionManifest.digest(body)],
+            "files": payload.mapValues(EditorStudioExtensionManifest.digest),
         ])
         let archive = directory.appendingPathComponent(version + ".zip")
-        try EditorPublicationZIP.encode([
-            .init(path: "worker.sh", data: body), .init(path: "manifest.json", data: manifest),
-            .init(path: "manifest.sig", data: try key.signature(for: manifest)),
-        ]).write(to: archive)
+        let files = payload.merging([
+            "manifest.json": manifest, "manifest.sig": try key.signature(for: manifest),
+        ]) { first, _ in first }
+        try EditorPublicationZIP.encode(files.map { .init(path: $0.key, data: $0.value) }).write(to: archive)
         return archive
     }
 }

@@ -280,6 +280,8 @@ public enum AdaScriptToolPlatform: String, CaseIterable, Equatable, Sendable {
     case macOS = "macos"
     /// The native Windows Ada Studio host.
     case windows
+    /// The native Linux Ada Studio host.
+    case linux
     /// The native iPadOS AdaEditor host.
     case iPadOS = "ipados"
 }

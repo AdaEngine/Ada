@@ -176,7 +176,7 @@ final class EditorAnimationAssetWorkspace {
         refreshLibrary()
     }
 
-    #if os(Windows)
+    #if os(Windows) || os(Linux)
         struct ExtensionTarget: Equatable {
             enum Revision: Equatable { case missing, open(String), onDisk(String) }
 

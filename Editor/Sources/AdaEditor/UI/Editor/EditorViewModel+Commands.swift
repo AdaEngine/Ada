@@ -855,7 +855,7 @@ extension EditorViewModel {
             toggleDebugOverlay(.focusedNode)
         case .newFile, .newProject, .openProject, .importAssets, .save, .saveAll, .findInFile, .findInProject, .navigateBack, .navigateForward:
             return handleFileMenuCommand(command)
-        #if os(Windows)
+        #if os(Windows) || os(Linux)
         case .installStudioExtension:
             guard projectURL != nil else {
                 return false

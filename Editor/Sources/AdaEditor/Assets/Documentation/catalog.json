@@ -283,11 +283,11 @@
       },
       {
         "kind": "text",
-        "text": "On Windows, see Generate an animation with Kimodo\nto enable the separate extension in Studio Tools, launch it with **Plugins → Kimodo**,\nand save generated motion as an editable clip. Tool authors can choose a launcher location.",
+        "text": "On Windows and Linux, see Generate animation with a signed extension\nto enable an extension in Studio Tools, open its panel and save generated motion as\nan editable clip. Tool authors can choose a launcher location.",
         "level": 0,
         "links": [
           {
-            "title": "Generate an animation with Kimodo",
+            "title": "Generate animation with a signed extension",
             "destination": "EditorAnimationAuthoring"
           },
           {
@@ -2589,62 +2589,31 @@
       },
       {
         "kind": "heading",
-        "text": "Generate an animation with Kimodo on Windows",
+        "text": "Generate animation with a signed extension",
         "level": 2,
         "links": []
       },
       {
         "kind": "text",
-        "text": "Kimodo is a separately installed animation extension for Windows x64 Studio.\nDownload a signed ZIP for your Studio version from the Kimodo Motion Plugin releases.\nOpen your project and select **File → Install Extension from File…**. Compare the\ndisplayed signing key fingerprint with the publisher's release, then click\n**Trust Publisher and Install**. Open **Studio Tools**, select **Kimodo**, and\nclick **Allow and Enable** to grant access to the current project's rig data.\nRepeat these steps to update. Packages from the original preview need a new ZIP\nwith the extension panel. Existing animations and model downloads can be reused.",
-        "level": 0,
-        "links": [
-          {
-            "title": "Kimodo Motion Plugin releases",
-            "destination": "https://github.com/AdaEngine/Kimodo-Motion-Plugin/releases"
-          }
-        ]
-      },
-      {
-        "kind": "text",
-        "text": "The worker runs in Ubuntu on WSL 2 and uses the Windows NVIDIA driver with CUDA\nsupport inside WSL. First use downloads the model and runtime dependencies. Open\nthe Llama 3 model page,\nrequest access, then create a read token in Hugging Face settings.\nIf the Hugging Face CLI is available in Ubuntu, run `hf auth login`. The default\nLinux credential file can also be configured from the Ubuntu terminal with:",
-        "level": 0,
-        "links": [
-          {
-            "title": "Llama 3 model page",
-            "destination": "https://huggingface.co/meta-llama/Meta-Llama-3-8B-Instruct"
-          },
-          {
-            "title": "Hugging Face settings",
-            "destination": "https://huggingface.co/settings/tokens"
-          }
-        ]
-      },
-      {
-        "kind": "code",
-        "text": "mkdir -p \"$HOME/.cache/huggingface\"\nread -rs -p 'Hugging Face read token: ' kimodo_hf_token\nprintf '\\n'\n(umask 077; printf '%s' \"$kimodo_hf_token\" > \"$HOME/.cache/huggingface/token\")\nchmod 600 \"$HOME/.cache/huggingface/token\"\nunset kimodo_hf_token",
-        "language": "bash",
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "The generation process runs on your computer and reads credentials from the Linux\nuser's Hugging Face environment or credential cache.",
+        "text": "On Windows x64 or Linux x64, download a signed native extension ZIP for your\noperating system and Studio version. In an open\nproject, choose **File → Install Extension from File…** and compare the displayed\nsigning fingerprint with the publisher's. Choose **Trust Publisher and Install**.\nUnder **Studio Tools**, select the installed extension, review the permissions and\nchoose **Allow and Enable** for the current project.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
-        "text": "Import and open the Ada humanoid reference model.\nThe first profile expects `Root`, `Spine`, `Head`, `ArmL`, `ForeArmL`, `ArmR`,\n`ForeArmR`, `LegL`, `LowerLegL`, `LegR` and `LowerLegR` in the reference hierarchy.\nChoose **Plugins → Kimodo** from the top menu bar with the model's tab active.\nStudio disables the command while a different kind of tab is active. Earlier\npackages without a launcher still open under **Studio Tools → Kimodo**.\nIn the Kimodo panel, enter `A person takes two steps forward and waves with their\nright hand.`, set **Duration in seconds** to `4`, and click **Generate**. The form\nshows setup and generation status and offers cancellation. Review the motion in\nthe model viewport, name the clip and choose **Save Clip…** to keep the editable\nkeys in the model's `.animlib` library.",
+        "text": "Open the GLB/glTF model you want to animate. Open the extension from its declared\nlauncher, such as **Plugins** in the top menu bar. The extension supplies its own\npanel, input fields and setup requirements. For example, enter `A person takes\ntwo steps forward and waves with their right hand.` and select four seconds in a\ntext-driven tool. Follow the tool's setup instructions and generate the motion.\nThe result can be previewed in the model viewport and saved as an\neditable `.animlib` clip through the extension's save action.",
         "level": 0,
-        "links": [
-          {
-            "title": "Ada humanoid reference model",
-            "destination": "https://github.com/AdaEngine/AdaEngine/blob/main/Tests/AdaAssetsTests/Fixtures/TestHumanoid.glb"
-          }
-        ]
+        "links": []
       },
       {
         "kind": "text",
-        "text": "If Studio rejects the ZIP, download the release again and check its minimum\nStudio version and publisher fingerprint. If it reports missing CUDA, check\n`nvidia-smi` in Ubuntu before retrying. For a rig error, open the reference humanoid\nand retry. To remove the panel, choose **Disable Extension**, then **Uninstall\nExtension** under Studio Tools. Saved `.animlib` clips remain editable and play\nin Studio and in exported projects using the standard animation player.",
+        "text": "Install the native ZIP from the same publisher to upgrade an older package. Each\nproject grants access to the installed release. To remove an extension,\nchoose **Disable Extension** and **Uninstall Extension** in Studio Tools. Saved\n`.animlib` clips stay editable and play in exported projects using the standard\nanimation player.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "When installing Studio from source with `python ada_tool.py install studio`, set\n`ADA_STUDIO_VERSION` to the version of Studio being packaged. Signed extensions\ncompare their minimum Studio version with the version in the Standalone distribution.",
         "level": 0,
         "links": []
       },
@@ -5169,7 +5138,7 @@
       },
       {
         "kind": "text",
-        "text": "On Windows and macOS, declare a primary `placement` in the AdaScript `@tool`\nannotation. Enable the tool for the current project in Studio Tools.",
+        "text": "On Windows, Linux, and macOS, declare a primary `placement` in the AdaScript `@tool`\nannotation. Enable the tool for the current project in Studio Tools.",
         "level": 0,
         "links": []
       },
@@ -5335,7 +5304,7 @@
       },
       {
         "kind": "text",
-        "text": "Studio APIs 1 and 2 support project-local AdaScript tools with a `.ui` panel in the\nnative macOS/Windows workspace's right sidebar. Declare the desired hosts in `platforms`.\nAPI 2 adds animation authoring jobs through the shared\nAnimator/agent service. API 1 retains its existing document capabilities.\nCopy the complete [Animation Helper](Examples/StudioTools/AnimationHelper) into\n`Tools/AnimationHelper` to inspect/extract/edit/save a clip with the job API.\nOpen **Studio Tools** using the wrench icon,\nreview the access dialog and click **Allow and Enable** before the tool code or\nits `.ui` is activated. The panel contains the tool interface plus reload/settings\nicons. Enablement, versions and access management live in **Settings → Project →\nStudio Tools**. **Revoke Access** immediately retires panels and pending actions.",
+        "text": "Studio APIs 1 and 2 support project-local AdaScript tools with a `.ui` panel in the\nnative macOS, Windows, or Linux workspace's right sidebar. Declare the desired hosts in `platforms`.\nAPI 2 adds animation authoring jobs through the shared\nAnimator/agent service. API 1 retains its existing document capabilities.\nCopy the complete [Animation Helper](Examples/StudioTools/AnimationHelper) into\n`Tools/AnimationHelper` to inspect/extract/edit/save a clip with the job API.\nOpen **Studio Tools** using the wrench icon,\nreview the access dialog and click **Allow and Enable** before the tool code or\nits `.ui` is activated. The panel contains the tool interface plus reload/settings\nicons. Enablement, versions and access management live in **Settings → Project →\nStudio Tools**. **Revoke Access** immediately retires panels and pending actions.",
         "level": 0,
         "links": [
           {
@@ -5376,14 +5345,32 @@
       },
       {
         "kind": "text",
-        "text": "On Windows, separately distributed animation extensions also appear in Studio Tools\nafter installation. **File → Install Extension from File…** verifies a signed archive.\nCompare the displayed publisher fingerprint with the release before installing. Each\nproject separately grants access to the open model's rig. Studio owns preview and\nsaving. Disable the extension before uninstalling it. Game assets saved by the\nextension remain readable. See the complete animation workflow.",
+        "text": "On Windows x64 and Linux x64, an animation extension can ship the Studio tool and native worker in a\nsigned archive. **File → Install Extension from File…** verifies the signature\nand file digests. Check the publisher fingerprint and enable the installed\nrelease in the current project's Studio Tools. See the animation workflow.",
         "level": 0,
         "links": [
           {
-            "title": "the complete animation workflow",
+            "title": "the animation workflow",
             "destination": "EditorAnimationAuthoring"
           }
         ]
+      },
+      {
+        "kind": "text",
+        "text": "The protocol 4 archive manifest identifies the signed `.ada` source with `entryPoint`,\nthe native executable with `worker`, and the target with `platform` (`windows-x64`\nor `linux-x64`). Set `transport` to `native`. Studio starts the verified executable\nwith one absolute path to the protocol 3 job request. The `@tool` ID matches\n`extensionID`. The tool declares placement and registers the package's signed\n`.ui` with `editor.addPanel`. API 2 tools can request the `editor.animations.read`,\n`editor.animations.preview` and `editor.animations.write` permissions their panel uses.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Windows workers use an `.exe` entry point. Studio gives the declared Linux worker\npermission to execute when staging the package. The extension owns any language\nruntime, dependencies, and setup messages. Install a matching native archive to\nupgrade an earlier package. Existing `.animlib` files remain portable.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "From a panel action or a `result` notification, a verified and enabled package\ncan submit a map with `editor.requestExtension`. Other notifications update\ntool fields. To start work, pass `action: \"run\"` and the package's\n`parameters` map. Studio provides the authorized rig binding to that package's\nworker. The `onExtensionEvent(editor, notification)` callback receives `context` with\n`model` and `language`, `progress` with `code`, and `result` with a session-scoped\n`result` handle. Use the handle with `preview`, `discard` or `save`. Supply `name`\nwhen saving. An action can submit `cancel` to stop the active job. Studio reports\n`previewed`, `discarded`, `saved`, `cancelled` and `failed` events to the tool.\nHandles expire when the panel closes, consent changes or the originating target\nbecomes stale. This interface is limited to the owning signed package. Project\ntools use `editor.animations.submit` and `editor.animations.poll` for their jobs.",
+        "level": 0,
+        "links": []
       },
       {
         "kind": "text",

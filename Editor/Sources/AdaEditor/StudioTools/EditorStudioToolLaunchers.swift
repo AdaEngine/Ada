@@ -6,7 +6,7 @@ struct EditorStudioToolLauncher: Equatable, Identifiable {
     enum Destination: Equatable {
         case script(panel: String, instance: ObjectIdentifier)
         case library(String, instance: ObjectIdentifier)
-        #if os(Windows)
+        #if os(Windows) || os(Linux)
         case extensionPanel(id: String, release: String)
         #endif
     }
@@ -43,7 +43,7 @@ struct EditorStudioToolLauncher: Equatable, Identifiable {
 
 extension EditorStudioToolHost {
     var placedToolIDs: Set<String> {
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(Linux)
         Set(definitions.filter { $0.schema.placement != nil }.map { $0.schema.id })
         #else
         []
@@ -56,7 +56,7 @@ extension EditorStudioToolHost {
 
 extension EditorViewModel {
     var studioToolLaunchers: [EditorStudioToolLauncher] {
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(Linux)
         let project = studioTools.projectGeneration
         guard let projectURL, studioTools.isOpen(for: projectURL) else {
             return []
@@ -101,19 +101,19 @@ extension EditorViewModel {
                 destination: destination
             )
         }
-        #if os(Windows)
+        #if os(Windows) || os(Linux)
         launchers += extensions.inventory.compactMap { item in
-            guard let placement = item.manifest.placement, extensions.isEnabled(item, project: projectURL) else {
+            guard let placement = item.schema.placement, extensions.isEnabled(item, project: projectURL) else {
                 return nil
             }
             let id = "studio.extension." + item.id
             return .init(
                 id: id,
                 project: project,
-                title: item.manifest.panel.title.localized,
+                title: item.schema.name,
                 placement: placement,
-                icon: EditorStudioToolLauncher.symbol(item.manifest.icon),
-                isAvailable: isAvailable(item.manifest.context, id: id),
+                icon: EditorStudioToolLauncher.symbol(item.schema.icon),
+                isAvailable: isAvailable(item.schema.context, id: id),
                 destination: .extensionPanel(id: item.id, release: item.release)
             )
         }
@@ -128,7 +128,7 @@ extension EditorViewModel {
         guard let current = availableStudioTool(matching: launcher) else {
             return
         }
-        #if os(Windows)
+        #if os(Windows) || os(Linux)
         if case let .extensionPanel(id, release) = current.destination,
            let item = extensions.inventory.first(where: { $0.id == id && $0.release == release }) {
             let documentID = workbench.activeDocumentID
@@ -137,7 +137,7 @@ extension EditorViewModel {
                     await extensions.reload()
                     return
                 }
-                guard item.manifest.context == nil || workbench.activeDocumentID == documentID,
+                guard item.schema.context == nil || workbench.activeDocumentID == documentID,
                       let latest = availableStudioTool(matching: current) else { return }
                 presentStudioTool(latest)
             }
@@ -212,7 +212,7 @@ struct EditorStudioToolDestinationView: View {
                 EditorStudioPluginWorkbench(host: model.studioTools, library: library)
                     .id(ObjectIdentifier(library))
             }
-        #if os(Windows)
+        #if os(Windows) || os(Linux)
         case let .extensionPanel(id, release):
             if let project = model.projectURL, let item = model.extensions.inventory.first(where: { $0.id == id && $0.release == release }) {
                 EditorStudioExtensionToolContent(item: item, model: model.extensions, workbench: model.workbench, project: project)

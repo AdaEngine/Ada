@@ -21,7 +21,7 @@ enum EditorMenuCommand: CaseIterable {
     case showMovieMaker
     case debugOverlayOff, debugOverlayRedraw, debugOverlayLayoutBounds, debugOverlayHitTestTarget, debugOverlayFocusedNode
     case newFile, newProject, openProject, importAssets, save, saveAll, closeEditor
-    #if os(Windows)
+    #if os(Windows) || os(Linux)
         case installStudioExtension
     #endif
     case undo, redo, cut, copy, paste, selectAll, findInFile, findInProject
@@ -194,7 +194,7 @@ enum EditorMenuBar {
             projectMenu(includesAssetStore: includesAssetStore, workbenchCommand: workbenchCommand),
             buildMenu(), codeMenu(), windowMenu(),
         ]
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(Linux)
         if let workspace, workspace.projectURL != nil {
             menus.append(pluginsMenu(workspace))
         }
@@ -268,7 +268,7 @@ enum EditorMenuBar {
                 item("Close Window", command: .closeEditor, key: .w, modifiers: [.main, .shift]),
             ]
         )
-        #if os(Windows)
+        #if os(Windows) || os(Linux)
             file.add(item("Install Extension from File…", command: .installStudioExtension))
         #endif
         return file

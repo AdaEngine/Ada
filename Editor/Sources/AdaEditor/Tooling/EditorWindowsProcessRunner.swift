@@ -21,7 +21,7 @@ actor EditorProcessRunner: EditorProcessRunning {
                 arguments: command.arguments,
                 directory: command.workingDirectory,
                 environment: EditorHostTools.mergedEnvironment(command.environment),
-                superviseTree: false
+                superviseTree: command.superviseProcessTree
             )
             try? process.input.close()
         } catch {
@@ -38,6 +38,7 @@ actor EditorProcessRunner: EditorProcessRunning {
             async let stderr = Self.collect(process.error, stream: .standardError, captureLimit: command.captureLimit, output: output)
             var code: Int32 = 1
             for await status in process.exit { code = status }
+            if command.superviseProcessTree { process.terminate() }
             return await EditorProcessResult(command: command, exitCode: code, standardOutput: stdout, standardError: stderr)
         }
         return await withTaskCancellationHandler {

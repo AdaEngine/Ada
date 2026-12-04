@@ -176,7 +176,7 @@ let package = Package(
                 .copy("Assets")
             ],
             swiftSettings: editorSwiftSettings,
-            linkerSettings: windowsIconLinkerSettings
+            linkerSettings: windowsIconLinkerSettings + [.linkedLibrary("stdc++", .when(platforms: [.linux]))]
         ),
         .testTarget(
             name: "AdaEditorTests",

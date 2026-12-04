@@ -39,54 +39,32 @@ does not reload the model. Open a writable scene, return to the GLB and select
 destination from the menu. Save an edited library before placing the model. Its
 saved library references accompany the selected authored clip or graph.
 
-## Generate an animation with Kimodo on Windows
+## Generate animation with a signed extension
 
-Kimodo is a separately installed animation extension for Windows x64 Studio.
-Download a signed ZIP for your Studio version from the [Kimodo Motion Plugin releases](https://github.com/AdaEngine/Kimodo-Motion-Plugin/releases).
-Open your project and select **File → Install Extension from File…**. Compare the
-displayed signing key fingerprint with the publisher's release, then click
-**Trust Publisher and Install**. Open **Studio Tools**, select **Kimodo**, and
-click **Allow and Enable** to grant access to the current project's rig data.
-Repeat these steps to update. Packages from the original preview need a new ZIP
-with the extension panel. Existing animations and model downloads can be reused.
+On Windows x64 or Linux x64, download a signed native extension ZIP for your
+operating system and Studio version. In an open
+project, choose **File → Install Extension from File…** and compare the displayed
+signing fingerprint with the publisher's. Choose **Trust Publisher and Install**.
+Under **Studio Tools**, select the installed extension, review the permissions and
+choose **Allow and Enable** for the current project.
 
-The worker runs in Ubuntu on WSL 2 and uses the Windows NVIDIA driver with CUDA
-support inside WSL. First use downloads the model and runtime dependencies. Open
-the [Llama 3 model page](https://huggingface.co/meta-llama/Meta-Llama-3-8B-Instruct),
-request access, then create a read token in [Hugging Face settings](https://huggingface.co/settings/tokens).
-If the Hugging Face CLI is available in Ubuntu, run `hf auth login`. The default
-Linux credential file can also be configured from the Ubuntu terminal with:
+Open the GLB/glTF model you want to animate. Open the extension from its declared
+launcher, such as **Plugins** in the top menu bar. The extension supplies its own
+panel, input fields and setup requirements. For example, enter `A person takes
+two steps forward and waves with their right hand.` and select four seconds in a
+text-driven tool. Follow the tool's setup instructions and generate the motion.
+The result can be previewed in the model viewport and saved as an
+editable `.animlib` clip through the extension's save action.
 
-```bash
-mkdir -p "$HOME/.cache/huggingface"
-read -rs -p 'Hugging Face read token: ' kimodo_hf_token
-printf '\n'
-(umask 077; printf '%s' "$kimodo_hf_token" > "$HOME/.cache/huggingface/token")
-chmod 600 "$HOME/.cache/huggingface/token"
-unset kimodo_hf_token
-```
+Install the native ZIP from the same publisher to upgrade an older package. Each
+project grants access to the installed release. To remove an extension,
+choose **Disable Extension** and **Uninstall Extension** in Studio Tools. Saved
+`.animlib` clips stay editable and play in exported projects using the standard
+animation player.
 
-The generation process runs on your computer and reads credentials from the Linux
-user's Hugging Face environment or credential cache.
-
-Import and open the [Ada humanoid reference model](https://github.com/AdaEngine/AdaEngine/blob/main/Tests/AdaAssetsTests/Fixtures/TestHumanoid.glb).
-The first profile expects `Root`, `Spine`, `Head`, `ArmL`, `ForeArmL`, `ArmR`,
-`ForeArmR`, `LegL`, `LowerLegL`, `LegR` and `LowerLegR` in the reference hierarchy.
-Choose **Plugins → Kimodo** from the top menu bar with the model's tab active.
-Studio disables the command while a different kind of tab is active. Earlier
-packages without a launcher still open under **Studio Tools → Kimodo**.
-In the Kimodo panel, enter `A person takes two steps forward and waves with their
-right hand.`, set **Duration in seconds** to `4`, and click **Generate**. The form
-shows setup and generation status and offers cancellation. Review the motion in
-the model viewport, name the clip and choose **Save Clip…** to keep the editable
-keys in the model's `.animlib` library.
-
-If Studio rejects the ZIP, download the release again and check its minimum
-Studio version and publisher fingerprint. If it reports missing CUDA, check
-`nvidia-smi` in Ubuntu before retrying. For a rig error, open the reference humanoid
-and retry. To remove the panel, choose **Disable Extension**, then **Uninstall
-Extension** under Studio Tools. Saved `.animlib` clips remain editable and play
-in Studio and in exported projects using the standard animation player.
+When installing Studio from source with `python ada_tool.py install studio`, set
+`ADA_STUDIO_VERSION` to the version of Studio being packaged. Signed extensions
+compare their minimum Studio version with the version in the Standalone distribution.
 
 ## Timeline and keys
 

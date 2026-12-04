@@ -19,6 +19,13 @@ registrations remain unavailable in this initial host.
 Guide: [StudioTools.md](../../Documentation/StudioTools.md).
 Coverage: [EditorStudioToolsTests.swift](../../Tests/AdaEditorTests/EditorStudioToolsTests.swift).
 
+Signed animation extensions on Windows x64 and Linux x64 use their own AdaScript
+panel and a verified native worker. Studio checks the package signature and
+current project consent, passes the authorized rig, supervises the native job,
+and validates the returned clip before preview or save. Coverage includes
+[host matching and signatures](../../Tests/AdaEditorTests/EditorStudioExtensionPackageTests.swift)
+and [native launch and cancellation](../../Tests/AdaEditorTests/EditorStudioExtensionStoreTests.swift).
+
 Desktop and visionOS Studio offer an **Editor / Agent** interface switch in the top
 bar. Agent Interface uses a project session tree, conversation tabs, the existing
 agent transcript/composer and a document workspace opened on demand. Its right

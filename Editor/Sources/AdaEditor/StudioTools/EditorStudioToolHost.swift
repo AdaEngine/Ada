@@ -17,6 +17,8 @@ enum EditorStudioToolsPlatform {
     static var current: AdaScriptToolPlatform? {
         #if os(Windows)
         .windows
+        #elseif os(Linux)
+        .linux
         #elseif os(macOS)
         .macOS
         #elseif os(iOS)

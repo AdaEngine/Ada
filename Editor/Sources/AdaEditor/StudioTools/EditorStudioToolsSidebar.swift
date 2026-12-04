@@ -20,7 +20,7 @@ struct EditorStudioToolsSidebar: View {
                     size: actionSize
                 ) {
                     host.reload()
-                    #if os(Windows)
+                    #if os(Windows) || os(Linux)
                     if let viewModel { Task { await viewModel.extensions.reload() } }
                     #endif
                 }
@@ -34,7 +34,7 @@ struct EditorStudioToolsSidebar: View {
                 )
             }
             RectangleShape().fill(theme.editorColors.border).frame(height: 1)
-            #if os(Windows)
+            #if os(Windows) || os(Linux)
             if let viewModel, let project = viewModel.projectURL {
                 EditorStudioExtensionPane(model: viewModel.extensions, workbench: viewModel.workbench, project: project)
             }
@@ -50,7 +50,7 @@ struct EditorStudioToolsSidebar: View {
     }
 
     private var showsProjectTools: Bool {
-        #if os(Windows)
+        #if os(Windows) || os(Linux)
         viewModel?.extensions.selectedItem == nil
         #else
         true
@@ -95,7 +95,7 @@ struct EditorStudioToolsSidebar: View {
     private var actionSize: Float { EditorStudioToolsPlatform.usesTouchLayout ? 44 : 26 }
 
     private var hasInstalledExtensions: Bool {
-        #if os(Windows)
+        #if os(Windows) || os(Linux)
         viewModel?.extensions.inventory.isEmpty == false
         #else
         false
@@ -135,11 +135,12 @@ struct EditorStudioToolsRow: View {
 
 struct EditorStudioScriptPanelView: View {
     let panel: EditorStudioToolPanel
+    var showsTitle = true
     @Environment(\.theme) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(panel.title).font(.system(size: 14, weight: .semibold))
+            if showsTitle { Text(panel.title).font(.system(size: 14, weight: .semibold)) }
             if let error = panel.error {
                 Text(error).foregroundColor(theme.editorColors.danger).font(.system(size: 11))
             }

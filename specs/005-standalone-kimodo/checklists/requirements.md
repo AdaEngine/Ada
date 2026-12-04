@@ -1,8 +1,13 @@
-# Requirements review
+# Requirements checklist
 
-- [ ] Does the ownership boundary cover the panel, localization, worker, model adapter and release configuration? [FR-001, FR-002]
-- [ ] Are installation, per-project enablement and rollback distinct operations with observable outcomes? [FR-003, FR-005]
-- [ ] Are the data sent to the worker and the host's acceptance criteria for a returned clip specified? [FR-004]
-- [ ] Is the fate of a pending result clear when the project, rig or installed version changes? [FR-004, FR-005]
-- [ ] Are the old ZIP transition, existing clips and existing model caches covered? [FR-006]
-- [ ] Do the Windows acceptance checks cover a clean package, live generation, cancellation, visual states and saved playback? [SC-001 through SC-004]
+- [x] The specification assigns provider UI, scripts, setup, localization and motion conversion to the package.
+- [x] The host contract names the verified launcher and narrowly scoped job operations.
+- [x] Requirements define pending and completed job ownership, revocation and target changes.
+- [x] Compatibility covers earlier package versions and existing saved clips.
+- [x] Acceptance covers a second package, language switching, sizing and normal runtime playback.
+
+## Native execution
+
+- [x] Package compatibility specifies supported hosts and when mismatch is rejected.
+- [x] The approved behavior defines native process ownership, cancellation and result invalidation.
+- [x] Success criteria distinguish the alternate-provider fixture, Linux launch, and actual RTX 4070 inference.

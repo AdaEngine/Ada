@@ -55,7 +55,7 @@ public final class AdaScriptToolRuntime {
         guard try AdaScriptSchemaParser.parseTools(sources: sources).first(where: { $0.id == schema.id }) == schema else {
             throw AdaScriptError.invalidManifest("Tool metadata does not match its sources.")
         }
-        let supportedPlatform = schema.platforms.contains(.macOS) || schema.platforms.contains(.windows) ||
+        let supportedPlatform = schema.platforms.contains(.macOS) || schema.platforms.contains(.windows) || schema.platforms.contains(.linux) ||
             (schema.apiVersion >= 3 && schema.platforms.contains(.iPadOS))
         guard [1, 2, 3, 4].contains(schema.apiVersion), supportedPlatform else {
             throw AdaScriptError.invalidManifest("This tool requires an unsupported Studio API or platform.")
@@ -183,14 +183,45 @@ public final class AdaScriptToolRuntime {
     /// Inputs are copied into exported fields before the action. Failed callbacks
     /// discard their queued edits; UI rendering itself never invokes the VM.
     public func perform(_ action: String, inputs: [String: AdaScriptSchemaField.Value], scene: AdaScriptToolScene?) throws -> [AdaScriptToolEntity] {
+        try perform(action, inputs: inputs, scene: scene, extensionEvent: nil)
+    }
+
+    /// Grants the detached request interface to a tool that the editor has verified and enabled.
+    public func enableExtensionRequests() {
+        AdaScriptRuntimeCoordinator.lock.withLock { bridge.allowsExtensionRequests = !readOnlyTool }
+    }
+
+    /// Requests are values produced by successful callbacks. The editor authorizes and executes them.
+    public func takeExtensionRequests() -> [UIValue] {
+        AdaScriptRuntimeCoordinator.lock.withLock {
+            defer { bridge.extensionRequests.removeAll() }
+            return bridge.extensionRequests
+        }
+    }
+
+    public func deliverExtensionEvent(_ event: UIValue, inputs: [String: AdaScriptSchemaField.Value]) throws {
+        guard bridge.allowsExtensionRequests else { throw AdaScriptError.invalidManifest("Extension events are unavailable for this tool.") }
+        _ = try perform("onExtensionEvent", inputs: inputs, scene: nil, extensionEvent: event)
+    }
+
+    private func perform(
+        _ action: String,
+        inputs: [String: AdaScriptSchemaField.Value],
+        scene: AdaScriptToolScene?,
+        extensionEvent: UIValue?
+    ) throws -> [AdaScriptToolEntity] {
         guard isActive, !isFailed else { throw AdaScriptError.invalidManifest("The tool is disabled or failed; reload it before running another action.") }
         return try AdaScriptRuntimeCoordinator.lock.withLock {
             try validateAction(action)
             bridge.scene = scene
             bridge.entities = []
             bridge.animations.begin()
+            bridge.isPerforming = true
+            let firstExtensionRequest = bridge.extensionRequests.count
             var succeeded = false
             defer {
+                bridge.isPerforming = false
+                if !succeeded { bridge.extensionRequests.removeSubrange(firstExtensionRequest...) }
                 bridge.animations.finish(success: succeeded)
                 bridge.scene = nil
                 bridge.entities = []
@@ -201,9 +232,11 @@ public final class AdaScriptToolRuntime {
                     throw AdaScriptError.invalidManifest("Invalid input '\(field.name)'.")
                 }
             }
-            try invoke(action, arguments: [context])
+            var arguments: [Any] = [context]
+            if let extensionEvent { arguments.append(AdaScriptUIValueBridge.make(extensionEvent, in: virtualMachine)) }
+            try invoke(action, arguments: arguments)
             try refreshValues()
-            guard bridge.entities.isEmpty || !bridge.animations.hasStagedJobs else {
+            guard bridge.entities.isEmpty || (!bridge.animations.hasStagedJobs && bridge.extensionRequests.count == firstExtensionRequest) else {
                 throw AdaScriptError.invalidManifest("Submit animation jobs and entity-creation batches in separate callbacks.")
             }
             succeeded = true
@@ -220,6 +253,7 @@ public final class AdaScriptToolRuntime {
             bridge.scene = nil
             bridge.isRetired = true
             bridge.animations.retire()
+            bridge.extensionRequests.removeAll()
             if instance.hasMethod(named: "deactivate") { try? invoke("deactivate", arguments: []) }
             isActive = false
             panels = []
@@ -369,6 +403,7 @@ public final class AdaScriptToolRuntime {
             var entityCount { get { return __host.entityCount; } };
             func addPanel(id, title, location, ui) { return __host.addPanel(id, title, location, ui); }
             func createEntity(name, x, y) { return __host.createEntity(name, x, y); }
+            func requestExtension(request) { return __host.requestExtension(request); }
         }
         func __ada_make_context(host) { return __AdaStudioContext(host); }
         """
@@ -387,6 +422,9 @@ final class AdaScriptToolBridge {
     @GSExportableIgnore var failure: String?
     @GSExportableIgnore var isRegistering = false
     @GSExportableIgnore var isRetired = false
+    @GSExportableIgnore var isPerforming = false
+    @GSExportableIgnore var allowsExtensionRequests = false
+    @GSExportableIgnore var extensionRequests: [UIValue] = []
 
     var scenePath: String { readableScene?.path ?? "" }
     var sceneRevision: String { readableScene?.revision ?? "" }
@@ -409,7 +447,22 @@ final class AdaScriptToolBridge {
         self.animations = .init(permissions: permissions, apiVersion: apiVersion)
     }
 
+    func requestExtension(_ request: GSValue) -> Bool {
+        guard allowsExtensionRequests, isPerforming, !isRetired, extensionRequests.count < 8,
+              let value = AdaScriptUIValueBridge.detached(request, maximumNodes: 1_024, maximumStringBytes: 16_384),
+              case .object = value else {
+            failure = "Extension requests require a verified tool, an active callback and a bounded map."
+            return false
+        }
+        extensionRequests.append(value)
+        return true
+    }
+
     func submitAnimation(request: GSValue) -> String {
+        guard !allowsExtensionRequests else {
+            failure = "Use requestExtension for signed extension animation jobs."
+            return ""
+        }
         guard !isRetired, !isRegistering else {
             failure = "Animation requests can only be submitted from an active action."
             return ""
@@ -428,6 +481,10 @@ final class AdaScriptToolBridge {
 
     func pollAnimation(job: GSValue) -> GSValue? {
         guard let virtualMachine else {
+            return nil
+        }
+        guard !allowsExtensionRequests else {
+            failure = "Use extension events for signed extension animation jobs."
             return nil
         }
         guard !isRetired, !isRegistering, job.isString else {

@@ -75,13 +75,14 @@ def distribution(ctx, args, binary, work):
     if ctx.host == "macos":
         return binary
     compiler = ctx.env["ADAENGINE_GRAVITY_PACKAGE_PATH"]
+    version = ctx.env.get("ADA_STUDIO_VERSION") or "local-" + configuration(args)
     if ctx.host == "windows":
         path = ctx.helper("package_studio_windows.py", "--bin", binary, "--compiler-root", compiler,
-                          "--output", work, "--version", "local-" + configuration(args), "--stage-only",
-                          fallback=work / ("AdaStudio-local-" + configuration(args) + "-windows-x86_64"))
+                          "--output", work, "--version", version, "--stage-only",
+                          fallback=work / ("AdaStudio-" + version + "-windows-x86_64"))
     else:
         path = ctx.helper("package_studio_linux.py", "--binary-directory", binary, "--compiler", compiler,
-                          "--output", work, "--version", "local-" + configuration(args), fallback=work / "AdaStudio-local-linux")
+                          "--output", work, "--version", version, fallback=work / "AdaStudio-local-linux")
     return Path(path)
 
 

@@ -1,4 +1,5 @@
-#if os(Windows)
+#if os(Windows) || os(Linux)
+import AdaEngine
 import Foundation
 import Observation
 
@@ -47,7 +48,12 @@ final class EditorStudioExtensionViewModel {
         isBusy = true
         Task {
             defer { isBusy = false }
-            let result = await WindowsProjectFilePicker.files(title: L10n.tr("Install Extension from File…"))
+            let title = L10n.tr("Install Extension from File…")
+            #if os(Windows)
+            let result = await WindowsProjectFilePicker.files(title: title, extensions: ["zip"], allowsMultipleSelection: false)
+            #elseif os(Linux)
+            let result = await LinuxProjectFilePicker.files(title: title, extensions: ["zip"], allowsMultipleSelection: false)
+            #endif
             guard case .selected(let urls) = result, urls.count == 1, let archive = urls.first else {
                 return
             }
@@ -65,7 +71,7 @@ final class EditorStudioExtensionViewModel {
         error = nil
     }
 
-    func install() {
+    func install(catalog: UICatalog) {
         guard !isBusy, let candidate else {
             return
         }
@@ -74,6 +80,10 @@ final class EditorStudioExtensionViewModel {
         Task {
             defer { isBusy = false }
             do {
+                let validationRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                let package = EditorStudioExtensionStore.ToolPackage(root: validationRoot, verified: candidate.verified, contents: candidate.contents)
+                let panel = try EditorStudioExtensionSession.makePanel(package, catalog: catalog, project: validationRoot)
+                panel.runtime.deactivate()
                 let item = try await store.install(candidate)
                 await reload()
                 selectedID = item.id
