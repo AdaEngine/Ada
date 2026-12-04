@@ -347,7 +347,11 @@ enum ContextMenuMetrics {
     static let cornerRadius: Float = 7
     static let shadowRadius: Float = 7
     static let shadowOffset: Float = 4
-    static let rowHeight: Float = 28
+    #if os(Android)
+        static let rowHeight: Float = 44
+    #else
+        static let rowHeight: Float = 28
+    #endif
     static let separatorHeight: Float = 9
     static let verticalPadding: Float = 5
     static let submenuOverlap: Float = 4

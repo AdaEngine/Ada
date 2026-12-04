@@ -5,7 +5,6 @@ struct EditorAnimationModelHierarchy: View {
     let compact: Bool
     @Environment(\.theme) private var theme
     @State private var filter = Filter.all
-    @State private var showsFrameHelp = false
 
     private var model: EditorAnimationTimelineModel { workspace.timeline }
 
@@ -15,7 +14,7 @@ struct EditorAnimationModelHierarchy: View {
         case meshes = "Meshes"
     }
 
-    enum NodeKind: String, CaseIterable {
+    enum NodeKind: String {
         case bone = "Bone"
         case mesh = "Mesh"
         case node = "Node"
@@ -57,7 +56,8 @@ struct EditorAnimationModelHierarchy: View {
         let rows = matches.map { ids in model.hierarchyRows { ids.contains($0) } } ?? model.hierarchyRows
         let order = rows.map(\.nodeID)
         VStack(alignment: .leading, spacing: 5) {
-            header
+            Text(L10n.tr("Model")).font(.system(size: 12, weight: .semibold))
+                .frame(minHeight: EditorAnimationModelMetrics.buttonSize)
             TextField(L10n.tr("Filter Nodes"), text: Binding(get: { model.search }, set: { model.search = $0 }))
                 .textFieldStyle(EditorAnimationFieldStyle(colors: theme.editorColors, height: max(30, EditorAnimationModelMetrics.buttonSize)))
                 .accessibilityIdentifier("AdaEditor.Model.Search")
@@ -82,35 +82,9 @@ struct EditorAnimationModelHierarchy: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .accessibilityIdentifier("AdaEditor.Model.Tree")
-            legend
         }
         .padding(6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private var header: some View {
-        HStack(spacing: 4) {
-            Text(L10n.tr("Model")).font(.system(size: 12, weight: .semibold))
-            Spacer(minLength: 0)
-            Button {
-                workspace.camera.frameSelection(workspace.preview.selectedWorldPoints())
-            } label: {
-                Text("\u{E3B4}").font(AdaEditorMaterialSymbolFont.font(size: 16))
-                    .frame(width: EditorAnimationModelMetrics.buttonSize, height: EditorAnimationModelMetrics.buttonSize)
-            }
-            .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors, horizontalPadding: 0))
-            .disabled(model.selectedNodes.isEmpty)
-            .onHover { showsFrameHelp = $0 }
-            .accessibilityLabel(L10n.tr("Frame Selection"))
-            .accessibilityIdentifier("AdaEditor.Model.FrameSelection")
-        }
-        .overlay(anchor: .trailing) {
-            if showsFrameHelp {
-                Text(L10n.tr("Frame Selection"))
-                    .font(.system(size: 10)).padding(4).background(theme.editorColors.surfaceElevated)
-                    .offset(x: -EditorAnimationModelMetrics.buttonSize - 2).allowsHitTesting(false)
-            }
-        }
     }
 
     @ViewBuilder private var filters: some View {
@@ -121,42 +95,24 @@ struct EditorAnimationModelHierarchy: View {
                 accessibilityID: "AdaEditor.Model.Filter"
             ).frame(height: EditorAnimationModelMetrics.buttonSize)
         } else {
-            HStack(spacing: 3) {
+            HStack(spacing: 1) {
                 ForEach(Filter.allCases, id: \.self) { item in
                     Button { filter = item } label: {
                         Text(L10n.tr(item.rawValue)).font(.system(size: 10)).lineLimit(1)
                             .frame(maxWidth: .infinity, minHeight: EditorAnimationModelMetrics.buttonSize)
                     }
-                    .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors, selected: filter == item, horizontalPadding: 3))
+                    .buttonStyle(EditorModelFilterButtonStyle(colors: theme.editorColors, selected: filter == item))
                     .accessibilityIdentifier("AdaEditor.Model.Filter.\(item.rawValue)")
                 }
             }
-        }
-    }
-
-    private var legend: some View {
-        VStack(spacing: 4) {
-            RectangleShape().fill(theme.editorColors.border).frame(height: 1)
-            if compact {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    legendItems.fixedSize(horizontal: true, vertical: false)
-                }.frame(height: 16)
-            } else {
-                legendItems.frame(maxWidth: .infinity)
+            .padding(2)
+            .background(RoundedRectangleShape(cornerRadius: 6).fill(theme.editorColors.surfaceElevated))
+            .overlay {
+                RoundedRectangleShape(cornerRadius: 6).stroke(theme.editorColors.border, lineWidth: 1)
+                    .allowsHitTesting(false)
             }
+            .accessibilityIdentifier("AdaEditor.Model.Filter")
         }
-    }
-
-    private var legendItems: some View {
-        HStack(spacing: 6) {
-            ForEach(NodeKind.allCases, id: \.self) { kind in
-                HStack(spacing: 3) {
-                    icon(kind)
-                    Text(L10n.tr(kind.rawValue)).font(.system(size: 10)).lineLimit(1)
-                }
-            }
-        }
-        .foregroundColor(theme.editorColors.muted)
     }
 
     private func icon(_ kind: NodeKind) -> some View {
@@ -197,5 +153,26 @@ struct EditorAnimationModelHierarchy: View {
         .foregroundColor(theme.editorColors.text)
         .background(model.selectedNodes.contains(row.nodeID) ? theme.editorColors.blue.opacity(0.18) : Color.clear)
         .contextMenu { Button(L10n.tr("Select Subtree")) { model.selectSubtree(row.nodeID) } }
+    }
+}
+
+private struct EditorModelFilterButtonStyle: ButtonStyle {
+    let colors: EditorThemeColors
+    let selected: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let focused = configuration.state.contains(.focused)
+        let background = selected ? colors.blue.opacity(configuration.isPressed ? 0.30 : 0.18)
+            : configuration.isPressed ? colors.border : configuration.isHighlighted ? colors.surface : .clear
+        return configuration.label
+            .foregroundColor(colors.text)
+            .background(RoundedRectangleShape(cornerRadius: 4).fill(background))
+            .overlay {
+                if focused || selected {
+                    RoundedRectangleShape(cornerRadius: 4)
+                        .stroke(colors.blue, lineWidth: focused ? 2 : 1)
+                        .allowsHitTesting(false)
+                }
+            }
     }
 }

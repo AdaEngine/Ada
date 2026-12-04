@@ -9,6 +9,29 @@ import Testing
 
 extension EditorAnimationAuthoringTests {
     @Test(arguments: [Size(width: 940, height: 520), Size(width: 420, height: 300)])
+    func modelViewportFillsDocumentBounds(_ size: Size) async throws {
+        let fixture = try animationWorkspaceFixture()
+        defer { fixture.workspace.cancel(); try? FileManager.default.removeItem(at: fixture.root) }
+        fixture.workspace.start()
+        fixture.workspace.preview.cancel()
+        fixture.workspace.preview.asset = try #require(AssetsManager.loadSync(ModelAsset3D.self, at: fixture.asset.absolutePath ?? "").asset)
+        fixture.workspace.preview.isLoading = false
+        fixture.workspace.configureLoadedAsset()
+
+        let container = UIContainerView(rootView: EditorModelAssetPreview(document: fixture.asset, workbench: fixture.workbench).theme(.adaEditor))
+        let bounds = Rect(origin: .zero, size: size)
+        container.frame = bounds
+        container.bounds.size = size
+        await settlePoseInspector(container)
+
+        let workspace = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.AnimationAsset.Viewport"))
+        let camera = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.ModelPreview.Viewport"))
+        #expect(workspace.absoluteFrame == bounds, "Model workbench must fill the document bounds")
+        #expect(camera.absoluteFrame.maxX == bounds.maxX)
+        #expect(camera.absoluteFrame.maxY == bounds.maxY)
+    }
+
+    @Test(arguments: [Size(width: 940, height: 520), Size(width: 420, height: 300)])
     func animationLibraryViewportFillsDocumentBounds(_ size: Size) async throws {
         let fixture = try animationWorkspaceFixture()
         var asset = fixture.asset

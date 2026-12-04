@@ -3010,6 +3010,8 @@
   "+ Two-bone IK": "+ Двухкостный IK",
   "+ FABRIK": "+ FABRIK",
   "Two-bone IK": "Двухкостный IK",
+  "Pose modifiers": "Модификаторы",
+  "Add pose modifier": "Добавить модификатор",
   "FABRIK": "FABRIK",
   "Modifier resource path": "Путь к ресурсу модификаторов",
   "Open IK Resource": "Открыть ресурс IK",

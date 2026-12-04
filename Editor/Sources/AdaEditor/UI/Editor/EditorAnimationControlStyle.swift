@@ -6,13 +6,14 @@ struct EditorAnimationButtonStyle: ButtonStyle {
     var prominent = false
     var selected = false
     var horizontalPadding: Float = 8
+    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
-        let enabled = configuration.state.isEnabled
+        let enabled = isEnabled && configuration.state.isEnabled
         let focused = enabled && configuration.state.contains(.focused)
         let hovered = enabled && configuration.isHighlighted
         let pressed = enabled && configuration.isPressed
-        let accented = prominent || selected
+        let accented = enabled && (prominent || selected)
         return configuration.label
             .foregroundColor(accented ? colors.blue : colors.text)
             .padding(.horizontal, horizontalPadding)
