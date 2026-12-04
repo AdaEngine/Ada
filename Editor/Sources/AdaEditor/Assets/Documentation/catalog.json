@@ -157,7 +157,13 @@
       },
       {
         "kind": "text",
-        "text": "On Windows or macOS, open the **Ada Asset Store** tab in the workbench to browse the\npublic catalog. Search, choose a category, and sort the results. Select a cover to see\nthe author, license, and other gallery images. Use **Download ZIP** to save the\npackage into a folder you choose. To inspect a model, extract the archive and use\n**Preview local GLB** to open a compatible file. Tools with Studio plugin packages\ncan be added using **Install local plugin ZIP** and the usual project permissions.",
+        "text": "On Windows or macOS, choose **Project → Ada Asset Store** to open the marketplace in\nthe main editor group. You can switch to a file and return to the Store with your\nsearch and selection. Use the tab's close button or **File → Close Editor Tab**\nwhile the Store is selected to return to the previous document. Select the menu\nitem again whenever you want to open the Store.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Search the public catalog, choose a category, and sort the results. Select a cover to see\nthe author, license, and other gallery images. Use **Download ZIP** to save the\npackage into a folder you choose. To inspect a model, extract the archive and use\n**Preview local GLB** to open a compatible file. Tools with Studio plugin packages\ncan be added using **Install local plugin ZIP** and the usual project permissions.",
         "level": 0,
         "links": []
       },

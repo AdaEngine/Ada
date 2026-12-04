@@ -6,6 +6,21 @@ import Testing
 @Suite(.serialized)
 struct EditorMenuBarTests {
     @Test
+    func projectMenuPlacesAssetStoreBeforeProjectSettings() throws {
+        let previousLanguage = EditorLocalization.shared.preference
+        defer { EditorLocalization.shared.preference = previousLanguage }
+        EditorLocalization.shared.preference = .english
+        let project = try #require(EditorMenuBar.makeMenus().first { $0.title == "Project" })
+        let titles = project.items.map(\.title)
+        let settings = try #require(titles.firstIndex(of: "Project Settings"))
+        #if os(Windows) || os(macOS)
+            #expect(titles[settings - 1] == "Ada Asset Store", "Asset Store belongs in the Project menu")
+        #else
+            #expect(!titles.contains("Ada Asset Store"))
+        #endif
+    }
+
+    @Test
     func menuBarContainsEditorWorkflowMenus() {
         let previousLanguage = EditorLocalization.shared.preference
         defer { EditorLocalization.shared.preference = previousLanguage }
@@ -68,7 +83,7 @@ struct EditorMenuBarTests {
         #expect(file.items.first { $0.title == "Close Editor Tab" }?.keyEquivalent == .w)
         #expect(file.items.first { $0.title == "Close Editor Tab" }?.keyEquivalentModifierMask == .command)
         #expect(file.items.first { $0.title == "Close Window" }?.keyEquivalentModifierMask == [.command, .shift])
-        #expect(code.items.first { $0.title == "Close Editor Tab" } == nil)
+        #expect(!code.items.contains { $0.title == "Close Editor Tab" })
         #if os(Windows)
         #expect(code.items.first { $0.title == "Increase Font Size" }?.keyEquivalent == .equals)
         #endif

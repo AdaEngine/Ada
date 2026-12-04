@@ -146,7 +146,11 @@ struct ProjectOpeningView: View {
                 .theme(.adaEditor)
             }
         #endif
-        .menuBar(EditorMenuBar.makeMenus(), foregroundColor: EditorThemeColors.dark.text, backgroundColor: EditorThemeColors.dark.surface)
+        .menuBar(
+            EditorMenuBar.makeMenus(includesAssetStore: false),
+            foregroundColor: EditorThemeColors.dark.text,
+            backgroundColor: EditorThemeColors.dark.surface
+        )
         .onChange(of: viewModel.projectToOpenInEditorToken) { _, _ in
             guard let project = viewModel.consumeProjectToOpenInEditor() else {
                 return

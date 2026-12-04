@@ -1,23 +1,31 @@
 @_spi(AdaEngine) import AdaEngine
 @_spi(Internal) import AdaRender
 import Foundation
+import Observation
+
+@MainActor
+@Observable
+final class EditorAssetStoreBrowseState {
+    var category = ""
+    var sort = "popular"
+    var query = ""
+    var items: [EditorAssetStoreClient.Asset] = []
+    var total = 0
+    var offset = 0
+    var selected: UUID?
+    var showDetails = false
+    var artworkIndex = 0
+    var needsRefresh = true
+}
 
 struct EditorAssetStoreGallery: View {
     typealias Asset = EditorAssetStoreClient.Asset
+    let browseState: EditorAssetStoreBrowseState
     var toolsHost: EditorStudioToolHost?
     private let client = EditorAssetStoreClient()
     private let pageSize = 24
     @Environment(\.theme) private var theme
-    @State private var category = ""
-    @State private var sort = "popular"
-    @State private var query = ""
-    @State private var items: [Asset] = []
-    @State private var total = 0
-    @State private var offset = 0
-    @State private var selected: UUID?
-    @State private var showDetails = false
     @State private var restoreFocus: UUID?
-    @State private var artworkIndex = 0
     @State private var modelFile: URL?
     @State private var releasePreviewAccess: (() -> Void)?
     @State private var message: String?
@@ -28,13 +36,13 @@ struct EditorAssetStoreGallery: View {
     @State private var downloadAssetID: UUID?
     @State private var downloadProgress: Int?
 
-    private var active: Asset? { items.first { $0.id == selected } }
+    private var active: Asset? { browseState.items.first { $0.id == browseState.selected } }
 
     var body: some View {
         GeometryReader { geometry in
             let width = max(1, geometry.size.width - 28)
             let wide = width >= 680
-            let compactDetails = !wide && showDetails && active != nil
+            let compactDetails = !wide && browseState.showDetails && active != nil
             VStack(alignment: .leading, spacing: 12) {
                 filters(width: width)
                 if let message {
@@ -54,7 +62,9 @@ struct EditorAssetStoreGallery: View {
             .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
         }
         .background(theme.editorColors.background)
-        .onAppear { refresh() }
+        .onAppear {
+            if browseState.needsRefresh { refresh() }
+        }
         .onDisappear {
             searchTask?.cancel()
             downloadTask?.cancel()
@@ -62,9 +72,6 @@ struct EditorAssetStoreGallery: View {
             modelPickerTask = nil
             clearModel()
         }
-        .onChange(of: query) { _, _ in offset = 0; refresh(debounce: true) }
-        .onChange(of: category) { _, _ in offset = 0; refresh() }
-        .onChange(of: sort) { _, _ in offset = 0; refresh() }
         .accessibilityIdentifier("studio.asset-store.gallery")
     }
 
@@ -76,7 +83,7 @@ struct EditorAssetStoreGallery: View {
                         EditorAssetGalleryFocus(requested: true) {
                             action("Back to assets") {
                                 restoreFocus = active.id
-                                showDetails = false
+                                browseState.showDetails = false
                             }
                             .accessibilityIdentifier("studio.asset-store.back")
                         }
@@ -126,7 +133,7 @@ struct EditorAssetStoreGallery: View {
     private var searchField: some View {
         VStack(alignment: .leading, spacing: 5) {
             caption("Asset name")
-            TextField(L10n.tr("Search by name…"), text: $query)
+            TextField(L10n.tr("Search by name…"), text: filterBinding(\.query, debounce: true))
                 .textFieldStyle(PlainTextFieldStyle())
                 .font(.system(size: 12))
                 .padding(.horizontal, 9)
@@ -140,11 +147,11 @@ struct EditorAssetStoreGallery: View {
     private func categoryFilter(width: Float) -> some View {
         let options = [ChoicePicker.Option(label: L10n.text("All categories"), value: "")] +
             EditorAssetStoreClient.categoryIDs.map { .init(label: categoryTitle($0), value: $0) }
-        return filter("Category", identifier: "category", width: width, selection: $category, options: options)
+        return filter("Category", identifier: "category", width: width, selection: filterBinding(\.category), options: options)
     }
 
     private func sortFilter(width: Float) -> some View {
-        filter("Sort by", identifier: "sort", width: width, selection: $sort, options: [
+        filter("Sort by", identifier: "sort", width: width, selection: filterBinding(\.sort), options: [
             .init(label: L10n.text("Most popular"), value: "popular"),
             .init(label: L10n.text("Top rated"), value: "rating"),
             .init(label: L10n.text("Newest"), value: "newest")
@@ -172,15 +179,15 @@ struct EditorAssetStoreGallery: View {
         let columns = max(1, Int((width + gap) / (minimumCardWidth + gap)))
         let cardWidth = (width - Float(columns - 1) * gap) / Float(columns)
         return VStack(alignment: .leading, spacing: 10) {
-            if searchTask != nil && items.isEmpty {
+            if searchTask != nil && browseState.items.isEmpty {
                 caption("Loading assets…")
             } else if searchFailed {
                 action("Retry") { refresh() }
-            } else if items.isEmpty {
+            } else if browseState.items.isEmpty {
                 caption("No matching assets")
             } else {
                 Grid(columns: columns, horizontalSpacing: gap, verticalSpacing: gap) {
-                    ForEach(items) { item in
+                    ForEach(browseState.items) { item in
                         EditorAssetGalleryFocus(requested: restoreFocus == item.id, beforeFocus: {
                             scroll.scrollTo(item.id, anchor: .center)
                             restoreFocus = nil
@@ -191,10 +198,10 @@ struct EditorAssetStoreGallery: View {
                     }
                 }
             }
-            if offset > 0 || total > offset + pageSize {
+            if browseState.offset > 0 || browseState.total > browseState.offset + pageSize {
                 HStack {
-                    action("Previous page") { changePage(-pageSize) }.disabled(offset == 0 || searchTask != nil)
-                    action("Next page") { changePage(pageSize) }.disabled(offset + pageSize >= total || searchTask != nil)
+                    action("Previous page") { changePage(-pageSize) }.disabled(browseState.offset == 0 || searchTask != nil)
+                    action("Next page") { changePage(pageSize) }.disabled(browseState.offset + pageSize >= browseState.total || searchTask != nil)
                 }
             }
         }
@@ -203,13 +210,13 @@ struct EditorAssetStoreGallery: View {
 
     private func card(_ item: Asset, height: Float) -> some View {
         Button {
-            if selected != item.id {
-                artworkIndex = 0
+            if browseState.selected != item.id {
+                browseState.artworkIndex = 0
                 clearModel()
             }
-            selected = item.id
+            browseState.selected = item.id
             restoreFocus = nil
-            showDetails = true
+            browseState.showDetails = true
         } label: {
             VStack(alignment: .leading, spacing: 5) {
                 EditorAssetStoreArtwork(id: item.cover, height: height).id(item.cover)
@@ -225,14 +232,14 @@ struct EditorAssetStoreGallery: View {
             .padding(6)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(EditorStudioCollectionCardStyle(theme: theme, selected: selected == item.id))
+        .buttonStyle(EditorStudioCollectionCardStyle(theme: theme, selected: browseState.selected == item.id))
         .accessibilityIdentifier("studio.asset-store.item." + item.id.uuidString)
     }
 
     private func details(_ item: Asset, width: Float) -> some View {
         let imagery = item.artwork
         let height = min(300, max(190, (width - 24) * 0.76))
-        let artworkID = imagery.indices.contains(artworkIndex) ? imagery[artworkIndex] : item.cover
+        let artworkID = imagery.indices.contains(browseState.artworkIndex) ? imagery[browseState.artworkIndex] : item.cover
         return VStack(alignment: .leading, spacing: 10) {
             Text(item.title).font(.system(size: 16, weight: .semibold))
             Text(item.authorName).font(.system(size: 11)).foregroundColor(theme.editorColors.muted)
@@ -243,8 +250,8 @@ struct EditorAssetStoreGallery: View {
                 EditorAssetStoreArtwork(id: artworkID, height: height).id(artworkID)
                 if imagery.count > 1 {
                     HStack {
-                        action("Previous image") { artworkIndex -= 1 }.disabled(artworkIndex == 0)
-                        action("Next image") { artworkIndex += 1 }.disabled(artworkIndex + 1 >= imagery.count)
+                        action("Previous image") { browseState.artworkIndex -= 1 }.disabled(browseState.artworkIndex == 0)
+                        action("Next image") { browseState.artworkIndex += 1 }.disabled(browseState.artworkIndex + 1 >= imagery.count)
                     }
                 }
             }
@@ -314,30 +321,43 @@ struct EditorAssetStoreGallery: View {
     }
 
     private func changePage(_ delta: Int) {
-        offset += delta
+        browseState.offset += delta
         refresh()
+    }
+
+    private func filterBinding(_ keyPath: ReferenceWritableKeyPath<EditorAssetStoreBrowseState, String>, debounce: Bool = false) -> Binding<String> {
+        Binding(get: { browseState[keyPath: keyPath] }, set: { value in
+            guard browseState[keyPath: keyPath] != value else {
+                return
+            }
+            browseState[keyPath: keyPath] = value
+            browseState.offset = 0
+            refresh(debounce: debounce)
+        })
     }
 
     private func refresh(debounce: Bool = false) {
         searchTask?.cancel()
+        browseState.needsRefresh = true
         message = nil
         searchFailed = false
-        let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let group = category.isEmpty ? nil : category
-        let kind = sort
-        let start = offset
+        let search = browseState.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let group = browseState.category.isEmpty ? nil : browseState.category
+        let kind = browseState.sort
+        let start = browseState.offset
         searchTask = Task {
             defer { if !Task.isCancelled { searchTask = nil } }
             do {
                 if debounce { try await Task.sleep(for: .milliseconds(250)) }
                 let page = try await client.page(query: search, category: group, sort: kind, limit: pageSize, offset: start)
                 try Task.checkCancellation()
-                items = page.items
-                total = page.total
+                browseState.items = page.items
+                browseState.total = page.total
+                browseState.needsRefresh = false
                 if active == nil {
-                    selected = nil
+                    browseState.selected = nil
                     restoreFocus = nil
-                    showDetails = false
+                    browseState.showDetails = false
                     clearModel()
                 }
             } catch is CancellationError {
@@ -367,7 +387,7 @@ struct EditorAssetStoreGallery: View {
         modelPickerTask = Task {
             defer { if !Task.isCancelled { modelPickerTask = nil } }
             if let selectedURL = await EditorStudioPluginPicker.pick(title: "Preview local GLB", extensions: ["glb"]),
-               !Task.isCancelled, selected == id {
+               !Task.isCancelled, browseState.selected == id {
                 clearModel()
                 releasePreviewAccess = EditorStudioPluginPicker.openAccess(selectedURL)
                 modelFile = selectedURL

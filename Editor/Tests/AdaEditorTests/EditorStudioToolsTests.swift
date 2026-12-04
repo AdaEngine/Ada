@@ -84,11 +84,11 @@ struct EditorStudioToolsTests {
         editor.workbench.open(.asset(.init(id: "model", title: "Test.glb", relativePath: "Assets/Test.glb", kind: .model3D, fileExtension: "glb")))
         let launcher = try #require(editor.studioToolLaunchers.first)
         #expect(launcher.isAvailable)
-        editor.showsStudioAssetStore = true
+        editor.workbench.openAssetStore()
         #expect(editor.studioToolLaunchers.first?.isAvailable == false)
         editor.openStudioTool(launcher)
         #expect(editor.toolStrip.activeRightTool != launcher.id)
-        editor.showsStudioAssetStore = false
+        editor.workbench.closeAssetStore()
         editor.openStudioTool(launcher)
         #expect(editor.toolStrip.activeRightTool == launcher.id)
 

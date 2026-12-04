@@ -26,7 +26,7 @@ enum EditorMenuCommand: CaseIterable {
     #endif
     case undo, redo, cut, copy, paste, selectAll, findInFile, findInProject
     case navigateBack, navigateForward, showProjectNavigator, showInspector, showBuildOutput, showProblems, enterFullScreen
-    case refreshProjectFiles, revealProject, openProjectInTerminal, showProjectSettings, showProjectDependencies, showPackageTasks
+    case refreshProjectFiles, revealProject, openProjectInTerminal, showAssetStore, showProjectSettings, showProjectDependencies, showPackageTasks
     case build, run, runTests, stop, clean, updateDependencies, exportNativeMacOS, exportNativeWeb, exportNativeAndroid
     case showPreview, rebuildPreview, closeEditorTab, closeAllEditorTabs, increaseCodeFontSize, decreaseCodeFontSize, resetCodeFontSize
     case minimizeWindow, zoomWindow, bringAllToFront, showDocumentation, showSourceRepository
@@ -38,15 +38,30 @@ final class EditorMenuCommandRouter {
 
     private weak var owner: AnyObject?
     private var handler: ((EditorMenuCommand) -> Bool)?
+    #if os(macOS)
+        private struct Workspace {
+            weak var model: EditorViewModel?
+        }
+        private var workspaces: [Workspace] = []
+    #endif
 
     private init() {}
 
     func install(owner: AnyObject, handler: @escaping (EditorMenuCommand) -> Bool) {
         self.owner = owner
         self.handler = handler
+        #if os(macOS)
+            if let workspace = owner as? EditorViewModel {
+                workspaces.removeAll { $0.model == nil || $0.model === workspace }
+                workspaces.append(Workspace(model: workspace))
+            }
+        #endif
     }
 
     func uninstall(owner: AnyObject) {
+        #if os(macOS)
+            workspaces.removeAll { $0.model == nil || $0.model === owner }
+        #endif
         guard self.owner === owner else {
             return
         }
@@ -55,7 +70,7 @@ final class EditorMenuCommandRouter {
     }
 
     @discardableResult
-    func perform(_ command: EditorMenuCommand) -> Bool {
+    func perform(_ command: EditorMenuCommand, windowHandler: ((EditorMenuCommand) -> Bool)? = nil) -> Bool {
         #if os(macOS) || os(Windows) || os(Linux)
             if command == .installCLI, EditorDistribution.current == .standalone {
                 EditorCLIInstallationPresentation.install()
@@ -80,6 +95,20 @@ final class EditorMenuCommandRouter {
         }
         if performPlatformCommand(command) {
             return true
+        }
+        #if os(macOS)
+            // AppKit shares one menu bar across windows. Use the project that owns the key window.
+            if command == .showAssetStore || command == .closeEditorTab, let window = UIWindowManager.shared?.activeWindow {
+                if let workspace = workspaces.compactMap(\.model).first(where: { $0.cliHostWindow === window }) {
+                    return workspace.handleMenuCommand(command)
+                }
+                if command == .showAssetStore || owner is EditorViewModel {
+                    return false
+                }
+            }
+        #endif
+        if let windowHandler {
+            return windowHandler(command)
         }
         guard owner != nil else {
             handler = nil
@@ -155,8 +184,16 @@ extension EditorMenuCommand {
 
 @MainActor
 enum EditorMenuBar {
-    static func makeMenus(workspace: EditorViewModel? = nil) -> [UIMenu] {
-        var menus = [systemMenu(), fileMenu(), editMenu(), viewMenu(), projectMenu(), buildMenu(), codeMenu(), windowMenu()]
+    static func makeMenus(
+        workspace: EditorViewModel? = nil,
+        includesAssetStore: Bool = true,
+        workbenchCommand: ((EditorMenuCommand) -> Bool)? = nil
+    ) -> [UIMenu] {
+        var menus = [
+            systemMenu(), fileMenu(workbenchCommand: workbenchCommand), editMenu(), viewMenu(),
+            projectMenu(includesAssetStore: includesAssetStore, workbenchCommand: workbenchCommand),
+            buildMenu(), codeMenu(), windowMenu(),
+        ]
         #if os(macOS) || os(Windows)
         if let workspace, workspace.projectURL != nil {
             menus.append(pluginsMenu(workspace))
@@ -214,7 +251,7 @@ enum EditorMenuBar {
         private static let applicationMenuLogo = ProjectOpeningAssets.loadAdaEngineLogo()
     #endif
 
-    private static func fileMenu() -> UIMenu {
+    private static func fileMenu(workbenchCommand: ((EditorMenuCommand) -> Bool)?) -> UIMenu {
         var file = menu(
             "File",
             items: [
@@ -227,7 +264,7 @@ enum EditorMenuBar {
                 item("Save", command: .save, key: .s),
                 item("Save All", command: .saveAll, key: .s, modifiers: [.main, .alt]),
                 MenuItem.separator,
-                item("Close Editor Tab", command: .closeEditorTab, key: .w),
+                item("Close Editor Tab", command: .closeEditorTab, key: .w, handler: workbenchCommand),
                 item("Close Window", command: .closeEditor, key: .w, modifiers: [.main, .shift]),
             ]
         )
@@ -272,20 +309,27 @@ enum EditorMenuBar {
         )
     }
 
-    private static func projectMenu() -> UIMenu {
-        menu(
-            "Project",
-            items: [
-                item("Refresh Files", command: .refreshProjectFiles),
-                item("Reveal Project in File Manager", command: .revealProject),
-                item("Open Project in Terminal", command: .openProjectInTerminal),
-                MenuItem.separator,
-                item("Project Settings", command: .showProjectSettings),
-                item("Project Dependencies", command: .showProjectDependencies),
-                item("Swift Package Tasks", command: .showPackageTasks),
-                item("Update Dependencies", command: .updateDependencies),
-            ]
-        )
+    private static func projectMenu(includesAssetStore: Bool, workbenchCommand: ((EditorMenuCommand) -> Bool)?) -> UIMenu {
+        var items = [
+            item("Refresh Files", command: .refreshProjectFiles),
+            item("Reveal Project in File Manager", command: .revealProject),
+            item("Open Project in Terminal", command: .openProjectInTerminal),
+            MenuItem.separator,
+        ]
+        #if os(macOS)
+            items.append(item("Ada Asset Store", command: .showAssetStore, handler: workbenchCommand))
+        #elseif os(Windows)
+            if includesAssetStore {
+                items.append(item("Ada Asset Store", command: .showAssetStore, handler: workbenchCommand))
+            }
+        #endif
+        items += [
+            item("Project Settings", command: .showProjectSettings),
+            item("Project Dependencies", command: .showProjectDependencies),
+            item("Swift Package Tasks", command: .showPackageTasks),
+            item("Update Dependencies", command: .updateDependencies),
+        ]
+        return menu("Project", items: items)
     }
 
     private static func buildMenu() -> UIMenu {
@@ -354,7 +398,8 @@ enum EditorMenuBar {
         _ title: String,
         command: EditorMenuCommand,
         key: KeyCode? = nil,
-        modifiers: KeyModifier? = .main
+        modifiers: KeyModifier? = .main,
+        handler: ((EditorMenuCommand) -> Bool)? = nil
     ) -> MenuItem {
         var key = key
         var modifiers = modifiers
@@ -367,7 +412,7 @@ enum EditorMenuBar {
         #endif
         return MenuItem(
             title: L10n.tr(title),
-            action: UIEventAction { EditorMenuCommandRouter.shared.perform(command) },
+            action: UIEventAction { EditorMenuCommandRouter.shared.perform(command, windowHandler: handler) },
             keyEquivalent: key,
             keyEquivalentModifierMask: modifiers
         )

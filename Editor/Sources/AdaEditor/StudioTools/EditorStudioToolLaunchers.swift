@@ -63,7 +63,7 @@ extension EditorViewModel {
         }
         let activeToolID = activeStudioToolTab?.id
         let focusedPane = workbench.focusedPane
-        let showsWorkbenchTool = focusedPane == .primary && (activeToolID != nil || studioTools.showsPluginWorkbench || showsStudioAssetStore)
+        let showsWorkbenchTool = focusedPane == .primary && (activeToolID != nil || studioTools.showsPluginWorkbench || workbench.isAssetStoreSelected)
         func isAvailable(_ context: AdaScriptToolContext?, id: String) -> Bool {
             guard context != nil else {
                 return true
@@ -164,6 +164,7 @@ extension EditorViewModel {
             if !studioToolTabs.contains(where: { $0.matchesDestination(of: launcher) }) { studioToolTabs.append(launcher) }
             activeStudioToolTab = launcher
             studioTools.showsPluginWorkbench = false
+            workbench.deselectAssetStore()
             workbench.focusedPane = .primary
         }
     }

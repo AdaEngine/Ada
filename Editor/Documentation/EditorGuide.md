@@ -56,8 +56,13 @@ For provider-backed image generation and reference edits, see the
 
 ## Asset Store
 
-On Windows or macOS, open the **Ada Asset Store** tab in the workbench to browse the
-public catalog. Search, choose a category, and sort the results. Select a cover to see
+On Windows or macOS, choose **Project → Ada Asset Store** to open the marketplace in
+the main editor group. You can switch to a file and return to the Store with your
+search and selection. Use the tab's close button or **File → Close Editor Tab**
+while the Store is selected to return to the previous document. Select the menu
+item again whenever you want to open the Store.
+
+Search the public catalog, choose a category, and sort the results. Select a cover to see
 the author, license, and other gallery images. Use **Download ZIP** to save the
 package into a folder you choose. To inspect a model, extract the archive and use
 **Preview local GLB** to open a compatible file. Tools with Studio plugin packages

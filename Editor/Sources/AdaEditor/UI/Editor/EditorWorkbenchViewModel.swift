@@ -52,6 +52,8 @@ final class EditorWorkbenchViewModel {
     var secondarySelectedDocumentID: String?
     var focusedPane: EditorWorkbenchPane = .primary
     var filesBrowserPanes: Set<EditorWorkbenchPane> = []
+    private(set) var assetStoreBrowseState: EditorAssetStoreBrowseState?
+    private(set) var isAssetStoreSelected = false
     var retainedSceneDocumentIDs: [EditorWorkbenchPane: String] = [:]
     var codeColorPalette: EditorCodeColorPalette
     var codeFontSize: Double {
@@ -272,6 +274,39 @@ final class EditorWorkbenchViewModel {
         selectDocument(id: id, recordsNavigation: true)
     }
 
+    func openAssetStore() {
+        focusPane(.primary)
+        filesBrowserPanes.remove(.primary)
+        if assetStoreBrowseState == nil {
+            assetStoreBrowseState = EditorAssetStoreBrowseState()
+        }
+        isAssetStoreSelected = true
+    }
+
+    func deselectAssetStore() {
+        isAssetStoreSelected = false
+    }
+
+    func closeAssetStore() {
+        guard assetStoreBrowseState != nil else {
+            return
+        }
+        let restoresPrimaryDocument = isAssetStoreSelected && focusedPane == .primary
+        assetStoreBrowseState = nil
+        deselectAssetStore()
+        if restoresPrimaryDocument {
+            focusPane(.primary)
+        }
+    }
+
+    func closeFocusedEditorTab() {
+        if isAssetStoreSelected && focusedPane == .primary {
+            closeAssetStore()
+        } else {
+            closeDocument(id: activeDocumentID)
+        }
+    }
+
     @discardableResult
     func navigateBack() -> Bool {
         navigateHistory(step: -1)
@@ -299,13 +334,15 @@ final class EditorWorkbenchViewModel {
         }
 
         activeEditorTab = document.title
-        focusedPane = pane(for: document.id)
-        if pane(for: document.id) == .primary {
+        let selectedPane = pane(for: document.id)
+        focusedPane = selectedPane
+        if selectedPane == .primary {
+            deselectAssetStore()
             primarySelectedDocumentID = document.id
         } else {
             secondarySelectedDocumentID = document.id
         }
-        rememberScenePresentation(in: pane(for: document.id))
+        rememberScenePresentation(in: selectedPane)
         onActiveDocumentChanged?()
     }
 
@@ -393,8 +430,12 @@ final class EditorWorkbenchViewModel {
             return
         }
 
+        let storeWasSelected = isAssetStoreSelected
         let nextDocument = (isSplit ? selectedDocument(in: closingPane) : nil) ?? openDocuments[min(closingIndex, openDocuments.count - 1)]
         selectDocument(id: nextDocument.id, recordsNavigation: false)
+        if storeWasSelected, assetStoreBrowseState != nil {
+            isAssetStoreSelected = true
+        }
     }
 
     func discardDocuments(atOrBelow relativePath: String) {

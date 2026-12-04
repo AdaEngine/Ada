@@ -16,7 +16,6 @@ final class EditorViewModel {
     let studioTools = EditorStudioToolHost()
     var studioToolTabs: [EditorStudioToolLauncher] = []
     var activeStudioToolTab: EditorStudioToolLauncher?
-    var showsStudioAssetStore = false
     let performance = EditorPerformanceModel()
     let movieMaker: EditorMovieMakerModel
     let tests = EditorTestExplorer()
