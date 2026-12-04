@@ -177,24 +177,51 @@ final class EditorAnimationAssetWorkspace {
     }
 
     #if os(Windows)
-        func saveGeneratedClip(_ clip: AnimationLibraryClip, binding: AnimationRigBinding) throws {
+        struct ExtensionTarget: Equatable {
+            enum Revision: Equatable { case missing, open(String), onDisk(String) }
+
+            let asset: ObjectIdentifier
+            let binding: AnimationRigBinding
+            let destination: String
+            let revision: Revision
+        }
+
+        func extensionTarget() throws -> ExtensionTarget {
             try requireNoUnkeyedPose()
-            guard let service, let rig = preview.asset?.animationRig, binding.isCompatible(with: rig) else {
-                throw EditorKimodoError.invalidResult
+            guard let service, let asset = preview.asset, let rig = asset.animationRig,
+                  let binding = sourceLibrary?.binding, binding.isCompatible(with: rig) else {
+                throw EditorStudioExtensionError.unavailable
             }
             let destination = try service.resolve(libraryPath, extensions: ["animlib"])
-            let existing = service.documents[destination.path] != nil || FileManager.default.fileExists(atPath: destination.path)
+            let revision: ExtensionTarget.Revision
+            if let document = service.documents[destination.path] {
+                revision = .open(document.revision)
+            } else if FileManager.default.fileExists(atPath: destination.path) {
+                let bytes = try EditorAnimationAuthoringService.readBounded(destination, resourceRoot: service.assetsURL)
+                revision = .onDisk(EditorStudioExtensionManifest.digest(bytes))
+            } else {
+                revision = .missing
+            }
+            return .init(asset: ObjectIdentifier(asset), binding: binding, destination: libraryPath, revision: revision)
+        }
+
+        func saveExtensionClip(_ clip: AnimationLibraryClip, target: ExtensionTarget) throws {
+            guard let service, try extensionTarget() == target else { throw EditorStudioExtensionError.unavailable }
             let result: EditorAnimationLibraryDocument
-            if existing {
-                result = try service.open(libraryPath)
-                guard result.library.binding == binding, !result.library.clips.contains(where: { $0.id == clip.id }) else {
-                    throw EditorKimodoError.invalidResult
+            if target.revision != .missing {
+                result = try service.open(target.destination) { bytes in
+                    guard target.revision == .onDisk(EditorStudioExtensionManifest.digest(bytes)) else {
+                        throw EditorStudioExtensionError.unavailable
+                    }
+                }
+                guard result.library.binding == target.binding, !result.library.clips.contains(where: { $0.id == clip.id }) else {
+                    throw EditorStudioExtensionError.invalidResult
                 }
                 var updated = result.library
                 updated.clips.append(clip)
                 try result.commitAndSave(updated, expectedRevision: result.revision)
             } else {
-                result = try service.create(libraryPath, library: .init(binding: binding, clips: [clip]), saveImmediately: true)
+                result = try service.create(target.destination, library: .init(binding: target.binding, clips: [clip]), saveImmediately: true)
             }
             library = result
             libraryPath = result.relativePath

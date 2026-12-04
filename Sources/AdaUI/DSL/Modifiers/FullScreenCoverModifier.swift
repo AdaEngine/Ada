@@ -115,6 +115,8 @@ struct FullScreenCoverModifier<WrappedContent: View, Overlay: View>: ViewModifie
 // MARK: - FullScreenCoverNode
 
 final class FullScreenCoverNode: ViewModifierNode, PresentationInputProviding {
+    override static var updatesEveryFrame: Bool { true }
+
     private var isPresented: Binding<Bool>
     private var overlayBuilder: (_ViewInputs) -> ViewNode
     private var overlayNode: ViewNode?
@@ -250,6 +252,11 @@ final class FullScreenCoverNode: ViewModifierNode, PresentationInputProviding {
 
     override func onReceiveEvent(_ event: any InputEvent) {
         if presentation.nodes.isEmpty { super.onReceiveEvent(event) }
+    }
+
+    /// The presented overlay is rebuilt and placed from this node's layout on every update.
+    override var requiresLayoutOnEveryUpdate: Bool {
+        true
     }
 
     override func update(from newNode: ViewNode) {

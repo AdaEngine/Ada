@@ -77,6 +77,8 @@ struct _AnimatedViewModifier<Content: View, Value: Equatable>: ViewModifier, Vie
 }
 
 class AnimatedViewNode<Value: Equatable>: ViewModifierNode {
+    override class var updatesEveryFrame: Bool { true }
+
     var currentValue: Value
     private var animation: Animation?
     private var animationController: UIAnimationController?

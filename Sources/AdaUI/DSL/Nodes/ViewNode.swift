@@ -23,6 +23,8 @@ enum UILayoutDebugCounters {
         var layoutPasses = 0
         var drawPasses = 0
         var sizeThatFitsCalls = 0
+        /// Nodes a per-frame tree update visited.
+        var updateVisits = 0
     }
 
     static var isEnabled = false
@@ -97,6 +99,13 @@ enum UILayoutDebugCounters {
         }
         snapshot.sizeThatFitsCalls += 1
     }
+
+    static func recordUpdateVisits(_ count: Int) {
+        guard isEnabled else {
+            return
+        }
+        snapshot.updateVisits += count
+    }
 }
 
 // TODO: Add texture for drawing, to avoid rendering each time.
@@ -128,8 +137,44 @@ class ViewNode: Identifiable {
             }
 
             willMove(to: newValue)
+            // Ancestors count the per-frame updating nodes below them.
+            let updatingNodes = updatingSubtreeCount
+            if updatingNodes != 0 {
+                _parent?.adjustUpdatingSubtreeCount(by: -updatingNodes)
+            }
             _parent = newValue
+            if updatingNodes != 0 {
+                newValue?.adjustUpdatingSubtreeCount(by: updatingNodes)
+            }
             didMove(to: _parent)
+        }
+    }
+
+    /// Whether every node of this type does work in ``update(_:)`` each frame.
+    /// Types that do work only at times call ``setUpdatesEveryFrame(_:)`` instead.
+    class var updatesEveryFrame: Bool {
+        false
+    }
+
+    /// Nodes in this subtree, including this one, that need ``update(_:)`` each frame.
+    /// Containers skip children whose subtree has none, so a frame visits only those paths.
+    private(set) var updatingSubtreeCount = 0
+    private var updatesOwnFrame = false
+
+    /// Includes this node in, or removes it from, the per-frame update.
+    func setUpdatesEveryFrame(_ updates: Bool) {
+        guard updates != updatesOwnFrame else {
+            return
+        }
+        updatesOwnFrame = updates
+        adjustUpdatingSubtreeCount(by: updates ? 1 : -1)
+    }
+
+    private func adjustUpdatingSubtreeCount(by delta: Int) {
+        var node: ViewNode? = self
+        while let current = node {
+            current.updatingSubtreeCount += delta
+            node = current._parent
         }
     }
 
@@ -174,8 +219,13 @@ class ViewNode: Identifiable {
     var transform: Transform3D = .identity
     private(set) var layoutProperties = LayoutProperties()
     private var isPerformingAnimatedLayout = false
-    private var needsLayoutPass = true
+    private(set) var needsLayoutPass = true
     private var inspectionRedrawRevision: UInt64 = 0
+    /// Advances whenever a node caches a measurement, so a later mutation stamp is never older than it.
+    private static var measurementClock: UInt64 = 0
+    /// The measurement clock at the last layout mutation of this node or any of its descendants.
+    /// A measurement cached after this stamp still describes the current subtree.
+    private(set) var layoutMutationStamp: UInt64 = 0
 
     var layoutPriority: Double {
         0
@@ -189,9 +239,21 @@ class ViewNode: Identifiable {
         false
     }
 
+    /// Whether every reconciled update must lay this node out again, even when the new view carries the same values.
+    ///
+    /// Nodes that call ``markNeedsLayout(propagateToParent:)`` themselves when one of their own measured inputs
+    /// changes return `false`. A parent re-render that rebuilds identical views then keeps the subtree's layout
+    /// and cached measurements; only the nodes whose inputs changed, and their ancestors, are laid out again.
+    var requiresLayoutOnEveryUpdate: Bool {
+        true
+    }
+
     init<Content: View>(content: Content) {
         self.content = content
         self.shouldNotifyAboutChanges = ViewGraph.shouldNotifyAboutChanges(Content.self)
+        if Self.updatesEveryFrame {
+            setUpdatesEveryFrame(true)
+        }
     }
 
     /// Search view recursevly by id. It usable only for ``IDViewNodeModifier``.
@@ -205,10 +267,12 @@ class ViewNode: Identifiable {
 
     /// Set a new content for view node.
     /// - Note: This method don't call ``invalidateContent()`` method
-    func setContent<Content: View>(_ content: Content) {
+    func setContent<Content: View>(_ content: Content, marksLayout: Bool = true) {
         self.content = content
         self.shouldNotifyAboutChanges = ViewGraph.shouldNotifyAboutChanges(type(of: content))
-        self.markNeedsLayout()
+        if marksLayout {
+            self.markNeedsLayout()
+        }
     }
 
     /// Returns true if the node clips its children to its bounds.
@@ -247,14 +311,16 @@ class ViewNode: Identifiable {
         environmentTransform?(&env)
         env.viewProxy = ViewProxy(target: self)
         let previousEnvironment = self.environment
-        let didChangeEnvironment = !env.hasSameSnapshot(as: previousEnvironment)
+        let didChangeEnvironment = !env.hasEquivalentValues(as: previousEnvironment)
         guard didChangeEnvironment else {
             return
         }
         UILayoutDebugCounters.recordEnvironmentInvalidation()
         env.ensureVersionDiffers(from: previousEnvironment.version)
         self.environment = env
-        self.markNeedsLayout(propagateToParent: false)
+        if Self.environmentChangeAffectsLayout(env, from: previousEnvironment) {
+            self.markNeedsLayout(propagateToParent: false)
+        }
         var shouldInvalidateForEnvironmentChange = false
         storages.forEach { storage in
             guard let viewContextStorage = storage as? ViewContextStorage else {
@@ -288,13 +354,14 @@ class ViewNode: Identifiable {
         let previousEnvironment = self.environment
         var environment = environment
         environment.viewProxy = ViewProxy(target: self)
-        let didChangeEnvironment = !environment.hasSameSnapshot(as: previousEnvironment)
+        let didChangeEnvironment = !environment.hasEquivalentValues(as: previousEnvironment)
+        // An equal environment keeps the previous one and its version, which version checks compare.
         if didChangeEnvironment {
             environment.ensureVersionDiffers(from: previousEnvironment.version)
-        }
-        self.environment = environment
-        if didChangeEnvironment {
-            self.markNeedsLayout(propagateToParent: false)
+            self.environment = environment
+            if Self.environmentChangeAffectsLayout(environment, from: previousEnvironment) {
+                self.markNeedsLayout(propagateToParent: false)
+            }
         }
         storages.forEach { storage in
             guard let viewContextStorage = storage as? ViewContextStorage else {
@@ -315,12 +382,29 @@ class ViewNode: Identifiable {
 
     func performWithTransientAnimationController(_ animationController: UIAnimationController?, _ operation: () -> Void) {
         let originalEnvironment = self.environment
+        // The subtree already carries this controller; swapping it in and back would only walk every node twice.
+        // Descendants with their own `.animation(_:value:)` controller keep it, as an explicit nested animation
+        // takes precedence over the inherited one; the walk below would override it and restore the inherited one.
+        guard animationController !== originalEnvironment.animationController else {
+            operation()
+            return
+        }
         var animatedEnvironment = originalEnvironment
         animatedEnvironment.animationController = animationController
 
         applyTransientEnvironmentTree(animatedEnvironment)
         operation()
         applyTransientEnvironmentTree(originalEnvironment)
+    }
+
+    /// Whether moving from `previous` to `environment` can change a node's size or placement.
+    ///
+    /// The animation controller only decides how changed frames move, so an environment that differs
+    /// in it alone needs no layout. Animated state changes pass that controller through the whole
+    /// subtree they rebuild (and swap it into the tree around each animated pass); treating it as a
+    /// layout change would relayout every node of the window for each animated frame.
+    static func environmentChangeAffectsLayout(_ environment: EnvironmentValues, from previous: EnvironmentValues) -> Bool {
+        !environment.hasEquivalentValues(as: previous, ignoringKeyID: EnvironmentValues.animationControllerKeyID)
     }
 
     private func applyTransientEnvironmentTree(_ resolvedEnvironment: EnvironmentValues) {
@@ -512,15 +596,25 @@ class ViewNode: Identifiable {
     func update(from newNode: ViewNode) {
         pendingLayoutAnimation = .some(animationControllerForUpdate)
         self.markInspectionRedraw()
-        let shouldInvalidateForEnvironmentChange = shouldInvalidateContent(forResolvedEnvironment: newNode.environment)
+        // Content built inside a modifier has no environment until its parent passes one down (version 0).
+        // Comparing with or copying that empty environment would look like a change on every update.
+        let hasResolvedEnvironment = newNode.environment.version != 0
+        let shouldInvalidateForEnvironmentChange = hasResolvedEnvironment
+            && shouldInvalidateContent(forResolvedEnvironment: newNode.environment)
         self.environmentTransform = newNode.environmentTransform
         self.transactionTransform = newNode.transactionTransform
         self.structuralIdentity = newNode.structuralIdentity
         self.accessibilityIdentifier = newNode.accessibilityIdentifier
         self.accessibilityLabel = newNode.accessibilityLabel
         self.uiSceneNodeID = newNode.uiSceneNodeID
-        self.applyResolvedEnvironmentSilently(newNode.environment)
-        self.setContent(newNode.content)
+        if hasResolvedEnvironment {
+            self.applyResolvedEnvironmentSilently(newNode.environment)
+        }
+        self.setContent(newNode.content, marksLayout: requiresLayoutOnEveryUpdate)
+        if !requiresLayoutOnEveryUpdate {
+            // Values that only affect drawing still change; a cached layer must redraw them.
+            self.layer?.invalidate()
+        }
         self.rebindStorages()
         if shouldInvalidateForEnvironmentChange {
             self.invalidateContent()
@@ -568,6 +662,7 @@ class ViewNode: Identifiable {
 
     func markNeedsLayout(propagateToParent: Bool = true) {
         UILayoutDebugCounters.recordLayoutInvalidation()
+        stampLayoutMutation()
         let shouldPropagate = propagateToParent && Self.suppressedLayoutPropagationDepth == 0
         guard !needsLayoutPass else {
             if shouldPropagate {
@@ -584,6 +679,31 @@ class ViewNode: Identifiable {
 
     func markLayoutClean() {
         needsLayoutPass = false
+    }
+
+    /// Records a layout mutation on this node and its ancestors, whether or not layout dirtiness propagates,
+    /// so no ancestor reuses a measurement cached before the change.
+    ///
+    /// The walk stops at an ancestor already stamped with the current clock: no measurement was cached since,
+    /// so its own ancestors carry that stamp too. Nodes built only to update a mounted tree have no owner and
+    /// are discarded or adopted afterwards; adopting one changes the child list, which marks its new parent.
+    private func stampLayoutMutation() {
+        guard owner != nil else {
+            return
+        }
+        let stamp = Self.measurementClock
+        var node: ViewNode? = self
+        while let current = node, current.layoutMutationStamp != stamp || current === self {
+            current.layoutMutationStamp = stamp
+            node = current.parent
+        }
+    }
+
+    /// Returns a stamp for a measurement cached now. A later ``layoutMutationStamp`` at or above it means
+    /// the subtree changed after the measurement.
+    static func nextMeasurementStamp() -> UInt64 {
+        measurementClock &+= 1
+        return measurementClock
     }
 
     func invalidateNearestLayer() {
@@ -676,6 +796,8 @@ class ViewNode: Identifiable {
 
     // MARK: - Other
 
+    /// Per-frame work. Containers call it only for children whose ``updatingSubtreeCount`` is positive,
+    /// so a type that overrides it must report itself with ``updatesEveryFrame`` or ``setUpdatesEveryFrame(_:)``.
     func update(_: TimeInterval) {}
 
     /// Perform draw view on the screen.

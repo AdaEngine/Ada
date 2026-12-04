@@ -310,3 +310,12 @@ public struct HStackLayout: Layout {
         return false
     }
 }
+
+extension HStackLayout: SubviewMeasuredLayout {
+    func hasSameValues(as other: any Layout) -> Bool {
+        guard let other = other as? Self else {
+            return false
+        }
+        return other.alignment == alignment && other.spacing == spacing
+    }
+}

@@ -194,7 +194,11 @@ The profiling installation lives beside the release and Debug ones (for example
 For coarse frame timing without a profiler, set `ADAENGINE_STALL_PROBE=1`
 (optionally `ADAENGINE_STALL_THRESHOLD_MS=4`): operations slower than the
 threshold print tab-separated `ADA_STALL` lines with their duration.
-Besides engine phases (`App.Update.*`, `RenderNode.*`, `WGPU.*`), Studio reports
+Besides engine phases (`App.Update.*`, `Schedule.*`, `System.<scheduler>.<system>`,
+`RenderNode.*`, `WGPU.*`) and AdaUI phases (`UI.SendInput`, `UI.WindowUpdate`,
+`UI.MenuUpdate`, `UI.Layout.<view>`, `UI.TreeUpdate` and
+`UI.InvalidateContent.<view type>` for a view body rebuilt outside another body; bodies
+rebuilt inside `GeometryReader` content during layout get their own lines), Studio reports
 `Studio.OpenFile`, `Studio.SceneDecode`, `Studio.Highlight` and
 `Studio.ProjectTree.Refresh` (columns: start ms, duration ms, phase, bytes, count).
 

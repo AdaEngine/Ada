@@ -168,7 +168,7 @@
                     SwiftUI.HStack(spacing: 6) {
                         SwiftUI.Image(systemName: isScene(document) ? "cube" : "doc.text")
                         SwiftUI.Text(document.title).lineLimit(1)
-                        if document.isDirty { SwiftUI.Circle().frame(width: 6, height: 6) }
+                        if workbench.saveState(for: document.id).isDirty { SwiftUI.Circle().frame(width: 6, height: 6) }
                     }
                 }.accessibilityIdentifier("AdaEditor.Tab.Select.\(document.id)")
                 SwiftUI.Button {

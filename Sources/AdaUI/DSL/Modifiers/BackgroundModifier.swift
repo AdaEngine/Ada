@@ -112,3 +112,12 @@ private struct BackgroundLayout: Layout {
         }
     }
 }
+
+extension BackgroundLayout: SubviewMeasuredLayout {
+    func hasSameValues(as other: any Layout) -> Bool {
+        guard let other = other as? Self else {
+            return false
+        }
+        return other.anchor == anchor
+    }
+}

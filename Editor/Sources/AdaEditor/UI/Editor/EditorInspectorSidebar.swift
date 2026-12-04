@@ -286,7 +286,9 @@ struct EditorInspectorSidebar: View {
     }
 
     private func transformPreview(_ field: EditorComponentField) -> ((Int, String?) -> String?)? {
-        guard let id = viewModel.selectedEntity?.editorID, let viewport = viewModel.numericViewport else {
+        // `numericViewport` is weak and unobserved; its observed identity rebuilds the fields when it changes.
+        guard let id = viewModel.selectedEntity?.editorID, viewModel.numericViewportID != nil,
+              let viewport = viewModel.numericViewport else {
             return nil
         }
         return { [weak viewport] axis, value in

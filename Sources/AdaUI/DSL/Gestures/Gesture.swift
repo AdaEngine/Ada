@@ -123,6 +123,11 @@ class GestureRecognizer {
 
     func update(_: TimeInterval) {}
 
+    /// Whether ``update(_:)`` currently advances a timer, so the gesture node needs per-frame updates.
+    var needsFrameUpdates: Bool {
+        false
+    }
+
     func cancel() {
         guard state == .began || state == .changed else {
             return
@@ -159,7 +164,13 @@ class GestureAreaViewNode: ViewModifierNode {
         return self
     }
 
+    /// Requests per-frame updates only while a recognizer times a press; most gestures need none.
+    private func refreshFrameUpdates() {
+        setUpdatesEveryFrame(gestures.contains { $0.needsFrameUpdates })
+    }
+
     override func onMouseEvent(_ event: MouseEvent) {
+        defer { refreshFrameUpdates() }
         for recognizer in gestures {
             switch event.phase {
             case .began: recognizer.mouseEventBegan(event)
@@ -172,7 +183,10 @@ class GestureAreaViewNode: ViewModifierNode {
     }
 
     override func onTouchesEvent(_ touches: Set<TouchEvent>) {
-        guard let touch = touches.first else { return }
+        defer { refreshFrameUpdates() }
+        guard let touch = touches.first else {
+            return
+        }
         if touch.phase == .began { initialTouch = touch; scrollingTouchTarget = nil }
         if let scrollingTouchTarget {
             scrollingTouchTarget.onTouchesEvent(touches)
@@ -222,6 +236,7 @@ class GestureAreaViewNode: ViewModifierNode {
         for recognizer in gestures {
             recognizer.update(deltaTime)
         }
+        refreshFrameUpdates()
         super.update(deltaTime)
     }
 
@@ -229,6 +244,7 @@ class GestureAreaViewNode: ViewModifierNode {
         for recognizer in gestures {
             recognizer.cancel()
         }
+        refreshFrameUpdates()
         super.onMouseLeave()
     }
 }

@@ -217,6 +217,7 @@ private struct EditorToolStripButton: View {
             }
         }
         .onHover { isHovered = $0 }
+        .accessibilityLabel(item.title)
         .accessibilityIdentifier("AdaEditor.ToolStrip.\(item.identifier)")
     }
 
@@ -343,6 +344,7 @@ enum AdaEditorMaterialSymbolFont {
         0xEB82,
         0xEB8E,
         0xEF42,
+        0xEFC9,
         0xF0D3,
         0xF1C4,
         0xF20E,
@@ -350,17 +352,16 @@ enum AdaEditorMaterialSymbolFont {
         0xF897,
     ]
 
+    static let fontURL = Foundation.Bundle.editor.url(
+        forResource: "MaterialSymbolsRounded-Regular",
+        withExtension: "ttf",
+        subdirectory: "Assets/Fonts"
+    )
+
     private static let resource: FontResource? = {
-        guard
-            let fontURL = Foundation.Bundle.editor.url(
-                forResource: "MaterialSymbolsRounded-Regular",
-                withExtension: "ttf",
-                subdirectory: "Assets/Fonts"
-            )
-        else {
+        guard let fontURL else {
             return nil
         }
-
         return FontResource.custom(
             fontPath: fontURL,
             emFontScale: 96,

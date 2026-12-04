@@ -61,6 +61,8 @@ extension TabContainer where Selection == Int {
 
 @available(*, deprecated)
 private final class TabContainerNode<Selection: Hashable, Content: View>: ViewNode {
+    override static var updatesEveryFrame: Bool { true }
+
     private var labels: [String]
     private var values: [Selection]
     private var selectionBinding: Binding<Selection>

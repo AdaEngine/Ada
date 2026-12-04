@@ -60,23 +60,7 @@ private struct WindowMenuBar: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(menus) { menu in
-                Group {
-                    if let image = menu.image {
-                        image
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 20, height: 20)
-                    } else {
-                        Text(menu.title)
-                            .font(.system(size: 12))
-                    }
-                }
-                    .padding(.horizontal, 10)
-                    .frame(height: caption.isVisible ? 32 : 26)
-                    .contextMenu(opensOnPrimaryAction: true) {
-                        WindowMenuItems(items: menu.items)
-                    }
-                    .accessibilityIdentifier("AdaUI.MenuBar." + menu.id)
+                WindowMenuTitle(menu: menu, height: caption.isVisible ? 32 : 26)
             }
             Spacer(minLength: 0)
             WindowCaptionControls()
@@ -93,7 +77,9 @@ private struct WindowMenuBar: View {
             .filter { $0.keyEquivalent != nil && $0.action != nil }
             .sorted { ($0.keyEquivalentModifierMask?.rawValue.nonzeroBitCount ?? 0) > ($1.keyEquivalentModifierMask?.rawValue.nonzeroBitCount ?? 0) }
             .compactMap { item in
-                guard let key = item.keyEquivalent else { return nil }
+                guard let key = item.keyEquivalent else {
+                    return nil
+                }
                 return KeyboardShortcutAction(key, modifiers: item.keyEquivalentModifierMask ?? []) {
                     if item.isEnabled { item.action?() }
                 }
@@ -102,17 +88,52 @@ private struct WindowMenuBar: View {
     #endif
 }
 
+private struct WindowMenuTitle: View {
+    let menu: UIMenu
+    let height: Float
+    @State private var hovered = false
+    @State private var focused = false
+
+    var body: some View {
+        Group {
+            if let image = menu.image {
+                image.resizable().scaledToFit().frame(width: 20, height: 20)
+            } else {
+                Text(menu.title).font(.system(size: 12))
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: height)
+        .background(RoundedRectangleShape(cornerRadius: 4).fill(Color.gray.opacity(hovered ? 0.22 : 0)))
+        .overlay {
+            if focused { RoundedRectangleShape(cornerRadius: 4).stroke(Color.gray, lineWidth: 1).allowsHitTesting(false) }
+        }
+        .contextMenu(opensOnPrimaryAction: true, keyboardSelection: menu.showsDisabledItems) {
+            WindowMenuItems(items: menu.items, showsDisabledItems: menu.showsDisabledItems)
+        }
+        .onContainedFocusChange { focused = $0 }
+        .onHover { hovered = $0 }
+        .accessibilityLabel(menu.title)
+        .accessibilityIdentifier("AdaUI.MenuBar." + menu.id)
+    }
+}
+
 private struct WindowMenuItems: View, ContextMenuItemsConvertible {
     let items: [MenuItem]
+    var showsDisabledItems = false
 
     var contextMenuItems: [ContextMenuItemDescription] {
         items.compactMap { item in
-            guard item.isSeparator || item.isEnabled else { return nil }
+            guard item.isSeparator || item.isEnabled || showsDisabledItems else {
+                return nil
+            }
             return ContextMenuItemDescription(
                 title: item.title,
                 action: item.action.map { action in { action() } },
-                submenu: item.submenu.map { WindowMenuItems(items: $0.items).contextMenuItems } ?? [],
-                isSeparator: item.isSeparator
+                submenu: item.submenu.map { Self(items: $0.items).contextMenuItems } ?? [],
+                isSeparator: item.isSeparator,
+                isEnabled: item.isEnabled,
+                symbol: item.symbol
             )
         }
     }
@@ -123,7 +144,7 @@ private struct WindowMenuItems: View, ContextMenuItemsConvertible {
                 Divider()
             } else if let submenu = item.submenu {
                 ContextMenuSubmenu(item.title) {
-                    WindowMenuItems(items: submenu.items)
+                    Self(items: submenu.items)
                 }
             } else {
                 Button(item.title) { item.action?() }
@@ -147,6 +168,14 @@ private final class MenuBarModifierNode: ViewModifierNode {
             return
         }
 
+        #if os(macOS)
+        let unchanged = menus.elementsEqual(otherNode.menus) {
+            $0.id == $1.id && $0.title == $1.title && $0.revision == $1.revision
+        }
+        if !unchanged, let window = owner?.window {
+            window.windowManager.menuBuilder(for: window)?.setNeedsUpdate()
+        }
+        #endif
         self.menus = otherNode.menus
         super.update(from: otherNode)
     }

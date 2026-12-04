@@ -39,6 +39,7 @@ struct EditorCenterWorkbench: View {
     var annotationAgent: EditorAgentViewModel?
     var onAnnotationAdded: (() -> Void)?
     var studioTools: EditorStudioToolHost?
+    var editor: EditorViewModel?
 
     @Environment(\.metrics) private var metrics
     @Environment(\.theme) private var theme
@@ -52,12 +53,19 @@ struct EditorCenterWorkbench: View {
     @State private var previewResizeState = EditorPreviewResizeState()
     @State private var draggedTabID: String?
     @State private var dropTargetTabID: String?
+    @State private var studioToolFocusTarget: String?
     private var filesBrowserPanes: Set<EditorWorkbenchPane> {
         get { viewModel.filesBrowserPanes }
         nonmutating set { viewModel.filesBrowserPanes = newValue }
     }
     @State private var splitResizeState = EditorWorkbenchResizeState()
-    @State private var showsAssetStore = false
+    @State private var localAssetStoreIsVisible = false
+    private var showsAssetStore: Bool {
+        get { editor?.showsStudioAssetStore ?? localAssetStoreIsVisible }
+        nonmutating set {
+            if let editor { editor.showsStudioAssetStore = newValue } else { localAssetStoreIsVisible = newValue }
+        }
+    }
 
     var body: some View {
         workbenchContent
@@ -74,12 +82,20 @@ struct EditorCenterWorkbench: View {
                     filesBrowserPanes.remove(viewModel.pane(for: id))
                     if viewModel.pane(for: id) == .primary {
                         studioTools?.showsPluginWorkbench = false
+                        editor?.activeStudioToolTab = nil
                         showsAssetStore = false
                     }
                 }
             }
             .onChange(of: studioTools?.showsPluginWorkbench) { _, active in
                 if active == true {
+                    editor?.activeStudioToolTab = nil
+                    filesBrowserPanes.remove(.primary)
+                    showsAssetStore = false
+                }
+            }
+            .onChange(of: editor?.activeStudioToolTab) { _, launcher in
+                if launcher != nil {
                     filesBrowserPanes.remove(.primary)
                     showsAssetStore = false
                 }
@@ -119,7 +135,12 @@ extension EditorCenterWorkbench {
                             .allowsHitTesting(false)
                     }
             }
-            if pane == .primary, showsAssetStore {
+            if pane == .primary, let editor, let launcher = editor.activeStudioToolTab, editor.studioToolLaunchers.contains(launcher) {
+                EditorStudioToolDestinationView(model: editor, launcher: launcher)
+                    .id(launcher.id)
+                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+                    .layoutPriority(100)
+            } else if pane == .primary, showsAssetStore {
                 EditorAssetStoreGallery(toolsHost: studioTools)
                     .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                     .layoutPriority(100)
@@ -136,7 +157,7 @@ extension EditorCenterWorkbench {
         }
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         .onPrimaryInteraction {
-            if pane == .primary, showsAssetStore || studioTools?.showsPluginWorkbench == true {
+            if pane == .primary, showsAssetStore || studioTools?.showsPluginWorkbench == true || editor?.activeStudioToolTab != nil {
                 viewModel.focusedPane = pane
                 return
             }
@@ -145,6 +166,7 @@ extension EditorCenterWorkbench {
                 return
             }
             guard document.id != viewModel.activeDocumentID else {
+                if viewModel.focusedPane != pane { viewModel.focusedPane = pane }
                 return
             }
             onSelectDocument?(document.id) ?? viewModel.selectDocument(id: document.id)
@@ -179,14 +201,16 @@ extension EditorCenterWorkbench {
                         editorTab(
                             document,
                             active: !filesBrowserPanes.contains(pane) && document.id == viewModel.selectedDocument(in: pane)?.id
-                                && (pane != .primary || (!showsAssetStore && studioTools?.showsPluginWorkbench != true))
+                                && (pane != .primary || (!showsAssetStore && studioTools?.showsPluginWorkbench != true && editor?.activeStudioToolTab == nil))
                         )
                     }
                     #if os(macOS) || os(Windows)
                         if pane == .primary {
                             Button(L10n.text("Ada Asset Store")) {
+                                editor?.activeStudioToolTab = nil
                                 filesBrowserPanes.remove(.primary)
                                 studioTools?.showsPluginWorkbench = false
+                                viewModel.focusedPane = .primary
                                 showsAssetStore = true
                             }
                             .font(.system(size: 12))
@@ -197,7 +221,7 @@ extension EditorCenterWorkbench {
                         }
                     #endif
                     if pane == .primary, let studioTools {
-                        ForEach(studioTools.pluginLibraries.keys.sorted(), id: \.self) { id in
+                        ForEach(studioTools.legacyLibraryIDs, id: \.self) { id in
                             let isSelected = studioTools.showsPluginWorkbench && studioTools.selectedPluginWorkbenchID == id
                             Button {
                                 studioTools.openPluginWorkbench(id)
@@ -210,6 +234,20 @@ extension EditorCenterWorkbench {
                             .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
                             .modifier(EditorWorkspaceTabChrome(isSelected: isSelected, isDropTarget: false))
                             .accessibilityIdentifier("studio.plugin-workbench.tab." + id)
+                        }
+                    }
+                    if pane == .primary, let editor {
+                        ForEach(editor.studioToolTabs) { launcher in
+                            studioToolTab(launcher, editor: editor)
+                        }
+                        ForEach(editor.studioToolLaunchers.filter { $0.placement == .workspace }) { launcher in
+                            EditorStudioWorkspaceLauncher(
+                                launcher: launcher,
+                                size: tabHeight,
+                                shouldFocus: studioToolFocusTarget == launcher.id,
+                                action: { editor.openStudioTool(launcher) },
+                                onFocus: { studioToolFocusTarget = nil }
+                            )
                         }
                     }
                 }
@@ -238,6 +276,35 @@ extension EditorCenterWorkbench {
             }
         }
         .background(compactChrome ? theme.editorColors.surface : theme.editorColors.surfaceElevated)
+    }
+
+    private func studioToolTab(_ launcher: EditorStudioToolLauncher, editor: EditorViewModel) -> some View {
+        let isSelected = editor.activeStudioToolTab?.matchesDestination(of: launcher) == true
+        return HStack(spacing: 0) {
+            Button {
+                editor.openStudioTool(launcher)
+            } label: {
+                Text(launcher.title).font(.system(size: 12)).lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .frame(maxWidth: 180, maxHeight: tabHeight)
+            }
+            .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
+            Button {
+                editor.studioToolTabs.removeAll { $0.matchesDestination(of: launcher) }
+                if isSelected {
+                    editor.activeStudioToolTab = nil
+                    viewModel.focusedPane = viewModel.pane(for: viewModel.activeDocumentID)
+                }
+                studioToolFocusTarget = launcher.id
+            } label: {
+                Text("\u{E5CD}").font(AdaEditorMaterialSymbolFont.font(size: 14)).frame(width: 24, height: tabHeight)
+            }
+            .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
+            .accessibilityLabel(L10n.tr("Close") + " " + launcher.title)
+        }
+        .frame(height: tabHeight)
+        .modifier(EditorWorkspaceTabChrome(isSelected: isSelected, isDropTarget: false))
+        .accessibilityIdentifier("studio.tool.workspace.tab." + launcher.id)
     }
 
     #if !os(macOS) && !os(Windows) && !os(Linux)
@@ -286,6 +353,7 @@ extension EditorCenterWorkbench {
                 }
                 filesBrowserPanes.remove(viewModel.pane(for: document.id))
                 if viewModel.pane(for: document.id) == .primary {
+                    editor?.activeStudioToolTab = nil
                     studioTools?.showsPluginWorkbench = false
                     showsAssetStore = false
                 }
@@ -302,7 +370,7 @@ extension EditorCenterWorkbench {
                             .font(AdaEditorMaterialSymbolFont.font(size: 14))
                             .foregroundColor(tabIconColor(for: document))
                     }
-                    Text(tabTitle(for: document))
+                    EditorWorkbenchTabTitle(title: document.title, saveState: viewModel.saveState(for: document.id))
                         .font(.system(size: 12))
                         .foregroundColor(active ? theme.editorColors.text : theme.editorColors.muted)
                         .lineLimit(1)
@@ -414,7 +482,8 @@ extension EditorCenterWorkbench {
     }
 
     private func editorTabWidth(_ document: EditorWorkbenchDocument) -> Float {
-        max(124, min(220, Float(tabTitle(for: document).count) * 7 + 64))
+        // Room for the dirty marker is always reserved: the width does not observe the saved state.
+        max(124, min(220, Float(document.title.count + 2) * 7 + 64))
     }
 
     private func tabDropTarget(for documentID: String, translationX: Float) -> String? {
@@ -471,10 +540,6 @@ extension EditorCenterWorkbench {
             return nil
         }
         return document.language
-    }
-
-    private func tabTitle(for document: EditorWorkbenchDocument) -> String {
-        document.isDirty ? "\(document.title) *" : document.title
     }
 
     private func tabIconColor(for document: EditorWorkbenchDocument) -> Color {
@@ -1012,5 +1077,15 @@ struct EditorPreviewSplitLayout {
             return maximumWidth
         }
         return min(max(requestedWidth, minimumPreviewWidth), maximumWidth)
+    }
+}
+
+/// Observes only the saved state of its document, so a save rebuilds the tab title and not the workbench.
+private struct EditorWorkbenchTabTitle: View {
+    let title: String
+    let saveState: EditorDocumentSaveState
+
+    var body: some View {
+        Text(saveState.isDirty ? "\(title) *" : title)
     }
 }

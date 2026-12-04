@@ -6,22 +6,11 @@ struct EditorAnimationAssetPanel: View {
     let workspace: EditorAnimationAssetWorkspace
     let service: EditorAnimationAuthoringService?
     @Environment(\.theme) private var theme
-    #if os(Windows)
-        @State private var showsKimodo = false
-    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             toolbar
-            #if os(Windows)
-                if showsKimodo {
-                    EditorKimodoPanel(workspace: workspace) { showsKimodo = false }
-                } else {
-                    animatorContent
-                }
-            #else
-                animatorContent
-            #endif
+            animatorContent
             if !workspace.error.isEmpty {
                 Text(L10n.text("Animation edit failed: \(workspace.error)")).font(.system(size: 11)).foregroundColor(.red)
             }
@@ -100,11 +89,6 @@ struct EditorAnimationAssetPanel: View {
                 action(workspace.preview.showsBones ? "Hide bones" : "Show bones", id: "Bones", selected: workspace.preview.showsBones) {
                     workspace.preview.showsBones.toggle()
                 }
-                #if os(Windows)
-                    if workspace.preview.asset?.animationRig != nil, service != nil {
-                        action("Generate from Text…", id: "Kimodo", selected: showsKimodo) { showsKimodo.toggle() }
-                    }
-                #endif
             }.fixedSize(horizontal: true, vertical: false)
         }.frame(height: 34)
     }

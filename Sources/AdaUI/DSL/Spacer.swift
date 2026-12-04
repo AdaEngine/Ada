@@ -26,11 +26,24 @@ public struct Spacer: View, ViewNodeBuilder {
 }
 
 final class SpacerViewNode: ViewNode {
-    let minLength: Float?
+    private(set) var minLength: Float?
 
     init(minLength: Float?, content: Spacer) {
         self.minLength = minLength
         super.init(content: content)
+    }
+
+    /// A spacer measures from its minimum length and the stack around it; changing either marks layout.
+    override var requiresLayoutOnEveryUpdate: Bool {
+        false
+    }
+
+    override func update(from newNode: ViewNode) {
+        if let other = newNode as? SpacerViewNode, other.minLength != minLength {
+            minLength = other.minLength
+            markNeedsLayout()
+        }
+        super.update(from: newNode)
     }
 
     override func sizeThatFits(_ proposal: ProposedViewSize) -> Size {

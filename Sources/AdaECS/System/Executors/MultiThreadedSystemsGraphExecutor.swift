@@ -177,11 +177,13 @@ private func executeSystemInline(
             "ada.world.name": .string(world.name ?? "UnknownWorld"),
         ]
     ) {
+        let stall = PerformanceStallProbe.begin()
         await system.system.update(
             context: WorldUpdateContext(
                 world: world,
                 scheduler: scheduler
             )
         )
+        if stall != nil { PerformanceStallProbe.end("System.\(world.name ?? "world").\(scheduler.rawValue).\(system.name)", since: stall) }
     }
 }

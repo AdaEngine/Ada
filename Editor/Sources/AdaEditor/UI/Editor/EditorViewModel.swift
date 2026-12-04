@@ -14,6 +14,9 @@ enum EditorAdaScriptProjectBuildOutcome: Sendable {
 @MainActor
 final class EditorViewModel {
     let studioTools = EditorStudioToolHost()
+    var studioToolTabs: [EditorStudioToolLauncher] = []
+    var activeStudioToolTab: EditorStudioToolLauncher?
+    var showsStudioAssetStore = false
     let performance = EditorPerformanceModel()
     let movieMaker: EditorMovieMakerModel
     let tests = EditorTestExplorer()
@@ -97,7 +100,7 @@ final class EditorViewModel {
     var trackedScenePlay: EditorTrackedScenePlay?
     var isNewFileDialogPresented = false
     #if os(Windows)
-        let kimodoInstaller = EditorKimodoInstallModel()
+        let extensions = EditorStudioExtensionViewModel()
     #endif
     var pendingDeleteProjectItem: EditorProjectSidebarViewModel.Item?
     var newFileKind = EditorNewFileKind.scene

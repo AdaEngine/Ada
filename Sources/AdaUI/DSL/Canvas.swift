@@ -48,6 +48,8 @@ class CanvasViewNode: ViewNode {
         self.drawBlock = drawBlock
         self.drawingRevision = drawingRevision
         super.init(content: content)
+        // Only a revision source is polled each frame.
+        setUpdatesEveryFrame(drawingRevision != nil)
     }
 
     override func update(_: TimeInterval) {
@@ -89,6 +91,7 @@ class CanvasViewNode: ViewNode {
 
         self.drawBlock = otherNode.drawBlock
         self.drawingRevision = otherNode.drawingRevision
+        setUpdatesEveryFrame(drawingRevision != nil)
         recordedRevision = nil
         requestedRevision = nil
         if drawingRevision == nil {

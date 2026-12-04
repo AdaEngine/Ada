@@ -130,9 +130,13 @@ public struct GeometryProxy {
         return (node?.environment.reservedRegions ?? []).filter {
             $0.kind == kind && (includeInactive || $0.isActive)
         }.map { region in
-            ViewReservedRegion(id: region.id, kind: region.kind,
+            ViewReservedRegion(
+                id: region.id,
+                kind: region.kind,
                 frame: Rect(origin: region.frame.origin - origin, size: region.frame.size),
-                margins: region.margins, isActive: region.isActive)
+                margins: region.margins,
+                isActive: region.isActive
+            )
         }
     }
 
@@ -203,12 +207,13 @@ final class GeometryReaderViewNode<Content: View>: ViewContainerNode {
     /// The content proxy.
     private var contentProxy: (GeometryProxy) -> Content
     private var lastContentSignature: ContentSignature?
+    /// Environment the current body was built with.
+    private var lastContentEnvironment: EnvironmentValues?
     private var contentNeedsRebuild = true
 
     private struct ContentSignature: Equatable {
         let frame: Rect
         let globalFrame: Rect
-        let environmentVersion: UInt64
     }
 
     /// Initialize a new geometry reader view node.
@@ -254,17 +259,9 @@ final class GeometryReaderViewNode<Content: View>: ViewContainerNode {
     override func performLayout() {
         if let transaction = deferredTransaction {
             deferredTransaction = nil
+            // Restoring the temporary animation environment afterwards is not a content change:
+            // `contentIsCurrent(for:)` ignores the animation controller.
             transaction.perform(on: self) { performGeometryLayout() }
-            // Restoring the temporary animation environment is not a content
-            // change. Keep the measured geometry, but remember the restored
-            // environment revision so place() does not rebuild the body twice.
-            if let signature = lastContentSignature {
-                lastContentSignature = ContentSignature(
-                    frame: signature.frame,
-                    globalFrame: signature.globalFrame,
-                    environmentVersion: environment.version
-                )
-            }
         } else {
             performGeometryLayout()
         }
@@ -272,7 +269,7 @@ final class GeometryReaderViewNode<Content: View>: ViewContainerNode {
 
     private func performGeometryLayout() {
         let signature = self.currentContentSignature()
-        if contentNeedsRebuild || lastContentSignature != signature {
+        if !contentIsCurrent(for: signature) {
             self.rebuildContent(for: signature)
         }
 
@@ -288,12 +285,25 @@ final class GeometryReaderViewNode<Content: View>: ViewContainerNode {
         super.place(in: origin, anchor: anchor, proposal: proposal, measuredSize: size)
 
         let signature = self.currentContentSignature()
-        guard !contentNeedsRebuild, lastContentSignature != signature else {
+        guard !contentNeedsRebuild, !contentIsCurrent(for: signature) else {
             return
         }
 
         self.performLayout()
         self.markLayoutClean()
+    }
+
+    /// Whether the built body still matches the geometry and environment it would be built with now.
+    ///
+    /// The body reads the environment, so any environment change rebuilds it, except the animation
+    /// controller: an animated change anywhere below swaps that controller into this reader's
+    /// environment, and rebuilding an editor workbench for it costs tens of milliseconds per frame.
+    private func contentIsCurrent(for signature: ContentSignature) -> Bool {
+        guard !contentNeedsRebuild, lastContentSignature == signature, let lastContentEnvironment else {
+            return false
+        }
+        return environment.version == lastContentEnvironment.version
+            || !Self.environmentChangeAffectsLayout(environment, from: lastContentEnvironment)
     }
 
     override func sizeThatFits(_ proposal: ProposedViewSize) -> Size {
@@ -315,8 +325,7 @@ final class GeometryReaderViewNode<Content: View>: ViewContainerNode {
     private func currentContentSignature() -> ContentSignature {
         ContentSignature(
             frame: self.frame,
-            globalFrame: self.visualAbsoluteFrame(),
-            environmentVersion: self.environment.version
+            globalFrame: self.visualAbsoluteFrame()
         )
     }
 
@@ -357,6 +366,7 @@ final class GeometryReaderViewNode<Content: View>: ViewContainerNode {
             self.reconcileChildNodes(from: nodes)
         }
         self.lastContentSignature = signature
+        self.lastContentEnvironment = self.environment
         self.contentNeedsRebuild = false
     }
 
@@ -441,8 +451,9 @@ private final class CoordinateSpaceViewModifierNode: ViewModifierNode {
     }
 
     override func updateEnvironment(_ environment: EnvironmentValues) {
-        var environment = environment
-        let previousVersion = environment.version
+        // The shared container is updated in place, and geometry proxies read it during layout.
+        // Its registration changes only when the content node is replaced, which builds new content,
+        // so descendants need no environment change to see it.
         environment.coordinateSpaces.compact()
 
         if contentNode is ScrollViewNode {
@@ -450,7 +461,6 @@ private final class CoordinateSpaceViewModifierNode: ViewModifierNode {
         }
 
         environment.coordinateSpaces.containers[named.name] = WeakBox(contentNode)
-        environment.ensureVersionDiffers(from: previousVersion)
         super.updateEnvironment(environment)
     }
 }

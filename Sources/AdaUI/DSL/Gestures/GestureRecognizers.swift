@@ -80,6 +80,10 @@ final class LongPressGestureRecognizer: GestureRecognizer {
     private var elapsed: TimeInterval = 0
     private var fired: Bool = false
 
+    override var needsFrameUpdates: Bool {
+        (state == .began || state == .changed) && !fired
+    }
+
     init(minimumDuration: TimeInterval, onEnded: @escaping () -> Void) {
         self.minimumDuration = minimumDuration
         self.onEnded = onEnded
@@ -160,8 +164,14 @@ final class DragGestureRecognizer: GestureRecognizer {
 
     var isHeldTouchDrag: Bool { minimumPressDuration > 0 && touchStart != nil && state == .changed }
 
+    override var needsFrameUpdates: Bool {
+        minimumPressDuration > 0 && touchStart != nil && state == .began
+    }
+
     func shouldYieldToScroll(_ touch: TouchEvent) -> Bool {
-        guard minimumPressDuration > 0, state == .began, let touchStart else { return false }
+        guard minimumPressDuration > 0, state == .began, let touchStart else {
+            return false
+        }
         let dx = touch.location.x - touchStart.location.x, dy = touch.location.y - touchStart.location.y
         return touch.time - touchStart.time < minimumPressDuration && dx * dx + dy * dy >= minimumDistance * minimumDistance
     }
@@ -284,7 +294,9 @@ final class DragGestureRecognizer: GestureRecognizer {
         let current = first.location
         lastLocation = current
         touchElapsed = max(touchElapsed, first.time - (touchStart?.time ?? first.time))
-        if minimumPressDuration > 0, touchElapsed < minimumPressDuration { return }
+        if minimumPressDuration > 0, touchElapsed < minimumPressDuration {
+            return
+        }
 
         let dx = current.x - start.x
         let dy = current.y - start.y
@@ -312,7 +324,9 @@ final class DragGestureRecognizer: GestureRecognizer {
         guard let start = startLocation, let current = finalLocation else {
             return
         }
-        if minimumPressDuration > 0, state != .changed { return }
+        if minimumPressDuration > 0, state != .changed {
+            return
+        }
         let value = DragGesture.Value(startLocation: start, location: current)
         onEnded?(value)
     }
@@ -332,7 +346,9 @@ final class DragGestureRecognizer: GestureRecognizer {
     }
 
     override func update(_ deltaTime: TimeInterval) {
-        guard minimumPressDuration > 0, touchStart != nil, state == .began, let start = startLocation, let current = lastLocation else { return }
+        guard minimumPressDuration > 0, touchStart != nil, state == .began, let start = startLocation, let current = lastLocation else {
+            return
+        }
         touchElapsed += deltaTime
         if touchElapsed >= minimumPressDuration {
             setState(.changed)

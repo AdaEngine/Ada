@@ -40,6 +40,12 @@ class ViewModifierNode: ViewNode {
         }
     }
 
+    /// A modifier measures through its content. Subclasses whose own values change the measured size
+    /// mark themselves for layout when those values change.
+    override var requiresLayoutOnEveryUpdate: Bool {
+        false
+    }
+
     override func update(from newNode: ViewNode) {
         guard let otherNode = newNode as? Self else {
             return
@@ -50,6 +56,10 @@ class ViewModifierNode: ViewNode {
             self.contentNode.updateEnvironment(self.environment)
             self.contentNode.update(from: otherNode.contentNode)
             self.contentNode.updateEnvironment(self.environment)
+            // Content changed while ancestor propagation was suppressed: keep the path to it dirty.
+            if self.contentNode.needsLayoutPass {
+                self.markNeedsLayout()
+            }
         } else {
             self.contentNode.parent = nil
             self.contentNode = otherNode.contentNode
@@ -100,6 +110,10 @@ class ViewModifierNode: ViewNode {
     }
 
     override func update(_ deltaTime: TimeInterval) {
+        guard contentNode.updatingSubtreeCount > 0 else {
+            return
+        }
+        UILayoutDebugCounters.recordUpdateVisits(1)
         contentNode.update(deltaTime)
     }
 

@@ -6,6 +6,7 @@
 //
 
 import AdaUtils
+import Math
 
 @MainActor
 protocol ViewProxyTarget: AnyObject {
@@ -68,6 +69,23 @@ public struct ViewProxy: Hashable, @unchecked Sendable {
                 return
             }
             pending.append(contentsOf: node.transientEnvironmentChildren.reversed())
+        }
+    }
+
+    /// Brings this view into its nearest scroll viewport with minimal movement.
+    @_spi(AdaEngine)
+    @MainActor
+    public func revealInScrollView() {
+        guard let target = target as? ViewNode else {
+            return
+        }
+        var ancestor = target.parent
+        while let node = ancestor {
+            if let scrollView = node as? ScrollViewNode {
+                _ = scrollView.scrollToVisibleRect(Rect(origin: .zero, size: target.frame.size), in: target)
+                return
+            }
+            ancestor = node.parent
         }
     }
 

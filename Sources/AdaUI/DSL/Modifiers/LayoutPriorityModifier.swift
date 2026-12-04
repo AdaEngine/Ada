@@ -51,6 +51,7 @@ final class LayoutPriorityViewNode: ViewModifierNode {
 
         if self.priority != other.priority {
             Self.recordLayoutMutationRequiringAncestorPass()
+            self.markNeedsLayout()
         }
         self.priority = other.priority
         super.update(from: newNode)

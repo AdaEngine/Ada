@@ -26,6 +26,15 @@ public struct TextField: View, ViewNodeBuilder {
     var caretChanged: ((Int) -> Void)?
     var userEdit: ((TextFieldUserEdit) -> Void)?
     var adjustment: TextFieldHorizontalAdjustment?
+    var keepsLineBreaks = false
+
+    /// Retains line breaks in the binding and represents them on one display line.
+    @_spi(Internal)
+    public func preservingLineBreaks() -> Self {
+        var copy = self
+        copy.keepsLineBreaks = true
+        return copy
+    }
 
     /// Reports committed input, including a replacement that inserts and deletes text.
     public func onUserEdit(_ handler: @escaping (TextFieldUserEdit) -> Void) -> Self {

@@ -9,6 +9,9 @@ extension EditorViewModel {
             toolStrip.rightTools.append(.init(identifier: "studioTools", title: "Studio Tools", icon: "\u{E869}"))
         }
         studioTools.open(projectURL: projectURL, editor: self)
+        #if os(Windows)
+        Task { await extensions.reload() }
+        #endif
     }
 
     func scheduleStudioToolReload(documentID: String) {
@@ -21,7 +24,7 @@ extension EditorViewModel {
     func presentSceneInspectorForSelection() {
         // Tools remain available while selecting entities or refreshing a scene.
         // The Inspector button and explicit menu command still open Inspector.
-        guard toolStrip.activeRightTool != "studioTools" else {
+        guard toolStrip.activeRightTool != "studioTools", studioTool(for: toolStrip.activeRightTool) == nil else {
             return
         }
         presentSceneInspector()

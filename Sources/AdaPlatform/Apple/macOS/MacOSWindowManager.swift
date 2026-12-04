@@ -13,6 +13,7 @@
     import AdaUtils
     import AppKit
     import CoreGraphics
+    import CoreText
     import Math
 
     final class MacOSWindowManager: UIWindowManager {
@@ -140,6 +141,12 @@
                 self.menus[window.id] = builder
                 return builder
             }
+        }
+
+        override func setActiveWindow(_ window: UIWindow) {
+            let changed = activeWindow !== window
+            super.setActiveWindow(window)
+            if changed { menuBuilder(for: window)?.setNeedsUpdate() }
         }
 
         override func showWindow(_ window: UIWindow, isFocused: Bool) {
@@ -426,13 +433,19 @@
                 return
             }
 
-            guard mode != .confined && mode != .confinedHidden else { return }
+            guard mode != .confined && mode != .confinedHidden else {
+                return
+            }
             let capturing = mode == .captured
             if capturing {
-                guard let window = activeWindow?.systemWindow as? NSWindow, window.isKeyWindow else { return }
+                guard let window = activeWindow?.systemWindow as? NSWindow, window.isKeyWindow else {
+                    return
+                }
                 // Freeze the click position: a SceneView can occupy only part of
                 // its native window, whose center may belong to another panel.
-                guard CGAssociateMouseAndMouseCursorPosition(0) == .success else { return }
+                guard CGAssociateMouseAndMouseCursorPosition(0) == .success else {
+                    return
+                }
             } else if self.mouseMode == .captured {
                 _ = CGAssociateMouseAndMouseCursorPosition(1)
             }
@@ -862,6 +875,7 @@
     }
 
     final class MacOSUIMenuBuilder: UIMenuBuilder {
+        private static var installedMenuIDs: Set<UIMenu.ID> = []
         private weak var window: UIWindow?
         private var isNeedsUpdate = true
 
@@ -884,17 +898,17 @@
         func insert(_ menu: UIMenu) {
             menu.setMenuOwner(self)
             remove(menu.id)
+            Self.installedMenuIDs.insert(menu.id)
 
             if menu.placement == .application,
                 let applicationMenu = self.menu.items.first?.submenu {
                 let insertionIndex = min(2, applicationMenu.items.count)
                 var items = menu.items.map(makeNSMenuItem(from:))
                 if !items.isEmpty, items.last?.isSeparatorItem != true {
-                    let separator = NSMenuItem.separator()
-                    separator.identifier = NSUserInterfaceItemIdentifier(menu.id)
-                    items.append(separator)
+                    items.append(NSMenuItem.separator())
                 }
                 for (offset, item) in items.enumerated() {
+                    item.identifier = NSUserInterfaceItemIdentifier(menu.id)
                     applicationMenu.insertItem(item, at: insertionIndex + offset)
                 }
                 return
@@ -904,13 +918,14 @@
 
             let menuItem = NSMenuItem()
             menuItem.title = menu.title
+            menuItem.identifier = NSUserInterfaceItemIdentifier(menu.id)
             self.menu.addItem(menuItem)
             self.menu.setSubmenu(nsMenu, for: menuItem)
             configureSystemMenu(nsMenu, for: menu)
         }
 
         func remove(_ menu: UIMenu.ID) {
-            if let item = self.menu.items.first(where: { $0.title == menu }) {
+            if let item = self.menu.items.first(where: { $0.identifier?.rawValue == menu }) {
                 self.menu.removeItem(item)
             }
 
@@ -930,12 +945,15 @@
         }
 
         func updateIfNeeded() {
-            guard isNeedsUpdate else {
+            guard isNeedsUpdate, let window, window.windowManager.activeWindow === window else {
                 return
             }
 
-            self.window?._buildMenu(with: self)
             self.isNeedsUpdate = false
+            let previous = Self.installedMenuIDs
+            Self.installedMenuIDs.removeAll()
+            for id in previous { remove(id) }
+            window._buildMenu(with: self)
         }
 
         private func makeNSMenu(from menu: UIMenu) -> NSMenu {
@@ -963,6 +981,7 @@
             nsItem.submenu = item.submenu.flatMap { self.makeNSMenu(from: $0) }
             nsItem.representedObject = item
             nsItem.isEnabled = item.isEnabled
+            if let symbol = item.symbol { nsItem.image = menuSymbolImage(symbol) }
             // Disabled placeholder items must not reserve their key equivalents.
             // AppKit otherwise consumes shortcuts such as Command-Z before the
             // focused AdaUI node can handle them.
@@ -974,6 +993,30 @@
             }
 
             return nsItem
+        }
+
+        private func menuSymbolImage(_ symbol: MenuItem.Symbol) -> NSImage? {
+            guard let url = symbol.fontURL,
+                  let provider = CGDataProvider(url: url as CFURL), let graphicsFont = CGFont(provider) else { return nil }
+            let font = CTFontCreateWithGraphicsFont(graphicsFont, 16, nil, nil)
+            let text = NSAttributedString(string: symbol.glyph, attributes: [
+                NSAttributedString.Key(kCTFontAttributeName as String): font
+            ])
+            let line = CTLineCreateWithAttributedString(text as CFAttributedString)
+            let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+            guard !bounds.isEmpty else {
+                return nil
+            }
+            let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+                guard let context = NSGraphicsContext.current?.cgContext else {
+                    return false
+                }
+                context.textPosition = CGPoint(x: rect.midX - bounds.midX, y: rect.midY - bounds.midY)
+                CTLineDraw(line, context)
+                return true
+            }
+            image.isTemplate = true
+            return image
         }
 
         private func makeKeyModifierMask(from modifier: KeyModifier) -> NSEvent.ModifierFlags {
@@ -1003,7 +1046,7 @@
         }
 
         private func configureSystemMenu(_ nsMenu: NSMenu, for menu: UIMenu) {
-            switch menu.title {
+            switch menu.id {
             case "Window":
                 NSApp.windowsMenu = nsMenu
             case "Help":

@@ -161,11 +161,16 @@ private final class IgnoresSafeAreaNode: ViewNode {
     }
 
     override func point(inside point: Point, with event: any InputEvent) -> Bool {
-        if super.point(inside: point, with: event) { return true }
+        if super.point(inside: point, with: event) {
+            return true
+        }
         return contentNode.point(inside: contentNode.convert(point, from: self), with: event)
     }
 
     override func update(_ deltaTime: TimeInterval) {
+        guard contentNode.updatingSubtreeCount > 0 else {
+            return
+        }
         contentNode.update(deltaTime)
     }
 

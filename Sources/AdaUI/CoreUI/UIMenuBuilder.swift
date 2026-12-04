@@ -7,7 +7,9 @@
 
 import AdaInput
 import AdaRender
+import AdaText
 import AdaUtils
+import Foundation
 
 /// A protocol that represents a menu builder.
 @MainActor
@@ -36,6 +38,19 @@ public protocol UIMenuBuilder: AnyObject {
 /// To have custom menu items appear in the menu, you must add them to the ``UIMenuBuilder/insert(_:)`` method.
 @MainActor
 public final class MenuItem: Identifiable {
+    /// A glyph from the application's icon font.
+    public struct Symbol: Equatable {
+        public let glyph: String
+        public let font: Font
+        public let fontURL: URL?
+
+        public init(glyph: String, font: Font, fontURL: URL? = nil) {
+            self.glyph = glyph
+            self.font = font
+            self.fontURL = fontURL
+        }
+    }
+
     /// A separator item title.
     private static let separatorTitle = "_SEPARATOR_"
 
@@ -46,6 +61,7 @@ public final class MenuItem: Identifiable {
     public let title: String
     /// The menu item’s image.
     public var image: Image?
+    public var symbol: Symbol?
 
     /// The menu item’s action.
     public var action: UIEventAction?
@@ -140,6 +156,10 @@ public class UIMenu: Identifiable {
     public let image: Image?
     /// The native menu surface where the menu is presented.
     public let placement: Placement
+    /// Keeps unavailable commands visible in the in-window menu bar.
+    public var showsDisabledItems = false
+    /// Changes when commands are replaced while their titles and enabled states stay the same.
+    public var revision: String?
 
     /// The menu builder that owns the menu.
     public private(set) weak var menuBuilder: UIMenuBuilder?
@@ -153,11 +173,12 @@ public class UIMenu: Identifiable {
     /// Initialize a new menu.
     ///
     /// - Parameters:
+    ///   - id: A stable identifier independent of the localized title.
     ///   - title: The menu’s title.
     ///   - image: An image for the in-window menu bar. Native menus retain the title.
     ///   - placement: The native menu surface where the menu is presented.
-    public init(title: String, image: Image? = nil, placement: Placement = .automatic) {
-        self.id = title
+    public init(id: String? = nil, title: String, image: Image? = nil, placement: Placement = .automatic) {
+        self.id = id ?? title
         self.title = title
         self.image = image
         self.placement = placement

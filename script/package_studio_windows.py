@@ -206,11 +206,6 @@ def package(binary_directory, compiler, output, version, smoke_test=True, *, sta
             shutil.copy2(ROOT / "script" / installer, directory)
         (directory / "release.json").write_text(json.dumps({"version": version, "distribution": "standalone", "commit": run("git", "-C", ROOT, "rev-parse", "HEAD"),
                                                            "swift": metadata["compilerVersion"], "target": metadata["target"]["triple"]}, indent=2) + "\n")
-        kimodo_key = os.environ.get("KIMODO_RELEASE_PUBLIC_KEY", "").strip()
-        if kimodo_key:
-            if len(base64.b64decode(kimodo_key, validate=True)) != 32:
-                raise RuntimeError("Expected a base64 Ed25519 Kimodo public key.")
-            (directory / "kimodo-keys.json").write_text(json.dumps([kimodo_key]) + "\n", encoding="utf-8")
         (directory / "README.txt").write_text(
             "Ada Studio for Windows x64\n\nExtract the entire ZIP, then run install_studio_windows.cmd.\n"
             "Installs to %LOCALAPPDATA%\\Programs\\Ada Studio with a Start menu shortcut; no administrator rights required.\n"

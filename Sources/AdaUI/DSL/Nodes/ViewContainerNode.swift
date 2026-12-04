@@ -29,10 +29,15 @@ class ViewContainerNode: ViewNode {
     /// Builder method returns a new children.
     private var body: ((_ViewListInputs) -> _ViewListOutputs)?
     private(set) var contentObservationRevision: UInt64 = 0
+    /// Receives the observation callback of the latest body evaluation; a live node adopting built children takes it over.
+    private var contentObservationSink: ContentObservationSink?
     private var hasBuiltContent = false
     private var hasDeferredInitialContentBuild = false
 
     private static var observationTrackingDepth = 0
+    /// Counts outermost rebuilds of already built content. Each one may follow a state change, so a value made
+    /// before it can be stale; first builds of new nodes do not count.
+    private static var contentRebuildGeneration: UInt64 = 0
 
     init<Content: View>(content: Content, nodes: [ViewNode]) {
         self.nodes = Self.flattenVirtualNodes(nodes)
@@ -49,10 +54,24 @@ class ViewContainerNode: ViewNode {
     /// Supports observation
     init<Content: View>(content: @escaping () -> Content) {
         self.nodes = []
-        super.init(content: content())
+        let initialContent = content()
+        super.init(content: initialContent)
+        // The first build uses the value just made; evaluating the closure again would rebuild every view it creates.
+        // Reads made for it are tracked by the enclosing body that creates this node. Outside any body nothing
+        // tracks them, so the closure runs again under this node's own observation.
+        // The value is reused only until another rebuild runs: a deferred first build may happen much later, after
+        // the state it read has changed.
+        var pendingInitialContent: Content? = Self.observationTrackingDepth > 0 ? initialContent : nil
+        let creationGeneration = Self.contentRebuildGeneration
         self.body = { inputs in
-            let content = content()
-            return Content._makeListView(_ViewGraphNode(value: content), inputs: inputs)
+            let value: Content
+            if let initialContent = pendingInitialContent, Self.contentRebuildGeneration == creationGeneration {
+                value = initialContent
+            } else {
+                value = content()
+            }
+            pendingInitialContent = nil
+            return Content._makeListView(_ViewGraphNode(value: value), inputs: inputs)
         }
     }
 
@@ -80,17 +99,24 @@ class ViewContainerNode: ViewNode {
             return
         }
 
+        if hasBuiltContent && Self.observationTrackingDepth == 0 {
+            Self.contentRebuildGeneration &+= 1
+        }
         hasBuiltContent = true
         UILayoutDebugCounters.recordContentInvalidation()
         UILayoutDebugCounters.recordRebuild()
         let observationRevision = beginContentObservation()
+        let stall = Self.observationTrackingDepth == 0 ? PerformanceStallProbe.begin() : nil
+        defer { if stall != nil { PerformanceStallProbe.end("UI.InvalidateContent.\(String(describing: type(of: content)).prefix(400))", since: stall) } }
         Self.observationTrackingDepth += 1
+        let sink = ContentObservationSink(node: self, revision: observationRevision)
+        contentObservationSink = sink
         let outputs = withObservationTracking {
             body(inputs)
-        } onChange: { [weak self] in
+        } onChange: {
             let transaction = UITransactionContext.current
             Task { @MainActor in
-                self?.scheduleObservedContentInvalidation(revision: observationRevision, transaction: transaction)
+                sink.node?.scheduleObservedContentInvalidation(revision: sink.revision, transaction: transaction)
             }
         }
         Self.observationTrackingDepth -= 1
@@ -202,6 +228,11 @@ class ViewContainerNode: ViewNode {
         let requiresAncestorLayout =
             Self.currentLayoutMutationRevision != mutationRevision
             || sizeThatFits(lastLayoutProposal) != previousFrameSize
+        // Reconciliation already marked this container if a child or the child list changed.
+        // A rebuild that produced the same children leaves its placement valid.
+        guard requiresAncestorLayout || needsLayoutPass else {
+            return
+        }
         self.markNeedsLayout(propagateToParent: requiresAncestorLayout)
     }
 
@@ -219,9 +250,11 @@ class ViewContainerNode: ViewNode {
                 .contains { oldNode, reconciledNode in
                     oldNode !== reconciledNode
                 }
-        if oldNodes.count != reconciliation.nodes.count
+        let didChangeStructure =
+            oldNodes.count != reconciliation.nodes.count
             || oldNodes.count != reconciliation.reusedNodeIDs.count
-            || didReorderNodes {
+            || didReorderNodes
+        if didChangeStructure {
             Self.recordLayoutMutationRequiringAncestorPass()
         }
 
@@ -244,9 +277,17 @@ class ViewContainerNode: ViewNode {
             //            self._printDebugNode()
         }
 
-        if !oldNodes.isEmpty || !allNewNodes.isEmpty {
+        // Children rebuilt with identical values stay clean; only a changed child or a changed child list
+        // makes this container place its children again.
+        if didChangeStructure || nodes.contains(where: \.needsLayoutPass) {
             self.markNeedsLayout(propagateToParent: propagateLayout)
         }
+    }
+
+    /// A plain container's own layout comes from its children, which mark themselves when they change.
+    /// Subclasses measure from state of their own and keep relaying out on every update unless they opt out.
+    override var requiresLayoutOnEveryUpdate: Bool {
+        type(of: self) != ViewContainerNode.self
     }
 
     /// Initial construction and updates must expose the same children to reconciliation.
@@ -388,13 +429,18 @@ class ViewContainerNode: ViewNode {
         // Only leaves are measured here. Measuring every reused container would
         // recursively walk its subtree at every level and turn reconciliation
         // into O(nodeCount * depth) work.
-        let previousSize =
-            Self.isLayoutPropagationSuppressed && oldNode.transientEnvironmentChildren.isEmpty
-            ? oldNode.sizeThatFits(oldNode.lastLayoutProposal)
-            : nil
+        let measuresLeaf = Self.isLayoutPropagationSuppressed && oldNode.transientEnvironmentChildren.isEmpty
+        // A leaf that marks itself when its measured inputs change needs no measuring while it stays clean;
+        // its placed frame is its previous size.
+        let comparesPlacedFrame = measuresLeaf && !oldNode.requiresLayoutOnEveryUpdate
+        let wasPlaced = !oldNode.needsLayoutPass
+        let previousSize = measuresLeaf && !comparesPlacedFrame ? oldNode.sizeThatFits(oldNode.lastLayoutProposal) : nil
         oldNode.update(from: newNode)
         if let previousSize,
             previousSize != oldNode.sizeThatFits(oldNode.lastLayoutProposal) {
+            Self.recordLayoutMutationRequiringAncestorPass()
+        } else if comparesPlacedFrame, oldNode.needsLayoutPass,
+            !wasPlaced || oldNode.frame.size != oldNode.sizeThatFits(oldNode.lastLayoutProposal) {
             Self.recordLayoutMutationRequiringAncestorPass()
         }
         oldNode.parent = self
@@ -444,6 +490,14 @@ class ViewContainerNode: ViewNode {
             return
         }
 
+        // The adopted children were built from current state by the new node's body. Its observation now reports
+        // to this node, and the callback of this node's previous evaluation is stale: it would rebuild them again.
+        if let sink = container.contentObservationSink {
+            container.contentObservationSink = nil
+            sink.node = self
+            sink.revision = self.beginContentObservation()
+            self.contentObservationSink = sink
+        }
         self.reconcileChildNodes(from: container.nodes)
     }
 
@@ -514,7 +568,8 @@ class ViewContainerNode: ViewNode {
     }
 
     override func update(_ deltaTime: AdaUtils.TimeInterval) {
-        for node in nodes {
+        for node in nodes where node.updatingSubtreeCount > 0 {
+            UILayoutDebugCounters.recordUpdateVisits(1)
             node.update(deltaTime)
         }
     }
@@ -606,5 +661,17 @@ class ViewContainerNode: ViewNode {
         string.append("\n\(indent)> nodes:")
         string.append(newValue)
         return string
+    }
+}
+
+/// Delivers a body's observation callback to the node that currently shows that body's output.
+@MainActor
+private final class ContentObservationSink {
+    weak var node: ViewContainerNode?
+    var revision: UInt64
+
+    init(node: ViewContainerNode, revision: UInt64) {
+        self.node = node
+        self.revision = revision
     }
 }

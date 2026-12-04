@@ -1,3 +1,4 @@
+@_spi(AdaEngine) import AdaEngine
 import Foundation
 import Testing
 
@@ -6,6 +7,22 @@ import Testing
 @Suite("Editor agent global settings")
 @MainActor
 struct EditorAgentGlobalSettingsTests {
+    @Test("ACP connection exposes separate add actions for arguments and environment")
+    func connectionListsPresent() throws {
+        if unsafe RenderEngine.shared == nil {
+            unsafe RenderEngine.configurations.preferredBackend = .headless
+            RenderWorldPlugin().setup(in: AppWorlds(main: World(name: "ACPSettingsTests")))
+        }
+        let model = EditorSettingsWindowViewModel(editorViewModel: nil, selectedSection: .agent, selectedPage: "ACP CONNECTION")
+        let container = UIContainerView(rootView: EditorSettingsWindowView(viewModel: model))
+        container.frame = Rect(x: 0, y: 0, width: 1024, height: 700)
+        container.bounds.size = container.frame.size
+        container.layoutIfNeeded()
+
+        #expect((try? container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Settings.Agent.Arguments.Add"))) != nil)
+        #expect((try? container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Settings.Agent.Environment.Add"))) != nil)
+    }
+
     @Test("global settings survive restart and override both existing and newly opened projects")
     func globalPersistence() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

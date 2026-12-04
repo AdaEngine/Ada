@@ -274,6 +274,8 @@ private final class TimelineContentState<Content: View> {
 
 @MainActor
 private final class TimelineViewNode<Schedule: TimelineSchedule, Content: View>: LayoutViewContainerNode {
+    override static var updatesEveryFrame: Bool { true }
+
     typealias Context = TimelineViewContext
 
     private var schedule: Schedule

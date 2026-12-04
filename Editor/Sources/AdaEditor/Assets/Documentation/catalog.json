@@ -95,6 +95,17 @@
       },
       {
         "kind": "text",
+        "text": "Set launch arguments and environment variables for a local ACP agent in Agent Settings.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Agent Settings",
+            "destination": "AgentCatalog"
+          }
+        ]
+      },
+      {
+        "kind": "text",
         "text": "Above AdaScript and Swift declarations, the editor can show the number of source references. Select a count to view its locations and jump to a usage. See Find references from the code editor for examples and Swift indexing behavior.",
         "level": 0,
         "links": [
@@ -266,15 +277,29 @@
       },
       {
         "kind": "text",
-        "text": "On Windows, see [Generate an animation with Kimodo](AnimationAuthoring.md#generate-an-animation-with-kimodo-on-windows)\nto install the extension and save generated motion as an editable clip.",
+        "text": "On Windows, see Generate an animation with Kimodo\nto enable the separate extension in Studio Tools, launch it with **Plugins → Kimodo**,\nand save generated motion as an editable clip. Tool authors can choose a launcher location.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Generate an animation with Kimodo",
+            "destination": "EditorAnimationAuthoring"
+          },
+          {
+            "title": "choose a launcher location",
+            "destination": "StudioTools"
+          }
+        ]
       },
       {
         "kind": "text",
-        "text": "Select a Model 3D entity and open **Animator → Bone Keyframes**. Extract an editable\ncopy of an imported clip or create a clip from the rig's rest pose. Select bones,\ntracks and timeline keys to edit translation, rotation, scale or morph weights.\nPreview the model, use Undo/Redo, then explicitly **Save** the `.animlib` resource.\nAutosave and tab switches retain animation drafts without writing them.\n**Save and Bind** attaches a saved compatible library through the scene's own history;\nthe Skeletal Graph can then select its qualified clips. See\n[Editing bone animation](AnimationAuthoring.md) for key commands, conflict recovery\nand the shared agent/Studio Tools API. The offline **Authoring skeletal animation**\nguide also covers Swift library construction and runtime graph references.",
+        "text": "Select a Model 3D entity and open **Animator → Bone Keyframes**. Extract an editable\ncopy of an imported clip or create a clip from the rig's rest pose. Select bones,\ntracks and timeline keys to edit translation, rotation, scale or morph weights.\nPreview the model, use Undo/Redo, then explicitly **Save** the `.animlib` resource.\nAutosave and tab switches retain animation drafts without writing them.\n**Save and Bind** attaches a saved compatible library through the scene's own history;\nthe Skeletal Graph can then select its qualified clips. See\nEditing bone animation for key commands, conflict recovery\nand the shared agent/Studio Tools API. The offline **Authoring skeletal animation**\nguide also covers Swift library construction and runtime graph references.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Editing bone animation",
+            "destination": "EditorAnimationAuthoring"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -2509,6 +2534,444 @@
     ]
   },
   {
+    "id": "EditorAnimationAuthoring",
+    "title": "Editing bone animation",
+    "section": "Editor",
+    "source": "Editor/Documentation/AnimationAuthoring.md",
+    "blocks": [
+      {
+        "kind": "heading",
+        "text": "Recognizing controls",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Actions in Inspector, Animator and Graph have a visible button surface and border.\nThe primary action and active modes/toggles use the blue accent; disabled actions\nremain outlined with reduced emphasis. Editable text and number fields use the\nsame themed borders as the scene Inspector, including the scene Graph's time field.\nPose components have inline X/Y/Z/W badges (red, green, blue, purple) so translation,\nscale and quaternion values are easy to scan. These colors supplement the axis letters.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "An overflowing Inspector or Model hierarchy shows a scroll indicator. Resize the\npanel or scroll to reach the remaining controls. The detailed contributor rules are\nin [Studio control design](Design/Controls.md).",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Open an animation workspace",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open a GLB/glTF asset. The **Model** panel beside the viewport lists its complete\nnode hierarchy. Drag its divider to change the width; the **Model** button hides\nor reopens it. Search retains matching nodes and their parents. Click a node to\nselect it; Ctrl/Cmd-click adds to the selection, Shift-click selects a range, and\n**Select Subtree** selects its descendants. The project file tree remains separate.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The right **Inspector** follows the selected node, track, key or graph node.\nChoose an imported clip in the bottom **Animator**, then use **Extract Editable Copy**\nin Inspector. **New Animation** starts from the rig's rest pose. Set a\nproject-relative destination such as `Assets/Animations/Hero.animlib`.\nThe original GLB/glTF stays unchanged. Opening an `.animlib` asset uses the same bottom Animator. The large center viewport\nshares one preview/player/camera with Model, Inspector and the bottom Animator controls.\nOpening a GLB/glTF or `.animlib` reveals Animator automatically. An open scene is not required to edit a model asset. Switching modes or hiding Animator\ndoes not reload the model. Save the library before using **Add to Scene**; its saved\nlibrary references accompany the selected authored clip or graph.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Generate an animation with Kimodo on Windows",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Kimodo is a separately installed animation extension for Windows x64 Studio.\nDownload a signed ZIP for your Studio version from the Kimodo Motion Plugin releases.\nOpen your project and select **File → Install Extension from File…**. Compare the\ndisplayed signing key fingerprint with the publisher's release, then click\n**Trust Publisher and Install**. Open **Studio Tools**, select **Kimodo**, and\nclick **Allow and Enable** to grant access to the current project's rig data.\nRepeat these steps to update. Packages from the original preview need a new ZIP\nwith the extension panel. Existing animations and model downloads can be reused.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Kimodo Motion Plugin releases",
+            "destination": "https://github.com/AdaEngine/Kimodo-Motion-Plugin/releases"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "The worker runs in Ubuntu on WSL 2 and uses the Windows NVIDIA driver with CUDA\nsupport inside WSL. First use downloads the model and runtime dependencies. Open\nthe Llama 3 model page,\nrequest access, then create a read token in Hugging Face settings.\nIf the Hugging Face CLI is available in Ubuntu, run `hf auth login`. The default\nLinux credential file can also be configured from the Ubuntu terminal with:",
+        "level": 0,
+        "links": [
+          {
+            "title": "Llama 3 model page",
+            "destination": "https://huggingface.co/meta-llama/Meta-Llama-3-8B-Instruct"
+          },
+          {
+            "title": "Hugging Face settings",
+            "destination": "https://huggingface.co/settings/tokens"
+          }
+        ]
+      },
+      {
+        "kind": "code",
+        "text": "mkdir -p \"$HOME/.cache/huggingface\"\nread -rs -p 'Hugging Face read token: ' kimodo_hf_token\nprintf '\\n'\n(umask 077; printf '%s' \"$kimodo_hf_token\" > \"$HOME/.cache/huggingface/token\")\nchmod 600 \"$HOME/.cache/huggingface/token\"\nunset kimodo_hf_token",
+        "language": "bash",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The generation process runs on your computer and reads credentials from the Linux\nuser's Hugging Face environment or credential cache.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Import and open the Ada humanoid reference model.\nThe first profile expects `Root`, `Spine`, `Head`, `ArmL`, `ForeArmL`, `ArmR`,\n`ForeArmR`, `LegL`, `LowerLegL`, `LegR` and `LowerLegR` in the reference hierarchy.\nChoose **Plugins → Kimodo** from the top menu bar with the model's tab active.\nStudio disables the command while a different kind of tab is active. Earlier\npackages without a launcher still open under **Studio Tools → Kimodo**.\nIn the Kimodo panel, enter `A person takes two steps forward and waves with their\nright hand.`, set **Duration in seconds** to `4`, and click **Generate**. The form\nshows setup and generation status and offers cancellation. Review the motion in\nthe model viewport, name the clip and choose **Save Clip…** to keep the editable\nkeys in the model's `.animlib` library.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Ada humanoid reference model",
+            "destination": "https://github.com/AdaEngine/AdaEngine/blob/main/Tests/AdaAssetsTests/Fixtures/TestHumanoid.glb"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "If Studio rejects the ZIP, download the release again and check its minimum\nStudio version and publisher fingerprint. If it reports missing CUDA, check\n`nvidia-smi` in Ubuntu before retrying. For a rig error, open the reference humanoid\nand retry. To remove the panel, choose **Disable Extension**, then **Uninstall\nExtension** under Studio Tools. Saved `.animlib` clips remain editable and play\nin Studio and in exported projects using the standard animation player.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Timeline and keys",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "All bone rows share one seconds ruler and playhead. Expand a bone row to see\ntranslation, rotation and scale channels; imported morph-weight tracks also appear.\nCollapsed rows summarize keyed times. Click or drag the ruler to pause and preview\nthe exact time, or enter **Seconds** and click **Seek**. Transport offers play/pause,\nstop-to-start, previous/next key and frame stepping. **Fit** shows the clip's time\nrange. Scroll vertically through rows; Shift-scroll moves along time and\nCtrl/Cmd-scroll zooms around the pointer.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The filter row offers name search, selected-only bones, animated-only tracks and\nchannel type. These controls remain available without opening Inspector.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Select bones or channel rows before **Insert Key**. Insertion updates a key already\nat that track/time. Select keys individually or with a rectangle, then drag them\nhorizontally as a group; **Snap** toggles frame snapping. Dragging preserves relative\ntimes. Release commits one Undo operation, and Escape cancels the draft. A collision,\nan out-of-range time, or a concurrent resource edit rejects the entire move. A move\nreplaces complete affected tracks through the same bounded API described below; groups exceeding\nthe batch budget must be reduced.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Selecting a bone row inserts translation, rotation and scale. Selecting a channel\nrow inserts only that channel, including a channel without an existing track.\nMorph rows sample the current morph weights. Shift-click keys selects a time range\non the anchor and clicked tracks. The unkeyed-pose **Insert Key** decision commits\nall staged TRS channels; a channel-specific insertion keeps other staged channels\npending. Closing an asset also waits for its unkeyed pose to be keyed or discarded.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Inspector edits a selected key's exact time/value and current interpolation's raw\ntangents. Update moves its stable ID; Delete removes selected keys. Occupied times\nare never overwritten implicitly by moves. **Duration** must include every key;\nextending it holds the last pose, while a reduction past keys is rejected. **Loop**\ncontrols repeat. Rotations accept\nnormalized XYZW quaternions or Euler degrees in the displayed Z, X, Y application\norder. Imported cubic tracks preserve editable raw incoming/outgoing derivatives.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Select a key to edit **Outgoing segment easing** in Inspector. Choose from linear,\nquadratic, cubic, quartic, quintic, sine, exponential, circular, back, elastic and\nbounce, with `in`, `out`, `inOut` or `outIn` direction. Back exposes **Overshoot**;\nelastic exposes **Amplitude** and **Period**. **Apply Curve** commits the fields as\none Undo operation. Text drafts do not change the current animation before Apply.\nEasing has no effect on step interpolation or after the final key.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Choose **bezier** interpolation on a translation, scale or morph-weight track to\nedit its handles. Select a component, then edit incoming/outgoing **Time offset**\nand **Value offset** relative to the selected key. Boundary keys expose only the\nhandle that belongs to an existing segment. Changes must leave time monotone;\ninvalid edits preserve the previous curve. The handles use seconds/value units,\nwhile imported cubic tangents are derivatives per second. Quaternion tracks offer\neasing with their existing interpolation, without scalar Bézier handles.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Curves** samples the same evaluator used by scene playback. Recapturing an\nexisting key preserves its curve metadata. Native curves save in `.animlib` schema\n2; old editors must reject that version. Unchanged legacy libraries remain schema\n1\\. Save/reopen and the shared API preserve easing and all component handles.\nAdditional tangent modes, dragging handles on the canvas, graph orchestration,\npaths and native 2D deformation remain later work.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Preview Pose** changes the selected bones temporarily. Editing one component\npreserves each bone's other components; switching rotation representation keeps\nthe current orientation. **Insert Key** commits the pose in one resource operation;\n**Auto Key** inserts immediately. An unkeyed pose must be keyed or discarded before\nchanging time, clip, library or graph preview. **Cancel** keeps the pose and cancels\nthe requested switch. Concurrent resource changes require discarding the stale pose.\nUse the viewport's **Preview Settings** button for projection, background, lighting,\ngrid and axes. **Save Preview Workspace** retains panel/graph/selection and preview\nstate under the project's `.ada/workspace`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Node Graph",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Animation Graph** opens a canvas of clip, blend and additive cards connected by\npose wires. The card marked **Output** is the root. Drag a pose output to an input\nor **+ Input** to connect it. Drag a connected input to reconnect its wire; its\nweight and mask travel with the connection. Cycles are rejected. The Inspector\nedits clip settings, connection weights and bone/subtree masks. In additive nodes,\nthe first input is the base pose.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Drag cards to arrange them, use middle-drag or **Pan** to move the canvas, scroll\nto zoom, and **Fit** to reveal the graph. Select a card or wire and press Delete;\nUndo/Redo restores complete operations. Invalid/incomplete graph drafts show\ndiagnostics while the viewport retains its last valid graph. Scene graph data\nsaves through the model's scene component; asset preview/layout state and library\nkey data have separate destinations. **Save** on a library saves its clips.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Edits are shared drafts with Undo/Redo. **Save** writes explicitly. Autosave, tab\nswitches and attempting to close a dirty library do not save it. **Save and Bind**\nsaves the resource, then attaches it through the scene's own Undo history. Scene\nUndo does not undo an already saved resource. The existing Skeletal Graph selects\nbound saved authored clips by their qualified runtime names.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Bindings preserve hierarchy/rest pose, non-joint nodes and morph widths. Changed\nrigs require explicit remapping; name/index guesses fail. Multiple libraries need\ndistinct library IDs. Scene references stay inside Assets, including relative\nreferences and symlinks. Verify viewport animation and game-camera Play separately.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If a file changes externally, Save reports a conflict. Use **Reload from Disk** on\na clean document, **Discard Local Edits and Reload** to explicitly replace the draft,\nor **Discard Draft** to close it without writing/deleting its file. New/discarded\ndrafts can be reopened or recreated.\nThese recovery actions are in the right Inspector's library controls. Resolve an\nunkeyed preview pose before reloading or discarding the library.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Agent request contract",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Every `editor.animation.<action>` tool takes `requestJSON`: a JSON string containing\nan `AnimationAuthoringRequest`. Its `action` must match the tool name. Actions are\n`inspect`, `create`, `extract`, `apply`, `capture`, `sample`, `validate`, `save`,\n`undo`, `redo`, `bind`, `preview`, `reload`, `discard`.\nGraph actions are `graphInspect`, `graphApply`, `graphUndo`, `graphRedo`,\n`graphPreview`, `graphBind`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Inspect first:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "{\"action\":\"inspect\",\"path\":\"Assets/Animations/Hero.animlib\",\"limit\":32}",
+        "language": "json",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The response contains `revision`, `libraryID`, clips and a page of node bindings.\nAdd `clipID` for tracks and `trackID` for keys. `offset`/`limit` select pages (maximum\n256 items). Clips and nodes/tracks use the same offset; target a clip/track when\npaging keys. Read stable IDs rather than deriving them from display names.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Extract an imported clip into an unsaved copy:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "{\"action\":\"extract\",\"path\":\"Assets/Animations/Hero.animlib\",\"modelPath\":\"Assets/Models/Hero.glb\",\"sourceClip\":\"Walk\",\"name\":\"Walk edited\"}",
+        "language": "json",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Existing destinations require `expectedRevision`. `create` takes the same paths\nand makes a rest-pose clip. `capture` samples a library `clipID` at `time`, creating\na new pose clip with optional `name`/`duration`. Their responses give `createdClipID`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Update an inspected rotation key atomically:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "{\"action\":\"apply\",\"path\":\"Assets/Animations/Hero.animlib\",\"expectedRevision\":\"<revision>\",\"operations\":[{\"id\":\"raise-arm\",\"kind\":\"key.put\",\"clipID\":\"<clip>\",\"trackID\":\"<rotation-track>\",\"replaceExisting\":true,\"key\":{\"id\":\"<key>\",\"time\":0.5,\"value\":[0,0,0,1]}}]}",
+        "language": "json",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A new key uses a fresh ID and omits `replaceExisting`. `track.create` supplies\n`track` with `id`, `nodeID`, `channel` (`translation`, `rotation`, `scale`, `weights`),\n`interpolation` (`linear`, `step`, `cubicSpline`) and `keys`. Cubic keys need sized\n`incoming`/`outgoing` derivatives per second. Every operation leaves a valid document;\none failure rolls back the batch and identifies its operation ID.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`clip.configure` accepts `name`, `duration`, `repeats`; `clip.duplicate` needs `newID`\nand `name`; `track.configure` accepts `interpolation`. Remove operations identify\n`clipID`, `trackID`, `keyID` as applicable. `clip.create` supplies a full `clip`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Save with `{\"action\":\"save\",\"path\":\"…\",\"expectedRevision\":\"…\"}`. Bind additionally\nsupplies open `scenePath`, `entityID`, `sceneRevision`, `clipID`. It checks all saved\nlibraries, imported clips and the current graph before one scene transaction.\n`sample` returns paginated TRS/morphs plus `hasTRS`, `localMatrixColumnMajor` and\n`globalMatrixColumnMajor` (16 column-major floats in model/rig space, before the scene instance transform). Matrix-authored nodes retain\ntheir matrices; their fallback TRS is not a decomposition. `validate` optionally takes `modelPath`\nto check the rig. `preview` opens the library viewport at `clipID`/`time`; wait for\nload and capture the editor for visual proof. CPU samples/preview requests do not\nprove rendered output. `reload` needs a revision; dirty reload and `discard` also\nneed explicit `discardChanges:true`. Mutation acknowledgements contain the new\nrevision/dirty state; inspect separately for detailed data.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For graph actions, `path` addresses an **open** GLB/glTF or `.animlib` asset.\nOpen its viewport and call `graphInspect`; wait until `ready:true`. Its `revision`\nis the graph revision, separate from the optional `resourceRevision`. Inspect returns\n`root` and paginated `nodes` in the runtime `AnimationGraph` schema. `graphApply`\ntakes `graph:{root,nodes}` and the graph's `expectedRevision`; it atomically replaces\nthe same draft used by the canvas. Incomplete drafts retain diagnostics. Active\ncanvas gestures reject API writes. Card movements do not change the semantic graph\nrevision, while graph changes and graph Undo/Redo do.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`graphPreview` needs a valid graph, its revision and optional finite `time`.\n`graphBind` additionally takes `scenePath`, `entityID` and `sceneRevision`; it validates\nthe destination model and its saved library bindings before one scene-history edit.\nThe graph draft/layout remains editor workspace data until explicitly applied to a\nscene. Library Save does not publish a preview graph into a GLB or `.animlib`.\nGraph actions use the same 64 KiB request limit; `graphApply` allows up to 4,096\ncards and 16,384 total inputs/markers within that limit.\nThe runtime currently validates at most 256 cards and 64 inputs per card. Larger\ndrafts remain invalid. Studio additionally bounds compilation to one million\npose/mask cells, one million morph cells and four million ancestor checks. Reduce\ncards or mask entries when a preview exceeds these budgets. Scene binding requires\nthe same complete rig; matching clip names alone do not establish compatibility.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Project Tools",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Studio Tools API 2 exposes the identical contract through\n`editor.animations.submit(requestMap)`. Successful callbacks publish detached jobs;\ndo not mix them with entity-creation batches. A later button/action calls `poll(jobID)`\nand receives a detached Map with `status` (`pending`, `completed`, `failed`) and\n`result` or `error`. Do not busy-wait inside a callback. A successful terminal poll\nconsumes the result. Disabling/replacing a Tool or closing its project cancels its\ngeneration's pending jobs.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Studio Tools",
+            "destination": "StudioTools"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "Declare `editor.animations.read`; edits/save/reload/discard also require\n`editor.animations.write`; preview requires `editor.animations.preview`; bind needs\n`editor.documents.write`. The example also reads the active scene through `editor.documents.read`. API 1/document grants confer no animation access. Declare\n`platforms:[\"macos\",\"windows\"]` for native desktop hosts.\nThe same grants apply respectively to graph edits/Undo/Redo, graph preview and graph binding.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Limits: 64 KiB requests, 1 MiB responses, 8 submissions per callback, 16 retained\njobs, 256 operations/batch, 256 items/page, 32 MiB library/model import. A library\nallows 16,384 nodes, 256 clips, 4,096 tracks/clip, 100,000 keys and 1,024 morph targets\nper node. IDs have 256-byte UTF-8 limits, names 1,024, source paths 4,096 and\nfingerprints 256. Large key pages may need smaller `limit`. These in-process\ncapabilities/budgets are not an OS sandbox. Swift users share `AnimationLibrary`,\n`AnimationEdit` and the native compiled tracks.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Run the complete Tool example",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Copy `Examples/StudioTools/AnimationHelper` into the project's `Tools` directory.\nFor the repository's GardenRobot fixture, copy `Tests/AdaEngineTests/Fixtures/SkeletalGardenAssets/GardenRobot.glb`\nto `Assets/Robot.glb`. Open a scene containing a Model 3D entity with that source;\nset the Tool's entity ID to its stable scene ID (`robot` in the acceptance fixture).",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Extract `Walk`, then Poll. Inspect Rotation Tracks, Poll, Inspect First Key, Poll.\nThe fixture's first rotation track targets `Foot.L`. Set Bone Local Z Rotation to\n90 Degrees, Poll, and Sample, Poll. The Tool reads the selected node's quaternion\nfrom the nested pose response. Sampling reads at most eight nodes per job; keep\nclicking Poll while another page is queued for a later bone. Small response pages\nkeep the synchronous Tool callback within its execution budget. Save, Poll, then Bind, Poll. These are separate\nexplicit operations; inspect the library viewport and Play to assess the pose.\nThe sample replaces a linear key's absolute local rotation; it is not a retargeter\nor a cubic-tangent editor. For other rigs, inspect and choose compatible IDs through\nthe same API. The supplied test executes this actual `.ada`/`.ui` example through\nthe real Tool host and compares its key edit with native UI and agent commands.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For its graph example, open `Assets/Robot.glb` and wait for the model. Choose\n**Inspect Open Model Graph**, Poll, then **Replace Preview Graph with Half-Weight\nClip**, Poll. The source clip is blended with the rest pose. **Preview Graph**,\nPoll opens that same draft in the canvas. With a compatible model entity in an\nopen scene, **Apply Graph to Scene Entity**, Poll writes one undoable scene edit;\nSave the scene to retain it. The Tool keeps graph and library revisions separately.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Tool request conversion additionally limits expanded values (including Map keys)\nto 8,192, cumulative UTF-8 string bytes to 65,536 and nesting to 64. Shared subgraphs\nconsume the budget on every expansion. Import preflight caps each top-level\ninventory at 16,384, primitives/samplers/channels at 4,096 per owner and total decoded\naccessor work at 32 MiB of Double elements, charging repeated references. These\nchecks happen before accessor allocation. Encoded files and local/data resources\nhave a separate 32 MiB limit.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The library viewport uses its own restricted native loader all the way through GPU\nmodel construction. It does not preflight then reopen the source with the ordinary\nloader. The scene Animator reads initial clip names through the CPU authoring service.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "IK modifiers",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open the scene entity picker and choose **3D → 3D Character** to place the\nQuaternius mannequin with its skeleton. Choose **3D → Humanoid Rig** to place\nthe same character, create a separate editable rig, and open the Rig Graph.\nSelect **Right Hand** in the Controls panel and drag its Y arrow a little\nupward. The arm follows the control while the two foot goals hold their pose.\nSave the rig and scene to keep the pose and its binding when you reopen them.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The project shares a copy of the mannequin across these templates. Each\n**Humanoid Rig** gets its own rig file, so editing one has no effect on the\nothers.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In native desktop Studio, open a writable scene and ask an agent that exposes\nthe placement tool in Build mode, “Add a humanoid rig to this scene.” The\nagent reads the scene revision, then places the mannequin with a saved Full\nBody IK graph in one creation call. For a direct MCP call, use\n`editor.scene.add_humanoid_rig` with\n`expectedRevision` returned by `editor.scene.get` and, optionally, the scene\n`path` and a `parentID` from that scene. See the\nagent example.",
+        "level": 0,
+        "links": [
+          {
+            "title": "agent example",
+            "destination": "FullBodyIK"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "For a pose with several coordinated contacts, use **Animator → Rig Graph** to\ncreate a `.rig3d`. Select the Full Body IK node, choose a root, and add controls\nfor a hand and both feet. Assign each driven bone, pin the feet, then move the\nhand. **Rig Keys** records control poses in an editable clip. Save both assets\nbefore binding them to a scene model. The\nPose characters with Full Body IK\nguide covers the full workflow and solver settings.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Pose characters with Full Body IK",
+            "destination": "FullBodyIK"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "In the rig workspace, drag the divider between **Controls** and **Model** to\nmake room for either list. In **Model**, choose **Bones**, search for a hand,\nand choose **Frame Selection** after selecting the bone. **Meshes** filters\nfor geometry and **All** shows the full hierarchy. To raise the hand, select\nits control, activate **Move Rig Controls**, and drag the green Y arrow.\nUse the center of the gizmo for free movement along the view plane.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open a GLB/glTF or `.animmod` asset and expand **Modifiers** in the resizable Model panel.\nSelect a contiguous bone chain (three joints for two-bone IK), then add **Two-bone IK** or\n**FABRIK**. The existing Inspector edits the root/end chain, model-space target and pole,\ninfluence, and FABRIK iterations/tolerance. Apply validates the complete edit before replacing\nit. Blue target and purple pole handles preview a drag; release creates one Undo step, and\nEscape cancels. The existing Animation Graph remains the base-pose canvas.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Create/Open an `.animmod` under project Assets. Save is explicit; Undo/Redo share the same\nrevisioned draft across UI, agents and developer Tools. Dirty IK resources are excluded from\nautomatic Save All, just like animation libraries. Save, then **Bind IK to Scene** with an\nopen scene model. Marker IDs are authored scene IDs, not node names or runtime entity IDs;\nmarker offsets are local to the marker. The Inspector restores existing scene bindings and\ntheir offsets when selecting a model/constraint. With no marker ID, **Override Target Point**\nand **Override Pole Point** edit instance-specific model-space points; disabling an override\nuses the resource point. Reload scene bindings if the scene revision changes before applying.\nThe asset preview uses resource model-space points. Scene\nbindings use a snapshot of current local transforms and reject targets within any animated\nrig. Paused clips and LOD continue to respond to moving markers. Missing markers skip IK.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`modifierInspect`, `modifierCreate`, `modifierApply`, `modifierSample`, `modifierSave`,\n`modifierUndo`, `modifierRedo`, `modifierPreview`, `modifierBind`, `modifierReload` and\n`modifierDiscard` use `AnimationAuthoringRequest`. Edits require `expectedRevision`; binding\nalso requires `scenePath`, `entityID`, `sceneRevision` and a saved compatible resource.\n`modifierOperations` contains add/remove/move/update commands. `modifierBindings` contains\ninstance-local target/pole overrides. The same read/write/preview/document permissions and\nbounded asynchronous job transport apply to real API 2 Tools and the editor agent.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "IK limits: 1 MiB per `.animmod`, 32 modifiers, 64 segments per chain, 1–64 iterations, and\n32,768 segment-iterations per stack. There is no stretching, general joint-limit system or\nend-effector orientation lock. Read `solverError` for the full-strength solve and `reachError`\nfor the actual influenced endpoint. Iteration exhaustion is an approximate result. Numerical\nsamples and successful binding do not prove pixels; inspect the shared viewport and Play.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Native 2D weighted deformation, spline-chain editing and typed timeline animation of IK\nparameters are subsequent implementation stages; this 3D workflow does not establish them.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Copy `Examples/StudioTools/IKHelper` into project `Tools` to try the actual API 2 Tool.\nSet the model and `.animmod` paths. Create, Poll, then Inspect, Poll. Copy a valid contiguous\nthree-bone set of stable IDs from the native Inspector or agent binding response into Root,\nMiddle and End. Add Two-Bone IK, Poll, then Sample, Poll. Save, Poll before binding. Set\nmodel and marker entity IDs in an open scene, then Bind, Poll. Open the IK asset before\nPreview. A failed/stale job requires a fresh Inspect; each terminal Poll consumes its result.",
+        "level": 0,
+        "links": []
+      }
+    ]
+  },
+  {
     "id": "CodeReferenceCounts",
     "title": "Find references from the code editor",
     "section": "Editor",
@@ -2941,6 +3404,188 @@
     ]
   },
   {
+    "id": "AgentCatalog",
+    "title": "Agent catalog",
+    "section": "Editor",
+    "source": "Editor/Documentation/AgentCatalog.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Open **Agent Settings** from the application menu. The **ACP Registry** section\nfinds local agents and loads the official ACP Registry.\nOpen ACP connection arguments and environment to customize a local agent's launch.",
+        "level": 0,
+        "links": [
+          {
+            "title": "official ACP Registry",
+            "destination": "https://agentclientprotocol.com/get-started/registry"
+          },
+          {
+            "title": "ACP connection arguments and environment",
+            "destination": "AgentCatalog"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "• **Add & Connect** registers an existing ACP executable, selects it for all projects,\n  and starts the connection without sending a message.\n• **Install & Connect** installs the registry distribution, selects it globally and connects in the current project.\n  For discovered Codex and Claude CLIs, this action appears directly beside the found CLI\n  and installs the matching ACP adapter.\n• **Connect** selects an already added agent, saves its connection globally in `Application Support/AdaEditor/Agents/settings.json`,\n  creates a new chat session and starts the ACP connection. The selected agent and any\n  connection or authentication error are shown in the catalog. Open **Agent Chat** to chat.\n• **Remove** removes the catalog registration. The executable and global connection\n  settings are retained, so existing sessions can continue using the agent.\n• Without an open project, these actions appear as **Add & Use**, **Install & Use**\n  and **Use Agent**. They save the global selection without starting a project session.\n• **Refresh** repeats discovery and reloads the registry. A saved catalog and local\n  discovery remain available if the registry cannot be reached.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Discovery checks PATH, Homebrew, user CLI directories, NVM installations and\nCodex.app. Codex and Claude CLIs are recommendations: they require their ACP\nadapters. Already installed adapters can be added directly. Gemini CLI, OpenCode,\nGitHub Copilot and Sloppy ACP are also recognized.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On Windows, discovery also checks Sloppy's local installation and Codex Desktop's\nversioned executable folders under `%LOCALAPPDATA%/OpenAI/Codex/bin`. Empty folders\nleft by updates are ignored; the newest executable is preferred. Refresh rereads\nthe Windows environment and rescans these folders without restarting Studio.\nAdapter launches include current host/application paths even when their saved\nPATH refers to a removed Codex version. Added agents also show the executable\npath detected by the current scan.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Node agents require Node.js/npm; Python agents require uv. The installer uses\nprivate installation directories rather than global package installations. macOS\nbinary distributions support zip, tar.gz and tar.bz2 archives. SHA-256 is checked\nwhen supplied by the registry. Archives containing links or unsafe paths are\nrejected with a manual-install message. Packages with ambiguous executable names\nalso require manual configuration.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Registry metadata and registrations live in\n`~/Library/Application Support/AdaEditor/Agents`. Installation does not sign in,\ncopy credentials, or send prompts. Authentication and subscriptions belong to the\nagent, as described in Zed's external-agent documentation.\nLocal processes are supported on macOS and Windows; iPad displays an availability message.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Zed's external-agent documentation",
+            "destination": "https://github.com/zed-industries/zed/blob/main/docs/src/ai/external-agents.md"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "Validation:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "swift test --filter EditorAgentCatalogTests\nADAEDITOR_ACP_LIVE_TEST=1 swift test --filter EditorAgentCatalogTests/liveInstall",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The opt-in live test downloads the official registry, installs Codex ACP in a\nfresh temporary directory, performs `initialize`, terminates the process, and\nremoves the installation. It does not authenticate or send a prompt.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If the registry names an npm version that has not been published, an `ETARGET`\nresponse triggers a lookup of the same package's published stable release. The\ninstaller pins that exact version and displays the actual installed version in\nthe catalog. Other installation failures do not trigger version substitution.\nFor diagnosis only, `ADAEDITOR_ACP_TEST_CODEX_VERSION` can override the registry\nversion in the opt-in live test.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Agent connection settings, permissions and skill search directories apply to every project.\nThey can be edited without an open project. Relative working and skill directories resolve\nagainst the current project; chat histories and file access remain project scoped.\nOn first use, an existing project agent command is imported if no global settings have been\nsaved yet. Subsequent projects cannot override the global selection; project metadata is preserved.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "ACP connection arguments and environment",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In desktop Studio, open **Agent Settings → ACP Connection**. Choose **Add Argument**\nand enter one item per row in the order the agent expects them. With `node` as the\nagent executable, enter `--conditions=development` in one row and the path to your\ninstalled ACP adapter's entry script in the next. A path such as\n`C:\\My Tools\\Codex, ACP\\dist\\index.js` fits in one row. Studio passes spaces,\ncommas and quotes literally. An empty row passes an empty argument.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Choose **Add Variable** to enter a name and a value. For example, with the Codex\nACP adapter, enter `CODEX_PATH` as the name and the full path to an installed\nCodex executable as the value. Edit either field in place. Use the remove button\nbeside a row to remove that argument or variable. A variable can have an empty\nvalue, and each variable needs a unique name.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Select **Save Agent Settings** to save both lists. The next agent process started\nwith these settings receives the changes. If a field shows an error, correct the\nentry and save again.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Built-in game building workflow",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For the hosted agent, see Ada AI tools and permissions.\nTo add your own tools, see connect a local MCP server.\nOn Windows, see connect Blender MCP to Ada AI.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Ada AI tools and permissions",
+            "destination": "CloudAI"
+          },
+          {
+            "title": "connect a local MCP server",
+            "destination": "CloudAI"
+          },
+          {
+            "title": "connect Blender MCP to Ada AI",
+            "destination": "CloudAI"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "`ada-game-builder` is bundled with Studio for desktop and mobile agents. Every\ndesktop prompt advertises discovered workflows; mobile prompts advertise the\nbundled catalog. Agents load matching instructions with `editor.skills.read`\nusing `id: \"ada-game-builder\"`; `editor.skills.list` also exposes the workflow.\nNo per-project installation or manual skill selection is needed for discovery.\nThe catalog instructs agents to load matching workflows; actual selection depends\non the agent following that guidance. Full instructions are loaded on demand.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The workflow covers a playable loop, persistent scene/script/resource wiring,\n2D/3D authoring, desktop/touch controls, HUD and restart, and separate build,\nsimulation and visible Play checks. It reuses the current AdaScript or Swift\nproject and tools advertised by the host. It does not add engine capabilities.\nPixel-art sprites and animation strips are covered by the bundled\n`ada-pixel-art` skill: locked palettes (including user palettes extracted from\nreference images), layers, Aseprite-compatible sheet metadata and GIF chat\npreviews — see AI-assisted pixel art.",
+        "level": 0,
+        "links": [
+          {
+            "title": "AI-assisted pixel art",
+            "destination": "AgentPixelArt"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "For multi-session games, it reuses project design/progress notes and records\nremaining checks. It does not require a new planning ceremony for each feature.\nThe public make-game workflow\nwas reviewed as a reference for game-development phases and iteration; the\nbundled instructions are written for AdaEngine's own authoring and runtime paths.",
+        "level": 0,
+        "links": [
+          {
+            "title": "make-game workflow",
+            "destination": "https://github.com/PlayableIntelligence/game-creator/tree/main/skills/make-game"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Studio interaction flows",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use a separate macOS workbench session to replay Studio interaction flows from YAML. The same file can run through the CLI or the host's AdaMCP tool.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Studio interaction flows",
+            "destination": "StudioInteractionFlows"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "id": "Agent3DWorkflow",
     "title": "AI-assisted 3D work in Ada Studio",
     "section": "Editor",
@@ -3062,9 +3707,14 @@
       },
       {
         "kind": "text",
-        "text": "After validation and build, inspect a completed frame from visible Play. A 3D scene needs a camera, a light and an `Environment3D` (or a camera `backgroundColor`/clear flags) so the frame is not a flat clear color; `editor.play.run_scenario` can capture before/after frames around input. Exercise selected clips and compare frames at different times for animation. Isolated simulation verifies logic and keyboard/physics behavior; it does not install Model3D or prove rendering. Native desktop agents can create/extract and edit skeletal/morph clips using the revision-checked `editor.animation.*` API; read [Animation authoring](AnimationAuthoring.md) for explicit Save, scene binding, shared Tool API 2, budgets and verification. Query `animationAuthoring` in desktop project context before use; mobile hosts do not advertise these desktop authoring commands. The built-in Windows Blender preset supports static models. The standard tool catalog can also create low-poly models with `editor.model.generate` (an AdaScript program that writes a GLB) or `editor.voxel.generate` (a `.vox`).",
+        "text": "After validation and build, inspect a completed frame from visible Play. A 3D scene needs a camera, a light and an `Environment3D` (or a camera `backgroundColor`/clear flags) so the frame is not a flat clear color; `editor.play.run_scenario` can capture before/after frames around input. Exercise selected clips and compare frames at different times for animation. Isolated simulation verifies logic and keyboard/physics behavior; it does not install Model3D or prove rendering. Native desktop agents can create/extract and edit skeletal/morph clips using the revision-checked `editor.animation.*` API; read Animation authoring for explicit Save, scene binding, shared Tool API 2, budgets and verification. Query `animationAuthoring` in desktop project context before use; mobile hosts do not advertise these desktop authoring commands. The built-in Windows Blender preset supports static models. The standard tool catalog can also create low-poly models with `editor.model.generate` (an AdaScript program that writes a GLB) or `editor.voxel.generate` (a `.vox`).",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Animation authoring",
+            "destination": "EditorAnimationAuthoring"
+          }
+        ]
       }
     ]
   },
@@ -4501,6 +5151,48 @@
       },
       {
         "kind": "heading",
+        "text": "Choose a tool launcher",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On Windows and macOS, declare a primary `placement` in the AdaScript `@tool`\nannotation. Enable the tool for the current project in Studio Tools.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| Placement | Where to open the tool |\n| --- | --- |\n| `panel.left` | Icon on the left tool strip. Click again to collapse the pane. |\n| `panel.right` | Icon on the right tool strip. Click again to collapse the pane. |\n| `workspace` | Icon beside the editor tabs. Studio opens one reusable, closable tab for the tool. |\n| `menuBar` | Command under **Plugins** in the top menu bar. |",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The optional `icon` accepts the Material Symbol names `animation`, `build`,\n`search`, `settings`, or `view_in_ar`. You can also use the code point of a\nbundled Studio symbol in `U+E71C` form. Studio uses its extension icon if the\nname is missing or unavailable. Use `context: \"asset.model3D\"` to require an\nactive 3D model tab. Studio keeps the command visible and disables it in other\ncontexts. For multiple registered panels, use `panelID` to choose which opens.\nWithout that field, Studio uses the first registered panel.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@tool(id: \"example.model-inspector\", name: \"Model Inspector\", platforms: [\"macos\", \"windows\"],\n      placement: \"menuBar\", icon: \"search\", context: \"asset.model3D\", panelID: \"details\")\nclass ModelInspector {\n    func activate(editor) {\n        editor.addPanel(id: \"details\", title: \"Model Inspector\", location: \"right\", ui: \"Panel.ui\");\n    }\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Save this source and a `Panel.ui` resource in the same project tool directory\nunder `Tools/`. See the panel example below for the resource format. After granting\naccess and opening a 3D model, choose **Plugins → Model Inspector**.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Signed desktop extensions declare `placement`, `icon` and `context` in the\nsigned manifest. Older tools and packages without placement metadata use their\nexisting Studio Tools route. The launcher uses the current project's grants.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
         "text": "Register an asset gallery",
         "level": 3,
         "links": []
@@ -4631,9 +5323,14 @@
       },
       {
         "kind": "text",
-        "text": "Studio APIs 1 and 2 support project-local AdaScript tools with a `.ui` panel in the\nnative macOS/Windows workspace's right sidebar. Declare the desired hosts in `platforms`.\nAPI 2 adds [animation authoring jobs](AnimationAuthoring.md) through the shared\nAnimator/agent service. API 1 retains its existing document capabilities.\nCopy the complete [Animation Helper](Examples/StudioTools/AnimationHelper) into\n`Tools/AnimationHelper` to inspect/extract/edit/save a clip with the job API.\nOpen **Studio Tools** using the wrench icon,\nreview the access dialog and click **Allow and Enable** before the tool code or\nits `.ui` is activated. The panel contains the tool interface plus reload/settings\nicons. Enablement, versions and access management live in **Settings → Project →\nStudio Tools**. **Revoke Access** immediately retires panels and pending actions.",
+        "text": "Studio APIs 1 and 2 support project-local AdaScript tools with a `.ui` panel in the\nnative macOS/Windows workspace's right sidebar. Declare the desired hosts in `platforms`.\nAPI 2 adds animation authoring jobs through the shared\nAnimator/agent service. API 1 retains its existing document capabilities.\nCopy the complete [Animation Helper](Examples/StudioTools/AnimationHelper) into\n`Tools/AnimationHelper` to inspect/extract/edit/save a clip with the job API.\nOpen **Studio Tools** using the wrench icon,\nreview the access dialog and click **Allow and Enable** before the tool code or\nits `.ui` is activated. The panel contains the tool interface plus reload/settings\nicons. Enablement, versions and access management live in **Settings → Project →\nStudio Tools**. **Revoke Access** immediately retires panels and pending actions.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "animation authoring jobs",
+            "destination": "EditorAnimationAuthoring"
+          }
+        ]
       },
       {
         "kind": "text",
@@ -4664,6 +5361,17 @@
         "text": "Lifecycle and UI contract",
         "level": 2,
         "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On Windows, separately distributed animation extensions also appear in Studio Tools\nafter installation. **File → Install Extension from File…** verifies a signed archive.\nCompare the displayed publisher fingerprint with the release before installing. Each\nproject separately grants access to the open model's rig. Studio owns preview and\nsaving. Disable the extension before uninstalling it. Game assets saved by the\nextension remain readable. See the complete animation workflow.",
+        "level": 0,
+        "links": [
+          {
+            "title": "the complete animation workflow",
+            "destination": "EditorAnimationAuthoring"
+          }
+        ]
       },
       {
         "kind": "text",

@@ -33,6 +33,30 @@ struct EditorSceneHierarchySidebar: View {
     @State private var draggedEntityID: String?
     @State private var dropTargetEntityID: String?
     @State private var searchText = ""
+    @State private var rowInputs = EditorSceneHierarchyRowInputs()
+
+    /// Reused rows keep the closures they were built with. Their actions use the latest callbacks instead.
+    private var current: EditorSceneHierarchyRowActions {
+        rowInputs.actions ?? actions
+    }
+
+    private var actions: EditorSceneHierarchyRowActions {
+        EditorSceneHierarchyRowActions(
+            onSelectEntity: onSelectEntity,
+            onToggleEntityExpanded: onToggleEntityExpanded,
+            onAddEntity: onAddEntity,
+            onAddGroup: onAddGroup,
+            onSetEntityEnabled: onSetEntityEnabled,
+            onRenameEntity: onRenameEntity,
+            onDeleteEntity: onDeleteEntity,
+            onDuplicateEntity: onDuplicateEntity,
+            onCopyEntity: onCopyEntity,
+            onPasteEntity: onPasteEntity,
+            onReparentEntity: onReparentEntity,
+            sceneDrop: sceneDrop,
+            resolveDraggedEntity: resolveDraggedEntity
+        )
+    }
 
     private var compactChrome: Bool {
         AdaEngineStyleLayoutSpec.usesCompactWorkspace && presentation == .embedded && !usesTouchSelection
@@ -86,16 +110,32 @@ struct EditorSceneHierarchySidebar: View {
             searchField
 
             if let document, let sceneModel = document.sceneModel {
-                let items = EditorSceneHierarchyModel.visibleItems(for: sceneModel, query: searchText, includesResources: false)
                 GeometryReader { geometry in
+                    // Runs during layout, after this sidebar's state is bound. A body-time write could reach
+                    // an unbound state copy, leaving reused rows with old inputs. Rebuilding the keys on each
+                    // layout pass is cheap: only rows whose key changed are rebuilt.
+                    let items = EditorSceneHierarchyModel.visibleItems(for: sceneModel, query: searchText, includesResources: false)
+                    let rows = rowKeys(for: items, document: document, sceneModel: sceneModel)
+                    let _ = rowInputs.update(actions: actions, items: items, sceneModel: sceneModel, geometry: geometry)
                     ZStack(anchor: .topLeading) {
                         hierarchyBackground(sceneModel: sceneModel, size: geometry.size)
 
                         ScrollViewReader { scroll in
+                            let _ = rowInputs.update(scroll: scroll)
                             ScrollView(showsIndicators: true) {
-                                LazyVStack(items, id: \.id, alignment: .leading, spacing: 0, estimatedRowHeight: rowHeight, rowHeight: { _ in rowHeight }) { item in
-                                    hierarchyRow(item, items: items, sceneModel: sceneModel, geometry: geometry, scroll: scroll)
+                                // A row key holds everything the row draws, so unchanged rows survive selection
+                                // and other document updates instead of being rebuilt every time.
+                                LazyVStack(
+                                    rows,
+                                    id: \.item.id,
+                                    alignment: .leading,
+                                    spacing: 0,
+                                    estimatedRowHeight: rowHeight,
+                                    rowHeight: { _ in rowHeight }
+                                ) { row in
+                                    hierarchyRow(row)
                                 }
+                                .reusingUnchangedRows()
                                 .retainingOffscreenRows(upTo: 128)
                                 .padding(.horizontal, compactChrome ? 0 : 8)
                                 .padding(.bottom, 8)
@@ -120,7 +160,10 @@ struct EditorSceneHierarchySidebar: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityIdentifier("AdaEditor.SceneHierarchy")
         .onChange(of: document?.id) { previous, _ in invalidateDrag(documentID: previous) }
-        .onDisappear { invalidateDrag(documentID: document?.id) }
+        .onDisappear {
+            invalidateDrag(documentID: document?.id)
+            rowInputs.reset()
+        }
     }
 
     @ViewBuilder
@@ -281,31 +324,43 @@ struct EditorSceneHierarchySidebar: View {
             .accessibilityIdentifier("AdaEditor.SceneHierarchy.Background")
     }
 
-    private func hierarchyRow(
-        _ item: EditorSceneHierarchyItem,
-        items: [EditorSceneHierarchyItem],
-        sceneModel: EditorSceneModel,
-        geometry: GeometryProxy,
-        scroll: ScrollViewProxy
-    ) -> some View {
-        EditorHoverRow { isHovered in
-            hierarchyRowContent(item, items: items, sceneModel: sceneModel, geometry: geometry, scroll: scroll, isHovered: isHovered)
+    private func rowKeys(
+        for items: [EditorSceneHierarchyItem],
+        document: EditorSceneDocument,
+        sceneModel: EditorSceneModel
+    ) -> [EditorSceneHierarchyRowKey] {
+        let rootID = sceneModel.rootEntityID.flatMap { sceneModel.isRootEntity($0) ? $0 : nil }
+        let chrome = EditorSceneHierarchyRowKey.Chrome(
+            compact: compactChrome,
+            touchSelection: usesTouchSelection,
+            canAddGroup: onAddGroup != nil,
+            acceptsSceneDrop: sceneDrop != nil
+        )
+        return items.map { item in
+            EditorSceneHierarchyRowKey(
+                documentID: document.id,
+                item: item,
+                isRoot: item.id == rootID,
+                isRenaming: renamingEntityID == item.id,
+                isDropTarget: dropTargetEntityID == item.id,
+                chrome: chrome
+            )
         }
     }
 
-    private func hierarchyRowContent(
-        _ item: EditorSceneHierarchyItem,
-        items: [EditorSceneHierarchyItem],
-        sceneModel: EditorSceneModel,
-        geometry: GeometryProxy,
-        scroll: ScrollViewProxy,
-        isHovered: Bool
-    ) -> some View {
-        let isDropTarget = dropTargetEntityID == item.id
+    private func hierarchyRow(_ row: EditorSceneHierarchyRowKey) -> some View {
+        EditorHoverRow { isHovered in
+            hierarchyRowContent(row, isHovered: isHovered)
+        }
+    }
+
+    private func hierarchyRowContent(_ row: EditorSceneHierarchyRowKey, isHovered: Bool) -> some View {
+        let item = row.item
+        let isDropTarget = row.isDropTarget
         return HStack(alignment: .center, spacing: 4) {
             Button(action: {
                 if item.hasChildren {
-                    onToggleEntityExpanded(item.id)
+                    current.onToggleEntityExpanded(item.id)
                 }
             }) {
                 Text(disclosureIcon(for: item))
@@ -315,7 +370,7 @@ struct EditorSceneHierarchySidebar: View {
             }
             .buttonStyle(DefaultButtonStyle())
 
-            if renamingEntityID == item.id {
+            if row.isRenaming {
                 HStack(spacing: 8) {
                     Text(EditorSceneHierarchyIcon.symbol(for: item))
                         .font(AdaEditorMaterialSymbolFont.font(size: 16))
@@ -338,7 +393,7 @@ struct EditorSceneHierarchySidebar: View {
             } else {
                 HStack(spacing: 0) {
                     if usesTouchSelection {
-                        Button(action: { onSelectEntity(item.id) }) {
+                        Button(action: { current.onSelectEntity(item.id) }) {
                             HStack(spacing: 8) {
                                 Text(EditorSceneHierarchyIcon.symbol(for: item))
                                     .font(AdaEditorMaterialSymbolFont.font(size: 16))
@@ -356,7 +411,7 @@ struct EditorSceneHierarchySidebar: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .mask(RectangleShape())
                         }.buttonStyle(DefaultButtonStyle())
-                            .onPrimaryInteraction { onSelectEntity(item.id) }
+                            .onPrimaryInteraction { current.onSelectEntity(item.id) }
                             .accessibilityIdentifier("AdaEditor.SceneHierarchy.Select.\(item.id)")
                     } else {
                         HStack(spacing: 8) {
@@ -378,18 +433,17 @@ struct EditorSceneHierarchySidebar: View {
                         .gesture(
                             TapGesture()
                                 .onEnded {
-                                    if sceneDrop == nil || draggedEntityID != item.id {
-                                        onSelectEntity(item.id)
+                                    let actions = current
+                                    if actions.sceneDrop == nil || draggedEntityID != item.id {
+                                        actions.onSelectEntity(item.id)
                                     }
                                 }
-                                .simultaneously(with: hierarchyDragGesture(
-                                    for: item, items: items, sceneModel: sceneModel, geometry: geometry, scroll: scroll
-                                ))
+                                .simultaneously(with: hierarchyDragGesture(for: row))
                         )
                         .accessibilityIdentifier("AdaEditor.SceneHierarchy.Select.\(item.id)")
                     }
 
-                    Button(action: { onSetEntityEnabled(item.id, !item.isEnabled) }) {
+                    Button(action: { current.onSetEntityEnabled(item.id, !item.isEnabled) }) {
                         Text(item.isEnabled ? "\u{E8F4}" : "\u{E8F5}")
                             .font(AdaEditorMaterialSymbolFont.font(size: compactChrome ? AdaEngineStyleLayoutSpec.workspaceIconSize : 15))
                             .foregroundColor(item.isEnabled ? theme.editorColors.muted : theme.editorColors.blue)
@@ -422,35 +476,35 @@ struct EditorSceneHierarchySidebar: View {
                     .accessibilityIdentifier("AdaEditor.SceneHierarchy.Separator.\(item.id)")
             }
         }
-        .contextMenu(onPresent: { onSelectEntity(item.id) }) {
-            if let onAddGroup {
-                Button(L10n.text("Add Child Group")) { onAddGroup(item.id) }
+        .contextMenu(onPresent: { current.onSelectEntity(item.id) }) {
+            if row.chrome.canAddGroup {
+                Button(L10n.text("Add Child Group")) { current.onAddGroup?(item.id) }
             }
             Button(L10n.text("Add Child")) {
-                onAddEntity(item.id)
+                current.onAddEntity(item.id)
             }
             Divider()
             Button(item.isEnabled ? L10n.text("Hide") : L10n.text("Show")) {
-                onSetEntityEnabled(item.id, !item.isEnabled)
+                current.onSetEntityEnabled(item.id, !item.isEnabled)
             }
             Button(L10n.text("Rename")) {
                 beginRename(item)
             }
-            if !sceneModel.isRootEntity(item.id) {
+            if !row.isRoot {
                 Button(L10n.text("Duplicate")) {
-                    onDuplicateEntity(item.id)
+                    current.onDuplicateEntity(item.id)
                 }
             }
             Button(L10n.text("Copy")) {
-                onCopyEntity(item.id)
+                current.onCopyEntity(item.id)
             }
             Button(L10n.text("Paste as Child")) {
-                onPasteEntity(item.id)
+                current.onPasteEntity(item.id)
             }
-            if !sceneModel.isRootEntity(item.id) {
+            if !row.isRoot {
                 Divider()
                 Button(L10n.text("Delete"), role: .destructive) {
-                    onDeleteEntity(item.id)
+                    current.onDeleteEntity(item.id)
                 }
             }
         }
@@ -484,7 +538,7 @@ struct EditorSceneHierarchySidebar: View {
     }
 
     private func beginRename(_ item: EditorSceneHierarchyItem) {
-        onSelectEntity(item.id)
+        current.onSelectEntity(item.id)
         renamingEntityID = item.id
         renameDraft = item.name
     }
@@ -497,7 +551,7 @@ struct EditorSceneHierarchySidebar: View {
         guard !name.isEmpty else {
             return
         }
-        onRenameEntity(renamingEntityID, name)
+        current.onRenameEntity(renamingEntityID, name)
         cancelRename()
     }
 
@@ -517,31 +571,23 @@ struct EditorSceneHierarchySidebar: View {
         .accessibilityIdentifier("AdaEditor.SceneHierarchy.Rename.\(identifier)")
     }
 
-    private func hierarchyDragGesture(
-        for item: EditorSceneHierarchyItem,
-        items: [EditorSceneHierarchyItem],
-        sceneModel: EditorSceneModel,
-        geometry: GeometryProxy,
-        scroll: ScrollViewProxy
-    ) -> some Gesture {
-        let source = document.map { EditorAgentSceneDrop.Source(documentID: $0.id, entityID: item.id) }
-        let isRoot = sceneModel.isRootEntity(item.id)
+    private func hierarchyDragGesture(for row: EditorSceneHierarchyRowKey) -> some Gesture {
+        let item = row.item
+        let source = EditorAgentSceneDrop.Source(documentID: row.documentID, entityID: item.id)
+        let isRoot = row.isRoot
         return DragGesture(minimumDistance: 8)
-            .requiringMouseRelease(sceneDrop != nil)
+            .requiringMouseRelease(row.chrome.acceptsSceneDrop)
             .onChanged { value in
+                let sceneDrop = current.sceneDrop
                 guard !isRoot || sceneDrop != nil else {
                     return
                 }
-                if let source, draggedEntityID != item.id {
+                if draggedEntityID != item.id {
                     sceneDrop?.begin(source: source)
                 }
                 draggedEntityID = item.id
-                if let source {
-                    sceneDrop?.update(source: source, at: value.location)
-                }
-                dropTargetEntityID = isRoot ? nil : dragTargetEntityID(
-                    for: item, value: value, items: items, sceneModel: sceneModel, geometry: geometry, scroll: scroll
-                )
+                sceneDrop?.update(source: source, at: value.location)
+                dropTargetEntityID = isRoot ? nil : dragTargetEntityID(for: item, value: value)
             }
             .onEnded { value in
                 defer {
@@ -551,25 +597,20 @@ struct EditorSceneHierarchySidebar: View {
                 guard draggedEntityID == item.id else {
                     return
                 }
-                if let source, let sceneDrop, sceneDrop.finish(source: source, at: value.location, resolve: { resolveDraggedEntity(item.id) }) {
+                let actions = current
+                if let sceneDrop = actions.sceneDrop,
+                   sceneDrop.finish(source: source, at: value.location, resolve: { actions.resolveDraggedEntity(item.id) }) {
                     return
                 }
-                guard
-                    !isRoot,
-                    let targetID = dragTargetEntityID(
-                        for: item, value: value, items: items, sceneModel: sceneModel, geometry: geometry, scroll: scroll
-                    )
-                else {
+                guard !isRoot, let targetID = dragTargetEntityID(for: item, value: value) else {
                     return
                 }
-                onReparentEntity(item.id, targetID)
+                actions.onReparentEntity(item.id, targetID)
             }
             .onCancelled {
                 draggedEntityID = nil
                 dropTargetEntityID = nil
-                if let source {
-                    sceneDrop?.cancel(source: source)
-                }
+                current.sceneDrop?.cancel(source: source)
             }
     }
 
@@ -581,19 +622,16 @@ struct EditorSceneHierarchySidebar: View {
         }
     }
 
-    private func dragTargetEntityID(
-        for item: EditorSceneHierarchyItem,
-        value: DragGesture.Value,
-        items: [EditorSceneHierarchyItem],
-        sceneModel: EditorSceneModel,
-        geometry: GeometryProxy,
-        scroll: ScrollViewProxy
-    ) -> String? {
-        guard let sourceIndex = items.firstIndex(where: { $0.id == item.id }) else {
+    private func dragTargetEntityID(for item: EditorSceneHierarchyItem, value: DragGesture.Value) -> String? {
+        let items = rowInputs.items
+        guard let sceneModel = rowInputs.sceneModel, let sourceIndex = items.firstIndex(where: { $0.id == item.id }) else {
             return nil
         }
         let targetIndex: Int
-        if sceneDrop != nil {
+        if current.sceneDrop != nil {
+            guard let geometry = rowInputs.geometry, let scroll = rowInputs.scroll else {
+                return nil
+            }
             let viewport = geometry.frame(in: .global)
             guard viewport.contains(point: value.location) else {
                 return nil

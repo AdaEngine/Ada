@@ -50,6 +50,94 @@ quad and glyph vertex and index data into shared GPU uploads, preserving draw
 order and clipping. The two Hierarchy captures matched pixel for pixel at the
 initial and final scroll positions.
 
+## Hierarchy selection
+
+Debug Studio builds run the editor several times slower than Release. On an RTX 4070
+with the Last Autumn `NpcLab.ascn` scene (118 entities), the RivaTuner overlay read
+26 FPS (33.8 ms) for the Debug executable. For the Release profiling build
+(`python ada_tool.py install studio --profile`) it read 110–138 FPS on the same 144 Hz
+display, including while the camera zoomed. These are overlay readings, not PresentMon captures.
+Measure Release or profiling builds; do not judge editor performance from Debug.
+
+Selecting an entity in Release froze Studio for 1.5–1.7 s. With
+`ADAENGINE_STALL_PROBE=1`, each click showed three or four consecutive frames
+of 180–240 ms in `UI.Layout`. `UI.InvalidateContent` attributed most of each frame
+to the Hierarchy rows: every document update rebuilt all visible rows. One
+selection change rebuilt 452 UI nodes in the Hierarchy alone.
+
+Hierarchy rows now use `LazyVStack.reusingUnchangedRows()`. A row is rebuilt only
+when the hierarchy item, rename state, drop-target state or panel chrome it draws
+changes. Its actions read the current sidebar, row order and geometry at the time
+they run. The same click then spent 0.65–1.06 s across its frames, mostly in the
+Inspector rebuilding the selected entity's component list three to five times.
+
+Two causes made those Inspector rebuilds:
+
+- The right panel read the active document, so selection, dirty-state and status
+  changes rebuilt the panel. AdaUI re-runs the body of a child with `@State` whenever
+  its parent rebuilds, and the Inspector has several. The panel now reads
+  `activeDocumentIsScene` for scenes, which only changes with the document kind.
+- The scene viewport reattached its decal viewport and CSG preview to the Inspector
+  on every document update. Observation reports every assignment to an optional
+  object reference, even of the same object. `attachSceneViewport` now skips
+  unchanged objects.
+
+With both changes a click spent 0.42–0.49 s, with its slowest frame at 140–200 ms.
+The Inspector built once per selection (about 90 ms). Most of the rest was AdaUI laying
+out the whole editor window on each of the click's three or four changed frames
+(30–80 ms each).
+
+Much of that layout came from environment changes that were not real:
+
+- A node compared environments by version as well as value. Rebuilt views pass the
+  environment through new virtual `ForEach` nodes, so reused descendants received equal
+  values under a new version. Each one was marked for layout, and its `@Environment`
+  readers were rebuilt. Nodes now use `EnvironmentValues.hasEquivalentValues`, which
+  follows the setter's change rules: Hashable values compare with `==`, references by
+  identity, and any other value, such as a closure, only as a copy of the same
+  assignment. Draw caches keep the strict `hasSameSnapshot` (same version and values).
+- A reused node equal to its new environment now keeps its previous environment and
+  version. `LazyVStack` treats a version change as an environment change.
+- Content built inside a modifier has no environment yet (version 0). A reused node
+  copied that empty environment during the update, then had the real one restored.
+  `ViewNode.update(from:)` now keeps its own environment in that case.
+- An environment value that cannot be compared, such as a closure set with
+  `.environment(...)`, still changes on every update, so the subtree under it still updates.
+
+On the Studio scene viewport controls, a selection used to produce 23 environment
+changes. Now it produces one: the animation controller an `.animation` modifier passes
+to newly built content. With these changes a click spends 0.28–0.41 s, with its slowest
+frame at 120–170 ms. The editor window update time over five clicks fell from 1,235 ms
+to 740 ms.
+
+These selection measurements used a 2560 × 1080 60 Hz display driven by the
+integrated GPU, so their presented FPS is not comparable with the 144 Hz figures above.
+
+### Live-node layout and single Inspector build
+
+A later Release profiling pass on the 2560 × 1440 display measured each click as three
+frames: the selection, the Inspector rebuild and the autosave. `UI.PlaceRoot` (window layout)
+took 58, 145 and 135 ms for those frames, and the Inspector rebuild added 60–107 ms to the second frame.
+An lldb sampling pass showed where the time went:
+
+- Every reconciled update marked its node for layout even when nothing changed, so the whole window was
+  measured again. Nodes now mark layout only when their own inputs change (`requiresLayoutOnEveryUpdate`).
+  Engine stacks, grids, backgrounds and overlays reuse their measurements while their values and children
+  are unchanged. An update adopted the layout properties of the new, not yet inserted node, which has no
+  inherited stack orientation, so every update dropped and restored it; it now keeps the inherited value.
+  A text field also marks layout when its character count changes, since typing need not rebuild its parent.
+- Each `GeometryReader` update walked its subtree twice to swap in an animation controller and back,
+  even when the subtree already had that controller. That took about 44% of window layout and is now skipped.
+- A section whose escaping content closure read the same observed value as its parent was built five
+  times per change: a stale observation callback rebuilt content its parent had just rebuilt, and
+  `ViewContainerNode(content:)` evaluated the closure twice. The live node now takes over the
+  observation of the content it adopts, and the first build uses the value evaluated for the initializer.
+
+After these changes the same clicks measured 26–32, 60–64 and 52–58 ms of window layout, with
+the Inspector built once (23–45 ms). The slowest frame of a click fell from 250–280 ms to 110–125 ms.
+The autosave frame re-renders the editor because saving replaces the document in the workbench's
+document list.
+
 ## Windows timing
 
 ### SAGA Vulkan buffer uploads

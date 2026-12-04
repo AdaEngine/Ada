@@ -86,3 +86,12 @@ private struct OverlayLayout: Layout {
         }
     }
 }
+
+extension OverlayLayout: SubviewMeasuredLayout {
+    func hasSameValues(as other: any Layout) -> Bool {
+        guard let other = other as? Self else {
+            return false
+        }
+        return other.anchor == anchor
+    }
+}

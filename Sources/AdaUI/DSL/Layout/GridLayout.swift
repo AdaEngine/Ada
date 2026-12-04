@@ -164,3 +164,12 @@ public struct GridLayout: Layout {
         )
     }
 }
+
+extension GridLayout: SubviewMeasuredLayout {
+    func hasSameValues(as other: any Layout) -> Bool {
+        guard let other = other as? Self else {
+            return false
+        }
+        return other.columns == columns && other.horizontalSpacing == horizontalSpacing && other.verticalSpacing == verticalSpacing && other.alignment == alignment
+    }
+}

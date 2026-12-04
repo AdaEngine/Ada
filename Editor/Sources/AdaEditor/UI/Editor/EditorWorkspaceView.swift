@@ -46,6 +46,7 @@ struct EditorWorkspaceView<
                 if layout.showsBottomPanel {
                     bottomPanel()
                         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+                        .mask(RectangleShape())
                 }
                 if AdaEngineStyleLayoutSpec.usesCompactWorkspace && layout.showsLeftPanel {
                     verticalDivider

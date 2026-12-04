@@ -54,12 +54,13 @@ final class EditorAnimationAuthoringService {
         return result.standardizedFileURL
     }
 
-    func open(_ path: String) throws -> EditorAnimationLibraryDocument {
+    func open(_ path: String, validatingDisk validate: ((Data) throws -> Void)? = nil) throws -> EditorAnimationLibraryDocument {
         let url = try resolve(path, extensions: ["animlib"])
         if let document = documents[url.path] {
             return document
         }
         let data = try Self.readBounded(url, resourceRoot: assetsURL)
+        try validate?(data)
         let document = try EditorAnimationLibraryDocument(
             url: url,
             relativePath: relative(url),
@@ -243,7 +244,7 @@ final class EditorAnimationAuthoringService {
         return library
     }
 
-    nonisolated private static func readBounded(_ url: URL, resourceRoot: URL) throws -> Data {
+    nonisolated static func readBounded(_ url: URL, resourceRoot: URL) throws -> Data {
         guard url.resolvingSymlinksInPath().standardizedFileURL.path == url.path,
             resourceRoot.resolvingSymlinksInPath().standardizedFileURL.path == resourceRoot.path,
             url.path.hasPrefix(resourceRoot.path + "/")

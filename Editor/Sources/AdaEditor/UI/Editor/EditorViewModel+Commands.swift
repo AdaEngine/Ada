@@ -856,8 +856,13 @@ extension EditorViewModel {
         case .newFile, .newProject, .openProject, .importAssets, .save, .saveAll, .findInFile, .findInProject, .navigateBack, .navigateForward:
             return handleFileMenuCommand(command)
         #if os(Windows)
-        case .installKimodoExtension:
-            kimodoInstaller.choosePackage()
+        case .installStudioExtension:
+            guard projectURL != nil else {
+                return false
+            }
+            toolStrip.activeRightTool = "studioTools"
+            showRightPanel = true
+            extensions.choosePackage()
         #endif
         case .showProjectNavigator:
             toolStrip.activeLeftTopTool = "fileTree"

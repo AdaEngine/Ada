@@ -35,6 +35,7 @@ final class RelativePositionNode: ViewModifierNode {
         if let other = newNode as? RelativePositionNode, position != other.position {
             Self.recordLayoutMutationRequiringAncestorPass()
             position = other.position
+            markNeedsLayout()
         }
         super.update(from: newNode)
     }

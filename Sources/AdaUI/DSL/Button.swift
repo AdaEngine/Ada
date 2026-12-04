@@ -195,6 +195,10 @@ final class ButtonViewNode: ViewModifierNode {
         self.body = otherNode.body
         super.update(from: otherNode)
         self.reconcileContentNode()
+        // The styled label may now measure differently; the button's own frame comes from its parent.
+        if self.contentNode.needsLayoutPass {
+            self.markNeedsLayout()
+        }
         self.performLayout()
         self.syncInteractiveGlass()
         owner?.containerView?.setNeedsDisplay(in: absoluteFrame())

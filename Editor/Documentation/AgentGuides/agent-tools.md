@@ -101,7 +101,7 @@ Entry points: [EditorAgentModelToolService.swift](../../Sources/AdaEditor/Agent/
 [EditorAgentAuthoringMCPTools.swift](../../Sources/AdaEditor/Agent/EditorAgentAuthoringMCPTools.swift).
 Coverage: [EditorAgentModelToolTests.swift](../../Tests/AdaEditorTests/EditorAgentModelToolTests.swift).
 
-Guides: [AgentCatalog.md](../../Documentation/AgentCatalog.md),
+Guides: [Agent catalog and ACP connection settings](../../Documentation/AgentCatalog.md#acp-connection-arguments-and-environment),
 [MobileAgentTools.md](../../Documentation/MobileAgentTools.md).
 Entry points: [GitReviewService.swift](../../Sources/AdaEditor/Tooling/GitReviewService.swift),
 [EditorAgentViewModel.swift](../../Sources/AdaEditor/Agent/EditorAgentViewModel.swift).

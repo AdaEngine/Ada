@@ -300,6 +300,19 @@ public enum AdaScriptToolPermission: String, CaseIterable, Equatable, Sendable {
     case workspaceWrite = "workspace.write"
 }
 
+/// The desktop surface that shows a tool's primary launcher.
+public enum AdaScriptToolPlacement: String, Codable, Equatable, Sendable {
+    case panelLeft = "panel.left"
+    case panelRight = "panel.right"
+    case workspace
+    case menuBar
+}
+
+/// The editor selection required to launch a tool.
+public enum AdaScriptToolContext: String, Codable, Equatable, Sendable {
+    case model3D = "asset.model3D"
+}
+
 public struct AdaScriptToolSchema: Equatable, Sendable {
     public let apiVersion: Int
     public let className: String
@@ -311,6 +324,10 @@ public struct AdaScriptToolSchema: Equatable, Sendable {
     public let platforms: [AdaScriptToolPlatform]
     public let sourcePath: String
     public let version: String
+    public let placement: AdaScriptToolPlacement?
+    public let icon: String?
+    public let context: AdaScriptToolContext?
+    public let panelID: String?
 
     public init(
         apiVersion: Int,
@@ -322,7 +339,11 @@ public struct AdaScriptToolSchema: Equatable, Sendable {
         permissions: [AdaScriptToolPermission],
         platforms: [AdaScriptToolPlatform],
         sourcePath: String,
-        version: String
+        version: String,
+        placement: AdaScriptToolPlacement? = nil,
+        icon: String? = nil,
+        context: AdaScriptToolContext? = nil,
+        panelID: String? = nil
     ) {
         self.apiVersion = apiVersion
         self.className = className
@@ -334,6 +355,10 @@ public struct AdaScriptToolSchema: Equatable, Sendable {
         self.platforms = platforms
         self.sourcePath = sourcePath
         self.version = version
+        self.placement = placement
+        self.icon = icon
+        self.context = context
+        self.panelID = panelID
     }
 }
 

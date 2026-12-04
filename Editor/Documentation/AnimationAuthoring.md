@@ -33,14 +33,14 @@ library references accompany the selected authored clip or graph.
 
 ## Generate an animation with Kimodo on Windows
 
-This workflow requires a standalone Windows x64 Studio release that includes the
-public key for the signed Kimodo ZIP. The [Kimodo Motion Plugin repository](https://github.com/AdaEngine/Kimodo-Motion-Plugin)
-hosts the package and its release workflow. The private preview ZIP requires the
-matching preview Studio build and access to the plugin repository.
-
-In Studio, select **File → Install Extension from File…**, choose the ZIP, and
-click **Install** once Studio displays its verified publisher and version.
-To update, repeat the same steps with a newer compatible ZIP.
+Kimodo is a separately installed animation extension for Windows x64 Studio.
+Download a signed ZIP for your Studio version from the [Kimodo Motion Plugin releases](https://github.com/AdaEngine/Kimodo-Motion-Plugin/releases).
+Open your project and select **File → Install Extension from File…**. Compare the
+displayed signing key fingerprint with the publisher's release, then click
+**Trust Publisher and Install**. Open **Studio Tools**, select **Kimodo**, and
+click **Allow and Enable** to grant access to the current project's rig data.
+Repeat these steps to update. Packages from the original preview need a new ZIP
+with the extension panel. Existing animations and model downloads can be reused.
 
 The worker runs in Ubuntu on WSL 2 and uses the Windows NVIDIA driver with CUDA
 support inside WSL. First use downloads the model and runtime dependencies. Open
@@ -64,16 +64,21 @@ user's Hugging Face environment or credential cache.
 Import and open the [Ada humanoid reference model](https://github.com/AdaEngine/AdaEngine/blob/main/Tests/AdaAssetsTests/Fixtures/TestHumanoid.glb).
 The first profile expects `Root`, `Spine`, `Head`, `ArmL`, `ForeArmL`, `ArmR`,
 `ForeArmR`, `LegL`, `LowerLegL`, `LegR` and `LowerLegR` in the reference hierarchy.
-In Animator, select **Generate from Text…**, enter `A person takes two steps forward
-and waves with their right hand.`, and set **Duration in seconds** to `4`. The form
+Choose **Plugins → Kimodo** from the top menu bar with the model's tab active.
+Studio disables the command while a different kind of tab is active. Earlier
+packages without a launcher still open under **Studio Tools → Kimodo**.
+In the Kimodo panel, enter `A person takes two steps forward and waves with their
+right hand.`, set **Duration in seconds** to `4`, and click **Generate**. The form
 shows setup and generation status and offers cancellation. Review the motion in
 the model viewport, name the clip and choose **Save Clip…** to keep the editable
 keys in the model's `.animlib` library.
 
 If Studio rejects the ZIP, download the release again and check its minimum
-Studio version. If it reports missing CUDA, check `nvidia-smi` in Ubuntu before
-retrying. For a rig error, switch to the reference humanoid. Other platforms can
-play saved `.animlib` clips through the existing animation player.
+Studio version and publisher fingerprint. If it reports missing CUDA, check
+`nvidia-smi` in Ubuntu before retrying. For a rig error, open the reference humanoid
+and retry. To remove the panel, choose **Disable Extension**, then **Uninstall
+Extension** under Studio Tools. Saved `.animlib` clips remain editable and play
+in Studio and in exported projects using the standard animation player.
 
 ## Timeline and keys
 

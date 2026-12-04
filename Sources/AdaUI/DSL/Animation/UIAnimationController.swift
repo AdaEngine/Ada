@@ -195,6 +195,9 @@ final class UIAnimationController {
 extension EnvironmentValues {
     @Entry var animationController: UIAnimationController?
     @Entry var animationsDisabled: Bool = false
+
+    /// Storage key of ``animationController``, for comparisons that ignore the transient controller.
+    static let animationControllerKeyID = ObjectIdentifier(__Key_animationController.self)
 }
 
 struct TweenValue<Value: VectorArithmetic>: Animatable {

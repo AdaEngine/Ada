@@ -5,7 +5,7 @@ extension Parser {
         line: Int,
         fields: [AdaScriptSchemaField] = []
     ) throws -> AdaScriptToolSchema {
-        let supportedArguments: Set<String> = ["api", "id", "name", "permissions", "platforms", "version"]
+        let supportedArguments: Set<String> = ["api", "id", "name", "permissions", "platforms", "version", "placement", "icon", "context", "panelID"]
         guard
             annotation.positionalArguments.isEmpty,
             annotation.arguments.keys.allSatisfy(supportedArguments.contains)
@@ -54,8 +54,31 @@ extension Parser {
             permissions: try toolPermissions(permissionNames, declarationName: name),
             platforms: try toolPlatforms(platformNames, declarationName: name),
             sourcePath: path,
-            version: version
+            version: version,
+            placement: try toolOption("placement", in: annotation, declarationName: name, as: AdaScriptToolPlacement.self),
+            icon: try optionalToolString("icon", in: annotation, declarationName: name),
+            context: try toolOption("context", in: annotation, declarationName: name, as: AdaScriptToolContext.self),
+            panelID: try optionalToolString("panelID", in: annotation, declarationName: name)
         )
+    }
+
+    private func toolOption<Value: RawRepresentable>(
+        _ key: String, in annotation: Annotation, declarationName: String, as type: Value.Type
+    ) throws -> Value? where Value.RawValue == String {
+        guard let rawValue = try optionalToolString(key, in: annotation, declarationName: declarationName) else {
+            return nil
+        }
+        guard let value = type.init(rawValue: rawValue) else {
+            throw toolError("@tool \(key) on \(declarationName) uses unsupported value '\(rawValue)'")
+        }
+        return value
+    }
+
+    private func optionalToolString(_ key: String, in annotation: Annotation, declarationName: String) throws -> String? {
+        guard annotation.arguments[key] != nil else {
+            return nil
+        }
+        return try toolStringArgument(key, in: annotation, default: "", declarationName: declarationName)
     }
 
     private func toolAPIVersion(in annotation: Annotation, declarationName: String) throws -> Int {

@@ -10,6 +10,8 @@ import AdaUtils
 import Math
 
 final class UIViewRepresentableNode<Representable: UIViewRepresentable>: ViewNode {
+    override static var updatesEveryFrame: Bool { true }
+
     private(set) var view: Representable.ViewType?
     private var coordinator: Representable.Coordinator
     private(set) var representable: Representable

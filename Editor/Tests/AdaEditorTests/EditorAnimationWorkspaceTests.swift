@@ -1,6 +1,6 @@
 @_spi(AdaEngine) import AdaEngine
-@_spi(Internal) @testable import AdaUI
 import AdaScriptCompilerCore
+@_spi(Internal) @testable import AdaUI
 import Foundation
 import Math
 import Testing
@@ -8,6 +8,34 @@ import Testing
 @testable import AdaEditor
 
 extension EditorAnimationAuthoringTests {
+    @Test(arguments: [Size(width: 940, height: 520), Size(width: 420, height: 300)])
+    func animationLibraryViewportFillsDocumentBounds(_ size: Size) async throws {
+        let fixture = try animationWorkspaceFixture()
+        var asset = fixture.asset
+        asset.kind = .animationLibrary
+        asset.title = "Robot.animlib"
+        asset.relativePath = "Assets/Robot.animlib"
+        asset.id = "asset:" + asset.relativePath
+        asset.absolutePath = fixture.root.appendingPathComponent(asset.relativePath).path
+        asset.assetReference = "@res://Robot.animlib"
+        asset.fileExtension = "animlib"
+        let workspace = fixture.workbench.animationWorkspace(for: asset)
+        defer {
+            workspace.cancel()
+            fixture.workspace.cancel()
+            try? FileManager.default.removeItem(at: fixture.root)
+        }
+        _ = try await fixture.service.extract(path: asset.relativePath, modelPath: fixture.asset.relativePath, clipName: "Walk", name: "Viewport")
+
+        let container = UIContainerView(rootView: EditorAnimationLibraryAssetEditor(document: asset, workbench: fixture.workbench).theme(.adaEditor))
+        let bounds = Rect(origin: .zero, size: size)
+        container.frame = bounds
+        container.bounds.size = size
+        await settlePoseInspector(container)
+        let viewport = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.AnimationAsset.Viewport"))
+        #expect(viewport.absoluteFrame == bounds)
+    }
+
     @Test func animationControlStyleActiveTogglesKeepTheirAccentAfterClicking() async throws {
         let graph = EditorAnimationGraphModel()
         graph.graph = EditorAnimationGraphModel.defaultGraph(clip: "Walk")
@@ -47,7 +75,9 @@ extension EditorAnimationAuthoringTests {
         let context = UIGraphicsContext()
         button.draw(with: context)
         #expect(context.getDrawCommands().contains { command in
-            if case let .drawPath(_, _, .fill(color)) = command { return color == EditorThemeColors.dark.surface }
+            if case let .drawPath(_, _, .fill(color)) = command {
+                return color == EditorThemeColors.dark.surface
+            }
             return false
         }, "An idle graph action must draw a visible button surface, before hovering.")
     }
@@ -70,10 +100,16 @@ extension EditorAnimationAuthoringTests {
         let row = try #require(container.viewTree.rootNode.findNodyByAccessibilityIdentifier("AdaEditor.Animation.Pose.rotation"))
         let context = UIGraphicsContext()
         row.draw(with: context)
-        for color in [Color(red: 0.78, green: 0.24, blue: 0.28), Color(red: 0.24, green: 0.60, blue: 0.31),
-                      Color(red: 0.22, green: 0.43, blue: 0.82), Color(red: 0.57, green: 0.32, blue: 0.76)] {
+        for color in [
+            Color(red: 0.78, green: 0.24, blue: 0.28),
+            Color(red: 0.24, green: 0.60, blue: 0.31),
+            Color(red: 0.22, green: 0.43, blue: 0.82),
+            Color(red: 0.57, green: 0.32, blue: 0.76)
+        ] {
             #expect(context.getDrawCommands().contains { command in
-                if case let .drawPath(_, _, .fill(fill)) = command { return fill == color }
+                if case let .drawPath(_, _, .fill(fill)) = command {
+                    return fill == color
+                }
                 return false
             }, "Quaternion components must have the same colored X/Y/Z/W badges as Transform Inspector.")
         }
@@ -143,8 +179,12 @@ extension EditorAnimationAuthoringTests {
         let before = fixture.document.library
         let clipID = fixture.document.selectedClipID
         fixture.workspace.clipName = "Another pose"
-        do { try await fixture.workspace.extract(fromRest: true); Issue.record("Creating a clip must wait for the unkeyed pose decision.") }
-        catch { #expect(error is AnimationAuthoringError) }
+        do {
+            try await fixture.workspace.extract(fromRest: true)
+            Issue.record("Creating a clip must wait for the unkeyed pose decision.")
+        } catch {
+            #expect(error is AnimationAuthoringError)
+        }
         #expect(fixture.workspace.library === fixture.document)
         #expect(fixture.document.library == before)
         #expect(fixture.document.selectedClipID == clipID)
@@ -216,8 +256,12 @@ extension EditorAnimationAuthoringTests {
     @Test func visualWorkspaceShowsContextualInspectorAndCommonSkeletalRuler() async throws {
         let fixture = try animationWorkspaceFixture()
         defer { fixture.workspace.cancel(); try? FileManager.default.removeItem(at: fixture.root) }
-        let document = try await fixture.service.extract(path: "Assets/Robot.animlib", modelPath: fixture.asset.relativePath,
-            clipName: "Walk", name: "Timeline")
+        let document = try await fixture.service.extract(
+            path: "Assets/Robot.animlib",
+            modelPath: fixture.asset.relativePath,
+            clipName: "Walk",
+            name: "Timeline"
+        )
         fixture.workspace.start()
         fixture.workspace.preview.cancel()
         fixture.workspace.library = document
@@ -225,8 +269,12 @@ extension EditorAnimationAuthoringTests {
         fixture.workspace.configureLoadedAsset()
         let container = UIContainerView(rootView: HStack {
             EditorAnimationAssetPanel(workspace: fixture.workspace, service: fixture.service)
-            EditorContextualInspector(document: .asset(fixture.asset), workbench: fixture.workbench,
-                sceneInspectorViewModel: EditorInspectorSidebarViewModel(), resourceRootURL: fixture.root)
+            EditorContextualInspector(
+                document: .asset(fixture.asset),
+                workbench: fixture.workbench,
+                sceneInspectorViewModel: EditorInspectorSidebarViewModel(),
+                resourceRootURL: fixture.root
+            )
                 .frame(width: 300)
         }.theme(.adaEditor))
         container.frame = Rect(x: 0, y: 0, width: 1200, height: 420)
@@ -234,7 +282,9 @@ extension EditorAnimationAuthoringTests {
         for _ in 0..<4 { await Task.yield(); container.update(1 / 60); container.layoutIfNeeded() }
         #expect(!container.uiFindNodes(matching: .accessibilityIdentifier("AdaEditor.Animation.Inspector")).isEmpty)
         #expect(!container.uiFindNodes(matching: .accessibilityIdentifier("AdaEditor.AnimationTimeline.Ruler")).isEmpty)
-        guard let ruler = container.uiFindNodes(matching: .accessibilityIdentifier("AdaEditor.AnimationTimeline.Ruler")).first else { return }
+        guard let ruler = container.uiFindNodes(matching: .accessibilityIdentifier("AdaEditor.AnimationTimeline.Ruler")).first else {
+            return
+        }
         let rect = ruler.absoluteFrame
         let point = Point(rect.minX + rect.width * 0.25, rect.midY)
         for phase in [MouseEvent.Phase.began, .ended] {
@@ -265,10 +315,19 @@ extension EditorAnimationAuthoringTests {
     @Test func documentedToolKeepsTheSecondClipDuringTrackAndKeyInspection() async throws {
         let fixture = try animationWorkspaceFixture()
         defer { fixture.workspace.cancel(); try? FileManager.default.removeItem(at: fixture.root) }
-        let document = try await fixture.service.extract(path: "Assets/Robot.animlib", modelPath: fixture.asset.relativePath,
-            clipName: "Walk", name: "First clip")
-        _ = try await fixture.service.extract(path: document.relativePath, modelPath: fixture.asset.relativePath,
-            clipName: "Walk", name: "Second clip", expectedRevision: document.revision)
+        let document = try await fixture.service.extract(
+            path: "Assets/Robot.animlib",
+            modelPath: fixture.asset.relativePath,
+            clipName: "Walk",
+            name: "First clip"
+        )
+        _ = try await fixture.service.extract(
+            path: document.relativePath,
+            modelPath: fixture.asset.relativePath,
+            clipName: "Walk",
+            name: "Second clip",
+            expectedRevision: document.revision
+        )
         let clip = try #require(document.library.clips.last)
         try #require(document.library.clips.count == 2)
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -283,12 +342,15 @@ extension EditorAnimationAuthoringTests {
             let job = try #require(runtime.takeAnimationJobs().first)
             let payload = try await fixture.service.execute(job.request, workbench: fixture.workbench)
             let data = try EditorAnimationAuthoringService.responseData(["status": "completed", "result": payload])
-            try runtime.completeAnimationJob(job.id, responseJSON: String(decoding: data, as: UTF8.self))
+            try runtime.completeAnimationJob(job.id, responseJSON: try #require(String(bytes: data, encoding: .utf8)))
             _ = try runtime.perform("poll", inputs: [:], scene: nil)
         }
         try await performAndPoll("inspectTracks", inputs: ["path": .string(document.relativePath), "clipID": .string(clip.id)])
         try #require(runtime.values["clipID"] == .string(clip.id))
-        guard case let .string(trackID) = runtime.values["trackID"] else { Issue.record("A rotation track must be selected."); return }
+        guard case let .string(trackID) = runtime.values["trackID"] else {
+            Issue.record("A rotation track must be selected.")
+            return
+        }
         let track = try #require(clip.tracks.first { $0.id == trackID })
         try await performAndPoll("inspectKeys")
         #expect(runtime.values["clipID"] == .string(clip.id))
@@ -298,8 +360,12 @@ extension EditorAnimationAuthoringTests {
     @Test func documentedToolSamplesLaterBonesThroughSmallPosePages() async throws {
         let fixture = try animationWorkspaceFixture()
         defer { fixture.workspace.cancel(); try? FileManager.default.removeItem(at: fixture.root) }
-        let document = try await fixture.service.extract(path: "Assets/Robot.animlib", modelPath: fixture.asset.relativePath,
-            clipName: "Walk", name: "Paged sample")
+        let document = try await fixture.service.extract(
+            path: "Assets/Robot.animlib",
+            modelPath: fixture.asset.relativePath,
+            clipName: "Walk",
+            name: "Paged sample"
+        )
         let clip = try #require(document.library.clips.first)
         let nodes = document.library.binding.nodes
         let track = try #require(clip.tracks.filter { $0.channel == .rotation }.max { left, right in
@@ -319,8 +385,17 @@ extension EditorAnimationAuthoringTests {
         let runtime = try AdaScriptToolRuntime(sources: [source], schema: schema, grantedPermissions: schema.permissions)
         defer { runtime.deactivate() }
         try runtime.activate()
-        _ = try runtime.perform("sample", inputs: ["path": .string(document.relativePath), "clipID": .string(clip.id),
-            "nodeID": .string(track.nodeID), "keyTime": .double(time), "sampledRotationZ": .double(-99)], scene: nil)
+        _ = try runtime.perform(
+            "sample",
+            inputs: [
+                "path": .string(document.relativePath),
+                "clipID": .string(clip.id),
+                "nodeID": .string(track.nodeID),
+                "keyTime": .double(time),
+                "sampledRotationZ": .double(-99)
+            ],
+            scene: nil
+        )
         var pages = 0
         repeat {
             let job = try #require(runtime.takeAnimationJobs().first)
@@ -328,7 +403,7 @@ extension EditorAnimationAuthoringTests {
             #expect(job.request.offset == pages * 8)
             let payload = try await fixture.service.execute(job.request, workbench: fixture.workbench)
             let data = try EditorAnimationAuthoringService.responseData(["status": "completed", "result": payload])
-            try runtime.completeAnimationJob(job.id, responseJSON: String(decoding: data, as: UTF8.self))
+            try runtime.completeAnimationJob(job.id, responseJSON: try #require(String(bytes: data, encoding: .utf8)))
             _ = try runtime.perform("poll", inputs: [:], scene: nil)
             pages += 1
         } while runtime.values["job"] != .string("") && pages < 256
@@ -369,8 +444,11 @@ extension EditorAnimationAuthoringTests {
             #expect(abs((try #require(workspace.preview.capturedAnimationPlayer())).time - 0.25) < 0.000001)
         }
         let clip = try #require(document.library.clips.first)
-        _ = try fixture.service.apply(path: document.relativePath, expectedRevision: document.revision,
-            operations: [.init(kind: .configureClip, clipID: clip.id, name: "Shared edit")])
+        _ = try fixture.service.apply(
+            path: document.relativePath,
+            expectedRevision: document.revision,
+            operations: [.init(kind: .configureClip, clipID: clip.id, name: "Shared edit")]
+        )
         workspace.refreshLibrary()
         #expect(workspace.library === document)
         #expect(workspace.library?.library.clips.first?.name == "Shared edit")
@@ -381,21 +459,41 @@ extension EditorAnimationAuthoringTests {
     @Test func authoredPlacementKeepsOneShotAndRejectsStaleSavedLibraries() async throws {
         let fixture = try animationWorkspaceFixture()
         defer { fixture.workspace.cancel(); try? FileManager.default.removeItem(at: fixture.root) }
-        let document = try await fixture.service.extract(path: "Assets/Animations/Robot.animlib", modelPath: fixture.asset.relativePath,
-            clipName: "Walk", name: "One shot")
+        let document = try await fixture.service.extract(
+            path: "Assets/Animations/Robot.animlib",
+            modelPath: fixture.asset.relativePath,
+            clipName: "Walk",
+            name: "One shot"
+        )
         let clip = try #require(document.library.clips.first)
         try document.apply([.init(kind: .configureClip, clipID: clip.id, repeats: false)], expectedRevision: document.revision)
         try document.save(expectedRevision: document.revision)
         let sceneModel = EditorSceneModel.default(projectName: "Placement")
         let content = try sceneModel.encodedYAML()
         let sceneID = "scene:Assets/Main.ascn"
-        fixture.workbench.open(.scene(.init(id: sceneID, title: "Main.ascn", relativePath: "Assets/Main.ascn",
-            absolutePath: fixture.root.appendingPathComponent("Assets/Main.ascn").path, content: content, lastSavedContent: content,
-            isReadOnly: false, sceneModel: sceneModel, errorMessage: nil, isDirty: false, statusMessage: nil,
-            loadSummary: EditorSceneFileLoader.summary(from: content))))
-        #expect(try await fixture.workbench.addAnimatedModelAsset(fixture.asset, to: sceneID,
-            animation: document.library.runtimeName(for: clip.id), autoplay: true,
-            repeats: try #require(document.library.clips.first).repeats, graph: nil, library: document))
+        fixture.workbench.open(.scene(.init(
+            id: sceneID,
+            title: "Main.ascn",
+            relativePath: "Assets/Main.ascn",
+            absolutePath: fixture.root.appendingPathComponent("Assets/Main.ascn").path,
+            content: content,
+            lastSavedContent: content,
+            isReadOnly: false,
+            sceneModel: sceneModel,
+            errorMessage: nil,
+            isDirty: false,
+            statusMessage: nil,
+            loadSummary: EditorSceneFileLoader.summary(from: content)
+        )))
+        #expect(try await fixture.workbench.addAnimatedModelAsset(
+            fixture.asset,
+            to: sceneID,
+            animation: document.library.runtimeName(for: clip.id),
+            autoplay: true,
+            repeats: try #require(document.library.clips.first).repeats,
+            graph: nil,
+            library: document
+        ))
         let placed = try #require(fixture.workbench.sceneDocument(id: sceneID))
         let payload = try #require(placed.sceneModel?.entities.last?.components[EditorBuiltInComponentType.model3DSource])
         #expect(payload["repeats"] == .bool(false))
@@ -404,15 +502,29 @@ extension EditorAnimationAuthoringTests {
         let saved = try Data(contentsOf: document.url)
         try Data("externally changed".utf8).write(to: document.url)
         await #expect(throws: AnimationAuthoringError.self) {
-            _ = try await fixture.workbench.addAnimatedModelAsset(fixture.asset, to: sceneID,
-                animation: document.library.runtimeName(for: clip.id), autoplay: true, repeats: false, graph: nil, library: document)
+            _ = try await fixture.workbench.addAnimatedModelAsset(
+                fixture.asset,
+                to: sceneID,
+                animation: document.library.runtimeName(for: clip.id),
+                autoplay: true,
+                repeats: false,
+                graph: nil,
+                library: document
+            )
         }
         #expect(fixture.workbench.sceneDocument(id: sceneID)?.content == prior)
         try saved.write(to: document.url)
         try fixture.service.close(document.relativePath)
         await #expect(throws: AnimationAuthoringError.self) {
-            _ = try await fixture.workbench.addAnimatedModelAsset(fixture.asset, to: sceneID,
-                animation: document.library.runtimeName(for: clip.id), autoplay: true, repeats: false, graph: nil, library: document)
+            _ = try await fixture.workbench.addAnimatedModelAsset(
+                fixture.asset,
+                to: sceneID,
+                animation: document.library.runtimeName(for: clip.id),
+                autoplay: true,
+                repeats: false,
+                graph: nil,
+                library: document
+            )
         }
         #expect(fixture.workbench.sceneDocument(id: sceneID)?.content == prior)
     }
@@ -449,8 +561,18 @@ private func animationWorkspaceFixture() throws -> (root: URL, workbench: Editor
     try original.write(to: url)
     let workbench = EditorWorkbenchViewModel()
     workbench.configureAnimationAuthoring(projectURL: root, assetsURL: root.appendingPathComponent("Assets"))
-    let asset = EditorAssetDocument(id: "asset:Assets/Robot.glb", title: "Robot.glb", relativePath: "Assets/Robot.glb", absolutePath: url.path,
-        assetReference: "@res://Robot.glb", kind: .model3D, fileExtension: "glb", byteCount: nil, modifiedAt: nil, errorMessage: nil)
+    let asset = EditorAssetDocument(
+        id: "asset:Assets/Robot.glb",
+        title: "Robot.glb",
+        relativePath: "Assets/Robot.glb",
+        absolutePath: url.path,
+        assetReference: "@res://Robot.glb",
+        kind: .model3D,
+        fileExtension: "glb",
+        byteCount: nil,
+        modifiedAt: nil,
+        errorMessage: nil
+    )
     workbench.open(.asset(asset))
     return (root, workbench, try #require(workbench.animationService), asset, workbench.animationWorkspace(for: asset), original)
 }
@@ -482,7 +604,9 @@ private func animationWorkspaceFixture() throws -> (root: URL, workbench: Editor
     let context = UIGraphicsContext()
     node.draw(with: context)
     return context.getDrawCommands().contains { command in
-        if case let .drawPath(_, _, .fill(color)) = command { return color == EditorThemeColors.dark.blue.opacity(0.16) }
+        if case let .drawPath(_, _, .fill(color)) = command {
+            return color == EditorThemeColors.dark.blue.opacity(0.16)
+        }
         return false
     }
 }

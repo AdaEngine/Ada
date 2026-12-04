@@ -22,7 +22,7 @@ enum EditorMenuCommand: CaseIterable {
     case debugOverlayOff, debugOverlayRedraw, debugOverlayLayoutBounds, debugOverlayHitTestTarget, debugOverlayFocusedNode
     case newFile, newProject, openProject, importAssets, save, saveAll, closeEditor
     #if os(Windows)
-        case installKimodoExtension
+        case installStudioExtension
     #endif
     case undo, redo, cut, copy, paste, selectAll, findInFile, findInProject
     case navigateBack, navigateForward, showProjectNavigator, showInspector, showBuildOutput, showProblems, enterFullScreen
@@ -155,8 +155,36 @@ extension EditorMenuCommand {
 
 @MainActor
 enum EditorMenuBar {
-    static func makeMenus() -> [UIMenu] {
-        [systemMenu(), fileMenu(), editMenu(), viewMenu(), projectMenu(), buildMenu(), codeMenu(), windowMenu(), helpMenu()]
+    static func makeMenus(workspace: EditorViewModel? = nil) -> [UIMenu] {
+        var menus = [systemMenu(), fileMenu(), editMenu(), viewMenu(), projectMenu(), buildMenu(), codeMenu(), windowMenu()]
+        #if os(macOS) || os(Windows)
+        if let workspace, workspace.projectURL != nil {
+            menus.append(pluginsMenu(workspace))
+        }
+        #endif
+        menus.append(helpMenu())
+        return menus
+    }
+
+    private static func pluginsMenu(_ workspace: EditorViewModel) -> UIMenu {
+        let launchers = workspace.studioToolLaunchers.filter { $0.placement == .menuBar }
+        let menu = UIMenu(id: "Plugins", title: L10n.tr("Plugins"))
+        menu.showsDisabledItems = true
+        menu.revision = workspace.studioTools.projectGeneration.uuidString + String(describing: launchers)
+        if launchers.isEmpty {
+            let empty = MenuItem(title: L10n.tr("No enabled plugins"))
+            empty.isEnabled = false
+            menu.add(empty)
+        }
+        for launcher in launchers {
+            let item = MenuItem(title: launcher.title, action: UIEventAction { [weak workspace] in
+                workspace?.openStudioTool(launcher)
+            })
+            item.symbol = .init(glyph: launcher.icon, font: AdaEditorMaterialSymbolFont.font(size: 16), fontURL: AdaEditorMaterialSymbolFont.fontURL)
+            item.isEnabled = launcher.isAvailable
+            menu.add(item)
+        }
+        return menu
     }
 
     private static func systemMenu() -> UIMenu {
@@ -204,7 +232,7 @@ enum EditorMenuBar {
             ]
         )
         #if os(Windows)
-            file.add(item("Install Extension from File…", command: .installKimodoExtension))
+            file.add(item("Install Extension from File…", command: .installStudioExtension))
         #endif
         return file
     }
@@ -317,7 +345,7 @@ enum EditorMenuBar {
     }
 
     private static func menu(_ title: String, items: [MenuItem]) -> UIMenu {
-        let menu = UIMenu(title: L10n.tr(title))
+        let menu = UIMenu(id: title, title: L10n.tr(title))
         for item in items { menu.add(item) }
         return menu
     }

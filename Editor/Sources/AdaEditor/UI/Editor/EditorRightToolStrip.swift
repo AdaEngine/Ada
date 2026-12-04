@@ -20,6 +20,12 @@ struct EditorRightToolStrip: View {
                     }
                 )
             }
+            ForEach(viewModel.studioToolLaunchers.filter { $0.placement == .panelRight }) { launcher in
+                adaEditorStripButton(launcher.stripItem, active: viewModel.isRightToolPresented(launcher.stripItem), theme: theme, tooltipEdge: .right) {
+                    viewModel.openStudioTool(launcher)
+                }
+                .disabled(!launcher.isAvailable)
+            }
             Spacer()
         }
         .padding(.vertical, AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 5 : 9)
@@ -50,6 +56,12 @@ struct EditorLeftToolStrip: View {
                         onSelectTopTool(item)
                     }
                 )
+            }
+            ForEach(viewModel.studioToolLaunchers.filter { $0.placement == .panelLeft }) { launcher in
+                adaEditorStripButton(launcher.stripItem, active: viewModel.isLeftTopToolPresented(launcher.stripItem), theme: theme) {
+                    viewModel.openStudioTool(launcher)
+                }
+                .disabled(!launcher.isAvailable)
             }
             Spacer()
             ForEach(viewModel.toolStrip.leftBottomTools, id: \.identifier) { item in

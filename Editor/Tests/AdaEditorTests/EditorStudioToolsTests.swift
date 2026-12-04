@@ -14,6 +14,90 @@ struct EditorStudioToolsTests {
             RenderWorldPlugin().setup(in: AppWorlds(main: World(name: "Studio tool tests")))
         }
     }
+
+    #if os(macOS) || os(Windows)
+    @Test(arguments: ["panel.left", "panel.right", "workspace", "menuBar"])
+    func currentToolLaunchesInDeclaredSurface(_ placement: String) throws {
+        let fixture = try makeFixture()
+        let editor = fixture.editor
+        let host = editor.studioTools
+        defer {
+            host.close()
+            fixture.host.close()
+            try? FileManager.default.removeItem(at: fixture.root)
+        }
+        let file = fixture.root.appendingPathComponent("Tools/LevelHelper/LevelHelper.ada")
+        let text = try String(contentsOf: file, encoding: .utf8)
+        try text.replacingOccurrences(of: "@tool(", with: "@tool(placement: \"\(placement)\", panelID: \"level-helper\", ")
+            .write(to: file, atomically: true, encoding: .utf8)
+        host.open(projectURL: fixture.root, editor: editor)
+        #expect(editor.studioToolLaunchers.isEmpty)
+        allow(host, "studio.level-helper")
+        let launcher = try #require(editor.studioToolLaunchers.first)
+        #expect(launcher.placement.rawValue == placement)
+        #expect(host.legacyPanels.isEmpty)
+        editor.openStudioTool(launcher)
+        switch launcher.placement {
+        case .panelLeft:
+            #expect(editor.showLeftPanel)
+            #expect(editor.toolStrip.activeLeftTopTool == launcher.id)
+            editor.openStudioTool(launcher)
+            #expect(!editor.showLeftPanel)
+        case .panelRight, .menuBar:
+            #expect(editor.showRightPanel)
+            #expect(editor.toolStrip.activeRightTool == launcher.id)
+            if launcher.placement == .panelRight {
+                editor.openStudioTool(launcher)
+                #expect(!editor.showRightPanel)
+            }
+        case .workspace:
+            editor.openStudioTool(launcher)
+            #expect(editor.studioToolTabs == [launcher])
+            #expect(editor.activeStudioToolTab == launcher)
+        }
+        host.disable("studio.level-helper")
+        editor.retireUnavailableStudioToolLaunchers([launcher], editor.studioToolLaunchers)
+        editor.openStudioTool(launcher)
+        #expect(editor.studioToolLaunchers.isEmpty)
+        #expect(editor.studioToolTabs.isEmpty)
+        #expect(editor.toolStrip.activeLeftTopTool != launcher.id)
+        #expect(editor.toolStrip.activeRightTool != launcher.id)
+    }
+
+    @Test func modelCommandChecksTheVisibleWorkbenchAndRetiresBrokenPanels() throws {
+        let fixture = try makeFixture()
+        let editor = fixture.editor
+        let host = editor.studioTools
+        defer {
+            host.close()
+            fixture.host.close()
+            try? FileManager.default.removeItem(at: fixture.root)
+        }
+        let folder = fixture.root.appendingPathComponent("Tools/LevelHelper")
+        let file = folder.appendingPathComponent("LevelHelper.ada")
+        let text = try String(contentsOf: file, encoding: .utf8)
+        try text.replacingOccurrences(of: "@tool(", with: "@tool(placement: \"menuBar\", context: \"asset.model3D\", ")
+            .write(to: file, atomically: true, encoding: .utf8)
+        host.open(projectURL: fixture.root, editor: editor)
+        allow(host, "studio.level-helper")
+        #expect(editor.studioToolLaunchers.first?.isAvailable == false)
+        editor.workbench.open(.asset(.init(id: "model", title: "Test.glb", relativePath: "Assets/Test.glb", kind: .model3D, fileExtension: "glb")))
+        let launcher = try #require(editor.studioToolLaunchers.first)
+        #expect(launcher.isAvailable)
+        editor.showsStudioAssetStore = true
+        #expect(editor.studioToolLaunchers.first?.isAvailable == false)
+        editor.openStudioTool(launcher)
+        #expect(editor.toolStrip.activeRightTool != launcher.id)
+        editor.showsStudioAssetStore = false
+        editor.openStudioTool(launcher)
+        #expect(editor.toolStrip.activeRightTool == launcher.id)
+
+        try "invalid panel".write(to: folder.appendingPathComponent("LevelHelper.ui"), atomically: true, encoding: .utf8)
+        host.reload()
+        #expect(editor.studioToolLaunchers.isEmpty)
+        #expect(host.error != nil)
+    }
+    #endif
     @Test func panelActionUsesRealVMAndSceneHistory() async throws {
         let fixture = try makeFixture()
         defer {

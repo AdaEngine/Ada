@@ -1,15 +1,6 @@
 {
-  "originHash" : "9a7a6b87eb59a212a55d3775be25969fab8ac98b89372a9496b53c9ce6d92068",
+  "originHash" : "b49aff0275f73e0dcfb702b4b66a6a7bad773b181ac1660d5efdf7a401458e0f",
   "pins" : [
-    {
-      "identity" : "javascriptkit",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/swiftwasm/JavaScriptKit.git",
-      "state" : {
-        "revision" : "991755e698a7516eac571e6f6a65c04c907ce5ed",
-        "version" : "0.59.0"
-      }
-    },
     {
       "identity" : "saga",
       "kind" : "remoteSourceControl",

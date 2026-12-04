@@ -34,9 +34,15 @@ final class TextViewNode: ViewNode {
             self.drawLayoutManager.setTextContainer(self.textContainer)
             self.sizeCache = [:]
             Self.recordLayoutMutationRequiringAncestorPass()
+            self.markNeedsLayout()
             self.invalidateNearestLayer()
             owner?.containerView?.setNeedsLayout()
         }
+    }
+
+    /// Text marks itself when its string, attributes or renderer change measurement; see `textContainer`.
+    override var requiresLayoutOnEveryUpdate: Bool {
+        false
     }
 
     private var textRenderer: any TextRenderer
@@ -161,6 +167,11 @@ final class TextViewNode: ViewNode {
             return
         }
 
+        // A renderer measures the text, so a different kind of renderer can change its size.
+        if type(of: self.textRenderer) != type(of: textNode.textRenderer) || !(textNode.textRenderer is DefaultRichTextRenderer) {
+            self.sizeCache = [:]
+            self.markNeedsLayout()
+        }
         self.textRenderer = textNode.textRenderer
         self.selectionEnabled = textNode.selectionEnabled
         self.selectionAction = textNode.selectionAction
@@ -248,7 +259,9 @@ final class TextViewNode: ViewNode {
     }
 
     override func onKeyEvent(_ event: KeyEvent) {
-        guard selectionEnabled, selectionIsFocused, event.status == .down else { return }
+        guard selectionEnabled, selectionIsFocused, event.status == .down else {
+            return
+        }
         if event.modifiers.contains(.main) || event.modifiers.contains(.control) {
             switch event.keyCode {
             case .a:
@@ -367,16 +380,26 @@ struct DefaultRichTextRenderer: TextRenderer {
             for run in line {
                 for glyph in run where glyph.attributes.fontTraits.contains(.code) {
                     let size = Float(glyph.attributes.font.pointSize)
-                    context.drawRect(Rect(x: min(glyph.penOrigin.x, glyph.advanceX), y: -glyph.penOrigin.y - size * 0.9,
-                        width: max(1, abs(glyph.advanceX - glyph.penOrigin.x)), height: size * 1.25),
-                        color: glyph.attributes.foregroundColor.opacity(0.07))
+                    context.drawRect(
+                        Rect(
+                            x: min(glyph.penOrigin.x, glyph.advanceX),
+                            y: -glyph.penOrigin.y - size * 0.9,
+                            width: max(1, abs(glyph.advanceX - glyph.penOrigin.x)),
+                            height: size * 1.25
+                        ),
+                        color: glyph.attributes.foregroundColor.opacity(0.07)
+                    )
                 }
             }
             context.draw(line)
             for run in line {
                 for glyph in run where glyph.attributes.link != nil {
-                    context.drawRect(Rect(x: min(glyph.penOrigin.x, glyph.advanceX), y: -glyph.penOrigin.y + 2,
-                        width: abs(glyph.advanceX - glyph.penOrigin.x), height: 1), color: context.environment.accentColor)
+                    context.drawRect(Rect(
+                        x: min(glyph.penOrigin.x, glyph.advanceX),
+                        y: -glyph.penOrigin.y + 2,
+                        width: abs(glyph.advanceX - glyph.penOrigin.x),
+                        height: 1
+                    ), color: context.environment.accentColor)
                 }
             }
         }
