@@ -26,6 +26,7 @@ public struct LazyVStack<Data: RandomAccessCollection, ID: Hashable, Row: View>:
     let reuseRowsWithStableIDs: Bool
     let row: (Data.Element) -> Row
     private(set) var offscreenRowLimit = 0
+    private(set) var rowsAreEqual: ((Data.Element, Data.Element) -> Bool)?
 
     /// Creates a lazy vertical stack.
     /// - Parameter reuseRowsWithStableIDs: Set this to `true` only when an item's ID changes whenever its rendered row content changes.
@@ -65,6 +66,20 @@ public struct LazyVStack<Data: RandomAccessCollection, ID: Hashable, Row: View>:
     public func retainingOffscreenRows(upTo limit: Int) -> Self {
         var stack = self
         stack.offscreenRowLimit = max(0, limit)
+        return stack
+    }
+}
+
+extension LazyVStack where Data.Element: Equatable {
+    /// Keeps a visible row across parent updates while its element equals the element it was built from.
+    ///
+    /// Use this when a row's appearance depends only on its element and the environment. Reused rows keep
+    /// the closures they were built with, so their actions must read changing inputs from shared state.
+    /// Changed elements and environment changes still rebuild their rows.
+    @_spi(AdaEngine)
+    public func reusingUnchangedRows() -> Self {
+        var stack = self
+        stack.rowsAreEqual = { $0 == $1 }
         return stack
     }
 }
@@ -115,6 +130,7 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
     private var overscan: Int
     private var reuseRowsWithStableIDs: Bool
     private var row: (Data.Element) -> Row
+    private var rowsAreEqual: ((Data.Element, Data.Element) -> Bool)?
     private var offscreenRowLimit: Int
     private var offscreenRows: OrderedDictionary<AnyHashable, ViewNode> = [:]
     private var itemIDs: [AnyHashable]
@@ -135,6 +151,7 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
         self.overscan = content.overscan
         self.reuseRowsWithStableIDs = content.reuseRowsWithStableIDs
         self.row = content.row
+        self.rowsAreEqual = content.rowsAreEqual
         self.offscreenRowLimit = content.offscreenRowLimit
         self.itemIDs = content.items.map(content.idProvider)
         self.providedHeights = Self.providedHeights(for: content)
@@ -150,6 +167,11 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
 
         let previousEnvironmentVersion = environment.version
         let previouslyReusedRowsWithStableIDs = reuseRowsWithStableIDs
+        let previousItems = items
+        let previousIndices = itemIndices
+        let previouslyComparedRows = rowsAreEqual != nil
+        let previousAlignment = alignment
+        let previousSpacing = spacing
 
         offscreenRows.removeAll(keepingCapacity: true)
         self.offscreenRowLimit = other.offscreenRowLimit
@@ -166,16 +188,27 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
         self.overscan = other.overscan
         self.reuseRowsWithStableIDs = other.reuseRowsWithStableIDs
         self.row = other.row
+        self.rowsAreEqual = other.rowsAreEqual
         self.updateEnvironment(other.environment)
 
         let currentIDs = Set(itemIDs)
         measuredHeights = measuredHeights.filter { currentIDs.contains($0.key) }
         let environmentChanged = environment.version != previousEnvironmentVersion
         let reusePolicyChanged = reuseRowsWithStableIDs != previouslyReusedRowsWithStableIDs
-        rebuildVisibleRows(
-            in: visibleRange(),
-            updateExistingRows: !reuseRowsWithStableIDs || environmentChanged || reusePolicyChanged
-        )
+            || (rowsAreEqual != nil) != previouslyComparedRows
+        let updatesExistingRows = !reuseRowsWithStableIDs || environmentChanged || reusePolicyChanged
+        var keepsRow: ((AnyHashable, Int) -> Bool)?
+        // Rows are built with the stack's layout inputs, so a layout change must reach every row.
+        let rowLayoutChanged = alignment != previousAlignment || spacing != previousSpacing
+        if updatesExistingRows, !environmentChanged, !reusePolicyChanged, !rowLayoutChanged, let rowsAreEqual {
+            keepsRow = { [items] id, index in
+                guard let previousIndex = previousIndices[id], previousItems.indices.contains(previousIndex) else {
+                    return false
+                }
+                return rowsAreEqual(previousItems[previousIndex], items[index])
+            }
+        }
+        rebuildVisibleRows(in: visibleRange(), updateExistingRows: updatesExistingRows, keepsRow: keepsRow)
     }
 
     override func updateViewOwner(_ owner: ViewOwner) {
@@ -189,9 +222,10 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
     }
 
     override func updateEnvironment(_ environment: EnvironmentValues) {
-        let previousVersion = self.environment.version
+        let previousEnvironment = self.environment
         super.updateEnvironment(environment)
-        if self.environment.version != previousVersion {
+        if self.environment.version != previousEnvironment.version,
+            Self.environmentChangeAffectsLayout(self.environment, from: previousEnvironment) {
             offscreenRows.removeAll(keepingCapacity: true)
         }
     }
@@ -310,7 +344,8 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
     }
 
     override func update(_ deltaTime: AdaUtils.TimeInterval) {
-        for node in nodes {
+        for node in nodes where node.updatingSubtreeCount > 0 {
+            UILayoutDebugCounters.recordUpdateVisits(1)
             node.update(deltaTime)
         }
     }
@@ -386,7 +421,12 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
         performLayout()
     }
 
-    private func rebuildVisibleRows(in range: Range<Int>, updateExistingRows: Bool, isViewportUpdate: Bool = false) {
+    private func rebuildVisibleRows(
+        in range: Range<Int>,
+        updateExistingRows: Bool,
+        isViewportUpdate: Bool = false,
+        keepsRow: ((AnyHashable, Int) -> Bool)? = nil
+    ) {
         let oldNodes = nodes
         let canCacheRows = isViewportUpdate && offscreenRowLimit > 0 && itemIndices.count == itemIDs.count
         var oldNodesByID: [AnyHashable: ViewNode] = [:]
@@ -409,7 +449,7 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
             }
             let resolvedNode: ViewNode
 
-            if let oldNode, updateExistingRows {
+            if let oldNode, updateExistingRows, keepsRow?(id, index) != true {
                 let newNode = makeRowNode(at: index, id: id)
                 if newNode.canUpdate(oldNode) {
                     oldNode.update(from: newNode)

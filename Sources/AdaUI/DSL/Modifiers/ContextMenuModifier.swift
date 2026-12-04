@@ -15,6 +15,7 @@ extension View {
     /// Set `opensOnPrimaryAction` to also open below the view on a click, tap, Enter, or Space.
     public func contextMenu<MenuItems: View>(
         opensOnPrimaryAction: Bool = false,
+        keyboardSelection: Bool = false,
         onPresent: (() -> Void)? = nil,
         onDismiss: (() -> Void)? = nil,
         @ViewBuilder menuItems: @escaping () -> MenuItems
@@ -24,6 +25,7 @@ extension View {
                 content: self,
                 minimumPressDuration: 0.75,
                 opensOnPrimaryAction: opensOnPrimaryAction,
+                keyboardSelection: keyboardSelection,
                 onPresent: onPresent,
                 onDismiss: onDismiss,
                 menuItems: menuItems
@@ -49,6 +51,8 @@ public struct ContextMenuPresentation {
         public let isHeading: Bool
         public let textFont: Font?
         public let highlightedText: Range<Int>?
+        public let isEnabled: Bool
+        public let symbol: MenuItem.Symbol?
 
         public init(
             id: Int,
@@ -60,7 +64,9 @@ public struct ContextMenuPresentation {
             isSelected: Bool = false,
             isHeading: Bool = false,
             textFont: Font? = nil,
-            highlightedText: Range<Int>? = nil
+            highlightedText: Range<Int>? = nil,
+            isEnabled: Bool = true,
+            symbol: MenuItem.Symbol? = nil
         ) {
             self.id = id
             self.title = title
@@ -72,6 +78,8 @@ public struct ContextMenuPresentation {
             self.isHeading = isHeading
             self.textFont = textFont
             self.highlightedText = highlightedText
+            self.isEnabled = isEnabled
+            self.symbol = symbol
         }
     }
 
@@ -157,6 +165,7 @@ private struct ContextMenuViewModifier<WrappedContent: View, MenuItems: View>: V
     let content: WrappedContent
     let minimumPressDuration: TimeInterval
     let opensOnPrimaryAction: Bool
+    let keyboardSelection: Bool
     let onPresent: (() -> Void)?
     let onDismiss: (() -> Void)?
     let menuItems: () -> MenuItems
@@ -167,6 +176,7 @@ private struct ContextMenuViewModifier<WrappedContent: View, MenuItems: View>: V
             content: content,
             minimumPressDuration: minimumPressDuration,
             opensOnPrimaryAction: opensOnPrimaryAction,
+            keyboardSelection: keyboardSelection,
             onPresent: onPresent,
             onDismiss: onDismiss,
             menuItems: menuItems
@@ -175,8 +185,14 @@ private struct ContextMenuViewModifier<WrappedContent: View, MenuItems: View>: V
 }
 
 private final class ContextMenuModifierNode<MenuItems: View>: ViewModifierNode, WindowDragBlockingNode {
+    #if IOS || VISIONOS || ANDROID
+        // Long presses are timed per frame on touch platforms only.
+        override static var updatesEveryFrame: Bool { true }
+    #endif
+
     private let minimumPressDuration: TimeInterval
     private var opensOnPrimaryAction: Bool
+    private var keyboardSelection: Bool
     private var primaryPressLocation: Point?
     private var onPresent: (() -> Void)?
     private var onDismiss: (() -> Void)?
@@ -194,11 +210,13 @@ private final class ContextMenuModifierNode<MenuItems: View>: ViewModifierNode, 
         content: Content,
         minimumPressDuration: TimeInterval,
         opensOnPrimaryAction: Bool,
+        keyboardSelection: Bool,
         onPresent: (() -> Void)?,
         onDismiss: (() -> Void)?,
         menuItems: @escaping () -> MenuItems
     ) {
         self.opensOnPrimaryAction = opensOnPrimaryAction
+        self.keyboardSelection = keyboardSelection
         self.minimumPressDuration = minimumPressDuration
         self.onPresent = onPresent
         self.onDismiss = onDismiss
@@ -354,6 +372,7 @@ private final class ContextMenuModifierNode<MenuItems: View>: ViewModifierNode, 
             return
         }
         self.opensOnPrimaryAction = other.opensOnPrimaryAction
+        self.keyboardSelection = other.keyboardSelection
         self.onPresent = other.onPresent
         self.onDismiss = other.onDismiss
         self.menuItems = other.menuItems
@@ -448,19 +467,9 @@ private final class ContextMenuModifierNode<MenuItems: View>: ViewModifierNode, 
             ContextMenuPresentation(
                 sourceWindow: owner?.window,
                 location: location,
-                items: items.enumerated()
-                    .map { index, item in
-                        ContextMenuPresentation.Item(
-                            id: index,
-                            title: item.title,
-                            role: item.role,
-                            action: item.action,
-                            submenu: item.submenu.presentationItems(),
-                            isSeparator: item.isSeparator,
-                            isSelected: item.isSelected
-                        )
-                    },
-                onDismiss: onDismiss
+                items: items.presentationItems(),
+                onDismiss: onDismiss,
+                isSelectionMenu: keyboardSelection
             )
         )
     }
@@ -473,6 +482,8 @@ struct ContextMenuItemDescription {
     let submenu: [Self]
     let isSeparator: Bool
     let isSelected: Bool
+    let isEnabled: Bool
+    let symbol: MenuItem.Symbol?
 
     init(
         title: String,
@@ -480,7 +491,9 @@ struct ContextMenuItemDescription {
         action: (() -> Void)? = nil,
         submenu: [Self] = [],
         isSeparator: Bool = false,
-        isSelected: Bool = false
+        isSelected: Bool = false,
+        isEnabled: Bool = true,
+        symbol: MenuItem.Symbol? = nil
     ) {
         self.title = title
         self.role = role
@@ -488,6 +501,8 @@ struct ContextMenuItemDescription {
         self.submenu = submenu
         self.isSeparator = isSeparator
         self.isSelected = isSelected
+        self.isEnabled = isEnabled
+        self.symbol = symbol
     }
 }
 
@@ -611,7 +626,9 @@ extension [ContextMenuItemDescription] {
                     action: item.action,
                     submenu: item.submenu.presentationItems(),
                     isSeparator: item.isSeparator,
-                    isSelected: item.isSelected
+                    isSelected: item.isSelected,
+                    isEnabled: item.isEnabled,
+                    symbol: item.symbol
                 )
             }
     }

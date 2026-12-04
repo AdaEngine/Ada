@@ -138,10 +138,12 @@ extension EditorSceneViewportView {
                 }
             }
         )
-        inspectorViewModel.decalViewport = showsDecalTool ? viewportModel : nil
-        inspectorViewModel.numericViewport = document.isReadOnly ? nil : viewportModel
-        inspectorViewModel.csgPreview = viewportModel.csgPreview
-        inspectorViewModel.csgReadOnly = document.isReadOnly
+        inspectorViewModel.attachSceneViewport(
+            decalViewport: showsDecalTool ? viewportModel : nil,
+            numericViewport: document.isReadOnly ? nil : viewportModel,
+            csgPreview: viewportModel.csgPreview,
+            csgReadOnly: document.isReadOnly
+        )
         inspectorViewModel.editCSG = { [weak viewportModel] edit in
             if case let .select(id) = edit {
                 viewportModel?.onSelectEntity?(id)

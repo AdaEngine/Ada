@@ -6,19 +6,22 @@ struct EditorProcessCommand: Equatable, Sendable {
     var workingDirectory: URL
     var environment: [String: String]
     var displayName: String
+    var captureLimit: Int?
 
     init(
         executablePath: String,
         arguments: [String],
         workingDirectory: URL,
         environment: [String: String] = [:],
-        displayName: String? = nil
+        displayName: String? = nil,
+        captureLimit: Int? = nil
     ) {
         self.executablePath = executablePath
         self.arguments = arguments
         self.workingDirectory = workingDirectory
         self.environment = environment
         self.displayName = displayName ?? ([URL(fileURLWithPath: executablePath).lastPathComponent] + arguments).joined(separator: " ")
+        self.captureLimit = captureLimit
     }
 
     var shellDescription: String {
@@ -64,4 +67,3 @@ extension EditorProcessRunning {
         await run(command)
     }
 }
-

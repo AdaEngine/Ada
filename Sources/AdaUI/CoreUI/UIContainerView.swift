@@ -469,7 +469,9 @@ public final class UIContainerView<Content: View>: UIView, ViewOwner {
     /// - Parameter deltaTime: The delta time to update the container view with.
     override public func update(_ deltaTime: TimeInterval) {
         super.update(deltaTime)
+        let stall = PerformanceStallProbe.begin()
         self.viewTree.rootNode.update(deltaTime)
+        if stall != nil { PerformanceStallProbe.end("UI.TreeUpdate", since: stall) }
         self.updateTransientAnimationControllers(deltaTime)
     }
 

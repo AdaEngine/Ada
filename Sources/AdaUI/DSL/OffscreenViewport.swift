@@ -32,7 +32,8 @@ extension OffscreenViewportDelegate {
     func setRenderingEnabled(_: Bool) {}
     var renderFrameDidChange: (@MainActor @Sendable () -> Void)? {
         get { nil }
-        set {}
+        // Delegates without a render-frame callback ignore the assigned value.
+        set { _ = newValue }
     }
 }
 
@@ -98,6 +99,8 @@ package struct OffscreenViewportContainer<Content: View>: View, ViewNodeBuilder 
 
 @MainActor
 private final class OffscreenViewportNode: ViewNode {
+    override static var updatesEveryFrame: Bool { true }
+
     private let viewportRenderer: any OffscreenViewportDelegate
     private var lastReportedSize: SizeInt = .zero
     private var isActive = false
@@ -207,7 +210,9 @@ private final class OffscreenViewportNode: ViewNode {
             if !enabled { cancelActiveInput() }
             viewportRenderer.setRenderingEnabled(enabled)
         }
-        guard enabled else { return }
+        guard enabled else {
+            return
+        }
         viewportRenderer.tick(deltaTime)
     }
 
@@ -243,7 +248,9 @@ private final class OffscreenViewportNode: ViewNode {
     }
 
     override func onPinchEvent(_ event: PinchEvent) {
-        guard isInteractive else { return }
+        guard isInteractive else {
+            return
+        }
         if event.phase == .began {
             activateViewport()
         }
@@ -259,7 +266,9 @@ private final class OffscreenViewportNode: ViewNode {
     }
 
     override func onMouseEvent(_ event: MouseEvent) {
-        guard isInteractive else { return }
+        guard isInteractive else {
+            return
+        }
         let localPosition = viewportLocalPosition(event.mousePosition)
         var localEvent = MouseEvent(
             window: event.window,
@@ -285,7 +294,9 @@ private final class OffscreenViewportNode: ViewNode {
     }
 
     override func onTouchesEvent(_ touches: Set<TouchEvent>) {
-        guard isInteractive else { return }
+        guard isInteractive else {
+            return
+        }
         if touches.contains(where: { $0.phase == .began }) {
             activateViewport()
         }

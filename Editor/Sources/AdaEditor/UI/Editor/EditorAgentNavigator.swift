@@ -110,9 +110,7 @@ struct EditorAgentNavigator: View {
                     }
                 }
                 Spacer(minLength: 0)
-                if document.isDirty {
-                    Circle().fill(theme.editorColors.blue).frame(width: 6, height: 6)
-                }
+                EditorDocumentDirtyMarker(saveState: viewModel.workbench.saveState(for: document.id), color: theme.editorColors.blue)
             }
             .padding(8)
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -134,6 +132,18 @@ struct EditorAgentNavigator: View {
             case .model3D, .spine2D: EditorProjectTreeIcon.mesh
             default: EditorProjectTreeIcon.description
             }
+        }
+    }
+}
+
+/// Observes only the saved state of its document, so a save does not rebuild the document list.
+private struct EditorDocumentDirtyMarker: View {
+    let saveState: EditorDocumentSaveState
+    let color: Color
+
+    var body: some View {
+        if saveState.isDirty {
+            Circle().fill(color).frame(width: 6, height: 6)
         }
     }
 }

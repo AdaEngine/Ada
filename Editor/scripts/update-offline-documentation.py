@@ -12,7 +12,7 @@ OUTPUT = EDITOR / 'Sources/AdaEditor/Assets/Documentation/catalog.json'
 
 def articles():
     sources = [(EDITOR / f'Documentation/{name}.md', 'Editor')
-               for name in ['EditorGuide', 'CodeReferenceCounts', 'UIScenes', 'AgentInterface', 'AgentCatalog', 'Agent3DWorkflow', 'AgentPixelArt', 'A2UI', 'AdaScriptGameplayRecipes',
+               for name in ['EditorGuide', 'AnimationAuthoring', 'CodeReferenceCounts', 'UIScenes', 'AgentInterface', 'AgentCatalog', 'Agent3DWorkflow', 'AgentPixelArt', 'A2UI', 'AdaScriptGameplayRecipes',
                             'InspectorGroups', 'NumericFields', 'BuildExport', 'CLI', 'Terrain', 'CSG', 'StudioInteractionFlows', 'StudioTools', 'CloudAI']]
     for module, section in [('AdaEngine', 'AdaEngine'), ('AdaScripting', 'AdaScript')]:
         catalog = ROOT / f'Sources/{module}/{module}.docc'
@@ -23,8 +23,9 @@ def articles():
              'SPMDebug', 'Contributing', 'AdaScripting', 'GettingStartedWithAdaScript',
              'AdaScriptLanguage', 'AdaScriptECS', 'AdaScriptDiagnosticsAndPerformance']
     sources.sort(key=lambda entry: order.index(entry[0].stem) if entry[0].stem in order else len(order))
-    identifiers = {path.resolve(): ('EditorTerrain' if path == EDITOR / 'Documentation/Terrain.md' else path.stem)
-                   for path, _ in sources}
+    editor_identifiers = {'Terrain': 'EditorTerrain', 'AnimationAuthoring': 'EditorAnimationAuthoring'}
+    identifiers = {path.resolve(): (editor_identifiers.get(path.stem, path.stem) if section == 'Editor' else path.stem)
+                   for path, section in sources}
     if len(set(identifiers.values())) != len(sources):
         raise ValueError('Offline documentation article IDs must be unique')
     titles = {identifiers[path.resolve()]: re.sub(r'`', '', path.read_text(encoding='utf-8').splitlines()[0].removeprefix('# '))

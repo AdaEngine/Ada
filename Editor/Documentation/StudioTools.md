@@ -14,6 +14,44 @@ for its workbench file in the manifest. Studio also accepts legacy flat ZIPs on 
 platforms they declare.
 See the [External Asset Library walkthrough](EditorGuide.md#asset-store).
 
+## Choose a tool launcher
+
+On Windows and macOS, declare a primary `placement` in the AdaScript `@tool`
+annotation. Enable the tool for the current project in Studio Tools.
+
+| Placement | Where to open the tool |
+| --- | --- |
+| `panel.left` | Icon on the left tool strip. Click again to collapse the pane. |
+| `panel.right` | Icon on the right tool strip. Click again to collapse the pane. |
+| `workspace` | Icon beside the editor tabs. Studio opens one reusable, closable tab for the tool. |
+| `menuBar` | Command under **Plugins** in the top menu bar. |
+
+The optional `icon` accepts the Material Symbol names `animation`, `build`,
+`search`, `settings`, or `view_in_ar`. You can also use the code point of a
+bundled Studio symbol in `U+E71C` form. Studio uses its extension icon if the
+name is missing or unavailable. Use `context: "asset.model3D"` to require an
+active 3D model tab. Studio keeps the command visible and disables it in other
+contexts. For multiple registered panels, use `panelID` to choose which opens.
+Without that field, Studio uses the first registered panel.
+
+```ada
+@tool(id: "example.model-inspector", name: "Model Inspector", platforms: ["macos", "windows"],
+      placement: "menuBar", icon: "search", context: "asset.model3D", panelID: "details")
+class ModelInspector {
+    func activate(editor) {
+        editor.addPanel(id: "details", title: "Model Inspector", location: "right", ui: "Panel.ui");
+    }
+}
+```
+
+Save this source and a `Panel.ui` resource in the same project tool directory
+under `Tools/`. See the panel example below for the resource format. After granting
+access and opening a 3D model, choose **Plugins → Model Inspector**.
+
+Signed desktop extensions declare `placement`, `icon` and `context` in the
+signed manifest. Older tools and packages without placement metadata use their
+existing Studio Tools route. The launcher uses the current project's grants.
+
 ### Register an asset gallery
 
 Studio Tools API 3 lets a version 2 plugin manifest register a `workbench`
@@ -189,6 +227,13 @@ count and click **Generate**. Undo reverses the entire batch; ordinary Save
 persists it. The example creates empty entities with Transform components.
 
 ## Lifecycle and UI contract
+
+On Windows, separately distributed animation extensions also appear in Studio Tools
+after installation. **File → Install Extension from File…** verifies a signed archive.
+Compare the displayed publisher fingerprint with the release before installing. Each
+project separately grants access to the open model's rig. Studio owns preview and
+saving. Disable the extension before uninstalling it. Game assets saved by the
+extension remain readable. See [the complete animation workflow](AnimationAuthoring.md#generate-an-animation-with-kimodo-on-windows).
 
 `@tool` supplies metadata. `activate(editor)` registers panels with:
 

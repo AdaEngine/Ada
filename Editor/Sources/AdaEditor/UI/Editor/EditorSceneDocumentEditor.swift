@@ -59,7 +59,7 @@ struct EditorSceneDocumentEditor: View {
                     onEntitySelected: onEntitySelected,
                     onPlay: onPlay,
                     onStop: onStop,
-                    onDocumentChanged: { workbench.applySceneViewportEdit($0) },
+                    onDocumentChanged: { [document] in workbench.applySceneViewportEdit($0, base: document) },
                     onSceneInspectorRequested: onSceneInspectorRequested,
                     annotationAgent: annotationAgent,
                     onAnnotationAdded: onAnnotationAdded,

@@ -76,3 +76,12 @@ public struct ZStackLayout: Layout {
         }
     }
 }
+
+extension ZStackLayout: SubviewMeasuredLayout {
+    func hasSameValues(as other: any Layout) -> Bool {
+        guard let other = other as? Self else {
+            return false
+        }
+        return other.anchor == anchor
+    }
+}

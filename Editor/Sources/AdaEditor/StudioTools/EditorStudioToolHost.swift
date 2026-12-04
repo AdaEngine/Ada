@@ -49,6 +49,7 @@ final class EditorStudioToolHost {
     @ObservationIgnored private var uiSignatures: [String: String] = [:]
     @ObservationIgnored private var runtimes: [String: AdaScriptToolRuntime] = [:]
     @ObservationIgnored private var projectURL: URL?
+    @ObservationIgnored private var projectPath: String?
     @ObservationIgnored private weak var editor: EditorViewModel?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var reloadTask: Task<Void, Never>?
@@ -67,20 +68,29 @@ final class EditorStudioToolHost {
     }
 
     var selectedPanel: EditorStudioToolPanel? { panels.first { $0.id == selectedPanelID } ?? panels.first }
+
+    func isOpen(for url: URL) -> Bool { projectPath == url.standardizedFileURL.path }
+
+    func isCurrentLauncher(_ definition: EditorStudioToolDefinition) -> Bool {
+        signatures[definition.schema.id] == definition.signature && isAuthorized(definition)
+    }
     private var preferenceKey: String { "studio.tools." + (projectURL?.path ?? "") }
 
     func open(projectURL: URL, editor: EditorViewModel) {
-        guard self.projectURL != projectURL.resolvingSymlinksInPath().standardizedFileURL || self.editor !== editor else {
+        let path = projectURL.standardizedFileURL.path
+        guard projectPath != path || self.editor !== editor else {
             return
         }
         close()
         self.projectURL = projectURL.resolvingSymlinksInPath().standardizedFileURL
+        projectPath = path
         self.editor = editor
         reload()
     }
 
     func close() {
         projectGeneration = UUID()
+        projectPath = nil
         reloadTask?.cancel()
         actionTask?.cancel()
         for id in enabledIDs { retire(id) }
@@ -130,12 +140,20 @@ final class EditorStudioToolHost {
                         pluginAIIDs.remove(id)
                         pluginGrants[id] = nil
                     }
-                } catch { self.error = "\(candidate.schema.name): \(error.localizedDescription) Previous working version retained." }
+                } catch {
+                    if placedToolIDs.contains(id) {
+                        retire(id)
+                        self.error = "\(candidate.schema.name): \(error.localizedDescription)"
+                    } else {
+                        self.error = "\(candidate.schema.name): \(error.localizedDescription) Previous working version retained."
+                    }
+                }
             }
         } catch is EditorStudioPluginInstaller.UpdateInProgress {
             scheduleReload()
         } catch {
-            for candidate in definitions where candidate.manifest != nil { retire(candidate.schema.id) }
+            let placed = placedToolIDs
+            for candidate in definitions where candidate.manifest != nil || placed.contains(candidate.schema.id) { retire(candidate.schema.id) }
             self.error = error.localizedDescription
         }
     }
@@ -144,6 +162,9 @@ final class EditorStudioToolHost {
         if let reason = unavailabilityReason(definition) { throw EditorStudioToolDiscovery.Failure(reason) }
         let id = definition.schema.id
         if definition.manifest?.workbench != nil {
+            guard definition.schema.panelID == nil else {
+                throw EditorStudioToolDiscovery.Failure(L10n.tr("The tool's primary panel was not registered."))
+            }
             if signatures[id] == definition.signature, pluginLibraries[id] != nil {
                 return
             }
@@ -179,6 +200,9 @@ final class EditorStudioToolHost {
                     projectURL: projectURL,
                     previous: panels.first { $0.id == panelID }
                 )
+            }
+            if let primary = definition.schema.panelID, !mounted.contains(where: { $0.id == id + ":" + primary }) {
+                throw EditorStudioToolDiscovery.Failure(L10n.tr("The tool's primary panel was not registered."))
             }
             for panel in mounted { panel.bindActions { [weak self] panel, action in self?.enqueue(panel: panel, action: action) } }
             for panel in panels where panel.toolID == id { panel.isRetired = true }

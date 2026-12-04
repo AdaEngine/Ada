@@ -257,7 +257,7 @@ enum EditorCLIResources {
         }
     }
 
-    private static func studioReleaseVersion() -> String? {
+    static func studioReleaseVersion() -> String? {
         if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
             return version
         }

@@ -4,6 +4,8 @@ import AdaUtils
 import Math
 
 final class NavigationBarNode: ViewNode {
+    override static var updatesEveryFrame: Bool { true }
+
     private enum Constants {
         static let height: Float = 92
         static let horizontalPadding: Float = 16
@@ -77,8 +79,10 @@ final class NavigationBarNode: ViewNode {
     }
 
     override func sizeThatFits(_ proposal: ProposedViewSize) -> Size {
-        Size(width: proposal.width ?? 0,
-            height: environment.navigationBarControlsAxis == .vertical ? proposal.height ?? Constants.height : chromeTopInset + Constants.height)
+        Size(
+            width: proposal.width ?? 0,
+            height: environment.navigationBarControlsAxis == .vertical ? proposal.height ?? Constants.height : chromeTopInset + Constants.height
+        )
     }
 
     override func performLayout() {
@@ -179,20 +183,29 @@ final class NavigationBarNode: ViewNode {
         var y = max(range.lowerBound, min(preferredTop, range.upperBound - totalHeight - 12))
         for (node, height) in zip(nodes, heights) {
             let measured = node.sizeThatFits(ProposedViewSize(width: max(44, inset - 12), height: nil))
-            node.place(in: Point(centerX, y), anchor: .top,
-                proposal: ProposedViewSize(width: max(Constants.controlHeight, min(measured.width, inset - 12)), height: height))
+            node.place(
+                in: Point(centerX, y),
+                anchor: .top,
+                proposal: ProposedViewSize(width: max(Constants.controlHeight, min(measured.width, inset - 12)), height: height)
+            )
             y += height + Constants.itemSpacing
         }
         let centerY = chromeTopInset + Constants.height * 0.5
         var x = Constants.horizontalPadding + sides.leading
         if let leadingItemsNode {
             let size = leadingItemsNode.sizeThatFits(.unspecified)
-            leadingItemsNode.place(in: Point(x, centerY), anchor: .leading,
-                proposal: ProposedViewSize(width: size.width, height: Constants.controlHeight))
+            leadingItemsNode.place(
+                in: Point(x, centerY),
+                anchor: .leading,
+                proposal: ProposedViewSize(width: size.width, height: Constants.controlHeight)
+            )
             x += size.width + Constants.itemSpacing
         }
-        titleNode?.place(in: Point(x, centerY), anchor: .leading,
-            proposal: ProposedViewSize(width: max(0, frame.width - sides.trailing - x - Constants.horizontalPadding), height: Constants.controlHeight))
+        titleNode?.place(
+            in: Point(x, centerY),
+            anchor: .leading,
+            proposal: ProposedViewSize(width: max(0, frame.width - sides.trailing - x - Constants.horizontalPadding), height: Constants.controlHeight)
+        )
     }
 
     override func updateEnvironment(_ environment: EnvironmentValues) {

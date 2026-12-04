@@ -329,6 +329,8 @@ public struct NavigationStack<Content: View>: View, ViewNodeBuilder {
 // MARK: - NavigationStackNode
 
 final class NavigationStackNode: ViewNode, PresentationInputProviding {
+    override static var updatesEveryFrame: Bool { true }
+
     private enum Constants {
         static let navigationBarHeight: Float = 92
         static let backSwipeEdgeWidth: Float = 24
@@ -594,8 +596,10 @@ final class NavigationStackNode: ViewNode, PresentationInputProviding {
             .place(
                 in: .zero,
                 anchor: .topLeading,
-                proposal: ProposedViewSize(width: frame.width,
-                    height: environment.navigationBarControlsAxis == .vertical ? frame.height : totalNavigationBarReservedHeight)
+                proposal: ProposedViewSize(
+                    width: frame.width,
+                    height: environment.navigationBarControlsAxis == .vertical ? frame.height : totalNavigationBarReservedHeight
+                )
             )
     }
 
@@ -604,8 +608,10 @@ final class NavigationStackNode: ViewNode, PresentationInputProviding {
         let placesBelowBar = !configuration.isHidden && !Self.nodeExtendsUnderNavigationBar(node) && !Self.nodeConsumesTopSafeArea(node)
         let originY: Float = placesBelowBar ? totalNavigationBarReservedHeight : 0
         let sides = node.environment.navigationBarContentExtendsIntoSideControls ? EdgeInsets() : environment.navigationContentSideInsets
-        return Rect(origin: Point(sides.leading, originY),
-            size: Size(width: max(0, frame.width - sides.leading - sides.trailing), height: max(0, frame.height - originY)))
+        return Rect(
+            origin: Point(sides.leading, originY),
+            size: Size(width: max(0, frame.width - sides.leading - sides.trailing), height: max(0, frame.height - originY))
+        )
     }
 
     override func updateEnvironment(_ environment: EnvironmentValues) {
@@ -660,7 +666,9 @@ final class NavigationStackNode: ViewNode, PresentationInputProviding {
     }
 
     private static func nodeExtendsUnderNavigationBar(_ node: ViewNode) -> Bool {
-        if node.environment.navigationBarContentExtendsUnderNavigationBar { return true }
+        if node.environment.navigationBarContentExtendsUnderNavigationBar {
+            return true
+        }
         if let modifier = node as? ViewModifierNode {
             return nodeExtendsUnderNavigationBar(modifier.contentNode)
         }

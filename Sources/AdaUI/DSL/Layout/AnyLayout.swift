@@ -42,6 +42,34 @@ public struct AnyLayout: Layout {
     public func placeSubviews(in bounds: Math.Rect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         layout._placeSubviews(in: bounds, proposal: proposal, subviews: subviews, cache: &cache)
     }
+
+    /// The innermost layout; containers built from inherited inputs wrap an already erased layout again.
+    private var unwrappedLayout: any Layout {
+        (layout as? Self)?.unwrappedLayout ?? layout
+    }
+
+    /// Whether the wrapped layout is an engine layout that measures only its subviews and its own stored values.
+    /// A custom layout may read other state, so it is never assumed stable.
+    var measuresOnlySubviews: Bool {
+        unwrappedLayout is any SubviewMeasuredLayout
+    }
+
+    /// Whether `other` is the same engine layout with the same values. Custom layouts never match.
+    func hasSameValues(as other: Self) -> Bool {
+        guard let layout = unwrappedLayout as? any SubviewMeasuredLayout else {
+            return false
+        }
+        return layout.hasSameValues(as: other.unwrappedLayout)
+    }
+}
+
+/// An engine layout whose measurement and placement depend only on its subviews and its stored values,
+/// so a container that keeps a layout with the same values and unchanged subviews can reuse its earlier measurements.
+///
+/// The comparison is internal so the public layouts do not gain a public `Equatable` conformance.
+protocol SubviewMeasuredLayout: Layout {
+    /// Whether `other` is the same layout type with the same stored values.
+    func hasSameValues(as other: any Layout) -> Bool
 }
 
 // MARK: - AnyLayout

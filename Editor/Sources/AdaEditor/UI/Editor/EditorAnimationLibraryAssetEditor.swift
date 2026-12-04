@@ -7,15 +7,7 @@ struct EditorAnimationLibraryAssetEditor: View {
     let workbench: EditorWorkbenchViewModel
 
     var body: some View {
-        let viewport = EditorAnimationAssetViewport(workspace: workbench.animationWorkspace(for: document))
-        if document.kind == .animationRig {
-            viewport
-        } else {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(document.title).font(.system(size: 14, weight: .bold))
-                viewport
-            }.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }
+        EditorAnimationAssetViewport(workspace: workbench.animationWorkspace(for: document))
     }
 }
 

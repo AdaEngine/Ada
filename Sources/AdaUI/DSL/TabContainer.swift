@@ -289,8 +289,12 @@ extension EnvironmentValues {
     }
 
     var resolvedTabViewPosition: TabViewPosition {
-        guard tabViewPosition == .automatic else { return tabViewPosition }
-        guard userInterfaceIdiom == .phone, max(displaySafeAreaInsets.leading, displaySafeAreaInsets.trailing) >= 60 else { return .bottom }
+        guard tabViewPosition == .automatic else {
+            return tabViewPosition
+        }
+        guard userInterfaceIdiom == .phone, max(displaySafeAreaInsets.leading, displaySafeAreaInsets.trailing) >= 60 else {
+            return .bottom
+        }
         return displaySafeAreaInsets.leading > displaySafeAreaInsets.trailing ? .left : .right
     }
 
@@ -389,6 +393,8 @@ private enum TabViewConstants {
 /// mutable target node. Used by custom `TabViewStyle` implementations to embed
 /// the currently-selected tab content anywhere in their view hierarchy.
 final class TabContentProxyNode: ViewNode, PresentationInputProviding {
+    override static var updatesEveryFrame: Bool { true }
+
     var inputContentNodes: [ViewNode] { target.map { [$0] } ?? [] }
     private(set) lazy var presentation = ViewPresentationTransition(host: self)
 
@@ -456,6 +462,8 @@ final class TabContentProxyNode: ViewNode, PresentationInputProviding {
 // MARK: - TabViewNode
 
 final class TabViewNode<Selection: Hashable, Content: View>: ViewNode, PresentationInputProviding {
+    override static var updatesEveryFrame: Bool { true }
+
     private var elements: [TabBarElement]
     private var selectionBinding: Binding<Selection>
     private var position: TabViewPosition

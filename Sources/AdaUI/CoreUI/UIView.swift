@@ -288,8 +288,10 @@ open class UIView {
     /// Layout the view if needed.
     public func layoutIfNeeded() {
         if needsLayout {
+            let stall = PerformanceStallProbe.begin()
             self.layoutSubviews()
             self.needsLayout = false
+            if stall != nil { PerformanceStallProbe.end("UI.Layout.\(type(of: self))", since: stall) }
         }
     }
 

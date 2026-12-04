@@ -383,17 +383,23 @@ public func UpdateWindowManager(
     let deltaTime = deltaTime.deltaTime
     let windows = windowManager.windows
     for window in windows {
+        let menuStall = PerformanceStallProbe.begin()
         let menuBuilder = windowManager.menuBuilder(for: window)
         menuBuilder?.updateIfNeeded()
+        if menuStall != nil { PerformanceStallProbe.end("UI.MenuUpdate", since: menuStall) }
 
+        let inputStall = PerformanceStallProbe.begin()
         window.sendPendingInput(&input.wrappedValue)
+        if inputStall != nil { PerformanceStallProbe.end("UI.SendInput", since: inputStall) }
         for (pointer, position) in input.wrappedValue.pointerLocations where pointer.windowID == window.id {
             if window.blocksScenePicking(pointer: pointer, at: position) {
                 input.wrappedValue.blockScenePicking(for: pointer)
             }
         }
 
+        let updateStall = PerformanceStallProbe.begin()
         window.internalUpdate(deltaTime)
+        if updateStall != nil { PerformanceStallProbe.end("UI.WindowUpdate", since: updateStall) }
         if window.canDraw && (window.consumePresentationRequest() || window.needsDisplay) {
             frameRequests.requestedWindowIDs.insert(window.id)
         }

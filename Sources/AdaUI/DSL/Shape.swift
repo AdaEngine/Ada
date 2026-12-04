@@ -180,6 +180,11 @@ class ShapeViewNode<S: Shape>: ViewNode {
         super.init(content: content)
     }
 
+    /// A new fill only redraws the path, which `update(from:)` does; changed shape data also marks layout there.
+    override var requiresLayoutOnEveryUpdate: Bool {
+        false
+    }
+
     /// Perform the layout of the shape view node.
     override func performLayout() {
         super.performLayout()
@@ -220,6 +225,10 @@ class ShapeViewNode<S: Shape>: ViewNode {
         super.update(from: newNode)
 
         self.renderMode = otherNode.renderMode
+        // A custom shape may size itself from its data.
+        if (endData - startData).magnitudeSquared > 0 {
+            markNeedsLayout()
+        }
 
         guard (endData - (targetShapeData ?? startData)).magnitudeSquared > 0 else {
             let presentationData = shape.animatableData

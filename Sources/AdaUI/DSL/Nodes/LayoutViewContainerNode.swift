@@ -13,7 +13,9 @@ class LayoutViewContainerNode: ViewContainerNode {
     /// Background/overlay layouts forward metadata from their content, not decoration children.
     var relativePositionContentIndex: Int?
     override var relativeLayoutPosition: Point? {
-        guard let index = relativePositionContentIndex, nodes.indices.contains(index) else { return nil }
+        guard let index = relativePositionContentIndex, nodes.indices.contains(index) else {
+            return nil
+        }
         return nodes[index].relativeLayoutPosition
     }
     private(set) var layout: AnyLayout
@@ -22,6 +24,12 @@ class LayoutViewContainerNode: ViewContainerNode {
     private var cache: AnyLayout.Cache?
     private var cacheNeedsUpdate = true
     private var layoutPassMeasurementCache: LayoutMeasurementCache?
+    /// Sizes measured in earlier layout passes, valid while nothing in the subtree changed since
+    /// `measuredSizesStamp` (see ``ViewNode/layoutMutationStamp``).
+    private var measuredSizes: [ProposedViewSize: Size] = [:]
+    private var measuredSizesStamp: UInt64 = 0
+    /// Proposals a stack is typically measured with in one layout: the parent's proposal, ideal and min/max probes.
+    private static let measuredSizesLimit = 8
 
     private var shouldBypassLayout: Bool {
         bypassSingleChildLayout && nodes.count == 1
@@ -163,6 +171,24 @@ class LayoutViewContainerNode: ViewContainerNode {
             return node.sizeThatFits(proposal)
         }
 
+        // Only mounted nodes record their mutations (see `layoutMutationStamp`), so only they reuse sizes.
+        let reusesMeasurements = owner != nil && !requiresLayoutOnEveryUpdate
+        if reusesMeasurements, measuredSizesStamp > layoutMutationStamp, let size = measuredSizes[proposal] {
+            return size
+        }
+
+        let size = measureSubviews(proposal)
+        if reusesMeasurements {
+            if measuredSizesStamp <= layoutMutationStamp || measuredSizes.count >= Self.measuredSizesLimit {
+                measuredSizes.removeAll(keepingCapacity: true)
+            }
+            measuredSizes[proposal] = size
+            measuredSizesStamp = Self.nextMeasurementStamp()
+        }
+        return size
+    }
+
+    private func measureSubviews(_ proposal: ProposedViewSize) -> Size {
         let measurementCache = layoutPassMeasurementCache ?? LayoutMeasurementCache()
         layoutPassMeasurementCache = measurementCache
         let subviews = LayoutSubviews(
@@ -179,28 +205,51 @@ class LayoutViewContainerNode: ViewContainerNode {
     }
 
     override func updateEnvironment(_ environment: EnvironmentValues) {
-        let prevVersion = self.environment.version
+        let previousEnvironment = self.environment
         super.updateEnvironment(environment)
-        if self.environment.version != prevVersion {
+        if self.environment.version != previousEnvironment.version,
+            Self.environmentChangeAffectsLayout(self.environment, from: previousEnvironment) {
             layoutPassMeasurementCache = nil
             cacheNeedsUpdate = true
-            markNeedsLayout()
+            self.markNeedsLayout()
         }
     }
 
     override func update(from newNode: ViewNode) {
+        var layoutChanged = true
         if let node = newNode as? LayoutViewContainerNode {
+            let inherentPropertiesChanged = node.inherentLayoutProperties != inherentLayoutProperties
+            layoutChanged =
+                !node.layout.hasSameValues(as: layout)
+                || inherentPropertiesChanged
+                || node.bypassSingleChildLayout != bypassSingleChildLayout
+                || node.relativePositionContentIndex != relativePositionContentIndex
             layout = node.layout
             inherentLayoutProperties = node.inherentLayoutProperties
             bypassSingleChildLayout = node.bypassSingleChildLayout
             relativePositionContentIndex = node.relativePositionContentIndex
-            cache = nil
-            updateLayoutProperties(node.layoutProperties)
+            if layoutChanged {
+                cache = nil
+            }
+            // Inherited properties come from the parent; the new node is not inserted yet and has none of them,
+            // so adopting its properties when nothing inherent changed would drop and restore them every update.
+            if inherentPropertiesChanged {
+                updateLayoutProperties(node.layoutProperties)
+            }
         }
         layoutPassMeasurementCache = nil
         cacheNeedsUpdate = true
-        markNeedsLayout()
+        // An unchanged stack keeps its placement; reconciliation marks it when a child changes.
+        if layoutChanged || requiresLayoutOnEveryUpdate {
+            markNeedsLayout()
+        }
         super.update(from: newNode)
+    }
+
+    /// Engine stacks lay out from their stored values and their children only, so an update with the same
+    /// values needs no layout. Subclasses and custom layouts read other state and relayout on every update.
+    override var requiresLayoutOnEveryUpdate: Bool {
+        type(of: self) != LayoutViewContainerNode.self || !layout.measuresOnlySubviews
     }
 
     private func ensureCache(for subviews: LayoutSubviews) {

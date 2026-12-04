@@ -160,4 +160,131 @@ struct EnvironmentValuesTests {
 
         #expect(!envB.hasChangedValues(forKeyIDs: [], comparedTo: envA))
     }
+
+    // MARK: - Snapshots
+
+    private struct ActionKey: EnvironmentKey {
+        static let defaultValue: @Sendable () -> Void = {}
+    }
+
+    @Test("equal values reached through different mutations are the same snapshot")
+    func sameSnapshotForEqualValuesWithDifferentVersions() {
+        var direct = EnvironmentValues()
+        direct[IntKey.self] = 3
+        direct[StringKey.self] = "title"
+
+        var indirect = EnvironmentValues()
+        indirect[IntKey.self] = 1
+        indirect[StringKey.self] = "draft"
+        indirect[IntKey.self] = 3
+        indirect[StringKey.self] = "title"
+
+        #expect(direct.version != indirect.version)
+        #expect(direct.hasEquivalentValues(as: indirect))
+    }
+
+    @Test("a different value is a different snapshot")
+    func differentValueIsDifferentSnapshot() {
+        var first = EnvironmentValues()
+        first[IntKey.self] = 3
+        var second = first
+        second[IntKey.self] = 4
+
+        #expect(!first.hasEquivalentValues(as: second))
+    }
+
+    @Test("a copied closure keeps the snapshot, a newly assigned closure changes it")
+    func closuresChangeSnapshotOnlyWhenReassigned() {
+        var base = EnvironmentValues()
+        base[IntKey.self] = 5
+        base[ActionKey.self] = {}
+        let copy = base
+        #expect(copy.hasEquivalentValues(as: base))
+
+        var reassigned = base
+        reassigned[ActionKey.self] = {}
+        #expect(!reassigned.hasEquivalentValues(as: base))
+
+        // Copies reached through different mutations still share the closure that was assigned once.
+        var detour = base
+        detour[IntKey.self] = 1
+        detour[IntKey.self] = 5
+        #expect(detour.version != base.version)
+        #expect(detour.hasEquivalentValues(as: base))
+    }
+
+    private struct Tagged: Hashable, Sendable {
+        var id: Int
+        var label: String
+
+        /// Hashes only `id`; `==` also compares `label`.
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(id)
+        }
+    }
+
+    private struct TaggedKey: EnvironmentKey {
+        static let defaultValue = Tagged(id: 0, label: "")
+    }
+
+    private struct Opaque: Sendable {
+        var value: Int
+    }
+
+    private struct OpaqueKey: EnvironmentKey {
+        static let defaultValue = Opaque(value: 0)
+    }
+
+    @Test("Hashable values that differ only in state their hash ignores are different snapshots")
+    func partialHashStillComparesEquality() {
+        var first = EnvironmentValues()
+        first[TaggedKey.self] = Tagged(id: 1, label: "a")
+        var second = EnvironmentValues()
+        second[StringKey.self] = "x"
+        second[StringKey.self] = ""
+        second[TaggedKey.self] = Tagged(id: 1, label: "b")
+        var matching = EnvironmentValues()
+        matching[StringKey.self] = "x"
+        matching[StringKey.self] = ""
+        matching[TaggedKey.self] = Tagged(id: 1, label: "a")
+
+        #expect(!first.hasEquivalentValues(as: second))
+        // Removing a stored key is not possible, so compare against an environment with the same keys.
+        var firstWithString = first
+        firstWithString[StringKey.self] = ""
+        #expect(firstWithString.version != matching.version)
+        #expect(firstWithString.hasEquivalentValues(as: matching))
+        // Same keys and fingerprints, different versions: only `==` tells the labels apart.
+        #expect(firstWithString.version != second.version)
+        #expect(!firstWithString.hasEquivalentValues(as: second))
+    }
+
+    @Test("a value that is neither Hashable nor a reference changes the snapshot on each assignment")
+    func opaqueValuesCompareOnlyAsCopies() {
+        var base = EnvironmentValues()
+        base[OpaqueKey.self] = Opaque(value: 1)
+        let copy = base
+        var reassigned = base
+        reassigned[OpaqueKey.self] = Opaque(value: 1)
+
+        #expect(copy.hasEquivalentValues(as: base))
+        #expect(!reassigned.hasEquivalentValues(as: base))
+    }
+
+    @Test("ignoring a key compares the remaining values, whether the key is absent or assigned")
+    func ignoringKeyComparesRemainingValues() {
+        var base = EnvironmentValues()
+        base[IntKey.self] = 3
+        var swapped = base
+        swapped[RefKey.self] = RefObject()
+        var restored = swapped
+        restored[RefKey.self] = nil
+        var changed = swapped
+        changed[IntKey.self] = 4
+
+        #expect(!swapped.hasEquivalentValues(as: base))
+        #expect(swapped.hasEquivalentValues(as: base, ignoringKeyID: ObjectIdentifier(RefKey.self)))
+        #expect(restored.hasEquivalentValues(as: base, ignoringKeyID: ObjectIdentifier(RefKey.self)))
+        #expect(!changed.hasEquivalentValues(as: base, ignoringKeyID: ObjectIdentifier(RefKey.self)))
+    }
 }

@@ -39,11 +39,13 @@ extension EditorSceneViewportTool {
 }
 
 extension EditorVRWorkspace {
-    var canChangeProject: Bool { !isImmersed && !isOpening && document?.isDirty != true }
+    var canChangeProject: Bool { !isImmersed && !isOpening && !isDocumentDirty }
     var canEdit: Bool { document?.isReadOnly == false && !isManipulating && !isNavigating }
     var canUndo: Bool { canEdit && !(workbench.sceneUndoHistory[document?.id ?? ""] ?? []).isEmpty }
     var canRedo: Bool { canEdit && !(workbench.sceneRedoHistory[document?.id ?? ""] ?? []).isEmpty }
-    var canSave: Bool { canEdit && document?.isDirty == true }
+    var canSave: Bool { canEdit && isDocumentDirty }
+    // A successful save changes only the saved state, which `openDocuments` observers are not told about.
+    private var isDocumentDirty: Bool { document.map { workbench.saveState(for: $0.id).isDirty } ?? false }
     var selectedName: String? { inspector.selectedEntity?.name }
 
     var saveStatus: String {
@@ -56,7 +58,7 @@ extension EditorVRWorkspace {
         if document.isReadOnly {
             return "Read only"
         }
-        return document.isDirty ? "Modified" : "Saved"
+        return isDocumentDirty ? "Modified" : "Saved"
     }
 
     func setPanel(_ panel: EditorVRPanel, visible: Bool) {

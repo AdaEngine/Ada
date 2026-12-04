@@ -100,6 +100,9 @@ final class ViewRootNode: ViewNode {
     }
 
     override func update(_ deltaTime: AdaUtils.TimeInterval) {
+        guard contentNode.updatingSubtreeCount > 0 else {
+            return
+        }
         contentNode.update(deltaTime)
     }
 

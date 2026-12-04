@@ -73,12 +73,14 @@ public struct SingleThreadedSystemsGraphExecutor: SystemsGraphExecutor {
             ]
         ) {
             system.queries.update(from: world)
+            let stall = PerformanceStallProbe.begin()
             await system.system.update(
                 context: WorldUpdateContext(
                     world: world,
                     scheduler: scheduler
                 )
             )
+            if stall != nil { PerformanceStallProbe.end("System.\(world.name ?? "world").\(scheduler.rawValue).\(system.name)", since: stall) }
             // TODO: I don't like that sync point
             await system.queries.finish(world)
             world.flush()

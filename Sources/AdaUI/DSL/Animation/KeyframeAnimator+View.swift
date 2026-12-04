@@ -148,6 +148,8 @@ private struct KeyframeAnimatorViewModifier<Content: View, Value: UIKeyframeAnim
 }
 
 final class KeyframeAnimatorViewNode<Value: UIKeyframeAnimatable>: ViewModifierNode, KeyframeAnimatorNodeProxyTarget {
+    override static var updatesEveryFrame: Bool { true }
+
     private var clipsByName: [String: KeyframeClip<Value>]
     private var initialClipName: String?
     private var currentClipName: String?

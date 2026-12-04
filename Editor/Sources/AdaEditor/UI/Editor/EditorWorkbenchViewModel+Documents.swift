@@ -202,56 +202,6 @@ extension EditorWorkbenchViewModel {
     }
 
     @discardableResult
-    func saveSceneDocument(id documentID: String) -> Bool {
-        if let document = sceneDocument(id: documentID), document.isLoading {
-            return !document.isDirty
-        }
-        let previousContent = sceneDocument(id: documentID)?.lastSavedContent
-        var didSave = false
-        updateSceneDocument(id: documentID) { document in
-            guard !document.isReadOnly else {
-                document.statusMessage = "Save blocked: file is read-only"
-                document.errorMessage = document.errorMessage ?? "Symbolic-link scene files are read-only in the editor."
-                return
-            }
-            guard let absolutePath = document.absolutePath else {
-                document.statusMessage = "Sample scene cannot be saved"
-                return
-            }
-
-            do {
-                // Preparation and authored edits keep this validated model with its content.
-                // Autosaving a selection must not decode the large geometry payload again.
-                let sceneModel = try document.sceneModel ?? EditorSceneModel.decode(from: document.content)
-                if let lastSavedContent = document.lastSavedContent {
-                    let currentDiskContent = try String(contentsOf: URL(fileURLWithPath: absolutePath), encoding: .utf8)
-                    guard currentDiskContent == lastSavedContent else {
-                        document.statusMessage = "Save blocked: file changed on disk"
-                        document.errorMessage = "Reload the scene before overwriting external changes."
-                        return
-                    }
-                }
-
-                try document.content.write(to: URL(fileURLWithPath: absolutePath), atomically: true, encoding: .utf8)
-                document.sceneModel = sceneModel
-                document.loadSummary = .init(entityCount: sceneModel.entities.count, warnings: [])
-                document.lastSavedContent = document.content
-                document.isDirty = false
-                document.errorMessage = nil
-                document.statusMessage = "Saved"
-                didSave = true
-            } catch {
-                document.statusMessage = "Save blocked"
-                document.errorMessage = error.localizedDescription
-            }
-        }
-        if didSave, let saved = sceneDocument(id: documentID) {
-            recordAchievementSave(scene: saved, previousContent: previousContent)
-        }
-        return didSave
-    }
-
-    @discardableResult
     func saveTextDocument(id documentID: String) -> Bool {
         let previousContent = textDocument(id: documentID)?.lastSavedContent
         var didSave = false
@@ -294,16 +244,6 @@ extension EditorWorkbenchViewModel {
             }
         }
         return didSave
-    }
-
-    func applySceneViewportEdit(_ document: EditorSceneDocument) {
-        var document = document
-        // Selection can autosave while the viewport still holds the previous document.
-        if let previous = document.lastSavedContent, let saved = sceneDocument(id: document.id)?.lastSavedContent,
-            previous != saved, EditorSceneModel.onlyEditorStateChanged(from: previous, to: saved) {
-            document.lastSavedContent = saved
-        }
-        replaceSceneDocument(document)
     }
 
     func replaceSceneDocument(_ document: EditorSceneDocument) {

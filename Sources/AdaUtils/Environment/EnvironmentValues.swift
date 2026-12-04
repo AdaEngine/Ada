@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import Synchronization
 
 @attached(accessor)
 @attached(peer, names: prefixed(__Key_))
@@ -186,8 +187,62 @@ public struct EnvironmentValues: Sendable {
         return false
     }
 
+    /// Whether both environments are the same snapshot: the same version and value fingerprint.
+    /// Draw caches use this strict form.
     package func hasSameSnapshot(as other: Self) -> Bool {
         version == other.version && environmentHash == other.environmentHash
+    }
+
+    /// Whether both environments hold the same values, by the rules the setter uses to detect a change.
+    ///
+    /// Equal values reached through different mutations, such as an environment passed through rebuilt
+    /// views, are equivalent even though their versions differ. Hashable values compare with `==`,
+    /// references by identity, and any other value only as a copy of the same assignment: it gets a new
+    /// fingerprint each time it is assigned. Reassigning the same reference is not a change.
+
+    package func hasEquivalentValues(as other: Self) -> Bool {
+        guard environmentHash == other.environmentHash else {
+            return false
+        }
+        if version == other.version {
+            return true
+        }
+        guard valueFingerprints == other.valueFingerprints else {
+            return false
+        }
+        // A hash may ignore state that `==` compares; confirm Hashable values.
+        for (key, value) in values {
+            if let hashable = value as? AnyHashable, other.values[key].flatMap({ $0 as? AnyHashable }) != hashable {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Whether both environments hold the same values once the value stored for `ignoredKeyID` is left out.
+    /// A key that is absent and a key that was assigned count as the same once ignored.
+    package func hasEquivalentValues(as other: Self, ignoringKeyID ignoredKeyID: ObjectIdentifier) -> Bool {
+        var lhs = self
+        var rhs = other
+        lhs.removeStoredValue(forKeyID: ignoredKeyID)
+        rhs.removeStoredValue(forKeyID: ignoredKeyID)
+        // Removal keeps versions, so equal versions no longer imply equal values.
+        guard lhs.environmentHash == rhs.environmentHash, lhs.valueFingerprints == rhs.valueFingerprints else {
+            return false
+        }
+        for (key, value) in lhs.values {
+            if let hashable = value as? AnyHashable, rhs.values[key].flatMap({ $0 as? AnyHashable }) != hashable {
+                return false
+            }
+        }
+        return true
+    }
+
+    private mutating func removeStoredValue(forKeyID id: ObjectIdentifier) {
+        if let fingerprint = valueFingerprints.removeValue(forKey: id) {
+            environmentHash ^= fingerprint
+        }
+        values.removeValue(forKey: id)
     }
 
     package mutating func ensureVersionDiffers(from oldVersion: UInt64) {
@@ -218,42 +273,16 @@ extension EnvironmentValues {
             hasher.combine(1)
             hasher.combine(objectID)
         } else {
-            // Some Sendable environment values are neither Hashable nor references.
-            // Build a stable structural fingerprint on assignment; hot environment
-            // propagation still compares only `version` and `environmentHash`.
+            // A value that is neither Hashable nor a reference, such as a closure, cannot be compared.
+            // Each assignment gets its own fingerprint, which copies of the environment keep.
             hasher.combine(2)
-            combineStructuralFingerprint(value, into: &hasher)
+            hasher.combine(opaqueAssignmentCounter.add(1, ordering: .relaxed).newValue)
         }
 
         return hasher.finalize()
     }
 
-    private static func combineStructuralFingerprint(_ value: Any, into hasher: inout Hasher, depth: Int = 0) {
-        hasher.combine(ObjectIdentifier(type(of: value)))
-
-        guard depth < 4 else {
-            return
-        }
-
-        if let hashable = value as? AnyHashable {
-            hasher.combine(0)
-            hasher.combine(hashable)
-            return
-        }
-
-        if let objectID = objectIdentifierIfReference(value) {
-            hasher.combine(1)
-            hasher.combine(objectID)
-            return
-        }
-
-        let mirror = Mirror(reflecting: value)
-        hasher.combine(mirror.children.count)
-        for child in mirror.children {
-            hasher.combine(child.label)
-            combineStructuralFingerprint(child.value, into: &hasher, depth: depth + 1)
-        }
-    }
+    private static let opaqueAssignmentCounter = Atomic<UInt64>(0)
 
     private static func areEquivalent(_ lhs: (any Sendable)?, _ rhs: (any Sendable)?) -> Bool {
         switch (lhs, rhs) {

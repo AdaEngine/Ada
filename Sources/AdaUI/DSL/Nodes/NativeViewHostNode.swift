@@ -147,6 +147,8 @@ import Math
 
     @MainActor
     final class NativeViewHostNode: ViewNode {
+        override static var updatesEveryFrame: Bool { true }
+
         private var representable: any NativeViewRepresentableInternal
         private var nativeView: Any?
         private var coordinator: Any?

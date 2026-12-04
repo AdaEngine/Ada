@@ -15,16 +15,38 @@ final class EditorWorkbenchViewModel {
     var hoveredChip: String?
     var activeEditorTab: String
     var activeOutputTab: String
+    @ObservationIgnored private var documentStorage: [EditorWorkbenchDocument]
+    @ObservationIgnored var documentSaveStates: [String: EditorDocumentSaveState] = [:]
+    // Observed like a stored property. A save that changes only the saved state bypasses it
+    // (`storeSavedState(of:at:)`) and notifies `EditorDocumentSaveState` observers instead.
     var openDocuments: [EditorWorkbenchDocument] {
-        didSet { refreshActiveDocumentRelativePath() }
+        get {
+            access(keyPath: \.openDocuments)
+            return documentStorage
+        }
+        set {
+            withMutation(keyPath: \.openDocuments) { documentStorage = newValue }
+            openDocumentsDidChange()
+        }
+        _modify {
+            access(keyPath: \.openDocuments)
+            _$observationRegistrar.willSet(self, keyPath: \.openDocuments)
+            defer {
+                _$observationRegistrar.didSet(self, keyPath: \.openDocuments)
+                openDocumentsDidChange()
+            }
+            yield &documentStorage
+        }
     }
     @ObservationIgnored var textSelections: [String: EditorTextSelection] = [:]
     var tileMapResourceRevision = 0
     var activeDocumentID: String {
-        didSet { refreshActiveDocumentRelativePath() }
+        didSet { refreshActiveDocumentSummary() }
     }
     // The file tree observes the active path without subscribing to document text and diagnostics.
     private(set) var activeDocumentRelativePath: String?
+    // The scene Inspector observes the document kind without subscribing to selection, dirty state and content.
+    private(set) var activeDocumentIsScene = false
     var secondaryDocumentIDs: Set<String> = []
     var primarySelectedDocumentID: String?
     var secondarySelectedDocumentID: String?
@@ -100,9 +122,10 @@ final class EditorWorkbenchViewModel {
         self.hoveredChip = hoveredChip
         self.activeEditorTab = activeEditorTab
         self.activeOutputTab = activeOutputTab
-        self.openDocuments = openDocuments
+        self.documentStorage = openDocuments
         self.activeDocumentID = activeDocumentID
         self.activeDocumentRelativePath = openDocuments.first { $0.id == activeDocumentID }?.relativePath
+        self.activeDocumentIsScene = Self.isScene(openDocuments.first { $0.id == activeDocumentID })
         self.codeColorPalette = codeColorPalette
         self.codeFontSize = codeFontSize
         self.codeFontFamily = codeFontFamily
@@ -145,11 +168,46 @@ final class EditorWorkbenchViewModel {
         onDocumentEdited = handler
     }
 
-    private func refreshActiveDocumentRelativePath() {
+    private func openDocumentsDidChange() {
+        refreshActiveDocumentSummary()
+        synchronizeSaveStates()
+    }
+
+    func storedDocumentIndex(id documentID: String) -> Int? {
+        documentStorage.firstIndex { $0.id == documentID }
+    }
+
+    /// Reads an open document without observing `openDocuments`.
+    func storedDocument(id documentID: String) -> EditorWorkbenchDocument? {
+        documentStorage.first { $0.id == documentID }
+    }
+
+    func storedDocument(at index: Int) -> EditorWorkbenchDocument {
+        documentStorage[index]
+    }
+
+    /// Stores a document whose save changed only its saved state, without invalidating views of `openDocuments`.
+    func storeSavedState(of document: EditorWorkbenchDocument, at index: Int) {
+        documentStorage[index] = document
+        synchronizeSaveStates()
+    }
+
+    private func refreshActiveDocumentSummary() {
         let path = openDocuments.first { $0.id == activeDocumentID }?.relativePath
         if activeDocumentRelativePath != path {
             activeDocumentRelativePath = path
         }
+        let isScene = Self.isScene(openDocuments.first { $0.id == activeDocumentID })
+        if activeDocumentIsScene != isScene {
+            activeDocumentIsScene = isScene
+        }
+    }
+
+    private static func isScene(_ document: EditorWorkbenchDocument?) -> Bool {
+        if case .scene? = document {
+            return true
+        }
+        return false
     }
 
     var activeDocument: EditorWorkbenchDocument? {

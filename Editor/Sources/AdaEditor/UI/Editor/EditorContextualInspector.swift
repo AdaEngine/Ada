@@ -3,6 +3,9 @@ import Foundation
 
 struct EditorContextualInspector: View {
     let document: EditorWorkbenchDocument?
+    /// Shows the scene Inspector without the scene document, whose edits do not change this panel.
+    /// When `true`, it takes precedence over `document`.
+    var showsSceneInspector = false
     let workbench: EditorWorkbenchViewModel
     let sceneInspectorViewModel: EditorInspectorSidebarViewModel
     let resourceRootURL: URL?
@@ -28,6 +31,9 @@ struct EditorContextualInspector: View {
     }
 
     private var contextualContent: AnyView {
+        if showsSceneInspector {
+            return AnyView(EditorInspectorSidebar(viewModel: sceneInspectorViewModel))
+        }
         switch document {
         case .scene:
             return AnyView(EditorInspectorSidebar(viewModel: sceneInspectorViewModel))

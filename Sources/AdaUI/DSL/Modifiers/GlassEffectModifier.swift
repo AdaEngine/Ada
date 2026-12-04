@@ -45,6 +45,8 @@ struct GlassEffectModifier<Content: View, S: Shape>: ViewModifier, ViewNodeBuild
 }
 
 final class GlassEffectViewNode: ViewModifierNode {
+    override static var updatesEveryFrame: Bool { true }
+
     var configuration: Glass = Glass()
     var shape: any Shape = CapsuleShape()
     private var isPressed = false
@@ -392,5 +394,4 @@ final class GlassEffectViewNode: ViewModifierNode {
             height: bounds.height + extraY * 2
         ))
     }
-
 }

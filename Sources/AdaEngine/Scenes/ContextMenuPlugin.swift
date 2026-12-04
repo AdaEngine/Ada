@@ -327,7 +327,7 @@ final class ContextMenuSelection {
     private(set) var index: Int
 
     init(items: [ContextMenuPresentation.Item]) {
-        let selectable = items.indices.filter { !items[$0].isSeparator && !items[$0].isHeading }
+        let selectable = items.indices.filter { items[$0].isEnabled && !items[$0].isSeparator && !items[$0].isHeading }
         selectableIndices = selectable
         index = selectable.first(where: { items[$0].isSelected }) ?? selectable.first ?? 0
     }
@@ -336,7 +336,7 @@ final class ContextMenuSelection {
         switch key {
         case .arrowDown: index = selectableIndices.first(where: { $0 > index }) ?? index
         case .arrowUp: index = selectableIndices.last(where: { $0 < index }) ?? index
-        case .enter, .space: return .confirmed(index)
+        case .enter, .space: return selectableIndices.isEmpty ? .moved : .confirmed(index)
         default: return .ignored
         }
         return .moved
@@ -374,10 +374,11 @@ enum ContextMenuMetrics {
         max(minimumWidth, min(maximumWidth, Float(longestTitleCharacterCount * 7 + 44)))
     }
 
-    static func titleWidth(menuWidth: Float, hasSubmenu: Bool, hasSelection: Bool = false) -> Float {
+    static func titleWidth(menuWidth: Float, hasSubmenu: Bool, hasSelection: Bool = false, hasSymbol: Bool = false) -> Float {
         let submenuWidth = hasSubmenu ? itemSpacing + submenuIndicatorWidth : 0
         let selectionWidth: Float = hasSelection ? 12 + itemSpacing : 0
-        return max(0, menuWidth - horizontalPadding * 2 - submenuWidth - selectionWidth)
+        let symbolWidth: Float = hasSymbol ? 16 + itemSpacing : 0
+        return max(0, menuWidth - horizontalPadding * 2 - submenuWidth - selectionWidth - symbolWidth)
     }
 
     static func height(for item: ContextMenuPresentation.Item) -> Float {
@@ -453,7 +454,12 @@ private struct ContextMenuContent: View {
                 .padding(.horizontal, ContextMenuMetrics.horizontalPadding)
                 .frame(width: menuWidth, height: ContextMenuMetrics.rowHeight, alignment: .leading)
         } else {
+            let hasSelection = items.contains(where: \.isSelected)
+            let hasSymbol = items.contains { $0.symbol != nil }
             Button(action: {
+                guard item.isEnabled else {
+                    return
+                }
                 if item.submenu.isEmpty {
                     ContextMenuPresenter.performAction(item.action, in: session)
                 } else {
@@ -461,18 +467,27 @@ private struct ContextMenuContent: View {
                 }
             }, label: {
                 HStack(spacing: ContextMenuMetrics.itemSpacing) {
-                    if items.contains(where: \.isSelected) {
+                    if hasSelection {
                         ContextMenuCheckmark()
                             .stroke(primaryTextColor, lineWidth: 1.8)
                             .frame(width: 12, height: 12)
                             .opacity(item.isSelected ? 1 : 0)
                             .accessibilityIdentifier("AdaUI.ContextMenu.Checkmark.\(item.id)")
                     }
+                    if hasSymbol {
+                        if let symbol = item.symbol {
+                            Text(symbol.glyph).font(symbol.font).foregroundColor(primaryTextColor).frame(width: 16)
+                        } else {
+                            Spacer(minLength: 0).frame(width: 16)
+                        }
+                    }
                     menuTitle(for: item)
                         .font(item.textFont ?? .system(size: 12))
                         .foregroundColor(item.role == .destructive ? destructiveTextColor : primaryTextColor)
                         .frame(
-                            width: ContextMenuMetrics.titleWidth(menuWidth: menuWidth, hasSubmenu: !item.submenu.isEmpty, hasSelection: items.contains(where: \.isSelected)),
+                            width: ContextMenuMetrics.titleWidth(
+                                menuWidth: menuWidth, hasSubmenu: !item.submenu.isEmpty, hasSelection: hasSelection, hasSymbol: hasSymbol
+                            ),
                             height: ContextMenuMetrics.rowHeight,
                             alignment: .leading
                         )
@@ -486,9 +501,11 @@ private struct ContextMenuContent: View {
                 .padding(.horizontal, ContextMenuMetrics.horizontalPadding)
                 .frame(width: menuWidth, height: ContextMenuMetrics.rowHeight)
             })
-            .buttonStyle(ContextMenuButtonStyle(role: item.role, keyboardHighlighted: level == 0 && session.selection?.index == index))
+            .buttonStyle(ContextMenuButtonStyle(role: item.role, keyboardHighlighted: item.isEnabled && level == 0 && session.selection?.index == index))
+            .disabled(!item.isEnabled)
+            .opacity(item.isEnabled ? 1 : 0.46)
             .onHover { isHovered in
-                guard isHovered else {
+                guard isHovered, item.isEnabled else {
                     return
                 }
 

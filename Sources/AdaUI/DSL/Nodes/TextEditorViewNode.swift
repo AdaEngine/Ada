@@ -12,6 +12,8 @@ import AdaUtils
 import Math
 
 final class TextEditorViewNode: ViewNode {
+    override static var updatesEveryFrame: Bool { true }
+
     struct Snapshot: Equatable {
         var text: String
         var selectionAnchor: Int
@@ -403,7 +405,9 @@ final class TextEditorViewNode: ViewNode {
     }
 
     override func onTextInputEvent(_ event: TextInputEvent) {
-        guard self.isFocused, environment.textEditorIsEditable, event.session?.isActive != false else { return }
+        guard self.isFocused, environment.textEditorIsEditable, event.session?.isActive != false else {
+            return
+        }
 
         switch event.action {
         case .insert:

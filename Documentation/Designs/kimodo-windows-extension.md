@@ -1,6 +1,6 @@
 # Kimodo extension for Windows Studio
 
-Status **Accepted**.
+Status **Superseded** by the [separately installed plugin design](../../specs/005-standalone-kimodo/spec.md).
 
 ## First release
 

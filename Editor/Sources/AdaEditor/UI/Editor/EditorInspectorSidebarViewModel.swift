@@ -87,7 +87,14 @@ final class EditorInspectorSidebarViewModel {
     var isInspectingPlayMode = false
     var csgPreview: EditorCSGPreview?
     var decalViewport: EditorSceneViewportModel?
-    @ObservationIgnored weak var numericViewport: EditorSceneViewportModel?
+    @ObservationIgnored weak var numericViewport: EditorSceneViewportModel? {
+        didSet {
+            let id = numericViewport.map(ObjectIdentifier.init)
+            if numericViewportID != id { numericViewportID = id }
+        }
+    }
+    /// Observed identity of `numericViewport`, so the Inspector rebuilds its transform preview when it changes.
+    private(set) var numericViewportID: ObjectIdentifier?
     var csgReadOnly = false
     @ObservationIgnored var editCSG: ((EditorCSGEdit) -> Void)?
     private(set) var terrainEditing: EditorTerrainEditingState?
@@ -210,6 +217,22 @@ final class EditorInspectorSidebarViewModel {
         self.addScriptableObject = addScriptableObject
         self.removeScriptableObject = removeScriptableObject
         self.updateScriptableObjectField = updateScriptableObjectField
+    }
+
+    /// Attaches the scene viewport's decal and CSG state.
+    ///
+    /// The viewport attaches itself on every document update. Observation always reports an assignment to an
+    /// optional object reference, so unchanged objects are not reassigned; each report rebuilds the Inspector.
+    func attachSceneViewport(
+        decalViewport: EditorSceneViewportModel?,
+        numericViewport: EditorSceneViewportModel?,
+        csgPreview: EditorCSGPreview?,
+        csgReadOnly: Bool
+    ) {
+        if self.decalViewport !== decalViewport { self.decalViewport = decalViewport }
+        if self.numericViewport !== numericViewport { self.numericViewport = numericViewport }
+        if self.csgPreview !== csgPreview { self.csgPreview = csgPreview }
+        self.csgReadOnly = csgReadOnly
     }
 
     func setTerrainTools(

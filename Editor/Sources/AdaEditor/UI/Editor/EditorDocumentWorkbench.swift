@@ -82,7 +82,8 @@ struct EditorDocumentWorkbench: View {
                 },
                 annotationAgent: viewModel.agent,
                 onAnnotationAdded: viewModel.presentAgentForAnnotation,
-                studioTools: viewModel.studioTools
+                studioTools: viewModel.studioTools,
+                editor: viewModel
             )
             .frame(maxHeight: .infinity)
             .allowsHitTesting(!viewModel.performance.isExpanded)

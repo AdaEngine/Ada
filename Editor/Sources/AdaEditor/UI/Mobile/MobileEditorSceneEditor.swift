@@ -39,7 +39,7 @@ struct MobileEditorSceneEditor: View {
                     onEntitySelected: nil,
                     onPlay: nil,
                     onStop: nil,
-                    onDocumentChanged: { workbench.replaceSceneDocument($0) }
+                    onDocumentChanged: { [base = currentDocument] in workbench.applySceneViewportEdit($0, base: base) }
                 )
                 .frame(height: viewportHeight)
                 .accessibilityIdentifier("AdaEditor.Mobile.Scene.Viewport")

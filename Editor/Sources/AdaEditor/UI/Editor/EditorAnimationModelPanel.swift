@@ -79,7 +79,7 @@ struct EditorAnimationModelWorkspace: View {
                     EditorModelPreviewViewport(
                         model: workspace.preview,
                         camera: workspace.camera,
-                        isFlush: workspace.document.kind == .animationRig,
+                        isFlush: workspace.document.kind != .model3D,
                         showsRigMoveGizmo: workspace.canShowRigMoveGizmo
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

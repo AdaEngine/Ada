@@ -61,6 +61,8 @@ public struct ScrollView<Content: View>: View, ViewNodeBuilder {
 // FIXME: Hit test doesn't work correctly on bottom
 
 final class ScrollViewNode: LayoutViewContainerNode {
+    override static var updatesEveryFrame: Bool { true }
+
     var axis: Axis = .vertical
     var showsIndicators = false
     var contentInsets: EdgeInsets?
@@ -603,7 +605,9 @@ final class ScrollViewNode: LayoutViewContainerNode {
     }
 
     private func resolvedContentInsets() -> EdgeInsets {
-        if let contentInsets { return contentInsets }
+        if let contentInsets {
+            return contentInsets
+        }
         if extendsUnderNavigationBar, !respectsSafeArea || !environment._scrollViewRespectsSafeArea {
             return EdgeInsets(top: axis.contains(.vertical) ? resolvedNavigationInset() : 0, leading: 0, bottom: 0, trailing: 0)
         }
@@ -816,7 +820,9 @@ final class ScrollViewNode: LayoutViewContainerNode {
     }
 
     func adjustVerticalOffset(by delta: Float, from previous: Point) {
-        guard axis.contains(.vertical), contentOffset == previous else { return }
+        guard axis.contains(.vertical), contentOffset == previous else {
+            return
+        }
         setContentOffset(clampOffset(Point(previous.x, previous.y + delta)))
     }
 

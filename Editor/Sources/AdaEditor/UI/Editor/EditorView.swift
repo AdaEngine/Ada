@@ -278,7 +278,7 @@ struct EditorWindowContentView: View {
             }
             .modifier(EditorStudioToolPermissionPresentation(host: viewModel.studioTools, presentation: .workspace))
             .modifier(EditorTextSearchPresentation(viewModel: viewModel))
-            .modifier(EditorKimodoInstallationPresentation(viewModel: viewModel))
+            .modifier(EditorStudioExtensionInstallation(viewModel: viewModel))
             .fullScreenCover(isPresented: viewModel.isNewFileDialogPresentedBinding) {
                 EditorNewFileDialog(viewModel: viewModel)
             }
@@ -329,12 +329,15 @@ struct EditorWindowContentView: View {
                 }
             )
             .menuBar(
-                EditorMenuBar.makeMenus(includesAssetStore: viewModel.projectURL != nil) { [weak viewModel] command in
+                EditorMenuBar.makeMenus(workspace: viewModel, includesAssetStore: viewModel.projectURL != nil) { [weak viewModel] command in
                     viewModel?.handleMenuCommand(command) ?? false
                 },
                 foregroundColor: theme.editorColors.text,
                 backgroundColor: theme.editorColors.surface
             )
+            .onChange(of: viewModel.studioToolLaunchers) { old, new in
+                viewModel.retireUnavailableStudioToolLaunchers(old, new)
+            }
             .keyboardShortcuts(editorKeyboardShortcuts)
             #if os(macOS) || os(Windows) || os(Linux)
                 .onChange(of: viewModel.settingsPresentationToken) { _, _ in
@@ -528,7 +531,10 @@ struct EditorLeftSidebarContent: View {
     var tool: String?
 
     var body: some View {
-        if (tool ?? viewModel.toolStrip.activeLeftTopTool) == "sourceControl" {
+        let active = tool ?? viewModel.toolStrip.activeLeftTopTool
+        if let launcher = viewModel.studioTool(for: active) {
+            EditorStudioToolDestinationView(model: viewModel, launcher: launcher).id(launcher.id)
+        } else if active == "sourceControl" {
             EditorSourceControlSidebar(viewModel: viewModel)
         } else {
             EditorProjectSidebar(
@@ -577,22 +583,28 @@ struct EditorLeftSidebarContent: View {
     }
 }
 
-private struct EditorRightSidebarContent: View {
+struct EditorRightSidebarContent: View {
     let viewModel: EditorViewModel
 
     var body: some View {
-        if viewModel.toolStrip.activeRightTool == "agentChat" {
+        if let launcher = viewModel.studioTool(for: viewModel.toolStrip.activeRightTool) {
+            EditorStudioToolDestinationView(model: viewModel, launcher: launcher).id(launcher.id)
+        } else if viewModel.toolStrip.activeRightTool == "agentChat" {
             EditorAgentSidebar(viewModel: viewModel.agent, onOpenCatalog: { viewModel.presentSettings(.agent) })
         } else if viewModel.toolStrip.activeRightTool == "studioTools" {
             EditorStudioToolsSidebar(
                 host: viewModel.studioTools,
+                viewModel: viewModel,
                 onOpenSettings: {
                     viewModel.presentSettings(.project, page: EditorSettingsPage.studioTools)
                 }
             )
         } else if viewModel.toolStrip.activeRightTool == "inspector" {
+            // Reading the active document would rebuild the scene Inspector on every selection, dirty flag
+            // and status change. The scene Inspector follows its own view model instead.
             EditorContextualInspector(
-                document: viewModel.workbench.activeDocument,
+                document: viewModel.workbench.activeDocumentIsScene ? nil : viewModel.workbench.activeDocument,
+                showsSceneInspector: viewModel.workbench.activeDocumentIsScene,
                 workbench: viewModel.workbench,
                 sceneInspectorViewModel: viewModel.inspectorSidebar,
                 resourceRootURL: viewModel.projectAssetsURL

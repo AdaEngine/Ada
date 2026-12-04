@@ -13,6 +13,8 @@ import Foundation
 import Math
 
 class TextFieldViewNode: ViewNode {
+    override class var updatesEveryFrame: Bool { true }
+
     private struct Snapshot: Equatable {
         let text: String
         let selectionAnchor: Int
@@ -48,7 +50,18 @@ class TextFieldViewNode: ViewNode {
     private var textBinding: Binding<String>
     private var keepsLineBreaks: Bool
 
-    var text: String { didSet { if oldValue != text { invalidateInputComposition() } } }
+    var text: String {
+        didSet {
+            guard oldValue != text else {
+                return
+            }
+            invalidateInputComposition()
+            // The measured size follows the character count; edits that skip a parent rebuild must still relayout.
+            if oldValue.count != text.count {
+                markNeedsLayout()
+            }
+        }
+    }
     private var textLayout: TextLayoutManager?
 
     var isFocused: Bool = false
