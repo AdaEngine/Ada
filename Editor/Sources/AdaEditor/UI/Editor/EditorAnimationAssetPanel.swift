@@ -147,6 +147,7 @@ struct EditorAnimationAssetPanel: View {
 /// Only the center workbench instantiates a viewport. Control views never load or cancel this player.
 struct EditorAnimationAssetViewport: View {
     let workspace: EditorAnimationAssetWorkspace
+    var scenePlacement: EditorModelScenePlacement?
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -156,7 +157,7 @@ struct EditorAnimationAssetViewport: View {
             } else if let error = workspace.preview.error {
                 Text(error).foregroundColor(.red).padding(16)
             } else if workspace.preview.asset != nil {
-                EditorAnimationModelWorkspace(workspace: workspace)
+                EditorAnimationModelWorkspace(workspace: workspace, scenePlacement: scenePlacement)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

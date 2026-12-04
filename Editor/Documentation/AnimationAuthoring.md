@@ -17,9 +17,15 @@ in [Studio control design](Design/Controls.md).
 
 Open a GLB/glTF asset. The **Model** panel beside the viewport lists its complete
 node hierarchy. Drag its divider to change the width; the **Model** button hides
-or reopens it. Search retains matching nodes and their parents. Click a node to
+or reopens it. Use **All**, **Bones**, or **Meshes** to filter the tree. A narrow
+Model panel shows the same choices in a dropdown. Search retains matching nodes
+and their parents. Click a node to
 select it; Ctrl/Cmd-click adds to the selection, Shift-click selects a range, and
 **Select Subtree** selects its descendants. The project file tree remains separate.
+
+In the viewport toolbar, **Frame model** fits the entire model and **Frame
+Selection** fits the selected bones or nodes. Drag to orbit, middle-drag to pan,
+and scroll to zoom.
 
 The right **Inspector** follows the selected node, track, key or graph node.
 Choose an imported clip in the bottom **Animator**, then use **Extract Editable Copy**
@@ -28,8 +34,10 @@ project-relative destination such as `Assets/Animations/Hero.animlib`.
 The original GLB/glTF stays unchanged. Opening an `.animlib` asset uses the same bottom Animator. The large center viewport
 shares one preview/player/camera with Model, Inspector and the bottom Animator controls.
 Opening a GLB/glTF or `.animlib` reveals Animator automatically. An open scene is not required to edit a model asset. Switching modes or hiding Animator
-does not reload the model. Save the library before using **Add to Scene**; its saved
-library references accompany the selected authored clip or graph.
+does not reload the model. Open a writable scene, return to the GLB and select
+**Add to Scene** on the viewport toolbar. If several scenes are open, pick the
+destination from the menu. Save an edited library before placing the model. Its
+saved library references accompany the selected authored clip or graph.
 
 ## Generate an animation with Kimodo on Windows
 
@@ -362,9 +370,10 @@ for geometry and **All** shows the full hierarchy. To raise the hand, select
 its control, activate **Move Rig Controls**, and drag the green Y arrow.
 Use the center of the gizmo for free movement along the view plane.
 
-Open a GLB/glTF or `.animmod` asset and expand **Modifiers** in the resizable Model panel.
-Select a contiguous bone chain (three joints for two-bone IK), then add **Two-bone IK** or
-**FABRIK**. The existing Inspector edits the root/end chain, model-space target and pole,
+Open a rigged GLB/glTF or `.animmod` asset. Select a contiguous bone chain (three joints
+for two-bone IK), then open the **+** menu next to **Modifiers** in the Model panel and
+choose **Two-bone IK** or **FABRIK**. Select **Modifiers** to open the Inspector, which
+edits the root/end chain, model-space target and pole,
 influence, and FABRIK iterations/tolerance. Apply validates the complete edit before replacing
 it. Blue target and purple pole handles preview a drag; release creates one Undo step, and
 Escape cancels. The existing Animation Graph remains the base-pose canvas.

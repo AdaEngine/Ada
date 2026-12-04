@@ -451,65 +451,57 @@ struct EditorModelAssetPreview: View {
     let document: EditorAssetDocument
     let workbench: EditorWorkbenchViewModel
     private var workspace: EditorAnimationAssetWorkspace { workbench.animationWorkspace(for: document) }
+
+    var body: some View {
+        ZStack {
+            EditorAnimationAssetViewport(
+                workspace: workspace,
+                scenePlacement: EditorModelScenePlacement(workspace: workspace, workbench: workbench)
+            )
+        }
+        .accessibilityIdentifier("AdaEditor.ModelPreview")
+    }
+}
+
+struct EditorModelScenePlacement: View {
+    let workspace: EditorAnimationAssetWorkspace
+    let workbench: EditorWorkbenchViewModel
+    private var document: EditorAssetDocument { workspace.document }
     private var model: EditorModelAssetPreviewModel { workspace.preview }
-    private var camera: EditorModelPreviewCamera { workspace.camera }
-    @State private var showsScenePicker = false
     @Environment(\.theme) private var theme
 
     var body: some View {
-        GeometryReader { geometry in
-            VStack(alignment: .leading, spacing: 12) {
-                header
-                if showsScenePicker {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(L10n.text("Choose destination scene")).font(.system(size: 11)).foregroundColor(theme.editorColors.muted)
-                            ForEach(targetScenes, id: \.id) { scene in
-                                Button(action: { place(in: scene.id) }) {
-                                    Text(scene.relativePath).font(.system(size: 12)).foregroundColor(theme.editorColors.blue)
-                                }
-                                .buttonStyle(DefaultButtonStyle())
-                                .accessibilityIdentifier("AdaEditor.ModelPreview.Scene.\(scene.id)")
-                            }
-                        }
-                    }
-                    .frame(height: 100)
+        let scenes = targetScenes
+        let title = scenes.count > 1 ? L10n.tr("Add to Scene…") : L10n.tr("Add to Scene")
+        Group {
+            if scenes.count > 1 {
+                ContextMenuButton(items: scenes.map { scene in
+                    ContextMenuCommand(title: scene.relativePath) { place(in: scene.id) }
+                }) {
+                    label(title)
                 }
-                ZStack {
-                    RoundedRectangleShape(cornerRadius: 10).fill(Color.fromHex(0x24282F))
-                    EditorAnimationAssetViewport(workspace: workspace)
+            } else {
+                Button {
+                    if let scene = scenes.first { place(in: scene.id) }
+                } label: {
+                    label(title)
                 }
-                .frame(height: max(0, geometry.size.height - (showsScenePicker ? 168 : 56)))
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .accessibilityIdentifier("AdaEditor.ModelPreview")
+        .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors, prominent: true))
+        .disabled(!canPlace || scenes.isEmpty)
+        .accessibilityIdentifier("AdaEditor.ModelPreview.AddToScene")
     }
 
-    private var header: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(document.title).font(.system(size: 14, weight: .bold)).foregroundColor(theme.editorColors.text)
-                if let asset = model.asset {
-                    if asset.voxelTimeline != nil || document.title.lowercased().hasSuffix(".vox") {
-                        Text(["\(asset.meshes.count) voxel meshes", model.voxelTimelineDescription].compactMap { $0 }.joined(separator: " · "))
-                            .font(.system(size: 11)).foregroundColor(theme.editorColors.muted)
-                    } else {
-                        Text(L10n.text("\(asset.meshes.count) meshes · \(asset.materials.count) materials · \(asset.skins.count) skins"))
-                            .font(.system(size: 11)).foregroundColor(theme.editorColors.muted)
-                    }
-                }
-            }
-            Spacer()
-            Button(action: { camera.reset() }) {
-                Text(L10n.text("Frame model")).font(.system(size: 12))
-            }
-            .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors))
-            .accessibilityIdentifier("AdaEditor.ModelPreview.Frame")
-            addToScene
-        }
-        .frame(height: 44)
+    private func label(_ title: String) -> some View {
+        Text(title).font(.system(size: 12)).lineLimit(1)
+            .frame(minHeight: EditorAnimationModelMetrics.buttonSize)
+            .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var canPlace: Bool {
+        model.asset != nil && document.assetReference != nil && workspace.library?.isDirty != true
+            && (workspace.mode != .graph || workspace.graph.validGraph != nil)
     }
 
     private var targetScenes: [EditorSceneDocument] {
@@ -521,26 +513,10 @@ struct EditorModelAssetPreview: View {
         }
     }
 
-    private var addToScene: some View {
-        Button(action: {
-            if targetScenes.count == 1, let scene = targetScenes.first {
-                place(in: scene.id)
-            } else {
-                showsScenePicker.toggle()
-            }
-        }) {
-            Text(targetScenes.count == 1 ? L10n.text("Add to Scene") : L10n.text("Add to Scene…"))
-                .font(.system(size: 12))
-        }
-        .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors, prominent: true))
-        .disabled(
-            model.asset == nil || targetScenes.isEmpty || document.assetReference == nil || workspace.library?.isDirty == true
-                || workspace.mode == .graph && workspace.graph.validGraph == nil
-        )
-        .accessibilityIdentifier("AdaEditor.ModelPreview.AddToScene")
-    }
-
     private func place(in sceneID: String) {
+        guard canPlace, targetScenes.contains(where: { $0.id == sceneID }) else {
+            return
+        }
         if ["glb", "gltf"].contains(document.fileExtension.lowercased()) {
             let animation = model.animation
             let autoplay = model.playsAnimation
@@ -561,7 +537,6 @@ struct EditorModelAssetPreview: View {
         } else {
             workbench.addModelAsset(document, to: sceneID, animation: model.animation, autoplay: model.playsAnimation)
         }
-        showsScenePicker = false
     }
 }
 

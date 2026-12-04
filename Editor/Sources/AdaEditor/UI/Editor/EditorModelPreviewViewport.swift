@@ -282,6 +282,7 @@ struct EditorModelPreviewViewport: View {
     let camera: EditorModelPreviewCamera
     var isInteractive = true
     var isFlush = false
+    var showsNavigationHelp = true
     var showsRigMoveGizmo = false
     var onFrameRendered: (@MainActor (Texture2D) -> Void)?
     @Environment(\.theme) private var theme
@@ -361,7 +362,7 @@ struct EditorModelPreviewViewport: View {
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .allowsHitTesting(false)
                 }
-                if isInteractive, geometry.size.width >= 360, geometry.size.height >= 240 {
+                if showsNavigationHelp, isInteractive, geometry.size.width >= 360, geometry.size.height >= 240 {
                     Text(L10n.text("Drag: orbit · Middle drag: pan · Scroll: zoom\nRight drag: look · WASD: move · Q/E: down/up · Shift: faster"))
                     .font(.system(size: 11))
                     .foregroundColor(theme.editorColors.text)

@@ -492,10 +492,16 @@ horizontal scrolling through a large form to reach transport. No second preview 
 - Share selection between tree, bone overlay, timeline rows and Inspector. Support additive/range
   bone selection and explicit subtree selection. Selecting a track/key reveals the relevant tree
   path. A viewport bone click selects its row; ordinary camera navigation does not change selection.
-- Keep compact view controls beside the viewport: frame model/selection, perspective/orthographic,
+- Use one toolbar directly under the document tabs and flush viewport edges. Identify the model by
+  its tab. In a model document, place **Add to Scene** on the toolbar and open destination choices
+  as a menu when multiple writable scenes are open. Opening it preserves the viewport bounds.
+- Keep compact view controls beside the viewport: separate frame model and frame selection actions, perspective/orthographic,
   grid/axes, bones and a preview-settings entry. Implement these controls through the actual preview
   renderer/camera. Preview settings in Inspector include background and lighting intensity; changing
   them changes the displayed image without modifying the model or authored clip.
+- Use a joined All/Bones/Meshes filter with a dropdown fallback for narrow panels. Keep type icons
+  in the tree. The viewport and tree have no persistent gesture or icon legends. Keep the
+  Modifiers Inspector entry and use one adjacent add menu for solver creation.
 - Inspector follows the most recent authoring selection: model summary and preview settings; node
   path/type/rest versus sampled local TRS; clip duration/loop/origin; track channel/interpolation;
   key time/value/tangents supported by the current evaluator; or graph node/edge properties. Show

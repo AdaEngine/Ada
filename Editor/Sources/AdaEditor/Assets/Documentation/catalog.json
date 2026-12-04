@@ -2571,13 +2571,19 @@
       },
       {
         "kind": "text",
-        "text": "Open a GLB/glTF asset. The **Model** panel beside the viewport lists its complete\nnode hierarchy. Drag its divider to change the width; the **Model** button hides\nor reopens it. Search retains matching nodes and their parents. Click a node to\nselect it; Ctrl/Cmd-click adds to the selection, Shift-click selects a range, and\n**Select Subtree** selects its descendants. The project file tree remains separate.",
+        "text": "Open a GLB/glTF asset. The **Model** panel beside the viewport lists its complete\nnode hierarchy. Drag its divider to change the width; the **Model** button hides\nor reopens it. Use **All**, **Bones**, or **Meshes** to filter the tree. A narrow\nModel panel shows the same choices in a dropdown. Search retains matching nodes\nand their parents. Click a node to\nselect it; Ctrl/Cmd-click adds to the selection, Shift-click selects a range, and\n**Select Subtree** selects its descendants. The project file tree remains separate.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
-        "text": "The right **Inspector** follows the selected node, track, key or graph node.\nChoose an imported clip in the bottom **Animator**, then use **Extract Editable Copy**\nin Inspector. **New Animation** starts from the rig's rest pose. Set a\nproject-relative destination such as `Assets/Animations/Hero.animlib`.\nThe original GLB/glTF stays unchanged. Opening an `.animlib` asset uses the same bottom Animator. The large center viewport\nshares one preview/player/camera with Model, Inspector and the bottom Animator controls.\nOpening a GLB/glTF or `.animlib` reveals Animator automatically. An open scene is not required to edit a model asset. Switching modes or hiding Animator\ndoes not reload the model. Save the library before using **Add to Scene**; its saved\nlibrary references accompany the selected authored clip or graph.",
+        "text": "In the viewport toolbar, **Frame model** fits the entire model and **Frame\nSelection** fits the selected bones or nodes. Drag to orbit, middle-drag to pan,\nand scroll to zoom.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The right **Inspector** follows the selected node, track, key or graph node.\nChoose an imported clip in the bottom **Animator**, then use **Extract Editable Copy**\nin Inspector. **New Animation** starts from the rig's rest pose. Set a\nproject-relative destination such as `Assets/Animations/Hero.animlib`.\nThe original GLB/glTF stays unchanged. Opening an `.animlib` asset uses the same bottom Animator. The large center viewport\nshares one preview/player/camera with Model, Inspector and the bottom Animator controls.\nOpening a GLB/glTF or `.animlib` reveals Animator automatically. An open scene is not required to edit a model asset. Switching modes or hiding Animator\ndoes not reload the model. Open a writable scene, return to the GLB and select\n**Add to Scene** on the viewport toolbar. If several scenes are open, pick the\ndestination from the menu. Save an edited library before placing the model. Its\nsaved library references accompany the selected authored clip or graph.",
         "level": 0,
         "links": []
       },
@@ -2941,7 +2947,7 @@
       },
       {
         "kind": "text",
-        "text": "Open a GLB/glTF or `.animmod` asset and expand **Modifiers** in the resizable Model panel.\nSelect a contiguous bone chain (three joints for two-bone IK), then add **Two-bone IK** or\n**FABRIK**. The existing Inspector edits the root/end chain, model-space target and pole,\ninfluence, and FABRIK iterations/tolerance. Apply validates the complete edit before replacing\nit. Blue target and purple pole handles preview a drag; release creates one Undo step, and\nEscape cancels. The existing Animation Graph remains the base-pose canvas.",
+        "text": "Open a rigged GLB/glTF or `.animmod` asset. Select a contiguous bone chain (three joints\nfor two-bone IK), then open the **+** menu next to **Modifiers** in the Model panel and\nchoose **Two-bone IK** or **FABRIK**. Select **Modifiers** to open the Inspector, which\nedits the root/end chain, model-space target and pole,\ninfluence, and FABRIK iterations/tolerance. Apply validates the complete edit before replacing\nit. Blue target and purple pole handles preview a drag; release creates one Undo step, and\nEscape cancels. The existing Animation Graph remains the base-pose canvas.",
         "level": 0,
         "links": []
       },
