@@ -183,6 +183,49 @@ Use `--path <scene>` when selecting an open document and
 Each Studio process advertises one current workspace. Use separate Studio
 processes to target multiple projects from the terminal.
 
+## Write a project command in AdaScript
+
+Open your project in Ada Studio on Windows or macOS. Save the example function
+in `Commands/SceneCount.ada` inside the project.
+
+```ada
+@command(group: "game", name: "scene-count", description: "Count entities in the active scene.")
+func sceneCount(editor) -> Int {
+    return editor.entityCount;
+}
+```
+
+You can run these commands from the project directory or any of its subdirectories.
+
+```sh
+adastudio command
+adastudio command game
+adastudio command game scene-count
+adastudio command game scene-count --format json
+```
+
+The first two calls list the available groups and command arguments. The count
+includes unsaved edits to the active scene. In JSON, the number appears under
+`result`. From another directory, add `--project <project-root>`.
+
+Use a synchronous AdaScript function. Parameters of type `String`, `Int`, or
+`Bool` become required named arguments. Pass values as `--name value`
+or `--name=value`. Quote values with spaces, and pass Booleans as `true` or
+`false`. `--project` and `--format` are reserved. Keep each group and command
+name unique within the project. Separate group segments with dots, as in
+`game.scenes`. The `editor` groups belong to Studio.
+
+Use `editor` as the first parameter for a command that needs the active scene.
+It supplies `scenePath`, `sceneRevision` and `entityCount`.
+`editor.createEntity(name, x, y)` stages entities in the document. Studio
+commits a successful batch together and you can undo it in one step. If a
+script fails, Studio discards its staged changes. Omit the `editor` parameter
+for a command that only needs the project open.
+
+Studio picks up changes when you save a command file. Command files are
+editor-side scripts and stay out of game exports. An invalid command or
+argument produces an error and a nonzero exit status.
+
 ## Terminal agent setup and offline references
 
 `adastudio mcp` bridges an MCP stdio client to the desktop editor. Use

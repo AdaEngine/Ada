@@ -80,7 +80,9 @@ struct ResolvedGravityScriptModule: Sendable {
 enum GravityScriptModuleResolver {
     /// - Parameter includeTests: Keep `@test` functions. Production modules leave this off, which removes every test
     ///   and rejects production code that references a test-only name (ADR-0024).
-    static func resolve(_ allSources: [AdaScriptSource], includeTests: Bool = false) throws -> ResolvedGravityScriptModule {
+    static func resolve(
+        _ allSources: [AdaScriptSource], includeTests: Bool = false, entryPath: String? = nil
+    ) throws -> ResolvedGravityScriptModule {
         // The Tests/ root exists only in the test configuration (ADR-0024).
         let sources = try includeTests ? allSources : allSources.filter { source in
             !AdaScriptTestSupport.isTestSource(try canonicalSourcePath(source.path))
@@ -118,7 +120,7 @@ enum GravityScriptModuleResolver {
             }
             return tree.annotationUses.contains { rootAnnotations.contains($0.name) }
         }
-        let roots = discoveryRoots.isEmpty ? sortedPaths : discoveryRoots
+        let roots = try entryPath.map { [try canonicalSourcePath($0)] } ?? (discoveryRoots.isEmpty ? sortedPaths : discoveryRoots)
 
         let orderedPaths: [String]
         do {

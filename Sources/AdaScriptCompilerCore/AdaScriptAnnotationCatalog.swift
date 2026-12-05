@@ -25,6 +25,7 @@ public enum AdaScriptAnnotationCatalog {
             rule("after", [.class], "Run a system after another system"),
             rule("before", [.class], "Run a system before another system"),
             rule("binding", [.property], "Bind a view property to its parent"),
+            rule("command", [.function], "Declare a project command for the Ada Studio CLI"),
             rule("component", [.struct, .property], "Declare an AdaScript component, or bind one on a scriptable object"),
             rule("environment", [.property], "Read an AdaUI environment value"),
             rule("eventWriter", [.property], "Bind a writer for one event name"),
