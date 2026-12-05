@@ -42,6 +42,12 @@ enum EditorCLIWorkspace {
         "editor.scene": ["list", "get", "apply", "undo"],
     ]
 
+    static let projectCommandGroup = "_project.commands"
+
+    private static var projectRequired: EditorCLIError {
+        .argument("Run this command inside an Ada project or pass --project <directory>.")
+    }
+
     static var directory: URL {
         EditorProjectStore.defaultStorageURL().deletingLastPathComponent().appendingPathComponent("CLIWorkspaces", isDirectory: true)
     }
@@ -87,23 +93,42 @@ enum EditorCLIWorkspace {
             return
         }
         let words = invocation.operands
+        guard words.count <= 2 else { throw EditorCLIError.argument("Expected a command group and optional command name.") }
         guard let group = words.first else {
-            report.entries = groups.keys.sorted().map { ["group": $0] }
+            var names = Set(groups.keys)
+            if let project = invocation.commandProjectURL, instances().contains(where: { $0.project == canonical(project) }) {
+                do {
+                    let result = try await request(project: project, group: projectCommandGroup, action: "list", arguments: [:])
+                    names.formUnion(result?.array.compactMap(\.string) ?? [])
+                } catch {
+                    report.diagnostics.append(.init(code: "command.discovery", severity: "warning", message: error.localizedDescription))
+                }
+            }
+            report.entries = names.sorted().map { ["group": $0] }
             return
         }
-        guard let commands = groups[group], words.count <= 2 else { throw EditorCLIError.argument("Unknown Studio command group or action.") }
-        guard words.count == 2 else {
-            report.entries = commands.map { ["group": group, "command": $0] }
+        if let commands = groups[group] {
+            guard words.count == 2 else {
+                report.entries = commands.map { ["group": group, "command": $0] }
+                return
+            }
+            let action = words[1]
+            guard commands.contains(action) else { throw EditorCLIError.argument("Unknown action '\(action)' in \(group).") }
+            guard let project = invocation.commandProjectURL else { throw projectRequired }
+            report.result = try await request(
+                project: project, group: group, action: action, arguments: try arguments(invocation, group: group, action: action)
+            )
             return
         }
-        let action = words[1]
-        guard commands.contains(action) else { throw EditorCLIError.argument("Unknown action '\(action)' in \(group).") }
-        report.result = try await request(
-            project: invocation.projectURL,
-            group: group,
-            action: action,
-            arguments: try arguments(invocation, group: group, action: action)
-        )
+        guard let project = invocation.commandProjectURL else { throw projectRequired }
+        if words.count == 1 {
+            let result = try await request(project: project, group: projectCommandGroup, action: "list", arguments: ["group": .string(group)])
+            report.entries = result?.array.map { $0.object.compactMapValues(\.string) } ?? []
+        } else {
+            report.result = try await request(project: project, group: projectCommandGroup, action: "run", arguments: [
+                "group": .string(group), "name": .string(words[1]), "inputs": .object(invocation.commandArguments.mapValues(Value.string)),
+            ])
+        }
         #endif
     }
 
@@ -133,12 +158,16 @@ enum EditorCLIWorkspace {
             deadline: deadline
         )
         try JSONEncoder().encode(request).write(to: requestFile, options: .atomic)
-        while Date() < deadline {
+        // A project command may commit just before its execution cutoff. Keep polling long
+        // enough for the server to publish that settled outcome.
+        let responseDeadline = group == projectCommandGroup ? deadline.addingTimeInterval(2) : deadline
+        while true {
             if FileManager.default.fileExists(atPath: replyFile.path) {
                 let reply = try read(Reply.self, at: replyFile)
                 if let error = reply.error { throw EditorCLIError.project(error) }
                 return try reply.result.map { try StudioValue.decode(Data($0.utf8)) }
             }
+            guard Date() < responseDeadline else { break }
             try await Task.sleep(for: .milliseconds(100))
         }
         throw EditorCLIError.environment("Studio did not respond before the deadline. Check the workspace before retrying.")
@@ -274,7 +303,9 @@ final class EditorCLIWorkspaceServer {
                   EditorAgentMCPTools.shared.activeViewModel === workspace else { continue }
             let reply = await call(request, workspace: workspace)
             let closing = request.group == "projects" && request.action == "close"
-            if (closing || !Task.isCancelled), request.deadline > Date(), let data = try? JSONEncoder().encode(reply) {
+            let settledProjectCommand = request.group == EditorCLIWorkspace.projectCommandGroup
+            if (settledProjectCommand || ((closing || !Task.isCancelled) && request.deadline > Date())),
+               let data = try? JSONEncoder().encode(reply) {
                 let name = file.deletingPathExtension().lastPathComponent + ".reply"
                 let responseFolder = closing ? EditorCLIWorkspace.directory : folder
                 if closing, reply.error == nil { try? manager.removeItem(at: folder.appendingPathComponent("instance.json")) }
@@ -290,6 +321,8 @@ final class EditorCLIWorkspaceServer {
     private func call(_ request: EditorCLIWorkspace.Request, workspace: EditorViewModel) async -> EditorCLIWorkspace.Reply {
         let result: CallTool.Result?
         switch (request.group, request.action) {
+        case (EditorCLIWorkspace.projectCommandGroup, _):
+            return EditorCLIProjectCommands.handle(request, in: workspace)
         case ("projects", "close"):
             guard !workspace.workbench.openDocuments.contains(where: \.isDirty) else {
                 return .init(error: "The workspace has unsaved changes. Save them in Ada Studio before closing the project.")

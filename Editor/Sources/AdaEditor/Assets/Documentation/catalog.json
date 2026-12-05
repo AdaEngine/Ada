@@ -4686,6 +4686,60 @@
       },
       {
         "kind": "heading",
+        "text": "Write a project command in AdaScript",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open your project in Ada Studio on Windows or macOS. Save the example function\nin `Commands/SceneCount.ada` inside the project.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@command(group: \"game\", name: \"scene-count\", description: \"Count entities in the active scene.\")\nfunc sceneCount(editor) -> Int {\n    return editor.entityCount;\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "You can run these commands from the project directory or any of its subdirectories.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "adastudio command\nadastudio command game\nadastudio command game scene-count\nadastudio command game scene-count --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The first two calls list the available groups and command arguments. The count\nincludes unsaved edits to the active scene. In JSON, the number appears under\n`result`. From another directory, add `--project <project-root>`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use a synchronous AdaScript function. Parameters of type `String`, `Int`, or\n`Bool` become required named arguments. Pass values as `--name value`\nor `--name=value`. Quote values with spaces, and pass Booleans as `true` or\n`false`. `--project` and `--format` are reserved. Keep each group and command\nname unique within the project. Separate group segments with dots, as in\n`game.scenes`. The `editor` groups belong to Studio.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use `editor` as the first parameter for a command that needs the active scene.\nIt supplies `scenePath`, `sceneRevision` and `entityCount`.\n`editor.createEntity(name, x, y)` stages entities in the document. Studio\ncommits a successful batch together and you can undo it in one step. If a\nscript fails, Studio discards its staged changes. Omit the `editor` parameter\nfor a command that only needs the project open.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Studio picks up changes when you save a command file. Command files are\neditor-side scripts and stay out of game exports. An invalid command or\nargument produces an error and a nonzero exit status.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
         "text": "Terminal agent setup and offline references",
         "level": 2,
         "links": []
