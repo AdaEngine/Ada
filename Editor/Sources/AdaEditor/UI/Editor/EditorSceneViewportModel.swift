@@ -73,6 +73,9 @@ final class EditorSceneViewportModel {
                 return MarkerPosition(id: entity.id, position: position)
             } ?? []
             decalEditing.sync(ownerID: selectedEditorID, model: sceneModel)
+            if oldValue?.entities != sceneModel?.entities {
+                meshEditing.sync(sceneModel)
+            }
             csgPreview.refresh(sceneModel, viewport: self)
         }
     }
@@ -99,6 +102,8 @@ final class EditorSceneViewportModel {
     var showsEntityMarkers = false
     let terrainEditing = EditorTerrainEditingState()
     let decalEditing = EditorDecalEditing()
+    let meshEditing = EditorMeshEditing()
+    var showsMeshColliders = false
     let csgPreview = EditorCSGPreview()
     private(set) var csgTargets: [String: EditorCSGScene.PreviewTarget] = [:]
 
@@ -195,6 +200,8 @@ final class EditorSceneViewportModel {
         if contextChanged {
             csgPreview.clear()
             csgTargets = [:]
+            meshEditing.cancelGesture()
+            meshEditing.resetAsset()
         }
         self.sceneSourceURL = sourceURL
         self.sceneResourceRootURL = resourceRootURL
@@ -227,6 +234,7 @@ final class EditorSceneViewportModel {
             _ = cancelActiveMeshTerrainTransform()
             if !supersedingHistory { endTerrainStroke(cancelled: true) }
             terrainEditing.hover = nil
+            meshEditing.cancelGesture()
         }
         cancelTransformInspectorUpdate()
         self.sceneContent = sceneContent
@@ -256,6 +264,8 @@ final class EditorSceneViewportModel {
     func disconnect() {
         liveSceneEdits.reset()
         decalEditing.setEnabled(false)
+        meshEditing.close()
+        meshEditing.resetAsset()
         endTransformDrag(cancelled: true)
         endSpatialTransform(cancelled: true)
         terrainEditing.meshControlsTask?.cancel()
@@ -558,13 +568,23 @@ final class EditorSceneViewportModel {
     private func finishSceneRuntime(_ result: EditorSceneRuntimeLoadResult, in world: World) {
         if let model = sceneModel { liveSceneEdits.install(model, result: result) }
         publishRuntimeMappings(result, in: world)
+        refreshSelectedMeshInspector()
     }
 
     func publishLiveSceneEdit(_ result: EditorSceneRuntimeLoadResult, in world: World, refreshCamera: Bool) {
         publishRuntimeMappings(result, in: world, refreshCamera: refreshCamera)
         if terrainEditing.isEnabled { refreshTerrainSourceControls() }
         refreshLocomotionInspector()
+        refreshSelectedMeshInspector()
         onSceneLoaded?(result)
+    }
+
+    private func refreshSelectedMeshInspector() {
+        guard let model = sceneModel, let selectedEditorID,
+              model.entities.first(where: { $0.id == selectedEditorID })?.components[EditorBuiltInComponentType.model3DSource] != nil else {
+            return
+        }
+        onSelectionChanged?(selectedEntityViewModel(editorID: selectedEditorID, model: model))
     }
 
     private func publishRuntimeMappings(_ result: EditorSceneRuntimeLoadResult, in world: World, refreshCamera: Bool = true) {
@@ -590,6 +610,7 @@ final class EditorSceneViewportModel {
         endTransformDrag(cancelled: true)
         hoveredGizmoHandle = nil
         displayMode = mode
+        if mode == .twoD { setMeshEditing(false) }
         endTerrainStroke(cancelled: true)
         terrainEditing.hover = nil
         if let world {
@@ -618,6 +639,7 @@ final class EditorSceneViewportModel {
         if enabled {
             decalEditing.setEnabled(false)
             setTerrainEditing(false)
+            setMeshEditing(false)
         }
         hoveredGizmoHandle = nil
         isAnnotating = enabled
@@ -731,6 +753,8 @@ final class EditorSceneViewportModel {
         let camera = cameraState(for: size)
         let viewProjection = camera.projection.makeClipView() * camera.transform.matrix.inverse
         drawDecalGuide(in: &context, viewProjection: viewProjection, size: size, theme: theme)
+        drawMeshPlacementGuide(in: &context, viewProjection: viewProjection, size: size, theme: theme)
+        drawMeshCollisionOverlay(in: &context, viewProjection: viewProjection, size: size, theme: theme)
         if let world, !isPerspectiveTransitionActive {
             EditorSceneViewportCameraGizmo.draw(
                 in: &context,
@@ -869,6 +893,14 @@ extension EditorSceneViewportModel {
     func handleKeyEvent(_ event: KeyEvent) -> Bool {
         switch event.status {
         case .down:
+            if event.keyCode == .escape, cancelMeshPlacement() {
+                suppressSelectionOnPointerEnd = true
+                return true
+            }
+            if event.keyCode == .space {
+                if meshEditing.stroke != nil { suppressSelectionOnPointerEnd = true }
+                meshEditing.cancelGesture()
+            }
             if decalEditing.isPlacing {
                 if event.keyCode == .escape {
                     decalEditing.cancel()
@@ -919,6 +951,16 @@ extension EditorSceneViewportModel {
         if decalEditing.isPlacing, displayMode == .threeD, !isThreeDRotating, !pressedKeys.contains(.space),
            event.button == .none || event.button == .left {
             return decalEditing.updatePointer(event, viewport: self)
+        }
+        if event.phase == .began, event.button == .right || event.button == .middle { meshEditing.cancelGesture() }
+        if !isThreeDRotating, !pressedKeys.contains(.space), event.button == .none || event.button == .left,
+           handleMeshPointer(
+               at: event.mousePosition,
+               began: event.phase == .began && event.button == .left,
+               ended: event.phase == .ended,
+               cancelled: event.phase == .cancelled
+           ) {
+            return true
         }
         if event.phase == .began, event.button == .right { endTerrainStroke() }
         if terrainEditing.usesBrush, displayMode == .threeD, !isThreeDRotating, event.button != .right,
@@ -1301,6 +1343,9 @@ extension EditorSceneViewportModel {
         guard lastPinchScale == nil else {
             return true
         }
+        if handleMeshTouch(event) {
+            return true
+        }
         if terrainEditing.usesBrush, displayMode == .threeD {
             return handleTerrainPointer(
                 at: event.location,
@@ -1355,6 +1400,7 @@ extension EditorSceneViewportModel {
             return false
         }
         if event.phase == .began {
+            meshEditing.cancelGesture()
             endTerrainStroke(cancelled: true)
             endTransformDrag(cancelled: true)
             lastTouchPosition = nil
@@ -1798,7 +1844,10 @@ extension EditorSceneViewportModel {
             }
             .sorted()
         let isCSGBox = entity.components[EditorCSGScene.boxType] != nil
-        let components = componentNames.map { componentSection(typeName: $0, payload: entity.components[$0] ?? [:], isCSGBox: isCSGBox) }
+        let supportsStaticMeshCollision = runtimeEntity(for: editorID)?.components[Model3DSourceState.self]?.supportsStaticMeshCollision == true
+        let components = componentNames.map {
+            componentSection(typeName: $0, payload: entity.components[$0] ?? [:], isCSGBox: isCSGBox, supportsStaticMeshCollision: supportsStaticMeshCollision)
+        }
         let addableComponents = EditorComponentRegistry.addableDescriptors(for: entity)
             .map {
                 EditorInspectorSidebarViewModel.AddableComponent(
@@ -1900,7 +1949,7 @@ extension EditorSceneViewportModel {
     }
 
     private func componentSection(
-        typeName: String, payload: EditorComponentPayload, isCSGBox: Bool
+        typeName: String, payload: EditorComponentPayload, isCSGBox: Bool, supportsStaticMeshCollision: Bool
     ) -> EditorInspectorSidebarViewModel.ComponentSection {
         let payload =
             [EditorBuiltInComponentType.physicsBody2D, EditorBuiltInComponentType.physicsBody3D].contains(typeName)
@@ -1926,19 +1975,23 @@ extension EditorSceneViewportModel {
         } else if typeName == EditorBuiltInComponentType.model3DSource {
             graphFields = EditorShaderGraphFields.modelFields(in: payload)
         } else { graphFields = [] }
+        let inspectedFields = (descriptor.fields + graphFields).compactMap { field -> EditorComponentField? in
+            if typeName == EditorBuiltInComponentType.sprite {
+                return EditorSpriteLayoutFields.isVisible(field, in: payload) ? field : nil
+            }
+            if typeName == EditorBuiltInComponentType.model3DSource {
+                return EditorComponentRegistry.modelFieldForInspector(field, in: payload, supportsStaticMeshCollision: supportsStaticMeshCollision)
+            }
+            return field
+        }
         return EditorInspectorSidebarViewModel.ComponentSection(
             typeName: typeName,
             displayName: descriptor.displayName,
-            fields: (descriptor.fields + graphFields)
-                .filter { typeName != EditorBuiltInComponentType.sprite || EditorSpriteLayoutFields.isVisible($0, in: payload) }.map { field in
-                    var displayed = field
-                    if isCSGBox, typeName == EditorBuiltInComponentType.transform, field.key == "scale" { displayed.label = "CSG Size" }
-                    return EditorInspectorSidebarViewModel.ComponentField(
-                        typeName: typeName,
-                        field: displayed,
-                        value: field.displayValue(in: payload)
-                    )
-                },
+            fields: inspectedFields.map { field in
+                var displayed = field
+                if isCSGBox, typeName == EditorBuiltInComponentType.transform, field.key == "scale" { displayed.label = "CSG Size" }
+                return EditorInspectorSidebarViewModel.ComponentField(typeName: typeName, field: displayed, value: field.displayValue(in: payload))
+            },
             canRemove: typeName != EditorBuiltInComponentType.transform
         )
     }

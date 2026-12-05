@@ -25,6 +25,8 @@ struct EditorSceneViewportView: View {
     @State private var performanceSession = EditorGamePerformanceSession()
     @State var viewportPresentation = EditorViewportPresentation()
     @State var runtimeWarnings: [String] = []
+    @State private var playMeshCollisionIssue: String?
+    private let meshCollisionOwners = EntityQuery(where: .has(SceneMeshCollisionStatus.self))
     @State private var isLoadingScene = false
     @State private var hasInstancedCSG = false
     @State private var loadingProgress = EditorSceneLoadingProgress()
@@ -48,7 +50,10 @@ struct EditorSceneViewportView: View {
                 viewportMessage(title: "Unable to open scene", message: errorMessage)
             } else if isPlayingThisDocument {
                 playViewport
-                    .onDisappear { performanceSession.stop() }
+                    .onDisappear {
+                        performanceSession.stop()
+                        playMeshCollisionIssue = nil
+                    }
             } else {
                 editViewport
             }
@@ -68,6 +73,7 @@ struct EditorSceneViewportView: View {
         .onChange(of: isDocumentActive) { _, active in
             if !active {
                 viewportModel.decalEditing.cancel()
+                viewportModel.meshEditing.cancelGesture()
                 inspectorViewModel.clearSceneViewportActions(owner: viewportModel)
             }
         }
@@ -112,7 +118,7 @@ struct EditorSceneViewportView: View {
 
     private var editViewport: some View {
         VStack(spacing: 0) {
-            Color.clear.frame(height: AdaEngineStyleLayoutSpec.workspaceHeaderHeight)
+            Color.clear.frame(height: viewportToolbarHeight)
             GeometryReader { geometry in
                 ZStack(anchor: .bottomLeading) {
                     SceneView(
@@ -251,7 +257,16 @@ struct EditorSceneViewportView: View {
                 .mask(RectangleShape())
             }
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-            if viewportModel.terrainEditing.isEnabled, !isAssetPreview {
+            if viewportModel.meshEditing.isEnabled, showsMeshesTool {
+                EditorMeshesDock(
+                    viewport: viewportModel,
+                    assets: inspectorViewModel.modelAssets(matching: "").filter {
+                        URL(fileURLWithPath: $0.reference).pathExtension.lowercased() == "glb"
+                    },
+                    onChange: redrawViewport
+                )
+                .frame(maxWidth: .infinity)
+            } else if viewportModel.terrainEditing.isEnabled, !isAssetPreview {
                 EditorTerrainDockPanel(state: viewportModel.terrainEditing, onChange: redrawViewport)
                     .frame(maxWidth: .infinity)
             }
@@ -260,7 +275,7 @@ struct EditorSceneViewportView: View {
             GeometryReader { geometry in
                 toolbar(width: geometry.size.width)
             }
-            .frame(height: AdaEngineStyleLayoutSpec.workspaceHeaderHeight)
+            .frame(height: viewportToolbarHeight)
         }
     }
 
@@ -276,6 +291,7 @@ struct EditorSceneViewportView: View {
                         make: configurePlayWorld,
                         updateContent: { world, _ in
                             world.getResource(EditorSkeleton3DOverlay.self)?.isEnabled = showsBones && displayMode == .threeD
+                            updatePlayMeshCollisionIssue(in: world)
                         }
                     )
                     .id(trackedScenePlay?.id)
@@ -444,13 +460,13 @@ struct EditorSceneViewportView: View {
 
     @ViewBuilder
     private func toolbar(width: Float) -> some View {
-        let minimumToolbarWidth: Float = 248
-        if AdaEngineStyleLayoutSpec.usesCompactWorkspace && width < minimumToolbarWidth {
+        let minimumToolbarWidth: Float = showsMeshesTool && displayMode == .threeD ? 374 : 248
+        if (showsMeshesTool || AdaEngineStyleLayoutSpec.usesCompactWorkspace) && width < minimumToolbarWidth {
             ScrollView(.horizontal, showsIndicators: true) {
                 toolbarContents(width: minimumToolbarWidth)
                     .frame(width: minimumToolbarWidth)
             }
-            .frame(width: width, height: AdaEngineStyleLayoutSpec.workspaceHeaderHeight)
+            .frame(width: width, height: viewportToolbarHeight)
         } else {
             toolbarContents(width: width)
         }
@@ -459,13 +475,13 @@ struct EditorSceneViewportView: View {
     private func toolbarContents(width: Float) -> some View {
         let compact = width < 540
         let inline = usesInlineSceneControls(width: width)
-        let iconCount = (isAssetPreview ? 1 : (annotationAgent == nil ? 4 : 5)) + (showsDecalTool ? 1 : 0)
+        let iconCount = (isAssetPreview ? 1 : (annotationAgent == nil ? 4 : 5)) + (showsDecalTool ? 1 : 0) + (showsMeshesTool ? 2 : 0)
         let iconWidth = AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 28 : 26
         let modeWidth = compact ? min(174, max(92, width - Float(iconWidth * iconCount + 10))) : 174
         let compactModeLabels = modeWidth < 158 ? [EditorSceneViewportRenderingMode.shadedWireframe.rawValue: "Wireframe overlay"] : [:]
         return HStack(spacing: compact ? 2 : 8) {
             if inline {
-                sceneControls(size: Size(width: width, height: AdaEngineStyleLayoutSpec.workspaceHeaderHeight), inline: true)
+                sceneControls(size: Size(width: width, height: viewportToolbarHeight), inline: true)
                     .fixedSize(horizontal: true, vertical: false)
             } else if !compact || displayMode != .threeD {
                 Text(document.title)
@@ -495,6 +511,7 @@ struct EditorSceneViewportView: View {
                         annotationAgent?.sceneAnnotations.stopSelecting()
                         viewportModel.setAnnotationMode(false)
                         viewportModel.setTerrainEditing(false)
+                        viewportModel.setMeshEditing(false)
                         let enabled = !viewportModel.decalEditing.enabled
                         viewportModel.decalEditing.setEnabled(enabled)
                         if enabled { onSceneInspectorRequested?() }
@@ -523,6 +540,7 @@ struct EditorSceneViewportView: View {
                     compact: compact
                 ) {
                     annotationAgent?.sceneAnnotations.stopSelecting()
+                    viewportModel.setMeshEditing(false)
                     let enabled = !viewportModel.terrainEditing.isEnabled
                     if enabled { selectViewportMode(.threeD) }
                     viewportModel.setTerrainEditing(enabled)
@@ -538,6 +556,7 @@ struct EditorSceneViewportView: View {
                     isSelected: viewportModel.terrainEditing.isEnabled && viewportModel.terrainEditing.dockTab == "Mesh Instancing",
                     compact: compact
                 ) {
+                    viewportModel.setMeshEditing(false)
                     selectViewportMode(.threeD)
                     viewportModel.setTerrainEditing(true)
                     viewportModel.terrainEditing.dockTab = "Mesh Instancing"
@@ -545,6 +564,7 @@ struct EditorSceneViewportView: View {
                     redrawViewport()
                 }
             }
+            if showsMeshesTool { meshToolbarButtons(compact: compact) }
             if displayMode == .threeD {
                 if !isPlayingThisDocument {
                     EditorEnumField(
@@ -587,8 +607,55 @@ struct EditorSceneViewportView: View {
         }
         .padding(.horizontal, compact ? 4 : 12)
         .frame(maxWidth: .infinity)
-        .frame(height: AdaEngineStyleLayoutSpec.workspaceHeaderHeight)
+        .frame(height: viewportToolbarHeight)
         .background(theme.editorColors.surface)
+    }
+
+    @ViewBuilder
+    private func meshToolbarButtons(compact: Bool) -> some View {
+        EditorSceneToolbarButton(
+            title: "Meshes",
+            symbol: "\u{E9FE}",
+            identifier: "AdaEditor.SceneViewport.Meshes",
+            isSelected: viewportModel.meshEditing.isEnabled,
+            compact: compact,
+            size: meshToolbarTouchSize
+        ) {
+            annotationAgent?.sceneAnnotations.stopSelecting()
+            let enabled = !viewportModel.meshEditing.isEnabled
+            if enabled { selectViewportMode(.threeD) }
+            viewportModel.setMeshEditing(enabled)
+            redrawViewport()
+        }
+        if displayMode == .threeD {
+            EditorSceneToolbarButton(
+                title: "Show Colliders",
+                symbol: "\u{E3F4}",
+                identifier: "AdaEditor.SceneViewport.MeshColliders",
+                isSelected: viewportModel.showsMeshColliders,
+                compact: compact,
+                size: meshToolbarTouchSize
+            ) {
+                viewportModel.showsMeshColliders.toggle()
+                redrawViewport()
+            }
+        }
+    }
+
+    private var showsMeshesTool: Bool {
+        !isAssetPreview && !document.isReadOnly && resourceRootURL != nil
+    }
+
+    private var meshToolbarTouchSize: Float? {
+        #if IOS || VISIONOS || ANDROID
+            showsMeshesTool ? 44 : nil
+        #else
+            nil
+        #endif
+    }
+
+    private var viewportToolbarHeight: Float {
+        max(AdaEngineStyleLayoutSpec.workspaceHeaderHeight, meshToolbarTouchSize ?? 0)
     }
 
     private func entityMarkerVisibilityButton(compact: Bool) -> some View {
@@ -703,6 +770,9 @@ struct EditorSceneViewportView: View {
     }
 
     private var playStatusText: String {
+        if let playMeshCollisionIssue {
+            return playMeshCollisionIssue
+        }
         let warnings = document.loadSummary.warnings + runtimeWarnings
         if let firstWarning = warnings.first {
             return "Play warning: \(firstWarning)"
@@ -716,7 +786,21 @@ struct EditorSceneViewportView: View {
     }
 
     private var playStatusColor: Color {
-        (document.loadSummary.warnings + runtimeWarnings).isEmpty ? theme.editorColors.muted : theme.editorColors.purple
+        playMeshCollisionIssue == nil && (document.loadSummary.warnings + runtimeWarnings).isEmpty ? theme.editorColors.muted : theme.editorColors.purple
+    }
+
+    private func updatePlayMeshCollisionIssue(in world: World) {
+        var warning: String?
+        for owner in world.performQuery(meshCollisionOwners) {
+            guard let status = owner.components[SceneMeshCollisionStatus.self], let error = status.error else { continue }
+            warning = status.isStale
+                ? L10n.text("Mesh collider for \(owner.name) is out of date: \(error)")
+                : L10n.text("Mesh collision on \(owner.name): \(error)")
+            break
+        }
+        if playMeshCollisionIssue != warning {
+            playMeshCollisionIssue = warning
+        }
     }
 
     var showsDecalTool: Bool {

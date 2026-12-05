@@ -3,7 +3,9 @@ import AdaAssets
 import AdaCorePipelines
 import AdaECS
 @_spi(Internal) import AdaRender
+import AdaTransform
 import Foundation
+import Math
 
 /// Portable mesh alternatives, retaining the base model's node and material ordering.
 public struct Model3DSourceLOD: Codable, Equatable, Sendable {
@@ -60,6 +62,10 @@ public struct Model3DSource: Codable, Equatable, Sendable {
     /// Sidecar for the derived model's UV1 atlas, never shared back into the imported material asset.
     public var lightmapSource: String = ""
     public var lightmapIntensity: Float = 1
+    /// An array, including an empty one, represents a decorative instance group.
+    public var meshPlacements: [SceneMeshPlacement]?
+    public var staticCollision: SceneMeshStaticCollision
+    public var collisionBoxSize: Vector3
 
     public init(
         source: String = "",
@@ -74,7 +80,10 @@ public struct Model3DSource: Codable, Equatable, Sendable {
         animationModifiers: String? = nil,
         modifierBindings: [String: AnimationIKBinding3D] = [:],
         rigGraph: String? = nil,
-        rigBindings: [String: AnimationRigSceneBinding] = [:]
+        rigBindings: [String: AnimationRigSceneBinding] = [:],
+        meshPlacements: [SceneMeshPlacement]? = nil,
+        staticCollision: SceneMeshStaticCollision = .none,
+        collisionBoxSize: Vector3 = .one
     ) {
         self.animationModifiers = animationModifiers
         self.modifierBindings = modifierBindings
@@ -89,12 +98,16 @@ public struct Model3DSource: Codable, Equatable, Sendable {
         self.repeats = repeats
         self.animationGraph = animationGraph
         self.lod = lod
+        self.meshPlacements = meshPlacements
+        self.staticCollision = staticCollision
+        self.collisionBoxSize = collisionBoxSize
     }
 
     private enum CodingKeys: CodingKey {
         case source, animation, autoplay, repeats, animationGraph, animationLibraries, animationModifiers, modifierBindings
         case rigGraph, rigBindings
         case lod, voxel, morphWeights, graphMaterials, lightmapSource, lightmapIntensity
+        case meshPlacements, staticCollision, collisionBoxSize
     }
 
     public init(from decoder: Decoder) throws {
@@ -116,6 +129,9 @@ public struct Model3DSource: Codable, Equatable, Sendable {
         voxel = try container.decodeIfPresent(VoxelImportSettings.self, forKey: .voxel)
         // Scenes written before morph targets have no weights.
         morphWeights = try container.decodeIfPresent([String: Float].self, forKey: .morphWeights) ?? [:]
+        meshPlacements = try container.decodeIfPresent([SceneMeshPlacement].self, forKey: .meshPlacements)
+        staticCollision = try container.decodeIfPresent(SceneMeshStaticCollision.self, forKey: .staticCollision) ?? .none
+        collisionBoxSize = try container.decodeIfPresent(Vector3.self, forKey: .collisionBoxSize) ?? .one
     }
 
     /// The path the model asset is loaded from: ``source`` plus the import settings of a `.vox` file as an asset query.
@@ -146,6 +162,9 @@ public struct Model3DSource: Codable, Equatable, Sendable {
         try container.encode(graphMaterials, forKey: .graphMaterials)
         try container.encode(lightmapSource, forKey: .lightmapSource)
         try container.encode(lightmapIntensity, forKey: .lightmapIntensity)
+        try container.encodeIfPresent(meshPlacements, forKey: .meshPlacements)
+        if staticCollision != .none { try container.encode(staticCollision, forKey: .staticCollision) }
+        if collisionBoxSize != .one { try container.encode(collisionBoxSize, forKey: .collisionBoxSize) }
     }
 
     /// Validates the complete imported/authored clip set and graph without allocating runtime entities.
@@ -237,10 +256,26 @@ public struct Model3DSource: Codable, Equatable, Sendable {
                 graphOverrides[index] = material
             }
         }
+        if let meshPlacements {
+            return try instantiateMeshGroup(meshPlacements, model: model, graphOverrides: graphOverrides, in: world, under: owner)
+        }
         let root = model.instantiate(in: world)
         var attached = false
         defer {
             if !attached { world.removeEntity(root, recursively: true) }
+        }
+        let supportsStaticMeshCollision = StaticSceneMesh.supportsCollision(model)
+        let collision: SceneMeshCollisionGeometry?
+        let collisionError: String?
+        do {
+            guard staticCollision == .none || supportsStaticMeshCollision else {
+                throw AssetError.message("Choose a static model without animations, skinning, or morph targets.")
+            }
+            collision = try SceneMeshCollisionGeometry.prepare(model: model, renderedRoot: root, mode: staticCollision, boxSize: collisionBoxSize)
+            collisionError = nil
+        } catch {
+            collision = owner.components[SceneMeshCollisionGeometry.self]
+            collisionError = error.localizedDescription
         }
         if (!libraries.isEmpty || rigGraph != nil), let rig = model.animationRig {
             root.components[ModelAnimation3DComponent.self] = ModelAnimation3DComponent(player: try SkeletalAnimationPlayer(rig: rig, clips: clips))
@@ -312,6 +347,46 @@ public struct Model3DSource: Codable, Equatable, Sendable {
                 pending.append(contentsOf: node.children)
             }
         }
+        SceneMeshCollisionGeometry.install(collision, on: owner)
+        owner.components[Model3DSourceState.self] = .init(
+            reference: self,
+            rootEntityID: root.id,
+            supportsStaticMeshCollision: supportsStaticMeshCollision,
+            error: collisionError
+        )
+        return root
+    }
+
+    private func instantiateMeshGroup(
+        _ placements: [SceneMeshPlacement],
+        model: ModelAsset3D,
+        graphOverrides: [Int: PBRMaterial],
+        in world: World,
+        under owner: Entity
+    ) throws -> Entity {
+        guard staticCollision == .none else {
+            throw AssetError.message("Static collision is available on individually placed models.")
+        }
+        let prototype = try StaticSceneMesh.prototype(for: model)
+        let instances = placements.map { Mesh3DInstance(id: $0.id, transform: $0.transform.matrix) }
+        let batches = try prototype.makeBatches(instances: instances)
+        let root = world.spawn("Mesh Instances") {
+            Transform()
+            TransientEntity()
+        }
+        for var batch in batches {
+            if !graphOverrides.isEmpty {
+                for (index, material) in graphOverrides { batch.materials[index] = material }
+            }
+            let part = world.spawn("Mesh Part") {
+                Transform()
+                TransientEntity()
+                batch
+            }
+            root.addChild(part)
+        }
+        owner.addChild(root)
+        SceneMeshCollisionGeometry.install(nil, on: owner)
         owner.components[Model3DSourceState.self] = .init(reference: self, rootEntityID: root.id)
         return root
     }
@@ -352,11 +427,14 @@ public struct Model3DSource: Codable, Equatable, Sendable {
 public struct Model3DSourceState: Component {
     public let reference: Model3DSource
     public let rootEntityID: Entity.ID?
+    /// Indicates whether the loaded ordinary model can be assigned a static collider.
+    public let supportsStaticMeshCollision: Bool
     public let error: String?
 
-    public init(reference: Model3DSource, rootEntityID: Entity.ID? = nil, error: String? = nil) {
+    public init(reference: Model3DSource, rootEntityID: Entity.ID? = nil, supportsStaticMeshCollision: Bool = false, error: String? = nil) {
         self.reference = reference
         self.rootEntityID = rootEntityID
+        self.supportsStaticMeshCollision = supportsStaticMeshCollision
         self.error = error
     }
 }
@@ -405,6 +483,7 @@ public struct Model3DSourceSystem {
                     return
                 }
                 if let rootID = state.rootEntityID { world.removeEntity(rootID, recursively: true) }
+                SceneMeshCollisionGeometry.install(nil, on: owner)
                 owner.components[Model3DSourceState.self] = nil
             }
         }
@@ -482,6 +561,7 @@ public struct Model3DSourceSystem {
                             under: owner
                         )
                     } else {
+                        SceneMeshCollisionGeometry.install(nil, on: owner)
                         owner.components[Model3DSourceState.self] = .init(reference: reference)
                     }
                     if let previousRoot { world.removeEntity(previousRoot, recursively: true) }

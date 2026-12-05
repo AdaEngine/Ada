@@ -206,6 +206,14 @@ final class EditorSceneLiveEdits {
                 identityNamespace: result.identityNamespace,
                 assets: &assets
             )
+            if let current, let runtime,
+               keepPreviousSceneMesh(after: local, for: next, on: runtime, in: world) {
+                _ = applyPendingMetadata(current, next: next, to: runtime, in: world, relink: &relationships)
+                installed[id] = next
+                cancelJob(for: id)
+                changed = true
+                continue
+            }
             removeRepresentation(id, in: world, relink: &relationships)
             result.mergePreviewEntity(local, id: id, preparationWarning: jobs[id]?.warning)
             cancelJob(for: id)
@@ -235,6 +243,31 @@ final class EditorSceneLiveEdits {
         result.entityCount = result.editorIDsByEntityID.count
         result.warnings = result.warningsByEditorID.keys.sorted().flatMap { result.warningsByEditorID[$0, default: []] }
         viewport.publishLiveSceneEdit(result, in: world, refreshCamera: refreshCamera)
+    }
+
+    private func keepPreviousSceneMesh(after local: EditorSceneRuntimeLoadResult, for record: Record, on entity: Entity, in world: World) -> Bool {
+        let id = record.entity.id
+        guard let payload = record.entity.components[EditorBuiltInComponentType.model3DSource],
+              payload["source"]?.stringValue.isEmpty == false,
+              let candidate = local.entitiesByEditorID[id].flatMap({ world.getEntityByID($0) }),
+              let previous = entity.components[Model3DSourceState.self], previous.rootEntityID != nil,
+              candidate.components[Model3DSourceState.self]?.error != nil || (!local.warnings.isEmpty && candidate.components[Model3DSource.self] == nil)
+        else { return false }
+
+        let warning: String
+        if previous.reference.meshPlacements != nil, let placements = payload["meshPlacements"], placements != .null {
+            warning = L10n.text("Unable to update the mesh group. Previous placements are still visible.")
+        } else if entity.components[SceneMeshCollisionGeometry.self] != nil,
+                  let mode = payload["staticCollision"]?.stringValue, mode != "none" {
+            warning = L10n.text("Unable to update mesh collision. The previous collider is still active.")
+        } else {
+            return false
+        }
+
+        world.removeEntity(candidate, recursively: true)
+        result.warningsByEditorID[id] = [warning] + local.warnings
+        result.assetPathsByEditorID[id, default: []].formUnion(local.assetPathsByEditorID[id, default: []])
+        return true
     }
 
     private func runtimeEntity(_ id: String, in world: World) -> Entity? {

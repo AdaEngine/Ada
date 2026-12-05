@@ -16,6 +16,8 @@ adjustment in the Inspector and other Studio panels.
 
 The Project Navigator shows project files. Select a source file to edit it, or a `.ascn` scene to open the scene viewport. Use the scene hierarchy to select entities and the Inspector to edit their components. Use **File > New File** to create files and **File > Import Assets** to bring assets into the project.
 
+The **Place meshes and add collision** section below covers 3D levels built from GLB assets.
+
 In the editing viewport, use the eye icon in the hierarchy to hide or show
 an object. Drag the object onto another group to move it there, then use
 **Edit > Undo** or **Redo** to revisit the change. You can keep moving the
@@ -141,6 +143,40 @@ remote URLs and references escaping that directory are rejected. Missing files
 fail the bundle import. Repeated imports create another bundle without replacing
 the original. Imported materials are preserved. Imported meshes/rigs remain source
 assets; editable animation clips are stored separately as described below.
+
+## Place meshes and add collision
+
+Open a 3D `.ascn` in native Ada Studio and choose **Meshes** in the viewport
+toolbar. Import the static `.glb` files you want to use into project Assets.
+Choose a file under **Model**, set **Placement** to **Individual**, and use
+**Place** to click or tap the grid or a static surface. This works in an empty
+scene without terrain. Use the scene tools to select, move, rotate, scale,
+duplicate, or delete the resulting model entity.
+
+Use an instance group for repeated decoration such as rocks. Place copies on
+the grid, or use **Paint** and **Erase** on static scene surfaces. A stroke is
+one undo step. Select a placement in the group to adjust its transform. The
+copies share the source geometry and materials, and group placements have no
+colliders.
+
+For an individual model, select it and set **Static Collision** in the
+Inspector. Choose **Box** and adjust its dimensions for a simple crate, or
+choose **Mesh triangles** for a static floor, ramp, or opening. Use **Show
+Colliders** in the viewport to check the shape. Choose **None** to clear it.
+Skinned and animated models remain available through **Model 3D**. Mesh
+triangle generation and the instance group tools require static geometry.
+
+Try this in `Warehouse.ascn`. Place a crate on the grid, then place a GLB floor
+with a ramp and an opening. Set the crate's collision to **Box** and the floor's
+to **Mesh triangles**. Paint a decorative group on the floor, then save and
+reopen the scene. The GLB files supply geometry and materials, while the `.ascn`
+stores placements and collision settings. In **Play**, a dynamic test object
+should rest on the ramp and fall through the opening. Repeat the check in a
+native export. Use **Scene Instance** to reuse the saved warehouse in another
+level.
+
+For decoration attached to a terrain asset, see [Mesh Instancing in the terrain
+guide](Terrain.md).
 
 ## Place a 3D decal
 

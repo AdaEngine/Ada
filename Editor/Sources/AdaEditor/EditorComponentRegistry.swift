@@ -91,6 +91,7 @@ struct EditorComponentField: Equatable, Identifiable, Sendable {
     var valuePath: [String] = []
     var coding: EditorComponentFieldCoding = .standard
     var defaultValue: EditorSceneValue?
+    var enumerationLabels: [String: String] = [:]
     var minimumValue: Double?
     var numberRule: EditorInspectorNumberRule?
     var groupPath: [String] = []

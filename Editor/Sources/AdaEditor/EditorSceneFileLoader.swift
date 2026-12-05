@@ -550,6 +550,9 @@ enum EditorSceneFileLoader {
                         for child in node.children { registerNodes(child) }
                     }
                     registerNodes(root)
+                    if let error = entity.components[Model3DSourceState.self]?.error {
+                        warnings.append(L10n.text("Mesh collision on \(sceneEntity.name): \(error)"))
+                    }
                 } catch {
                     entity.components[Model3DSourceState.self] = .init(reference: reference, error: error.localizedDescription)
                     warnings.append("Failed to load model on \(sceneEntity.name): \(error.localizedDescription)")

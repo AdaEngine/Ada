@@ -10,6 +10,8 @@ extension EditorComponentRegistry {
         requiredComponentTypeNames: [EditorBuiltInComponentType.transform],
         fields: [
             EditorComponentField(key: "source", label: "Model", kind: .assetReference),
+            staticCollisionField,
+            collisionBoxSizeField,
             EditorComponentField(key: "animation", label: "Animation name", kind: .string),
             EditorComponentField(key: "autoplay", label: "Play animation", kind: .bool),
             EditorComponentField(key: "repeats", label: "Loop animation", kind: .bool),
@@ -37,6 +39,9 @@ extension EditorComponentRegistry {
             )
             source.lightmapSource = payload["lightmapSource"]?.stringValue ?? ""
             source.lightmapIntensity = payload["lightmapIntensity"]?.doubleValue.map(Float.init) ?? 1
+            source.staticCollision = try meshSetting(SceneMeshStaticCollision.self, for: "staticCollision", in: payload) ?? .none
+            source.collisionBoxSize = try meshSetting(Vector3.self, for: "collisionBoxSize", in: payload) ?? .one
+            source.meshPlacements = try meshSetting([SceneMeshPlacement].self, for: "meshPlacements", in: payload)
             if let path = payload["animationModifiers"]?.stringValue, !path.isEmpty { source.animationModifiers = path }
             if let path = payload["rigGraph"]?.stringValue, !path.isEmpty { source.rigGraph = path }
             if let bindings = payload["rigBindings"], bindings != .null {
@@ -53,6 +58,57 @@ extension EditorComponentRegistry {
             return source
         }
     )
+
+    private static let staticCollisionField: EditorComponentField = {
+        var field = EditorComponentField(key: "staticCollision", label: "Static Collision", kind: .enumeration(["none", "box", "meshTriangles"]))
+        field.defaultValue = .string("none")
+        field.enumerationLabels = ["none": "None", "box": "Box", "meshTriangles": "Mesh triangles"]
+        return field
+    }()
+
+    private static let collisionBoxSizeField: EditorComponentField = {
+        var field = EditorComponentField(key: "collisionBoxSize", label: "Box Size", kind: .vector3)
+        field.coding = .vectorObject
+        field.defaultValue = .object(["x": .double(1), "y": .double(1), "z": .double(1)])
+        return field
+    }()
+
+    static func modelFieldForInspector(
+        _ field: EditorComponentField,
+        in payload: EditorComponentPayload,
+        supportsStaticMeshCollision: Bool
+    ) -> EditorComponentField? {
+        guard field.key == "staticCollision" || field.key == "collisionBoxSize" else {
+            return field
+        }
+        guard payload["meshPlacements"] == nil || payload["meshPlacements"] == .null else {
+            return nil
+        }
+        let canChooseShape = supportsStaticMeshCollision && payload["source"]?.stringValue.lowercased().hasSuffix(".glb") == true
+        let mode = payload["staticCollision"]?.stringValue ?? "none"
+        if field.key == "collisionBoxSize" {
+            return canChooseShape && mode == "box" ? field : nil
+        }
+        if canChooseShape {
+            return field
+        }
+        guard mode != "none" else {
+            return nil
+        }
+        // An older scene or a replaced model may contain a setting it can no longer use.
+        var clearOnly = field
+        clearOnly.kind = .enumeration(["none"])
+        return clearOnly
+    }
+
+    private static func meshSetting<Value: Decodable>(
+        _ type: Value.Type, for key: String, in payload: EditorComponentPayload
+    ) throws -> Value? {
+        guard let value = payload[key], value != .null else {
+            return nil
+        }
+        return try JSONDecoder().decode(type, from: value.encoded())
+    }
 
     private static func voxelField(
         _ key: String,

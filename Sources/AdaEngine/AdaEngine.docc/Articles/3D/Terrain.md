@@ -770,6 +770,10 @@ before publication. Loaded baselines survive adoption of a new save reader.
 Native Studio's separate Mesh Instancing toolbar button opens its terrain dock. Import a self-contained GLB or VOX, select its palette entry, then paint or erase shared instances. The runtime paint/erase request path below authors the same saved placements. Actual backend pixels and the 100k-instance benchmark remain required
 before the feature is complete.
 
+For placements on the scene grid or ordinary static surfaces, use the native
+**Meshes** tool. The [Ada Studio guide](../../../../../Editor/Documentation/EditorGuide.md#place-meshes-and-add-collision)
+covers scene-owned instance groups and static model collision.
+
 ## Runtime mesh brushes
 
 `TerrainInstanceBrushSettings` selects paint or erase and a stable mesh palette ID.

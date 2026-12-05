@@ -330,7 +330,7 @@ struct EditorInspectorSidebar: View {
             boolField(text: scalarBinding)
                 .accessibilityIdentifier("AdaEditor.Inspector.Bool.\(fieldID)")
         } else if case let .enumeration(cases) = kind, isEditable {
-            EditorEnumField(cases: cases, selection: scalarBinding, accessibilityID: "AdaEditor.Inspector.Enum.\(fieldID)")
+            EditorEnumField(cases: cases, selection: scalarBinding, accessibilityID: "AdaEditor.Inspector.Enum.\(fieldID)", labels: field.enumerationLabels)
         } else if case .color = kind, isEditable {
             colorField(fieldID: fieldID, value: value, text: scalarBinding)
         } else if case .assetReference = kind, isEditable {

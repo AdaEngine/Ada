@@ -27,6 +27,11 @@ entity templates, rename/delete/duplicate/copy/paste/reparent operations.
 Reusable nested scenes through `SceneInstance` already exist.
 2D/3D viewport modes, camera navigation, picking, grid/rulers/orientation helpers
 and Move/Scale/Rotate tools. Scene edits have undo/redo.
+The native **Meshes** tool places imported GLBs on the grid or static scene
+surfaces. It supports individual objects and shared decorative instance groups
+stored in `.ascn`. Individual models can use optional static box or model triangle
+collision, with a viewport overlay for inspection. See [Place meshes and add
+collision](../EditorGuide.md#place-meshes-and-add-collision).
 The native viewport's Terrain tool creates height-field ground and sculpts it
 with Raise/Lower/Smooth/Flatten brushes, radius/strength controls and a surface
 ring. Brush controls and Create Terrain live in a dock below the viewport. Its Sculpt, Materials, Mesh Instancing and Height Generator tabs share the active viewport's state and clear with its action owner. Source strokes publish coherent worker batches while dragging and save one resource URI version on release. The blue surface ring invalidates captured annotations when hover or published geometry changes. A stroke commits one document-history edit; Escape restores its original

@@ -134,6 +134,56 @@ enum EditorMeshPicking {
         let normal: Vector3
     }
 
+    static func staticSurface(ray: Ray, world: World) -> Vector3? {
+        staticSurfaceDistance(ray: ray, world: world).map { ray.origin + ray.direction * $0 }
+    }
+
+    private static func staticSurfaceDistance(ray: Ray, world: World) -> Float? {
+        var distance = Float.greatestFiniteMagnitude
+        for entity in world.getEntities() {
+            guard let mesh = entity.components[Mesh3DComponent.self]?.mesh, !mesh.hasMorphTargets,
+                  entity.components[SkinnedMesh3DComponent.self] == nil,
+                  let matrix = EditorPicking.worldMatrix(for: entity, requiringVisible: true),
+                  let hit = staticMeshDistance(ray: ray, mesh: mesh, matrix: matrix, maximum: distance) else { continue }
+            distance = hit
+        }
+        return distance < .greatestFiniteMagnitude ? distance : nil
+    }
+
+    static func instanceHit(ray: Ray, owner: Entity) -> UInt64? {
+        guard let world = owner.world,
+              let rootID = owner.components[Model3DSourceState.self]?.rootEntityID,
+              let root = world.getEntityByID(rootID) else {
+            return nil
+        }
+        var pending = [root]
+        var distance = staticSurfaceDistance(ray: ray, world: world) ?? .greatestFiniteMagnitude
+        var id: UInt64?
+        while let entity = pending.popLast() {
+            pending.append(contentsOf: entity.children)
+            guard let batch = entity.components[Mesh3DInstancesComponent.self],
+                  let matrix = EditorPicking.worldMatrix(for: entity, requiringVisible: true) else { continue }
+            for instance in batch.instances {
+                let worldMatrix = matrix * instance.transform
+                if let hit = staticMeshDistance(ray: ray, mesh: batch.mesh, matrix: worldMatrix, maximum: distance) {
+                    distance = hit
+                    id = instance.id
+                }
+            }
+        }
+        return id
+    }
+
+    private static func staticMeshDistance(ray: Ray, mesh: Mesh, matrix: Transform3D, maximum: Float) -> Float? {
+        guard let local = EditorPicking.localRay(ray, matrix: matrix) else {
+            return nil
+        }
+        guard let minimum = EditorPicking.rayAABBIntersectionDistance(ray: local, aabb: mesh.bounds), minimum <= maximum else {
+            return nil
+        }
+        return intersection(ray: local, mesh: mesh, skin: [], maximumDistance: maximum)?.distance
+    }
+
     static func decalHit(
         ray: Ray, world: World, authoredEntities: [String: Entity.ID], editorIDs: [Entity.ID: String], cameraID: Entity.ID?
     ) -> DecalHit? {
