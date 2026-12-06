@@ -1,20 +1,20 @@
-# Текстурное меню AdaUI
+# AdaUI Textured Menu
 
-`Menu.ui` — UI document fixture для проверки AdaUI resource loading.
-Текстуры взяты из Kenney UI Pack 2.0; исходная лицензия CC0 находится в `License.txt`.
+`Menu.ui` is a UI document fixture for testing AdaUI resource loading.
+The textures come from Kenney UI Pack 2.0. The original CC0 license is in `License.txt`.
 
-## Запуск на macOS
+## Run on macOS
 
-Интерактивный Swift пример находится в AdaExamples.
+The interactive Swift example is in AdaExamples.
 
 ## UI Designer
 
-Откройте `Menu.ui` из проекта, содержащего эту папку и PNG рядом с файлом.
-У Image доступны `capTop`, `capLeading`, `capBottom`, `capTrailing`.
-Добавьте к Button модификатор `textureButtonStyle`; задайте относительные пути
-`normal`, `highlighted`, `pressed`, `disabled` и четыре поля `cap*`.
-Пока пути редактируются как текстовые поля; специального графического инструмента нарезки нет.
-После изменения библиотек требуется пересобрать AdaEditor.
+Open `Menu.ui` from a project that includes this folder, with the PNGs alongside the file.
+The Image control supports `capTop`, `capLeading`, `capBottom`, and `capTrailing`.
+Add the `textureButtonStyle` modifier to the Button and supply relative texture paths for
+`normal`, `highlighted`, `pressed`, and `disabled` along with the four `cap*` fields.
+Edit the paths in the text fields. A graphical slicing tool is still unavailable.
+Rebuild AdaEditor after changing the libraries.
 
 ## Swift
 
@@ -32,10 +32,10 @@ Button(action: startGame) {
 .buttonStyle(skin)
 ```
 
-Для панелей: `panelImage.resizable(capInsets: .init(8))`.
-Значения границ задаются в исходных пикселях, соответствующих единицам layout.
-Для ассетов Double увеличьте размеры границ с учётом требуемого масштаба.
-Слишком большие границы ограничиваются размерами исходника с сохранением центрального пикселя;
-отрицательные значения Swift API ограничиваются нулём. В `.ui` неверные значения дают диагностику.
-Если целевая область меньше суммы границ, края пропорционально уменьшаются.
-Неуказанная текстура состояния заменяется normal; focused использует highlighted.
+For panels, use `panelImage.resizable(capInsets: .init(8))`.
+Specify insets in source pixels that correspond to layout units.
+For Double assets, increase the insets according to the required scale.
+Insets that exceed the source dimensions are clamped to preserve the center pixel.
+The Swift API clamps negative values to zero. Invalid values in `.ui` produce diagnostics.
+If the destination is smaller than the sum of the insets, the edges shrink proportionally.
+Unspecified state textures fall back to normal. The focused state uses highlighted.

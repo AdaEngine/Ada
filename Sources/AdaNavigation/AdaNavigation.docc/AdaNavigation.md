@@ -158,7 +158,7 @@ Click the floor to choose a destination. Buttons cycle goals, toggle the mesh,
 reset the robot and rebake the playground. The displayed cyan mesh and yellow
 route come from the actual navigation queries.
 The robot initially patrols four goals using the bundled `NavigationRobot.ada`. Clicking the
-floor switches to manual goals; the **Патруль AdaScript** button resumes the script.
+floor switches to manual goals. Use the AdaScript patrol button to resume the script.
 
 `NavigationDemo --validate` runs the same fixture, file round trip, automatic
 requests and physics movement without creating a renderer. To build without GPU

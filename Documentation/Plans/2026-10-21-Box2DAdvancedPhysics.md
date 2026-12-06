@@ -2,7 +2,7 @@
 
 - **Created:** 2026-10-21.
 - **Request:** both new annotations in this chat: body settings, advanced materials and full contact data; large-world coordinates and advanced world solver controls.
-- **Approval:** user approved the complete map and strategy A on 2026-10-21 ("ДЯДЯ, ДАВАЙ").
+- **Approval:** The user approved the complete map and strategy A on 2026-10-21 (“Go ahead,” translated from Russian).
 - **Trunk:** main. The prerequisite feature stack is locally validated through d27442f08 on codex/box2d-15-mechanism-character-demos; all changes are consolidated in draft PR #197 targeting main. Publication does not mean merged.
 - **Workspace:** reuse the attached box2d-feature-coverage worktree. Preserve the primary checkout's unrelated Shader Graph / Editor changes.
 - **Budgets:** target <=600 added+removed reviewable source/test/demo lines per slice; cap 1000. Markdown and vendor sources excluded from this count, but vendor changes still require explicit review and tests. Re-slice before exceeding the target; estimates are not measured diffs.
@@ -46,7 +46,7 @@ Out of scope: converting all engine matrices/mesh math or 3D physics to Double, 
 
 **B — optional precision build configuration.** Keep the default single-precision build and add an explicit package build configuration that sets both the Box2D ABI and Swift bridge mode consistently. The same advanced APIs must work in both configurations, with precision guarantees conditional on the build. This preserves the default native memory footprint but requires two clean build/test matrices and careful handling of package consumers and ABI mismatches. This changes the precision rows below and needs a revised map before implementation.
 
-Approval of A includes the complete map below. Publication was separately authorized on 2026-10-21 ("делай пр"); the user subsequently requested a single consolidated draft PR #197 targeting main.
+Approval of A includes the complete map below. The user separately authorized publication on 2026-10-21 (“Open a PR,” translated from Russian) and subsequently requested a single consolidated draft PR #197 targeting main.
 
 ## Slices
 
