@@ -329,6 +329,99 @@ extension Render3DGPUTests {
             }
             #expect(results.allSatisfy { $0.frameMilliseconds > 0 && $0.freeRunningMilliseconds > 0 })
         }
+
+        private struct Motion {
+            var frameMilliseconds: [Double] = []
+            var gpuMilliseconds: [Double] = []
+            var illuminationMilliseconds: [Double] = []
+            var memoryBytes = 0
+            var representedMeshes = 0
+        }
+
+        private static func median(_ values: [Double]) -> Double {
+            values.isEmpty ? 0 : values.sorted()[values.count / 2]
+        }
+
+        /// The heavy scene with a camera that travels and objects that move every frame.
+        private static func measureMotion(_ method: GlobalIlluminationMethod3D, size: SizeInt, frames: Int) async throws -> Motion {
+            let scene = try await makeScene(size: size, temporalScale: nil, localLights: true)
+            try scene.configure { $0.globalIllumination = method }
+            let box = Mesh.generateCube(size: .one, renderDevice: scene.device)
+            let movers = (0..<16).map { index in
+                scene.app.main.spawn("Mover \(index)") {
+                    Mesh3DComponent(mesh: box, materials: [PBRMaterial()])
+                    Transform(position: [Float(index) - 8, 1.5, 2])
+                }
+            }
+            let start = try #require(scene.camera.components[Transform.self])
+            let renderWorld = try #require(scene.app.getSubworldBuilder(by: .renderWorld)?.main)
+            var step = 0
+            func advance() async throws {
+                step += 1
+                var camera = start
+                camera.position.x += 6 * Math.sin(Float(step) * 0.016)
+                scene.camera.components[Transform.self] = camera
+                for (index, mover) in movers.enumerated() {
+                    let height = 1.5 + Math.sin(Float(step) * 0.05 + Float(index))
+                    mover.components[Transform.self] = Transform(position: [Float(index) - 8, height, 2])
+                }
+                try await scene.app.update()
+            }
+            var result = Motion()
+            for _ in 0..<180 {
+                try await advance()
+            }
+            for _ in 0..<frames {
+                let begin = ContinuousClock.now
+                try await advance()
+                let elapsed = begin.duration(to: .now)
+                result.frameMilliseconds.append(Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15)
+            }
+            for _ in 0..<frames {
+                let metrics = Render3DPerformanceMetrics(warmupSamples: 0, synchronizesPasses: true)
+                renderWorld.insertResource(metrics)
+                try await advance()
+                result.gpuMilliseconds.append(metrics.totalAverageMilliseconds)
+                if let sample = metrics.samples.first(where: { $0.pass == "globalIllumination" }) {
+                    result.illuminationMilliseconds.append(sample.averageMilliseconds)
+                }
+            }
+            let statistics = renderWorld.getResource(Render3DGlobalIlluminationStatistics.self)
+            if let snapshot = statistics?.snapshots["\(scene.camera.id)"] {
+                result.memoryBytes = snapshot.memoryBytes
+                result.representedMeshes = snapshot.representedMeshes
+            }
+            return result
+        }
+
+        /// SC-003 and SC-004 of specification 009. Timings are recorded; only the memory budget is asserted.
+        @Test(.enabled(if: Self.enabled))
+        func dynamicGlobalIlluminationBudgets() async throws {
+            let size = Self.size
+            let frames = Int(ProcessInfo.processInfo.environment["ADAENGINE_PERF_FRAMES"] ?? "") ?? 180
+            let off = try await Self.measureMotion(.off, size: size, frames: frames)
+            let on = try await Self.measureMotion(.dynamic, size: size, frames: frames)
+            func milliseconds(_ value: Double) -> String { String(format: "%.3f", value) }
+            func row(_ name: String, _ motion: Motion) -> String {
+                "| \(name) | \(milliseconds(Self.median(motion.gpuMilliseconds))) | \(milliseconds(Self.median(motion.illuminationMilliseconds))) | "
+                    + "\(milliseconds(Self.median(motion.frameMilliseconds))) | \(milliseconds(motion.frameMilliseconds.max() ?? 0)) |"
+            }
+            let report = [
+                "Moving camera and 16 moving boxes among \(Self.grid * Self.grid) spheres, \(size.width)x\(size.height), \(frames) frames.",
+                "Memory \(on.memoryBytes) bytes, \(on.representedMeshes) represented meshes.",
+                "| method | median GPU ms | median globalIllumination ms | median frame ms | longest frame ms |",
+                "| --- | ---: | ---: | ---: | ---: |",
+                row("off", off),
+                row("dynamic", on)
+            ].joined(separator: "\n")
+            print("GI PERF REPORT\n" + report)
+            if let path = ProcessInfo.processInfo.environment["ADAENGINE_PERF_OUTPUT"] {
+                try report.write(toFile: path, atomically: true, encoding: .utf8)
+            }
+            #expect(on.illuminationMilliseconds.count == frames)
+            #expect(on.representedMeshes > 0)
+            #expect(on.memoryBytes > 0 && on.memoryBytes <= 128 * 1024 * 1024)
+        }
     }
 }
 #endif

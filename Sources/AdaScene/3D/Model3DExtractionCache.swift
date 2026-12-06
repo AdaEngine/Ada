@@ -32,6 +32,7 @@ struct Model3DExtractionCache: Resource {
         MeshLOD3DComponent.identifier, Visibility.identifier, NoFrustumCulling.identifier,
         RelationshipComponent.identifier, SkinnedMesh3DComponent.identifier, MorphWeights3DComponent.identifier,
         MeshTerrain3DSourceMask.identifier, PathTracingGeometry3D.identifier,
+        GlobalIlluminationOccluder3D.identifier, TerrainTile3DComponent.identifier,
     ]
     private var cursor: UInt64?
     private struct MaterialSlot {
@@ -62,6 +63,8 @@ struct Model3DExtractionCache: Resource {
         morphs: Query<Entity, MorphWeights3DComponent>,
         terrainMasks: Query<Entity, MeshTerrain3DSourceMask>,
         pathTracingRoles: Query<Entity, PathTracingGeometry3D>? = nil,
+        occluders: Query<Entity, GlobalIlluminationOccluder3D>? = nil,
+        terrainTiles: Query<Entity, TerrainTile3DComponent>? = nil,
         sources: inout ExtractedMesh3DSources,
         animatedBounds: inout AnimatedBounds3D,
         skinning: inout Skinning3DUniforms,
@@ -119,22 +122,17 @@ struct Model3DExtractionCache: Resource {
         }
         var roleComponents: [Entity.ID: PathTracingGeometry3D] = [:]
         pathTracingRoles?.batched().forEach { entity, role in roleComponents[entity.id] = role }
-        if !roleComponents.isEmpty, parents.isEmpty {
+        var occluderComponents: [Entity.ID: Bool] = [:]
+        occluders?.batched().forEach { entity, value in occluderComponents[entity.id] = value.isOccluder }
+        if !roleComponents.isEmpty || !occluderComponents.isEmpty, parents.isEmpty {
             hierarchy.batched().forEach { entity, relationship in parents[entity.id] = relationship.parent }
         }
-        var resolvedRoles: [Entity.ID: PathTracingGeometry3D?] = [:]
-        func role(_ id: Entity.ID) -> PathTracingGeometry3D? {
-            if roleComponents.isEmpty {
-                return nil
-            }
-            if let value = resolvedRoles[id] {
-                return value
-            }
-            // A provisional value also bounds malformed cyclic hierarchies.
-            resolvedRoles[id] = .some(nil)
-            let value = roleComponents[id] ?? parents[id].flatMap(role)
-            resolvedRoles[id] = .some(value)
-            return value
+        var inheritedRoles = Model3DInheritedValues(roleComponents)
+        var inheritedOccluders = Model3DInheritedValues(occluderComponents)
+        var terrain: Set<Entity.ID> = []
+        terrainTiles?.batched().forEach { entity, _ in terrain.insert(entity.id) }
+        func occludes(_ id: Entity.ID) -> Bool {
+            !terrain.contains(id) && inheritedOccluders.value(for: id, parents: parents) != false
         }
         var roles = false
         var resolvedHidden: [Entity.ID: Bool] = [:]
@@ -174,10 +172,11 @@ struct Model3DExtractionCache: Resource {
             }
             let forceVisible = forced.contains(entity.id)
             let matrix = global.matrix
-            let pathTracing = role(entity.id)
+            let pathTracing = inheritedRoles.value(for: entity.id, parents: parents)
             if pathTracing != nil { roles = true }
+            let occluding = occludes(entity.id)
             if let entry = entries[key], entry.isStatic, palette == nil, morphByEntity[entity.id] == nil,
-                storage[entry.index].pathTracing == pathTracing,
+                storage[entry.index].pathTracing == pathTracing, storage[entry.index].occludes == occluding,
                 entry.meshRevision == component.extractionRevision, entry.lodRevision == lod?.extractionRevision,
                 entry.terrainMaskRevision == mask?.revision, entry.decalRevision == decalState?.revision {
                 let index = entry.index
@@ -244,6 +243,7 @@ struct Model3DExtractionCache: Resource {
             )
             source.decals = decalState?.draws ?? [:]
             source.pathTracing = pathTracing
+            source.occludes = occluding
             source.pathTracingMaximumDistance = lod?.pathTracingMaximumDistance
             if index == storage.count {
                 storage.append(source)
@@ -273,10 +273,11 @@ struct Model3DExtractionCache: Resource {
             let matrix = global.matrix
             let lod = lodByEntity[entity.id]
             let forced = forced.contains(entity.id)
-            let pathTracing = role(entity.id)
+            let pathTracing = inheritedRoles.value(for: entity.id, parents: parents)
             if pathTracing != nil { roles = true }
+            let occluding = occludes(entity.id)
             if let entry = entries[key], entry.meshRevision == component.extractionRevision, entry.lodRevision == lod?.extractionRevision,
-                storage[entry.index].pathTracing == pathTracing {
+                storage[entry.index].pathTracing == pathTracing, storage[entry.index].occludes == occluding {
                 let index = entry.index
                 seen[index] = true
                 if storage[index].transform != matrix {
@@ -330,6 +331,7 @@ struct Model3DExtractionCache: Resource {
             source.instances = component.instances
             source.previousInstances = previousInstances
             source.pathTracing = pathTracing
+            source.occludes = occluding
             source.pathTracingMaximumDistance = lod?.pathTracingMaximumDistance
             if index == storage.count {
                 storage.append(source)

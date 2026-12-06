@@ -45,6 +45,7 @@ public struct Main3DRenderNode: RenderNode {
     @Res<ExtractedEnvironment3D> private var environments
     @ResMut<IBL3DScratch> private var ibl
     @ResMut<SurfaceLighting3DViews> private var surfaceLighting
+    @ResMut<SkyVisibility3DViews> private var sky
 
     @ResMut<LocalLighting3DGPUScratch> private var localUniforms
 
@@ -90,6 +91,7 @@ public struct Main3DRenderNode: RenderNode {
         _environments.update(from: world)
         _ibl.update(from: world)
         _surfaceLighting.update(from: world)
+        _sky.update(from: world)
         _renderDevice.update(from: world)
         let activeViews = Array(cameraTargets.activeCameraIDs)
         lightingScratch.cache.retainViews(activeViews)
@@ -120,6 +122,8 @@ public struct Main3DRenderNode: RenderNode {
 
         var submitted: CommandBuffer?
         var visibilityCommand: CommandBuffer?
+        // Submitted before the main pass when the sky trace is timed on its own.
+        var precedingCommands: [any CommandBuffer] = []
         try query.forEach { entity, camera, target, uniform, source in
             if entity != view {
                 return
@@ -258,7 +262,7 @@ public struct Main3DRenderNode: RenderNode {
             }
             let tileMaskBuffer = lightTiles.write(view: source.entityId, masks: tileMasks, device: renderDevice.renderDevice)
 
-            let commandBuffer = renderContext.commandQueue.makeCommandBuffer()
+            var commandBuffer = renderContext.commandQueue.makeCommandBuffer()
             if !pathTracingOverlaysOnly && !tracingRequested {
                 var meshletSettings = environments.environments[source.entityId]?.meshVisibility ?? .init()
                 if showsWireframe { meshletSettings.meshlets = .cpuReference; meshletSettings.gpuOcclusion = false }
@@ -306,6 +310,29 @@ public struct Main3DRenderNode: RenderNode {
                 encoder.endRenderPass()
             } else if !pathTracingOverlaysOnly {
                 surfaceLighting.textures.removeValue(forKey: source.entityId)
+            }
+            // The visibility of the sky is traced from its own depth before the surfaces are shaded.
+            var skyTexture: Texture2D?
+            if !pathTracingOverlaysOnly && !tracingRequested && !showsWireframe && environmentSettings.debugView != .meshlets
+                && camera.rasterizationRateMap == nil {
+                let skyView = SkyVisibility3DViews.View(
+                    camera: source.entityId,
+                    entity: view,
+                    size: sceneColor.size,
+                    viewport: camera.viewport.rect,
+                    uniform: uniform,
+                    drawUniform: drawUniform
+                )
+                skyTexture = try sky.encode(
+                    view: skyView,
+                    items: visibleItems,
+                    world: context.world,
+                    queue: renderContext.commandQueue,
+                    metrics: metrics,
+                    command: &commandBuffer,
+                    preceding: &precedingCommands,
+                    device: renderDevice.renderDevice
+                )
             }
             let shadowSettings = environmentSettings.shadows
             let surfaceConstants = surfaceLighting.uniforms.write(SurfaceLighting3DUniform(
@@ -450,6 +477,15 @@ public struct Main3DRenderNode: RenderNode {
             wireframe.isEnabled = showsWireframe && !pathTracingOverlaysOnly
             defer { wireframe.isEnabled = false; wireframe.drawingEdges = false }
 
+            let skyPass = context.world.getRefResource(ActiveSkyVisibility3DPass.self)
+            skyPass.wrappedValue.isEnabled = skyTexture != nil
+            defer { skyPass.wrappedValue.isEnabled = false }
+            if let skyTexture {
+                renderPass.setResourceSet(.init(bindings: [
+                    .init(binding: 56, shaderStages: .fragment, resource: .texture(skyTexture))
+                ]), index: 0)
+            }
+
             let drawStall = PerformanceStallProbe.begin()
             defer { PerformanceStallProbe.end("Main3D.EncodeDraws", since: drawStall, count: visibleItems.count) }
             if !visibleItems.isEmpty {
@@ -491,6 +527,9 @@ public struct Main3DRenderNode: RenderNode {
 
         if let visibilityCommand {
             if let metrics { await metrics.commit(visibilityCommand) } else { visibilityCommand.commit() }
+        }
+        for command in precedingCommands {
+            if let metrics { await metrics.commit(command) } else { command.commit() }
         }
         if let submitted {
             if let metrics { await metrics.commit(submitted) } else { submitted.commit() }

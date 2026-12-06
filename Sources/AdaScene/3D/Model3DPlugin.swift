@@ -140,6 +140,8 @@ func ExtractModel3D(
     MorphWeights3DComponent>>,
     _ terrainMasks: Extract<Query<Entity, MeshTerrain3DSourceMask>>,
     _ pathTracingRoles: Extract<Query<Entity, PathTracingGeometry3D>>,
+    _ occluders: Extract<Query<Entity, GlobalIlluminationOccluder3D>>,
+    _ terrainTiles: Extract<Query<Entity, TerrainTile3DComponent>>,
     _ morphUniforms: ResMut<Morph3DUniforms>,
     _ sources: ResMut<ExtractedMesh3DSources>,
     _ animatedBounds: ResMut<AnimatedBounds3D>,
@@ -167,6 +169,8 @@ func ExtractModel3D(
         morphs: morphs.wrappedValue,
         terrainMasks: terrainMasks.wrappedValue,
         pathTracingRoles: pathTracingRoles.wrappedValue,
+        occluders: occluders.wrappedValue,
+        terrainTiles: terrainTiles.wrappedValue,
         sources: &sources.wrappedValue,
         animatedBounds: &animatedBounds.wrappedValue,
         skinning: &skinningUniforms.wrappedValue,
@@ -249,6 +253,16 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
                 .union(edges ? .wireframe : [])
                 .union(decals == nil ? [] : .decals)
         )
+        var drawConfiguration = configuration
+        // Blended surfaces are not in the depth prepass, so they keep unattenuated sky light.
+        if !isMotion && !isContact && !edges && !configuration.blended && world.getResource(ActiveSkyVisibility3DPass.self)?.isEnabled == true {
+            drawConfiguration = PBR3DConfiguration(
+                vertex: configuration.vertex,
+                blended: false,
+                temporalDepth: configuration.temporalDepth,
+                features: configuration.features.union(.skyVisibility)
+            )
+        }
         var pipeline: any RenderPipeline
         if isContact {
             let pipelines = world.getRefResource(RenderPipelines<ContactDepth3DPipeline>.self)
@@ -258,7 +272,7 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
             pipeline = pipelines.wrappedValue.pipeline(for: configuration, device: renderDevice)
         } else {
             let pipelines = world.getRefResource(RenderPipelines<PBR3DPipeline>.self)
-            pipeline = pipelines.wrappedValue.pipeline(for: configuration, device: renderDevice)
+            pipeline = pipelines.wrappedValue.pipeline(for: drawConfiguration, device: renderDevice)
         }
         let usesGraph = (!isMotion && !isContact) || (item.material as? PBRMaterial)?.effectiveAlphaMode != .opaque
         if usesGraph, let graph = (item.material as? PBRMaterial)?.graphMaterial {
@@ -267,8 +281,8 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
                     material: graph,
                     base: pipeline,
                     device: renderDevice,
-                    variant: "pbr:\(isMotion):\(isContact):\(configuration.blended):\(configuration.temporalDepth):\(configuration.features.rawValue)",
-                    features: configuration.features,
+                    variant: "pbr:\(isMotion):\(isContact):\(drawConfiguration.blended):\(drawConfiguration.temporalDepth):\(drawConfiguration.features.rawValue)",
+                    features: drawConfiguration.features,
                     template: ShaderGraph3DPipeline.surfaceTemplatePath(isContact ? "directional_shadow_3d" : (isMotion ? "motion_3d" : "flat3d"))
                 )
             } catch {

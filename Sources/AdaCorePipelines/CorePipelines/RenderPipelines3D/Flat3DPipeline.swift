@@ -268,6 +268,7 @@ final class PBR3DShaderVariants: @unchecked Sendable {
             // Morph changes the vertex contract too. These defines remain mandatory even when a layer fails.
             let required = features.intersection([
                 .hybridReflection, .morph, .diffuseSurface, .lightmap, .irradianceGrid, .terrain, .wireframe, .pathTracingSurface, .decals,
+                .skyVisibility,
             ])
             if required.isEmpty {
                 variant = fallback

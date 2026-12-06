@@ -27,6 +27,9 @@ public struct TextureDescriptor {
     /// Number of images in a 2D array texture. Other texture types retain their existing dimensions.
     public var arrayLength: Int = 1
 
+    /// Number of depth slices of a 3D texture. Other texture types ignore it.
+    public var depth: Int = 1
+
     /// The number of mipmap levels for this texture.
     public var mipmapLevel: Int
 

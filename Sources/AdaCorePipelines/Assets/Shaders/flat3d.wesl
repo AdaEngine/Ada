@@ -130,6 +130,8 @@ struct SurfaceLighting3DUniform {
 @if(ADA_DECALS) @group(0) @binding(53) var decalProjection: texture_2d<f32>;
 @if(ADA_DECALS) @group(0) @binding(54) var decalAtlas: texture_2d<f32>;
 @if(ADA_DECALS) @group(0) @binding(55) var decalSampler: sampler;
+// Half resolution: r is the visibility of the sky, g the camera distance it was traced at.
+@if(ADA_SKY_VISIBILITY) @group(0) @binding(56) var u_SkyVisibility: texture_2d<f32>;
 
 @if(ADA_DECALS)
 fn decalProjectionTexel(index: u32) -> vec4f {
@@ -567,6 +569,35 @@ fn samplePrefiltered(inputDirection: vec3f, roughness: f32) -> vec3f {
     return mix(left, right, layer - lower);
 }
 
+@if(ADA_SKY_VISIBILITY)
+fn adaSkyVisibility() -> f32 {
+    // Depth-aware upsampling, so that light does not bleed across silhouettes.
+    let size = vec2i(textureDimensions(u_SkyVisibility, 0));
+    let coordinate = Input.position.xy * 0.5 - vec2f(0.5);
+    let base = vec2i(floor(coordinate));
+    let t = coordinate - floor(coordinate);
+    let distance = length(Input.viewPosition);
+    var sum = 0.0;
+    var total = 0.0;
+    for (var i = 0; i < 4; i += 1) {
+        let offset = vec2i(i & 1, i >> 1);
+        let texel = textureLoad(u_SkyVisibility, clamp(base + offset, vec2i(0), size - vec2i(1)), 0);
+        let bilinear = abs(1.0 - f32(offset.x) - t.x) * abs(1.0 - f32(offset.y) - t.y);
+        let weight = (bilinear + 0.001) * exp(-abs(texel.g - distance) / (0.02 * distance + 0.02));
+        sum += texel.r * weight;
+        total += weight;
+    }
+    if total < 1.0e-6 {
+        return textureLoad(u_SkyVisibility, clamp(vec2i(Input.position.xy * 0.5), vec2i(0), size - vec2i(1)), 0).r;
+    }
+    return sum / total;
+}
+
+@if(!ADA_SKY_VISIBILITY)
+fn adaSkyVisibility() -> f32 {
+    return 1.0;
+}
+
 struct EnvironmentResult {
     color: vec3f,
     bakedPart: vec3f,
@@ -583,7 +614,7 @@ fn environmentLighting(
     let f0 = mix(g_Dielectric, baseColor, metallic);
     let fresnel = f0 + (max(vec3f(1.0 - roughness), f0) - f0) * pow(1.0 - ndotv, 5.0);
     let diffuseWeight = (vec3f(1.0) - fresnel) * (1.0 - metallic);
-    let irradiance = textureSampleLevel(u_Irradiance, u_IBLSampler, environmentUV(worldNormal), 0.0).rgb;
+    let irradiance = textureSampleLevel(u_Irradiance, u_IBLSampler, environmentUV(worldNormal), 0.0).rgb * adaSkyVisibility();
     var reflectionNormal = worldNormal;
     if hasAnisotropy() {
         // Bend the reflection toward the stretched direction so the environment smears along it (Filament).
@@ -1534,7 +1565,7 @@ fn flat3d_fragment(input: Flat3DVertex, @builtin(front_facing) frontFacing: bool
     }
     var directLighting = evaluateDirect(normal, viewDirection, lightDirection, baseColor.rgb, metallic, roughness, radiance) * shadowVisibility;
     directLighting += additionalLighting(normal, viewDirection, baseColor.rgb, metallic, roughness);
-    var ambient = baseColor.rgb * (1.0 - metallic) * max(directional.u_LightRadianceAmbient.w, 0.0);
+    var ambient = baseColor.rgb * (1.0 - metallic) * max(directional.u_LightRadianceAmbient.w, 0.0) * adaSkyVisibility();
     let baked = adaBakedDiffuse(
         Input.worldPosition, normalize(upperLeft(ibl.u_EnvironmentInverseView) * normal), Input.textureCoordinate1,
         pbr.u_LightmapScaleOffset, pbr.u_BakedParameters

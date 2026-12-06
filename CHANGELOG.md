@@ -4,6 +4,7 @@
 
 ### Rendering and assets
 
+- Added the first milestone of dynamic global illumination: an opt-in `dynamic` method that traces the sky visibility of surfaces from distance fields of the scene geometry at runtime, without a bake or ray tracing hardware. It darkens environment and ambient light in enclosed spaces and reports status and debug views. Bounce light and reflections are not part of it yet. [Dynamic global illumination](Sources/AdaEngine/AdaEngine.docc/Articles/3D/DynamicGlobalIllumination.md)
 - Moved the renderer to SAGA with Metal on macOS, iOS, tvOS, and visionOS, Vulkan on Windows, Linux, and Android, and WebGPU in the browser. Engine shaders now use WESL. [SAGA migration](https://github.com/AdaEngine/Ada/pull/214) · [WESL shader guide](https://github.com/AdaEngine/Ada/blob/98ab5309e/Sources/AdaEngine/AdaEngine.docc/Articles/Developers/WESLShaders.md)
 - Added physically based 3D rendering, meshlet culling, temporal reconstruction, and more lighting options, including diffuse global illumination, soft and contact shadows, hybrid reflections, and CORTAO ambient occlusion with bent normals. [PBR](https://github.com/AdaEngine/Ada/pull/118) · [Rendering guide](https://github.com/AdaEngine/Ada/blob/98ab5309e/Documentation/RenderingFoundation.md)
 - Added procedural atmosphere and volumetric clouds, seeded Perlin and fractal noise, and opt-in Neutral and Filmic camera presets. [Atmosphere](https://github.com/AdaEngine/Ada/pull/216) · [Noise](https://github.com/AdaEngine/Ada/pull/217) · [Camera presets](https://github.com/AdaEngine/Ada/pull/249)
