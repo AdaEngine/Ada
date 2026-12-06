@@ -1,56 +1,56 @@
-# Web Player: экспорт AdaScript-проекта с iPad
+# Web Player — Exporting an AdaScript Project from iPad
 
-Статус: профили `views` (runtime API 1–2) и `scene` (runtime API 3).
-Описание первоначального прототипа API 1 сохранено ниже; расширение ресурсов
-описано в [AdaExamples/WebPlayer/ShaderGallery](https://github.com/AdaEngine/AdaExamples/tree/main/Examples/EngineDemos/Demos/WebPlayer/ShaderGallery/README.md).
+The supported profiles are `views` (runtime API 1–2) and `scene` (runtime API 3).
+The original API 1 prototype is documented below. See
+[AdaExamples/WebPlayer/ShaderGallery](https://github.com/AdaEngine/AdaExamples/tree/main/Examples/EngineDemos/Demos/WebPlayer/ShaderGallery/README.md) for the expanded resource support.
 
-## Профиль scene и запуск из AdaEditor
+## The scene profile and launching from AdaEditor
 
-AdaScript-проект с `runtime.entry.scene` упаковывается вместе с `.ada`-исходниками,
-`.ascn`, ресурсами и настройками ввода. Web Player запускает ECS-системы и
-поддерживает компоненты сцены `Transform`, `Visibility` и `TileMapComponent`.
-Другие компоненты сцены редактор отклоняет до экспорта.
+An AdaScript project with `runtime.entry.scene` is packaged with its `.ada` sources,
+`.ascn` files, assets, and input settings. Web Player runs ECS systems and supports
+the `Transform`, `Visibility`, and `TileMapComponent` scene components.
+The editor rejects other scene components before export.
 
-Мультиплеер включается только при плагине `multiplayer`. В этом случае браузер
-предлагает создать комнату, войти по коду или играть одному. Для сетевой комнаты
-используется одноразовый билет AdaEngine Cloud и `CloudWebSocketTransport`;
-одиночной игре Cloud-аккаунт, билет и relay не требуются. Билеты передаются
-локальному серверу редактора в памяти процесса и не входят в экспорт.
+Multiplayer requires the `multiplayer` plugin. With the plugin enabled, the browser
+offers to create a room, join by code, or play alone. A multiplayer room uses a
+one-time AdaEngine Cloud ticket and `CloudWebSocketTransport`. Solo play works
+without a Cloud account, ticket, or relay. The editor's local server receives tickets
+in process memory and excludes them from the export.
 
-Стандартные WGSL и BridgeJS могут переиспользоваться из проверенного кэша при
-совпадении хешей исходных GLSL, BridgeJS skeleton и JavaScriptKit runtime.
-При изменении этих входов экспортер запускает обычную генерацию с Tint.
+Standard WGSL and BridgeJS can be reused from a verified cache when the source GLSL,
+BridgeJS skeleton, and JavaScriptKit runtime hashes match.
+If these inputs change, the exporter runs the normal Tint generation path.
 
-Проверка 2026-09-23: полный `export-web` и запуск сцены в браузере прошли;
-Counter запустился без Cloud и обработал нажатие. Два браузерных клиента
-подключились через локальный mock relay, Peer увидел обоих игроков. Живой
-AdaEngine Cloud и выпуск готового шаблона в составе приложения редактора
-отдельно не проверены.
+On 2026-09-23, the full `export-web` and browser scene launch passed.
+Counter launched without Cloud and handled a button press. Two browser clients
+connected via a local mock relay, and Peer showed both players. Live AdaEngine
+Cloud and shipping the completed template within the editor app still
+required separate validation.
 
-## Решение
+## Decision
 
-Swift-код движка и AdaScript VM собираются в `AdaWebPlayer.wasm` при выпуске
-шаблона. Проект пользователя не входит в эту сборку. Player читает
-`/game/project.json` и перечисленные там `.ada`-файлы из виртуальной файловой
-системы WASI. JavaScript-загрузчик заполняет её по `ada-resource-manifest.json`.
+The engine's Swift code and the AdaScript VM are compiled into `AdaWebPlayer.wasm`
+when the template ships. The user project is loaded separately. The player reads
+`/game/project.json` and its listed `.ada` files from the WASI virtual filesystem.
+The JavaScript loader populates it using `ada-resource-manifest.json`.
 
-`AdaWebPlayerBundle.assemble(template:project:output:)` использует Foundation
-и не запускает SwiftPM, shell, компиляторы или сетевые запросы. Этот код можно
-вызвать из редактора на iPad. `AdaWebPlayerPackager` — настольная CLI-обёртка
-для проверки того же пути до интеграции экспорта в UI.
+`AdaWebPlayerBundle.assemble(template:project:output:)` uses Foundation and runs
+without SwiftPM, shells, compilers, or network requests. The iPad editor can call
+this code directly. `AdaWebPlayerPackager` is a desktop CLI wrapper that exercises
+the same path before integration into the export UI.
 
-В ZIP должны входить `index.html` в корне и все файлы результата. Node.js и
-Vite для запуска опубликованной игры не нужны. Исходники AdaScript доступны
-получателю архива; переносимость байткода между архитектурами не предполагается.
+The ZIP must contain `index.html` at the root and all output files. The published
+game runs without Node.js or Vite. AdaScript sources are available to the archive
+recipient. Cross-architecture bytecode portability is outside the contract.
 
-## Воспроизведение
+## Reproduction
 
-Из корня AdaEngine, со Swift 6.3.2 и соответствующим WASM SDK:
+Run from the AdaEngine root with Swift 6.3.2 and the matching WASM SDK.
 
-Нужен Tint **со включённым SPIR-V reader**, путь можно передать через
-`TINT_EXECUTABLE`. Проверенный бинарник — `libexec/arm64-macos/tint` из
-официального `bob.jar` Defold 1.13.1. Tint из macOS-релиза Dawn
-`v20260911.162847` собран без SPIR-V reader и для этого пути не подходит.
+Use Tint **with the SPIR-V reader enabled**. Set `TINT_EXECUTABLE` to its path
+if needed. The verified binary is `libexec/arm64-macos/tint` from the official
+Defold 1.13.1 `bob.jar`. The Tint binary in the macOS Dawn release
+`v20260911.162847` omits the SPIR-V reader.
 
 ```sh
 ADAENGINE_WEB_EXPORT=1 swift package --disable-sandbox \
@@ -69,14 +69,14 @@ zip -r ../pocket-counter-itch.zip .
 python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
-Внешнему SwiftPM и вложенной WASM-сборке необходимы **разные** scratch-каталоги:
-иначе дочерний процесс ждёт блокировку, удерживаемую родителем.
-Упаковщик требует новый каталог назначения и не заменяет предыдущий экспорт.
+The outer SwiftPM command and nested WASM build require **separate** scratch
+directories so the child process can acquire its own lock.
+The packager requires a new output directory to preserve previous exports.
 
-## Контракт первой версии
+## First-version contract
 
-Этот исторический контракт больше не описывает доступную функциональность:
-source-backed AdaScript views отключены согласно
+This section records the historical contract. Source-backed AdaScript views
+were disabled under the decision in
 [ADR-0016](../ArchitectureDecisions/0016-temporarily-disable-adascript-adaui.md).
 
 ```json
@@ -89,62 +89,62 @@ source-backed AdaScript views отключены согласно
 }
 ```
 
-Шаблон содержит `ada-web-player.json` с `runtimeAPI: 1` и `profile: "views"`.
-В первой версии работают source-backed `@view`, состояние и действия AdaUI.
-Упаковка проверяет существование entry view, пути, коллизии имён и версию API.
-Полная компиляция/проверка AdaScript выполняется VM при запуске игры.
+The template contains `ada-web-player.json` with `runtimeAPI: 1` and `profile: "views"`.
+Version 1 supports source-backed `@view` declarations, state, and AdaUI actions.
+Packaging checks the entry view, paths, name collisions, and the API version.
+The VM performs full AdaScript compilation and validation at game launch.
 
-ECS-системы и схемы нативных компонентов/ресурсов отклоняются явно. Это ещё не
-экспорт произвольного проекта AdaEditor: сцены редактора, input actions,
-ScriptableObject, игровые ассеты и пользовательские шейдеры нужно перенести
-в общий runtime следующего профиля. Кнопка экспорта, архивирование и сохранение
-в «Файлы» внутри iPad-приложения пока не подключены.
+Packaging explicitly rejects ECS systems and native component and resource schemas.
+Exporting arbitrary AdaEditor projects requires moving editor scenes, input actions,
+ScriptableObject, game assets, and custom shaders to the next profile's shared
+runtime. The iPad app still needs an export button, archive creation, and saving
+to Files.
 
-## WASI-совместимость
+## WASI compatibility
 
-- `Compatibility/AdaScriptWASI.h` подключает `sys/time.h` для таймера VM и
-  предоставляет пустую реализацию `umask`: у WASI нет process file-creation
-  mask, права определяет host. Header действует только при `__wasi__`.
-- HarfBuzz собирается с `HB_NO_MT` только для WASI: этот профиль использует
-  однопоточный event loop, и его libc++ не предоставляет `std::mutex`.
-- В изолированном checkout web-сборки применяются два временных исправления
-  зависимостей: переносимый расчёт decimal precision в Yams и UInt8-буферы
-  Foundation в AdaScript VM. Общие `.build/checkouts` не редактируются.
-  Эти исправления следует перенести в upstream и затем удалить из экспортера.
-- WASM использует reactor ABI, а браузерный рендерер требует WebGPU.
+- `Compatibility/AdaScriptWASI.h` includes `sys/time.h` for the VM timer and
+  supplies a no-op `umask`. The host controls file permissions on WASI, which lacks
+  a process file-creation mask. The header applies only under `__wasi__`.
+- HarfBuzz uses `HB_NO_MT` only for WASI. This profile runs a single-threaded
+  event loop, and its libc++ lacks `std::mutex`.
+- The isolated web build checkout applies two temporary dependency fixes for
+  portable decimal precision in Yams and UInt8 Foundation buffers in the AdaScript
+  VM. Shared `.build/checkouts` are left untouched.
+  Upstream these fixes, then remove them from the exporter.
+- WASM uses the reactor ABI and the browser renderer requires WebGPU.
 
-## Критерий проверки
+## Validation criteria
 
-Открыть результат по HTTP, увидеть AdaScript-интерфейс и изменить счётчик
-кнопкой. Затем изменить внешний `.ada`, повторить только упаковку и убедиться,
-что новый интерфейс запускается с тем же SHA-256 `AdaWebPlayer.wasm`.
-Отдельные этапы: запуск в iframe; проверка настоящего Safari на iPad;
-загрузка и запуск на itch.io. Ни сборка, ни локальный HTTP не заменяют
-эти проверки.
+Open the output over HTTP, verify the AdaScript UI appears, and use the button
+to change the counter. Change the external `.ada` file, rerun packaging only, and
+verify the updated UI launches with the same `AdaWebPlayer.wasm` SHA-256.
+Separately, test iframe launch, Safari on a physical iPad, and upload and launch
+on itch.io. Each of these checks requires its own live run after the build and
+local HTTP check.
 
-Фокусные тесты: `AdaScriptCompilerCoreTests/AdaWebPlayerTests.swift`.
-Они проверяют реальные каталоги и выходные файлы; фиктивные bytes шаблона
-используются только для проверки упаковки, не как доказательство запуска WASM.
+Focused tests are in `AdaScriptCompilerCoreTests/AdaWebPlayerTests.swift`.
+They verify real directories and output files. Stub template bytes exercise
+packaging only. WASM execution requires a real template.
 
-## Проверка прототипа 2026-09-12
+## Prototype validation on 2026-09-12
 
-- SwiftPM release-сборка `AdaWebPlayer` в WASM прошла; reactor ABI проверен.
-- 5 Swift Testing тестов упаковки прошли (параметризованный тест путей — 4 случая).
-  Запускались реальные исходники CompilerCore и тесты через минимальный отдельный
-  SwiftPM harness; полный набор тестов движка/редактора не запускался.
-- В браузере Codex на macOS отрисовался внешний `PocketCounter`; кнопка меняет
-  `@state` и выводит новое значение. То же проверено внутри локального same-origin
-  iframe. Это не проверка хостинга itch.io или Safari на физическом iPad.
-- Изменены подпись и фон только в `.ada`, выполнена только перепаковка.
-  Новый интерфейс появился, SHA-256 WASM остался прежним:
+- The SwiftPM release build of `AdaWebPlayer` to WASM passed, and the reactor ABI was verified.
+- Five Swift Testing packaging tests passed, including a path test with four parameterized cases.
+  The actual CompilerCore sources and tests ran through a minimal standalone
+  SwiftPM harness. The run covered the focused tests.
+- The external `PocketCounter` rendered in the Codex browser on macOS. Its button
+  updates `@state` and displays the new value. The same check passed in a local
+  same-origin iframe. itch.io hosting and physical iPad Safari remained unverified.
+- The label and background changed only in `.ada`, followed by packaging only.
+  The updated UI appeared with the same WASM SHA-256 shown below.
   `24979988a775e711b386a3b2eb02695f1d3a3d492462614f8a4a19022aeb27ed`.
-- Выявлены и исправлены несовпадение `/tmp` и `/private/tmp` в WASI-монтах,
-  потеря подкаталога в URL сгенерированных WGSL и принятие 404-ответа за ресурс.
-  Упаковщик проверяет наличие файлов манифеста; Web Player export прекращается
-  при ошибке конвертации шейдеров.
-- У стандартного AudioPlugin в браузере остаётся `engineInitializationFailed`;
-  звук в этом прототипе не поддерживается.
+- The run exposed and fixed a `/tmp` versus `/private/tmp` WASI mount mismatch,
+  a dropped subdirectory in generated WGSL URLs, and acceptance of 404s as assets.
+  The packager checks that manifest files exist, and Web Player export stops when
+  shader conversion fails.
+- The standard browser AudioPlugin still returns `engineInitializationFailed`.
+  This prototype runs without audio support.
 
-Артефакты находятся в `dist/web-player-prototype-20260912`: шаблон, комплект
-игры, ZIP, точные размеры и SHA-256 в `validation.json`, lock-файл зависимостей
-сборки. Root `Package.resolved` после проверки восстановлен.
+Artifacts in `dist/web-player-prototype-20260912` include the template, game bundle,
+ZIP, exact sizes and SHA-256 hashes in `validation.json`, and the build dependency
+lockfile. The root `Package.resolved` was restored after validation.

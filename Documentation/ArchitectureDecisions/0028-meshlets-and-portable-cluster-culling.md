@@ -1,267 +1,267 @@
-# ADR-0028: Мешлеты и переносимое отсечение кластеров
+# ADR-0028 — Meshlets and Portable Cluster Culling
 
-- **Status:** Experimental native frustum v1 implemented; расширенный rollout остаётся Proposed.
+- **Status** Experimental native frustum v1 is implemented. Wider rollout remains Proposed.
 - **Date:** 2026-11-02.
-- **Обновлено:** 2026-11-03.
-- **Implementation:** CPU asset/reference и native WebGPU frustum path реализованы; Metal source path добавлен без проверки на Metal-устройстве.
-- **База анализа:** checkout `a7f0ce13`; локальные изменения пользователя сохранены.
-- **План подготовки и реализации:** [Meshlets preparation](../Plans/2026-11-02-MeshletsPreparation.md).
-- **Подготовка P0:** [native baseline и аудит](../Performance/MeshletsP0-2026-11-02.md) реализованы; geometry-bound performance gate остаётся открыт.
-- **Native v1:** [реализация, проверки и A/B](../Performance/MeshletsImplementation-2026-11-03.md). Измерения и границы проверки брать из отчёта.
-- **Расширение LOD:** [адаптивные упрощённые родители и качество теней](../Performance/MeshletLODAndShadows-2026-11-03.md). Отдельный opt-in hierarchy sidecar, без streaming или mesh shaders; далее frustum v1 и исходный roadmap описаны исторически.
-- **Связанные решения:** [ADR-0020](0020-gpu-visibility-and-animation-lod.md), [ADR-0027](0027-3d-rendering-pipeline-gap-roadmap.md).
+- **Updated** 2026-11-03.
+- **Implementation** The CPU asset and reference paths and native WebGPU frustum path are implemented. Metal source was added and awaits device validation.
+- **Analysis baseline** Checkout `a7f0ce13`, with local user changes preserved.
+- See the [meshlet preparation and implementation plan](../Plans/2026-11-02-MeshletsPreparation.md).
+- **P0 preparation** The [native baseline and audit](../Performance/MeshletsP0-2026-11-02.md) are complete. A geometry bottleneck remains to be demonstrated.
+- **Native v1** The [implementation, validation, and A/B report](../Performance/MeshletsImplementation-2026-11-03.md) records the measurements and verification scope.
+- **LOD extension** [Adaptive simplified parents and shadow quality](../Performance/MeshletLODAndShadows-2026-11-03.md) uses a separate opt-in hierarchy sidecar. Streaming and mesh shaders remain future work. The rest of this ADR records frustum v1 and its original roadmap.
+- Related decisions are [ADR-0020](0020-gpu-visibility-and-animation-lod.md) and [ADR-0027](0027-3d-rendering-pipeline-gap-roadmap.md).
 
-## 1. Предлагаемое решение
+## 1. Proposed decision
 
-Разбивать геометрию `Mesh.Part` на небольшие группы треугольников — мешлеты — и проверять видимость этих групп внутри уже выбранного mesh LOD. Первую версию строить на обычных vertex/fragment shaders, compute и indexed indirect draws для Metal и WebGPU. Аппаратные mesh shaders оставить отдельным последующим расширением.
+Partition `Mesh.Part` geometry into small groups of triangles called meshlets and test visibility of those groups inside the selected mesh LOD. Build v1 on conventional vertex and fragment shaders, compute, and indexed indirect draws for Metal and WebGPU. Reserve hardware mesh shaders for a separate extension.
 
-Первая полезная область — большие статические непрозрачные модели, частично попадающие в кадр или закрытые другой геометрией. Для повторяющихся объектов сохранять существующий instancing. Мешлеты не означают автоматического ускорения: стоимость проверки, копирования индексов и дополнительных проходов должна окупиться уменьшением работы основного прохода.
+The initial target is large static opaque models that are partially in frame or occluded by other geometry. Preserve existing instancing for repeated objects. A performance gain requires the savings in the main pass to exceed the cost of visibility tests, index copying, and extra passes.
 
-В ADR-0027, Stage 7, meshlets/mesh shaders были отложены. Реализованный экспериментальный срез меняет это только для opt-in статической геометрии и проверенного native WebGPU пути. Он не означает готовность mesh shaders, Metal/browser acceptance или подтверждённое ускорение на всех сценах.
+Stage 7 of ADR-0027 deferred meshlets and mesh shaders. The experiment adds opt-in static geometry support to the verified native WebGPU path. Mesh shaders, Metal and browser acceptance, and general performance gains remain open.
 
-### Реализованный срез на 2026-11-03
+### Implementation status on 2026-11-03
 
-- Optional immutable `MeshletGeometry` у `Mesh.Part`, CPU validation, cached aggregate bounds и identity поколения. Отсутствие данных или замена исходного buffer/count сохраняет legacy draw.
-- Standalone C++ adapter `Tools/Meshlets/MeshletScan.cpp` использует `meshopt_buildMeshletsScan` из meshoptimizer 1.3, commit `9e1f07b159d3cb777f1c67ed31fc11fd117986f4`, с pinned SHA-256 и MIT license. SwiftPM/runtime/WASM graph не получает builder dependency.
-- `.gltf.meshlets` / `.glb.meshlets` хранит непрерывные диапазоны неизменённой исходной triangle sequence; importer проверяет digest и bounds. Геометрия не упрощается. Подробнее: [формат и инструмент](../../Tools/Meshlets/README.md), [receipts и профили](../../Evidence/Meshlets/Preparation-2026-11-03).
-- Режимы `disabled`, `cpuReference`, `gpu`; coarse visibility/LOD и batching выполняются раньше eligibility. Native GPU использует три пакетных compute pass: classification/local prefix, scan сумм блоков по draw, scatter и indexed indirect. Fully-visible part использует cached aggregate bounds и исходный draw без compaction.
-- `DebugView3D.meshlets` / «Карта мешлетов» показывает стабильные цвета реальных кластеров. Это карта partition, а не GPU visibility: ненужный compute отключён; expanded vertex cache ограничен 512 MiB, unsupported/budget-limited поверхности серые.
-- Shadows, motion/contact и fallback сохраняют source buffers и mappings. Meshlet Hi-Z, cone, spatial reorder, browser delivery и Metal hardware acceptance **остаются открыты**. При legacy GPU occlusion production meshlet path выбирает legacy fallback; shared meshlet Hi-Z пока нет.
+- Optional immutable `MeshletGeometry` on `Mesh.Part` provides CPU validation, cached aggregate bounds, and generation identity. Missing data or replacement of the original buffer or count retains the legacy draw.
+- The standalone C++ adapter `Tools/Meshlets/MeshletScan.cpp` uses `meshopt_buildMeshletsScan` from meshoptimizer 1.3, commit `9e1f07b159d3cb777f1c67ed31fc11fd117986f4`, with pinned SHA-256 and the MIT license. The builder stays outside the SwiftPM, runtime, and WASM graphs.
+- `.gltf.meshlets` and `.glb.meshlets` store contiguous ranges of the original triangle sequence at full detail. The importer validates digests and bounds. See the [format and tool](../../Tools/Meshlets/README.md) and [receipts and profiles](https://github.com/AdaEngine/Ada/tree/6f6398b27922d1c3f532c83f41f3cf1a9397d9cd/Evidence/Meshlets/Preparation-2026-11-03).
+- The modes are `disabled`, `cpuReference`, and `gpu`. Coarse visibility, LOD, and batching precede eligibility. Native GPU uses three batched compute passes for classification and local prefix scans, per-draw block-sum scans, and scatter with indexed indirect output. A fully visible part uses cached aggregate bounds and the original draw without compaction.
+- `DebugView3D.meshlets` displays stable colors for actual meshlet IDs. The partition map skips visibility compute, limits the expanded vertex cache to 512 MiB, and uses gray for unsupported surfaces or surfaces exceeding the budget.
+- Shadow, motion, contact, and fallback paths retain original buffers and mappings. **Meshlet Hi-Z, cone culling, spatial reordering, browser delivery, and Metal hardware acceptance remain open.** Production meshlets fall back to the legacy path if legacy GPU occlusion is enabled. Shared meshlet Hi-Z is pending.
 
-Остальные разделы фиксируют целевой дизайн. Пункты о shared Hi-Z, cone/sphere, расширенном export и platform acceptance описывают будущую работу, если явно не отмечены как реализованные выше.
+The remaining sections record the target design. Shared Hi-Z, cone and sphere support, expanded export, and platform acceptance describe future work unless listed as implemented above.
 
-## 2. Что уже есть в AdaEngine
+## 2. Existing AdaEngine integration points
 
-| Точка интеграции | Проверенное состояние | Следствие для дизайна |
+| Integration point | Verified behavior | Design implication |
 | --- | --- | --- |
-| [`Mesh.swift`](../../Sources/AdaRender/Mesh/Mesh.swift) | `Mesh.Model` содержит `Mesh.Part`; part хранит material index, topology, descriptor, vertex/index buffers и optional morph targets | Кластеры принадлежат part; геометрию разных материалов не смешиваем |
-| [`MeshDescriptor.swift`](../../Sources/AdaRender/Mesh/MeshDescriptor.swift) | Есть CPU positions и `indicies: [UInt32]`; поддерживаются разные topology | Builder получает проверенный triangle list; остальные topology используют исходный путь |
-| [`ModelAsset3D.swift`](../../Sources/AdaScene/3D/ModelAsset3D.swift) | glTF primitives преобразуются в descriptors; fan разворачивается в list, strip остаётся strip | Sidecar сопоставляется с результатом преобразования; v1 принимает triangle lists, strips используют fallback |
-| [`VisibleMesh3DLists.swift`](../../Sources/AdaCorePipelines/CorePipelines/VisibleMesh3DLists.swift) | CPU frustum/distance culling, mesh LOD, упаковка экземпляров, batching; списки по view/pass | Сохраняем coarse culling и LOD перед meshlet culling |
-| [`GPUVisibility3D.swift`](../../Sources/AdaCorePipelines/CorePipelines/GPUVisibility3D.swift) | Текущий opaque/mask depth prepass, затем GPU Hi-Z и instance compaction | Повторно используем правила консервативной видимости; Hi-Z не обязателен для frustum-only meshlets |
-| [`GPUVisibility.swift`](../../Sources/AdaRender/Misc/GPUVisibility.swift) | Backend-neutral processor и `IndexedIndirectArguments` из пяти 32-битных полей | Расширяем существующий indirect-контракт, не создаём новый формат draw arguments |
-| [`RenderBackend.swift`](../../Sources/AdaRender/Backends/RenderBackend.swift) | `RenderDevice.createGPUVisibilityProcessor()` optional; общедоступного compute encoder в текущем `CommandBuffer` нет | Узкий optional meshlet processor вместо обязательного общего compute API |
-| [`Model3DPlugin.swift`](../../Sources/AdaScene/3D/Model3DPlugin.swift) | `Model3DDrawPass` выбирает buffers; motion/contact обходят существующий indirect-путь | Интеграция требует явного выбора geometry для каждого прохода |
-| [`WGPURenderCommandEncoder.swift`](../../Sources/AdaRender/Backends/WebGPU/Misc/WGPURenderCommandEncoder.swift) | Native indirect draw и отдельный WASM JS bridge | Нативный тест не заменяет проверку экспортированного браузерного проекта |
-| [`Render3DPerformanceBenchmarkTests.swift`](../../Tests/AdaEngineTests/Render3DPerformanceBenchmarkTests.swift) | Есть benchmark harness; GPU pass timestamps — на Metal, WebGPU сейчас даёт wall time | Числа GPU time, CPU time и frame time публикуем раздельно |
+| [`Mesh.swift`](../../Sources/AdaRender/Mesh/Mesh.swift) | `Mesh.Model` contains `Mesh.Part`, which holds material index, topology, descriptor, vertex and index buffers, and optional morph targets | Clusters belong to one part and preserve material boundaries |
+| [`MeshDescriptor.swift`](../../Sources/AdaRender/Mesh/MeshDescriptor.swift) | CPU positions and `indicies: [UInt32]` are available, with multiple topologies supported | The builder accepts a validated triangle list. Other topologies stay on the original path. |
+| [`ModelAsset3D.swift`](../../Sources/AdaScene/3D/ModelAsset3D.swift) | glTF primitives become descriptors. Fans are expanded into lists and strips stay as strips. | Match the sidecar to the transformed geometry. V1 accepts triangle lists, and strips use fallback. |
+| [`VisibleMesh3DLists.swift`](../../Sources/AdaCorePipelines/CorePipelines/VisibleMesh3DLists.swift) | CPU frustum and distance culling, mesh LOD, instance packing, and batching produce per-view and per-pass lists | Coarse culling and LOD precede meshlet culling |
+| [`GPUVisibility3D.swift`](../../Sources/AdaCorePipelines/CorePipelines/GPUVisibility3D.swift) | The existing opaque and mask depth prepass precedes GPU Hi-Z and instance compaction | Reuse conservative visibility rules. Frustum-only meshlets work without Hi-Z. |
+| [`GPUVisibility.swift`](../../Sources/AdaRender/Misc/GPUVisibility.swift) | Backend-neutral processor and `IndexedIndirectArguments` with five 32-bit fields | Extend the existing indirect contract and reuse the arguments format |
+| [`RenderBackend.swift`](../../Sources/AdaRender/Backends/RenderBackend.swift) | `RenderDevice.createGPUVisibilityProcessor()` is optional, and `CommandBuffer` currently lacks a public compute encoder | Provide a narrow, optional processor for meshlets |
+| [`Model3DPlugin.swift`](../../Sources/AdaScene/3D/Model3DPlugin.swift) | `Model3DDrawPass` selects buffers. Motion and contact bypass the existing indirect path. | Select geometry explicitly for each pass |
+| [`WGPURenderCommandEncoder.swift`](https://github.com/AdaEngine/Ada/blob/e2a0b8dc5b5dc7f5b4aae4cef5e91978d8e6cdf1/Sources/AdaRender/Backends/WebGPU/Misc/WGPURenderCommandEncoder.swift) | Native indirect draw has a separate WASM JavaScript bridge | Test exported browser projects separately |
+| [`Render3DPerformanceBenchmarkTests.swift`](../../Tests/AdaEngineTests/Render3DPerformanceBenchmarkTests.swift) | The benchmark harness exposes GPU pass timestamps on Metal and wall time on current WebGPU | Report GPU, CPU, and frame timings separately |
 
-Runtime теперь реализован в `MeshletGeometry`/`MeshletSidecar`, `Meshlet3D`, `MeshletMap3D` и backend processors. `Mesh` asset coding не используется для sidecar: это отдельный проверяемый derived resource.
+Runtime is implemented through `MeshletGeometry`/`MeshletSidecar`, `Meshlet3D`, `MeshletMap3D`, and backend processors. The sidecar is a separate validated derived resource outside `Mesh` asset coding.
 
-## 3. Границы первой версии
+## 3. V1 scope
 
-**Входит:** offline-подготовка импортированных triangle-list моделей, immutable meshlet data, CPU reference, GPU frustum culling и compacted index buffer для singleton batches, Metal/native WebGPU, безопасный fallback, диагностика и A/B. Hi-Z и cone culling добавляются отдельными проверяемыми срезами после frustum-only пути. Браузер получает собственный этап проверки перед включением.
+**In scope.** Offline preparation for imported triangle-list models, immutable meshlet data, a CPU reference, GPU frustum culling and compacted indices for singleton batches, Metal and native WebGPU, safe fallback, diagnostics, and A/B measurements. Hi-Z and cone culling follow the frustum-only path in separate verifiable changes. Browser support has its own acceptance stage before enablement.
 
-**Остаётся на текущем renderer:** instanced batches с несколькими экземплярами, BLEND и MASK, skinned/morphed parts, Shader Graph, vertex displacement и неизвестные vertex-деформации, динамически изменяемая геометрия. V1 поддерживает только стандартный opaque PBR без изменения покрытия за пределами исходных треугольников; в частности, parallax depth/другие изменения глубины требуют отдельной проверки и пока исключены. Eligibility определяется на уровне конкретного draw, а не только файла модели.
+**Existing renderer.** Multi-instance batches, BLEND and MASK, skinning, morphing, Shader Graph, vertex displacement, unknown vertex deformations, and dynamic geometry use the current renderer. V1 supports standard opaque PBR that preserves coverage inside the original triangles. Parallax depth and other depth changes need separate validation and remain excluded. Evaluate eligibility per draw.
 
-**Позже:** native Metal mesh/object shaders, расширение instancing, независимое meshlet-отсечение теней, консервативные animated bounds, runtime procedural builders, compression, cluster hierarchy, автоматическая LOD simplification, streaming и виртуализированная геометрия. Плоское разбиение на мешлеты не является Nanite и не изменяет collision, navigation или ray-tracing geometry.
+**Later work.** Native Metal mesh and object shaders, expanded instancing, independent shadow meshlet culling, conservative animated bounds, procedural runtime builders, compression, cluster hierarchies, automatic LOD simplification, streaming, and virtualized geometry. Flat meshlet partitioning organizes rendering geometry while collision, navigation, and ray tracing keep their original meshes.
 
-## 4. Владение и зависимости
+## 4. Ownership and dependencies
 
-| Модуль | Ответственность |
+| Module | Responsibility |
 | --- | --- |
-| `AdaRender` | CPU meshlet schema и validation, optional data у `Mesh.Part`, GPU layout, processor protocol и backend implementations |
-| `AdaCorePipelines` | Settings, eligibility после coarse visibility/LOD/batching, per-view/pass state, orchestration и counters |
-| `AdaScene` | Привязка sidecar при загрузке `ModelAsset3D`, передача optional meshlet data, выбор исходной/compacted geometry в `Model3DDrawPass` |
-| `AdaAssets` | Использование существующих asset paths/cache/resource lookup; формат glTF не обязан знать о renderer clusters |
-| `Tools/Meshlets` и `script/prepare_meshlets.py` | Реализованный standalone native adapter и запись sidecar; вне SwiftPM/runtime graph |
-| Native build tool / Editor | Запуск preprocessing и доставка sidecar с asset bundle; не делает `AdaScene` зависимым от offline builder |
+| `AdaRender` | CPU schema and validation, optional `Mesh.Part` data, GPU layout, processor protocol, and backend implementations |
+| `AdaCorePipelines` | Settings, eligibility after coarse visibility, LOD, and batching, per-view and pass state, orchestration, and counters |
+| `AdaScene` | Sidecar association during `ModelAsset3D` loading, passing optional meshlet data, and selecting original or compacted geometry in `Model3DDrawPass` |
+| `AdaAssets` | Reuse existing asset paths, cache, and resource lookup while keeping renderer clusters separate from glTF |
+| `Tools/Meshlets` and `script/prepare_meshlets.py` | Standalone native adapter and sidecar generation outside the SwiftPM and runtime graphs |
+| Native build tool / Editor | Run preprocessing and deliver sidecars with asset bundles, keeping the offline builder independent of `AdaScene` |
 
-Текущая граница не требует нового SwiftPM processing target: offline tool собирается отдельно без GPU device. Python preparation воспроизводит float32 и fan-to-list контракт импортера; strips остаются fallback, sparse accessors явно отклоняются. Расширенная нормализация требует тестов эквивалентности, а не молча другого преобразования.
+The offline tool builds separately from SwiftPM and needs no GPU device. Python preparation reproduces the importer's float32 and fan-to-list rules. Strips remain on fallback, and sparse accessors are rejected explicitly. Any expanded normalization needs equivalence tests.
 
-## 5. Подготовка ассетов
+## 5. Asset preparation
 
 ### 5.1. Builder
 
-Реализован adapter через C API meshoptimizer 1.3, с закреплёнными commit/file hashes и MIT license. `script/build_meshlet_tool.py` собирает standalone инструмент в `.build-tools`; existing third-party targets не меняются. Windows clang++ проверен; macOS/Linux остаются отдельным gate. Прямого Swift C++ interop в runtime нет.
+The adapter uses the meshoptimizer 1.3 C API with pinned commit and file hashes and the MIT license. `script/build_meshlet_tool.py` builds the standalone tool in `.build-tools` independently of existing third-party targets. Windows clang++ was verified. macOS and Linux remain pending. The runtime has no direct Swift C++ dependency.
 
-Текущий профиль — **64 вершины / 96 треугольников**. Сравнение 64/64, 64/96 и 64/126 по utilization, duplicated references и размерам сохранено в [preparation evidence](../../Evidence/Meshlets/Preparation-2026-11-03/profile-comparison.json). Это эксперимент на PT LOD, не доказанный аппаратный оптимум; bounds-tightness и renderer A/B — отдельные измерения. [meshoptimizer: mesh shading](https://meshoptimizer.org/#mesh-shading)
+The current profile uses **64 vertices / 96 triangles**. The [preparation evidence](https://github.com/AdaEngine/Ada/blob/6f6398b27922d1c3f532c83f41f3cf1a9397d9cd/Evidence/Meshlets/Preparation-2026-11-03/profile-comparison.json) compares 64/64, 64/96, and 64/126 on utilization, duplicated references, and size. This experiment used PT LOD assets. Bounds tightness, renderer A/B, and hardware tuning require separate measurements. [meshoptimizer mesh shading](https://meshoptimizer.org/#mesh-shading)
 
-Базовый профиль сохраняет порядок primitives: последовательный `meshopt_buildMeshletsScan`, без последующей перестановки triangles. Каждый кластер покрывает непрерывный участок исходного triangle list. Это важно для coplanar equal-depth surfaces, где произвольная перестановка может изменить победителя depth test даже у opaque материала. Пространственный `meshopt_buildMeshlets` проверяется отдельно: разрешён только при явном import option `allowPrimitiveReordering`, записанном в digest/profile; начальный `coneWeight = 0`. Такой профиль может дать более тесные bounds, но требует собственной проверки all-visible pixels и согласия asset pipeline на изменение primitive order.
+The baseline profile uses sequential `meshopt_buildMeshletsScan` and preserves primitive order. Each cluster covers a contiguous portion of the source triangle list. Coplanar equal-depth surfaces can change depth-test winners after a reorder, even with opaque materials. Spatial `meshopt_buildMeshlets` is a separate profile available only with an explicit `allowPrimitiveReordering` import option in the digest and profile, starting at `coneWeight = 0`. It may tighten bounds and requires separate all-visible pixel comparisons and asset pipeline agreement on order changes.
 
-Порядок обработки:
+Process geometry in the following order.
 
-1. Получить тот же нормализованный triangle list, vertex order и part identity, которые использует runtime importer.
-2. Проверить topology, кратность числа индексов трём, диапазоны, конечность positions, размеры и переполнения.
-3. Разбивать каждый part и каждый уже существующий LOD независимо; не объединять вершины по позиции через UV/normal/tangent seams.
-4. Сохранить каждое исходное ориентированное вхождение треугольника ровно один раз, включая дубликаты и degenerates. Degenerates не участвуют в cone fitting; отсутствие пригодных normals отключает cone. Если выбранный builder исключает такие треугольники, adapter должен сохранить их отдельными bounds-only кластерами либо отклонить meshlet sidecar целиком.
-5. Для базового профиля проверить исходную последовательность треугольников после flatten кластеров; для reorder-профиля — multiset и явное разрешение import option. Вычислить консервативные bounds, trim временных arrays, сериализовать schema и hash.
+1. Obtain the normalized triangle list, vertex order, and part identity used by the runtime importer.
+2. Check topology, index count divisibility by three, ranges, finite positions, sizes, and overflow.
+3. Partition each part and existing LOD independently. Preserve vertices on either side of UV, normal, and tangent seams.
+4. Retain every oriented source triangle occurrence exactly once, including duplicates and degenerates. Skip degenerates for cone fitting and disable cone culling when no usable normals remain. If the builder discards degenerates, retain them in bounds-only clusters or reject the sidecar.
+5. For the baseline profile, check the exact triangle sequence after flattening clusters. For the reorder profile, check the multiset and explicit import permission. Compute conservative bounds, trim temporary arrays, and serialize the schema and hash.
 
-Builder детерминирован для закреплённой версии/профиля и одинакового нормализованного входа. Совпадение байтов между разными CPU/toolchains не предполагается без проверки: версии builder/schema входят в ключ кэша, correctness опирается на triangle coverage и bounds.
+For a pinned version and profile, identical normalized input produces deterministic output. Verify byte equality separately across CPUs and toolchains. Cache keys include builder and schema versions, and correctness rests on triangle coverage and bounds.
 
-### 5.2. CPU schema и sidecar
+### 5.2. CPU schema and sidecar
 
-Реализованный `MeshletGeometry` — immutable `Sendable` value с cluster ranges/local AABB, cached aggregate AABB, UUID поколения и неизменёнными global `UInt32` indices с copy-on-write sharing. `Mesh.Part.meshlets` optional, по умолчанию `nil`; существующие initializers и геометрия сохраняются. Local remap/triangle stream проверяется внутри native builder, но не дублируется в runtime sidecar.
+The implemented `MeshletGeometry` is an immutable `Sendable` value with cluster ranges and local AABBs, a cached aggregate AABB, a generation UUID, and unmodified global `UInt32` indices shared with copy-on-write. `Mesh.Part.meshlets` is optional and defaults to `nil`, preserving existing initializers and geometry. The native builder validates the local remap and triangle stream, which the runtime sidecar omits.
 
-Текущий descriptor содержит offsets/counts и local AABB. Sphere/cone — будущие данные. Кластер наследует material/vertex layout part. Native adapter реконструирует каждый local index и отклоняет потерю или перестановку source triangles, включая degenerates; invalid output не записывается как готовый sidecar.
+The current descriptor has offsets, counts, and a local AABB. Spheres and cones are future data. Clusters inherit their part's material and vertex layout. The native adapter reconstructs each local index and rejects any missing or reordered source triangles, including degenerates. Only valid output is written as a sidecar.
 
-Sidecar `<asset-name>.meshlets` имеет 24-byte header `ADAMSHL1`/schema/profile/count, 28-byte part records и 32-byte cluster records. Числа little-endian; ranges, integer conversions и decoded size проверяются до выделения памяти. Потолок — 64 MiB / 65 536 part records. Это не raw dump Swift struct и не зависит от `MemoryLayout<Vector3>`. Builder provenance и source/dependency SHA-256 находятся в соседнем JSON receipt; geometry fingerprint — в part record.
+The `<asset-name>.meshlets` sidecar has a 24-byte `ADAMSHL1` header with schema, profile, and count, followed by 28-byte part and 32-byte cluster records. Fields are little-endian. Check ranges, integer conversions, and decoded size before allocating memory. The limits are 64 MiB and 65,536 part records. The disk layout uses explicit fields independent of Swift struct layout and `MemoryLayout<Vector3>`. An adjacent JSON receipt records builder provenance and source and dependency SHA-256 hashes. The geometry fingerprint is in the part record.
 
-Runtime fingerprint — FNV-1a 64 над float32 positions и нормализованными UInt32 indices/counts; это cache fingerprint, не security hash. Receipt отдельно фиксирует SHA-256 glTF/GLB и external buffers. Runtime повторно проверяет bounds и полное покрытие актуальной source sequence. Material/deformation проверяются eligibility; timestamp и один URL не служат identity данных.
+The runtime uses FNV-1a 64 over float32 positions and normalized UInt32 indices and counts as a cache fingerprint. The receipt separately records SHA-256 for glTF/GLB and external buffers. Runtime validation checks bounds and coverage of the entire current source sequence. Eligibility checks material and deformation. Data identity includes the geometry fingerprint.
 
-В native v1 sidecar находится рядом с исходным model URL и загружается `ModelAsset3D` при импорте; absolute cache path не сериализуется в сцену. Missing/stale/corrupt/unsupported sidecar оставляет исходный mesh с диагностикой. Raw runtime import не запускает C++ builder. Native lookup проверен на реальном temporary glTF; расширенный hot reload/export/browser delivery остаётся отдельным gate.
+In native v1, `ModelAsset3D` loads the sidecar next to the source model URL. Scenes need no absolute cache path. Missing, stale, corrupt, or unsupported sidecars produce a diagnostic and preserve the source mesh. The C++ builder runs offline only. Native lookup was verified with temporary glTF files. Broader hot reload, export, and browser delivery remain separate.
 
-Для процедурного `Mesh.generate` поведение сохраняется: без явно предоставленных подготовленных данных meshlets отсутствуют. Не строить их при первом draw или синхронно в render loop.
+Procedural `Mesh.generate` uses meshlets only when prepared data is explicitly supplied. Keep construction out of the first draw and the render loop.
 
-## 6. GPU-представление и память
+## 6. GPU representation and memory
 
-CPU, disk и GPU layouts — разные контракты. Реализованный descriptor имеет 64 байта: `uint4` range, `float4` AABB minimum, `float4` AABB maximum, `uint4` reserved. CPU/GPU ABI проверяется отдельно от disk format. Cone/sphere остаются будущими отдельными buffers, без скрытой смены stride v1.
+CPU, disk, and GPU layouts have separate contracts. The 64-byte GPU descriptor contains a `uint4` range, `float4` AABB minimum, `float4` AABB maximum, and a reserved `uint4`. Verify CPU/GPU ABI separately from the disk format. Sphere and cone data would use separate buffers, preserving the v1 stride.
 
-В реализованном scan-профиле cluster order уже совпадает с source triangle order: CPU indices не переставляются и не дублируются на диске. Backend загружает storage-readable source indices/descriptors один раз на generation. Исходные buffers остаются для fallback и других проходов. Отдельный reordered stream понадобится только будущему spatial profile.
+In the implemented scan profile, cluster order follows the original triangle order, so disk storage avoids reordered or duplicate CPU indices. The backend uploads storage-readable source indices and descriptors once per generation. Original buffers remain available for fallback and other passes. A separate reordered stream is only needed for a future spatial profile.
 
-На каждую активную view выделять ring ресурсов по `maxFramesInFlight`: meshlet visibility flags, prefix offsets, compacted index buffer, indirect arguments и optional diagnostic counters. Static geometry buffers разделяются между views и экземплярами; visibility/output никогда не разделяются между камерами.
+Allocate a resource ring per active view sized by `maxFramesInFlight`. It holds meshlet visibility flags, prefix offsets, a compacted index buffer, indirect arguments, and optional diagnostic counters. Static geometry buffers are shared across views and instances. Visibility and output belong to their individual cameras.
 
-Верхняя граница compacted output для выбранных draws: `sum(sourceIndexCount) * 4` байт; плюс scan scratch, descriptor/input buffers и arguments. Сумма считается checked arithmetic до encode. Ring умножает transient budget на число in-flight slots; дополнительные views также входят в общий budget устройства.
+The upper bound on compacted output for selected draws is `sum(sourceIndexCount) * 4` bytes, plus scan scratch, descriptor and input buffers, and arguments. Use checked arithmetic before encoding. The ring multiplies transient memory by the number of in-flight slots, and additional views count toward the same device budget.
 
-Лимиты ограничиваются одновременно настройкой движка, `maxBufferSize`, storage binding limits и dispatch limits реального устройства. Стартовый budget задаётся по результатам P0/P1; 128 MiB в существующем WebGPU processor — его текущий лимит, а не право нового кода игнорировать device limits. При превышении bounds/budget выбираем исходный draw **до** compute, без попытки частично отрисовать модель.
+Enforce engine settings and the real device's `maxBufferSize`, storage binding limits, and dispatch limits together. Set the initial budget using P0/P1 results. The existing WebGPU processor's 128 MiB limit applies alongside device limits. If bounds or budget are exceeded, use the complete original draw **before** starting compute.
 
-На Metal output оборачивается в backend-native `IndexBuffer`; на WebGPU нужен buffer с `STORAGE | INDEX` и arguments с `STORAGE | INDIRECT`, плюс только необходимые transfer usages. Текущий общий `createIndexBuffer` не гарантирует compute-write usage, поэтому allocation находится внутри processor. Raw native handle не выходит в `AdaCorePipelines`.
+On Metal, wrap output in a backend-native `IndexBuffer`. WebGPU needs `STORAGE | INDEX` for indices and `STORAGE | INDIRECT` for arguments, plus required transfer usages only. The common `createIndexBuffer` lacks guaranteed compute-write usage, so the processor allocates these buffers. Keep raw native handles inside the backend and out of `AdaCorePipelines`.
 
-## 7. Контракт исполнения
+## 7. Execution contract
 
-### 7.1. Режимы
+### 7.1. Modes
 
-Предлагаемое additive поле `MeshVisibilitySettings3D.meshlets`:
+Add the proposed `MeshVisibilitySettings3D.meshlets` field.
 
-| Режим | Поведение |
+| Mode | Behavior |
 | --- | --- |
-| `disabled` | Текущий renderer; значение для старых сцен и default v1 |
-| `cpuReference` | Реализованный CPU frustum reference и coalesced indexed ranges; диагностический режим |
-| `gpu` | GPU processor для eligible draws, обычный путь для остальных |
+| `disabled` | Existing renderer and the default for v1 and older scenes |
+| `cpuReference` | Implemented CPU frustum reference with coalesced indexed ranges for diagnostics |
+| `gpu` | GPU processor for eligible draws and the regular path for other draws |
 
-Cone и meshlet Hi-Z в native v1 отсутствуют; отдельные настройки для них — будущий этап. Legacy Hi-Z не включается автоматически вместе с `gpu`; его явное включение сейчас выбирает legacy fallback. Старые сцены decode в `disabled`. `auto` не вводится до измеренного критерия выбора.
+Native v1 leaves cone and meshlet Hi-Z settings for later. Legacy Hi-Z is independent of `gpu`, and explicitly enabling it currently selects the legacy fallback. Older scenes decode as `disabled`. An `auto` mode requires a measured selection rule.
 
 ### 7.2. CPU reference
 
-Реализованный CPU reference после coarse culling/LOD/batching отбирает eligible singleton items (`batchRange.count == 1`), проверяет local AABB по frustum и объединяет соседние видимые source ranges. Cone отсутствует. Threshold для fallback при большом числе ranges пока не реализован и должен обосновываться benchmark; reference остаётся диагностическим режимом.
+The CPU reference selects eligible singletons (`batchRange.count == 1`) after coarse culling, LOD, and batching, tests local AABBs against the frustum, and merges adjacent visible source ranges. It uses no cone culling. A fallback threshold for high range counts needs benchmark evidence and is still pending. The reference serves diagnostics.
 
-CPU reference служит oracle для topology/bounds/frustum и GPU compaction, но не oracle Hi-Z без отдельной CPU-модели того же depth pyramid. Рост draw calls в reference ожидаем и не выдаётся за production-ускорение.
+The CPU reference provides an oracle for topology, bounds, frustum tests, and GPU compaction. Hi-Z needs a CPU model of the same depth pyramid for an equivalent reference. Expect more draw calls in the diagnostic CPU path.
 
-### 7.3. Переносимый GPU-путь
+### 7.3. Portable GPU path
 
-V1 обрабатывает **только singleton batches после существующего batching**. Нельзя предварительно разбить instanced batch на одиночные draws ради eligibility. Обычные instanced items сохраняют текущие geometry и GPUVisibilityProcessor.
+V1 handles **singleton batches after existing batching**. Preserve multi-instance batches and continue to use their existing geometry and GPUVisibilityProcessor.
 
-На eligible part один reserved output segment и один indirect draw, независимо от числа мешлетов:
+Each eligible part gets one reserved output segment and one indirect draw regardless of meshlet count.
 
-1. Первый пакетный compute pass классифицирует meshlets по frustum и выполняет workgroup-local prefix scan; cone/Hi-Z ещё отсутствуют.
-2. Второй пакетный pass сканирует суммы блоков по каждому draw и вычисляет итоговый `indexCount`. Порядок meshlet ID детерминирован, unordered atomic append не используется.
-3. Третий пакетный pass scatter копирует global indices по local/block offsets в ограниченный segment. Число compute pass не растёт с числом singleton draws.
-4. Finalize пишет `IndexedIndirectArguments(indexCount: total, instanceCount: 1, firstIndex: segmentStart, baseVertex: 0, firstInstance: 0)`. Полностью невидимый part получает `indexCount = 0`; arguments переписываются каждый кадр.
-5. Основной raster pass использует исходные vertex buffers/material shaders и новый index buffer. Instance data привязывается к исходному singleton через offset slot 3; optional instance compaction не должна менять эту адресацию.
+1. The first batched compute pass classifies meshlets against the frustum and runs a workgroup-local prefix scan. Cone and Hi-Z are pending.
+2. The second batched pass scans block sums for each draw and calculates the final `indexCount`. It preserves deterministic meshlet ID order without unordered atomic appends.
+3. The third batched pass scatters global indices into the bounded segment using local and block offsets. The number of passes stays constant as singleton draw count grows.
+4. Finalization writes `IndexedIndirectArguments(indexCount: total, instanceCount: 1, firstIndex: segmentStart, baseVertex: 0, firstInstance: 0)`. Fully invisible parts get `indexCount = 0`. Arguments are rewritten every frame.
+5. The main raster pass uses the original vertex buffers and material shaders with the new index buffer. Instance data refers to the original singleton through the slot 3 offset, which optional instance compaction must preserve.
 
-Command count известен CPU и равен числу выбранных coarse draws. GPU не возвращает draw count на CPU; multi-draw/count extensions, vertex pulling и bindless materials для v1 не требуются. Максимальная output capacity доказана исходным количеством индексов, поэтому scan/scatter не могут легально выйти за reserved segment.
+The CPU knows command count from the number of selected coarse draws. V1 requires no GPU-to-CPU draw-count readback, multi-draw or count extensions, vertex pulling, or bindless materials. The source index count bounds capacity, keeping valid scan and scatter writes within the reserved segment.
 
-Результат processor содержит typed index buffer, arguments, per-item offsets и статус encode. Для каждого view/pass/frame хранится geometry override; исходный `Mesh.Part` не мутирует. Отсутствие результата означает исходный draw, а не пустой draw. Если indirect encoding не поддержан, вместе восстанавливаются исходные index buffer, index count и instance binding: нельзя вызвать прямой draw исходного count поверх compacted buffer.
+The processor returns a typed index buffer, arguments, per-item offsets, and encode status. Store geometry overrides per view, pass, and frame with `Mesh.Part` left immutable. If the result is absent, use the original draw. If indirect encoding is unsupported, restore the original index buffer, index count, and instance binding as a unit.
 
-WebGPU требует `firstInstance = 0`, если optional feature `indirect-first-instance` не включена; выбираем ноль без зависимости от этой feature. Между compute-write и raster-read заканчиваем compute pass; корректные buffer usages и transitions обязательны. [WebGPU drawIndexedIndirect](https://www.w3.org/TR/webgpu/#dom-gpurendercommandsmixin-drawindexedindirect)
+WebGPU requires `firstInstance = 0` without `indirect-first-instance`, so use zero regardless of feature availability. End the compute pass before raster reads the output, with correct buffer usages and transitions. [WebGPU drawIndexedIndirect](https://www.w3.org/TR/webgpu/#dom-gpurendercommandsmixin-drawindexedindirect)
 
-### 7.4. Совместная работа с текущим GPU visibility
+### 7.4. Integration with existing GPU visibility
 
-**Текущий native v1:** при `gpuOcclusion == true` production meshlet path выбирает `legacyOcclusion` fallback. Meshlet Hi-Z и shared pyramid не реализованы; карта partition работает отдельно от visibility. Следующая схема — целевой P5 дизайн, не описание уже выполненного shared-depth прохода.
+**Current native v1.** With `gpuOcclusion == true`, production meshlets select the `legacyOcclusion` fallback. The partition map operates independently of visibility. The following P5 design covers the planned shared pyramid and meshlet Hi-Z.
 
-В `gpuOcclusion == false` meshlets выполняют frustum/cone culling без depth prepass. В `gpuOcclusion == true` orchestration делит items на disjoint subsets: eligible singleton meshlet draws и остальные legacy draws. Нельзя независимо переписать общий `Active3DInstanceBuffers.instances` и затем использовать старые singleton offsets.
+With `gpuOcclusion == false`, meshlets use frustum and cone culling without a depth prepass. With `gpuOcclusion == true`, split items into disjoint subsets for eligible singleton meshlet draws and remaining legacy draws. Keep shared `Active3DInstanceBuffers.instances` compatible with the original singleton offsets.
 
-Предлагается сохранить input instance buffer для meshlet subset; legacy output compaction получает отдельный binding/selection. Сначала API geometry override должен научиться выбирать источник instances на item. Оба пути используют один текущий occluder prepass и одну pyramid на view, если это обосновано запросами; второй полный depth prepass/pyramid запрещён. Извлечение общего Hi-Z preparation из существующих processors — prerequisite отдельного среза с регрессиями ADR-0020.
+Retain the input instance buffer for the meshlet subset and give legacy compaction a separate binding or selection. First, geometry overrides need to select the instance source per item. Share one current-frame occluder prepass and one pyramid per view when needed. Extracting shared Hi-Z preparation from the existing processors requires a separate change with ADR-0020 regression tests.
 
 ```mermaid
 flowchart TD
-    A[ExtractedMesh3DSources] --> B[Coarse frustum distance и mesh LOD]
-    B --> C[Существующий batching]
-    C --> D[Выбор geometry path для каждого item]
-    C --> P[Optional current-frame occluder prepass и общий Hi-Z]
-    D --> E[Legacy geometry и instance visibility]
+    A[ExtractedMesh3DSources] --> B[Coarse frustum/distance culling and mesh LOD]
+    B --> C[Existing batching]
+    C --> D[Select geometry path per item]
+    C --> P[Optional current-frame occluder prepass and shared Hi-Z]
+    D --> E[Legacy geometry and instance visibility]
     D --> F[Eligible singleton meshlet visibility]
     P --> E
     P --> F
-    F --> G[Scan scatter и indexed indirect arguments]
-    E --> H[Основной PBR pass]
+    F --> G[Scan, scatter, and indexed indirect arguments]
+    E --> H[Main PBR pass]
     G --> H
 ```
 
-## 8. Консервативная видимость
+## 8. Conservative visibility
 
-- **Frustum:** affine AABB transform через absolute linear matrix, как в `MeshVisibility3DMath.transformed`; учитывает nonuniform scale и shear. При NaN/Inf или невалидной геометрии sidecar отклоняется; при недостоверном instance transform meshlet rejection отключается, без обещания корректной картинки для самого невалидного transform.
-- **Sphere:** если понадобится, world radius должен использовать доказанную верхнюю оценку растяжения linear transform; максимум длин basis vectors не является общей оценкой при shear. V1 frustum/Hi-Z опирается на AABB.
-- **Cone:** v1 выключен. Последующий этап использует documented bounds/cone convention meshoptimizer, включая apex и angular extent. Сначала разрешены только single-sided стандартные материалы, положительный determinant и rigid/uniform-positive scale transforms; reflected, nonuniform, shear, singular transforms и degenerate cones сохраняют frustum-only path. Orthographic projection требует своего корректного направления взгляда; до тестов cone для неё выключен.
-- **Force visible:** сохраняет существующий смысл отключения visibility rejection; такой item идёт обычным путём целиком.
-- **Hi-Z:** стандартная текущая depth convention `[0, 1]`, near 0/far 1, max-depth pyramid; reject только когда ближайшая глубина bounds строго дальше консервативного максимума плюс bias. Reverse-Z требует другого reduction/test и не включается неявно.
-- **Projected bounds:** near-plane intersection, `w <= 0`, camera inside bounds, невалидная проекция или невозможность доказать occlusion означают keep. Прямоугольник расширяется с учётом raster/jitter precision, выбор mip покрывает весь rect, включая odd-size края. Depth prepass и тест используют согласованную текущую camera projection.
-- **Hi-Z source:** полная исходная eligible opaque geometry и текущие допустимые legacy occluders; main-camera visibility не используется для выкидывания shadow casters. Прозрачные surfaces не становятся сплошными occluders.
+- **Frustum.** Transform the affine AABB using the absolute linear matrix, as in `MeshVisibility3DMath.transformed`, including nonuniform scale and shear. Reject sidecars with NaN, Inf, or invalid geometry. Disable meshlet rejection for untrustworthy instance transforms. Image correctness still requires a valid transform.
+- **Sphere.** If needed, use a proven upper bound on the linear transform's stretch for the world-space radius. Maximum basis-vector length can underestimate stretch under shear. V1 frustum and planned Hi-Z use AABBs.
+- **Cone.** Disabled in v1. A future stage uses meshoptimizer's documented bounds and cone convention, including apex and angular extent. Initially allow only single-sided standard materials, positive determinant, and rigid or positive uniform-scale transforms. Use frustum only for reflected, nonuniform, sheared, and singular transforms and degenerate cones. Orthographic projection needs its own view direction logic and tests before enabling cone culling.
+- **Force visible.** Preserve the existing meaning by using the regular path for the complete item with visibility rejection disabled.
+- **Hi-Z.** Use current depth convention `[0, 1]`, near 0 and far 1, and a max-depth pyramid. Reject only if the nearest bounds depth is strictly beyond the conservative maximum plus bias. Reverse-Z needs its own reduction and test.
+- **Projected bounds.** Keep geometry when it intersects the near plane, `w <= 0`, the camera is inside the bounds, projection is invalid, or occlusion cannot be proved. Expand the rectangle for raster and jitter precision, and pick a mip that covers the entire rectangle, including odd-sized edges. Use the same current projection for depth prepass and visibility.
+- **Hi-Z source.** Use full source eligible opaque geometry and currently valid legacy occluders. Shadow casters are independent of main-camera visibility, and transparent surfaces stay outside the solid occluder set.
 
-Meshlet Hi-Z не добавляет previous-frame depth: движение камеры/объекта, teleport и удаление стены проверяются по текущему кадру. Полная геометрия в prepass означает, что экономится работа main pass, но не весь vertex workload кадра; это учитывается в benchmark.
+Meshlet Hi-Z uses current-frame depth, so verify camera and object movement, teleports, and wall removal against the current frame. The prepass still submits full geometry. Benchmark the cost of that vertex work alongside main-pass savings.
 
-## 9. Остальные проходы и жизненный цикл
+## 9. Other passes and lifecycle
 
-В первой версии directional/local shadows, motion vectors и contact depth используют исходные part buffers и исходный instance mapping. Маски видимости основной камеры им не передаются. Самостоятельное meshlet-отсечение shadow faces — отдельный этап, включая shadow cache digests и light-space bounds. Picking, physics, navigation, baking и ray tracing продолжают видеть исходный mesh.
+V1 directional and local shadows, motion vectors, and contact depth use original part buffers and the original instance mapping. Their visibility is independent of the main camera's masks. Meshlet culling for individual shadow faces is a separate stage, including shadow cache digests and light-space bounds. Picking, physics, navigation, baking, and ray tracing continue to use the original mesh.
 
-Motion/contact correctness для основной камеры проверяется отдельными golden/temporal tests; прежняя геометрия должна давать те же покрытия и transforms. Geometry overrides активны только при encode соответствующего main pass и очищаются до следующего view/pass. Изменение LOD выбирает meshlet data соответствующего LOD и не переносит IDs/visibility предыдущего уровня.
+Check main-camera motion and contact correctness with dedicated golden and temporal tests. Original geometry must produce equivalent coverage and transforms. Apply overrides only while encoding the matching main pass, then clear them before the next view or pass. LOD changes select data for the new LOD with its own IDs and visibility.
 
-Offline CPU builder сейчас запускается отдельным CLI над source files без `World`/UI/GPU state. Будущий Editor wrapper должен использовать structured task над immutable snapshot. GPU upload/encode выполняются в существующем backend synchronization context. Shared handles требуют lock/lifetime обоснования.
+The offline CPU builder currently runs as a standalone CLI over source files, independent of `World`, UI, and GPU state. A future Editor wrapper should use a structured task over an immutable snapshot. Upload and encoding run in the current backend synchronization context. Shared handles require documented locking and lifetime guarantees.
 
-Cache key GPU geometry включает asset generation и render device identity. Reload/reimport заменяет source и sidecar одной generation; старые GPU buffers удерживаются до завершения команд. Ring slots переиспользуются только после GPU completion; один лишь modulo frame counter не доказывает безопасность. В P0 проверить существующий submission contract и при необходимости добавить completion-token reuse, не копировать непроверенное предположение из соседнего processor.
+The GPU geometry cache key includes asset generation and render-device identity. Reload or reimport replaces source and sidecar as one generation. Keep old GPU buffers until commands complete. Reuse ring slots only after GPU completion. Audit the existing P0 submission contract, and add completion-token-based reuse if needed.
 
-Resize пересоздаёт только view-sized Hi-Z, не static clusters; закрытие камеры освобождает view state после завершения GPU работ. Смена устройства/потеря ресурса инвалидирует соответствующий GPU cache. Недостаток ресурсов сохраняет исходный renderer с reason counter; рендер-поток не ждёт фоновой подготовки и не делает синхронный readback.
+Resize recreates view-sized Hi-Z while retaining static clusters. Closing a camera releases view state after GPU work completes. A device change or resource loss invalidates the corresponding GPU cache. Resource shortages use the original renderer and record a reason counter. The render thread stays independent of background preparation and synchronous readback.
 
-## 10. Capabilities и расширение mesh shaders
+## 10. Capabilities and mesh shader extension
 
-Реализованный `RenderDevice.createMeshletVisibilityProcessor()` optional, с default `nil` для сторонних conformers. Protocol принимает validated geometry/source buffer, transform, projection и command buffer; возвращает typed output indices/arguments либо `nil` для fallback. Depth context и расширенные failure statuses — будущие дополнения. Общий GPUVisibilityProcessor независим.
+The implemented `RenderDevice.createMeshletVisibilityProcessor()` is optional and defaults to `nil` for third-party conformers. The protocol accepts validated geometry and source buffers, a transform, projection, and a command buffer. It returns typed output indices and arguments, or `nil` for fallback. Depth context and richer failure statuses are future additions. The general GPUVisibilityProcessor remains independent.
 
-| Backend | V1 | Условия включения |
+| Backend | V1 | Enablement criteria |
 | --- | --- | --- |
-| Metal | Source implementation: compute + compacted indices + indexed indirect | Hardware compilation/pixels/timing ещё не проверены; acceptance gate открыт |
-| Native WebGPU | Реализован WGSL frustum/scan/scatter + storage/index output + indexed indirect | Windows/D3D12 проверяется real-GPU tests; limits/fallback и A/B — в implementation report |
-| Browser WebGPU | Тот же алгоритм, отдельная интеграция Swan/WASM | Export/build/runtime smoke на выбранном браузере; до проверки fallback |
-| Headless / прочие unsupported configurations | CPU data tests и обычный renderer | Processor возвращает unsupported; наличие GPU не симулируется |
+| Metal | Source implementation with compute, compacted indices, and indexed indirect draws | Hardware compilation, pixels, and timings still need validation |
+| Native WebGPU | Implemented WGSL frustum, scan, and scatter, storage/index output, and indexed indirect draw | Windows/D3D12 has real GPU tests. See the implementation report for limits, fallback, and A/B. |
+| Browser WebGPU | Same algorithm with separate Swan/WASM integration | Verify export, build, and runtime on the selected browser. Use fallback until verified. |
+| Headless and other unsupported configurations | CPU data tests and regular rendering path | The processor reports unsupported |
 
-В текущем стандартном WebGPU API нет mesh/object shader stages, поэтому переносимый путь проектируется через compute и indexed draws. [WebGPU render pipelines](https://www.w3.org/TR/webgpu/#render-pipelines)
+Standard WebGPU has no mesh or object shader stages, so the portable path uses compute and indexed draws. [WebGPU render pipelines](https://www.w3.org/TR/webgpu/#render-pipelines)
 
-На Metal mesh shading и indirect mesh submission — разные capabilities. В актуальной таблице Apple mesh shading указан начиная с Apple7, indirect mesh arguments/ICB mesh draws — с Apple9; нельзя выводить второе из первого. Будущий native путь проверяет family, OS/API availability и pipeline limits отдельно; поддержка только direct mesh draw тоже полезна. [Metal Feature Set Tables](https://developer.apple.com/metal/capabilities/)
+Metal mesh shading and indirect mesh submission are distinct capabilities. The Apple feature table used for this design lists mesh shading from Apple7 and indirect mesh arguments and ICB mesh draws from Apple9. A future native path must check GPU family, OS/API availability, and pipeline limits separately. Direct mesh draw support can also be useful. [Metal Feature Set Tables](https://developer.apple.com/metal/capabilities/)
 
-MSL mesh/object shaders потребуют отдельного pipeline descriptor, shader stages/reflection и raster-output совместимости с PBR/motion/shadows. Текущий shader compiler не получает fictitious mesh stage ради одной реализации. Это следующий ADR/расширение после измерений portable v1.
+MSL mesh and object shaders need a separate pipeline descriptor, shader stages and reflection, and raster output compatible with PBR, motion, and shadows. Add these stages with a real backend implementation. Plan that extension or ADR after measuring portable v1.
 
-## 11. Диагностика и критерии принятия
+## 11. Diagnostics and acceptance criteria
 
-Добавить per-view counters: eligible/fallback items с причинами, candidate/visible/rejected meshlets, source/submitted triangles, indirect draws, CPU ranges, persistent/transient bytes и ring peak. Отдельно показывать frustum/cone/occlusion rejection. GPU counters читать асинхронно только в debug/benchmark; normal frames не ждут их. CPU-known estimates и фактические GPU counts подписывать раздельно, чтобы не выдать candidate count за submitted triangles.
+Add per-view counters for eligible and fallback items with reasons, candidate, visible, and rejected meshlets, source and submitted triangles, indirect draws, CPU ranges, persistent and transient bytes, and ring peak. Break out frustum, cone, and occlusion rejection. Read GPU counters asynchronously only in debug and benchmark runs. Clearly label CPU estimates and actual GPU counts.
 
-Debug views: cluster ID colors, AABB overlay, eligible/fallback reason, selected LOD и видимость. Цвет от стабильного local meshlet ID; overlay не изменяет production visibility. Вывод причин нужен и при частичной поддержке ассета.
+Provide stable local meshlet ID colors, an AABB overlay, eligibility and fallback reasons, selected LOD, and visibility. Keep overlays independent of production visibility. Report reasons even when only some parts of an asset are supported.
 
 ### Correctness
 
-- CPU builder: исходная triangle sequence для базового профиля; multiset с winding/multiplicity для reorder-профиля; seams, coplanar equal-depth surfaces, non-indexed input после нормализации, empty/tiny/degenerate/invalid inputs и каждый LOD.
-- Bounds: все referenced positions внутри AABB/sphere, NaN/Inf rejection, conservative frustum при affine transforms.
-- File/GPU ABI: version/endian/ranges, corrupted/truncated sidecars, stale dependencies, Swift/MSL/WGSL offsets и indirect stride 20 байт.
-- Compute: GPU output indices/arguments против CPU reference; visible/none/all, scan через несколько workgroups, multiple segments/views, ring reuse, growth и forced allocation/limit fallback. Readback допустим в этих тестах.
-- Pixels: исходный mesh против all-visible cluster path, затем frustum/cone/Hi-Z; разные материалы/UV seams, orthographic/perspective, reflected/nonuniform/shear transforms, LOD switch, camera cuts, occluder removal и near plane.
-- Regression: instancing и existing GPU Hi-Z, independent shadows, motion/contact, TAA/temporal upscale, Shader Graph, MASK/BLEND, skin/morph и force-visible действительно проходят соответствующий fallback.
-- Все новые package tests — Swift Testing; GPU suites вложены в `Render3DGPUTests` и сериализованы. Старые golden references не перезаписываются ради прохождения meshlet tests.
+- CPU builder covers exact triangle sequence for the baseline, multiset with winding and multiplicity for reorder, seams, coplanar equal-depth surfaces, normalized non-indexed input, empty, tiny, degenerate, and invalid input, and all LODs.
+- Bounds checks cover all referenced positions inside the AABB or sphere, NaN and Inf rejection, and conservative frustum tests with affine transforms.
+- File and GPU ABI checks cover versions, endianness, ranges, corrupt and truncated sidecars, stale dependencies, Swift/MSL/WGSL offsets, and the 20-byte indirect stride.
+- Compute checks compare GPU output indices and arguments with the CPU reference for partial, none, and all-visible cases, multi-workgroup scans, multiple segments and views, ring reuse, growth, and forced allocation or limit fallback. Tests may use readback.
+- Pixel checks compare source mesh and all-visible clusters, then frustum, cone, and Hi-Z separately. Cover materials and UV seams, orthographic and perspective views, reflection, nonuniform scale, shear, LOD switches, camera cuts, occluder removal, and the near plane.
+- Regression checks cover instancing and existing GPU Hi-Z, independent shadows, motion and contact, TAA and temporal upscaling, Shader Graph, MASK/BLEND, skinning, morphing, and force-visible fallback.
+- Use Swift Testing for new package tests. Nest GPU suites under serialized `Render3DGPUTests` and verify against existing golden references.
 
 ### Performance
 
-Сравнивать четыре режима: legacy без Hi-Z; legacy с текущим Hi-Z; meshlets frustum-only; meshlets с shared current-frame Hi-Z. Cone on/off измерять отдельно. Сцены: один большой частично видимый mesh; закрытый интерьер; открытый all-visible mesh; много маленьких частей; тысячи повторяющихся экземпляров; две камеры.
+Compare four modes: legacy with Hi-Z off, legacy with current Hi-Z, meshlet frustum-only, and meshlets with shared current-frame Hi-Z. Measure cone on/off separately. Use a single partially visible large mesh, an occluded interior, an open all-visible mesh, many small parts, thousands of repeated instances, and two cameras.
 
-Для каждого режима одинаковые camera paths, LOD, resolution/materials/postprocess, shader warmup и минимум три чередующиеся A/B пары. Собирать sustained frame median/p95, CPU list preparation/encode, Metal GPU pass timings, память и index bandwidth estimates. В будущем Hi-Z cost включается в итог. WebGPU wall time не называть GPU milliseconds; debug readback/overlays во время timing выключены. Начальные native frustum-only результаты — в [implementation report](../Performance/MeshletsImplementation-2026-11-03.md); они не закрывают автоматически следующие gates. [Методика](0027-3d-rendering-pipeline-gap-roadmap.md#performance-pass-1-2026-10-17).
+Keep camera paths, LOD, resolution, materials, postprocessing, and shader warmup fixed, with at least three alternating A/B pairs. Record sustained frame median and p95, CPU list preparation and encode time, Metal GPU pass timings, memory, and estimated index bandwidth. Include future Hi-Z cost in totals. Report WebGPU wall time as wall time. Disable debug readback and overlays during timing. Initial native frustum-only measurements are in the [implementation report](../Performance/MeshletsImplementation-2026-11-03.md). See the [benchmark methodology](0027-3d-rendering-pipeline-gap-roadmap.md#performance-pass-1-2026-10-17).
 
-Предлагаемый gate для рекомендации `gpu` на конкретном классе устройств: correctness без потерь геометрии; не менее 10% выигрыша median frame time на целевой большой модели/интерьере с повторяемостью выше шума; не более 3% регрессии median и 5% p95 на контрольных all-visible/instanced сценах, с заранее зафиксированным memory budget. Это критерии будущего эксперимента, а не уже полученные результаты. Если шум больше границы, результат inconclusive и эксперимент повторяется.
+To recommend `gpu` on a class of devices, verify full geometry coverage, at least 10% median frame-time improvement on a target large model or interior above run-to-run noise, at most 3% median and 5% p95 regression in all-visible and instanced controls, and memory within a preset budget. These are proposed criteria. Repeat measurements when variance exceeds the threshold.
 
-Снижение triangles/draw count без выигрыша frame time не проходит gate. Если compaction bandwidth или depth prepass съедают пользу, оставить feature opt-in, сузить eligibility по измеренному порогу либо перейти к исследованию native mesh shaders; не включать default по факту завершения кода.
+Frame time must improve alongside reductions in triangles or draws. If compaction bandwidth or the depth prepass outweighs the benefit, keep the feature opt-in, narrow eligibility using a measured threshold, or investigate native mesh shaders. Keep the default gated on measurements.
 
-## 12. Рассмотренные альтернативы
+## 12. Alternatives considered
 
-| Вариант | Оценка |
+| Option | Assessment |
 | --- | --- |
-| Сразу Metal mesh shaders | Перспективно для устранения compacted-index traffic, но требует нового shader/pipeline контракта и не даёт WebGPU parity |
-| По draw call на каждый meshlet | Простой prototype, но CPU/driver submission растёт с числом кластеров; только reference/debug |
-| GPU indirect command на каждый meshlet | Не убирает фиксированную CPU encode нагрузку без дополнительных submission возможностей; v1 оставляет один command на исходный singleton item |
-| Разбить все instanced batches по экземплярам | Уничтожает существующий batching и многократно увеличивает output память; исключено |
-| Vertex pulling с global instance/meshlet IDs | Может масштабировать instancing, но меняет vertex input и material shaders; следующий эксперимент |
-| Только CPU meshlet culling | Хороший oracle и дешёвое исследование, но не обещает выигрыш при большом числе ranges |
-| Сразу hierarchy/streaming/cluster LOD | Другой проект с asset residency и simplification; не нужен для первой проверки полезности |
+| Start with Metal mesh shaders | Could eliminate compacted index traffic. Requires a new shader and pipeline contract and lacks WebGPU parity. |
+| One draw call per meshlet | Simple prototype for reference or debugging with CPU and driver submission cost growing with cluster count. |
+| One GPU indirect command per meshlet | Fixed CPU encode work persists without additional submission support. V1 uses one command per original singleton. |
+| Split all instanced batches | Loses existing batching and multiplies output memory. Excluded. |
+| Vertex pulling with global instance and meshlet IDs | Could scale instancing. Requires changes to vertex input and material shaders and is a future experiment. |
+| CPU-only meshlet culling | Useful reference and low-cost experiment. Many visible ranges can limit performance. |
+| Start with hierarchy, streaming, and cluster LOD | Requires a separate asset residency and simplification project beyond the initial culling experiment. |
 
-## 13. Решения, закрываемые подготовкой
+## 13. Decisions to resolve during preparation
 
-1. P0: какая сцена действительно geometry-bound и какая доля singleton geometry остаётся после batching?
-2. P1: закреплённая версия meshoptimizer, сборка native tool, точный format/digest, политика primitive order и доставка sidecar.
-3. P2: measured размеры кластеров, persistent/transient budget и minimum eligible geometry size.
-4. P3–P4: typed geometry override, per-item instance source и доказанный ring completion contract.
-5. P5–P6: выгоден ли portable path на Metal/WebGPU и нужен ли native mesh-shader prototype?
+1. P0 identifies a geometry-bound scene and measures the portion of singleton geometry left after batching.
+2. P1 pins the meshoptimizer version and native tool build and defines the format, digest, primitive order policy, and sidecar delivery.
+3. P2 measures cluster sizes and defines persistent and transient budgets and minimum eligible geometry size.
+4. P3–P4 define typed geometry overrides and per-item instance selection, and verify ring reuse after GPU completion.
+5. P5–P6 measure portable performance on Metal and WebGPU and decide whether to prototype native mesh shaders.
 
-Эти вопросы не блокируют CPU asset foundation; включение GPU path зависит от соответствующего gate. До измерений default остаётся `disabled`.
+The CPU asset foundation can proceed independently. GPU enablement depends on its acceptance criteria, with `disabled` as the default until measurements are available.
