@@ -1,7 +1,7 @@
-import AdaEngine
+@_spi(AdaEngine) import AdaEngine
 import AdaMultiplayer
-import AdaStudioCore
 import AdaScriptCompilerCore
+import AdaStudioCore
 import Foundation
 import Yams
 
@@ -29,7 +29,9 @@ struct PlayerSceneDocument: Decodable, Sendable {
             let raw: [String: StudioValue]
             init(from decoder: any Decoder) throws { raw = try [String: StudioValue](from: decoder) }
             private func decode<T: Decodable>(_ type: T.Type, _ key: String) -> T? {
-                guard let value = raw[key], let data = try? value.encoded() else { return nil }
+                guard let value = raw[key], let data = try? value.encoded() else {
+                    return nil
+                }
                 return try? JSONDecoder().decode(type, from: data)
             }
             var transform: TransformValue? { decode(TransformValue.self, "AdaTransform.Transform") }
@@ -117,9 +119,16 @@ struct PlayerAdaProjectSettings: Sendable {
         let actions = value["inputActions"] == .null ? [] : try JSONDecoder().decode([InputAction].self, from: value["inputActions"].encoded())
         let plugins = value["runtime"]["plugins"]
         let settings = plugins["settings"]["multiplayer"]
-        return Self(inputActions: actions, runtime: Runtime(plugins: Plugins(
-            enable: plugins["enable"].array.compactMap(\.string), disable: plugins["disable"].array.compactMap(\.string),
-            settings: PluginSettings(multiplayer: MultiplayerSettings(buildIdentifier: settings["buildIdentifier"].string ?? "studio-v1", gameIdentifier: settings["gameIdentifier"].string ?? "StudioGame")))))
+        let multiplayer = MultiplayerSettings(
+            buildIdentifier: settings["buildIdentifier"].string ?? "studio-v1",
+            gameIdentifier: settings["gameIdentifier"].string ?? "StudioGame"
+        )
+        let runtime = Runtime(plugins: Plugins(
+            enable: plugins["enable"].array.compactMap(\.string),
+            disable: plugins["disable"].array.compactMap(\.string),
+            settings: PluginSettings(multiplayer: multiplayer)
+        ))
+        return Self(inputActions: actions, runtime: runtime)
     }
 }
 
@@ -228,7 +237,9 @@ extension PlayerSceneDocument {
     }
 
     private func loadLinkedTileImages(map: PlayerTileMap, project: AdaWebPlayerProject, directory: URL) throws -> [Image] {
-        guard let reference = map.tileSetReference, !reference.isEmpty else { return [] }
+        guard let reference = map.tileSetReference, !reference.isEmpty else {
+            return []
+        }
         guard reference.hasPrefix("@res://") else {
             throw AdaWebPlayerProjectError.invalid("Tile set reference must use @res://")
         }
@@ -374,14 +385,20 @@ struct PlayerScene {
                         app.addPlugin(MultiplayerPlugin(configuration: configuration, transport: transport))
                         app.addPlugin(AdaScriptMultiplayerBridgePlugin(configuration: configuration))
                     }
-                    if PlayerBrowserSession.editMode { script.registerSceneComponents(in: app.main) }
-                    else { app.addPlugin(script) }
+                    if PlayerBrowserSession.editMode {
+                        script.registerSceneComponents(in: app.main)
+                    } else {
+                        app.addPlugin(script)
+                    }
                     app.addPlugin(PlayerSceneEntryPlugin(scene: scene, tileMaps: tileMaps, components: components, editor: editor))
                     gameInput.world = app.main
                 },
                 updateContent: { _, _ in },
                 onFrameRendered: onFrameRendered
             )
+            #if os(WASI)
+            .queuesCompletedFrames(PlayerBrowserSession.isStudioPlay)
+            #endif
         )
     }
 }
