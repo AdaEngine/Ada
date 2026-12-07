@@ -139,6 +139,21 @@
     },
     "script/test_wesl_transpiler.py": {
       "environment": ["ADAENGINE_TEST_WESL_TRANSPILER"]
+    },
+    "Editor/WebUI/scripts/test_dev_cloud.py": {
+      "modules": ["boto3", "moto"],
+      "tests": ["StorageTests"]
+    },
+    "Tools/3DAssets/test_baked_gi.py": {
+      "modules": ["numpy", "PIL"],
+      "commands": [["clang++", "g++"]]
+    },
+    "Tools/3DAssets/test_sdf.py": {
+      "modules": ["numpy", "PIL"],
+      "commands": [["clang++", "g++"]]
+    },
+    "Tools/Windows/test_build_worker.py": {
+      "platforms": ["linux"]
     }
   },
   "runtime_paths": [
@@ -330,6 +345,42 @@
           {
             "workflow": ".github/workflows/contributor-validation.yml",
             "job": "native-suites"
+          }
+        ],
+        "reason": "Unavailable local validation remains mandatory on the configured CI host; its result is not assumed successful"
+      },
+      "Editor/WebUI/scripts/test_dev_cloud.py": {
+        "targets": [
+          {
+            "workflow": ".github/workflows/contributor-validation.yml",
+            "job": "linux-suites"
+          }
+        ],
+        "reason": "Unavailable local validation remains mandatory on the configured CI host; its result is not assumed successful"
+      },
+      "Tools/3DAssets/test_baked_gi.py": {
+        "targets": [
+          {
+            "workflow": ".github/workflows/contributor-validation.yml",
+            "job": "linux-suites"
+          }
+        ],
+        "reason": "Unavailable local validation remains mandatory on the configured CI host; its result is not assumed successful"
+      },
+      "Tools/3DAssets/test_sdf.py": {
+        "targets": [
+          {
+            "workflow": ".github/workflows/contributor-validation.yml",
+            "job": "linux-suites"
+          }
+        ],
+        "reason": "Unavailable local validation remains mandatory on the configured CI host; its result is not assumed successful"
+      },
+      "Tools/Windows/test_build_worker.py": {
+        "targets": [
+          {
+            "workflow": ".github/workflows/contributor-validation.yml",
+            "job": "linux-suites"
           }
         ],
         "reason": "Unavailable local validation remains mandatory on the configured CI host; its result is not assumed successful"
