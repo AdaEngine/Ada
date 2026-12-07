@@ -2,11 +2,14 @@
 """Exercise Studio's public AI client against disposable local AIService + Billing.
 
 Build the service's AIService/Billing executables and the Editor test bundle first.
+By default they are read from .build-tools/ai-cloud-service and .build-tools/ai-cloud-editor
+in this repository; AI_TEST_BUILD_PATH and ADA_EDITOR_AI_TEST_BUILD_PATH override them.
 No production accounts, provider keys, purchases, or app QA hooks are used.
 """
 import base64
 import hashlib
 import hmac
+import http.client
 import json
 import os
 from pathlib import Path
@@ -15,13 +18,13 @@ import socket
 import subprocess
 import tempfile
 import time
-import urllib.error
-import urllib.request
+from urllib.parse import urlsplit
 import uuid
 
 EDITOR = Path(__file__).resolve().parents[1]
 SERVICE = Path(os.getenv("ADA_AI_SERVICE_ROOT", str(EDITOR.parent.parent / "adaengine-service")))
-BUILD = Path(os.getenv("AI_TEST_BUILD_PATH", "/tmp/ada-ai-cloud-build"))
+SCRATCH = EDITOR.parent / ".build-tools"
+BUILD = Path(os.getenv("AI_TEST_BUILD_PATH", str(SCRATCH / "ai-cloud-service")))
 PG = Path(os.getenv("PG_BIN", "/opt/homebrew/opt/postgresql@17/bin"))
 REDIS = Path(os.getenv("REDIS_BIN", "/opt/homebrew/opt/redis/bin"))
 
@@ -32,11 +35,24 @@ def port():
         return probe.getsockname()[1]
 
 
+def fetch(base, path, headers=None, body=None, timeout=10):
+    """Request a local service over plain HTTP; any other kind of address cannot be opened."""
+    address = urlsplit(base)
+    connection = http.client.HTTPConnection(address.hostname, address.port, timeout=timeout)
+    try:
+        connection.request("GET" if body is None else "POST", path, body=body, headers=headers or {})
+        response = connection.getresponse()
+        data = response.read()
+    finally:
+        connection.close()
+    if not 200 <= response.status < 300:
+        raise OSError(f"Local service returned HTTP {response.status} for {path}")
+    return data
+
+
 def call(base, path, token, body=None):
     headers = {"Content-Type": "application/json", "Authorization": "Bearer " + token}
-    request = urllib.request.Request(base + path, data=json.dumps(body).encode() if body is not None else None, headers=headers)
-    with urllib.request.urlopen(request, timeout=10) as response:
-        return json.loads(response.read())
+    return json.loads(fetch(base, path, headers, json.dumps(body).encode() if body is not None else None))
 
 
 def ready(base, process):
@@ -44,9 +60,9 @@ def ready(base, process):
         if process.poll() is not None:
             raise RuntimeError("Local service exited before readiness")
         try:
-            with urllib.request.urlopen(base + "/health/ready", timeout=1):
-                return
-        except (urllib.error.URLError, TimeoutError):
+            fetch(base, "/health/ready", timeout=1)
+            return
+        except (OSError, http.client.HTTPException):
             time.sleep(0.1)
     raise RuntimeError("Local service readiness timed out")
 
@@ -116,7 +132,7 @@ def main():
             session_file.write_text(json.dumps({"server": ai_base, "accountID": owner, "accessToken": token}))
             session_file.chmod(0o600)
             env = dict(os.environ, ADA_EDITOR_AI_TEST_SESSION=str(session_file))
-            scratch = os.getenv("ADA_EDITOR_AI_TEST_BUILD_PATH", "/tmp/adaeditor-ai-credits-build")
+            scratch = os.getenv("ADA_EDITOR_AI_TEST_BUILD_PATH", str(SCRATCH / "ai-cloud-editor"))
             subprocess.run(["swift", "test", "--package-path", str(EDITOR), "--scratch-path", scratch, "--skip-build", "--filter", "EditorCloudAILiveTests"], env=env, check=True)
         finally:
             for process in reversed(processes):
