@@ -8,6 +8,8 @@ import tempfile
 import unittest
 
 INSTALLER = Path(__file__).with_name("install_studio_windows.ps1").resolve()
+# A virtual environment's python.exe is a launcher that needs its pyvenv.cfg, so it cannot be relocated.
+PYTHON = Path(sys.base_prefix) / "python.exe"
 
 
 @unittest.skipUnless(os.name == "nt", "Requires Windows PowerShell")
@@ -20,9 +22,9 @@ class WindowsInstallationTests(unittest.TestCase):
         self.destination = self.root / "Programs" / "Ada Studio [test]"
         self.source.mkdir()
         for name in ["AdaEditor.exe", "adastudio.exe"]:
-            shutil.copy2(sys.executable, self.source / name)
+            shutil.copy2(PYTHON, self.source / name)
         # Real native executables, with their runtime beside them, exercise relocation.
-        for library in Path(sys.executable).parent.glob("*.dll"):
+        for library in PYTHON.parent.glob("*.dll"):
             shutil.copy2(library, self.source / library.name)
         for relative, content in {
             "BuildSDK/sdk.json": '{"schemaVersion": 1}',
@@ -121,7 +123,7 @@ class WindowsInstallationTests(unittest.TestCase):
     def test_running_installed_application_must_be_closed_before_updating(self):
         self.install()
         environment = os.environ.copy()
-        environment["PYTHONHOME"] = sys.prefix
+        environment["PYTHONHOME"] = sys.base_prefix
         process = subprocess.Popen([str(self.destination / "AdaEditor.exe"), "-u", "-c",
                                     "import time; print('ready', flush=True); time.sleep(30)"],
                                    env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
