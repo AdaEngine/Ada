@@ -14,7 +14,7 @@ from .execution import execute, tool_state, write_json
 from .evidence import find_full_report
 from .profiles import build_checks, select_profiles
 from .repository import changed_files, git, safe_path, snapshot, staged_files
-from .publication import publication_checks
+from .publication import host_suite_checks, publication_checks
 
 
 def parser():
@@ -29,7 +29,11 @@ def parser():
             command.add_argument("--files", nargs="+")
             command.add_argument("--files-from", type=Path)
         if name in ("plan", "check"):
-            command.add_argument("--publication", action="store_true")
+            purpose = command.add_mutually_exclusive_group()
+            purpose.add_argument("--publication", action="store_true")
+            if name == "check":
+                purpose.add_argument("--delegate-host-suites", action="store_true",
+                                     help="CI only: leave host-bound Python suites to their required sibling jobs")
         if name == "init":
             command.add_argument("--kind", choices=("feature", "improvement", "bug", "maintenance"), required=True)
             command.add_argument("--design")
@@ -123,6 +127,8 @@ def run_checks(root, paths, config, directory, args, stage="review", purpose="co
     checks = checks_for(root, paths, config, directory, args)
     if purpose == "publication":
         checks = publication_checks(root, checks, config)
+    elif purpose == "delegated":
+        checks = host_suite_checks(root, checks, config)
     if stage != "review":
         checks = [check for check in checks if check.name == "content"]
     results = []
@@ -144,11 +150,12 @@ def run_checks(root, paths, config, directory, args, stage="review", purpose="co
 
 
 def status_code(report, publication=False):
+    """Deferred checks are acceptable only when the caller asked for the purpose that recorded them."""
     statuses = {check["status"] for check in report["checks"]}
     if "failed" in statuses:
         return 1
     allowed = {"passed", "not_applicable"}
-    if publication and report.get("purpose") == "publication" and all(
+    if publication and report.get("purpose") in ("publication", "delegated") and all(
             check.get("ci_targets") for check in report["checks"] if check["status"] == "deferred"):
         allowed.add("deferred")
     return 0 if statuses and statuses.issubset(allowed) else 2
@@ -300,12 +307,13 @@ def main(argv=None):
                 print(json.dumps([asdict(check) for check in checks], indent=2))
             else:
                 publication = getattr(args, "publication", False)
+                delegated = getattr(args, "delegate_host_suites", False)
                 report = run_checks(root, paths, config, directory, args, args.stage if state else "review",
-                                    purpose="publication" if publication else "complete")
+                                    purpose="publication" if publication else "delegated" if delegated else "complete")
                 if state:
                     report["task_fingerprint"] = workflow.evidence_hash(state)
                     write_json(directory / "report.json", report)
-                return status_code(report, publication=publication)
+                return status_code(report, publication=publication or delegated)
         return 0
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as error:
         print("BLOCKED: " + str(error), file=sys.stderr)

@@ -117,6 +117,9 @@ approved CI mapping block the push. Configured checks unavailable locally can be
 the mandatory workflow/job shown in the report. Secret scanning and available local checks still run.
 CI mappings live in `.agents/validation.json` and must reference existing push/PR jobs.
 A publication report never satisfies `verify --stage done`; it is not proof that CI has passed.
+The hosted `quality` job runs `check --delegate-host-suites`, which defers only suites listed in
+`python_suite_requirements` to their sibling jobs. Other unavailable checks stay blocked there, and
+such a report cannot close a task either.
 The complete `run --stage review` profile stays strict, including missing native/advisory adapters.
 
 On Windows, `windows_swift_build_timeout_seconds` in `.agents/validation.json` gives each Swift

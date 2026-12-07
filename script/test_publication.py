@@ -1,19 +1,28 @@
 """Local publication gates must never be mistaken for complete task validation."""
 
 import argparse
+import ast
 import contextlib
 import importlib.util
 import io
 import json
+import os
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 from contribution import workflow
 from contribution.cli import run_checks, status_code
 from contribution.execution import Check, execute, tool_state, write_json
+from contribution.profiles import build_checks
 from contribution.repository import git, snapshot
-from test_contribution import CONFIG, RepositoryFixture
+from test_contribution import CONFIG, REPO, RepositoryFixture
+
+HOST_SUITES = {
+    "script/test_build_studio_windows.py", "script/test_install_studio_macos.py", "script/test_install_studio_windows.py",
+    "script/test_prepare_meshlet_lod.py", "script/test_wesl_backend_artifacts.py", "script/test_wesl_transpiler.py",
+}
 
 
 class PublicationTests(RepositoryFixture):
@@ -98,6 +107,89 @@ class PublicationTests(RepositoryFixture):
         selected = publication_checks(self.root, [Check("platform-matrix", "platform", status="blocked")], config)
         self.assertEqual(selected[0].status, "deferred")
 
+    def suite_policy(self, requirement, body="self.assertTrue(True)"):
+        config = self.policy()
+        (self.root / "test_host.py").write_text(
+            "import unittest\n\n\nclass HostTests(unittest.TestCase):\n"
+            f"    def test_host(self):\n        {body}\n")
+        config["python_suite_requirements"] = {"test_host.py": requirement}
+        config["pre_push"]["ci_checks"]["test_host.py"] = {
+            "targets": [{"workflow": ".github/workflows/native.yml", "job": "native"}],
+            "reason": "This suite runs on its CI host"}
+        write_json(self.root / ".agents/validation.json", config)
+        return config
+
+    def suite_check(self, config):
+        logs = self.root / ".build-tools/logs"
+        checks = build_checks(self.root, ["test_host.py"], config, logs / "paths.json", logs)
+        return next(check for check in checks if check.name.startswith("python-tests"))
+
+    def test_suite_without_its_prerequisite_is_blocked_and_names_it(self):
+        for requirement, named in (({"platforms": ["unsupported-host"]}, "unsupported-host"),
+                                   ({"environment": ["ADA_ABSENT_SUITE_TOOL"]}, "ADA_ABSENT_SUITE_TOOL"),
+                                   ({"executables": [".build-tools/absent-tool"]}, "absent-tool"),
+                                   ({"commands": ["ada-absent-command"]}, "ada-absent-command")):
+            with self.subTest(requirement=requirement):
+                self.temporary.cleanup()
+                self.setUp()
+                check = self.suite_check(self.suite_policy(requirement, "raise KeyError('prerequisite')"))
+                self.assertEqual(check.status, "blocked")
+                self.assertIn(named, check.reason)
+                result = execute(check, self.root, self.root / ".build-tools/logs")
+                self.assertEqual(status_code({"checks": [result]}), 2)
+
+    @unittest.skipUnless(importlib.util.find_spec("yaml"), "CI metadata validation needs the tooling environment")
+    def test_unavailable_suite_is_deferred_to_its_named_job_only_for_publication(self):
+        from contribution.publication import publication_checks
+        config = self.suite_policy({"platforms": ["unsupported-host"]})
+        selected = publication_checks(self.root, [self.suite_check(config)], config)[0]
+        self.assertEqual(selected.status, "deferred")
+        self.assertEqual(selected.ci_targets[0]["job"], "native")
+        report = {"purpose": "publication", "checks": [execute(selected, self.root, self.root / ".build-tools/logs")]}
+        self.assertEqual(status_code(report, publication=True), 0)
+        self.assertEqual(status_code(report), 2)
+
+    def test_unavailable_suite_without_ci_mapping_blocks_publication(self):
+        from contribution.publication import publication_checks
+        config = self.suite_policy({"platforms": ["unsupported-host"]})
+        del config["pre_push"]["ci_checks"]["test_host.py"]
+        self.assertEqual(publication_checks(self.root, [self.suite_check(config)], config)[0].status, "blocked")
+
+    @unittest.skipUnless(importlib.util.find_spec("yaml"), "CI metadata validation needs the tooling environment")
+    def test_available_suite_runs_and_its_real_failure_is_not_deferred(self):
+        from contribution.publication import publication_checks
+        config = self.suite_policy({"platforms": [sys.platform], "environment": ["ADA_PRESENT_SUITE_TOOL"],
+                                    "executables": [".build-tools/present-tool"], "commands": ["git"]}, "self.fail('real defect')")
+        tool = self.root / (".build-tools/present-tool" + (".exe" if sys.platform == "win32" else ""))
+        tool.parent.mkdir(parents=True, exist_ok=True)
+        tool.write_text("tool")
+        with patch.dict(os.environ, {"ADA_PRESENT_SUITE_TOOL": str(tool)}):
+            selected = publication_checks(self.root, [self.suite_check(config)], config)[0]
+            self.assertFalse(selected.status)
+            self.assertEqual(execute(selected, self.root, self.root / ".build-tools/logs")["status"], "failed")
+
+    def test_misspelled_suite_requirement_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "requirement"):
+            self.suite_check(self.suite_policy({"platform": ["darwin"]}))
+
+    @unittest.skipUnless(all(importlib.util.find_spec(name) for name in ("yaml", "ruff", "bandit", "detect_secrets")),
+                         "Use the full tooling environment")
+    def test_ci_runner_delegates_only_host_suites_to_their_jobs(self):
+        self.copy_runtime()
+        config = self.suite_policy({"platforms": ["unsupported-host"]})
+        config["profiles"] = {"python": {"paths": ["test_host.py"]}, "platform": {"paths": ["platform.input"]}}
+        config["dependency_paths"] = []
+        write_json(self.root / ".agents/validation.json", config)
+        (self.root / "platform.input").write_text("initial\n")
+        command = [sys.executable, str(self.root / "script/check_contribution.py"), "--root", str(self.root),
+                   "check", "--delegate-host-suites", "--files", "test_host.py"]
+        result = subprocess.run(command, cwd=self.root, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertRegex(result.stdout, r"DEFERRED\s+python-tests")
+        result = subprocess.run([*command, "platform.input"], cwd=self.root, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertRegex(result.stdout, r"BLOCKED\s+platform-matrix")
+
     def test_publication_receipt_cannot_close_task(self):
         self.init_task()
         state = workflow.load_task(self.root, "test")
@@ -158,6 +250,38 @@ class PublicationTests(RepositoryFixture):
         report["checks"][0]["status"] = "deferred"
         write_json(directory / "report.json", report)
         self.assertIsNone(find_full_report(self.root, ["design.md"], CONFIG, publication=True)[0])
+
+
+class RepositorySuiteTests(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec("yaml"), "CI metadata validation needs the tooling environment")
+    def test_every_host_bound_suite_is_run_by_its_required_ci_job(self):
+        import yaml
+        from contribution.publication import validate_target
+        requirements = CONFIG.get("python_suite_requirements", {})
+        self.assertLessEqual(HOST_SUITES, set(requirements))
+        for suite in requirements:
+            self.assertTrue((REPO / suite).is_file(), suite)
+            for target in CONFIG["pre_push"]["ci_checks"][suite]["targets"]:
+                validate_target(REPO, target)
+                data = yaml.safe_load((REPO / target["workflow"]).read_text(encoding="utf-8"))
+                job = target["job"]
+                commands = [step["run"].split() for step in data["jobs"][job]["steps"]
+                            if "check_contribution.py check" in step.get("run", "")]
+                self.assertTrue(any(suite in command for command in commands), job + " does not run " + suite)
+                for command in commands:
+                    self.assertFalse({"--quick", "--publication", "--delegate-host-suites"} & set(command),
+                                     job + " does not run its suites in complete validation")
+                gate = data["jobs"]["gate"]
+                self.assertIn(job, gate["needs"])
+                self.assertTrue(any(value == "${{ needs." + job + ".result }}" and f'test "${name}" = success' in step["run"]
+                                    for step in gate["steps"] for name, value in step.get("env", {}).items()),
+                                "The contributor gate does not require the result of " + job)
+
+    def test_every_collected_script_suite_defines_tests(self):
+        for path in sorted((REPO / "script").glob("test_*.py")):
+            classes = [node for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(node, ast.ClassDef)]
+            self.assertTrue(any(isinstance(item, ast.FunctionDef) and item.name.startswith("test_")
+                                for node in classes for item in node.body), path.name + " is collected but has no tests")
 
 
 if __name__ == "__main__":
