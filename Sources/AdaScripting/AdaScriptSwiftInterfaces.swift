@@ -100,7 +100,12 @@ public final class AdaScriptInterfaceRegistry: Resource {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(contracts.filter { $0.id != AdaScriptSwiftProtocol.noise2D.id }).write(to: url, options: .atomic)
+        let data = try encoder.encode(contracts.filter { $0.id != AdaScriptSwiftProtocol.noise2D.id })
+        #if os(WASI)
+            try data.write(to: url)
+        #else
+            try data.write(to: url, options: .atomic)
+        #endif
     }
 }
 

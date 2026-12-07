@@ -1,8 +1,8 @@
 # Linux development
 
-The Linux backend uses X11 (including XWayland and WSLg) and the SAGA Vulkan
-renderer. `LinuxSmoke` exercises window/input support; Studio Standalone and
-AdaExamples games use the same backend.
+Linux games and Ada Studio use Mado for Wayland and X11 windowing and SAGA for
+Vulkan rendering. The app uses Wayland when the session advertises it and falls
+back to X11 when Wayland initialization fails and an X11 display is available.
 
 ## Ubuntu 24.04 / WSL 2
 
@@ -13,15 +13,18 @@ using [Swiftly](https://www.swift.org/install/linux/), then:
 ```sh
 sudo apt-get update
 sudo apt-get install -y clang cmake ninja-build pkg-config git python3 unzip \
-  libx11-dev libxi-dev libasound2-dev libpulse0 libvulkan-dev mesa-vulkan-drivers vulkan-tools \
+  libx11-dev libx11-xcb-dev libxrandr-dev libxcb1-dev libxcb-randr0-dev libxi-dev libxext-dev libxcursor-dev \
+  libwayland-dev libxkbcommon-dev libcairo2-dev libasound2-dev libpulse0 libvulkan-dev mesa-vulkan-drivers vulkan-tools \
   libcurl4-openssl-dev libicu-dev libxml2-dev libsqlite3-dev libncurses-dev \
   libedit-dev libblocksruntime-dev libpython3-dev zip gnupg2
 ```
 
-Start a desktop session and check `DISPLAY`. WSLg supplies an X11 display without
-installing a complete Linux desktop. `vulkaninfo --summary` identifies the GPU;
-llvmpipe is a software renderer, useful for correctness checks but not GPU
-performance measurements.
+Start a desktop session and check `WAYLAND_DISPLAY` or `DISPLAY`. WSLg supplies
+both display types. `vulkaninfo --summary` identifies the GPU.
+The llvmpipe software renderer works for correctness checks. Measure GPU performance on hardware.
+
+Set `ADAENGINE_LINUX_WINDOW_BACKEND=x11` or `ADAENGINE_LINUX_WINDOW_BACKEND=wayland`
+to select a backend explicitly. The default `auto` uses the session environment.
 
 Use a Linux scratch directory rather than the Windows `.build` directory:
 
@@ -37,8 +40,8 @@ errors. Run lint separately on changed sources before submitting changes.
 
 ## SAGA Vulkan
 
-Native rendering uses SAGA Vulkan. SwiftPM resolves the pinned SAGA revision
-`e614dd1`, which supplies Vulkan surface presentation through
+Native rendering uses SAGA Vulkan. SwiftPM resolves the pinned SAGA revision from
+`Package.swift`, which supplies X11 and Wayland presentation through
 `makePresentableDevice`, `addSurface`, and `removeSurface`. Set
 `ADAENGINE_SAGA_PACKAGE_PATH` to an absolute checkout path for local SAGA development.
 Headless builds (`ADAENGINE_HEADLESS=1`) use SAGA's CPU shader compiler through
@@ -53,16 +56,20 @@ swift run --package-path /path/to/game --scratch-path "$ADAENGINE_LINUX_SCRATCH"
 ```sh
 ADAENGINE_LINUX_WINDOW_TESTS=1 swift test --scratch-path "$ADAENGINE_LINUX_SCRATCH" \
   --filter 'LinuxPlatformTests|LinuxRuntimeTests' -j 6
+ADAENGINE_LINUX_WINDOW_BACKEND=x11 swift test --scratch-path "$ADAENGINE_LINUX_SCRATCH" \
+  --filter standaloneMadoWindowLifecycle -j 6
+ADAENGINE_LINUX_WINDOW_BACKEND=wayland swift test --scratch-path "$ADAENGINE_LINUX_SCRATCH" \
+  --filter standaloneMadoWindowLifecycle -j 6
 ADAENGINE_SWIFT_JOBS=4 bash script/validate_gpu.sh
 ```
 
-The window test requires a working X11 display. It exercises creation, resizing
-and teardown. To verify presentation, run a native SwiftPM app with SAGA Vulkan
-and inspect the rendered X11 window.
+The legacy test requires a working X11 display. Each Mado test requires a matching
+display server and exercises app startup, window resizing and teardown. To verify
+presentation, run a native SwiftPM app with SAGA Vulkan on both display servers.
 
-The initial screen implementation reports the primary display at scale 1.
-Per-monitor scaling, native Wayland, custom cursor textures and native alert
-dialogs require further work. Alerts currently appear in the engine log.
+Wayland compositor protocols determine which operations are available. For example,
+absolute top-level window placement depends on the display backend. Linux alerts
+appear in the engine log.
 
 ## Verified on 2026-11-15 with SAGA Vulkan
 
@@ -104,7 +111,7 @@ has not been run; the module and platform checks above are the tested scope.
 ## Studio Standalone and games
 
 Install `zenity` for the desktop file/folder chooser. Studio uses the shared AdaUI
-workbench, native X11 windows and the Linux run destination. Swift projects and
+workbench, Mado windows and the Linux run destination. Swift projects and
 AdaScript Run in a separate game window are enabled in this Standalone distribution.
 
 The compiler bundled under `Sources/gravity-lang` includes the UTF-8 source-length

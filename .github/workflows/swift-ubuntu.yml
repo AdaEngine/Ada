@@ -23,7 +23,9 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libx11-dev libxi-dev libasound2-dev libvulkan-dev
+          sudo apt-get install -y --no-install-recommends libx11-dev libx11-xcb-dev libxrandr-dev libxcb1-dev \
+            libxcb-randr0-dev libxi-dev libxext-dev libxcursor-dev libwayland-dev libxkbcommon-dev libcairo2-dev \
+            libasound2-dev libvulkan-dev
       - name: Swift version
         run: swift --version
       - name: Build and test
@@ -57,7 +59,9 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libx11-dev libxi-dev libasound2-dev libvulkan-dev
+          sudo apt-get install -y --no-install-recommends libx11-dev libx11-xcb-dev libxrandr-dev libxcb1-dev \
+            libxcb-randr0-dev libxi-dev libxext-dev libxcursor-dev libwayland-dev libxkbcommon-dev libcairo2-dev \
+            libasound2-dev libvulkan-dev
       - name: Test signed native worker lifecycle
         run: |
           export ADAENGINE_PACKAGE_PATH="$GITHUB_WORKSPACE"

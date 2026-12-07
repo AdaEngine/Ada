@@ -7,6 +7,9 @@
 
 #if SAGA_RENDER && SAGA_NATIVE && (os(Windows) || os(Linux) || os(Android)) && canImport(SAGAVulkan) && canImport(SAGACompiler)
     import AdaUtils
+    #if os(Linux)
+        import Dispatch
+    #endif
     import Foundation
     import Logging
     import Math
@@ -169,6 +172,31 @@
             SAGARenderDevice(context: context)
         }
 
+        #if os(Linux)
+            /// Checks a real Wayland surface against the same device used for all windows.
+            func validateWaylandPresentation(display: UInt, surface: UInt) throws {
+                guard context.supportsPresentation else { throw SetupError.windowlessDevice }
+                let result = Mutex<Result<Void, any Error>>(.failure(SetupError.unsupportedWindow))
+                let finished = DispatchSemaphore(value: 0)
+                // Linux's Vulkan actor does not depend on the main actor. Startup waits
+                // before creating any Ada windows so an X11 retry cannot strand them.
+                Task.detached { [native] in
+                    defer { finished.signal() }
+                    do {
+                        let attachment = try await native.attachSurface(
+                            .wayland(display: display, surface: surface), presentation: .synchronized
+                        ) { _ in }
+                        await native.removeSurface(attachment.id)
+                        result.withLock { $0 = .success(()) }
+                    } catch {
+                        result.withLock { $0 = .failure(error) }
+                    }
+                }
+                finished.wait()
+                try result.withLock { try $0.get() }
+            }
+        #endif
+
         @MainActor
         func createWindow(_ windowId: WindowID, for surface: RenderSurface, size: SizeInt) throws {
             guard context.supportsPresentation else { throw SetupError.windowlessDevice }
@@ -177,6 +205,8 @@
             let lifetime: (any Sendable)?
             let waitsForPresentation: Bool
             let limitsQueuedPresentations: Bool
+            var presentationCallbacks: SAGAWindow.PresentationCallbacks? = nil
+            var attachmentFailed: (@MainActor @Sendable (any Error) -> Void)? = nil
             #if os(Windows)
                 guard let nativeSurface = surface as? WindowsSurface else { throw SetupError.unsupportedWindow }
                 target = unsafe .win32(
@@ -187,10 +217,22 @@
                 waitsForPresentation = false
                 limitsQueuedPresentations = true
             #elseif os(Linux)
-                guard let nativeSurface = surface as? LinuxXlibRenderSurface else { throw SetupError.unsupportedWindow }
-                target = unsafe .xlib(display: UInt(bitPattern: nativeSurface.xlibDisplay), window: UInt(nativeSurface.xlibWindow))
-                lifetime = nativeSurface.xlibWindowLifetime
-                waitsForPresentation = false
+                if let nativeSurface = surface as? LinuxWaylandRenderSurface {
+                    target = .wayland(display: nativeSurface.display, surface: nativeSurface.surface)
+                    lifetime = nativeSurface.nativeLifetime
+                    presentationCallbacks = .init(
+                        canAcquire: nativeSurface.canAcquireDrawable,
+                        prepare: nativeSurface.preparePresentation,
+                        cancel: nativeSurface.cancelPresentation
+                    )
+                    attachmentFailed = nativeSurface.attachmentFailed
+                } else if let nativeSurface = surface as? LinuxXlibRenderSurface {
+                    target = unsafe .xlib(display: UInt(bitPattern: nativeSurface.xlibDisplay), window: UInt(nativeSurface.xlibWindow))
+                    lifetime = nativeSurface.xlibWindowLifetime
+                } else {
+                    throw SetupError.unsupportedWindow
+                }
+                waitsForPresentation = presentationCallbacks != nil
                 limitsQueuedPresentations = false
             #elseif os(Android)
                 guard let nativeSurface = surface as? AndroidNativeWindowRenderSurface else { throw SetupError.unsupportedWindow }
@@ -207,7 +249,8 @@
                 pixelFormat: surface.prefferedPixelFormat,
                 surfaceID: nil,
                 waitsForPresentation: waitsForPresentation,
-                limitsQueuedPresentations: limitsQueuedPresentations
+                limitsQueuedPresentations: limitsQueuedPresentations,
+                presentationCallbacks: presentationCallbacks
             )
             let native = self.native
             #if os(Windows)
@@ -217,10 +260,17 @@
             #endif
             let logger = context.logger
             let surfaceSlot = window.surface
+            let reportAttachmentFailure = attachmentFailed
             context.queue.enqueue { _ in
                 defer { withExtendedLifetime(lifetime) {} }
-                let surface = try await native.attachSurface(target, presentation: presentation) { [weak window] in
-                    window?.updatePresentationRetry($0)
+                let surface: (id: UInt32, mode: RenderPresentationMode)
+                do {
+                    surface = try await native.attachSurface(target, presentation: presentation) { [weak window] in
+                        window?.updatePresentationRetry($0)
+                    }
+                } catch {
+                    await reportAttachmentFailure?(error)
+                    throw error
                 }
                 if presentation == .uncapped {
                     logger.info("Windows Vulkan presentation: \(surface.mode == .uncapped ? "immediate" : "FIFO (uncapped unavailable)")")

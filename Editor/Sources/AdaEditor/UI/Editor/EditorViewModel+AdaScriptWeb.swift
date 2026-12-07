@@ -160,11 +160,12 @@
             else { return false }
             let requiredFiles = [
                 "AdaWebPlayer.wasm", "index.html", "main.js", "runtime.mjs",
-                "bridge-js.js", "browser-wasi-shim/dist/index.js",
+                "bridge-js.js", "browser-wasi-shim/dist/index.js", "mado-runtime.js",
                 "ada-resource-manifest.json", "ada-web-manifest.json", "package.json", "player-lobby.js",
             ]
             return descriptor.runtimeAPI >= StudioRuntimeCapabilities.webPlayerAPI && descriptor.profile == "universal"
                 && descriptor.shaderPipeline == "wesl"
+                && descriptor.windowingHost == "mado"
                 && requiredFiles.allSatisfy { FileManager.default.fileExists(atPath: url.appendingPathComponent($0).path) }
         }
 
@@ -211,6 +212,7 @@
         let runtimeAPI: Int
         let profile: String
         let shaderPipeline: String
+        let windowingHost: String?
     }
 
     private enum AdaScriptWebRunError: LocalizedError {

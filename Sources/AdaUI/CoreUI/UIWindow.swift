@@ -122,7 +122,7 @@ open class UIWindow: UIView {
 
     // A rotating viewport texture needs another presentation, without changing
     // the retained UI commands or re-tessellating the surrounding interface.
-    func setNeedsPresentation() { presentationRequested = true }
+    package func setNeedsPresentation() { presentationRequested = true }
 
     func consumePresentationRequest() -> Bool {
         defer { presentationRequested = false }

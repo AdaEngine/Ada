@@ -1,12 +1,20 @@
 {
-  "originHash" : "b49aff0275f73e0dcfb702b4b66a6a7bad773b181ac1660d5efdf7a401458e0f",
+  "originHash" : "22b452ac10ba18db08e9bcf5ed0169de63dcc8eed1e2700748dbb56fec342045",
   "pins" : [
+    {
+      "identity" : "mado",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/AdaEngine/Mado.git",
+      "state" : {
+        "revision" : "215115027d5935ae9bfb20e4840975e1cb1afcdf"
+      }
+    },
     {
       "identity" : "saga",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/AdaEngine/SAGA.git",
       "state" : {
-        "revision" : "77a5b9793f9604d2ce28b8ff7ec501502d6e7410"
+        "revision" : "f9a3cbdd02f34bb2dea29dcc03d016a7cce8c91e"
       }
     },
     {

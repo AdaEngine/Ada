@@ -333,20 +333,21 @@ class CLIParsingTests(unittest.TestCase):
             self.assertTrue(args.profile)
             self.assertFalse(args.debug)
 
-    def test_wsl_forwards_the_saga_checkout_when_configured(self):
-        for saga in (None, "/work/saga"):
-            with self.subTest(saga=saga), tempfile.TemporaryDirectory() as directory:
+    def test_wsl_forwards_package_checkouts_when_configured(self):
+        packages = {"ADAENGINE_SAGA_PACKAGE_PATH": "/work/saga", "ADAENGINE_MADO_PACKAGE_PATH": "/work/mado"}
+        for configured in ({}, packages):
+            with self.subTest(configured=configured), tempfile.TemporaryDirectory() as directory:
                 args = parser().parse_args(["build", "wasm", "--dry-run"])
                 ctx = Context(args, root=Path(directory), host="windows")
-                ctx.env.pop("ADAENGINE_SAGA_PACKAGE_PATH", None)
-                if saga:
-                    ctx.env["ADAENGINE_SAGA_PACKAGE_PATH"] = saga
+                for package in packages:
+                    ctx.env.pop(package, None)
+                ctx.env.update(configured)
                 with patch.object(ctx, "run", return_value="/work/engine") as run:
                     environment.wsl(ctx, ["build", "wasm"])
                 launch = run.call_args.args[0]
-                self.assertEqual("env" in launch, saga is not None)
-                if saga:
-                    self.assertIn("ADAENGINE_SAGA_PACKAGE_PATH=/work/saga", launch)
+                self.assertEqual("env" in launch, bool(configured))
+                for package, checkout in configured.items():
+                    self.assertIn(f"{package}={checkout}", launch)
 
     def test_web_manifest_excludes_legacy_shader_compilers_on_wasi(self):
         env = os.environ.copy()

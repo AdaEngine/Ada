@@ -26,6 +26,13 @@ extern void ada_android_surface_changed(int32_t, int32_t, float);
 extern void ada_android_state(int32_t);
 extern void ada_android_touch(int32_t, int32_t, float, float);
 extern void ada_android_surface_lost(void);
+extern bool ada_android_mado_attach(void *activity);
+extern void ada_android_mado_surface(void *window);
+extern void ada_android_mado_input_queue(void *queue);
+extern void ada_android_mado_state(bool resumed);
+extern void ada_android_mado_focus(bool focused);
+extern void ada_android_mado_geometry(void);
+extern void ada_android_mado_finish(void);
 extern void ada_android_back(void);
 
 typedef struct JobNode { void *job; struct JobNode *next; } JobNode;
@@ -34,6 +41,7 @@ static JobNode *head = NULL, *tail = NULL;
 static int wake_pipe[2] = {-1, -1};
 static ANativeActivity *activity;
 static AInputQueue *input_queue;
+static bool uses_mado_input;
 static bool resumed = false, frame_pending = false;
 static uintptr_t frame_generation = 1;
 static bool started = false;
@@ -52,6 +60,7 @@ void *ada_android_acquire_window(void) {
     pthread_mutex_unlock(&window_lock);
     return window;
 }
+void ada_android_retain_window(void *window) { if (window) ANativeWindow_acquire(window); }
 void ada_android_release_window(void *window) { if (window) ANativeWindow_release(window); }
 void ada_android_enqueue_job(void *job) {
     JobNode *node = malloc(sizeof(JobNode));
@@ -99,9 +108,56 @@ static void schedule_frame(void) {
         AChoreographer_postFrameCallback64(AChoreographer_getInstance(), frame_callback, (void *)frame_generation);
     }
 }
-static void on_resume(ANativeActivity *a) { if (a!=activity) return; resumed=true; ada_android_state(1); schedule_frame(); }
-static void on_pause(ANativeActivity *a) { if (a!=activity) return; resumed=false; frame_generation++; frame_pending=false; ada_android_state(0); }
-static void on_destroy(ANativeActivity *a) { if (a!=activity) return; resumed=false; frame_generation++; frame_pending=false; activity=NULL; ada_android_state(-1); }
+static bool clear_native_window(ANativeWindow *expected) {
+    pthread_mutex_lock(&window_lock);
+    ANativeWindow *previous = native_window;
+    if (!previous || (expected && expected != previous)) {
+        pthread_mutex_unlock(&window_lock);
+        return false;
+    }
+    native_window = NULL;
+    frame_generation++;
+    frame_pending = false;
+    pthread_mutex_unlock(&window_lock);
+    ANativeWindow_release(previous);
+    return true;
+}
+static void detach_current_input(void) {
+    if (!input_queue) return;
+    if (uses_mado_input) ada_android_mado_input_queue(NULL);
+    else AInputQueue_detachLooper(input_queue);
+    input_queue = NULL;
+}
+static void on_resume(ANativeActivity *a) {
+    if (a != activity) return;
+    resumed = true;
+    if (uses_mado_input) ada_android_mado_state(true);
+    ada_android_state(1);
+    schedule_frame();
+}
+static void on_pause(ANativeActivity *a) {
+    if (a != activity) return;
+    resumed = false;
+    frame_generation++;
+    frame_pending = false;
+    if (uses_mado_input) ada_android_mado_state(false);
+    ada_android_state(0);
+}
+static void on_destroy(ANativeActivity *a) {
+    if (a != activity) return;
+    resumed = false;
+    frame_generation++;
+    frame_pending = false;
+    detach_current_input();
+    if (clear_native_window(NULL)) ada_android_surface_lost();
+    if (uses_mado_input) ada_android_mado_finish();
+    uses_mado_input = false;
+    activity = NULL;
+    ada_android_state(-1);
+}
+static void on_focus_changed(ANativeActivity *a, int focused) {
+    if (a == activity && uses_mado_input) ada_android_mado_focus(focused != 0);
+}
 static void on_window_created(ANativeActivity *a, ANativeWindow *window) {
     if (a!=activity) return;
     pthread_mutex_lock(&window_lock);
@@ -109,6 +165,7 @@ static void on_window_created(ANativeActivity *a, ANativeWindow *window) {
     native_window=window; ANativeWindow_acquire(native_window);
     width=ANativeWindow_getWidth(window); height=ANativeWindow_getHeight(window);
     pthread_mutex_unlock(&window_lock);
+    if (uses_mado_input) ada_android_mado_surface(window);
     ada_android_log("Android native window ready");
     ada_android_surface_changed(width,height,scale);
     if (!started && native_window != NULL) { started=true; ada_android_start(); }
@@ -118,18 +175,16 @@ static void on_window_created(ANativeActivity *a, ANativeWindow *window) {
 static void on_window_resized(ANativeActivity *a, ANativeWindow *window) {
     if (a!=activity) return;
     pthread_mutex_lock(&window_lock);
+    if (window != native_window) { pthread_mutex_unlock(&window_lock); return; }
     width=ANativeWindow_getWidth(window); height=ANativeWindow_getHeight(window);
     pthread_mutex_unlock(&window_lock);
+    if (uses_mado_input) ada_android_mado_geometry();
     ada_android_surface_changed(width,height,scale);
 }
 static void on_window_destroyed(ANativeActivity *a, ANativeWindow *window) {
     if (a!=activity) return;
-    (void)window;
-    pthread_mutex_lock(&window_lock);
-    if (native_window) ANativeWindow_release(native_window);
-    native_window=NULL;
-    frame_generation++; frame_pending=false;
-    pthread_mutex_unlock(&window_lock);
+    if (!clear_native_window(window)) return;
+    if (uses_mado_input) ada_android_mado_surface(NULL);
     // Render surface owners have their own ANativeWindow leases. Swift detaches
     // the old swapchain on its main executor without exposing a freed pointer.
     ada_android_surface_lost();
@@ -163,11 +218,15 @@ static int process_input(int fd, int events, void *data) {
 }
 static void input_created(ANativeActivity *a,AInputQueue *queue) {
     if (a!=activity) return;
+    if (input_queue == queue) return;
+    detach_current_input();
     input_queue=queue;
-    AInputQueue_attachLooper(queue,ALooper_forThread(),ALOOPER_POLL_CALLBACK,process_input,queue);
+    if (uses_mado_input) ada_android_mado_input_queue(queue);
+    else AInputQueue_attachLooper(queue,ALooper_forThread(),ALOOPER_POLL_CALLBACK,process_input,queue);
 }
 static void input_destroyed(ANativeActivity *a,AInputQueue *queue) {
-    (void)a; AInputQueue_detachLooper(queue); if (input_queue==queue) input_queue=NULL;
+    if (a != activity || input_queue != queue) return;
+    detach_current_input();
 }
 static bool extract_resources(ANativeActivity *a) {
     AAsset *manifest=AAssetManager_open(a->assetManager,"bundles/manifest.txt",AASSET_MODE_BUFFER);
@@ -205,7 +264,15 @@ static bool extract_resources(ANativeActivity *a) {
     free(text); return success;
 }
 __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActivity *a, void *saved, size_t size) {
-    (void)saved; (void)size; activity=a;
+    (void)saved; (void)size;
+    if (activity && activity != a) {
+        detach_current_input();
+        if (clear_native_window(NULL)) ada_android_surface_lost();
+        if (uses_mado_input) ada_android_mado_finish();
+        uses_mado_input = false;
+        if (started) ada_android_state(0);
+    }
+    activity=a;
     resumed=false; frame_generation++; frame_pending=false;
     if (!files_path) files_path=strdup(a->internalDataPath);
     if (!extract_resources(a)) { ada_android_log("Resource extraction failed"); ANativeActivity_finish(a); return; }
@@ -232,7 +299,9 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
         ada_android_install_executors();
     }
     ALooper_addFd(ALooper_forThread(),wake_pipe[0],ALOOPER_POLL_CALLBACK,ALOOPER_EVENT_INPUT,drain_jobs,NULL);
+    uses_mado_input = ada_android_mado_attach(a);
     a->callbacks->onResume=on_resume; a->callbacks->onPause=on_pause; a->callbacks->onDestroy=on_destroy;
+    if (uses_mado_input) a->callbacks->onWindowFocusChanged = on_focus_changed;
     a->callbacks->onNativeWindowCreated=on_window_created; a->callbacks->onNativeWindowResized=on_window_resized;
     a->callbacks->onNativeWindowDestroyed=on_window_destroyed;
     a->callbacks->onInputQueueCreated=input_created; a->callbacks->onInputQueueDestroyed=input_destroyed;

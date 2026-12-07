@@ -12,22 +12,16 @@
     import AdaRender
     @_spi(Internal) import AdaUI
     import AdaUtils
+    import Dispatch
     import Foundation
     import WinSDK
 
     final class WindowsApplication: Application {
-        private var task: Task<Void, Never>?
         private let screenManager: WindowsScreenManager
         private var backgroundFrameDeadline: LongTimeInterval?
-        /// Upper target for a foreground mailbox producer. Input can wake the pacing timer early.
+        private var desktopActive = false
+        /// Cap the mailbox producer when presentation can replace a pending frame.
         private static let mailboxFrameDuration: LongTimeInterval = 1.0 / 120.0
-        /// `TIMER_ALL_ACCESS`; the macro is not imported into Swift.
-        private static let timerAllAccess = DWORD(0x1F0003)
-        /// High-resolution timer for frame pacing; `Task.sleep` follows the ~15.6 ms system tick and can stall longer.
-        /// The application lives for the whole process, so the handle is released by the OS at exit.
-        private lazy var frameTimer: HANDLE? = unsafe CreateWaitableTimerExW(
-            nil, nil, DWORD(CREATE_WAITABLE_TIMER_HIGH_RESOLUTION), Self.timerAllAccess
-        )
 
         override init(argc: Int32, argv: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>) throws {
             Self.enableDPIAwareness()
@@ -35,52 +29,57 @@
             unsafe WindowsScreenManager.shared = screenManager
             Screen.screenManager = screenManager
             unsafe try super.init(argc: argc, argv: argv)
-            self.windowManager = WindowsWindowManager(screenManager)
+            self.windowManager = try WindowsWindowManager(screenManager)
             UIWindowManager.setShared(self.windowManager)
         }
 
         @MainActor
         override func run(_ appWorlds: AppWorlds) async throws {
+            guard let windows = windowManager as? WindowsWindowManager else { return }
             setupInput(for: appWorlds)
-            do {
-                var msg = unsafe MSG()
-                while true {
-                    let frameStartedAt = Time.absolute
-                    try Task.checkCancellation()
-
-                    // Process Windows messages
-                    var hasMessage: Bool = false
-                    hasMessage = unsafe PeekMessageW(&msg, nil, 0, 0, UInt32(1))
-                    while hasMessage {
-                        if msg.message == UInt32(WM_QUIT) {
-                            return
-                        }
-                        unsafe TranslateMessage(&msg)
-                        unsafe DispatchMessageW(&msg)
-                        hasMessage = unsafe PeekMessageW(&msg, nil, 0, 0, UInt32(1))
-                    }
-
-                    try await appWorlds.update()
-                    if let engine = unsafe RenderEngine.shared {
-                        (windowManager as? WindowsWindowManager)?.retrySkippedPresentations(using: engine)
-                    }
-                    try await waitForNextFrameIfNeeded(startedAt: frameStartedAt, appWorlds: appWorlds)
+            desktopActive = true
+            let wake = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+            var wakeIterator = wake.stream.makeAsyncIterator()
+            // Win32 modal dialogs and resize can keep the native event thread
+            // inside a message handler. Frame deadlines run independently.
+            let frameTimer = DispatchSource.makeTimerSource(flags: .strict, queue: .global(qos: .userInteractive))
+            frameTimer.setEventHandler { wake.continuation.yield(()) }
+            frameTimer.activate()
+            let events = Task { @MainActor in
+                for await event in windows.eventLoop.events {
+                    if windows.handle(event) { wake.continuation.yield(()) }
                 }
-            } catch {
-                let alert = Alert(
-                    title: "AdaEngine finished with Error",
-                    message: error.localizedDescription,
-                    buttons: [
-                        .cancel("OK", action: { exit(0) })
-                    ]
-                )
-                Application.shared.showAlert(alert)
+                desktopActive = false
+                wake.continuation.finish()
+            }
+            defer {
+                windows.requestExit()
+                events.cancel()
+                frameTimer.cancel()
+            }
+            while desktopActive {
+                try Task.checkCancellation()
+                let frameStartedAt = Time.absolute
+                try await appWorlds.update()
+                if let engine = unsafe RenderEngine.shared {
+                    windows.retrySkippedPresentations(using: engine)
+                }
+                if let deadline = await nextFrameDeadline(startedAt: frameStartedAt, appWorlds: appWorlds) {
+                    let remaining = max(.zero, ContinuousClock.now.duration(to: deadline)).components
+                    let delay = Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18
+                    frameTimer.schedule(deadline: .now() + delay)
+                    while desktopActive && deadline > .now {
+                        guard await wakeIterator.next(isolation: MainActor.shared) != nil else { break }
+                    }
+                    frameTimer.schedule(deadline: .distantFuture)
+                } else {
+                    await Task.yield()
+                }
             }
         }
 
         override func terminate() {
-            self.task?.cancel()
-            PostQuitMessage(0)
+            (windowManager as? WindowsWindowManager)?.requestExit()
         }
 
         @discardableResult
@@ -119,11 +118,10 @@
             self.windowManager.inputRef = mutableInput
         }
 
-        private func waitForNextFrameIfNeeded(startedAt frameStartedAt: LongTimeInterval, appWorlds: AppWorlds) async throws {
+        private func nextFrameDeadline(startedAt frameStartedAt: LongTimeInterval, appWorlds: AppWorlds) async -> ContinuousClock.Instant? {
             guard let framePacing = appWorlds.getResource(ApplicationFramePacing.self) else {
                 backgroundFrameDeadline = nil
-                await Task.yield()
-                return
+                return nil
             }
 
             let frameRequests = appWorlds.getResource(WindowFrameRequests.self)
@@ -136,19 +134,17 @@
                 if let id = foregroundWindow, frameRequests?.shouldRender(id) != false,
                     let mode = await engine.pacePendingWindowPresentation(id) {
                     if mode == .uncapped {
-                        // A fast swapchain can leave no pending ticket to await. Let scene completions run on the main actor.
-                        await Task.yield()
-                        return
+                        // A fast swapchain can leave no pending ticket to await.
+                        return nil
                     }
                     guard mode == .synchronizedLatest else {
-                        return
+                        return nil
                     }
                     // Mailbox can replace a queued frame immediately. Bound the producer in inexpensive scenes.
                     paceLatestFrameProducer = true
                 }
                 if engine.type == .webgpu, windows.hasVisibleRenderWindow(requests: frameRequests) {
-                    await Task.yield()
-                    return
+                    return nil
                 }
             }
 
@@ -179,18 +175,7 @@
                 frameDeadline = frameStartedAt + frameDuration
             }
             let remainingTime = frameDeadline - Time.absolute
-            guard remainingTime > 0 else {
-                await Task.yield()
-                return
-            }
-
-            try Task.checkCancellation()
-            // Run queued main-actor work first; the precise wait below blocks the main thread for at most one frame.
-            await Task.yield()
-            let waitTime = frameDeadline - Time.absolute
-            if waitTime > 0 { waitPrecisely(seconds: waitTime) }
-            // Let queued main-actor work, such as render-completion delivery, run before the next frame.
-            await Task.yield()
+            return remainingTime > 0 ? .now + .seconds(remainingTime) : nil
         }
 
         private var cachedRefreshRate: (value: Int?, checkedAt: LongTimeInterval)?
@@ -210,24 +195,8 @@
             return value
         }
 
-        /// Waits up to `seconds`, returning early when window input arrives.
-        private func waitPrecisely(seconds: LongTimeInterval) {
-            guard let timer = frameTimer else {
-                Sleep(DWORD(max(1, (seconds * 1000).rounded(.up))))
-                return
-            }
-            var due = LARGE_INTEGER()
-            due.QuadPart = -LONGLONG((seconds * 10_000_000).rounded(.up))
-            guard unsafe SetWaitableTimer(timer, &due, 0, nil, nil, false) else {
-                Sleep(DWORD(max(1, (seconds * 1000).rounded(.up))))
-                return
-            }
-            var handles: [HANDLE?] = [timer]
-            _ = unsafe MsgWaitForMultipleObjectsEx(1, &handles, INFINITE, DWORD(QS_ALLINPUT), DWORD(MWMO_INPUTAVAILABLE))
-        }
-
         private static func enableDPIAwareness() {
-            if SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) {
+            if unsafe SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) {
                 return
             }
 
@@ -236,7 +205,7 @@
     }
 
     extension WindowsWindowManager {
-        func foregroundRenderWindow(requests: WindowFrameRequests?) -> WindowID? {
+        func foregroundRenderWindow(requests: WindowFrameRequests?) -> AdaRender.WindowID? {
             guard let window = activeWindow,
                 let systemWindow = window.systemWindow as? WindowsSystemWindow,
                 unsafe systemWindow.hwnd == GetForegroundWindow(),

@@ -35,6 +35,7 @@ For more details and guides, check out the tutorials below.
 ### Guides
 
 - <doc:Building>
+- <doc:WindowingAndInput>
 - <doc:Contributing>
 - <doc:AdaUIIdentity>
 - <doc:ImageDecoders>

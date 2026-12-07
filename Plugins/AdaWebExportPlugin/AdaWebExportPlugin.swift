@@ -119,7 +119,7 @@ struct AdaWebExportPlugin: CommandPlugin {
 
     /// Copies the JavaScript host from the package that provides the Swift host.
     private func copySAGAWebHost(package: Package, to output: URL) throws {
-        guard let saga = sagaWebHostPackage(in: package) else {
+        guard let saga = packageProviding("SAGAWebHost", in: package) else {
             throw ExportError.sagaWebHostNotResolved
         }
         let host = saga.directoryURL.appending(components: "web", "webgpu.mjs")
@@ -133,13 +133,13 @@ struct AdaWebExportPlugin: CommandPlugin {
         }
     }
 
-    private func sagaWebHostPackage(in root: Package) -> Package? {
-        // A game depends on AdaEngine directly and SAGA transitively.
+    private func packageProviding(_ product: String, in root: Package) -> Package? {
+        // A game's runtime packages are typically transitive AdaEngine dependencies.
         var pending = [root]
         var visited: Set<URL> = []
         while let package = pending.popLast() {
             guard visited.insert(package.directoryURL).inserted else { continue }
-            if package.products.contains(where: { $0.name == "SAGAWebHost" }) {
+            if package.products.contains(where: { $0.name == product }) {
                 return package
             }
             pending.append(contentsOf: package.dependencies.reversed().map(\.package))
@@ -399,6 +399,7 @@ struct AdaWebExportPlugin: CommandPlugin {
         )
         try copyBrowserWASIShim(packageDirectory: packageDirectory, to: options.outputDirectory)
         try copySAGAWebHost(package: package, to: options.outputDirectory)
+        try copyMadoWebHost(package: package, to: options.outputDirectory)
         try copyLoaderAssets(to: options.outputDirectory)
 
         try indexHTML(product: options.product).write(
@@ -422,7 +423,7 @@ struct AdaWebExportPlugin: CommandPlugin {
             encoding: .utf8
         )
         if options.product == "AdaWebPlayer" {
-            try "{\"runtimeAPI\":4,\"profile\":\"universal\",\"shaderPipeline\":\"wesl\"}".write(
+            try "{\"runtimeAPI\":4,\"profile\":\"universal\",\"shaderPipeline\":\"wesl\",\"windowingHost\":\"mado\"}".write(
                 to: options.outputDirectory.appending(component: "ada-web-player.json"),
                 atomically: true,
                 encoding: .utf8
@@ -788,6 +789,13 @@ struct AdaWebExportPlugin: CommandPlugin {
         throw ExportError.javascriptKitRuntimeNotFound
     }
 
+    private func copyMadoWebHost(package: Package, to output: URL) throws {
+        guard let mado = packageProviding("Mado", in: package) else { throw ExportError.madoWebHostMissing }
+        let runtime = mado.directoryURL.appending(components: "Web", "runtime.js", directoryHint: .notDirectory)
+        guard FileManager.default.fileExists(atPath: runtime.path(percentEncoded: false)) else { throw ExportError.madoWebHostMissing }
+        try replaceItem(at: output.appending(component: "mado-runtime.js", directoryHint: .notDirectory), with: runtime)
+    }
+
     private func serve(directory: URL) throws {
         Diagnostics.remark("Serving \(directory.path(percentEncoded: false)) at http://127.0.0.1:8080")
         try run(
@@ -966,6 +974,7 @@ private enum ExportError: LocalizedError, CustomStringConvertible {
     case browserWASIRuntimeNotFound
     case sagaWebHostNotResolved
     case sagaWebHostAssetMissing(String)
+    case madoWebHostMissing
     case unsupportedShader(String)
     case overlappingAssets
 
@@ -988,6 +997,8 @@ private enum ExportError: LocalizedError, CustomStringConvertible {
             return "Web export requires a SAGA dependency that provides the SAGAWebHost product."
         case .sagaWebHostAssetMissing(let path):
             return "The resolved SAGAWebHost package is missing a browser asset at \(path). Use a SAGA revision that ships the matching browser host."
+        case .madoWebHostMissing:
+            return "The resolved Mado package must provide Web/runtime.js for browser exports."
         case .unsupportedShader(let path):
             return "Web export cannot use GLSL shader `\(path)`. Port it to WESL and see the WESLShaders guide."
         case .overlappingAssets:
@@ -1454,13 +1465,38 @@ private func mainJS(product: String) -> String {
       };
 
       updateLoader(90, "Instantiating WebAssembly…", { indeterminate: true });
-      const { instance } = await WebAssembly.instantiate(wasmBytes, importObject);
+      const wasmModule = await WebAssembly.compile(wasmBytes);
+      let madoHost;
+      if (WebAssembly.Module.imports(wasmModule).some(({module}) => module === "mado")) {
+        const { createMadoHost } = await import("./mado-runtime.js");
+        document.addEventListener("keydown", event => {
+          const target = event.target;
+          const isCanvas = target?.matches?.("canvas[data-mado-window]");
+          const isEditor = target?.matches?.("textarea") && target.parentElement?.querySelector("canvas[data-mado-window]");
+          if (!isCanvas && !isEditor) return;
+          const command = (event.ctrlKey || event.metaKey) && !event.getModifierState("AltGraph");
+          if (command && event.key.toLowerCase() === "v") return;
+          if (isCanvas || event.key === "Tab" || (command && !event.isComposing && event.key !== "Backspace")) {
+            event.preventDefault();
+          }
+        });
+        madoHost = createMadoHost({
+          mount: () => document.getElementById("ada-canvas-root") ?? document.body,
+          fillMount: true,
+        });
+        importObject.mado = madoHost.imports;
+      }
+      const instance = await WebAssembly.instantiate(wasmModule, importObject);
       wasmInstance = instance;
 
       updateLoader(96, "Starting AdaEngine…");
       swift.setInstance(instance);
       bridgeJS.setInstance(instance);
       bridgeJS.createExports(instance);
+      if (madoHost) {
+        madoHost.bind(instance);
+        globalThis.__adaMadoHost = madoHost;
+      }
       wasi.initialize(instance);
       swift.main();
       hideLoader();
