@@ -114,6 +114,33 @@ jobs:
           path: .build-tools/contribution/
           if-no-files-found: ignore
 
+  linux-suites:
+    name: Linux, 3D baker and dev cloud Python suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the suite prerequisites explicitly
+        run: |
+          python -m pip install -r Editor/WebUI/scripts/dev-requirements.txt
+          # The 3D bakers. Pillow goes past the cap above because the versions below 13 have known advisories.
+          python -m pip install numpy==2.5.5 Pillow==13.0.0
+      - name: Run the suites other hosts delegate here
+        run: >-
+          python script/check_contribution.py check --suites-only --files Editor/WebUI/scripts/test_dev_cloud.py
+          Tools/3DAssets/test_baked_gi.py Tools/3DAssets/test_sdf.py Tools/Windows/test_build_worker.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: contributor-linux-suites
+          path: .build-tools/contribution/
+          if-no-files-found: ignore
+
   quality:
     name: Applicable contributor checks
     runs-on: macos-26
@@ -241,7 +268,7 @@ jobs:
   gate:
     name: Contributor gate
     if: always()
-    needs: [tooling, quality, windows-suites, native-suites]
+    needs: [tooling, quality, windows-suites, native-suites, linux-suites]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every validation job
@@ -250,8 +277,10 @@ jobs:
           QUALITY_RESULT: ${{ needs.quality.result }}
           WINDOWS_SUITES_RESULT: ${{ needs.windows-suites.result }}
           NATIVE_SUITES_RESULT: ${{ needs.native-suites.result }}
+          LINUX_SUITES_RESULT: ${{ needs.linux-suites.result }}
         run: |
           test "$TOOLING_RESULT" = success
           test "$QUALITY_RESULT" = success
           test "$WINDOWS_SUITES_RESULT" = success
           test "$NATIVE_SUITES_RESULT" = success
+          test "$LINUX_SUITES_RESULT" = success
