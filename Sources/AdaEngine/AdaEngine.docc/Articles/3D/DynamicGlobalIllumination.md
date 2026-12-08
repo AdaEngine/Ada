@@ -1,17 +1,24 @@
 # Dynamic global illumination
 
-Let runtime geometry hide the sky, without a bake and without ray tracing hardware.
+Let runtime geometry hide the sky and the sun, and let light bounce between surfaces, without a bake and
+without ray tracing hardware.
 
 ## Overview
 
 Without dynamic global illumination, every surface receives the full environment light: the inside of a
 closed room is as bright as an open field unless you bake lightmaps or place probes. The `dynamic` method
-traces the sky visibility of each visible surface at runtime and attenuates only the environment's
-diffuse light and the flat ambient light.
+works from distance fields of the scene geometry at runtime:
 
-This is the first milestone of a larger system. It does not yet bounce light between surfaces, add light
-from emissive materials, or replace reflections. Direct light, shadows, emission, lightmaps and irradiance
-probes behave exactly as before.
+- it traces the sky visibility of each visible surface and attenuates the environment's diffuse light and
+  the flat ambient light;
+- it blocks the light of the directional lights, including the default sun, where geometry stands between the
+  surface and the light, even when the light casts no shadow maps;
+- it keeps a surface cache with the colour, the emission and the light of the surfaces around the camera, so
+  that light from the sun, from point and spot lights and from emissive materials bounces to neighbouring
+  surfaces, and a coloured wall tints what is next to it.
+
+Reflections are not part of it yet. Lightmaps, baked irradiance probes and emission seen directly behave as
+before.
 
 ## Turn it on
 
@@ -33,23 +40,41 @@ A camera's own value wins over the project default, and `off` always turns it of
 enabled for a camera, path tracing owns its lighting. The scene file stores the camera's choice in the
 `globalIllumination` key of `Environment3D`. Ada Studio keeps the value but has no inspector control yet.
 
-## Light the scene so that you can see it
+## Sun, lights and emitters
 
-Direct light is not part of this method. In particular, a scene without any light gets a default sun that
-casts no shadows and therefore lights the inside of a closed room. Add your own directional light with
-shadows, or one with zero intensity to light the scene with the sky only:
+Directional lights, including the default sun of a scene without lights, no longer reach surfaces that the
+scene geometry hides from them: the primary one and the up to three further ones that the image draws. A
+light that also casts shadow maps uses the smaller of the two visibilities, so the shadow map keeps the sharp
+detail near the camera and the field closes the gaps beyond its range. Surfaces of a mesh with `receiveShadows`
+turned off receive neither. Point and spot lights keep their own shadows in the image, if any; in the surface
+cache every light is blocked by the field.
 
-```swift
-app.main.spawn("No sun") {
-    DirectionalLightComponent(intensity: 0, castShadows: false)
-    Transform()
-}
-```
+The light that reaches a surface is stored in the surface cache and sent on to the surfaces around it. A
+sun patch on the floor lights the walls and the ceiling, a red wall tints a white wall beside it, and a mesh
+with an emissive material lights its surroundings. The cache takes the colour from the base colour factor
+and a small copy of the base colour texture of each material, and the emission from the emissive colour,
+strength and the average colour of the emissive texture.
 
-Because light does not yet bounce, a room that sees only a small part of the sky is much darker than in
-reality.
+Bounced light builds up over several frames: each frame refreshes up to 128 bricks of 8x8x8 cached voxels,
+nearest and most recently changed first. Light that newly reaches a surface shows at once; light that leaves
+it fades over several refreshes of its brick. When a point or spot light moves, changes or turns off, or geometry
+moves, the bricks it reaches are refreshed before the others and let go of their old light faster, so the light
+follows within a few dozen frames even when the cache holds far more bricks than one frame refreshes, also while
+the sun turns. A change of a directional light reaches every brick, so it only speeds up the refreshes in their usual
+order. A moving point or spot light speeds up a brick for four refreshes at most once every 16 frames, and a turning
+sun speeds up four of every 16 refreshes of a brick, so that a light that keeps changing does not keep the bounced
+light noisy.
+Light keeps bouncing as long as it is stored, so a room of very bright surfaces takes longer to darken after
+its light is turned off than a room of darker ones.
 
-The complete example at the end of this article builds such a room.
+Up to four directional lights and eight point or spot lights per camera light the cache. Further lights still
+light surfaces directly but do not bounce; the status reports how many were left out and why.
+
+While the method runs, it replaces screen-space global illumination and dynamically relit irradiance probes on
+the same camera, because they would add the same bounced light a second time. Baked lightmaps and baked
+probes are not affected.
+
+The complete example at the end of this article builds a room with a coloured wall and a sun patch.
 
 ## What blocks the sky
 
@@ -70,6 +95,34 @@ Remove an entity and its descendants from occlusion with `GlobalIlluminationOccl
 ```swift
 glassRoof.components += GlobalIlluminationOccluder3D(isOccluder: false)
 ```
+
+An entity that is not an occluder takes no part in the surface cache either, unless you ask for it:
+`contributesLight` follows `isOccluder` until you set it, so turning `isOccluder` off later, in code or in Studio,
+also takes the entity out of the cache. Ada Studio's inspector shows a choice that the scene does not store as off,
+although it follows `isOccluder`; setting it in the inspector stores it. To let an object block light without
+lighting its neighbours, keep it an occluder and turn off `contributesLight`:
+
+```swift
+blackCurtain.components += GlobalIlluminationOccluder3D(isOccluder: true, contributesLight: false)
+```
+
+To let an object light its neighbours without blocking any light, such as a glowing sign that should cast no
+shadow, turn off `isOccluder` and turn on `contributesLight`:
+
+```swift
+glowingSign.components += GlobalIlluminationOccluder3D(isOccluder: false, contributesLight: true)
+```
+
+Such an object blocks neither the sun, the other directional lights nor the sky, and the light gathered by the
+surfaces behind it passes through it; the first such object a ray meets adds its own reflected and emitted light.
+Since it blocks nothing, all its sides receive the sun. It sends out only the direct light it reflects and its
+emission, not bounced light: the light behind it already passes through, and a bounce of its own would brighten a
+closed room with every refresh. Changing either setting at runtime updates the distance field around the entity
+within a few frames. The debug views show only the geometry that blocks light, so such an object is missing from
+`distanceField`, `surfaceColor` and `surfaceLight`, except where it touches geometry that blocks light.
+
+A mesh whose colour data cannot be built, or no longer fits in the shared budget described under Memory, still
+blocks light but neither reflects nor emits it; the status counts it in `surfacelessMeshes`.
 
 Alpha-tested materials block the sky as if they were solid. Foliage, fences and grilles can darken what is
 behind them too much until you opt them out.
@@ -103,38 +156,59 @@ camera's entity identifier:
 let statistics = app.getSubworldBuilder(by: .renderWorld)?.getResource(Render3DGlobalIlluminationStatistics.self)
 if let status = statistics?.snapshots["\(camera.id)"] {
     print(status.active, status.fallbackReason ?? "")
-    print(status.representedMeshes, status.pendingMeshes, status.excludedMeshes, status.droppedInstances)
+    print(status.representedMeshes, status.pendingMeshes, status.excludedMeshes, status.surfacelessMeshes, status.droppedInstances)
     print(status.memoryBytes, status.updatedBricks)
+    print(status.cachedVoxels, status.bounces, status.cacheMemoryBytes, status.sunShadowed)
+    print(status.contributingLights, status.leftOutLights, status.leftOutReasons, status.suppressed)
 }
 ```
 
-When a camera asks for the method and it cannot run, the camera renders with ordinary lighting and
-`fallbackReason` says why. To measure GPU time, insert a `Render3DPerformanceMetrics` resource into the
-render world and read its `globalIllumination` sample.
+`cachedVoxels` counts the voxels of the cache bricks refreshed in the last frame, 512 per brick, and `bounces`
+the refreshes that the cached brick nearest to the camera has received since it took its place, up to 8.
+`sunShadowed` counts the directional lights that the field blocks. `excludedMeshes` counts meshes that have no
+distance field, because it failed or does not fit, and `surfacelessMeshes` those that have one but no colour data. `leftOutReasons` holds
+`overBudget` for lights over the limits, `outOfRange` for lights too far from the cached ranges and `disabled`
+for lights without intensity. `suppressed` names the other indirect methods the camera skipped:
+`screenSpaceGI` and `dynamicIrradiance`.
 
-Two debug views show what the method sees:
+When a camera asks for the method and it cannot run, the camera renders with ordinary lighting and
+`fallbackReason` says why. For the first frames, while its compute pipelines compile in the background, the
+camera also keeps ordinary lighting and the status reports `active` with nothing represented yet. To measure
+GPU time, insert a `Render3DPerformanceMetrics` resource into the render world and read its
+`globalIllumination` sample: the scene field, the surface cache and the half-resolution trace together.
+
+Five debug views show what the method sees:
 
 ```swift
 environment.globalIlluminationDebugView = .distanceField
 environment.globalIlluminationDebugView = .skyVisibility
+environment.globalIlluminationDebugView = .surfaceColor
+environment.globalIlluminationDebugView = .surfaceLight
+environment.globalIlluminationDebugView = .indirectLight
 ```
 
 `distanceField` shades the surfaces that block the sky and paints the rest dark blue, so missing geometry is
 visible. `skyVisibility` shows white where the whole sky reaches a surface and black where none does.
+`surfaceColor` shows the colour that the surface cache holds; geometry without cache data, such as an object
+with `contributesLight` off, is dark blue. `surfaceLight` shows the light stored in the cache, and
+`indirectLight` the bounced light that reaches the image, both compressed so that dim and bright light show.
 
 ## Memory
 
-A camera that runs the method holds 32 MiB for its distance volumes and 36 bytes for each half-resolution
-pixel of its screen passes, about 18 MiB at 1920x1080. All cameras share up to 64 MiB of mesh field data, which the CPU also keeps in system memory.
+A camera that runs the method holds 64 MiB for its distance volumes, 129 MiB for the surface cache and 84
+bytes for each half-resolution pixel of its screen passes, about 42 MiB at 1920x1080. All cameras share up to
+64 MiB of mesh field data and 16 MiB of surface colour data, which the CPU also keeps in system memory.
 The memory is released when the method is turned off or the camera is destroyed, and the screen resources
 are recreated when the camera is resized.
 
 ## Performance
 
-On an NVIDIA RTX 4070 at 1920x1080 in a release build, the method added 1.6 to 1.9 ms of median GPU
-time in a scene of 400 spheres and 16 moving boxes with a moving camera. Most of that time is the half
-resolution trace, so it grows with the number of pixels. Other GPUs and larger resolutions have not been
-measured; read the `globalIllumination` sample to measure your own scene.
+On an NVIDIA RTX 4070 at 1920x1080 in a release build, the method added 2.9 to 3.5 ms of median GPU time in a
+scene of 400 spheres and 16 moving boxes with a moving camera, a sun and eight point and spot lights, and the
+camera held 238 MiB. The `globalIllumination` sample, 2.5 to 2.7 ms of that, holds the surface cache and the half
+resolution trace of the sky, the bounced light and the sun; the rest is the shading that reads them. The trace
+grows with the number of pixels. Other GPUs and larger resolutions have not been measured; read the
+`globalIllumination` sample to measure your own scene.
 
 Distance fields of new meshes are built on a background thread. Until a field is ready, its mesh does
 not block the sky.
@@ -148,7 +222,9 @@ not block the sky.
 | Web, iOS, visionOS, Android | Not supported; ordinary lighting with a reported reason |
 
 The method needs compute passes and linear filtering of 32-bit float textures, which desktop GPUs
-provide. A device without them, and a camera with a rasterization rate map, keep ordinary lighting.
+provide. A device without them, and a camera with a rasterization rate map, keep ordinary lighting. So does a
+camera whose compute passes the device failed to create; `fallbackReason` then quotes the device's message, and
+screen-space GI and dynamic probes keep running for that camera.
 
 ## Limitations
 
@@ -163,19 +239,41 @@ provide. A device without them, and a camera with a rasterization rate map, keep
   camera across the scene, surfaces far from the new position can be lit with stale data for about half a
   second while the nearest parts are refreshed first.
 - A ray that needs more than 48 steps, which happens among many small objects, is treated as reaching the sky.
-- The scene is gathered every frame for every camera that uses the method. A scene with hundreds of
-  thousands of instances of static meshes costs noticeable CPU time per frame; only the nearest 16,384
-  placements are represented in the field.
+- The surface cache stores one colour per voxel, so detail smaller than a voxel of the range, and the pattern of
+  an emissive texture, are averaged. Each mesh's colour data has at most 32 voxels along its longest side.
+- Bounced light and the sun's field visibility come from the same thickened field as the sky visibility, so
+  openings narrower than about two voxels can let no sun through, and light can leak through walls thinner than
+  the voxel of their mesh.
+- The field visibility of directional lights is traced at half resolution from a start that moves within a voxel, averaged over
+  a few frames and over 8x8 full-resolution pixels, so its edges are soft and reach about a voxel beyond the
+  object, and the shadow of a moving object trails it by a few frames.
+  Where the light also casts shadow maps, the smaller visibility wins, so a soft fringe surrounds the sharp
+  shadow of the map.
+- Bounced light in the surface cache settles over several refreshes, so that its noise averages out; the faster
+  refreshes after a change of light make it slightly noisier for a moment, and while the sun keeps turning a quarter
+  of the refreshes of each brick are faster ones, so it stays slightly noisier. Direct light and emission that reach a
+  cached surface show at once. Each frame refreshes 128
+  bricks. The region a changed light reaches comes first, but a light that reaches most of a large cache, such
+  as a sun that turns, still takes several frames to reach all of it, and a closed room of nearly white surfaces
+  keeps its bounced light for a long time.
+- Bounced light is added to diffuse light only. Glossy reflections of lit surfaces are not part of this method.
+- The scene is gathered every frame for every camera that uses the method. Placements far beyond the range cost
+  little, and a frame in which nothing near the camera changed reuses the previous result, but each static instance
+  is still visited: 100,000 instances far away cost about 0.4 ms of CPU time per frame on a desktop CPU. Only the
+  nearest 16,384 placements are represented in the field.
 
 ## Complete example
 
 Use this file as the source of an executable target that depends on `AdaEngine`. It prints
-`active dynamic` and the number of pending meshes, which falls to zero as the fields are built.
+`active dynamic`, the number of pending meshes, which falls to zero as the fields are built, and the number of
+cached voxels and lights. The sun shines through the skylight onto the floor without shadow maps; the patch
+lights the room, and the red wall tints the floor and the walls next to it.
 
 ```swift
 import AdaEngine
 
-/// A closed room with a skylight: the sky lights what the opening can see and fades toward the corners.
+/// A closed room with a skylight: the sky lights what the opening can see and fades toward the corners, the sun
+/// leaves a patch on the floor that lights the room, and a red wall tints its neighbours.
 /// The status of dynamic global illumination is printed whenever it changes.
 @main
 struct GlobalIlluminationRoomApp: App {
@@ -190,32 +288,37 @@ struct GlobalIlluminationRoomApp: App {
 struct GlobalIlluminationRoomPlugin: Plugin {
     func setup(in app: borrowing AppWorlds) {
         let device = unsafe RenderEngine.shared.renderDevice
-        let material = PBRMaterial()
-        material.baseColorFactor = .one
-        material.metallicFactor = 0
-        material.roughnessFactor = 1
+        func material(_ colour: Vector4) -> PBRMaterial {
+            let material = PBRMaterial()
+            material.baseColorFactor = colour
+            material.metallicFactor = 0
+            material.roughnessFactor = 1
+            return material
+        }
+        let white = material([0.8, 0.8, 0.8, 1])
+        let red = material([0.8, 0.1, 0.1, 1])
 
         // The interior spans 4 x 3 x 4 metres. The two ceiling slabs leave a skylight of 2 metres.
-        let walls: [(name: String, size: Vector3, position: Vector3)] = [
-            ("Floor", [4.6, 0.3, 4.6], [0, -1.65, 0]),
-            ("Ceiling, near", [4.6, 0.3, 1.3], [0, 1.65, -1.65]),
-            ("Ceiling, far", [4.6, 0.3, 1.3], [0, 1.65, 1.65]),
-            ("Far wall", [4.6, 3.6, 0.3], [0, 0, 2.15]),
-            ("Left wall", [0.3, 3.6, 4.6], [2.15, 0, 0]),
-            ("Right wall", [0.3, 3.6, 4.6], [-2.15, 0, 0]),
-            ("Near wall", [4.6, 3.6, 0.3], [0, 0, -2.15])
+        let walls: [(name: String, size: Vector3, position: Vector3, material: PBRMaterial)] = [
+            ("Floor", [4.6, 0.3, 4.6], [0, -1.65, 0], white),
+            ("Ceiling, near", [4.6, 0.3, 1.3], [0, 1.65, -1.65], white),
+            ("Ceiling, far", [4.6, 0.3, 1.3], [0, 1.65, 1.65], white),
+            ("Far wall", [4.6, 3.6, 0.3], [0, 0, 2.15], white),
+            ("Left wall", [0.3, 3.6, 4.6], [2.15, 0, 0], red),
+            ("Right wall", [0.3, 3.6, 4.6], [-2.15, 0, 0], white),
+            ("Near wall", [4.6, 3.6, 0.3], [0, 0, -2.15], white)
         ]
         for wall in walls {
             app.main.spawn(wall.name) {
-                Mesh3DComponent(mesh: Mesh.generateCube(size: wall.size, renderDevice: device), materials: [material])
+                Mesh3DComponent(mesh: Mesh.generateCube(size: wall.size, renderDevice: device), materials: [wall.material])
                 Transform(position: wall.position)
             }
         }
 
-        // A scene without lights gets a default sun without shadows, which would shine through the walls.
-        app.main.spawn("No sun") {
-            DirectionalLightComponent(intensity: 0, castShadows: false)
-            Transform()
+        // A steep sun without shadow maps: the scene field alone keeps it out of the room except through the skylight.
+        app.main.spawn("Sun") {
+            DirectionalLightComponent(intensity: 3, castShadows: false)
+            Transform(rotation: Quat.euler([0.3, 1.3, 0]))
         }
 
         // A uniform sky, so that everything that darkens the room is the geometry.
@@ -256,6 +359,7 @@ func ReportGlobalIllumination(
     for status in statistics.wrappedValue.snapshots.values {
         let text = "Global illumination: requested \(status.requested.rawValue), active \(status.active.rawValue), "
             + "meshes \(status.representedMeshes) represented and \(status.pendingMeshes) pending, "
+            + "\(status.cachedVoxels) cached voxels, \(status.contributingLights) lights, "
             + "\(status.memoryBytes / (1024 * 1024)) MiB" + (status.fallbackReason.map { ", \($0)" } ?? "")
         if text != report.text {
             report.text = text

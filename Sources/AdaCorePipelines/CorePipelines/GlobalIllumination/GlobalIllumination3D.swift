@@ -16,7 +16,9 @@ public enum GlobalIlluminationMethod3D: String, Codable, Sendable, CaseIterable 
 
 /// Developer visualization of the dynamic lighting scene representation.
 public enum GlobalIlluminationDebugView3D: String, Codable, Sendable, CaseIterable {
-    case none, distanceField, skyVisibility
+    /// ``surfaceColor`` shows the colour that the surface cache holds, ``surfaceLight`` the light stored in it,
+    /// and ``indirectLight`` the bounced light that reaches the image.
+    case none, distanceField, skyVisibility, surfaceColor, surfaceLight, indirectLight
 
     /// A value written by a newer engine falls back to normal rendering.
     public init(from decoder: any Decoder) throws {
@@ -34,22 +36,49 @@ public struct GlobalIlluminationProjectDefault3D: Resource, Sendable {
     }
 }
 
-/// Opts an entity and its descendants out of dynamic lighting occlusion.
+/// Opts an entity and its descendants out of dynamic lighting occlusion, out of lighting their neighbours, or both.
 @Component
 public struct GlobalIlluminationOccluder3D: Codable, Sendable {
+    /// False lets light through the geometry: it blocks neither the sun, the other directional lights, the sky nor the
+    /// light that the surface cache gathers.
     public var isOccluder: Bool
+    /// False keeps the geometry out of the surface cache, so it does not light its neighbours. True with
+    /// ``isOccluder`` false lets the geometry light its neighbours without blocking any light.
+    ///
+    /// Until it is set, in the initializer, in a saved scene or by assignment, it follows ``isOccluder``: geometry that
+    /// stops blocking light also stops lighting its neighbours unless it is asked to.
+    public var contributesLight: Bool {
+        get { chosenContribution ?? isOccluder }
+        set { chosenContribution = newValue }
+    }
 
-    public init(isOccluder: Bool = true) {
+    /// Nil until ``contributesLight`` is set.
+    private var chosenContribution: Bool?
+
+    /// - Parameters:
+    ///   - isOccluder: Whether the geometry blocks light.
+    ///   - contributesLight: Whether the geometry lights its neighbours; nil follows `isOccluder`, so that geometry that
+    ///     blocks no light also lights nothing unless it is asked to.
+    public init(isOccluder: Bool = true, contributesLight: Bool? = nil) {
         self.isOccluder = isOccluder
+        self.chosenContribution = contributesLight
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.isOccluder = try container.decodeIfPresent(Bool.self, forKey: .isOccluder) ?? true
+        self.chosenContribution = try container.decodeIfPresent(Bool.self, forKey: .contributesLight)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(isOccluder, forKey: .isOccluder)
+        try container.encodeIfPresent(chosenContribution, forKey: .contributesLight)
     }
 
     private enum CodingKeys: CodingKey {
         case isOccluder
+        case contributesLight
     }
 }
 
@@ -65,12 +94,37 @@ public final class Render3DGlobalIlluminationStatistics: Resource, Sendable {
         public var representedMeshes = 0
         public var pendingMeshes = 0
         public var excludedMeshes = 0
+        /// Meshes that block light but neither reflect nor emit it, because their surface data failed to build or
+        /// exceeded its budget.
+        public var surfacelessMeshes = 0
         /// Placements over the instance budget; the farthest are dropped first.
         public var droppedInstances = 0
         /// GPU memory held for the view, including the shared mesh data.
         public var memoryBytes = 0
         /// Volume bricks written in the last frame.
         public var updatedBricks = 0
+        /// Voxels of the cache bricks refreshed in the last frame, 512 per brick.
+        public var cachedVoxels = 0
+        /// Lights that lit the surface cache, and lights that were left out of it.
+        public var contributingLights = 0
+        public var leftOutLights = 0
+        /// Why lights were left out of the cache.
+        public var leftOutReasons: [String] = []
+        /// Refreshes accumulated for the nearest brick, capped at the display value 8.
+        public var bounces = 0
+        /// Indirect methods that the cache replaced on this camera, such as screen-space GI and dynamic probes.
+        public var suppressed: [String] = []
+        /// Cache volumes in bytes.
+        public var cacheMemoryBytes = 0
+        /// Directional lights that received visibility from the scene field.
+        public var sunShadowed = 0
+    }
+
+    /// Whether dynamic lighting ran for the view in the last frame, so that it replaces the other indirect methods.
+    ///
+    /// The cache already carries the light that screen-space GI and relit probes would add; both together would count it twice.
+    func replacesOtherIndirectLight(view: Entity.ID) -> Bool {
+        state.withLock { $0["\(view)"].map { $0.active == .dynamic && $0.fallbackReason == nil } ?? false }
     }
 
     private let state = Mutex<[String: Snapshot]>([:])
@@ -101,6 +155,8 @@ struct GlobalIlluminationConditions3D: Equatable {
     var supportsComputePasses = true
     var filtersFloatTextures = true
     var usesRasterizationRateMap = false
+    /// What the device reported when one of the compute passes could not be created.
+    var pipelineFailure: String?
 
     /// Windows and Linux with Vulkan and macOS with Metal come first; other platforms keep ordinary lighting.
     static var isPlatformSupported: Bool {
@@ -113,6 +169,11 @@ struct GlobalIlluminationConditions3D: Equatable {
         #endif
     }
 
+    /// The first creation failure among the pipelines of the method.
+    static func creationFailure(of pipelines: [(any ComputePipelineState)?]) -> String? {
+        pipelines.lazy.compactMap { $0?.creationFailure }.first
+    }
+
     /// Why dynamic lighting cannot run, or nil when it can.
     var fallbackReason: String? {
         if usesPathTracing {
@@ -123,6 +184,9 @@ struct GlobalIlluminationConditions3D: Equatable {
         }
         if !supportsComputePasses {
             return "This device cannot run the compute passes of dynamic global illumination"
+        }
+        if let pipelineFailure {
+            return "A compute pass of dynamic global illumination could not be created: \(pipelineFailure)"
         }
         if !filtersFloatTextures {
             return "This device cannot filter the 32-bit float distance field of dynamic global illumination"

@@ -13,6 +13,8 @@ public struct GlobalIllumination3DRenderNode: RenderNode {
     @Res<MeshDistanceFieldRegistry3D> private var registry
     @Res<SceneDistanceField3DViews> private var fields
     @ResMut<SceneDistanceFieldResources3D> private var resources
+    @ResMut<SurfaceCacheResources3D> private var cache
+    @Res<ExtractedLighting3D> private var lighting
     @ResMut<SkyVisibility3DViews> private var sky
     @Res<Render3DGlobalIlluminationStatistics> private var statistics
     @Res<ExtractedCameraRenderViewTargets> private var cameraTargets
@@ -28,6 +30,8 @@ public struct GlobalIllumination3DRenderNode: RenderNode {
         _registry.update(from: world)
         _fields.update(from: world)
         _resources.update(from: world)
+        _cache.update(from: world)
+        _lighting.update(from: world)
         _sky.update(from: world)
         _statistics.update(from: world)
         _cameraTargets.update(from: world)
@@ -44,6 +48,7 @@ public struct GlobalIllumination3DRenderNode: RenderNode {
         let hadViews = !fields.activeViews.isEmpty
         fields.retain(active)
         resources.retain(active)
+        cache.retain(active)
         sky.retain(active)
         statistics.retain(requesting)
         if active.isEmpty && hadViews {
@@ -69,7 +74,12 @@ public struct GlobalIllumination3DRenderNode: RenderNode {
             let renderDevice = device.renderDevice
             conditions.filtersFloatTextures = renderDevice.supportsFloat32TextureFiltering
             conditions.supportsComputePasses = resources.composePipeline(device: renderDevice) != nil
+                && cache.pipelines(device: renderDevice) != nil
                 && sky.tracePipeline(device: renderDevice) != nil
+            // A pass that failed to compile would leave the camera without indirect light while it still replaced the others.
+            conditions.pipelineFailure = resources.pipelineFailure(device: renderDevice)
+                ?? cache.pipelineFailure(device: renderDevice)
+                ?? sky.pipelineFailure(device: renderDevice)
         }
         return conditions
     }
@@ -79,6 +89,13 @@ public struct GlobalIllumination3DRenderNode: RenderNode {
             return []
         }
         var submitted: CommandBuffer?
+        // Every view that runs the method sees the same placements, so that one view cannot release the fields of another.
+        var positions: [Vector3] = []
+        views.forEach { _, _, _, uniform, source in
+            if requestsDynamicLighting(source.entityId) {
+                positions.append(uniform.viewMatrix.inverse.origin)
+            }
+        }
         views.forEach { entity, camera, target, uniform, source in
             guard entity == view, requestsDynamicLighting(source.entityId), let size = target.sceneColor3DTexture?.size else {
                 return
@@ -92,8 +109,23 @@ public struct GlobalIllumination3DRenderNode: RenderNode {
                 return
             }
             let renderDevice = device.renderDevice
-            let resolution = registry.resolve(OccluderPlacement3D.collect(from: meshes.meshes))
+            let placements = OccluderPlacement3D.collect(
+                from: meshes.meshes,
+                around: positions,
+                radius: SceneDistanceField3D.placementRadius,
+                keeping: registry.collected,
+                materials: registry.materials
+            )
+            let resolution = registry.resolve(placements)
             let position = uniform.viewMatrix.inverse.origin
+            // Pipelines compile in the background. Bricks scheduled before they can be written would be lost, and
+            // volumes marked cleared without a clear would show uninitialised memory, so nothing is scheduled until then.
+            guard resources.pipelinesReady(device: renderDevice), cache.pipelinesReady(device: renderDevice) else {
+                snapshot.active = .dynamic
+                snapshot.pendingMeshes = resolution.pendingMeshes
+                statistics.record(snapshot, view: source.entityId)
+                return
+            }
             let update = fields.update(view: source.entityId, camera: position, instances: resolution.instances, screenSize: size)
             if update.reallocatesScreenResources {
                 sky.remove(view: source.entityId)
@@ -102,26 +134,55 @@ public struct GlobalIllumination3DRenderNode: RenderNode {
             command.label = "Dynamic global illumination"
             if resources.encode(
                 update.field,
-                meshData: resolution.meshData,
-                revision: resolution.meshDataRevision,
+                meshData: .init(resolution.meshData, revision: resolution.meshDataRevision, layout: resolution.meshDataLayout),
+                surfaceData: .init(resolution.surfaceData, revision: resolution.surfaceDataRevision, layout: resolution.surfaceDataLayout),
                 view: source.entityId,
                 command: command,
                 device: renderDevice
             ) {
-                if metrics != nil {
-                    // Reported together with the trace of the same view, which runs every frame.
-                    command.addCompletedTimingHandler { [timing = resources.timing, view = source.entityId] in
-                        timing.recordComposition(seconds: $0, view: view)
-                    }
-                }
                 submitted = command
             }
+            if let frame = resources.frames[source.entityId] {
+                let authored = lighting.directionalLights.isEmpty ? [lighting.directionalLight].compactMap { $0 } : lighting.directionalLights
+                let lights = SurfaceCacheLights3D(directional: authored, local: lighting.localLights, camera: position)
+                if let report = cache.encode(
+                    composed: update.field, frame: frame, lights: lights, camera: position, view: source.entityId, command: command, device: renderDevice
+                ) {
+                    if submitted == nil {
+                        submitted = command
+                    }
+                    snapshot.cachedVoxels = report.cachedVoxels
+                    snapshot.bounces = report.bounces
+                }
+                snapshot.contributingLights = lights.directional + lights.local
+                snapshot.leftOutLights = lights.leftOut.directional + lights.leftOut.local
+                snapshot.leftOutReasons = lights.leftOut.reasons.map { $0.rawValue }.sorted()
+                snapshot.sunShadowed = lights.directional
+            }
+            if submitted != nil, metrics != nil {
+                // The composition and the cache; reported together with the trace of the same view, which runs every frame.
+                command.addCompletedTimingHandler { [timing = resources.timing, view = source.entityId] in
+                    timing.recordComposition(seconds: $0, view: view)
+                }
+            }
             snapshot.active = .dynamic
+            let environment = environment(of: source.entityId)
+            if environment.screenSpaceGI.isEnabled {
+                snapshot.suppressed.append("screenSpaceGI")
+            }
+            if environment.irradianceProbes?.dynamic != nil {
+                snapshot.suppressed.append("dynamicIrradiance")
+            }
             snapshot.representedMeshes = resolution.representedMeshes
             snapshot.pendingMeshes = resolution.pendingMeshes
             snapshot.excludedMeshes = resolution.excludedMeshes
+            snapshot.surfacelessMeshes = resolution.surfacelessMeshes
             snapshot.droppedInstances = update.field.droppedInstances
+            let cacheBytes = SurfaceCache3D.materialBytesPerView
+                + (cache.radiance(view: source.entityId) == nil ? 0 : SurfaceCache3D.radianceBytesPerView)
             snapshot.memoryBytes = SceneDistanceFieldResources3D.bytesPerView + resolution.memoryBytes + SkyVisibility3DViews.bytes(for: size)
+                + cacheBytes + resolution.surfaceMemoryBytes
+            snapshot.cacheMemoryBytes = cacheBytes
             snapshot.updatedBricks = update.field.bricks.count
             statistics.record(snapshot, view: source.entityId)
         }

@@ -18,7 +18,8 @@ surface in [contracts/public-api.md](contracts/public-api.md).
 
 - **Language**: Swift (tools 6.2; Windows native toolchain 6.3.1), WESL shaders.
 - **Dependencies**: SAGA at the pinned revision. Existing pixel formats `rgba8`, `rgba_16f` and `r32f` are
-  enough; there are no packed 11/10-bit formats.
+  enough; there are no packed 11/10-bit formats. Convergence task T034 adds a second `r32f` volume per level of the
+  scene field (research.md R9).
 - **Storage**: derived mesh surface data next to the mesh fields in the existing bounded disk cache.
 - **Testing**: Swift Testing; GPU suites nested under `Render3DGPUTests`.
 - **Targets**: Windows and Linux (Vulkan), macOS (Metal). Only Windows can be validated here.

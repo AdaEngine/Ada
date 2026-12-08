@@ -14,6 +14,7 @@ package struct MeshDistanceFieldCache: Sendable {
 
     package static let defaultMaximumBytes = 256 * 1024 * 1024
     private static let fileExtension = "admf"
+    private static let surfaceExtension = "adms"
 
     package let directory: URL?
     package let maximumBytes: Int
@@ -26,6 +27,45 @@ package struct MeshDistanceFieldCache: Sendable {
     /// The file name comes only from the key, so it always stays inside the cache directory.
     package func fileURL(for key: MeshDistanceFieldKey) -> URL? {
         directory?.appendingPathComponent(Self.hex(key.high) + Self.hex(key.low) + "." + Self.fileExtension)
+    }
+
+    package struct SurfaceResult: Sendable {
+        package let surface: MeshSurfaceData
+        package let wasCached: Bool
+        /// Why a stored file was not used.
+        package let rejection: String?
+    }
+
+    /// The file name comes only from the key, so it always stays inside the cache directory.
+    package func fileURL(for key: MeshSurfaceDataKey) -> URL? {
+        directory?.appendingPathComponent(Self.hex(key.high) + Self.hex(key.low) + "." + Self.surfaceExtension)
+    }
+
+    /// Surface data of a geometry and its materials, from disk when the stored file still matches.
+    package func surface(positions: [Vector3], textureCoordinates: [Vector2], indices: [UInt32], parts: [MeshSurfacePart]) throws -> SurfaceResult {
+        let key = MeshSurfaceDataKey(
+            geometry: MeshDistanceFieldKey(positions: positions, indices: indices),
+            textureCoordinates: textureCoordinates,
+            parts: parts
+        )
+        var rejection: String?
+        if let url = fileURL(for: key), FileManager.default.fileExists(atPath: url.path) {
+            do {
+                guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= MeshSurfaceData.maximumFileSize else {
+                    throw MeshSurfaceDataError.invalidData("file size")
+                }
+                let surface = try MeshSurfaceData(decoding: try Data(contentsOf: url))
+                guard surface.key == key else { throw MeshSurfaceDataError.invalidData("key") }
+                try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
+                return SurfaceResult(surface: surface, wasCached: true, rejection: nil)
+            } catch {
+                rejection = String(describing: error)
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+        let surface = try MeshSurfaceDataBuilder.build(positions: positions, textureCoordinates: textureCoordinates, indices: indices, parts: parts)
+        store(surface)
+        return SurfaceResult(surface: surface, wasCached: false, rejection: rejection)
     }
 
     package func field(positions: [Vector3], indices: [UInt32]) throws -> Result {
@@ -61,6 +101,23 @@ package struct MeshDistanceFieldCache: Sendable {
         return field
     }
 
+    private func store(_ surface: MeshSurfaceData) {
+        guard let directory, let url = fileURL(for: surface.key) else {
+            return
+        }
+        let data = surface.encoded()
+        guard data.count <= min(maximumBytes, MeshSurfaceData.maximumFileSize) else {
+            return
+        }
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            try evict(keeping: url)
+        } catch {
+            return
+        }
+    }
+
     private func store(_ field: MeshDistanceField) {
         guard let directory, let url = fileURL(for: field.key) else {
             return
@@ -86,7 +143,7 @@ package struct MeshDistanceFieldCache: Sendable {
         }
         let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
         let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))
-            .filter { $0.pathExtension == Self.fileExtension }
+            .filter { $0.pathExtension == Self.fileExtension || $0.pathExtension == Self.surfaceExtension }
             .map { url in
                 let values = try url.resourceValues(forKeys: keys)
                 return (url: url, size: values.fileSize ?? 0, date: values.contentModificationDate ?? .distantPast)

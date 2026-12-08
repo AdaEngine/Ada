@@ -50,6 +50,7 @@ public struct GlobalIlluminationDebug3DRenderNode: RenderNode {
     @Res<ExtractedEnvironment3D> private var environments
     @Res<SceneDistanceFieldResources3D> private var resources
     @Res<SkyVisibility3DViews> private var sky
+    @Res<SurfaceCacheResources3D> private var cache
     @ResMut<GlobalIlluminationDebug3DPipelines> private var pipelines
     @Res<RenderDeviceHandler> private var device
     @Res<Render3DPerformanceMetrics?> private var metrics
@@ -65,6 +66,7 @@ public struct GlobalIlluminationDebug3DRenderNode: RenderNode {
         _environments.update(from: world)
         _resources.update(from: world)
         _sky.update(from: world)
+        _cache.update(from: world)
         _pipelines.update(from: world)
         _device.update(from: world)
         _metrics.update(from: world)
@@ -132,13 +134,38 @@ public struct GlobalIlluminationDebug3DRenderNode: RenderNode {
             }
             visibility = traced
         }
+        if mode == .indirectLight {
+            guard let traced = sky.latestIndirect(view: view) else {
+                return
+            }
+            visibility = traced
+        }
+        // The views that do not read the surface cache bind the field volumes in its place.
+        var albedo = field.levels
+        var radiance = field.levels
+        if mode == .surfaceColor || mode == .surfaceLight {
+            guard field.albedo.count == field.levels.count, let stored = cache.radiance(view: view), stored.count == field.levels.count else {
+                return
+            }
+            albedo = field.albedo
+            radiance = stored
+        }
+        let code: Float
+        switch mode {
+        case .distanceField: code = 1
+        case .skyVisibility: code = 2
+        case .surfaceColor: code = 3
+        case .surfaceLight: code = 4
+        case .indirectLight: code = 5
+        case .none: return
+        }
         let render = camera.viewport.rect
         let presented = target.temporalUpscalingActive
             ? Rect(x: 0, y: 0, width: Float(output.size.width), height: Float(output.size.height)) : render
         let constants = pipelines.uniforms.write(
             GlobalIlluminationDebug3DUniform(
                 inverseViewProjection: uniform.viewProjectionMatrix.inverse,
-                camera: Vector4(uniform.viewMatrix.inverse.origin, mode == .distanceField ? 1 : 2),
+                camera: Vector4(uniform.viewMatrix.inverse.origin, code),
                 viewport: Vector4(presented.origin.x, presented.origin.y, presented.size.width, presented.size.height),
                 renderViewport: Vector4(render.origin.x, render.origin.y, render.size.width, render.size.height),
                 level0: field.windows[0],
@@ -166,7 +193,11 @@ public struct GlobalIlluminationDebug3DRenderNode: RenderNode {
                 .init(binding: 2, shaderStages: .fragment, resource: .texture(field.levels[2])),
                 .init(binding: 3, shaderStages: .fragment, resource: .texture(field.levels[3])),
                 .init(binding: 4, shaderStages: .fragment, resource: .texture(visibility))
-            ]),
+            ] + (0..<4).map { level in
+                RenderResourceSet.Binding(binding: 6 + level, shaderStages: .fragment, resource: .texture(albedo[level]))
+            } + (0..<4).map { level in
+                RenderResourceSet.Binding(binding: 10 + level, shaderStages: .fragment, resource: .texture(radiance[level]))
+            }),
             index: 0
         )
         pass.draw(type: .triangle, vertexStart: 0, vertexCount: 3, instanceCount: 1)

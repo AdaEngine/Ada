@@ -77,3 +77,39 @@ Facts come from the sources of the `009-dynamic-global-illumination` branch on 2
   appended into slots and uploaded in ranges, releasing slots to a free list instead of repacking;
   (4) only changed instances are uploaded.
 - **Interaction with several views**: resolution is the union over views of the frame, computed once per frame.
+
+## R9. Geometry that lights its neighbours without blocking light (convergence task T034)
+
+- **Finding**: Milestone 1 keeps a non-occluder out of the scene field, and the cache finds its surfaces through that
+  field, so the reverse case of FR-208 cannot work with one distance per voxel.
+- **Decision**: next to the `r32f` volume of each level, which keeps the distance to the geometry that blocks light,
+  a second `r32f` volume holds the distance to the geometry that lights its neighbours without blocking light. The
+  composition writes both in the same dispatch. Shadows and visibility (the sun, the other directional lights, the sky
+  cones, the direct light of the cache) read the first only. The cache finds its surfaces, normals and clearance in
+  either. A gather ray (the cache rays and the sky cones) ends at the first surface that blocks light; the first
+  light-only surface it meets adds its light and lets the ray go on. The traces read the second volume only while the
+  field holds such geometry, so a scene without it traces exactly as before.
+- **Default (human decisions, 2026-12-08)**: `contributesLight` follows `isOccluder` until it is set, in code, in
+  JSON or by assignment, so that a Milestone 1 non-occluder stays out of the cache, also when `isOccluder` is turned
+  off after creation, as Studio does. A component saves `contributesLight` only once it is set. Terrain lights
+  nothing, as it blocks nothing.
+- **Energy (human decision, 2026-12-08, after the independent review)**: a light-only surface stores only its direct
+  light and emission and gathers no bounced light. A gather ray passes it and also takes what lies behind it, so a
+  bounce of its own counted that light twice: with a large light-only partition of albedo 0.9 the bounced light on the
+  far wall of the white test room saturated at four times the value without it, against FR-205. Alternatives:
+  scaling what lies behind a light-only surface by one minus its albedo (rejected: the sky trace already binds 16
+  textures and cannot read the albedo), documenting the gain (rejected).
+- **Runtime changes**: a placement whose `occludes` or `contributesLight` changes, or whose surface colours change,
+  composes its bricks again, as a moved placement does.
+- **Voxel kind**: the material pass marks a voxel coloured by light-only geometry with albedo alpha 0.75 (1 for
+  geometry that blocks light), and the cache gathers bounced light only for the latter, so the voxel's colour and its
+  kind always come from the same placement.
+- **Cost**: 32 MiB more per view (the distance volumes go from 32 to 64 MiB), within SC-204. In the benchmark, which
+  holds no light-only geometry, the `globalIllumination` sample grew from 2.19 to 2.48-2.49 ms, within SC-203
+  (`.build-tools/gi009-perf-conv7*.log`). The sky trace binds
+  16 sampled textures, the limit per stage of WebGPU; the debug views keep showing only the geometry that blocks light.
+- **Alternatives**: one `rg32f` volume with both distances (measured and rejected: every trace fetches 8 bytes, and
+  the `globalIllumination` sample of the benchmark grew from 2.19 to 2.89-2.97 ms in a scene without such geometry,
+  `.build-tools/gi009-perf-conv6*.log`); `rgba_16f` (rejected: half precision for the occluder distance would change
+  every image of Milestone 1); allocating the second volume only once such geometry appears (deferred: the composed
+  bricks would have to be composed again).

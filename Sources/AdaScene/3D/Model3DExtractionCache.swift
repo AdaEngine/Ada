@@ -122,8 +122,11 @@ struct Model3DExtractionCache: Resource {
         }
         var roleComponents: [Entity.ID: PathTracingGeometry3D] = [:]
         pathTracingRoles?.batched().forEach { entity, role in roleComponents[entity.id] = role }
-        var occluderComponents: [Entity.ID: Bool] = [:]
-        occluders?.batched().forEach { entity, value in occluderComponents[entity.id] = value.isOccluder }
+        // Whether an entity blocks light and whether it lights its neighbours; both come from the nearest opt-out.
+        var occluderComponents: [Entity.ID: (occludes: Bool, contributes: Bool)] = [:]
+        occluders?.batched().forEach { entity, value in
+            occluderComponents[entity.id] = (value.isOccluder, value.contributesLight)
+        }
         if !roleComponents.isEmpty || !occluderComponents.isEmpty, parents.isEmpty {
             hierarchy.batched().forEach { entity, relationship in parents[entity.id] = relationship.parent }
         }
@@ -131,8 +134,11 @@ struct Model3DExtractionCache: Resource {
         var inheritedOccluders = Model3DInheritedValues(occluderComponents)
         var terrain: Set<Entity.ID> = []
         terrainTiles?.batched().forEach { entity, _ in terrain.insert(entity.id) }
-        func occludes(_ id: Entity.ID) -> Bool {
-            !terrain.contains(id) && inheritedOccluders.value(for: id, parents: parents) != false
+        func participation(_ id: Entity.ID) -> (occludes: Bool, contributes: Bool) {
+            if terrain.contains(id) {
+                return (false, false)
+            }
+            return inheritedOccluders.value(for: id, parents: parents) ?? (true, true)
         }
         var roles = false
         var resolvedHidden: [Entity.ID: Bool] = [:]
@@ -174,9 +180,9 @@ struct Model3DExtractionCache: Resource {
             let matrix = global.matrix
             let pathTracing = inheritedRoles.value(for: entity.id, parents: parents)
             if pathTracing != nil { roles = true }
-            let occluding = occludes(entity.id)
+            let (occluding, contributing) = participation(entity.id)
             if let entry = entries[key], entry.isStatic, palette == nil, morphByEntity[entity.id] == nil,
-                storage[entry.index].pathTracing == pathTracing, storage[entry.index].occludes == occluding,
+                storage[entry.index].pathTracing == pathTracing, storage[entry.index].occludes == occluding, storage[entry.index].contributesLight == contributing,
                 entry.meshRevision == component.extractionRevision, entry.lodRevision == lod?.extractionRevision,
                 entry.terrainMaskRevision == mask?.revision, entry.decalRevision == decalState?.revision {
                 let index = entry.index
@@ -244,6 +250,7 @@ struct Model3DExtractionCache: Resource {
             source.decals = decalState?.draws ?? [:]
             source.pathTracing = pathTracing
             source.occludes = occluding
+            source.contributesLight = contributing
             source.pathTracingMaximumDistance = lod?.pathTracingMaximumDistance
             if index == storage.count {
                 storage.append(source)
@@ -275,9 +282,10 @@ struct Model3DExtractionCache: Resource {
             let forced = forced.contains(entity.id)
             let pathTracing = inheritedRoles.value(for: entity.id, parents: parents)
             if pathTracing != nil { roles = true }
-            let occluding = occludes(entity.id)
+            let (occluding, contributing) = participation(entity.id)
             if let entry = entries[key], entry.meshRevision == component.extractionRevision, entry.lodRevision == lod?.extractionRevision,
-                storage[entry.index].pathTracing == pathTracing, storage[entry.index].occludes == occluding {
+                storage[entry.index].pathTracing == pathTracing, storage[entry.index].occludes == occluding,
+                storage[entry.index].contributesLight == contributing {
                 let index = entry.index
                 seen[index] = true
                 if storage[index].transform != matrix {
@@ -332,6 +340,7 @@ struct Model3DExtractionCache: Resource {
             source.previousInstances = previousInstances
             source.pathTracing = pathTracing
             source.occludes = occluding
+            source.contributesLight = contributing
             source.pathTracingMaximumDistance = lod?.pathTracingMaximumDistance
             if index == storage.count {
                 storage.append(source)

@@ -17,6 +17,9 @@ struct SceneDistanceField3D: Sendable {
     static let maximumInstances = 16_384
     /// How far from an instance a stored distance still depends on it, in voxels of the level.
     static let influenceVoxels: Float = 4
+    /// Placements farther than this from every view are not collected: half of the coarsest range with a quarter
+    /// of margin, so that scenery at the edge does not flicker in and out, plus the reach of a stored distance.
+    static let placementRadius: Float = Float(resolution) * voxelSize(level: levelCount - 1) / 2 * 1.25 + voxelSize(level: levelCount - 1) * influenceVoxels
 
     private static let bricksPerLevel = bricksPerAxis * bricksPerAxis * bricksPerAxis
 
@@ -114,8 +117,11 @@ struct SceneDistanceField3D: Sendable {
         var changed: [AABB] = []
         for instance in instances {
             current[instance.id] = instance
-            // The place of a field inside the shared data does not change the distances.
-            if let previous = known[instance.id], previous.transform == instance.transform, previous.field.key == instance.field.key {
+            // The place of a field or of the surface data inside the shared data does not change what a brick stores;
+            // whether the instance blocks or lights does, and so do new surface colours.
+            if let previous = known[instance.id], previous.transform == instance.transform, previous.field.key == instance.field.key,
+               previous.occludes == instance.occludes, previous.contributesLight == instance.contributesLight,
+               previous.surface?.key == instance.surface?.key {
                 continue
             }
             changed.append(instance.bounds)

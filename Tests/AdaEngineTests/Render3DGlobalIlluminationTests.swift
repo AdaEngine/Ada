@@ -16,12 +16,18 @@ extension Render3DGPUTests {
     @Suite("Dynamic global illumination", .enabled(if: GoldenFrame.isEnabled))
     struct DynamicGlobalIllumination {
         @MainActor
-        private struct Room {
+        struct Room {
             let scene: DebugViews.Scene
             let farWall: Entity
             let nearWall: Entity
             let ceiling: Entity
+            let leftWall: Entity
+            let rightWall: Entity
+            let floor: Entity
             let material: PBRMaterial
+
+            /// Every surface of the room.
+            var shell: [Entity] { [farWall, nearWall, ceiling, leftWall, rightWall, floor] }
 
             var statistics: Render3DGlobalIlluminationStatistics? {
                 scene.app.getSubworldBuilder(by: .renderWorld)?.getResource(Render3DGlobalIlluminationStatistics.self)
@@ -34,6 +40,11 @@ extension Render3DGPUTests {
             /// The distance volumes that are allocated, by camera.
             var volumes: [Entity.ID: SceneDistanceFieldResources3D.Volumes]? {
                 scene.app.getSubworldBuilder(by: .renderWorld)?.getResource(SceneDistanceFieldResources3D.self)?.volumes
+            }
+
+            /// The radiance volumes of the surface cache that are allocated, by camera.
+            var cacheVolumes: [Entity.ID: SurfaceCacheResources3D.Volumes]? {
+                scene.app.getSubworldBuilder(by: .renderWorld)?.getResource(SurfaceCacheResources3D.self)?.volumes
             }
 
             func setMethod(_ method: GlobalIlluminationMethod3D) throws {
@@ -60,11 +71,11 @@ extension Render3DGPUTests {
             }
         }
 
-        private static let wallPixel = (x: 320, y: 200)
-        private static let floorPixel = (x: 320, y: 440)
-        private static let ceilingPixel = (x: 320, y: 20)
+        static let wallPixel = (x: 320, y: 200)
+        static let floorPixel = (x: 320, y: 440)
+        static let ceilingPixel = (x: 320, y: 20)
 
-        private static func room(offset: Vector3 = .zero, thickness: Float = 0.3) async throws -> Room {
+        static func room(offset: Vector3 = .zero, thickness: Float = 0.3) async throws -> Room {
             let scene = try await BakedLighting.scene()
             let white = Texture2D(image: Image(width: 1, height: 1, color: .white))
             let sky = BakedLighting.texture(width: 2, height: 1) { _, _ in [0.8, 0.8, 0.8, 1] }
@@ -91,19 +102,19 @@ extension Render3DGPUTests {
             let farWall = wall("Far wall", [4.6, 3.6, thickness], [0, 0, 2 + side])
             let nearWall = wall("Near wall", [4.6, 3.6, thickness], [0, 0, -2 - side])
             let ceiling = wall("Ceiling", [4.6, thickness, 4.6], [0, 1.5 + side, 0])
-            _ = wall("Floor", [4.6, thickness, 4.6], [0, -1.5 - side, 0])
-            _ = wall("Left wall", [thickness, 3.6, 4.6], [2 + side, 0, 0])
-            _ = wall("Right wall", [thickness, 3.6, 4.6], [-2 - side, 0, 0])
-            return Room(scene: scene, farWall: farWall, nearWall: nearWall, ceiling: ceiling, material: material)
+            let floor = wall("Floor", [4.6, thickness, 4.6], [0, -1.5 - side, 0])
+            let leftWall = wall("Left wall", [thickness, 3.6, 4.6], [2 + side, 0, 0])
+            let rightWall = wall("Right wall", [thickness, 3.6, 4.6], [-2 - side, 0, 0])
+            return Room(scene: scene, farWall: farWall, nearWall: nearWall, ceiling: ceiling, leftWall: leftWall, rightWall: rightWall, floor: floor, material: material)
         }
 
         /// Linear green radiance of a pixel; the presented image is sRGB encoded.
-        private static func light(_ image: Image, _ pixel: (x: Int, y: Int)) -> Float {
+        static func light(_ image: Image, _ pixel: (x: Int, y: Int)) -> Float {
             let value = image.getPixel(x: pixel.x, y: pixel.y).green
             return value <= 0.04045 ? value / 12.92 : Foundation.pow((value + 0.055) / 1.055, 2.4)
         }
 
-        private static func save(_ image: Image, _ name: String) throws {
+        static func save(_ image: Image, _ name: String) throws {
             try FileManager.default.createDirectory(at: GoldenFrame.outputDirectory, withIntermediateDirectories: true)
             try image.writePNG(to: GoldenFrame.outputDirectory.appendingPathComponent("\(name).png"))
         }
@@ -116,11 +127,13 @@ extension Render3DGPUTests {
             #expect(views?.activeViews.isEmpty == true)
             #expect(room.statistics?.snapshots.isEmpty == true)
             #expect(room.volumes?.isEmpty == true)
+            #expect(room.cacheVolumes?.isEmpty == true, "The surface cache allocates nothing while the method is off.")
 
             try room.setMethod(.dynamic)
             _ = try await room.settle()
             #expect(views?.activeViews == [room.scene.camera.id])
             #expect(room.volumes?.keys.contains(room.scene.camera.id) == true)
+            #expect(room.cacheVolumes?.keys.contains(room.scene.camera.id) == true)
             #expect(room.snapshot?.active == .dynamic)
 
             try room.setMethod(.off)
@@ -128,6 +141,7 @@ extension Render3DGPUTests {
             #expect(views?.activeViews.isEmpty == true)
             #expect(room.statistics?.snapshots.isEmpty == true)
             #expect(room.volumes?.isEmpty == true)
+            #expect(room.cacheVolumes?.isEmpty == true)
             #expect(GoldenFrame.compare(after, before, tolerance: GoldenFrame.activeTolerance).passes(GoldenFrame.activeTolerance))
         }
 
@@ -147,7 +161,8 @@ extension Render3DGPUTests {
             let snapshot = try #require(room.snapshot)
             #expect(snapshot.requested == .dynamic && snapshot.active == .dynamic && snapshot.fallbackReason == nil)
             #expect(snapshot.representedMeshes > 0 && snapshot.excludedMeshes == 0 && snapshot.droppedInstances == 0)
-            #expect(snapshot.memoryBytes > 0 && snapshot.memoryBytes <= 128 * 1024 * 1024)
+            // Specification 013, SC-204: the field, the surface cache and the screen targets of one view.
+            #expect(snapshot.memoryBytes > 0 && snapshot.memoryBytes <= 256 * 1024 * 1024)
         }
 
         @Test("Removing and returning walls settles within thirty frames")
@@ -353,7 +368,7 @@ extension Render3DGPUTests {
         }
 
         /// The room with a one metre wide opening in its ceiling across the whole width, from z = 0 to z = 1.
-        private static func skylightRoom() async throws -> Room {
+        static func skylightRoom() async throws -> Room {
             let room = try await Self.room()
             room.ceiling.components[Transform.self] = Transform(position: [0, 40, 0])
             // Two slabs leave an opening from z = 0 to z = 1 across the room.
@@ -389,7 +404,41 @@ extension Render3DGPUTests {
             #expect(Self.largestStep(row) <= 0.03)
         }
 
-        private static func brightest(_ image: Image) -> Float {
+        @Test("The underside of a ball on a thin floor does not see the sky")
+        func ballOnThinFloor() async throws {
+            // A wide ground slab, 0.2 m thick, as the yard of a level: its mesh field is coarse, and the trace
+            // steps two voxels off a surface.
+            let room = try await Self.room()
+            for entity in room.shell {
+                entity.components[Transform.self] = Transform(position: [0, 80, 0])
+            }
+            let ground = Mesh.generateCube(size: [60, 0.2, 60], renderDevice: room.scene.device)
+            room.scene.app.main.spawn("Ground") {
+                Mesh3DComponent(mesh: ground, materials: [room.material])
+                Transform(position: [0, -1.6, 0])
+            }
+            let ball = Mesh.generateSphere(radius: 0.8, renderDevice: room.scene.device)
+            room.scene.app.main.spawn("Ball") {
+                Mesh3DComponent(mesh: ball, materials: [room.material])
+                Transform(position: [0, -0.7, 5.5])
+            }
+            try room.setMethod(.dynamic)
+            _ = try await room.settle()
+            try room.scene.configure { $0.globalIlluminationDebugView = .skyVisibility }
+            let view = try await room.render(frames: 4)
+            try Self.save(view, "gi-ball-on-thin-floor")
+            // The lower half of the ball faces the ground, which hides the sky from it. The trace used to start two
+            // voxels out, below the ground, and saw the sky through it: a bright edge under a dark band.
+            var brightest: Float = 0
+            for y in 308...316 {
+                for x in 312...328 {
+                    brightest = max(brightest, view.getPixel(x: x, y: y).green)
+                }
+            }
+            #expect(brightest <= 0.2, "\(brightest)")
+        }
+
+        static func brightest(_ image: Image) -> Float {
             var result: Float = 0
             for y in 0..<image.height {
                 for x in 0..<image.width {
@@ -400,7 +449,7 @@ extension Render3DGPUTests {
         }
 
         /// The mean stored value around a pixel, which the sky visibility view writes without encoding.
-        private static func average(_ image: Image, x: Int, y: Int, radius: Int = 4) -> Float {
+        static func average(_ image: Image, x: Int, y: Int, radius: Int = 4) -> Float {
             var sum: Float = 0
             for row in (y - radius)...(y + radius) {
                 for column in (x - radius)...(x + radius) {
@@ -411,11 +460,11 @@ extension Render3DGPUTests {
         }
 
         /// The largest change between pixels four apart.
-        private static func largestStep(_ values: [Float]) -> Float {
+        static func largestStep(_ values: [Float]) -> Float {
             zip(values, values.dropFirst(4)).map { abs($0 - $1) }.max() ?? 0
         }
 
-        private static func brightestRow(_ image: Image, x: Int, from: Int, to: Int) -> Int? {
+        static func brightestRow(_ image: Image, x: Int, from: Int, to: Int) -> Int? {
             (from..<to).max { image.getPixel(x: x, y: $0).green < image.getPixel(x: x, y: $1).green }
         }
     }

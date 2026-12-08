@@ -4,6 +4,8 @@ struct MeshDistanceFieldTriangle {
     let a: Vector3
     let b: Vector3
     let c: Vector3
+    /// The index of the triangle in the geometry, kept through the reordering of the hierarchy.
+    var source = 0
 }
 
 /// A position-only hierarchy for closest-point and ray-parity queries.
@@ -62,6 +64,32 @@ struct MeshDistanceFieldBVH {
         return best.squareRoot()
     }
 
+    /// The triangle closest to a point, with the closest point on it.
+    func nearest(to point: Vector3) -> (source: Int, point: Vector3)? {
+        var best = Float.greatestFiniteMagnitude
+        var result: (source: Int, point: Vector3)?
+        var stack = [0]
+        while let index = stack.popLast(), !nodes.isEmpty {
+            let node = nodes[index]
+            guard boxDistanceSquared(point, node) < best else { continue }
+            if node.triangleCount > 0 {
+                for triangle in triangles[node.start..<(node.start + node.triangleCount)] {
+                    let closest = closestPoint(point, triangle)
+                    let delta = point - closest
+                    let squared = delta.dot(delta)
+                    if squared < best {
+                        best = squared
+                        result = (triangle.source, closest)
+                    }
+                }
+            } else {
+                stack.append(index + 1)
+                stack.append(node.start)
+            }
+        }
+        return result
+    }
+
     /// Majority vote of the intersection parity along three directions.
     func contains(_ point: Vector3) -> Bool {
         var votes = 0
@@ -110,50 +138,52 @@ struct MeshDistanceFieldBVH {
         return x * x + y * y + z * z
     }
 
-    /// Closest point on a triangle, by the Voronoi region the point falls in.
     private func distanceSquared(_ point: Vector3, _ triangle: MeshDistanceFieldTriangle) -> Float {
+        let delta = point - closestPoint(point, triangle)
+        return delta.dot(delta)
+    }
+
+    /// Closest point on a triangle, by the Voronoi region the point falls in.
+    func closestPoint(_ point: Vector3, _ triangle: MeshDistanceFieldTriangle) -> Vector3 {
         let ab = triangle.b - triangle.a
         let ac = triangle.c - triangle.a
         let ap = point - triangle.a
-        func squared(_ closest: Vector3) -> Float {
-            let delta = point - closest
-            return delta.dot(delta)
-        }
         let d1 = ab.dot(ap)
         let d2 = ac.dot(ap)
         if d1 <= 0 && d2 <= 0 {
-            return squared(triangle.a)
+            return triangle.a
         }
         let bp = point - triangle.b
         let d3 = ab.dot(bp)
         let d4 = ac.dot(bp)
         if d3 >= 0 && d4 <= d3 {
-            return squared(triangle.b)
+            return triangle.b
         }
         let vc = d1 * d4 - d3 * d2
         if vc <= 0 && d1 >= 0 && d3 <= 0 {
-            return squared(triangle.a + ab * (d1 / (d1 - d3)))
+            return triangle.a + ab * (d1 / (d1 - d3))
         }
         let cp = point - triangle.c
         let d5 = ab.dot(cp)
         let d6 = ac.dot(cp)
         if d6 >= 0 && d5 <= d6 {
-            return squared(triangle.c)
+            return triangle.c
         }
         let vb = d5 * d2 - d1 * d6
         if vb <= 0 && d2 >= 0 && d6 <= 0 {
-            return squared(triangle.a + ac * (d2 / (d2 - d6)))
+            return triangle.a + ac * (d2 / (d2 - d6))
         }
         let va = d3 * d6 - d5 * d4
         if va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0 {
-            return squared(triangle.b + (triangle.c - triangle.b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6))))
+            return triangle.b + (triangle.c - triangle.b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)))
         }
         let sum = va + vb + vc
-        // A degenerate triangle has no face region; its corners bound the distance.
+        // A degenerate triangle has no face region; the corner nearest to the point stands for it.
         guard sum != 0 else {
-            return min(squared(triangle.a), squared(triangle.b), squared(triangle.c))
+            let corners = [triangle.a, triangle.b, triangle.c]
+            return corners.min { ($0 - point).dot($0 - point) < ($1 - point).dot($1 - point) } ?? triangle.a
         }
-        return squared(triangle.a + ab * (vb / sum) + ac * (vc / sum))
+        return triangle.a + ab * (vb / sum) + ac * (vc / sum)
     }
 
     private func intersections(from origin: Vector3, direction: Vector3) -> Int {

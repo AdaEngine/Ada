@@ -1,5 +1,7 @@
 // Composes the camera-following distance field of one level from per-mesh distance fields.
 // One dispatch writes either whole bricks (8x8x8 voxels) from their instance lists, or clears the volume.
+// `volume` holds the distance to the geometry that blocks light, `lightOnlyVolume` the distance to the geometry that
+// lights its neighbours without blocking light.
 
 struct Compose {
     // x: voxel size of the level, y: distance meaning "no geometry nearby", z: 1 to clear the volume.
@@ -21,6 +23,11 @@ struct Instance {
     minimum: vec4f,
     // x: distance of the largest sample, y: smallest axis scale of the instance.
     range: vec4f,
+    // The surface data of the instance, read by `surface_cache_material_3d.wesl`.
+    surface: vec4u,
+    surfaceMinimum: vec4f,
+    // x: 1 when the instance lights its neighbours, y: 1 when it blocks light.
+    flags: vec4f,
 }
 
 @group(0) @binding(0) var volume: texture_storage_3d<r32float, write>;
@@ -29,6 +36,7 @@ struct Instance {
 @group(0) @binding(3) var<storage, read> instances: array<Instance>;
 @group(0) @binding(4) var<storage, read> samples: array<u32>;
 @group(0) @binding(5) var<uniform> compose: Compose;
+@group(0) @binding(6) var lightOnlyVolume: texture_storage_3d<r32float, write>;
 
 // Two normalized 16-bit samples share one word.
 fn fieldSample(instance: Instance, cell: vec3u) -> f32 {
@@ -71,6 +79,7 @@ fn scene_distance_field(
     let far = compose.level.y;
     if compose.level.z > 0.5 {
         textureStore(volume, vec3i(group * 4u + local), vec4f(far, 0.0, 0.0, 0.0));
+        textureStore(lightOnlyVolume, vec3i(group * 4u + local), vec4f(far, 0.0, 0.0, 0.0));
         return;
     }
     // group.x selects one of the eight 4x4x4 parts of a brick, group.y the brick.
@@ -78,14 +87,22 @@ fn scene_distance_field(
     let cell = part * 4u + local;
     let brick = bricks[group.y];
     let position = (vec3f(brick.coordinate.xyz * 8 + vec3i(cell)) + vec3f(0.5)) * voxel;
-    var distance = far;
+    var blocking = far;
+    var lighting = far;
     let first = u32(brick.storage.w);
     for (var i = 0u; i < u32(brick.coordinate.w); i += 1u) {
         let instance = instances[brickInstances[first + i]];
         let point = (instance.worldToLocal * vec4f(position, 1.0)).xyz;
         // Surfaces thinner than the mesh field are thickened, by at most half a voxel of this level.
         let thickening = min(0.5 * instance.minimum.w * instance.range.y, 0.5 * voxel);
-        distance = min(distance, fieldDistance(instance, point) * instance.range.y - thickening);
+        let distance = fieldDistance(instance, point) * instance.range.y - thickening;
+        if instance.flags.y > 0.5 {
+            blocking = min(blocking, distance);
+        } else if instance.flags.x > 0.5 {
+            lighting = min(lighting, distance);
+        }
     }
-    textureStore(volume, vec3i(brick.storage.xyz * 8 + vec3i(cell)), vec4f(distance, 0.0, 0.0, 0.0));
+    let texel = vec3i(brick.storage.xyz * 8 + vec3i(cell));
+    textureStore(volume, texel, vec4f(blocking, 0.0, 0.0, 0.0));
+    textureStore(lightOnlyVolume, texel, vec4f(lighting, 0.0, 0.0, 0.0));
 }

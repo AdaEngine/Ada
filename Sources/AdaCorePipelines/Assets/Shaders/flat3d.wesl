@@ -133,6 +133,12 @@ struct SurfaceLighting3DUniform {
 // Half resolution: r is the visibility of the sky, g the camera distance it was traced at.
 @if(ADA_SKY_VISIBILITY) @group(0) @binding(56) var u_SkyVisibility: texture_2d<f32>;
 
+// Dynamic global illumination (specification 013): bounced light in rgb and the part of the sun that the scene
+// field lets through in alpha, both traced at half resolution.
+@if(ADA_SKY_VISIBILITY) @group(0) @binding(62) var u_Indirect: texture_2d<f32>;
+// The part of each additional directional light that the scene field lets through, in rgb, in their order.
+@if(ADA_SKY_VISIBILITY) @group(0) @binding(63) var u_AdditionalVisibility: texture_2d<f32>;
+
 @if(ADA_DECALS)
 fn decalProjectionTexel(index: u32) -> vec4f {
     let width = textureDimensions(decalProjection, 0).x;
@@ -593,6 +599,55 @@ fn adaSkyVisibility() -> f32 {
     return sum / total;
 }
 
+// The light that other surfaces send back, from the surface cache, in rgb; the sun visibility of the scene field in
+// alpha. The half-resolution texels are weighted by how well their camera distance matches the fragment.
+@if(ADA_SKY_VISIBILITY)
+fn adaDynamicLight() -> vec4f {
+    let size = vec2i(textureDimensions(u_Indirect, 0));
+    let coordinate = Input.position.xy * 0.5 - vec2f(0.5);
+    let base = vec2i(floor(coordinate));
+    let t = coordinate - floor(coordinate);
+    let distance = length(Input.viewPosition);
+    var sum = vec4f(0.0);
+    var total = 0.0;
+    for (var i = 0; i < 4; i += 1) {
+        let offset = vec2i(i & 1, i >> 1);
+        let texel = clamp(base + offset, vec2i(0), size - vec2i(1));
+        let bilinear = abs(1.0 - f32(offset.x) - t.x) * abs(1.0 - f32(offset.y) - t.y);
+        let weight = (bilinear + 0.001) * exp(-abs(textureLoad(u_SkyVisibility, texel, 0).g - distance) / (0.02 * distance + 0.02));
+        sum += textureLoad(u_Indirect, texel, 0) * weight;
+        total += weight;
+    }
+    if total < 1.0e-6 {
+        return textureLoad(u_Indirect, clamp(vec2i(Input.position.xy * 0.5), vec2i(0), size - vec2i(1)), 0);
+    }
+    return sum / total;
+}
+
+// The visibility of the additional directional lights, upsampled like the bounced light.
+@if(ADA_SKY_VISIBILITY)
+fn adaAdditionalVisibility() -> vec3f {
+    let size = vec2i(textureDimensions(u_AdditionalVisibility, 0));
+    let coordinate = Input.position.xy * 0.5 - vec2f(0.5);
+    let base = vec2i(floor(coordinate));
+    let t = coordinate - floor(coordinate);
+    let distance = length(Input.viewPosition);
+    var sum = vec3f(0.0);
+    var total = 0.0;
+    for (var i = 0; i < 4; i += 1) {
+        let offset = vec2i(i & 1, i >> 1);
+        let texel = clamp(base + offset, vec2i(0), size - vec2i(1));
+        let bilinear = abs(1.0 - f32(offset.x) - t.x) * abs(1.0 - f32(offset.y) - t.y);
+        let weight = (bilinear + 0.001) * exp(-abs(textureLoad(u_SkyVisibility, texel, 0).g - distance) / (0.02 * distance + 0.02));
+        sum += textureLoad(u_AdditionalVisibility, texel, 0).rgb * weight;
+        total += weight;
+    }
+    if total < 1.0e-6 {
+        return textureLoad(u_AdditionalVisibility, clamp(vec2i(Input.position.xy * 0.5), vec2i(0), size - vec2i(1)), 0).rgb;
+    }
+    return sum / total;
+}
+
 @if(!ADA_SKY_VISIBILITY)
 fn adaSkyVisibility() -> f32 {
     return 1.0;
@@ -870,6 +925,14 @@ fn localShadowVisibility(light: LocalLight3D, lightDirection: vec3f, normal: vec
 
 fn additionalLighting(normal: vec3f, viewDirection: vec3f, baseColor: vec3f, metallic: f32, roughness: f32) -> vec3f {
     var result = vec3f(0.0);
+    // The scene field of dynamic global illumination blocks every directional light, not only the sun; like the
+    // sun's, only on surfaces that receive shadows.
+    var fieldVisibility = vec3f(1.0);
+    @if(ADA_SKY_VISIBILITY) {
+        if localLighting.u_LightCounts.x > 0.5 && Input.shadowFlags.x > 0.5 {
+            fieldVisibility = adaAdditionalVisibility();
+        }
+    }
     for (var i = 0; i < 3; i++) {
         if i >= i32(localLighting.u_LightCounts.x) {
             break;
@@ -877,7 +940,7 @@ fn additionalLighting(normal: vec3f, viewDirection: vec3f, baseColor: vec3f, met
         result += evaluateDirect(
             normal, viewDirection, normalize(localLighting.u_AdditionalDirections[i].xyz), baseColor, metallic, roughness,
             localLighting.u_AdditionalRadiance[i].rgb * max(localLighting.u_AdditionalDirections[i].w, 0.0)
-        );
+        ) * fieldVisibility[i];
     }
     var mask = localLightMask();
     for (var n = 0; n < 32; n++) {
@@ -1563,6 +1626,12 @@ fn flat3d_fragment(input: Flat3DVertex, @builtin(front_facing) frontFacing: bool
         );
         shadowVisibility *= distanceFieldVisibility;
     }
+    // The scene field of dynamic global illumination blocks the sun; with a shadow map the smaller visibility wins.
+    @if(ADA_SKY_VISIBILITY) {
+        if Input.shadowFlags.x > 0.5 && (normalLight > 0.0 || coatLit) && shadowVisibility > 0.0 {
+            shadowVisibility = min(shadowVisibility, adaDynamicLight().a);
+        }
+    }
     var directLighting = evaluateDirect(normal, viewDirection, lightDirection, baseColor.rgb, metallic, roughness, radiance) * shadowVisibility;
     directLighting += additionalLighting(normal, viewDirection, baseColor.rgb, metallic, roughness);
     var ambient = baseColor.rgb * (1.0 - metallic) * max(directional.u_LightRadianceAmbient.w, 0.0) * adaSkyVisibility();
@@ -1601,6 +1670,14 @@ fn flat3d_fragment(input: Flat3DVertex, @builtin(front_facing) frontFacing: bool
         if pbr.u_SurfaceFlags.y > 0.5 {
             occlusion = sampleMaterial(u_OcclusionTexture, u_OcclusionSampler, materialUV(pbr.u_UVSets.w, 3)).r;
         }
+    }
+    @if(ADA_SKY_VISIBILITY) {
+        // Baked lightmaps and probes already hold bounced light; the cache adds only where they do not.
+        var indirectWeight = 1.0;
+        @if(ADA_LIGHTMAP || ADA_IRRADIANCE_GRID) {
+            indirectWeight = 1.0 - baked.a;
+        }
+        ambient += baseColor.rgb * (1.0 - metallic) * adaDynamicLight().rgb * indirectWeight;
     }
     ambient *= mix(1.0, occlusion, pbr.u_SurfaceProperties.y);
     @if(ADA_LIGHTMAP || ADA_IRRADIANCE_GRID) {

@@ -1,14 +1,27 @@
-// Half-resolution sky visibility: cones are traced through the scene distance field from the depth prepass,
-// and blended with the reprojected result of the previous frames. `sky_visibility_filter_3d` smooths it.
+// Half-resolution sky visibility and bounced light: cones are traced through the scene distance field from the
+// depth prepass. The part that reaches the sky is the visibility; the rays that hit a cached surface bring back
+// the light that the surface cache stores for it. Both are blended with the reprojected result of the previous
+// frames. `sky_visibility_filter_3d` smooths them. The part of the sun that reaches the surface is traced once
+// per pixel from a point that changes from frame to frame, blended with a shorter history so that shadows follow
+// their occluders, and stored in the alpha channel of the bounced light. Up to three more directional lights are
+// traced the same way into the channels of a third target.
 
 const LEVELS: i32 = 4;
 const RESOLUTION: i32 = 128;
 const STEPS: i32 = 48;
+// The weight of the new frame in the sun visibility; the sky and the bounced light use the camera's weight.
+const SUN_HISTORY_WEIGHT: f32 = 0.5;
 const RANGE: f32 = 20.0;
 // Cone radius per unit of distance.
 const CONE: f32 = 0.05;
 const RAYS: i32 = 4;
 const GOLDEN_ANGLE: f32 = 2.39996323;
+// Light that one sample brings back is bounded, so that a bright emitter does not leave fireflies.
+const SAMPLE_LIMIT: f32 = 16.0;
+const SUN_STEPS: i32 = 64;
+const SUN_RANGE: f32 = 60.0;
+// Penumbra width per unit of distance.
+const SUN_CONE: f32 = 0.01;
 
 struct Sky {
     viewProjection: mat4x4f,
@@ -22,6 +35,12 @@ struct Sky {
     viewport: vec4f,
     // xyz: first voxel covered by the level; w: voxel size.
     levels: array<vec4f, 4>,
+    // xyz: direction to the sun in world space, w: 1 when the sun is traced.
+    sun: vec4f,
+    // The additional directional lights of the image, in its order: xyz direction to the light, w: 1 when traced.
+    additional: array<vec4f, 3>,
+    // x: 1 when the field holds geometry that lights its neighbours without blocking light.
+    field: vec4f,
 }
 
 @group(0) @binding(0) var depthImage: texture_2d<f32>;
@@ -33,6 +52,38 @@ struct Sky {
 @group(0) @binding(6) var outputImage: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(7) var<uniform> sky: Sky;
 @group(0) @binding(8) var fieldSampler: sampler;
+@group(0) @binding(9) var indirectOutput: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(10) var indirectHistory: texture_2d<f32>;
+@group(0) @binding(11) var radiance0: texture_3d<f32>;
+@group(0) @binding(12) var radiance1: texture_3d<f32>;
+@group(0) @binding(13) var radiance2: texture_3d<f32>;
+@group(0) @binding(14) var radiance3: texture_3d<f32>;
+@group(0) @binding(15) var lightsOutput: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(16) var lightsHistory: texture_2d<f32>;
+@group(0) @binding(17) var lightOnly0: texture_3d<f32>;
+@group(0) @binding(18) var lightOnly1: texture_3d<f32>;
+@group(0) @binding(19) var lightOnly2: texture_3d<f32>;
+@group(0) @binding(20) var lightOnly3: texture_3d<f32>;
+
+// The light that the rays of the current pixel brought back from cached surfaces.
+var<private> bounced: vec3f;
+
+// The radiance the cached surfaces send out around a position. The alpha channel is the coverage of surfaces,
+// so that empty voxels around a surface do not darken it.
+fn cachedRadiance(level: i32, position: vec3f) -> vec3f {
+    let uvw = position / (sky.levels[level].w * f32(RESOLUTION));
+    var sampled: vec4f;
+    switch level {
+        case 0: { sampled = textureSampleLevel(radiance0, fieldSampler, uvw, 0.0); }
+        case 1: { sampled = textureSampleLevel(radiance1, fieldSampler, uvw, 0.0); }
+        case 2: { sampled = textureSampleLevel(radiance2, fieldSampler, uvw, 0.0); }
+        default: { sampled = textureSampleLevel(radiance3, fieldSampler, uvw, 0.0); }
+    }
+    if sampled.a < 0.05 {
+        return vec3f(0.0);
+    }
+    return min(sampled.rgb / sampled.a, vec3f(SAMPLE_LIMIT));
+}
 
 // The finest level whose window holds all eight samples around the position, or -1.
 fn levelAt(position: vec3f) -> i32 {
@@ -46,7 +97,7 @@ fn levelAt(position: vec3f) -> i32 {
     return -1;
 }
 
-// Trilinear in hardware. The volumes wrap, so the coordinate repeats.
+// Trilinear in hardware. The volumes wrap, so the coordinate repeats. The distance to the geometry that blocks light.
 fn sceneDistance(level: i32, position: vec3f) -> f32 {
     let uvw = position / (sky.levels[level].w * f32(RESOLUTION));
     switch level {
@@ -57,10 +108,27 @@ fn sceneDistance(level: i32, position: vec3f) -> f32 {
     }
 }
 
-// The part of a cone that reaches the sky.
+// The distance to the geometry that lights its neighbours without blocking light, read only when the field holds
+// such geometry.
+fn lightOnlyDistance(level: i32, position: vec3f) -> f32 {
+    if sky.field.x < 0.5 {
+        return 1.0e9;
+    }
+    let uvw = position / (sky.levels[level].w * f32(RESOLUTION));
+    switch level {
+        case 0: { return textureSampleLevel(lightOnly0, fieldSampler, uvw, 0.0).x; }
+        case 1: { return textureSampleLevel(lightOnly1, fieldSampler, uvw, 0.0).x; }
+        case 2: { return textureSampleLevel(lightOnly2, fieldSampler, uvw, 0.0).x; }
+        default: { return textureSampleLevel(lightOnly3, fieldSampler, uvw, 0.0).x; }
+    }
+}
+
+// The part of a cone that reaches the sky. Geometry that only lights its neighbours adds its light to the first
+// cone that meets it and blocks nothing.
 fn cone(origin: vec3f, direction: vec3f, startVoxel: f32) -> f32 {
     var travelled = startVoxel;
     var visibility = 1.0;
+    var passed = false;
     for (var i = 0; i < STEPS; i += 1) {
         let position = origin + direction * travelled;
         let level = levelAt(position);
@@ -70,14 +138,26 @@ fn cone(origin: vec3f, direction: vec3f, startVoxel: f32) -> f32 {
         let voxel = sky.levels[level].w;
         let distance = sceneDistance(level, position);
         if distance < 0.5 * voxel {
+            // Look a little out of the surface: the hit lies half a voxel above the thickened one.
+            bounced += cachedRadiance(level, position - direction * 0.25 * voxel);
             return 0.0;
+        }
+        var step = distance;
+        if !passed {
+            let lightOnly = lightOnlyDistance(level, position);
+            if lightOnly < 0.5 * voxel {
+                bounced += cachedRadiance(level, position - direction * 0.25 * voxel);
+                passed = true;
+            } else {
+                step = min(step, lightOnly);
+            }
         }
         // Stored distances stop at four voxels. The cone is not allowed to grow wider than that, so its
         // occlusion fades out continuously instead of ending at an edge.
         visibility = min(visibility, clamp(distance / min(travelled * CONE, 3.9 * voxel), 0.0, 1.0));
         // At least a whole voxel, so that a ray running along a corner still reaches its end. A thickened wall
         // stays wider than that, so it cannot be stepped over.
-        travelled += max(distance, voxel);
+        travelled += max(step, voxel);
         if travelled > RANGE {
             break;
         }
@@ -132,6 +212,93 @@ fn leaveNeighbours(level: i32, origin: vec3f, normal: vec3f) -> vec3f {
     return origin + normalize(along) * (voxel - clearance);
 }
 
+// Whether another surface faces the receiver closer than the two voxels that the trace steps off it. Checked one,
+// one and a half and two voxels out: a point inside another surface, or one whose field grows back toward the
+// receiver, has that surface in front. A surface beside the receiver, as a wall next to a floor, is left to
+// `leaveNeighbours`: its field grows along the receiver. Behind a thin floor the field grows away from it again,
+// so the nearer points decide.
+fn facesNearSurface(level: i32, position: vec3f, normal: vec3f) -> bool {
+    let voxel = sky.levels[level].w;
+    let x = vec3f(voxel, 0.0, 0.0);
+    let y = vec3f(0.0, voxel, 0.0);
+    let z = vec3f(0.0, 0.0, voxel);
+    for (var step = 2; step <= 4; step += 1) {
+        let point = position + normal * (0.5 * f32(step) * voxel);
+        let distance = sceneDistance(level, point);
+        if distance >= 0.5 * voxel {
+            continue;
+        }
+        // The receiver's own surface is at least half a voxel away here, so this lies in another one.
+        if distance < -0.25 * voxel {
+            return true;
+        }
+        let gradient = vec3f(
+            sceneDistance(level, point + x) - sceneDistance(level, point - x),
+            sceneDistance(level, point + y) - sceneDistance(level, point - y),
+            sceneDistance(level, point + z) - sceneDistance(level, point - z)
+        );
+        let length2 = dot(gradient, gradient);
+        // Between two surfaces that are equally near the field is flat; the receiver is enclosed.
+        if length2 < 1.0e-8 || dot(gradient, normal) < -0.5 * sqrt(length2) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The part of the sun that reaches the position. Beyond the last level the light is not occluded.
+// The start moves within a voxel from frame to frame, so that the blended result has a smooth edge instead of
+// the steps of the voxels and of the half-resolution pixels.
+fn sunVisibility(position: vec3f, normal: vec3f, pixel: vec2i) -> f32 {
+    return lightVisibility(sky.sun, position, normal, pixel);
+}
+
+// The part of a directional light that reaches the position; 1 for a light that is not traced.
+fn lightVisibility(light: vec4f, position: vec3f, normal: vec3f, pixel: vec2i) -> f32 {
+    if light.w < 0.5 {
+        return 1.0;
+    }
+    let first = levelAt(position);
+    if first < 0 {
+        return 1.0;
+    }
+    let voxel = sky.levels[first].w;
+    let frame = f32(sky.camera.w % 64.0);
+    let stratum = f32(phase(pixel));
+    let u = fract((stratum + 0.5) / 16.0 + frame * 0.6180340);
+    let v = fract(stratum * 0.3819660 + frame * 0.7548777);
+    let side = select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(normal.x) > 0.7);
+    let tangent = normalize(cross(side, normal));
+    let bitangent = cross(normal, tangent);
+    let shift = (tangent * (u - 0.5) + bitangent * (v - 0.5)) * voxel;
+    let toLight = normalize(light.xyz);
+    // Leave the thickened receiving surface. A larger offset would move the shadows of nearby objects.
+    let origin = leaveNeighbours(first, position + normal * (1.25 * voxel) + shift, normal);
+    var travelled = voxel;
+    var visibility = 1.0;
+    for (var i = 0; i < SUN_STEPS; i += 1) {
+        let point = origin + toLight * travelled;
+        let level = levelAt(point);
+        if level < 0 {
+            break;
+        }
+        let size = sky.levels[level].w;
+        let distance = sceneDistance(level, point);
+        // The stored surface is already thickened by half a voxel, so only the inside blocks the sun.
+        if distance < 0.1 * size {
+            return 0.0;
+        }
+        // Stored distances stop at four voxels, so the penumbra cannot grow wider than that.
+        visibility = min(visibility, clamp(distance / min(travelled * SUN_CONE, 3.9 * size), 0.0, 1.0));
+        // Half a voxel at least: the thickened shell of a thin surface is one voxel wide and cannot be stepped over.
+        travelled += max(distance, 0.5 * size);
+        if travelled > SUN_RANGE {
+            break;
+        }
+    }
+    return visibility;
+}
+
 // Every 4x4 block of pixels holds each phase once, so the filter pass gathers all strata from any block.
 fn phase(pixel: vec2i) -> i32 {
     var bayer = array<i32, 16>(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
@@ -148,7 +315,19 @@ fn skyVisibility(position: vec3f, normal: vec3f, pixel: vec2i) -> f32 {
     }
     let voxel = sky.levels[level].w;
     // Leave the receiving surface, including its thickening, before tracing.
-    let origin = leaveNeighbours(level, position + normal * (2.0 * voxel), normal);
+    var origin = position + normal * (2.0 * voxel);
+    if facesNearSurface(level, position, normal) {
+        // A surface in front, as the floor under a ball, would be stepped into or through: two voxels out lies
+        // inside or behind a thin floor, and the cones could leave through its far side. Start just outside the
+        // receiver, so that they meet that surface; one that touches the receiver hides the sky entirely.
+        origin = position + normal * voxel;
+        if sceneDistance(level, origin) < 0.5 * voxel {
+            bounced = cachedRadiance(level, origin) * f32(RAYS);
+            return 0.0;
+        }
+    } else {
+        origin = leaveNeighbours(level, origin, normal);
+    }
     let side = select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(normal.x) > 0.7);
     let tangent = normalize(cross(side, normal));
     let bitangent = cross(normal, tangent);
@@ -185,6 +364,8 @@ fn sky_visibility(@builtin(global_invocation_id) id: vec3u) {
     let depth = textureLoad(depthImage, pixel, 0).x;
     if depth >= 1.0 {
         textureStore(outputImage, pixel, vec4f(1.0, 1.0e6, 0.0, 0.0));
+        textureStore(indirectOutput, pixel, vec4f(0.0, 0.0, 0.0, 1.0));
+        textureStore(lightsOutput, pixel, vec4f(1.0));
         return;
     }
     let position = worldPosition(pixel, depth);
@@ -197,7 +378,15 @@ fn sky_visibility(@builtin(global_invocation_id) id: vec3u) {
     if dot(normal, toCamera) < 0.0 {
         normal = -normal;
     }
+    bounced = vec3f(0.0);
     var visibility = skyVisibility(position, normal, pixel);
+    var indirect = vec4f(bounced / f32(RAYS), sunVisibility(position, normal, pixel));
+    var lights = vec4f(
+        lightVisibility(sky.additional[0], position, normal, pixel),
+        lightVisibility(sky.additional[1], position, normal, pixel),
+        lightVisibility(sky.additional[2], position, normal, pixel),
+        1.0
+    );
     let distance = length(toCamera);
     if sky.previousCamera.w < 1.0 {
         let clip = sky.previousViewProjection * vec4f(position, 1.0);
@@ -209,9 +398,17 @@ fn sky_visibility(@builtin(global_invocation_id) id: vec3u) {
                 let expected = length(sky.previousCamera.xyz - position);
                 if abs(history.g - expected) < 0.05 * expected + 0.05 {
                     visibility = mix(history.r, visibility, sky.previousCamera.w);
+                    // The sun follows faster than the bounced light: a shadow that lags behind its occluder lights
+                    // covered surfaces. The filter averages the start points of the trace within each block.
+                    let weights = vec4f(vec3f(sky.previousCamera.w), max(sky.previousCamera.w, SUN_HISTORY_WEIGHT));
+                    indirect = mix(textureLoad(indirectHistory, clamp(previousPixel, vec2i(0), outputSize - vec2i(1)), 0), indirect, weights);
+                    let lightWeight = max(sky.previousCamera.w, SUN_HISTORY_WEIGHT);
+                    lights = mix(textureLoad(lightsHistory, clamp(previousPixel, vec2i(0), outputSize - vec2i(1)), 0), lights, lightWeight);
                 }
             }
         }
     }
     textureStore(outputImage, pixel, vec4f(visibility, distance, encodeNormal(normal)));
+    textureStore(indirectOutput, pixel, indirect);
+    textureStore(lightsOutput, pixel, lights);
 }

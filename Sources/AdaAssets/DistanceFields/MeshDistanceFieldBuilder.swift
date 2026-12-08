@@ -61,7 +61,7 @@ package enum MeshDistanceFieldBuilder {
         )
     }
 
-    private static func triangles(positions: [Vector3], indices: [UInt32]) throws -> [MeshDistanceFieldTriangle] {
+    static func triangles(positions: [Vector3], indices: [UInt32]) throws -> [MeshDistanceFieldTriangle] {
         guard !positions.isEmpty, !indices.isEmpty else { throw MeshDistanceFieldError.emptyGeometry }
         guard indices.count % 3 == 0 else { throw MeshDistanceFieldError.invalidGeometry }
         let count = indices.count / 3
@@ -83,7 +83,7 @@ package enum MeshDistanceFieldBuilder {
                 default: corners.2 = position
                 }
             }
-            triangles.append(MeshDistanceFieldTriangle(a: corners.0, b: corners.1, c: corners.2))
+            triangles.append(MeshDistanceFieldTriangle(a: corners.0, b: corners.1, c: corners.2, source: first / 3))
         }
         return triangles
     }

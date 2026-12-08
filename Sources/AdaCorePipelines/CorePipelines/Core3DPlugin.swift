@@ -178,6 +178,7 @@ public struct Core3DPlugin: Plugin, DeferredRenderSnapshotPlugin {
             .insertResource(SceneDistanceField3DViews())
             .insertResource(MeshDistanceFieldRegistry3D(cache: MeshDistanceFieldCache(directory: MeshDistanceFieldRegistry3D.defaultCacheDirectory)))
             .insertResource(SceneDistanceFieldResources3D())
+            .insertResource(SurfaceCacheResources3D())
             .insertResource(SkyVisibility3DViews())
             .insertResource(ActiveSkyVisibility3DPass())
             .insertResource(ColorCorrection3DViews())

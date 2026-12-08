@@ -321,7 +321,10 @@ public struct Main3DRenderNode: RenderNode {
                     size: sceneColor.size,
                     viewport: camera.viewport.rect,
                     uniform: uniform,
-                    drawUniform: drawUniform
+                    drawUniform: drawUniform,
+                    sun: directionalLight.intensity > 0 ? directionalLight.directionToLight : nil,
+                    // In the order of the additional lights that the surfaces are drawn with.
+                    additional: lighting.directionalLights.dropFirst().prefix(3).map { $0.intensity > 0 ? $0.directionToLight : nil }
                 )
                 skyTexture = try sky.encode(
                     view: skyView,
@@ -481,9 +484,7 @@ public struct Main3DRenderNode: RenderNode {
             skyPass.wrappedValue.isEnabled = skyTexture != nil
             defer { skyPass.wrappedValue.isEnabled = false }
             if let skyTexture {
-                renderPass.setResourceSet(.init(bindings: [
-                    .init(binding: 56, shaderStages: .fragment, resource: .texture(skyTexture))
-                ]), index: 0)
+                bindGlobalIllumination(sky: skyTexture, view: source.entityId, renderPass: renderPass)
             }
 
             let drawStall = PerformanceStallProbe.begin()
@@ -536,6 +537,22 @@ public struct Main3DRenderNode: RenderNode {
         }
         return []
     }
+
+    /// Binds the sky visibility and the dynamic indirect light, whose alpha keeps the sun out of hidden places, and
+    /// the visibility of the other directional lights.
+    private func bindGlobalIllumination(sky skyTexture: Texture2D, view: Entity.ID, renderPass: RenderCommandEncoder) {
+        renderPass.setResourceSet(.init(bindings: [
+            .init(binding: 56, shaderStages: .fragment, resource: .texture(skyTexture)),
+            .init(binding: 62, shaderStages: .fragment, resource: .texture(sky.latestIndirect(view: view) ?? Self.noIndirectLight)),
+            .init(binding: 63, shaderStages: .fragment, resource: .texture(sky.latestAdditionalVisibility(view: view) ?? Self.unblockedLights))
+        ]), index: 0)
+    }
+
+    /// No bounced light, and the sun is not blocked.
+    private static let noIndirectLight = Texture2D(image: Image(width: 1, height: 1, color: .black))
+
+    /// No directional light is blocked.
+    private static let unblockedLights = Texture2D(image: Image(width: 1, height: 1, color: .white))
 
     /// Orders opaque draws so items sharing a material are consecutive, keeping the first-appearance order of
     /// materials and the original order within each material. Consecutive draws then reuse the material bind

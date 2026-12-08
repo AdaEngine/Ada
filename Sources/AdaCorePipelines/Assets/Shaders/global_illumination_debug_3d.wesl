@@ -1,5 +1,5 @@
-// Debug views of dynamic global illumination: the scene distance field as the cones see it, and the traced
-// sky visibility.
+// Debug views of dynamic global illumination: the scene distance field as the cones see it, the traced sky
+// visibility, the colour and the light that the surface cache holds, and the indirect light that reaches the image.
 
 import package::fullscreen::{FullscreenVertex, fullscreenVertex};
 
@@ -10,7 +10,8 @@ const RANGE: f32 = 60.0;
 
 struct Debug {
     inverseViewProjection: mat4x4f,
-    // xyz: camera position, w: 1 shows the distance field, 2 the sky visibility.
+    // xyz: camera position, w: 1 shows the distance field, 2 the sky visibility, 3 the cached colour,
+    // 4 the cached light and 5 the indirect light.
     camera: vec4f,
     // The camera viewport in output pixels.
     viewport: vec4f,
@@ -26,6 +27,14 @@ struct Debug {
 @group(0) @binding(3) var level3: texture_3d<f32>;
 @group(0) @binding(4) var visibilityImage: texture_2d<f32>;
 @group(0) @binding(5) var<uniform> settings: Debug;
+@group(0) @binding(6) var albedo0: texture_3d<f32>;
+@group(0) @binding(7) var albedo1: texture_3d<f32>;
+@group(0) @binding(8) var albedo2: texture_3d<f32>;
+@group(0) @binding(9) var albedo3: texture_3d<f32>;
+@group(0) @binding(10) var radiance0: texture_3d<f32>;
+@group(0) @binding(11) var radiance1: texture_3d<f32>;
+@group(0) @binding(12) var radiance2: texture_3d<f32>;
+@group(0) @binding(13) var radiance3: texture_3d<f32>;
 
 @vertex
 fn global_illumination_debug_vertex(@builtin(vertex_index) index: u32) -> FullscreenVertex {
@@ -71,6 +80,73 @@ fn sceneDistance(level: i32, position: vec3f) -> f32 {
     return mix(near, far, t.z);
 }
 
+fn albedoTexel(level: i32, cell: vec3i) -> vec4f {
+    let wrapped = cell & vec3i(RESOLUTION - 1);
+    switch level {
+        case 0: { return textureLoad(albedo0, wrapped, 0); }
+        case 1: { return textureLoad(albedo1, wrapped, 0); }
+        case 2: { return textureLoad(albedo2, wrapped, 0); }
+        default: { return textureLoad(albedo3, wrapped, 0); }
+    }
+}
+
+fn radianceTexel(level: i32, cell: vec3i) -> vec4f {
+    let wrapped = cell & vec3i(RESOLUTION - 1);
+    switch level {
+        case 0: { return textureLoad(radiance0, wrapped, 0); }
+        case 1: { return textureLoad(radiance1, wrapped, 0); }
+        case 2: { return textureLoad(radiance2, wrapped, 0); }
+        default: { return textureLoad(radiance3, wrapped, 0); }
+    }
+}
+
+// What the surface cache holds at the first surface along a ray: the colour of the surface, or the light stored
+// for it. The cached voxel nearest to the hit is used. Rays that miss, and surfaces without cache data, are dark blue.
+fn cache(direction: vec3f, light: bool) -> vec3f {
+    var travelled = 0.0;
+    for (var i = 0; i < STEPS; i += 1) {
+        let position = settings.camera.xyz + direction * travelled;
+        let level = levelAt(position);
+        if level < 0 {
+            break;
+        }
+        let voxel = settings.levels[level].w;
+        let distance = sceneDistance(level, position);
+        if distance < 0.5 * voxel {
+            let base = vec3i(floor(position / voxel));
+            var best = vec4f(0.0);
+            for (var z = -1; z <= 1; z += 1) {
+                for (var y = -1; y <= 1; y += 1) {
+                    for (var x = -1; x <= 1; x += 1) {
+                        let cell = base + vec3i(x, y, z);
+                        var texel = albedoTexel(level, cell);
+                        if light {
+                            texel = radianceTexel(level, cell);
+                        }
+                        if texel.a > best.a {
+                            best = texel;
+                        }
+                    }
+                }
+            }
+            if best.a < 0.05 {
+                return vec3f(0.0, 0.0, 0.25);
+            }
+            if light {
+                let radiance = best.rgb / best.a;
+                // Compressed, so that bright emitters and dim bounces both show.
+                return radiance / (vec3f(1.0) + radiance);
+            }
+            return best.rgb;
+        }
+        travelled += max(distance, 0.5 * voxel);
+        if travelled > RANGE {
+            break;
+        }
+    }
+    return vec3f(0.0, 0.0, 0.25);
+}
+
 // A surface of the field is shaded by its gradient, so that its shape can be read; a miss is dark blue.
 fn field(direction: vec3f) -> vec3f {
     var travelled = 0.0;
@@ -106,12 +182,21 @@ fn field(direction: vec3f) -> vec3f {
 @fragment
 fn global_illumination_debug_fragment(input: FullscreenVertex) -> @location(0) vec4f {
     let uv = (input.position.xy - settings.viewport.xy) / settings.viewport.zw;
-    if settings.camera.w > 1.5 {
+    if settings.camera.w > 1.5 && (settings.camera.w < 2.5 || settings.camera.w > 4.5) {
         let size = vec2i(textureDimensions(visibilityImage));
         let renderPixel = settings.renderViewport.xy + uv * settings.renderViewport.zw;
         let pixel = clamp(vec2i(renderPixel) / 2, vec2i(0), size - vec2i(1));
-        return vec4f(vec3f(textureLoad(visibilityImage, pixel, 0).x), 1.0);
+        let value = textureLoad(visibilityImage, pixel, 0);
+        if settings.camera.w > 4.5 {
+            // The indirect light, compressed like the cached light.
+            return vec4f(value.rgb / (vec3f(1.0) + value.rgb), 1.0);
+        }
+        return vec4f(vec3f(value.x), 1.0);
     }
     let far = settings.inverseViewProjection * vec4f(uv * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0), 0.5, 1.0);
-    return vec4f(field(normalize(far.xyz / far.w - settings.camera.xyz)), 1.0);
+    let direction = normalize(far.xyz / far.w - settings.camera.xyz);
+    if settings.camera.w > 2.5 {
+        return vec4f(cache(direction, settings.camera.w > 3.5), 1.0);
+    }
+    return vec4f(field(direction), 1.0);
 }
