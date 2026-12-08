@@ -1,0 +1,226 @@
+/* Repository dialogs use the current Playground palette and control surfaces. */
+.repository-library-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+.repository-project .header-actions {
+  margin-inline-start: auto;
+}
+.repository-controls {
+  position: relative;
+  flex: none;
+  margin-inline-start: auto;
+}
+.repository-controls > .repository-trigger {
+  width: 2.45rem;
+  height: 2.45rem;
+  border: 1px solid #ffffff30;
+  background: var(--surface-strong);
+}
+.repository-controls
+  > .repository-trigger:is(
+    :hover,
+    :focus-visible,
+    :active,
+    [aria-expanded="true"]
+  ) {
+  border-color: var(--accent);
+  background: var(--accent-muted);
+}
+.repository-popover {
+  position: absolute;
+  inset-block-start: calc(100% + 0.45rem);
+  inset-inline-end: 0;
+  display: grid;
+  width: min(17rem, calc(100vw - 5.5rem));
+  padding: 0.75rem;
+  gap: 0.55rem;
+  border-color: #ffffff30;
+  background: var(--surface);
+  text-align: start;
+}
+.repository-popover > button {
+  justify-content: flex-start;
+  border: 1px solid #ffffff30;
+}
+.repository-branch {
+  display: grid;
+  gap: 0.32rem;
+  min-width: 0;
+  font-weight: 550;
+}
+.repository-branch select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.45rem;
+  padding-inline: 0.65rem;
+  border: 1px solid #ffffff32;
+  border-radius: 0.55rem;
+  background: #101112;
+  color: var(--fg);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+.repository-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(34rem, calc(100vw - 2rem));
+  max-width: none;
+  max-height: min(90dvh, 52rem);
+  margin: auto;
+  padding: 0;
+  color: var(--fg);
+  border: 1px solid #ffffff32;
+  border-radius: 12px;
+  background: var(--surface);
+  text-align: start;
+}
+.repository-dialog::backdrop {
+  background: #101112b8;
+}
+.repository-dialog-surface > .panel-heading {
+  min-height: 3.2rem;
+  justify-content: space-between;
+  align-items: center;
+  padding-inline: 1.15rem 0.65rem;
+}
+.repository-dialog .panel-heading h2 {
+  display: block;
+  margin: 0;
+  font-size: 1.3rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.repository-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.repository-form,
+.repository-form-fields {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.repository-form {
+  padding: 0.5rem 1.15rem 1.15rem;
+}
+.repository-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 0.75rem;
+}
+.repository-form label {
+  display: grid;
+  gap: 0.32rem;
+  min-width: 0;
+  font-weight: 550;
+}
+.repository-form :is(input:not([type="checkbox"]), select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.55rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid #ffffff35;
+  border-radius: 0.5rem;
+  background: #101112;
+  color: var(--fg);
+  caret-color: white;
+  font: inherit;
+}
+.repository-form textarea {
+  resize: vertical;
+}
+.repository-form .repository-checkbox,
+.repository-connect {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+.repository-form footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+.repository-form button {
+  white-space: normal;
+}
+.repository-note,
+.repository-error {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.repository-note {
+  color: var(--muted);
+}
+.repository-error:empty {
+  display: none;
+}
+.repository-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.repository-files li {
+  padding: 0.55rem 0.65rem;
+  border: 1px solid #ffffff22;
+  border-radius: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.repository-files li + li {
+  margin-top: 0.32rem;
+}
+.repository-files span {
+  display: block;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+.repository-files pre {
+  max-height: 12rem;
+  margin: 0.25rem 0;
+  padding: 0.4rem;
+  overflow: auto;
+  background: var(--surface-strong);
+}
+.repository-form a {
+  color: var(--accent-hover);
+}
+.repository-asset-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 60dvh;
+  justify-self: center;
+  object-fit: contain;
+}
+.repository-asset-preview audio {
+  width: 100%;
+}
+@media (max-width: 60.9375em) {
+  .repository-project .header-actions > .repository-settings {
+    display: none;
+  }
+}
+@media (max-width: 46.875em) {
+  .repository-annotate span {
+    display: none;
+  }
+  .repository-controls > .repository-trigger {
+    min-width: 44px;
+  }
+  .repository-dialog :is(button, input:not([type="checkbox"]), select),
+  .repository-popover :is(button, select),
+  .repository-controls > .repository-trigger,
+  .repository-library-actions > button {
+    min-height: 44px;
+  }
+  .repository-dialog .icon-button {
+    min-width: 44px;
+  }
+  .repository-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

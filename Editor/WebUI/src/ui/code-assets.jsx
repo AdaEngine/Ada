@@ -1,11 +1,12 @@
 import { t, currentLanguage } from "../localization.js";
 import React from "react";
 import { studio } from "./state.js";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Icon, Mark, Button, act, entityIcon } from "./controls.jsx";
-import { decode, bytes } from "../platform.js";
+import { decode, bytes, download } from "../platform.js";
 import { file } from "../documents.js";
 import { SourceEditor } from "./source-editor.jsx";
+import { RepositoryDialog } from "./repository.jsx";
 
 function Code({ hidden = false }) {
   const s = studio,
@@ -50,6 +51,8 @@ function Code({ hidden = false }) {
 function Assets() {
   const s = studio,
     input = useRef();
+  const [selectedPath, selectPath] = useState(null);
+  const selected = s.repository.current && file(s.snapshot, selectedPath);
   return (
     <section className="panel assets-panel">
       <div className="panel-heading">
@@ -79,6 +82,10 @@ function Assets() {
             <button
               key={f.path}
               onClick={() => {
+                if (s.repository.current) {
+                  selectPath(f.path);
+                  return;
+                }
                 s.prompt += (s.prompt ? "\n" : "") + t("Use {0}", f.path);
                 s.assistant = true;
                 s.navigate("assistant");
@@ -108,6 +115,12 @@ function Assets() {
             </button>
           ))}
       </div>
+      {selected && (
+        <RepositoryAssetPreview
+          asset={selected}
+          close={() => selectPath(null)}
+        />
+      )}
       <input
         ref={input}
         hidden
@@ -120,6 +133,45 @@ function Assets() {
         }}
       />
     </section>
+  );
+}
+
+function RepositoryAssetPreview({ asset, close }) {
+  const name = asset.path.split("/").at(-1);
+  const extension = name.split(".").at(-1).toLowerCase();
+  const image = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" }[
+    extension
+  ];
+  const audio = { wav: "audio/wav", ogg: "audio/ogg" }[extension];
+  return (
+    <RepositoryDialog title={name} close={close} busy={false}>
+      <div className="repository-form repository-asset-preview">
+        {image && <img alt={name} src={`data:${image};base64,${asset.data}`} />}
+        {audio && (
+          <audio
+            aria-label={name}
+            controls
+            src={`data:${audio};base64,${asset.data}`}
+          />
+        )}
+        <p className="repository-note">{asset.path}</p>
+        <footer>
+          <Button
+            type="button"
+            icon="download"
+            onClick={() =>
+              download(
+                name,
+                bytes(asset.data),
+                image || audio || "application/octet-stream",
+              )
+            }
+          >
+            {t("Download asset")}
+          </Button>
+        </footer>
+      </div>
+    </RepositoryDialog>
   );
 }
 

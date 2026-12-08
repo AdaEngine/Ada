@@ -20,6 +20,8 @@ const paths = {
   stop: "M6 6h12v12H6Z",
   code: "m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16",
   folder: "M3 6h6l2 2h10v12H3Z",
+  branch:
+    "M6 8v8m12-8a6 6 0 0 1-6 6H6M4 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0m0 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M16 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
   image: "M3 4h18v16H3Zm0 12 6-6 5 5 3-3 4 4M15 8h.01",
   plus: "M12 5v14M5 12h14",
   minus: "M5 12h14",
@@ -41,6 +43,7 @@ const paths = {
   phone: "M7 2h10v20H7Zm4 17h2",
   camera: "M3 7h5l2-3h4l2 3h5v13H3Zm9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8",
   more: "M12 5h.01M12 12h.01M12 19h.01",
+  menu: "M4 6h16M4 12h16M4 18h16",
   undo: "M4 10h9a7 7 0 0 1 7 7M4 10l5-5m-5 5 5 5",
   redo: "M20 10h-9a7 7 0 0 0-7 7m16-7-5-5m5 5-5 5",
   file: "M5 3h9l5 5v13H5Zm9 0v6h5",

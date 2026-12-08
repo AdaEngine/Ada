@@ -5,18 +5,28 @@ import { Icon, Mark, Button, act } from "./ui/controls.jsx";
 import { Games, LibraryRail } from "./ui/playground.jsx";
 import { Home } from "./ui/home.jsx";
 import { Workspace } from "./ui/workspace.jsx";
+import {
+  MobileProjectNavigation,
+  ProjectSections,
+} from "./ui/project-navigation.jsx";
 import { Settings, History, LeaveProject } from "./ui/dialogs.jsx";
 import { AnnotationLayer } from "./ui/annotations.jsx";
 import { t, languagePreference, resolveLanguage } from "./localization.js";
 import { installNavigation } from "./navigation.js";
 import { CloudPanel } from "./ui/cloud-panel.jsx";
+import { OpenRepository, RepositoryControls } from "./ui/repository.jsx";
+import { finishGitHubAuthorization } from "./repository-auth.js";
 import "./style.css";
 import "./numeric-field.css";
 import "./playground.css";
+import "./repository.css";
+import "./scene-layout.css";
+import "./project-navigation.css";
 function App() {
   useSyncExternalStore(studio.subscribe, studio.getVersion);
   const s = studio;
   const library = !s.document || s.projectBrowser;
+  const repository = !library && s.repository.current;
   useEffect(() => {
     document.title = library
       ? "Ada Playground"
@@ -49,7 +59,7 @@ function App() {
   }, []);
   return (
     <div
-      className={`app playground-app ${library ? "library-mode" : ""} ${s.annotationMode ? "annotating" : ""}`}
+      className={`app playground-app ${library ? "library-mode" : "project-mode"} ${repository ? "repository-project" : ""} ${s.annotationMode ? "annotating" : ""}`}
     >
       <aside className="rail">
         <button
@@ -59,48 +69,11 @@ function App() {
         >
           <Mark />
         </button>
-        {library ? (
-          <LibraryRail />
-        ) : (
-          <>
-            <nav className="rail-group" aria-label={t("Project sections")}>
-              {[
-                ["overview", "home", t("Project overview")],
-                ["editor", "cube", t("Scene")],
-                ["assets", "image", t("Assets")],
-                ["code", "code", t("Code")],
-                ["assistant", "spark", t("Assistant")],
-              ].map(([view, icon, label]) => (
-                <Button
-                  key={view}
-                  icon={icon}
-                  label={label}
-                  disabled={!s.document}
-                  active={!!s.document && !s.projectBrowser && s.view === view}
-                  onClick={act(() =>
-                    view === "editor" ? s.stop() : s.navigate(view),
-                  )}
-                />
-              ))}
-            </nav>
-            <div className="rail-bottom">
-              <Button
-                icon="settings"
-                label={t("Agent settings")}
-                onClick={() => {
-                  s.settings = true;
-                  s.emit();
-                }}
-              />
-              <div className="avatar" title={s.account?.name || "Ada Cloud"}>
-                {s.account?.name?.slice(0, 1) || "A"}
-              </div>
-            </div>
-          </>
-        )}
+        {library ? <LibraryRail /> : <ProjectSections studio={s} />}
       </aside>
       <div className="main">
         <header className="topbar">
+          {!library && <MobileProjectNavigation studio={s} />}
           {library ? (
             <div className="library-wordmark">
               <strong>Ada Playground</strong>
@@ -117,7 +90,14 @@ function App() {
                   <Icon name="folder" size={14} /> {t("My projects")}
                 </button>
                 <Icon name="chevron" size={12} />
-                {s.document ? (
+                {repository ? (
+                  <span
+                    className="repository-title"
+                    title={repository.repo.url}
+                  >
+                    {s.snapshot.title}
+                  </span>
+                ) : s.document ? (
                   <input
                     aria-label={t("Project title")}
                     key={s.workspace.id}
@@ -130,7 +110,7 @@ function App() {
                 ) : (
                   <span>{t("Your workspace")}</span>
                 )}
-                {s.document && !library && (
+                {s.document && !library && !repository && (
                   <span
                     className={`save-state ${s.status}`}
                     title={
@@ -176,11 +156,13 @@ function App() {
                 {!s.projectBrowser && (
                   <Button
                     icon="annotate"
+                    label={t("Annotate")}
+                    className={repository ? "repository-annotate" : ""}
                     active={s.annotationMode}
                     data-annotation-ui
                     onClick={() => s.toggleAnnotations()}
                   >
-                    {t("Annotate")}
+                    <span>{t("Annotate")}</span>
                   </Button>
                 )}
                 <Button
@@ -190,11 +172,13 @@ function App() {
                 >
                   {s.playing ? t("Stop") : t("Run")}
                 </Button>
-                <Button
-                  icon="history"
-                  label={t("Version history")}
-                  onClick={act(() => s.showHistory())}
-                />
+                {!repository && (
+                  <Button
+                    icon="history"
+                    label={t("Version history")}
+                    onClick={act(() => s.showHistory())}
+                  />
+                )}
                 <Button
                   icon="download"
                   label={t("Download project")}
@@ -204,12 +188,14 @@ function App() {
             )}
             <Button
               icon="settings"
+              className={repository ? "repository-settings" : ""}
               label={t("Settings")}
               onClick={() => {
                 s.settings = true;
                 s.emit();
               }}
             />
+            {repository && <RepositoryControls studio={s} />}
           </div>
         </header>
         {s.document && <Workspace hidden={s.projectBrowser} />}
@@ -225,6 +211,12 @@ function App() {
           </div>
         )}
       </div>
+      {s.repository.openForm && (
+        <OpenRepository
+          controller={s.repository}
+          request={s.repository.openForm}
+        />
+      )}
       {s.settings && <Settings />}
       {s.history && <History />}
       {s.leavePrompt && <LeaveProject />}
@@ -245,4 +237,5 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+if (!finishGitHubAuthorization())
+  createRoot(document.getElementById("root")).render(<App />);

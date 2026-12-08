@@ -1,0 +1,110 @@
+.mobile-project-navigation {
+  display: none;
+}
+
+@media (max-width: 46.875em) {
+  .project-mode > .rail {
+    display: none;
+  }
+
+  .project-mode .topbar {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 0.38rem;
+    padding-block: 0.4rem;
+  }
+
+  .project-mode .topbar > .breadcrumbs {
+    flex: 1 1 0%;
+  }
+
+  .project-mode .header-actions {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 0.3rem;
+  }
+
+  .project-mode .header-actions > button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .mobile-project-navigation {
+    display: block;
+    position: relative;
+    z-index: 8;
+    flex: none;
+  }
+
+  .mobile-project-menu-trigger {
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--border);
+    background: var(--surface-strong);
+    color: var(--fg);
+    position: relative;
+    z-index: 1;
+  }
+
+  .mobile-project-menu-trigger:is(
+    :hover,
+    :focus-visible,
+    :active,
+    [aria-expanded="true"]
+  ) {
+    border-color: var(--accent);
+    background: var(--accent-muted);
+  }
+
+  .mobile-project-menu-backdrop {
+    position: fixed;
+    inset: 0;
+  }
+
+  .mobile-project-menu {
+    position: absolute;
+    inset-block-start: calc(100% + 0.38rem);
+    inset-inline-start: 0;
+    display: grid;
+    gap: 0.12rem;
+    width: min(17rem, calc(100vw - 2.2rem));
+    max-height: calc(100dvh - 5rem);
+    overflow: auto;
+    padding: 0.38rem;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .mobile-project-menu :is(.rail-group, .rail-bottom) {
+    align-items: stretch;
+    padding: 0;
+    margin: 0;
+    gap: 0.12rem;
+  }
+
+  .mobile-project-menu .button {
+    justify-content: flex-start;
+    min-height: 44px;
+    height: auto;
+    padding: 0.38rem 0.62rem;
+    font-weight: 500;
+    background: transparent;
+    color: var(--fg);
+    text-align: start;
+    white-space: normal;
+  }
+
+  .mobile-project-menu .button:is(:hover, :focus-visible, :active) {
+    background: var(--surface-strong);
+  }
+
+  .mobile-project-menu .button[aria-current="page"] {
+    color: var(--accent-hover);
+    background: var(--accent-muted);
+  }
+
+  .mobile-project-menu .button :is(svg, img) {
+    flex: none;
+  }
+}

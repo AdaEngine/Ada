@@ -47,6 +47,13 @@ function Home({ section = "create" }) {
   return (
     <main className={`home library-home ${section}`}>
       <div className="library-home-content">
+        {section === "projects" && (
+          <div className="repository-library-actions">
+            <Button icon="folder" onClick={() => s.repository.showOpen()}>
+              {t("Open from repository")}
+            </Button>
+          </div>
+        )}
         {section === "projects" && signedIn && (
           <LibraryAction secondary href="/publications">
             {t("Publishing")}
