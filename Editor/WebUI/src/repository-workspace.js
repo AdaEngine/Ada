@@ -238,6 +238,7 @@ export class RepositoryWorkspace {
         }
         if (this.current === current && this.studio.document === document) {
           this.studio.savedGeneration = generation;
+          this.studio.collab?.saved();
           this.studio.status =
             this.studio.savedGeneration === document.generation
               ? "saved"
