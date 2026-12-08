@@ -32,6 +32,7 @@ import {
   editAnnotation,
 } from "./annotations.js";
 import { json, recovery, Preview, base64, download } from "./platform.js";
+import { Collaboration } from "./collab/controller.js";
 import {
   Document,
   clone,
@@ -130,6 +131,7 @@ export class Studio {
   annotationEpoch = 0;
   composerFocus = 0;
   constructor() {
+    this.collab = new Collaboration(this);
     this.preview = new Preview((state) => {
       this.runtime = state;
       this.emit();
@@ -183,7 +185,9 @@ export class Studio {
         this.homeAttachments.length > 0 ||
         !!this.homePrompt.trim() ||
         !!this.annotationDraft?.note.trim() ||
-        (this.document && this.document.generation !== this.savedGeneration)
+        (this.document &&
+          !this.document.readOnly &&
+          this.document.generation !== this.savedGeneration)
       ) {
         e.preventDefault();
         e.returnValue = "";
@@ -244,6 +248,7 @@ export class Studio {
   };
   getVersion = () => this.version;
   emit() {
+    this.collab?.studioChanged();
     this.version++;
     for (const fn of this.listeners) fn();
   }
@@ -477,11 +482,32 @@ export class Studio {
     this.install(record, clean);
     await this.refresh();
   }
-  install(record, snapshot) {
+  /** Opens a session host's project. Nothing about it is stored. */
+  installShared(snapshot, sessionID) {
+    this.install({ id: `session-${sessionID}`, revision: 0 }, snapshot, {
+      shared: true,
+    });
+  }
+  closeShared() {
+    this.preview.stop();
+    this.document = null;
+    this.workspace = null;
+    this.selected = null;
+    this.playing = false;
+    this.viewportExpanded = false;
+    this.projectBrowser = false;
+    this.libraryView = "projects";
+    this.status = "saved";
+    this.router?.browsed("projects");
+    this.emit();
+  }
+  install(record, snapshot, { shared = false } = {}) {
     this.cancelAnnotation();
     this.preview.stop();
+    const document = new Document(snapshot);
+    document.readOnly = shared;
     this.workspace = record;
-    this.document = new Document(snapshot);
+    this.document = document;
     this.allowedTools.clear();
     this.prompt = this.session.draft || "";
     if (
@@ -511,8 +537,10 @@ export class Studio {
     this.history = false;
     this.error = "";
     this.checkpointPending = false;
-    localStorage.setItem(`studio:last:${this.account.id}`, record.id);
-    this.router?.opened(record.id);
+    if (!shared) {
+      localStorage.setItem(`studio:last:${this.account.id}`, record.id);
+      this.router?.opened(record.id);
+    }
     this.emit();
     if (this.document.generation) this.changed();
   }
@@ -560,7 +588,7 @@ export class Studio {
     if (view === "editor") this.playing = false;
     this.assetPanel = false;
     this.viewportExpanded = false;
-    this.router?.opened(this.workspace.id);
+    if (!this.document.readOnly) this.router?.opened(this.workspace.id);
     this.emit();
   }
   browseLibrary(view) {
@@ -599,7 +627,7 @@ export class Studio {
     this.leaving = true;
     this.emit();
     try {
-      if (local && this.document) {
+      if (local && this.document && !this.document.readOnly) {
         // Confirm the durable write, including any queued edits, before leaving.
         await this.recoveryQueue;
         await recovery("save", this.account.id, this.workspace.id, {
@@ -628,6 +656,7 @@ export class Studio {
     }
   }
   changed(checkpoint = false) {
+    if (this.document?.readOnly) return this.emit();
     this.checkpointPending ||= checkpoint;
     if (!this.document) return;
     this.status = "saving";
@@ -647,6 +676,7 @@ export class Studio {
     this.emit();
   }
   async save(checkpoint = false) {
+    if (this.document?.readOnly) return;
     this.checkpointPending ||= checkpoint;
     clearTimeout(this.timer);
     if (this.savePromise) {
@@ -680,6 +710,7 @@ export class Studio {
         if (this.document !== doc) return;
         this.workspace = { ...result };
         this.savedGeneration = generation;
+        this.collab?.saved();
         if (doc.generation === generation) {
           await this.recoveryQueue;
           if (doc.generation === generation)
@@ -736,6 +767,7 @@ export class Studio {
         tool: this.tool,
         local: this.localAxes,
         snap: this.snapTransforms,
+        readOnly: this.document?.readOnly === true,
         ...options,
       })
       .catch((error) => this.fail(error));
@@ -773,6 +805,14 @@ export class Studio {
   }
   editorEvent(type, value) {
     if (this.playing || !this.document || this.view !== "editor") return;
+    if (type === "camera") return this.collab?.cameraMoved(value);
+    if (type === "follow-stop") return this.collab?.stopFollowing();
+    if (
+      this.document.readOnly &&
+      (type === "transform" ||
+        (type === "shortcut" && !["escape"].includes(value.key)))
+    )
+      return;
     if (type === "select") {
       this.selected = this.scene.entities.some((e) => e.id === value.id)
         ? value.id
@@ -972,6 +1012,7 @@ export class Studio {
     await this.createSnapshot(importZIP(await input.arrayBuffer()));
   }
   export() {
+    this.document.assertEditable();
     download(this.snapshot.title + ".zip", exportZIP(this.snapshot));
   }
   async showHistory() {
@@ -1036,7 +1077,10 @@ export class Studio {
           generation,
           sessionID: this.runningSessionID || this.session.id,
         };
-        if (editMode) await this.editorCommand();
+        if (editMode) {
+          await this.editorCommand();
+          this.collab?.viewportReady();
+        }
       }
     } catch (e) {
       if (e.name !== "AbortError" && current()) {
@@ -1083,9 +1127,12 @@ export class Studio {
     this.changed();
   }
   send(text, options) {
+    // From the library the composer starts a new project of the user's own.
+    if (!this.projectBrowser) this.document?.assertEditable();
     return runAgent(this, text, options);
   }
   runTool(name, args) {
+    this.document?.assertEditable();
     return runTool(this, name, args);
   }
 }

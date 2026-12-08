@@ -10,6 +10,7 @@ import { AnnotationLayer } from "./ui/annotations.jsx";
 import { t, languagePreference, resolveLanguage } from "./localization.js";
 import { installNavigation } from "./navigation.js";
 import { CloudPanel } from "./ui/cloud-panel.jsx";
+import { JoinButton, SessionButton, SessionLayer } from "./ui/session.jsx";
 import "./style.css";
 import "./numeric-field.css";
 import "./playground.css";
@@ -17,6 +18,8 @@ function App() {
   useSyncExternalStore(studio.subscribe, studio.getVersion);
   const s = studio;
   const library = !s.document || s.projectBrowser;
+  // A session guest sees the host's scene and changes nothing.
+  const guest = s.document?.readOnly === true;
   useEffect(() => {
     document.title = library
       ? "Ada Playground"
@@ -75,7 +78,7 @@ function App() {
                   key={view}
                   icon={icon}
                   label={label}
-                  disabled={!s.document}
+                  disabled={!s.document || (guest && view !== "editor")}
                   active={!!s.document && !s.projectBrowser && s.view === view}
                   onClick={act(() =>
                     view === "editor" ? s.stop() : s.navigate(view),
@@ -120,8 +123,9 @@ function App() {
                 {s.document ? (
                   <input
                     aria-label={t("Project title")}
-                    key={s.workspace.id}
+                    key={guest ? s.snapshot.title : s.workspace.id}
                     defaultValue={s.snapshot.title}
+                    readOnly={guest}
                     onBlur={(e) => s.action(() => s.rename(e.target.value))}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") e.target.blur();
@@ -130,7 +134,8 @@ function App() {
                 ) : (
                   <span>{t("Your workspace")}</span>
                 )}
-                {s.document && !library && (
+                {guest && <span className="save-state">{t("View only")}</span>}
+                {s.document && !library && !guest && (
                   <span
                     className={`save-state ${s.status}`}
                     title={
@@ -173,7 +178,8 @@ function App() {
           <div className="header-actions">
             {s.document && !library && (
               <>
-                {!s.projectBrowser && (
+                <SessionButton />
+                {!s.projectBrowser && !guest && (
                   <Button
                     icon="annotate"
                     active={s.annotationMode}
@@ -190,18 +196,23 @@ function App() {
                 >
                   {s.playing ? t("Stop") : t("Run")}
                 </Button>
-                <Button
-                  icon="history"
-                  label={t("Version history")}
-                  onClick={act(() => s.showHistory())}
-                />
-                <Button
-                  icon="download"
-                  label={t("Download project")}
-                  onClick={act(() => s.export())}
-                />
+                {!guest && (
+                  <>
+                    <Button
+                      icon="history"
+                      label={t("Version history")}
+                      onClick={act(() => s.showHistory())}
+                    />
+                    <Button
+                      icon="download"
+                      label={t("Download project")}
+                      onClick={act(() => s.export())}
+                    />
+                  </>
+                )}
               </>
             )}
+            {library && <JoinButton />}
             <Button
               icon="settings"
               label={t("Settings")}
@@ -229,6 +240,7 @@ function App() {
       {s.history && <History />}
       {s.leavePrompt && <LeaveProject />}
       <AnnotationLayer />
+      <SessionLayer />
       {s.error && (
         <div className="toast" role="alert">
           <span>{s.error}</span>

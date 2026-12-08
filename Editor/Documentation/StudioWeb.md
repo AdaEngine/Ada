@@ -41,6 +41,40 @@ The compact completion menu filters commands as you type; Enter/Tab inserts a
 command into the editable draft, while Escape dismisses it. Only Send starts the
 agent. Explicit workflow commands can appear anywhere in the request.
 
+## Work together
+
+A session lets other people watch your scene with you: everyone sees where the
+others are looking and can fly along. Guests cannot change the project yet.
+
+**Share.** Open a project, choose **Session**, then **Share session**, and send
+the code to your guest. When someone asks to join, choose **Let in** or
+**Decline**. The name in the request is typed by the guest, so check that you
+expect this person. A session lasts up to two hours with at most eight people.
+
+**Join.** In the Playground library choose **Join session**, enter the code and
+your name. You need to be signed in. After the host lets you in, the project
+opens as **View only**.
+
+**Cameras.** Each participant appears in the scene as a small colored camera
+with a name tag and a fading cone that shows where they look. The object they
+selected has a dashed outline. Choose **Follow** to
+look through their camera; moving your own camera stops following.
+
+**What is shared.** Guests receive the portable project: scripts, assets, scenes
+and project notes. Your assistant chat with its attached files, provider settings
+and keys are not sent.
+Ada Cloud relays the data and does not store it, and a guest's copy disappears
+when they leave. The project stays yours: a guest cannot save, export or publish
+it through Playground, but treat anyone you let in as having received the files.
+
+The session ends when the host chooses **End session**, opens another project,
+closes the tab or loses the connection. Cameras are visible while the scene
+editor is open; a participant who runs the game is marked as playing. Hosting
+and joining from desktop Studio is not available yet.
+
+Sessions need the Cloud multiplayer relay (`MULTIPLAYER_ENABLED=true`) and an
+exported Web Player that contains `studio-peers.js`.
+
 ## Modules and boundaries
 
 - `Editor/StudioCore` owns portable values, project snapshots, scene operations,
