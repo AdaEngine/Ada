@@ -331,3 +331,22 @@ test("a rename of very many long paths is refused, not sent", async () => {
   await host.publish({ title: "T", files: files("a") });
   await assert.rejects(host.publish({ title: "T", files: files("b") }));
 });
+
+test("a guest removed during a transfer is still told", async (context) => {
+  const { relay, messages } = connection();
+  const host = new HostSession({
+    connection: relay,
+    peerID: "host",
+    name: "Host",
+  });
+  const big = { path: "Assets/big.bin", data: "A".repeat(400000) };
+  await host.publish({ title: "T", files: [big] });
+  context.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  host.message("guest", { type: "hello", name: "Guest" });
+  host.admit("guest");
+  relay.tokens = 0; // The transfer has used the whole send budget.
+  host.remove("guest");
+  for (let step = 0; step < 100; step++) context.mock.timers.tick(50);
+  assert.ok(messages().some((m) => m.type === "remove"));
+  relay.close();
+});

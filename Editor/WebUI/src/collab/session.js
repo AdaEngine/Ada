@@ -187,9 +187,9 @@ export class HostSession extends Session {
   remove(id) {
     if (!this.participants.has(id)) return;
     this.blocked.add(id);
-    this.connection.discard?.(id);
-    this.connection.send({ type: "remove" }, id);
+    // Dropping forgets everything queued for them, so tell them afterwards.
     this.drop(id);
+    this.connection.send({ type: "remove" }, id);
   }
 
   drop(id) {
