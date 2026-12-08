@@ -41,6 +41,31 @@ The compact completion menu filters commands as you type; Enter/Tab inserts a
 command into the editable draft, while Escape dismisses it. Only Send starts the
 agent. Explicit workflow commands can appear anywhere in the request.
 
+## Open a repository in Playground
+
+From **My projects**, select **Open from repository** and paste a GitHub repository URL. Select a branch after it loads or accept the default. Leave **Project folder** empty for a project at the repository root. For a nested project, enter a repository-relative folder such as `games/orbit`. Open the project and choose **Run** to play with the browser AdaScript and WebGPU Player. In **Assets**, select an image or audio file to preview it, or use **Download asset** to open the original in another tool.
+
+A repository README can link directly to the project. Build the link with `URLSearchParams` so slash-containing branch names and nested project paths survive intact.
+
+```js
+const input = new URLSearchParams({
+  repo: "https://github.com/AdaEngine/Ada",
+  branch: "main",
+  folder: "Tests/WebGolden/SAGASmoke",
+});
+const link = `https://playground.adaengine.org/projects#${input}`;
+```
+
+This link opens the Mesh Terrain Workshop sample. For a public project you can read and run before connecting GitHub, subject to GitHub's anonymous request limit. For a private project or for publishing changes, **Connect to GitHub** and authorize the GitHub App on a repository where your account has access. A repository maintainer may need to install or approve the App. It requests repository contents access and pull request access. Protected branch rules still apply. Deployments can enable the connection with an expiring-user-token GitHub App and a callback at the Playground origin's `/projects` path.
+
+Open the **Repository** icon at the right edge of the project toolbar and use **Branch** to switch branches. Move a scene object, switch to another branch, and switch back to verify your draft. You can also create a work branch from the current revision and carry the draft forward. If the branch changes on GitHub, your browser keeps the original draft. Use a new work branch when you want to continue from that revision.
+
+Open **Repository → Changes → Review and commit**, inspect the file list and enter a commit message. After committing, select **Create draft PR**, choose a base and enter a title. The PR link appears in **Changes**. You can also create a draft PR for a branch whose changes are already committed. GitHub may ask you to use another branch or reject a PR with no changes to review.
+
+Repository projects support portable AdaScript scene projects. Git LFS pointers, symlinks, submodules, native SwiftPM builds and fork-based PRs are outside the first release. The portable limits apply, including 64 MiB total, 512 files and 16 MiB per file. Repository mode uses the existing editor and local browser draft storage. Cloud AI and Ada Cloud publishing have separate entry points.
+
+Project files and assets are read directly from GitHub. Commits send the reviewed files to GitHub, and draft PRs send the title and description. The GitHub connection uses an Ada Cloud authorization exchange. Uncommitted work stays in this browser when you change branches or reload. Commit changes to make them available on another computer.
+
 ## Modules and boundaries
 
 - `Editor/StudioCore` owns portable values, project snapshots, scene operations,
@@ -107,15 +132,27 @@ never changes project cameras or enters undo; Play always uses authored cameras.
 Studio captures pointer gestures and forwards bounded coordinates/revisions to the
 isolated Player; dragging across panels does not lose the gesture. Expand Scene
 hides panels until the toolbar button or Escape restores them.
-Tools and navigation hints are available from the viewport toolbar. Duplicate
-retains children and remaps their parent IDs. Delete removes the selected subtree.
+Tools and navigation hints are available from the viewport toolbar. During Play,
+the toolbar stays centered on the game view. Duplicate retains children and remaps
+their parent IDs. Delete removes the selected subtree.
+
+To see more items in **Scene objects**, drag the short bar at the panel’s bottom
+edge down with a mouse or finger. Drag it up to make more room for the scene, then
+scroll inside the list to reach the remaining objects. With the bar focused, use
+**Up** and **Down** to resize, or **Home** and **End** to go to the smallest and
+largest available size. Collapsing the panel keeps its chosen height for the open
+workspace.
 
 The Code tab uses CodeMirror with an AdaScript tokenizer, syntax colors, line
 numbers, bracket matching, indentation and Ctrl-F search. Code edits and undo use
 the same document as scene/agent edits; a selection becomes assistant context.
 
 The side rail navigates sections of the open project: overview (Home), scene,
-assets, code and assistant. Assets have their own section instead of covering code.
+assets, code and assistant. On a narrow browser screen, tap **Project menu** at
+the top left to open the same sections. For example, choose **Assets**, reopen the
+menu, and choose **Code** or **Scene**. The menu closes after selection, after a tap
+outside, or when you press Escape. Assets have their own section instead of
+covering code.
 The project title and save status stay visible. Switching sections retains the
 document, undo, selected object, code editor and isolated Player instance.
 

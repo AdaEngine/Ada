@@ -30,6 +30,12 @@
         "links": []
       },
       {
+        "kind": "text",
+        "text": "In the browser, [Open a repository in Playground](StudioWeb.md#open-a-repository-in-playground) explains how to run an AdaScript project, switch branches and open a draft pull request.",
+        "level": 0,
+        "links": []
+      },
+      {
         "kind": "heading",
         "text": "Explore and edit",
         "level": 2,

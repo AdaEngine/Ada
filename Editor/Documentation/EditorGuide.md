@@ -9,6 +9,8 @@ Use **Create new project** on the welcome screen, or choose **File > Open Projec
 
 On macOS, project windows open maximized within the display's usable area.
 
+In the browser, [Open a repository in Playground](StudioWeb.md#open-a-repository-in-playground) explains how to run an AdaScript project, switch branches and open a draft pull request.
+
 ## Explore and edit
 
 See [Edit numeric fields](NumericFields.md) for precise keyboard entry and horizontal

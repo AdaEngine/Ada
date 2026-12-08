@@ -1,0 +1,69 @@
+.section-preview .scene-viewport .viewport-toolbar {
+  left: 50%;
+  max-width: calc(100% - 1.23077rem);
+}
+
+.section-preview .scene-sidebar {
+  width: min(var(--scene-sidebar-width), calc(100% - 2.46154rem));
+}
+
+@media (max-width: 62.5em) {
+  .workspace.section-preview {
+    --viewport-right: 0px;
+  }
+
+  .section-preview:has(.runtime-console) .scene-sidebar {
+    inset-block-end: calc(var(--console-height) + 6.25rem);
+  }
+}
+
+.scene-sidebar .objects-panel:not(.collapsed) {
+  height: var(--objects-height, auto);
+  min-height: var(--objects-min-height, 0px);
+  max-height: var(--objects-height-limit, 100%);
+  overflow-y: auto;
+}
+.scene-sidebar.has-inspector .objects-panel:not(.collapsed) {
+  flex: 0 1 var(--objects-height, 42%);
+}
+.scene-sidebar
+  .objects-panel
+  > :is(.object-search, .tree-heading, .panel-footnote) {
+  flex-shrink: 0;
+}
+.scene-sidebar .objects-panel:not(.collapsed) .entity-list {
+  max-height: var(--objects-height, 38vh);
+}
+.scene-panel-grip {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-height: 20px;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+}
+.scene-panel-grip::after {
+  content: "";
+  width: 34px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--muted);
+}
+.scene-panel-grip:is(:hover, :focus-visible, [data-resizing])::after {
+  background: var(--accent);
+}
+/* Keep a panel drag in the shell when the grip crosses the isolated Player. */
+.workspace:has(.scene-panel-grip[data-resizing]) .player-host > iframe {
+  pointer-events: none;
+}
+.scene-panel-grip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+  border-radius: 5px;
+}
+@media (pointer: coarse) {
+  .scene-panel-grip {
+    min-height: 44px;
+  }
+}
