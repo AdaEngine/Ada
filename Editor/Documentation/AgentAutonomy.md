@@ -81,17 +81,17 @@ gap should be reported explicitly instead of returning an unrelated native guide
 | Query | Required useful result |
 |---|---|
 | `KeyCode space JSON` | Input contract with canonical Space encoding and named-input authoring example |
-| `как привязать пробел для прыжка` | The same input contract and a complete Jump action example |
+| Russian query meaning “how do I bind the space bar to jump?” | The same input contract and a complete Jump action example |
 | `keyboard bindings` | Keyboard binding schema and exact persisted example, not A2UI input controls |
 | `gamepad axis dead zone` | Axis, direction and dead-zone constraints with a valid example |
-| `нажатие мыши и касание экрана` | Mouse and touch binding alternatives for one named action |
+| Russian query meaning “mouse click and screen touch” | Mouse and touch binding alternatives for one named action |
 | `create entity with custom component` | Scene operation schema plus declaration/stable-ID/payload example |
-| `добавить компонент к сущности` | Component attachment operation with required fields and dependencies |
+| Russian query meaning “add a component to an entity” | Component attachment operation with required fields and dependencies |
 | `Mesh3DComponent size` | Supported browser mesh payload and size/primitive constraints |
 | `isActionJustPressed` | Structured member signature and description owned by Input |
 | `UIComponent` | Accurate browser capability result; do not imply native HUD support exists |
 | `flappy` | Complete browser-compatible runner example including scene and configuration |
-| `неизвестный_тип_без_совпадений` | An honest empty result and discovery guidance, not an arbitrary article |
+| Unknown type with an underscore-separated Russian name and no matches | An honest empty result and discovery guidance, not an arbitrary article |
 
 Keep search results bounded and section IDs stable; verify reading a returned
 section reproduces its context. Include punctuation, quoted identifiers,

@@ -1,4 +1,5 @@
 import { attachFiles, removeAttachment } from "./attachments.js";
+import { RepositoryWorkspace } from "./repository-workspace.js";
 import { t, LocalizedError } from "./localization.js";
 import { refreshAICredits } from "./ai-credits.js";
 import { setBillingMode, developmentAssistant } from "./provider-settings.js";
@@ -54,6 +55,7 @@ export class Studio {
   config = {};
   projects = [];
   workspace = null;
+  repository = new RepositoryWorkspace(this);
   document = null;
   view = "editor";
   projectBrowser = false;
@@ -466,6 +468,8 @@ export class Studio {
     this.emit();
   }
   async create(dimension = 3, { example = false } = {}) {
+    if (this.repository?.busy)
+      throw new LocalizedError("Wait for the repository action to finish");
     if (this.running)
       throw new LocalizedError("Stop the assistant before switching projects");
     await this.save();
@@ -484,7 +488,7 @@ export class Studio {
   }
   /** Opens a session host's project. Nothing about it is stored. */
   installShared(snapshot, sessionID) {
-    this.install({ id: `session-${sessionID}`, revision: 0 }, snapshot, {
+    this.install({ id: `session-${sessionID}`, revision: 0 }, snapshot, null, {
       shared: true,
     });
   }
@@ -501,11 +505,12 @@ export class Studio {
     this.router?.browsed("projects");
     this.emit();
   }
-  install(record, snapshot, { shared = false } = {}) {
-    this.cancelAnnotation();
-    this.preview.stop();
+  install(record, snapshot, repository = null, { shared = false } = {}) {
     const document = new Document(snapshot);
     document.readOnly = shared;
+    this.cancelAnnotation();
+    this.preview.stop();
+    this.repository.current = repository;
     this.workspace = record;
     this.document = document;
     this.allowedTools.clear();
@@ -537,7 +542,8 @@ export class Studio {
     this.history = false;
     this.error = "";
     this.checkpointPending = false;
-    if (!shared) {
+    if (repository) this.router?.openedRepository(repository);
+    else if (!shared) {
       localStorage.setItem(`studio:last:${this.account.id}`, record.id);
       this.router?.opened(record.id);
     }
@@ -545,6 +551,8 @@ export class Studio {
     if (this.document.generation) this.changed();
   }
   async open(record) {
+    if (this.repository?.busy)
+      throw new LocalizedError("Wait for the repository action to finish");
     if (record.id === this.workspace?.id) {
       this.projectBrowser = false;
       this.router?.opened(record.id);
@@ -588,7 +596,9 @@ export class Studio {
     if (view === "editor") this.playing = false;
     this.assetPanel = false;
     this.viewportExpanded = false;
-    if (!this.document.readOnly) this.router?.opened(this.workspace.id);
+    if (this.repository.current)
+      this.router?.openedRepository(this.repository.current);
+    else if (!this.document.readOnly) this.router?.opened(this.workspace.id);
     this.emit();
   }
   browseLibrary(view) {
@@ -605,7 +615,7 @@ export class Studio {
     return this.browseProjects(false, view);
   }
   async browseProjects(local = false, view) {
-    if (this.leaving) return;
+    if (this.leaving || this.repository?.busy) return false;
     if (this.running)
       throw new LocalizedError(
         "Stop the assistant before returning to projects",
@@ -627,7 +637,12 @@ export class Studio {
     this.leaving = true;
     this.emit();
     try {
-      if (local && this.document && !this.document.readOnly) {
+      if (
+        local &&
+        this.document &&
+        !this.document.readOnly &&
+        !this.repository.current
+      ) {
         // Confirm the durable write, including any queued edits, before leaving.
         await this.recoveryQueue;
         await recovery("save", this.account.id, this.workspace.id, {
@@ -660,6 +675,11 @@ export class Studio {
     this.checkpointPending ||= checkpoint;
     if (!this.document) return;
     this.status = "saving";
+    if (this.repository.current) {
+      this.repository.save().catch((error) => this.fail(error));
+      this.emit();
+      return;
+    }
     const record = this.workspace,
       snapshot = clone(this.snapshot),
       account = this.account.id;
@@ -677,6 +697,7 @@ export class Studio {
   }
   async save(checkpoint = false) {
     if (this.document?.readOnly) return;
+    if (this.repository.current) return this.repository.save();
     this.checkpointPending ||= checkpoint;
     clearTimeout(this.timer);
     if (this.savePromise) {
@@ -1016,6 +1037,7 @@ export class Studio {
     download(this.snapshot.title + ".zip", exportZIP(this.snapshot));
   }
   async showHistory() {
+    if (this.repository.current) return;
     await this.save();
     this.checkpoints = await json(
       `/v1/workspaces/${this.workspace.id}/history`,
@@ -1028,6 +1050,7 @@ export class Studio {
     await this.showHistory();
   }
   async restore(revision) {
+    if (this.repository.current) return;
     if (this.running)
       throw new LocalizedError("Stop the assistant before restoring a version");
     await this.save();
@@ -1060,7 +1083,13 @@ export class Studio {
     try {
       // Creating a project from the home composer mounts Workspace asynchronously.
       if (!this.preview.host) await new Promise(requestAnimationFrame);
-      await this.preview.load(snapshot, this.config, editMode);
+      const repository = this.repository?.current;
+      const config = repository?.runtime ?? this.config;
+      if (repository && (!config.enabled || !config.previewURL))
+        throw new LocalizedError(
+          "Browser Studio is not enabled on this server.",
+        );
+      await this.preview.load(snapshot, config, editMode);
       if (current()) {
         this.viewportError = "";
         this.renderedGeneration = generation;
@@ -1129,10 +1158,14 @@ export class Studio {
   send(text, options) {
     // From the library the composer starts a new project of the user's own.
     if (!this.projectBrowser) this.document?.assertEditable();
+    if (this.repository.current && !this.projectBrowser)
+      throw new LocalizedError("Ada AI is unavailable in repository projects");
     return runAgent(this, text, options);
   }
   runTool(name, args) {
     this.document?.assertEditable();
+    if (this.repository.current && !this.projectBrowser)
+      throw new LocalizedError("Ada AI is unavailable in repository projects");
     return runTool(this, name, args);
   }
 }

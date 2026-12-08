@@ -96,6 +96,9 @@ export class Collaboration {
     if (this.role || this.connecting) return;
     if (!studio.document || studio.document.readOnly)
       throw new LocalizedError("Open your project before sharing a session");
+    if (!studio.account) throw new LocalizedError("Sign in to share a session");
+    if (studio.repository?.busy)
+      throw new LocalizedError("Wait for the repository action to finish");
     // Fails before a room exists when the project cannot be shared.
     sharedSnapshot(studio.snapshot);
     const workspaceID = studio.workspace.id;
@@ -155,6 +158,8 @@ export class Collaboration {
     if (!cleanName(name)) throw new LocalizedError("Enter your name");
     if (studio.running)
       throw new LocalizedError("Stop the assistant before switching projects");
+    if (studio.repository?.busy)
+      throw new LocalizedError("Wait for the repository action to finish");
     const attempt = ++this.attempt;
     this.connecting = true;
     this.notice = null;

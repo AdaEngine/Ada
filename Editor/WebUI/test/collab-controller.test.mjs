@@ -5,6 +5,7 @@ import { Collaboration } from "../src/collab/controller.js";
 import { Document, template, scenePath } from "../src/documents.js";
 import { encode } from "../src/platform.js";
 import { sharedSnapshot } from "../src/collab/protocol.js";
+import { RepositoryWorkspace } from "../src/repository-workspace.js";
 
 const room = (role) => ({
   sessionID: "S",
@@ -21,6 +22,7 @@ function setup(role) {
   const requests = [];
   Object.assign(studio, {
     account: { id: "a", name: "Владислав" },
+    repository: { current: null, busy: false },
     config: { enabled: true },
     document: null,
     workspace: null,
@@ -294,4 +296,40 @@ test("an expired or unreachable session says so", async () => {
   await guest.collab.join("K7QM4ZPX", "Миша");
   guest.connection().onControl({ kind: "ended", message: "Session expired" });
   assert.equal(guest.collab.notice, "expired");
+});
+
+test("a repository project is shared, and its draft saves reach guests", async () => {
+  const host = setup("host");
+  openProject(host.studio);
+  await host.collab.host();
+  host.connection().onMessage("anna", { type: "hello", name: "Anna" });
+  host.collab.admit("anna");
+  const repository = new RepositoryWorkspace(host.studio, {
+    drafts: { save: async () => null },
+    provider: {},
+    auth: {},
+  });
+  const snapshot = host.studio.document.snapshot;
+  repository.current = {
+    key: "r",
+    baseline: snapshot,
+    base: "abc",
+    handle: null,
+    queue: Promise.resolve(),
+  };
+  host.studio.repository = repository;
+  host.sent.length = 0;
+  host.studio.savedGeneration = 0;
+  host.studio.document.write("Sources/New.ada", "// new");
+  await repository.save();
+  await until(() => host.sent.some((s) => s.message.type === "files.changed"));
+  assert.ok(host.sent.some((s) => s.message.type === "files.changed"));
+});
+
+test("sharing needs an account even for a project opened signed out", async () => {
+  const host = setup("host");
+  openProject(host.studio);
+  host.studio.account = null;
+  await assert.rejects(host.collab.host(), /Sign in to share a session/);
+  assert.equal(host.requests.length, 0);
 });

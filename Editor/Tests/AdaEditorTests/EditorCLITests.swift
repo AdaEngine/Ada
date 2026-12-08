@@ -6,6 +6,23 @@ import Testing
 
 @Suite("Ada Studio CLI", .serialized)
 struct EditorCLITests {
+    @Test func resolvesLiveCommandsFromNestedProjectDirectories() throws {
+        let project = try fixture()
+        let otherProject = try fixture()
+        defer {
+            try? FileManager.default.removeItem(at: project)
+            try? FileManager.default.removeItem(at: otherProject)
+        }
+        let nested = project.appendingPathComponent("Sources/Gameplay", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        let words = ["command", "game", "scene-count"]
+        let inferred = try EditorCLIInvocation(arguments: words, directory: nested)
+        #expect(EditorCLIWorkspace.canonical(inferred.projectURL) == EditorCLIWorkspace.canonical(project))
+        let explicit = try EditorCLIInvocation(arguments: words + ["--project", otherProject.path], directory: nested)
+        #expect(EditorCLIWorkspace.canonical(explicit.projectURL) == EditorCLIWorkspace.canonical(otherProject))
+        let unrelated = try EditorCLIInvocation(arguments: ["validate"], directory: nested)
+        #expect(unrelated.projectURL.standardizedFileURL.path == nested.standardizedFileURL.path)
+    }
     @Test func recognizesGameCommandsAndRejectsUnsupportedRuns() throws {
         let run = try EditorCLIInvocation(arguments: ["run", "--target", "android", "--artifact", "Game.apk"])
         #expect(run.command.rawValue == "run")

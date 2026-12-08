@@ -72,7 +72,7 @@
         private let logger = Logger(label: "org.adaengine.browser")
         private var isRunning = false
         private var isFrameUpdateInFlight = false
-        private var animationFrameClosure: JSClosure?
+        private var animationFrame: (id: Double, callback: JSOneshotClosure)?
 
         init(appWorlds: AppWorlds) {
             self.appWorlds = appWorlds
@@ -89,7 +89,11 @@
 
         func stop() {
             isRunning = false
-            animationFrameClosure = nil
+            if let animationFrame {
+                _ = JSObject.global.window.cancelAnimationFrame(animationFrame.id)
+                animationFrame.callback.release()
+                self.animationFrame = nil
+            }
         }
 
         private func scheduleNextFrame() {
@@ -97,7 +101,7 @@
                 return
             }
 
-            let closure = JSClosure { [weak self] _ in
+            let callback = JSOneshotClosure { [weak self] _ in
                 guard let self else {
                     return .undefined
                 }
@@ -109,11 +113,15 @@
                 return .undefined
             }
 
-            animationFrameClosure = closure
-            _ = JSObject.global.window.requestAnimationFrame(closure)
+            guard let id = JSObject.global.window.requestAnimationFrame(callback).number else {
+                callback.release()
+                return
+            }
+            animationFrame = (id, callback)
         }
 
         private func animationFrameDidFire() {
+            animationFrame = nil
             guard isRunning else {
                 return
             }
@@ -144,7 +152,7 @@
                 try await appWorlds.update()
             } catch {
                 logger.error("Browser frame failed: \(error)")
-                isRunning = false
+                stop()
                 onFatalError?(error)
             }
         }

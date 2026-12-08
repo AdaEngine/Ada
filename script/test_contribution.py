@@ -136,6 +136,8 @@ class RepositoryFixture(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        # Git for Windows enables the file system monitor system-wide. Its daemon can keep a test's pipes open.
+        git(self.root, "config", "core.fsmonitor", "false")
         git(self.root, "config", "user.name", "Workflow Test")
         git(self.root, "config", "user.email", "workflow@example.invalid")
         git(self.root, "config", "core.autocrlf", "false")

@@ -1,6 +1,6 @@
 import React from "react";
 import { studio } from "./state.js";
-import { useRef, useEffect, useState } from "react";
+import { useRef, useEffect, useId, useState } from "react";
 import { Icon, Mark, Button, act, entityIcon } from "./controls.jsx";
 import { Assistant } from "./assistant.jsx";
 import { Inspector } from "./inspector.jsx";
@@ -10,11 +10,13 @@ import { ViewportInput } from "./viewport-input.jsx";
 import { AnnotationViewport } from "./annotations.jsx";
 import { RuntimeConsole } from "./runtime-console.jsx";
 import { FollowBanner } from "./session.jsx";
+import { ScenePanelGrip } from "./scene-panel-grip.jsx";
 import { t } from "../localization.js";
 
 function Workspace({ hidden = false }) {
   const s = studio,
     host = useRef(),
+    objectsHeight = useRef(null),
     [mobile, setMobile] = useState(false),
     [help, setHelp] = useState(false),
     [assistantCollapsed, setAssistantCollapsed] = useState(false),
@@ -45,6 +47,7 @@ function Workspace({ hidden = false }) {
   }, [s.composerFocus]);
   const showAssistant =
     !guest &&
+    !s.repository.current &&
     ((!s.viewportExpanded && s.assistant && s.view === "editor") ||
       s.view === "assistant");
   const showObjects = !s.viewportExpanded && viewport && s.panel === "objects";
@@ -332,7 +335,12 @@ function Workspace({ hidden = false }) {
           className={`scene-sidebar ${showInspector ? "has-inspector" : ""}`}
           aria-label={t("Scene panels")}
         >
-          {showObjects && <Objects />}
+          {showObjects && (
+            <Objects
+              heightPreference={objectsHeight}
+              hasInspector={!!showInspector}
+            />
+          )}
           {showInspector && <Inspector />}
         </aside>
       )}
@@ -348,15 +356,19 @@ function Workspace({ hidden = false }) {
     </main>
   );
 }
-function Objects() {
+function Objects({ heightPreference, hasInspector }) {
   const s = studio,
+    panelId = useId(),
     [search, setSearch] = useState(""),
     [collapsed, setCollapsed] = useState(false);
   const entities = (s.scene?.entities ?? []).filter((e) =>
     e.name.toLowerCase().includes(search.toLowerCase()),
   );
   return (
-    <section className={`panel objects-panel ${collapsed ? "collapsed" : ""}`}>
+    <section
+      id={panelId}
+      className={`panel objects-panel ${collapsed ? "collapsed" : ""}`}
+    >
       <div className="panel-heading">
         <h2>{t("Scene objects")}</h2>
         <Button
@@ -411,11 +423,19 @@ function Objects() {
             ))}
           </div>
           <div className="panel-footnote">
-            <Icon name="cloud" size={13} />{" "}
+            <Icon name={s.repository.current ? "file" : "cloud"} size={13} />{" "}
             {s.document.readOnly
               ? t("This session is view only")
-              : t("Changes are saved automatically")}
+              : s.repository.current
+                ? t("Changes are saved in this browser")
+                : t("Changes are saved automatically")}
           </div>
+          <ScenePanelGrip
+            panelId={panelId}
+            workspaceID={s.workspace.id}
+            heightPreference={heightPreference}
+            hasInspector={hasInspector}
+          />
         </>
       )}
     </section>
