@@ -9,6 +9,9 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
+import textwrap
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -22,7 +25,16 @@ from test_contribution import CONFIG, REPO, RepositoryFixture
 HOST_SUITES = {
     "script/test_build_studio_windows.py", "script/test_install_studio_macos.py", "script/test_install_studio_windows.py",
     "script/test_prepare_meshlet_lod.py", "script/test_wesl_backend_artifacts.py", "script/test_wesl_transpiler.py",
+    "Editor/WebUI/scripts/test_dev_cloud.py", "Tools/3DAssets/test_baked_gi.py", "Tools/3DAssets/test_sdf.py",
+    "Tools/Windows/test_build_worker.py",
 }
+
+
+def classes_with_tests(path):
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    return {node.name for node in ast.walk(tree) if isinstance(node, ast.ClassDef)
+            and any(isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test_")
+                    for item in node.body)}
 
 
 class PublicationTests(RepositoryFixture):
@@ -128,7 +140,9 @@ class PublicationTests(RepositoryFixture):
         for requirement, named in (({"platforms": ["unsupported-host"]}, "unsupported-host"),
                                    ({"environment": ["ADA_ABSENT_SUITE_TOOL"]}, "ADA_ABSENT_SUITE_TOOL"),
                                    ({"executables": [".build-tools/absent-tool"]}, "absent-tool"),
-                                   ({"commands": ["ada-absent-command"]}, "ada-absent-command")):
+                                   ({"commands": ["ada-absent-command"]}, "ada-absent-command"),
+                                   ({"commands": [["ada-absent-one", "ada-absent-two"]]}, "ada-absent-one or ada-absent-two"),
+                                   ({"modules": ["ada_absent_module"]}, "ada_absent_module")):
             with self.subTest(requirement=requirement):
                 self.temporary.cleanup()
                 self.setUp()
@@ -167,6 +181,109 @@ class PublicationTests(RepositoryFixture):
             selected = publication_checks(self.root, [self.suite_check(config)], config)[0]
             self.assertFalse(selected.status)
             self.assertEqual(execute(selected, self.root, self.root / ".build-tools/logs")["status"], "failed")
+
+    def test_any_listed_command_and_an_installed_module_satisfy_the_requirement(self):
+        check = self.suite_check(self.suite_policy({"modules": ["unittest"], "commands": [["ada-absent-command", "git"]]}))
+        self.assertFalse(check.status, check.reason)
+
+    def gated_checks(self, plain="self.assertTrue(True)", gated=("GatedTests",), module="ada_absent_module"):
+        config = self.suite_policy({"modules": [module], "tests": list(gated)})
+        (self.root / "test_host.py").write_text(
+            "import unittest\n\n\nclass PlainTests(unittest.TestCase):\n"
+            f"    def test_plain(self):\n        {plain}\n\n\nclass GatedTests(unittest.TestCase):\n"
+            "    def test_gated(self):\n        import ada_absent_module\n")
+        logs = self.root / ".build-tools/logs"
+        checks = build_checks(self.root, ["test_host.py"], config, logs / "paths.json", logs)
+        return config, [check for check in checks if check.name.startswith("python-tests")]
+
+    def run_suite(self, check):
+        return execute(check, self.root, self.root / ".build-tools/logs")
+
+    @unittest.skipUnless(importlib.util.find_spec("yaml"), "CI metadata validation needs the tooling environment")
+    def test_only_the_gated_classes_wait_for_their_prerequisite(self):
+        from contribution.publication import publication_checks
+        config, checks = self.gated_checks()
+        self.assertEqual([check.status for check in checks], ["", "blocked"])
+        self.assertIn("ada_absent_module", checks[1].reason)
+        self.assertIn("GatedTests", checks[1].reason)
+        results = [self.run_suite(check) for check in publication_checks(self.root, checks, config)]
+        self.assertEqual([result["status"] for result in results], ["passed", "deferred"])
+        self.assertIn("Ran 1 test", (self.root / ".build-tools/logs" / (checks[0].name + ".log")).read_text())
+        self.assertEqual(status_code({"purpose": "publication", "checks": results}, publication=True), 0)
+        self.assertEqual(status_code({"checks": results}), 2)
+
+    def test_failure_beside_the_gated_classes_still_fails(self):
+        _, checks = self.gated_checks(plain="self.fail('real defect')")
+        self.assertEqual(self.run_suite(checks[0])["status"], "failed")
+
+    def test_unknown_gated_class_fails_instead_of_running_a_different_set(self):
+        _, checks = self.gated_checks(gated=("RenamedTests",))
+        self.assertEqual(self.run_suite(checks[0])["status"], "failed")
+        self.assertIn("RenamedTests", (self.root / ".build-tools/logs" / (checks[0].name + ".log")).read_text())
+
+    def test_gated_suite_with_its_prerequisite_runs_whole(self):
+        _, checks = self.gated_checks(module="unittest")
+        self.assertEqual([check.status for check in checks], [""])
+        self.assertEqual(self.run_suite(checks[0])["status"], "failed")
+
+    def test_partial_run_imports_from_the_repository_root_like_the_whole_suite(self):
+        (self.root / "ada_root_helper.py").write_text("VALUE = 1\n")
+        (self.root / "suites").mkdir()
+        (self.root / "suites/test_nested.py").write_text(textwrap.dedent("""\
+            import unittest
+
+            import ada_root_helper
+
+
+            class PlainTests(unittest.TestCase):
+                def test_plain(self):
+                    self.assertEqual(ada_root_helper.VALUE, 1)
+
+
+            class GatedTests(unittest.TestCase):
+                def test_gated(self):
+                    pass
+            """))
+        config = json.loads(json.dumps(CONFIG))
+        config["python_suite_requirements"] = {"suites/test_nested.py": {"modules": ["ada_absent_module"], "tests": ["GatedTests"]}}
+        logs = self.root / ".build-tools/logs"
+        checks = build_checks(self.root, ["suites/test_nested.py"], config, logs / "paths.json", logs)
+        partial = next(check for check in checks if check.name == "python-tests-0")
+        self.assertEqual(self.run_suite(partial)["status"], "passed", (logs / "python-tests-0.log"))
+
+    def suites_only(self, requirement, files):
+        self.copy_runtime()
+        config = self.suite_policy(requirement)
+        config["profiles"] = {"python": {"paths": ["test_host.py"]}, "platform": {"paths": ["platform.input"]}}
+        config["dependency_paths"] = []
+        write_json(self.root / ".agents/validation.json", config)
+        (self.root / "platform.input").write_text("initial\n")
+        command = [sys.executable, str(self.root / "script/check_contribution.py"), "--root", str(self.root),
+                   "check", "--suites-only", "--files", *files]
+        return subprocess.run(command, cwd=self.root, capture_output=True, text=True, check=False)
+
+    def test_suite_job_runs_the_selected_suites_and_no_other_check(self):
+        result = self.suites_only({"commands": ["git"]}, ["test_host.py", "platform.input"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertRegex(result.stdout, r"PASSED\s+python-tests")
+        self.assertNotRegex(result.stdout, r"platform-matrix|secrets|git-diff")
+
+    def test_suite_job_cannot_pass_without_running_its_suite(self):
+        for requirement, files in (({"modules": ["ada_absent_module"]}, ["test_host.py"]),
+                                   ({"commands": ["git"]}, ["platform.input"])):
+            with self.subTest(files=files):
+                self.temporary.cleanup()
+                self.setUp()
+                result = self.suites_only(requirement, files)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+    def test_suite_job_report_is_not_complete_validation_evidence(self):
+        from contribution.evidence import validate_checks
+        directory = self.root / ".build-tools/contribution/checks/example"
+        report = {"purpose": "suites", "checks": [], "paths": ["design.md"]}
+        for publication in (False, True):
+            with self.assertRaisesRegex(ValueError, "cannot satisfy"):
+                validate_checks(self.root, report, directory, CONFIG, publication=publication)
 
     def test_misspelled_suite_requirement_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "requirement"):
@@ -277,11 +394,21 @@ class RepositorySuiteTests(unittest.TestCase):
                                     for step in gate["steps"] for name, value in step.get("env", {}).items()),
                                 "The contributor gate does not require the result of " + job)
 
-    def test_every_collected_script_suite_defines_tests(self):
-        for path in sorted((REPO / "script").glob("test_*.py")):
-            classes = [node for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(node, ast.ClassDef)]
-            self.assertTrue(any(isinstance(item, ast.FunctionDef) and item.name.startswith("test_")
-                                for node in classes for item in node.body), path.name + " is collected but has no tests")
+    def test_every_collected_suite_defines_tests(self):
+        for name in sorted(git(REPO, "ls-files", "--", "*test_*.py").splitlines()):
+            path = REPO / name
+            if path.name.startswith("test_") and path.is_file():
+                self.assertTrue(classes_with_tests(path), name + " is collected but has no tests")
+
+    def test_async_test_methods_count_as_tests(self):
+        with tempfile.TemporaryDirectory() as folder:
+            suite = Path(folder) / "test_async.py"
+            suite.write_text("class AsyncTests:\n    async def test_value(self):\n        pass\n")
+            self.assertEqual(classes_with_tests(suite), {"AsyncTests"})
+
+    def test_every_gated_class_exists_in_its_suite(self):
+        for suite, requirement in CONFIG["python_suite_requirements"].items():
+            self.assertLessEqual(set(requirement.get("tests", [])), classes_with_tests(REPO / suite), suite)
 
 
 if __name__ == "__main__":
