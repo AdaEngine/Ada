@@ -9,6 +9,7 @@ import { ProjectOverview } from "./project-overview.jsx";
 import { ViewportInput } from "./viewport-input.jsx";
 import { AnnotationViewport } from "./annotations.jsx";
 import { RuntimeConsole } from "./runtime-console.jsx";
+import { FollowBanner } from "./session.jsx";
 import { ScenePanelGrip } from "./scene-panel-grip.jsx";
 import { t } from "../localization.js";
 
@@ -21,6 +22,7 @@ function Workspace({ hidden = false }) {
     [assistantCollapsed, setAssistantCollapsed] = useState(false),
     [consoleOpen, setConsoleOpen] = useState(false);
   const viewport = ["editor", "preview"].includes(s.view);
+  const guest = s.document.readOnly === true;
   useEffect(() => {
     s.preview.host = host.current;
     return () => {
@@ -44,12 +46,17 @@ function Workspace({ hidden = false }) {
     if (s.composerFocus) setAssistantCollapsed(false);
   }, [s.composerFocus]);
   const showAssistant =
+    !guest &&
     !s.repository.current &&
     ((!s.viewportExpanded && s.assistant && s.view === "editor") ||
       s.view === "assistant");
   const showObjects = !s.viewportExpanded && viewport && s.panel === "objects";
   const showInspector =
-    !s.viewportExpanded && s.inspector && s.selected && s.view === "editor";
+    !guest &&
+    !s.viewportExpanded &&
+    s.inspector &&
+    s.selected &&
+    s.view === "editor";
   return (
     <main
       hidden={hidden}
@@ -102,6 +109,7 @@ function Workspace({ hidden = false }) {
               )}
             </div>
           </div>
+          {viewport && <FollowBanner />}
           {viewport && (
             <div className="stage-badge">
               <span
@@ -157,7 +165,7 @@ function Workspace({ hidden = false }) {
                     s.emit();
                   }}
                 />
-                {!s.playing && (
+                {!s.playing && !guest && (
                   <>
                     {[
                       ["hand", "camera", t("Camera / pan (Q)")],
@@ -213,28 +221,47 @@ function Workspace({ hidden = false }) {
                     <span className="divider" />
                   </>
                 )}
-                <Button
-                  icon="undo"
-                  label={t("Undo edit")}
-                  disabled={!s.document.undoStack.length}
-                  onClick={() => s.undo()}
-                />
-                <Button
-                  icon="redo"
-                  label={t("Redo edit")}
-                  disabled={!s.document.redoStack.length}
-                  onClick={() => s.redo()}
-                />
-                <span className="divider" />
-                <Button
-                  icon="image"
-                  label={t("Project assets")}
-                  active={s.assetPanel}
-                  onClick={() => {
-                    s.assetPanel = !s.assetPanel;
-                    s.emit();
-                  }}
-                />
+                {guest && !s.playing && (
+                  <>
+                    <Button
+                      icon="focus"
+                      label={t("Focus selection (F)")}
+                      disabled={!s.selected}
+                      onClick={() => s.editorCommand({ action: "focus" })}
+                    />
+                    <Button
+                      icon="reset"
+                      label={t("Reset to game camera")}
+                      onClick={() => s.editorCommand({ action: "reset" })}
+                    />
+                  </>
+                )}
+                {!guest && (
+                  <>
+                    <Button
+                      icon="undo"
+                      label={t("Undo edit")}
+                      disabled={!s.document.undoStack.length}
+                      onClick={() => s.undo()}
+                    />
+                    <Button
+                      icon="redo"
+                      label={t("Redo edit")}
+                      disabled={!s.document.redoStack.length}
+                      onClick={() => s.redo()}
+                    />
+                    <span className="divider" />
+                    <Button
+                      icon="image"
+                      label={t("Project assets")}
+                      active={s.assetPanel}
+                      onClick={() => {
+                        s.assetPanel = !s.assetPanel;
+                        s.emit();
+                      }}
+                    />
+                  </>
+                )}
                 <Button
                   icon="help"
                   label={t("Scene controls")}
@@ -362,11 +389,13 @@ function Objects({ heightPreference, hasInspector }) {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            <Button
-              icon="plus"
-              label={t("Add object")}
-              onClick={act(() => s.addEntity())}
-            />
+            {!s.document.readOnly && (
+              <Button
+                icon="plus"
+                label={t("Add object")}
+                onClick={act(() => s.addEntity())}
+              />
+            )}
           </div>
           <div className="tree-heading">
             <Icon name="down" size={11} /> {t("Objects")}{" "}
@@ -395,9 +424,11 @@ function Objects({ heightPreference, hasInspector }) {
           </div>
           <div className="panel-footnote">
             <Icon name={s.repository.current ? "file" : "cloud"} size={13} />{" "}
-            {s.repository.current
-              ? t("Changes are saved in this browser")
-              : t("Changes are saved automatically")}
+            {s.document.readOnly
+              ? t("This session is view only")
+              : s.repository.current
+                ? t("Changes are saved in this browser")
+                : t("Changes are saved automatically")}
           </div>
           <ScenePanelGrip
             panelId={panelId}

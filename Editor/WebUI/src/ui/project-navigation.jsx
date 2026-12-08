@@ -3,6 +3,8 @@ import { t } from "../localization.js";
 import { Button, Icon, Mark } from "./controls.jsx";
 
 export function ProjectSections({ studio, compact = false, onChoose }) {
+  // A session guest only has the host's scene.
+  const guest = studio.document?.readOnly === true;
   const view = compact && studio.view === "preview" ? "editor" : studio.view;
   const destinations = [
     ["overview", "home", t("Project overview")],
@@ -37,7 +39,7 @@ export function ProjectSections({ studio, compact = false, onChoose }) {
                 type="button"
                 icon={icon}
                 label={label}
-                disabled={!studio.document}
+                disabled={!studio.document || (guest && id !== "editor")}
                 active={active}
                 aria-current={compact && active ? "page" : undefined}
                 aria-pressed={!compact && active ? true : undefined}

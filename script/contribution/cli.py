@@ -34,6 +34,8 @@ def parser():
             if name == "check":
                 purpose.add_argument("--delegate-host-suites", action="store_true",
                                      help="CI only: leave host-bound Python suites to their required sibling jobs")
+                purpose.add_argument("--suites-only", action="store_true",
+                                     help="CI only: run just the Python suites the files select, in a job that owns them")
         if name == "init":
             command.add_argument("--kind", choices=("feature", "improvement", "bug", "maintenance"), required=True)
             command.add_argument("--design")
@@ -129,6 +131,8 @@ def run_checks(root, paths, config, directory, args, stage="review", purpose="co
         checks = publication_checks(root, checks, config)
     elif purpose == "delegated":
         checks = host_suite_checks(root, checks, config)
+    elif purpose == "suites":
+        checks = [check for check in checks if check.name.startswith("python-tests")]
     if stage != "review":
         checks = [check for check in checks if check.name == "content"]
     results = []
@@ -308,8 +312,10 @@ def main(argv=None):
             else:
                 publication = getattr(args, "publication", False)
                 delegated = getattr(args, "delegate_host_suites", False)
+                purpose = ("publication" if publication else "delegated" if delegated
+                           else "suites" if getattr(args, "suites_only", False) else "complete")
                 report = run_checks(root, paths, config, directory, args, args.stage if state else "review",
-                                    purpose="publication" if publication else "delegated" if delegated else "complete")
+                                    purpose=purpose)
                 if state:
                     report["task_fingerprint"] = workflow.evidence_hash(state)
                     write_json(directory / "report.json", report)
