@@ -20,6 +20,27 @@ struct StudioDocumentTests {
         #expect(StudioRuntimeCapabilities.components.contains("AdaSprite.Mesh2D"))
     }
 
+    @Test func webPlayerAcceptsTheStudioSpotLightAnimationPlaybackAndPhysicsBody3DComponents() {
+        // All are decoded by the Player (spec 020); a capability without a Player decoder must not be listed.
+        for name in ["AdaScene.SpotLightComponent", "AdaScene.ModelAnimationPlayback3DComponent", "AdaPhysics.PhysicsBody3DComponent"] {
+            #expect(StudioRuntimeCapabilities.components.contains(name))
+        }
+    }
+
+    @Test func everyStudioCapabilityHasAWebPlayerDecodeCase() throws {
+        // A capability the Player cannot decode would let the browser menu add a component that fails Play.
+        var directory = URL(fileURLWithPath: #filePath)
+        while !FileManager.default.fileExists(atPath: directory.appendingPathComponent("Tools/AdaWebPlayer/PlayerSceneComponents.swift").path) {
+            let parent = directory.deletingLastPathComponent()
+            try #require(parent != directory, "Tools/AdaWebPlayer was not found above the test file")
+            directory = parent
+        }
+        let source = try String(contentsOf: directory.appendingPathComponent("Tools/AdaWebPlayer/PlayerSceneComponents.swift"), encoding: .utf8)
+        for name in StudioRuntimeCapabilities.components.sorted() {
+            #expect(source.contains("\"\(name)\""), "\(name) has no case in PlayerSceneComponents.prepare")
+        }
+    }
+
     @Test func agentProjectSourcePaths() {
         for path in ["AGENTS.md", "DESIGN.md", "PLAN.md", "PROGRESS.md", "Docs/Context.txt", "Tests/Rules.ada", ".ada/skills/my-game/SKILL.md", "Assets/Generated/Tree.vox"] {
             #expect(StudioSnapshot.validPath(path))

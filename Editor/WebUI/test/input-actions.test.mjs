@@ -75,7 +75,7 @@ test("invalid names, dead zones, unsupported enum values and duplicate aliases h
 
 test("input discovery is bounded, paginated and supports Russian authoring terms", () => {
   const first = describeInput(contract.input, {});
-  assert.equal(first.total, 146);
+  assert.equal(first.total, 147);
   assert.equal(first.bindings.length, 30);
   assert.equal(first.nextOffset, 30);
   const second = describeInput(contract.input, { offset: first.nextOffset });
