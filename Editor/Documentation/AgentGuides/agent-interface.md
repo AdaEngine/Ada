@@ -119,6 +119,15 @@ Entry points: [EditorAgentA2UIController.swift](../../Sources/AdaEditor/Agent/Ed
 [EditorAgentA2UISurfaceCard.swift](../../Sources/AdaEditor/UI/Editor/EditorAgentA2UISurfaceCard.swift).
 Coverage: [EditorAgentA2UITests.swift](../../Tests/AdaEditorTests/EditorAgentA2UITests.swift),
 [EditorAgentA2UITransportTests.swift](../../Tests/AdaEditorTests/EditorAgentA2UITransportTests.swift).
+Lasting controls are tweak groups, not chat cards: `Tweaks/<name>.tweak` files bind
+the desktop **Tweaks** tab to component and `@export` fields of one scene. Studio's
+MCP server offers `editor.tweaks.list/save/remove`; Ada AI writes the same files
+through its file tools, with the same checks, because its tool contract is fixed by
+the server. Web and mobile have no Tweaks tab. Guide: [Tweaks.md](../Tweaks.md).
+Entry points: [EditorTweaksViewModel.swift](../../Sources/AdaEditor/Tweaks/EditorTweaksViewModel.swift),
+[EditorAgentTweakTools.swift](../../Sources/AdaEditor/Agent/EditorAgentTweakTools.swift).
+Coverage: [EditorTweaksPanelTests.swift](../../Tests/AdaEditorTests/EditorTweaksPanelTests.swift),
+[EditorAgentTweakToolsTests.swift](../../Tests/AdaEditorTests/EditorAgentTweakToolsTests.swift).
 macOS/Windows ACP catalog discovers/installs/connects agents; mobile uses an in-process
 SloppyRuntime path when available. Windows reuses ACPModel and the shared editor service
 with native stdio JSON-RPC, suspended process/job startup, explicit inherited handles,

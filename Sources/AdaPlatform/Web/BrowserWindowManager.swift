@@ -330,7 +330,9 @@
             let modifiers = KeyModifier(browserEvent: event)
             // Let the browser dispatch its paste event. AdaUI's synchronous clipboard
             // fallback cannot read the operating-system clipboard in a browser.
-            if (modifiers.contains(.main) || modifiers.contains(.control)), event.key.string?.lowercased() == "v" { return }
+            if (modifiers.contains(.main) || modifiers.contains(.control)), event.key.string?.lowercased() == "v" {
+                return
+            }
             _ = event.preventDefault?()
             let time = Float(Time.absolute)
 
@@ -535,8 +537,8 @@
         }
     }
 
-    extension KeyModifier {
-        fileprivate init(browserEvent event: JSObject) {
+    private extension KeyModifier {
+        init(browserEvent event: JSObject) {
             self.init()
             if event.shiftKey.boolean == true {
                 insert(.shift)
@@ -553,8 +555,8 @@
         }
     }
 
-    extension KeyCode {
-        fileprivate init(browserEvent event: JSObject) {
+    private extension KeyCode {
+        init(browserEvent event: JSObject) {
             let key = event.key.string ?? ""
             if key.count == 1, let scalar = key.lowercased().unicodeScalars.first {
                 self = KeyCode(rawValue: String(scalar)) ?? .none
@@ -574,6 +576,7 @@
             case "CapsLock": self = .capslock
             case "Delete": self = .delete
             case "Home": self = .home
+            case "End": self = .end
             case "PageUp": self = .pageUp
             case "PageDown": self = .pageDown
             case "ArrowLeft": self = .arrowLeft
@@ -586,8 +589,8 @@
         }
     }
 
-    extension MouseButton {
-        fileprivate init?(browserButton: Int) {
+    private extension MouseButton {
+        init?(browserButton: Int) {
             switch browserButton {
             case 0:
                 self = .left
@@ -600,7 +603,7 @@
             }
         }
 
-        fileprivate init(browserButtons: Int) {
+        init(browserButtons: Int) {
             if browserButtons & 1 != 0 {
                 self = .left
             } else if browserButtons & 4 != 0 {
@@ -613,8 +616,8 @@
         }
     }
 
-    extension Input.CursorShape {
-        fileprivate var browserCSSCursor: String {
+    private extension Input.CursorShape {
+        var browserCSSCursor: String {
             switch self {
             case .arrow: "default"
             case .pointingHand: "pointer"

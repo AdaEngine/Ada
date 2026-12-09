@@ -140,6 +140,23 @@
       },
       {
         "kind": "heading",
+        "text": "Keep quick controls for a scene",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Ask the agent for sliders, toggles, colours or lists for the values you adjust\noften. They stay in the **Tweaks** tab and are saved with the project. See\nTweaks.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Tweaks",
+            "destination": "Tweaks"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
         "text": "Generate pixel art",
         "level": 2,
         "links": []
@@ -5783,6 +5800,134 @@
             "destination": "StudioTools"
           }
         ]
+      }
+    ]
+  },
+  {
+    "id": "Tweaks",
+    "title": "Tweaks",
+    "section": "Editor",
+    "source": "Editor/Documentation/Tweaks.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "The **Tweaks** tab keeps quick controls for the values you adjust often: the\nlight of every torch in a cave, the fog of a level, the cooldown of a slide.\nControls are saved with the project, so they stay after you switch chats, restart\nStudio or clone the repository, and they work without an agent.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Tweaks is available in the Ada Studio desktop editor.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Ask the agent for a control",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open the scene, open **Tweaks** in the right tool strip and press **Ask the\nagent**. Agent Chat opens with an unsent request that you can edit, for example:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "> Make a tweak for all torch lights in this scene: brightness and colour.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The agent saves a group and the Tweaks icon shows that something new is\navailable. Ask the same way to add a control to an existing group, or choose\n**Change with agent** in the group's menu. Studio checks every control against\nthe scene before it saves a group.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A tweak can change a component field or an `@export` field of an AdaScript\nobject. A number that is written as a constant inside script code has to be\nexported first; the agent can propose that script change.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Use the controls",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Drag a slider or type a number. Toggles, colours and lists apply when you\n  choose a value.\n• A focused slider moves with the arrow keys; **Home** and **End** go to the minimum and maximum.\n• A colour takes a `#RRGGBB` value followed by **Return**, which keeps each\n  object's transparency; `#RRGGBBAA` sets it too. On macOS and Windows you can\n  also press the swatch to open the system colour picker.\n• Light settings follow the slider while you drag. Other fields change when you\n  release it.\n• One drag or typed value is one step in the scene's Undo history. The scene is\n  saved the same way as after an Inspector edit.\n• Studio shows what a control changes and how many objects that is. Press that\n  line to select one of them in the scene; press again for the next one.\n• **Mixed** means the objects have different values. Nothing changes until you\n  use the control; then they all get the same value.\n• With a radiance above 1, a colour control changes the hue and keeps the\n  brightness. Black is refused there, because it would erase the brightness.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "While Play is running, changes go to the scene and appear after you restart\nPlay. A group for another scene stays collapsed and offers **Open Scene**. If\nthat scene file was renamed or deleted, the group offers **Fix with agent**.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Fix or remove a control",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If an object, component or field no longer exists, the control says what is\nmissing. Choose **Fix with agent**, or **Remove** to take that control out of the\nfile. The other controls keep working. To remove a whole group, open its menu and\nchoose **Remove**. Removing changes only the tweak file; scene values stay as\nthey are. The agent can remove a group too.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Tweak files",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Each group is one file in `Tweaks/`, for example `Tweaks/torches.tweak`. The\nfile name uses Latin letters, digits, `-` and `_`; the title can be in any\nlanguage. Keep these files in version control. They hold labels and bindings;\nvalues are always read from the scene. You can edit them by hand. Studio reads\nthem again as soon as they change, and when you open the tab. On Linux, changes made outside Studio are\nfollowed only while the `Tweaks` folder that existed when the project opened is still there; otherwise\nreopen the tab.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A group looks like this:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "version: 1\ntitle: Torches\nscene: Assets/Scenes/Cave.ascn\ncontrols:\n  - id: brightness\n    label: Brightness\n    kind: number\n    min: 0\n    max: 8\n    step: 0.1\n    targets: { name: \"Torch*\" }\n    component: PointLightComponent\n    field: intensity\n  - id: color\n    label: Color\n    kind: color\n    targets: { name: \"Torch*\" }\n    component: PointLightComponent\n    field: radiance\n  - id: shadows\n    label: Shadows\n    kind: toggle\n    targets: { all: true }\n    component: PointLightComponent\n    field: castShadows",
+        "language": "yaml",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| Key | Meaning |\n| --- | --- |\n| `kind` | `number`, `toggle`, `color` or `choice` |\n| `min`, `max`, `step`, `unit` | Range of a number; `min` and `max` are required |\n| `options` | Values of a choice, each with `value` and `label` |\n| `targets` | Exactly one of `ids`, `name` (with `*` and `?`, case-sensitive) or `all: true` |\n| `component` or `script` | The component type, or the AdaScript object |\n| `field` | The field to change |",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`targets` only includes objects that have that component or script. A `name`\nmatch follows objects you add later; an `ids` list does not grow. Objects inside\nnested scene instances are not targets.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A colour control works with colour fields and with the `radiance` of point and\nspot lights. Directional lights do not have a colour control.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A project can have 64 groups, each with up to 32 controls, and a control can\nchange up to 1,000 objects. A file that cannot be read is listed with the reason\nand is left unchanged.",
+        "level": 0,
+        "links": []
       }
     ]
   },

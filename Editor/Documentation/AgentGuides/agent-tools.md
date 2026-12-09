@@ -46,6 +46,15 @@ anatomy inference and visual imported-rig editing remain outside these tools.
 Desktop scene changes use document revisions
 and undo, and asset writes reject matching dirty open documents.
 
+Studio's desktop MCP server also offers `editor.tweaks.list/save/remove` for the
+[Tweaks tab](../Tweaks.md). They manage `Tweaks/*.tweak` files and never change
+scene values; `list` returns each control's stored definition, so it can be sent
+back to `save`. These tools are not in Ada AI's server tool contract: Ada AI
+writes the same files through its file tools, with the same validation, and
+removes a group by patching it to `controls: []` (the server contract has no
+desktop delete). The bundled `ada-tweaks` skill covers both routes. Coverage:
+`EditorAgentTweakToolsTests`.
+
 Ada AI on desktop can connect user-configured local MCP stdio executables from
 **Settings → Agents → Local MCP servers**. Studio keeps launch settings and tool
 selections on the desktop. Discover and describe in Ask, Plan or Build, and use

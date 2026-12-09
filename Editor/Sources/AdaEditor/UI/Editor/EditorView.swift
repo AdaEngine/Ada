@@ -19,9 +19,18 @@ enum AdaEngineStyleContent {
         EditorToolStripItem(identifier: "debug", title: "Debug", icon: "\u{E868}"),
         EditorToolStripItem(identifier: "animator", title: "Animator", icon: "\u{E71C}"),
     ]
+    /// Tweaks is a desktop tool.
+    private static var tweakTools: [EditorToolStripItem] {
+        #if os(macOS) || os(Windows) || os(Linux)
+            [EditorToolStripItem(identifier: "tweaks", title: "Tweaks", icon: "\u{E429}")]
+        #else
+            []
+        #endif
+    }
     static let rightSidebarTools = [
         EditorToolStripItem(identifier: "agentChat", title: "Agent Chat", icon: "\u{E65F}"),
         EditorToolStripItem(identifier: "inspector", title: "Inspector", icon: "\u{E88E}"),
+    ] + tweakTools + [
         EditorToolStripItem(
             identifier: "projectDependencies",
             title: "Project Dependencies",
@@ -397,6 +406,8 @@ struct EditorWindowContentView: View {
                 EditorNavigationMouseShortcutMonitor.shared.stop()
             }
             .debugOverlay(viewModel.showsDebugOverlay ?? .off)
+            // Last, so panels and dialogs get it too: without it text carets take the system accent colour.
+            .theme(.adaEditor)
     }
 
     private var editorKeyboardShortcuts: [KeyboardShortcutAction] {
@@ -591,6 +602,13 @@ struct EditorRightSidebarContent: View {
             EditorStudioToolDestinationView(model: viewModel, launcher: launcher).id(launcher.id)
         } else if viewModel.toolStrip.activeRightTool == "agentChat" {
             EditorAgentSidebar(viewModel: viewModel.agent, onOpenCatalog: { viewModel.presentSettings(.agent) })
+        } else if viewModel.toolStrip.activeRightTool == "tweaks" {
+            EditorTweaksSidebar(
+                model: viewModel.tweaks,
+                isPlaying: viewModel.playModeState.isPlaying,
+                onAskAgent: { viewModel.draftAgentRequest($0) },
+                onOpenScene: { viewModel.openScene(atRelativePath: $0) }
+            )
         } else if viewModel.toolStrip.activeRightTool == "studioTools" {
             EditorStudioToolsSidebar(
                 host: viewModel.studioTools,

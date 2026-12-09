@@ -210,6 +210,8 @@ struct AdaEditorApp: App {
                                 + EditorAgentWebTools.tools()
                                 + EditorAgentStoreTools.tools()
                                 + EditorAgentAuthoringMCPTools.tools()
+                                // Not part of EditorAgentMCPTools.tools(): Ada AI's tool contract is fixed by its server.
+                                + EditorAgentTweakTools.tools()
                             #if os(macOS) || os(Windows)
                             tools.append(EditorCLIWorkspace.identityTool)
                             #endif

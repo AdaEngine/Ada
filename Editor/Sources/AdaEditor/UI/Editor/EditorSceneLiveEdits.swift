@@ -37,7 +37,7 @@ final class EditorSceneLiveEdits {
     private static let resourceTypes: Set<String> = [
         EditorBuiltInComponentType.model3DSource, EditorBuiltInComponentType.spineSource, EditorBuiltInComponentType.sceneInstance
     ]
-    private static let inPlaceTypes: Set<String> = [
+    static let inPlaceTypes: Set<String> = [
         EditorBuiltInComponentType.transform, EditorBuiltInComponentType.visibility,
         EditorBuiltInComponentType.light2D, EditorBuiltInComponentType.lightOccluder2D, EditorBuiltInComponentType.lightModulate2D,
         EditorBuiltInComponentType.directionalLight3D, EditorBuiltInComponentType.pointLight3D, EditorBuiltInComponentType.spotLight3D

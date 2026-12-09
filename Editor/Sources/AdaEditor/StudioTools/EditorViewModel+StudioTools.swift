@@ -22,9 +22,9 @@ extension EditorViewModel {
     }
 
     func presentSceneInspectorForSelection() {
-        // Tools remain available while selecting entities or refreshing a scene.
+        // Tools and tweaks remain available while selecting entities or refreshing a scene.
         // The Inspector button and explicit menu command still open Inspector.
-        guard toolStrip.activeRightTool != "studioTools", studioTool(for: toolStrip.activeRightTool) == nil else {
+        guard !["studioTools", "tweaks"].contains(toolStrip.activeRightTool), studioTool(for: toolStrip.activeRightTool) == nil else {
             return
         }
         presentSceneInspector()

@@ -49,6 +49,12 @@ Above AdaScript and Swift declarations, the editor can show the number of source
 
 To connect a game button or text field to a script on the same entity, follow [UI Scene actions](UIScenes.md#bind-a-button-to-an-adascript-method).
 
+## Keep quick controls for a scene
+
+Ask the agent for sliders, toggles, colours or lists for the values you adjust
+often. They stay in the **Tweaks** tab and are saved with the project. See
+[Tweaks](Tweaks.md).
+
 ## Generate pixel art
 
 Ask the Studio agent for a pixel sprite or a short animation. The

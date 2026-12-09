@@ -199,6 +199,7 @@
             case UInt(XK_Delete), UInt(XK_KP_Delete): return .delete
             case UInt(XK_Insert), UInt(XK_KP_Insert): return .insert
             case UInt(XK_Home), UInt(XK_KP_Home): return .home
+            case UInt(XK_End), UInt(XK_KP_End): return .end
             case UInt(XK_Page_Up), UInt(XK_KP_Page_Up): return .pageUp
             case UInt(XK_Page_Down), UInt(XK_KP_Page_Down): return .pageDown
             case UInt(XK_Left), UInt(XK_KP_Left): return .arrowLeft

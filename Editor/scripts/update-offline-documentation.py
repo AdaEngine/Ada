@@ -13,7 +13,7 @@ OUTPUT = EDITOR / 'Sources/AdaEditor/Assets/Documentation/catalog.json'
 def articles():
     sources = [(EDITOR / f'Documentation/{name}.md', 'Editor')
                for name in ['EditorGuide', 'AnimationAuthoring', 'CodeReferenceCounts', 'UIScenes', 'AgentInterface', 'AgentCatalog', 'Agent3DWorkflow', 'AgentPixelArt', 'A2UI', 'AdaScriptGameplayRecipes',
-                            'InspectorGroups', 'NumericFields', 'BuildExport', 'CLI', 'Terrain', 'CSG', 'StudioInteractionFlows', 'StudioTools', 'CloudAI']]
+                            'InspectorGroups', 'NumericFields', 'BuildExport', 'CLI', 'Terrain', 'CSG', 'StudioInteractionFlows', 'StudioTools', 'CloudAI', 'Tweaks']]
     for module, section in [('AdaEngine', 'AdaEngine'), ('AdaScripting', 'AdaScript')]:
         catalog = ROOT / f'Sources/{module}/{module}.docc'
         markdown_files = sorted(catalog.rglob('*.md'), key=lambda path: (path.as_posix().casefold(), path.as_posix()))
