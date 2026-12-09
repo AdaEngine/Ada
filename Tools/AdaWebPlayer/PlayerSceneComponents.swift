@@ -71,6 +71,28 @@ import Foundation
                     }
                     components.append(light)
                 case "AdaScene.PointLightComponent": components.append(try decode(PointLightComponent.self, payload))
+                case "AdaScene.SpotLightComponent":
+                    try validateSpotLight(payload)
+                    components.append(try decode(SpotLightComponent.self, payload))
+                case "AdaScene.ModelAnimationPlayback3DComponent":
+                    if payload["clip"] != .null, payload["clip"].string == nil { throw invalid("Model animation 'clip' must be a string") }
+                    let playback = try AdaWebPlayerModelAnimationPlayback(
+                        clip: payload["clip"].string,
+                        speed: try number(payload, "speed", "Model animation"),
+                        transitionDuration: try number(payload, "transitionDuration", "Model animation")
+                    )
+                    var control = ModelAnimationPlayback3DComponent()
+                    control.clip = playback.clip
+                    control.speed = playback.speed
+                    control.transitionDuration = playback.transitionDuration
+                    control.repeats = payload["repeats"] != .bool(false)
+                    // The editor viewport shows the authored pose; the model system would otherwise start the clip there.
+                    control.isPlaying = !PlayerBrowserSession.editMode && payload["isPlaying"] != .bool(false)
+                    control.synchronizePhase = payload["synchronizePhase"] == .bool(true)
+                    components.append(control)
+                case "AdaPhysics.PhysicsBody3DComponent":
+                    try validatePhysicsBody3D(payload)
+                    components.append(try decode(PhysicsBody3DComponent.self, payload))
                 // The editor writes the native module name for built-in pipeline components.
                 case "AdaRender.Environment3D", "AdaCorePipelines.Environment3D": components.append(try decode(Environment3D.self, payload))
                 case "AdaScene.ScriptableComponents": components.append(try decode(ScriptableComponents.self, payload))
@@ -96,6 +118,84 @@ import Foundation
     }
     private static func decode<T: Decodable>(_ type: T.Type, _ value: StudioValue) throws -> T { try JSONDecoder().decode(type, from: value.encoded()) }
     private static func invalid(_ text: String) -> AdaWebPlayerProjectError { .invalid(text) }
+
+    /// A present key of the wrong type must fail, not fall back to the default.
+    private static func number(_ payload: StudioValue, _ key: String, _ label: String) throws -> Double? {
+        if payload[key] == .null {
+            return nil
+        }
+        guard let value = payload[key].number else { throw invalid("\(label) '\(key)' must be a number") }
+        return value
+    }
+
+    /// Shared by scene loading and the editor's component preflight, so both reject the same values.
+    static func validateSpotLight(_ payload: StudioValue) throws {
+        _ = try AdaWebPlayerSpotLight(
+            radiance: payload["radiance"] == .null ? nil : try numbers(payload["radiance"], "Spot light radiance"),
+            intensity: try number(payload, "intensity", "Spot light"),
+            range: try number(payload, "range", "Spot light"),
+            innerConeAngle: try number(payload, "innerConeAngle", "Spot light"),
+            outerConeAngle: try number(payload, "outerConeAngle", "Spot light")
+        )
+    }
+
+    /// Shared by scene loading and the editor's component preflight, so both reject the same values.
+    static func validatePhysicsBody3D(_ payload: StudioValue) throws {
+        let material = payload["material"], mass = payload["massProperties"]
+        _ = try AdaWebPlayerPhysicsBody3D(
+            mode: try bodyMode(payload["mode"]),
+            gravityScale: try number(payload, "gravityScale", "3D body"),
+            linearVelocity: try vector(payload["linearVelocity"], "3D body linear velocity"),
+            angularVelocity: try vector(payload["angularVelocity"], "3D body angular velocity"),
+            friction: try number(material, "friction", "3D body"),
+            restitution: try number(material, "restitution", "3D body"),
+            density: try number(material, "density", "3D body"),
+            mass: try number(mass, "mass", "3D body"),
+            shapes: try payload["shapes"].array.map(bodyShape)
+        )
+    }
+
+    /// A shape is `{"box": {"_0": {"halfExtents": {x, y, z}}}}` or `{"sphere": {"_0": {"radius": r}}}`.
+    private static func bodyShape(_ item: StudioValue) throws -> AdaWebPlayerPhysicsBody3D.Shape {
+        let fixture = item["fixture"]
+        guard fixture.object.count == 1, let kind = fixture.object.keys.first else { throw invalid("3D body shape needs a fixture such as {\"box\": {...}}") }
+        let values = fixture[kind]["_0"]
+        switch kind {
+        case "box": return .box(halfExtents: try vector(values["halfExtents"], "3D body box half extents") ?? [])
+        case "sphere":
+            guard let radius = values["radius"].number else { throw invalid("3D body sphere radius must be a number") }
+            return .sphere(radius: radius)
+        default: return .other
+        }
+    }
+
+    private static func numbers(_ value: StudioValue, _ label: String) throws -> [Double] {
+        let items = value.array
+        let numbers = items.compactMap(\.number)
+        guard numbers.count == items.count else { throw invalid("\(label) must be an array of numbers") }
+        return numbers
+    }
+
+    /// Studio writes a vector as `{x, y, z}`; scene files written by tools may use `[x, y, z]`.
+    private static func vector(_ value: StudioValue, _ label: String) throws -> [Double]? {
+        if value == .null {
+            return nil
+        }
+        if !value.array.isEmpty {
+            return try numbers(value, label)
+        }
+        guard let x = value["x"].number, let y = value["y"].number, let z = value["z"].number else { throw invalid("\(label) must be three numbers") }
+        return [x, y, z]
+    }
+
+    /// Swift's synthesized enum coding writes a mode as `{"dynamic": {}}`.
+    private static func bodyMode(_ value: StudioValue) throws -> String? {
+        if value == .null {
+            return nil
+        }
+        guard value.object.count == 1, let name = value.object.keys.first else { throw invalid("3D body mode must be an object such as {\"dynamic\": {}}") }
+        return name
+    }
 
     /// Ada Studio's 2D mesh: a generated primitive drawn with a flat-color canvas material.
     private static func mesh2D(_ payload: StudioValue) throws -> Mesh2D {

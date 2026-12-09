@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 3,
+  "project": {
+    "name": "SAGAPhysics3D",
+    "displayName": "SAGA Physics 3D"
+  },
+  "paths": {
+    "sources": "Sources",
+    "assets": "Assets",
+    "resourceRoots": [
+      "Assets"
+    ]
+  },
+  "build": {
+    "system": "adascript"
+  },
+  "runtime": {
+    "entry": {
+      "scene": "Assets/Scenes/Main.ascn"
+    },
+    "moduleName": "SAGAPhysics3D",
+    "plugins": {
+      "preset": "game3d",
+      "presetVersion": 1,
+      "enable": [],
+      "disable": []
+    }
+  },
+  "editor": {
+    "startupScene": "Assets/Scenes/Main.ascn"
+  }
+}

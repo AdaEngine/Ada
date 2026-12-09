@@ -371,6 +371,9 @@ export function normalizeScene(snapshot, contract, schemas = []) {
           "AdaSprite.Sprite",
           "AdaRender.Environment3D",
           "AdaScene.PointLightComponent",
+          "AdaScene.SpotLightComponent",
+          "AdaScene.ModelAnimationPlayback3DComponent",
+          "AdaPhysics.PhysicsBody3DComponent",
         ].includes(typeName)
       )
         nativeChecks.push({
