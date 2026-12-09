@@ -117,6 +117,15 @@ The public [make-game workflow](https://github.com/PlayableIntelligence/game-cre
 was reviewed as a reference for game-development phases and iteration; the
 bundled instructions are written for AdaEngine's own authoring and runtime paths.
 
+A bundled genre library backs the workflow: 69 genre skills plus shared
+matching, mashup and art-direction skills, loaded on demand when a brief names
+or implies a genre. See [Genre skills for game-building agents](AgentGenreSkills.md).
+
+Three more skills cover the game's own interface: the order of work, the HUD
+elements each genre expects, and tested building blocks (bars, counters,
+minimap, textured buttons, button sounds). See
+[Game interface skills for game-building agents](AgentGameUI.md).
+
 ## Studio interaction flows
 
 Use a separate macOS workbench session to replay [Studio interaction flows](StudioInteractionFlows.md) from YAML. The same file can run through the CLI or the host's AdaMCP tool.

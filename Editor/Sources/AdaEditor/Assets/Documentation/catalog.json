@@ -3618,6 +3618,23 @@
         ]
       },
       {
+        "kind": "text",
+        "text": "A bundled genre library backs the workflow: 69 genre skills plus shared\nmatching, mashup and art-direction skills, loaded on demand when a brief names\nor implies a genre. See [Genre skills for game-building agents](AgentGenreSkills.md).",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Three more skills cover the game's own interface: the order of work, the HUD\nelements each genre expects, and tested building blocks (bars, counters,\nminimap, textured buttons, button sounds). See\nGame interface skills for game-building agents.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Game interface skills for game-building agents",
+            "destination": "AgentGameUI"
+          }
+        ]
+      },
+      {
         "kind": "heading",
         "text": "Studio interaction flows",
         "level": 2,
@@ -3631,6 +3648,126 @@
           {
             "title": "Studio interaction flows",
             "destination": "StudioInteractionFlows"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "AgentGameUI",
+    "title": "Game interfaces built by the Studio agent",
+    "section": "Editor",
+    "source": "Editor/Documentation/AgentGameUI.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "The agents that build games in Ada Studio (the workflows described in the\nagent catalog) follow three bundled skills when they make a\nheads-up display, a menu or any in-game button. The goal is an interface that\nbelongs to the game: it shows what this genre's players expect, looks made of\nthe same material as the world, stays out of the way, and answers when touched.",
+        "level": 0,
+        "links": [
+          {
+            "title": "agent catalog",
+            "destination": "AgentCatalog"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "What the agent does",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For a new game the agent works in this order:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. **HUD table.** Before building, the design document lists every HUD element\n   with the reason it exists (the genre, your brief or a mechanic), when it is\n   visible, which game value drives it, how it reacts and its status. Genre\n   basics are added without being asked: a health bar and a reticle in a\n   shooter, a day and money display in a farming game, a dialogue box in a\n   narrative game. An element whose mechanic the game does not have is left\n   out.\n2\\. **Interface art direction.** Five lines derived from the game's own art\n   direction: material, shapes and edges, color roles, icon style and one\n   signature detail. There is no default skin.\n3\\. **Textures and sounds with the art.** Panels, buttons and icons are made for\n   the game (or supplied by you) together with the gameplay art. Resizable\n   frames keep their corners undistorted.\n4\\. **Building from recipes.** Resource bars, icon counters, textured panels and\n   buttons, button sounds, marker minimaps and damage flashes come from tested\n   recipes whose placeholder look the agent replaces.\n5\\. **Review.** The agent captures a gameplay frame and checks it against a list\n   (see below). Where the host offers a reviewer with a fresh context, the\n   reviewer gets the frame; otherwise the agent reports a self-check.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For a game that already exists the agent names the genre elements it finds\nmissing and what each would show, then adds them only after you agree. An\nelement you remove stays removed.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "What the screen looks like",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• At most five HUD groups are visible at once during play, unless the design\n  document says why the genre needs more.\n• Information that matters only sometimes appears only then.\n• There are no control hints or instructions on the gameplay screen, and no\n  game title. A list of controls may live in the pause menu.\n• A panel without information is not drawn, and icons are drawn, not emoji.\n• Buttons have normal, hover, pressed, focused and disabled looks and a short\n  sound for pointer entry and for activation. Nothing essential depends on\n  hover, so touch devices work with press feedback alone.\n• Damage, healing, a reward and a resource running low change the related\n  element visibly; damage and reward are also heard.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "A worked example: a resource bar",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The bar's fill width is computed in a script from a health component, clamped to\nthe track, and bound into a `.ui` scene. The agent's recipe has this shape:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@component(id: \"game.vitals\")\nstruct Vitals {\n    @export var health = 100.0;\n    @export var maxHealth = 100.0;\n}\n\n@scriptable(id: \"game.health-bar\")\nclass HealthBar {\n    @component(required: true) var vitals: Vitals;\n    @export var fillWidth = 200.0;\n\n    func update(context) {\n        fillWidth = 200.0 * Math.clamp(vitals.health / vitals.maxHealth, 0.0, 1.0);\n    }\n}",
+        "language": "text",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The `.ui` file declares a number input `fillWidth` and gives the fill node a\n`frame` whose `width` is `{\"binding\": \"fillWidth\"}`. The scene's UI component\nmaps the input to the script field with `scriptBindings`. The recipe's colors\nare a deliberate placeholder (flat magenta and gray); the agent replaces them\nwith the game's own look. The same recipes are compiled and run by the Studio\ntest suite, so a recipe in the skill is a recipe that works.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Limits",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The agent tells you when the game needs something the current UI features\ncannot do, and does not present a placeholder as finished:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• font choice (only the size can be set), so special lettering is an image;\n• transitions and animation modifiers (motion comes from values a script\n  changes every frame);\n• a minimap that renders terrain (markers show positions only);\n• sounds inside button styles (sounds go through a cue and an audio system);\n• different images for hover and keyboard focus (they share one image);\n• hover on touch devices.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Some Studio views do not draw game interfaces made with AdaUI overlays in a\ncaptured frame. In that case the agent keeps the AdaUI interface, marks the\nvisual checks as manual and tells you how to look at the running game.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "See also",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• [Genre skills for game-building agents](AgentGenreSkills.md)\n• Agent catalog",
+        "level": 0,
+        "links": [
+          {
+            "title": "Agent catalog",
+            "destination": "AgentCatalog"
           }
         ]
       }

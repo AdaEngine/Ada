@@ -38,7 +38,7 @@ Use `editor.play.run_scenario` to test behavior without a person. It defaults to
 - Make state observable: snapshots list each watched entity's components and its scriptable objects' `@export` fields (`scripts[].fields`). Script globals/statics and `System.print` output are NOT readable (print goes to the process stdout, `logs` only has errors). Keep score/phase/alive flags in `@export var` fields of a scriptable object on a named entity (update them every frame) and assert from `snapshots`.
 - `worldElapsedSeconds` and `frameSequence` in each snapshot must grow; if they are flat the game is not advancing.
 - Each frame reports `meanRGB` and `uniform`; a `uniform: true` frame (flat color) carries a warning and is not proof. Use `warmup:false` to capture startup frames when hunting flashes.
-- Scene HUD/UI overlays are not rendered offscreen; verify HUD layout with `target: "play"` and `editor.play.capture`, or with `ui.capture_node_screenshot`.
+- Scene HUD/UI overlays are not rendered offscreen, and they are not mounted in scene Play either, so `editor.play.capture` never shows a `UIComponent` HUD (see the capture note in `ada-game-ui`). Verify an AdaUI HUD with tests or `ui.capture_node_screenshot`, and list its on-screen look as a manual check. Camera-attached world geometry does appear in captures.
 
 ## Other captures
 
