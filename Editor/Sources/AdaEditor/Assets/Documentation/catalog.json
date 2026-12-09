@@ -3261,6 +3261,36 @@
       },
       {
         "kind": "heading",
+        "text": "Overlays in Play and captured frames",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A UI Component with the **Overlay** behaviour is drawn over the scene, inside the\ngame's own frame. Scene Play, the Run window and isolated scenario runs show it the\nsame way, so `editor.play.capture`, `render.capture_screenshot` and\n`editor.play.run_scenario` frames contain it. The overlay is laid out to the size of\nthe game view; in a scenario run that is the requested frame size.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Pointer and keyboard input of the game view reaches the overlay. While the pointer\nis over an interactive element, scene picking is blocked; code that reads `Input`\ndirectly still receives the events, keys included, so a game that binds keys\nshould ignore them while an overlay text field has focus. Overlays have no\nmouse-cursor or on-screen-keyboard services. A source that cannot be loaded is reported once\nin the runtime log under `AdaUI.ViewportOverlay`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "These overlays belong to the game, not to a Studio window, so `ui.get_tree` does\nnot list them: check them in captured frames. An AdaScript `@view` entry is composed\nby the Run window and is not part of captured frames.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A Swift host that renders a game in its own `SceneView` adds\n`ViewportUIOverlayPlugin()` after the render plugins to get the same behaviour.\nWindowed games that use `DefaultPlugins` already show overlays through `UIPlugin`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
         "text": "Explicit exports",
         "level": 2,
         "links": []

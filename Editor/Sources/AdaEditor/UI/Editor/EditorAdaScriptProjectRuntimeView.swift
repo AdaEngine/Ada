@@ -27,7 +27,6 @@ struct EditorAdaScriptProjectRuntimeView: View {
     private let objectCatalog: AdaScriptObjectCatalog
     private let directories: ProjectDirectories
     private let diagnosticsSession: GameDiagnosticsSession?
-    @State private var overlaySession = EditorSceneUIOverlaySession()
 
     var diagnostics: [String] { (scriptPlugin?.diagnostics ?? []) + objectCatalog.diagnostics }
 
@@ -69,19 +68,13 @@ struct EditorAdaScriptProjectRuntimeView: View {
                     make: { app in
                         configureRuntime(&app)
                     },
-                    updateContent: { world, _ in
-                        overlaySession.prepare(world)
+                    updateContent: { _, _ in
                         controls?.refresh()
                     },
                     onFrameRendered: { texture in previewCapture?.capture(texture) }
                 )
                 .frameCaptureLabel(EditorGameFrameCapture.gameLabel)
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-
-                ForEach(overlaySession.views) { overlay in
-                    EditorSceneUIOverlaySurface(content: overlay.view)
-                        .allowsHitTesting(controls?.inputEnabled ?? true)
-                }
 
                 if let entryView {
                     entryView
@@ -132,6 +125,8 @@ struct EditorAdaScriptProjectRuntimeView: View {
         app.addPlugin(Camera2DControllerPlugin())
         app.addPlugin(EditorProjectScriptObjectsPlugin(catalog: objectCatalog))
         installFeaturePlugins(in: &app)
+        // Draws scene overlays into the game frame, so Play and captured frames match.
+        app.addPlugin(ViewportUIOverlayPlugin())
         if let scriptPlugin {
             app.addPlugin(scriptPlugin)
         }
@@ -230,8 +225,8 @@ struct EditorAdaScriptRuntimeEntryPlugin: Plugin {
     let assetsDirectory: URL
     var sourceURL: URL?
     var recordsAchievement = true
-    var trackedScenePlay: EditorTrackedScenePlay? = nil
-    var onInitialSceneLoaded: (@MainActor @Sendable (EditorSceneRuntimeLoadResult) -> Void)? = nil
+    var trackedScenePlay: EditorTrackedScenePlay?
+    var onInitialSceneLoaded: (@MainActor @Sendable (EditorSceneRuntimeLoadResult) -> Void)?
     var csgProducts: [EditorCSGScene.Product] = []
 
     func setup(in app: borrowing AppWorlds) {

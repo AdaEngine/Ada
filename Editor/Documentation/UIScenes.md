@@ -167,6 +167,29 @@ to the including `.ui`. Resources must stay inside that root. File watchers can
 send `UISceneResourceChanged` through the view's event manager. Invalid updates
 retain the last working tree and expose a diagnostic on the session.
 
+### Overlays in Play and captured frames
+
+A UI Component with the **Overlay** behaviour is drawn over the scene, inside the
+game's own frame. Scene Play, the Run window and isolated scenario runs show it the
+same way, so `editor.play.capture`, `render.capture_screenshot` and
+`editor.play.run_scenario` frames contain it. The overlay is laid out to the size of
+the game view; in a scenario run that is the requested frame size.
+
+Pointer and keyboard input of the game view reaches the overlay. While the pointer
+is over an interactive element, scene picking is blocked; code that reads `Input`
+directly still receives the events, keys included, so a game that binds keys
+should ignore them while an overlay text field has focus. Overlays have no
+mouse-cursor or on-screen-keyboard services. A source that cannot be loaded is reported once
+in the runtime log under `AdaUI.ViewportOverlay`.
+
+These overlays belong to the game, not to a Studio window, so `ui.get_tree` does
+not list them: check them in captured frames. An AdaScript `@view` entry is composed
+by the Run window and is not part of captured frames.
+
+A Swift host that renders a game in its own `SceneView` adds
+`ViewportUIOverlayPlugin()` after the render plugins to get the same behaviour.
+Windowed games that use `DefaultPlugins` already show overlays through `UIPlugin`.
+
 ## Explicit exports
 
 Swift modules implement `UIExportProvider`, returning `UINativeViewDescriptor`

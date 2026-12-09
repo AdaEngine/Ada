@@ -67,22 +67,7 @@ public struct UIPlugin: Plugin, DeferredRenderSnapshotPlugin {
             return
         }
 
-        // Register resources for UI rendering
-        renderWorld
-            .insertResource(ExtractedUIComponents())
-            .insertResource(ExtractedUIContexts())
-            .insertResource(PendingUIGraphicsContext())
-            .insertResource(RenderItems<UITransparentRenderItem>())
-            .insertResource(UIDrawPass())
-            .insertResource(UIViewUniform())
-            .insertResource(UIRenderBuildState())
-            .insertResource(UILayerDrawCache())
-            .insertResource(UIGeometryBufferPool())
-            .insertResource(GlassBackgroundTexture())
-            .insertResource(RenderPipelines(configurator: LinearGradientPipeline()))
-            .insertResource(RenderPipelines(configurator: GlassPipeline()))
-
-        renderWorld.initResource(UIRenderPipelines.self)
+        Self.installRenderResources(in: renderWorld)
 
         let renderGraph = renderWorld.getRefResource(RenderGraph.self)
         do {
@@ -104,6 +89,26 @@ public struct UIPlugin: Plugin, DeferredRenderSnapshotPlugin {
         } catch {
             Logger(label: "org.adaengine.UIRenderPlugin").error("\(error)")
         }
+    }
+
+    /// The render-world state UI drawing needs, shared with ``ViewportUIOverlayPlugin``.
+    @MainActor
+    static func installRenderResources(in renderWorld: AppWorlds) {
+        renderWorld
+            .insertResource(ExtractedUIComponents())
+            .insertResource(ExtractedUIContexts())
+            .insertResource(PendingUIGraphicsContext())
+            .insertResource(RenderItems<UITransparentRenderItem>())
+            .insertResource(UIDrawPass())
+            .insertResource(UIViewUniform())
+            .insertResource(UIRenderBuildState())
+            .insertResource(UILayerDrawCache())
+            .insertResource(UIGeometryBufferPool())
+            .insertResource(GlassBackgroundTexture())
+            .insertResource(RenderPipelines(configurator: LinearGradientPipeline()))
+            .insertResource(RenderPipelines(configurator: GlassPipeline()))
+
+        renderWorld.initResource(UIRenderPipelines.self)
     }
 
     @MainActor

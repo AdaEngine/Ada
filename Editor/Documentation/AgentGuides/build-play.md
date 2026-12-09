@@ -33,7 +33,7 @@ project in `.ada/workspace/movie-maker.json`. Recording uses the engine's fixed-
 PNG/WAV writer, prepares scene assets before frame zero, reports progress and supports
 Stop/cancellation without replacing existing takes. Project recording uses the AdaScript
 Play configuration; Swift projects can record Current Scene through Scene Play, rather
-than their external executable. Camera-external HUD overlays are not included.
+than their external executable. `UIComponent` overlays are included; an AdaScript `@view` entry is not.
 Guide: [MovieMaker.md](../../Documentation/MovieMaker.md). Entry points:
 `EditorMovieMakerModel`, `EditorMovieMakerRuntime`, `EditorMovieMakerDialog` and
 `EditorViewModel+MovieMaker`. Coverage: `EditorMovieMakerTests`, the mounted dialog
