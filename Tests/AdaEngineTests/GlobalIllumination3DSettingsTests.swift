@@ -117,4 +117,16 @@ struct GlobalIllumination3DSettingsTests {
         let occluder = try JSONDecoder().decode(GlobalIlluminationOccluder3D.self, from: Data("{}".utf8))
         #expect(occluder.isOccluder && occluder.contributesLight)
     }
+
+    @Test("data-model.md Statistics: the screen probe debug view decodes, and a snapshot reports its probes")
+    func screenProbeViewAndSnapshotFields() throws {
+        #expect(GlobalIlluminationDebugView3D(rawValue: "screenProbes")?.rawValue == "screenProbes", "The view has no screen probe debug view")
+        let decoded = try JSONDecoder().decode(Environment3D.self, from: Data(#"{"globalIlluminationDebugView": "screenProbes"}"#.utf8))
+        #expect(decoded.globalIlluminationDebugView.rawValue == "screenProbes")
+        let encoded = try JSONEncoder().encode(Render3DGlobalIlluminationStatistics.Snapshot())
+        let keys = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any]).keys
+        for field in ["regularProbes", "extraProbeBudget", "probeMemoryBytes"] {
+            #expect(keys.contains(field), "The snapshot has no \(field)")
+        }
+    }
 }

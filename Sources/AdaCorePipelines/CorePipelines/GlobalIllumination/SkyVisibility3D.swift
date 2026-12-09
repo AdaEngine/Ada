@@ -11,7 +11,7 @@ package struct ActiveSkyVisibility3DPass: Resource {
     package init() {}
 }
 
-/// Matches `Sky` in `sky_visibility_3d.wesl`.
+/// Matches `Sky` in `global_illumination_trace_3d.wgsl`.
 struct SkyVisibility3DUniform: Sendable {
     var viewProjection: Transform3D
     var inverseViewProjection: Transform3D
@@ -33,24 +33,22 @@ struct SkyVisibility3DUniform: Sendable {
     var field: Vector4
 }
 
-/// The half-resolution screen resources of the views that trace sky visibility.
+/// The half-resolution screen resources of the views that trace dynamic global illumination: the prepass, the
+/// visibility of the directional lights, and the screen probes that carry the sky and the bounced light.
 struct SkyVisibility3DViews: Resource {
     struct Targets {
         /// The depth prepass, readable by the trace.
         let depth: RenderTexture
         let depthAttachment: RenderTexture
-        /// Visibility, camera distance and normal, alternating between the accumulation and its history.
-        let history: [RenderTexture]
-        /// The accumulation smoothed over neighbouring pixels, which surfaces read.
-        let filtered: RenderTexture
-        /// The light that rays bring back from the surface cache, accumulated and filtered like the visibility.
-        let indirect: [RenderTexture]
-        let indirectFiltered: RenderTexture
-        /// The visibility of the additional directional lights, one per channel, accumulated and filtered alike.
+        /// The interpolated world normal of the prepass, octahedral-encoded in xy, and the view depth in z.
+        let normal: RenderTexture
+        /// The visibility of the directional lights: the additional lights in rgb, in their order, the sun in alpha.
+        /// The resolved result, alternating between this frame's and the history, which surfaces read.
         let lights: [RenderTexture]
-        let lightsFiltered: RenderTexture
+        /// This frame's per-pixel trace of the directional lights, before the filter resolves it.
+        let lightsTraced: RenderTexture
         var index = 0
-        var previous: (viewProjection: Transform3D, camera: Vector3)?
+        var previous: (viewProjection: Transform3D, camera: Vector3, projection: Transform3D)?
         var frame = 0
     }
 
@@ -69,6 +67,8 @@ struct SkyVisibility3DViews: Resource {
         /// The world directions to the additional directional lights of the image, in its order; nil for one that
         /// does not shine. At most three are traced.
         var additional: [Vector3?] = []
+        /// What a debug view shows of the probes at every pixel, if one shows them.
+        var probeEvaluation: ScreenProbeEvaluation3D?
     }
 
     /// The share of the current frame in the accumulated result.
@@ -77,37 +77,38 @@ struct SkyVisibility3DViews: Resource {
     private var targets: [Entity.ID: Targets] = [:]
     private var depthUniforms = FrameUniformCache3D<DirectionalShadowViewUniform>()
     private var uniforms = FrameUniformCache3D<SkyVisibility3DUniform>()
-    private var pipeline: (any ComputePipelineState)?
     private var filterPipeline: (any ComputePipelineState)?
+    private var directionalPipeline: (any ComputePipelineState)?
     private var attemptedPipeline = false
     private var fieldSampler: (any Sampler)?
+    private var probes = ScreenProbeResources3D()
 
     /// Half of a full-resolution extent, rounded up.
     static func halfSize(_ size: SizeInt) -> SizeInt {
         SizeInt(width: (size.width + 1) / 2, height: (size.height + 1) / 2)
     }
 
-    /// GPU bytes held for a view of the given render size: the depth prepass and two histories.
+    /// GPU bytes held for a view of the given render size: the prepass, the directional lights and the screen probes.
     static func bytes(for size: SizeInt) -> Int {
         let half = halfSize(size)
-        // r32f, depth-stencil and nine rgba16f textures: visibility, indirect light and the visibility of the additional
-        // directional lights, each with two histories and a filtered copy.
-        return half.width * half.height * (4 + 8 + 9 * 8)
+        // r32f, depth-stencil, the rgba16f normal and three rgba16f textures of the directional lights: the trace and
+        // the resolved result with its history.
+        let screen = half.width * half.height * (4 + 8 + 8 + 3 * 8)
+        return screen + (ScreenProbeGrid3D(renderSize: size)?.memoryBytes ?? 0)
     }
 
     /// Nil when the device cannot run compute passes.
     mutating func tracePipeline(device: RenderDevice) -> (any ComputePipelineState)? {
         if attemptedPipeline {
-            return pipeline
+            return directionalPipeline
         }
         attemptedPipeline = true
         guard device.supportsComputePasses,
-            let shader = CorePipelineShaders.loadRequiredBuiltin("sky_visibility_3d").asset.getShader(for: .compute),
-            let filter = CorePipelineShaders.loadRequiredBuiltin("sky_visibility_filter_3d").asset.getShader(for: .compute)
+            let filter = CorePipelineShaders.loadRequiredBuiltin("sky_visibility_filter_3d").asset.getShader(for: .compute),
+            let directional = CorePipelineShaders.loadRequiredBuiltin("directional_visibility_3d").asset.getShader(for: .compute)
         else {
             return nil
         }
-        pipeline = device.createComputePipeline(from: ComputePipelineDescriptor(shader: shader, debugName: "Sky visibility"))
         // The distance field volumes wrap around as the camera moves.
         fieldSampler = device.createSampler(
             from: .init(
@@ -120,13 +121,15 @@ struct SkyVisibility3DViews: Resource {
             )
         )
         filterPipeline = device.createComputePipeline(from: ComputePipelineDescriptor(shader: filter, debugName: "Sky visibility filter"))
-        return pipeline
+        directionalPipeline = device.createComputePipeline(from: ComputePipelineDescriptor(shader: directional, debugName: "Directional visibility"))
+        return directionalPipeline
     }
 
-    /// What the device reported if the trace or the filter pass could not be created.
+    /// What the device reported if a trace, filter or probe pass could not be created.
     mutating func pipelineFailure(device: RenderDevice) -> String? {
         _ = tracePipeline(device: device)
-        return GlobalIlluminationConditions3D.creationFailure(of: [pipeline, filterPipeline])
+        return GlobalIlluminationConditions3D.creationFailure(of: [filterPipeline, directionalPipeline])
+            ?? probes.pipelineFailure(device: device)
     }
 
     private mutating func targets(view: Entity.ID, size: SizeInt) -> Targets {
@@ -140,12 +143,9 @@ struct SkyVisibility3DViews: Resource {
         let created = Targets(
             depth: texture(.r32f, usage: [.renderTarget, .read], label: "Sky visibility depth"),
             depthAttachment: texture(.depth_32f_stencil8, usage: [.renderTarget], label: "Sky visibility depth attachment"),
-            history: (0..<2).map { texture(.rgba_16f, usage: [.read, .storage], label: "Sky visibility \($0)") },
-            filtered: texture(.rgba_16f, usage: [.read, .storage], label: "Filtered sky visibility"),
-            indirect: (0..<2).map { texture(.rgba_16f, usage: [.read, .storage], label: "Indirect light \($0)") },
-            indirectFiltered: texture(.rgba_16f, usage: [.read, .storage], label: "Filtered indirect light"),
+            normal: texture(GlobalIlluminationDepthNormal3DPipeline.normalFormat, usage: [.renderTarget, .read], label: "Global illumination normals"),
             lights: (0..<2).map { texture(.rgba_16f, usage: [.read, .storage], label: "Directional light visibility \($0)") },
-            lightsFiltered: texture(.rgba_16f, usage: [.read, .storage], label: "Filtered directional light visibility")
+            lightsTraced: texture(.rgba_16f, usage: [.read, .storage], label: "Traced directional light visibility")
         )
         targets[view] = created
         return created
@@ -153,16 +153,18 @@ struct SkyVisibility3DViews: Resource {
 
     mutating func remove(view: Entity.ID) {
         targets.removeValue(forKey: view)
+        probes.remove(view: view)
     }
 
     mutating func retain(_ active: Set<Entity.ID>) {
         targets = targets.filter { active.contains($0.key) }
+        probes.retain(active)
         depthUniforms.retainViews(Array(active))
         uniforms.retainViews(Array(active))
     }
 
-    /// Draws the depth of the opaque surfaces, traces the cones from it and returns the visibility texture,
-    /// or nil when the view has no distance field.
+    /// Draws the prepass of the opaque surfaces, places and traces the screen probes on it and traces the directional
+    /// lights. False when the view has no distance field or the passes are not ready.
     ///
     /// While timings are collected the passes get a command buffer of their own: `command` moves to
     /// `preceding`, followed by that buffer, and is replaced by a new one for the rest of the main pass.
@@ -175,9 +177,9 @@ struct SkyVisibility3DViews: Resource {
         command: inout any CommandBuffer,
         preceding: inout [any CommandBuffer],
         device: RenderDevice
-    ) throws -> Texture2D? {
+    ) throws -> Bool {
         guard let resources = world.getResource(SceneDistanceFieldResources3D.self), let field = resources.frames[view.camera] else {
-            return nil
+            return false
         }
         let stall = PerformanceStallProbe.begin()
         defer { PerformanceStallProbe.end("Main3D.SkyVisibility", since: stall) }
@@ -186,7 +188,8 @@ struct SkyVisibility3DViews: Resource {
         let encoding = own ?? command
         try drawDepth(into: targets, view: view, items: items, world: world, command: encoding, device: device)
         let radiance = world.getResource(SurfaceCacheResources3D.self)?.radiance(view: view.camera)
-        let result = trace(view: view, field: field, radiance: radiance, command: encoding, device: device)
+        let guidesRays = world.getResource(ScreenProbeTuning3D.self)?.guidesRays ?? true
+        let result = trace(view: view, field: field, radiance: radiance, guidesRays: guidesRays, command: encoding, device: device)
         if let own, let metrics {
             own.label = "Sky visibility"
             own.addCompletedTimingHandler { [timing = resources.timing, camera = view.camera] in
@@ -200,28 +203,43 @@ struct SkyVisibility3DViews: Resource {
         return result
     }
 
-    /// The visibility traced in the last frame of the view.
-    func latest(view: Entity.ID) -> Texture2D? {
-        guard let state = targets[view], state.previous != nil else {
+    /// The screen probes of the last frame of the view.
+    func latestProbes(view: Entity.ID) -> ScreenProbeSet3D? {
+        guard targets[view]?.previous != nil else {
             return nil
         }
-        return state.filtered
+        return probes.probes(view: view)
     }
 
-    /// The bounced light traced in the last frame of the view.
-    func latestIndirect(view: Entity.ID) -> Texture2D? {
-        guard let state = targets[view], state.previous != nil else {
+    /// The sky visibility (r, with the camera distance in g) and the bounced light that the probes give every
+    /// half-resolution pixel in the last frame, when a debug view asked for them.
+    func latestEvaluated(view: Entity.ID) -> (sky: Texture2D, indirect: Texture2D)? {
+        guard let evaluated = latestProbes(view: view)?.evaluated else {
             return nil
         }
-        return state.indirectFiltered
+        return (evaluated.sky, evaluated.indirect)
     }
 
-    /// The visibility of the additional directional lights traced in the last frame of the view.
-    func latestAdditionalVisibility(view: Entity.ID) -> Texture2D? {
+    /// The visibility of the directional lights resolved in the last frame of the view: the additional lights in rgb,
+    /// the sun in alpha.
+    func latestDirectionalVisibility(view: Entity.ID) -> Texture2D? {
         guard let state = targets[view], state.previous != nil else {
             return nil
         }
-        return state.lightsFiltered
+        return state.lights[state.index]
+    }
+
+    /// The probe counters of the view's last completed frame; nil when the view has no probes.
+    func screenProbeCounters(view: Entity.ID) async throws -> ScreenProbeCounters? {
+        try await probes.counters(view: view)
+    }
+
+    /// The prepass normals of the last frame of the view, with the view depth in z.
+    func latestNormals(view: Entity.ID) -> Texture2D? {
+        guard let state = targets[view], state.previous != nil else {
+            return nil
+        }
+        return state.normal
     }
 
     /// A directional light for the trace: its direction, and w 1 when it shines.
@@ -248,13 +266,18 @@ struct SkyVisibility3DViews: Resource {
             operation: OperationDescriptor(loadAction: .clear, storeAction: .store),
             clearColor: .white
         )
+        let normal = RenderPassColorAttachmentDescriptor(
+            texture: targets.normal,
+            operation: OperationDescriptor(loadAction: .clear, storeAction: .store),
+            clearColor: Color(red: 0, green: 0, blue: 0, alpha: 0)
+        )
         let depth = DepthStencilAttachmentDescriptor(
             texture: targets.depthAttachment,
             depthOperation: OperationDescriptor(loadAction: .clear, storeAction: .dontCare),
             stencilOperation: OperationDescriptor(loadAction: .clear, storeAction: .dontCare)
         )
         let encoder = command.beginRenderPass(
-            RenderPassDescriptor(label: "Sky visibility depth prepass", colorAttachments: [color], depthStencilAttachment: depth)
+            RenderPassDescriptor(label: "Global illumination depth and normal prepass", colorAttachments: [color, normal], depthStencilAttachment: depth)
         )
         defer { encoder.endRenderPass() }
         let constants = depthUniforms.write(
@@ -270,8 +293,8 @@ struct SkyVisibility3DViews: Resource {
         encoder.setViewport(
             Rect(x: viewport.origin.x / 2, y: viewport.origin.y / 2, width: viewport.size.width / 2, height: viewport.size.height / 2)
         )
-        // The depth-only variants of the contact shadow prepass draw the same surfaces.
-        let active = world.getRefResource(ActiveContactDepth3DPass.self)
+        // The depth-normal variants of the contact shadow prepass draw the same surfaces.
+        let active = world.getRefResource(ActiveGIDepthNormal3DPass.self)
         active.wrappedValue.isEnabled = true
         defer { active.wrappedValue.isEnabled = false }
         let opaque = items.filter { ($0.material as? PBRMaterial)?.effectiveAlphaMode != .blend }
@@ -282,16 +305,17 @@ struct SkyVisibility3DViews: Resource {
         view: View,
         field: SceneDistanceFieldFrame3D,
         radiance: [Texture2D]?,
+        guidesRays: Bool,
         command: any CommandBuffer,
         device: RenderDevice
-    ) -> Texture2D? {
+    ) -> Bool {
         let viewport = view.viewport
         let uniform = view.uniform
         let drawUniform = view.drawUniform
-        guard var state = targets[view.camera], let pipeline = tracePipeline(device: device), pipeline.isReady,
+        guard var state = targets[view.camera], let directionalPipeline = tracePipeline(device: device), directionalPipeline.isReady,
             let filterPipeline, filterPipeline.isReady, let fieldSampler, let radiance, radiance.count == SceneDistanceField3D.levelCount
         else {
-            return nil
+            return false
         }
         let camera = uniform.viewMatrix.inverse.origin
         let previous = state.previous
@@ -316,63 +340,85 @@ struct SkyVisibility3DViews: Resource {
             view: view.camera,
             device: device
         )
-        guard let buffer = constants.buffer, let pass = command.beginComputePass(ComputePassDescriptor(label: "Sky visibility")) else {
-            return nil
+        guard let buffer = constants.buffer else {
+            return false
         }
-        let output = state.history[1 - state.index]
-        let indirectOutput = state.indirect[1 - state.index]
-        let lightsOutput = state.lights[1 - state.index]
-        pass.setComputePipelineState(pipeline)
-        pass.setResourceSet(
-            ComputeResourceSet(bindings: [
-                .init(binding: 0, resource: .sampledTexture(state.depth, mipLevel: nil)),
-                .init(binding: 1, resource: .sampledTexture(field.levels[0], mipLevel: nil)),
-                .init(binding: 2, resource: .sampledTexture(field.levels[1], mipLevel: nil)),
-                .init(binding: 3, resource: .sampledTexture(field.levels[2], mipLevel: nil)),
-                .init(binding: 4, resource: .sampledTexture(field.levels[3], mipLevel: nil)),
-                .init(binding: 5, resource: .sampledTexture(state.history[state.index], mipLevel: nil)),
-                .init(binding: 6, resource: .storageTexture(output, mipLevel: 0)),
-                .init(binding: 7, resource: .buffer(buffer)),
-                .init(binding: 8, resource: .sampler(fieldSampler)),
-                .init(binding: 9, resource: .storageTexture(indirectOutput, mipLevel: 0)),
-                .init(binding: 10, resource: .sampledTexture(state.indirect[state.index], mipLevel: nil)),
-                .init(binding: 11, resource: .sampledTexture(radiance[0], mipLevel: nil)),
-                .init(binding: 12, resource: .sampledTexture(radiance[1], mipLevel: nil)),
-                .init(binding: 13, resource: .sampledTexture(radiance[2], mipLevel: nil)),
-                .init(binding: 14, resource: .sampledTexture(radiance[3], mipLevel: nil)),
-                .init(binding: 15, resource: .storageTexture(lightsOutput, mipLevel: 0)),
-                .init(binding: 16, resource: .sampledTexture(state.lights[state.index], mipLevel: nil)),
-                .init(binding: 17, resource: .sampledTexture(field.lightOnly[0], mipLevel: nil)),
-                .init(binding: 18, resource: .sampledTexture(field.lightOnly[1], mipLevel: nil)),
-                .init(binding: 19, resource: .sampledTexture(field.lightOnly[2], mipLevel: nil)),
-                .init(binding: 20, resource: .sampledTexture(field.lightOnly[3], mipLevel: nil))
-            ]),
+        // The bindings of global_illumination_trace_3d. The linker keeps only the declarations a shader reaches, and a
+        // pass must bind exactly those: the directional lights read the field and the prepass, the probe trace the
+        // field and the cache.
+        let levels: [ComputeResourceSet.Binding] = [
+            .init(binding: 1, resource: .sampledTexture(field.levels[0], mipLevel: nil)),
+            .init(binding: 2, resource: .sampledTexture(field.levels[1], mipLevel: nil)),
+            .init(binding: 3, resource: .sampledTexture(field.levels[2], mipLevel: nil)),
+            .init(binding: 4, resource: .sampledTexture(field.levels[3], mipLevel: nil)),
+            .init(binding: 7, resource: .buffer(buffer)),
+            .init(binding: 8, resource: .sampler(fieldSampler))
+        ]
+        let surfaces: [ComputeResourceSet.Binding] = levels + [
+            .init(binding: 0, resource: .sampledTexture(state.depth, mipLevel: nil)),
+            .init(binding: 21, resource: .sampledTexture(state.normal, mipLevel: nil))
+        ]
+        let cache: [ComputeResourceSet.Binding] = levels + [
+            .init(binding: 11, resource: .sampledTexture(radiance[0], mipLevel: nil)),
+            .init(binding: 12, resource: .sampledTexture(radiance[1], mipLevel: nil)),
+            .init(binding: 13, resource: .sampledTexture(radiance[2], mipLevel: nil)),
+            .init(binding: 14, resource: .sampledTexture(radiance[3], mipLevel: nil)),
+            .init(binding: 17, resource: .sampledTexture(field.lightOnly[0], mipLevel: nil)),
+            .init(binding: 18, resource: .sampledTexture(field.lightOnly[1], mipLevel: nil)),
+            .init(binding: 19, resource: .sampledTexture(field.lightOnly[2], mipLevel: nil)),
+            .init(binding: 20, resource: .sampledTexture(field.lightOnly[3], mipLevel: nil))
+        ]
+        // The sky and the bounced light, through the screen probes. A camera that jumps farther than the finest level of
+        // the field in one frame, or changes its projection, cuts: the probes drop their history (research.md R13).
+        let finestRange = field.windows[0].w * Float(SceneDistanceField3D.resolution)
+        let continuous = previous.map { ($0.camera - camera).length <= finestRange && $0.projection == uniform.projectionMatrix } ?? false
+        let traced = probes.encode(
+            view: view.camera,
+            renderSize: view.size,
+            inputs: ScreenProbeResources3D.Inputs(field: cache, depth: state.depth, normal: state.normal, view: buffer),
+            continuous: continuous,
+            guidesRays: guidesRays,
+            evaluate: view.probeEvaluation,
+            command: command,
+            device: device
+        )
+        guard traced != nil else {
+            return false
+        }
+        // The directional lights, per pixel, in a pass of their own.
+        guard let directionalPass = command.beginComputePass(ComputePassDescriptor(label: "Directional visibility")) else {
+            return false
+        }
+        let groups = SIMD3((state.lightsTraced.size.width + 7) / 8, (state.lightsTraced.size.height + 7) / 8, 1)
+        directionalPass.setComputePipelineState(directionalPipeline)
+        directionalPass.setResourceSet(
+            ComputeResourceSet(bindings: surfaces + [.init(binding: 15, resource: .storageTexture(state.lightsTraced, mipLevel: 0))]),
             index: 0
         )
-        pass.dispatch(threadgroups: SIMD3((output.size.width + 7) / 8, (output.size.height + 7) / 8, 1))
-        pass.endComputePass()
-        // A pass of its own, so that the accumulation is complete before it is read.
-        guard let filterPass = command.beginComputePass(ComputePassDescriptor(label: "Sky visibility filter")) else {
-            return nil
+        directionalPass.dispatch(threadgroups: groups)
+        directionalPass.endComputePass()
+        // A pass of its own, so that the trace is complete before it is read.
+        guard let filterPass = command.beginComputePass(ComputePassDescriptor(label: "Directional visibility filter")) else {
+            return false
         }
         filterPass.setComputePipelineState(filterPipeline)
         filterPass.setResourceSet(
             ComputeResourceSet(bindings: [
-                .init(binding: 0, resource: .sampledTexture(output, mipLevel: nil)),
-                .init(binding: 1, resource: .storageTexture(state.filtered, mipLevel: 0)),
-                .init(binding: 2, resource: .sampledTexture(indirectOutput, mipLevel: nil)),
-                .init(binding: 3, resource: .storageTexture(state.indirectFiltered, mipLevel: 0)),
-                .init(binding: 4, resource: .sampledTexture(lightsOutput, mipLevel: nil)),
-                .init(binding: 5, resource: .storageTexture(state.lightsFiltered, mipLevel: 0))
+                .init(binding: 0, resource: .sampledTexture(state.depth, mipLevel: nil)),
+                .init(binding: 7, resource: .buffer(buffer)),
+                .init(binding: 21, resource: .sampledTexture(state.normal, mipLevel: nil)),
+                .init(binding: 34, resource: .sampledTexture(state.lightsTraced, mipLevel: nil)),
+                .init(binding: 35, resource: .storageTexture(state.lights[1 - state.index], mipLevel: 0)),
+                .init(binding: 36, resource: .sampledTexture(state.lights[state.index], mipLevel: nil))
             ]),
             index: 0
         )
-        filterPass.dispatch(threadgroups: SIMD3((output.size.width + 7) / 8, (output.size.height + 7) / 8, 1))
+        filterPass.dispatch(threadgroups: groups)
         filterPass.endComputePass()
         state.index = 1 - state.index
-        state.previous = (uniform.viewProjectionMatrix, camera)
+        state.previous = (uniform.viewProjectionMatrix, camera, uniform.projectionMatrix)
         state.frame += 1
         targets[view.camera] = state
-        return state.filtered
+        return true
     }
 }

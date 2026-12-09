@@ -312,7 +312,7 @@ public struct Main3DRenderNode: RenderNode {
                 surfaceLighting.textures.removeValue(forKey: source.entityId)
             }
             // The visibility of the sky is traced from its own depth before the surfaces are shaded.
-            var skyTexture: Texture2D?
+            var skyTraced = false
             if !pathTracingOverlaysOnly && !tracingRequested && !showsWireframe && environmentSettings.debugView != .meshlets
                 && camera.rasterizationRateMap == nil {
                 let skyView = SkyVisibility3DViews.View(
@@ -324,9 +324,10 @@ public struct Main3DRenderNode: RenderNode {
                     drawUniform: drawUniform,
                     sun: directionalLight.intensity > 0 ? directionalLight.directionToLight : nil,
                     // In the order of the additional lights that the surfaces are drawn with.
-                    additional: lighting.directionalLights.dropFirst().prefix(3).map { $0.intensity > 0 ? $0.directionToLight : nil }
+                    additional: lighting.directionalLights.dropFirst().prefix(3).map { $0.intensity > 0 ? $0.directionToLight : nil },
+                    probeEvaluation: Self.probeEvaluation(for: environmentSettings.globalIlluminationDebugView)
                 )
-                skyTexture = try sky.encode(
+                skyTraced = try sky.encode(
                     view: skyView,
                     items: visibleItems,
                     world: context.world,
@@ -481,10 +482,11 @@ public struct Main3DRenderNode: RenderNode {
             defer { wireframe.isEnabled = false; wireframe.drawingEdges = false }
 
             let skyPass = context.world.getRefResource(ActiveSkyVisibility3DPass.self)
-            skyPass.wrappedValue.isEnabled = skyTexture != nil
+            let probes = skyTraced ? sky.latestProbes(view: source.entityId) : nil
+            skyPass.wrappedValue.isEnabled = probes != nil
             defer { skyPass.wrappedValue.isEnabled = false }
-            if let skyTexture {
-                bindGlobalIllumination(sky: skyTexture, view: source.entityId, renderPass: renderPass)
+            if let probes {
+                bindGlobalIllumination(probes: probes, view: source.entityId, renderPass: renderPass)
             }
 
             let drawStall = PerformanceStallProbe.begin()
@@ -538,18 +540,29 @@ public struct Main3DRenderNode: RenderNode {
         return []
     }
 
-    /// Binds the sky visibility and the dynamic indirect light, whose alpha keeps the sun out of hidden places, and
-    /// the visibility of the other directional lights.
-    private func bindGlobalIllumination(sky skyTexture: Texture2D, view: Entity.ID, renderPass: RenderCommandEncoder) {
+    /// Binds the visibility of the directional lights (the sun in alpha), the prepass normals that its upsampling
+    /// weighs texels by and that size the probe tiles, and the screen probes that carry the sky and the bounced light.
+    private func bindGlobalIllumination(probes: ScreenProbeSet3D, view: Entity.ID, renderPass: RenderCommandEncoder) {
         renderPass.setResourceSet(.init(bindings: [
-            .init(binding: 56, shaderStages: .fragment, resource: .texture(skyTexture)),
-            .init(binding: 62, shaderStages: .fragment, resource: .texture(sky.latestIndirect(view: view) ?? Self.noIndirectLight)),
-            .init(binding: 63, shaderStages: .fragment, resource: .texture(sky.latestAdditionalVisibility(view: view) ?? Self.unblockedLights))
+            .init(binding: 63, shaderStages: .fragment, resource: .texture(sky.latestDirectionalVisibility(view: view) ?? Self.unblockedLights)),
+            .init(binding: 64, shaderStages: .fragment, resource: .texture(sky.latestNormals(view: view) ?? Self.noSurface)),
+            .init(binding: 65, shaderStages: .fragment, resource: .storageBuffer(probes.probes[probes.index])),
+            .init(binding: 66, shaderStages: .fragment, resource: .storageBuffer(probes.tiles[probes.index])),
+            .init(binding: 67, shaderStages: .fragment, resource: .texture(probes.harmonics))
         ]), index: 0)
     }
 
-    /// No bounced light, and the sun is not blocked.
-    private static let noIndirectLight = Texture2D(image: Image(width: 1, height: 1, color: .black))
+    /// What the probe evaluation pass writes for a debug view, if the view shows the probes.
+    private static func probeEvaluation(for view: GlobalIlluminationDebugView3D) -> ScreenProbeEvaluation3D? {
+        switch view {
+        case .skyVisibility, .indirectLight: .light
+        case .screenProbes: .markers
+        case .none, .distanceField, .surfaceColor, .surfaceLight: nil
+        }
+    }
+
+    /// As normals, no surface, so that upsampling falls back to bilinear weights.
+    private static let noSurface = Texture2D(image: Image(width: 1, height: 1, color: .black))
 
     /// No directional light is blocked.
     private static let unblockedLights = Texture2D(image: Image(width: 1, height: 1, color: .white))

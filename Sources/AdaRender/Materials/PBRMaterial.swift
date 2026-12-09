@@ -198,6 +198,8 @@ public class PBRMaterial: Material, @unchecked Sendable {
         package static let decals = Self(rawValue: 1 << 19)
         /// Environment diffuse light is attenuated by the traced sky visibility of the view.
         package static let skyVisibility = Self(rawValue: 1 << 20)
+        /// The half-resolution prepass of dynamic global illumination also writes the surface normal.
+        package static let depthNormal = Self(rawValue: 1 << 21)
 
         /// Every layer, without textures.
         public static let all: ShaderFeatures = [.clearcoat, .sheen, .anisotropy]
@@ -218,6 +220,7 @@ public class PBRMaterial: Material, @unchecked Sendable {
             if contains(.pathTracingSurface) { macros.append("ADA_PATH_TRACING_SURFACE") }
             if contains(.decals) { macros.append("ADA_DECALS") }
             if contains(.skyVisibility) { macros.append("ADA_SKY_VISIBILITY") }
+            if contains(.depthNormal) { macros.append("ADA_DEPTH_NORMAL") }
             for texture in PBRLayerTexture.allCases where contains(texture.feature) {
                 macros.append(texture.macro)
             }

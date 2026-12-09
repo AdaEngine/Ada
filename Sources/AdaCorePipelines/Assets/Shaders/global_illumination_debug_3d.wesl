@@ -11,7 +11,7 @@ const RANGE: f32 = 60.0;
 struct Debug {
     inverseViewProjection: mat4x4f,
     // xyz: camera position, w: 1 shows the distance field, 2 the sky visibility, 3 the cached colour,
-    // 4 the cached light and 5 the indirect light.
+    // 4 the cached light, 5 the indirect light and 6 the screen probes marked on it.
     camera: vec4f,
     // The camera viewport in output pixels.
     viewport: vec4f,
@@ -188,7 +188,7 @@ fn global_illumination_debug_fragment(input: FullscreenVertex) -> @location(0) v
         let pixel = clamp(vec2i(renderPixel) / 2, vec2i(0), size - vec2i(1));
         let value = textureLoad(visibilityImage, pixel, 0);
         if settings.camera.w > 4.5 {
-            // The indirect light, compressed like the cached light.
+            // The indirect light, or the probes marked on it, compressed like the cached light.
             return vec4f(value.rgb / (vec3f(1.0) + value.rgb), 1.0);
         }
         return vec4f(vec3f(value.x), 1.0);

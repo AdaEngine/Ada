@@ -6340,13 +6340,13 @@
       },
       {
         "kind": "text",
-        "text": "• it traces the sky visibility of each visible surface and attenuates the environment's diffuse light and\n  the flat ambient light;\n• it blocks the light of the directional lights, including the default sun, where geometry stands between the\n  surface and the light, even when the light casts no shadow maps;\n• it keeps a surface cache with the colour, the emission and the light of the surfaces around the camera, so\n  that light from the sun, from point and spot lights and from emissive materials bounces to neighbouring\n  surfaces, and a coloured wall tints what is next to it.",
+        "text": "• it traces the sky visibility of each visible surface and attenuates the environment's diffuse light and\n  the flat ambient light;\n• it blocks the light of the directional lights, including the default sun, where geometry stands between the\n  surface and the light, even when the light casts no shadow maps;\n• it keeps a surface cache with the colour, the emission and the light of the surfaces around the camera, so\n  that light from the sun, from point and spot lights and from emissive materials bounces to neighbouring\n  surfaces, and a coloured wall tints what is next to it;\n• it gathers the sky and the bounced light that reach the visible surfaces with screen probes, and lights each\n  pixel with its own normal, so normal maps and curved surfaces show in the indirect light;\n• it dims the environment's reflection on surfaces that the scene hides from the sky.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
-        "text": "Reflections are not part of it yet. Lightmaps, baked irradiance probes and emission seen directly behave as\nbefore.",
+        "text": "Reflections of the scene itself are not part of it yet. Lightmaps, baked irradiance probes and emission seen\ndirectly behave as before.",
         "level": 0,
         "links": []
       },
@@ -6388,13 +6388,37 @@
       },
       {
         "kind": "heading",
+        "text": "Add contact occlusion",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The method gathers light from one probe per 16x16 pixels, so it does not resolve contact shadows smaller than a\ntile, such as the line where a ball touches the floor. Screen-space ambient occlusion adds them. It is off by\ndefault for every camera; turn it on next to the method, preferably with CORTAO:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "var environment = Environment3D()\nenvironment.globalIllumination = .dynamic\nenvironment.ambientOcclusion = ScreenSpaceAO3D(isEnabled: true, technique: .cortao)\ncamera.components += environment",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The occlusion darkens only the indirect light, which includes the light of the method, never the sun or other\ndirect lights. CORTAO accumulates its result over frames and, with image-based lighting, also writes bent normals;\nsee `ScreenSpaceAO3D` for its radius, intensity and sample count.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
         "text": "Sun, lights and emitters",
         "level": 2,
         "links": []
       },
       {
         "kind": "text",
-        "text": "Directional lights, including the default sun of a scene without lights, no longer reach surfaces that the\nscene geometry hides from them: the primary one and the up to three further ones that the image draws. A\nlight that also casts shadow maps uses the smaller of the two visibilities, so the shadow map keeps the sharp\ndetail near the camera and the field closes the gaps beyond its range. Surfaces of a mesh with `receiveShadows`\nturned off receive neither. Point and spot lights keep their own shadows in the image, if any; in the surface\ncache every light is blocked by the field.",
+        "text": "Directional lights, including the default sun of a scene without lights, no longer reach surfaces that the\nscene geometry hides from them: the primary one and the up to three further ones that the image draws. Where\na light casts shadow maps and one of its cascades covers a surface, the shadow map alone decides, so its sharp\nshadow keeps no soft fringe. Beyond the last cascade, and for lights without shadow maps, the field decides;\nacross the last cascade's blend band the two are mixed, so no seam shows where the cascades end. Surfaces of a\nmesh with `receiveShadows` turned off receive neither. Point and spot lights keep their own shadows in the image, if any; in the surface\ncache every light is blocked by the field.",
         "level": 0,
         "links": []
       },
@@ -6425,6 +6449,48 @@
       {
         "kind": "text",
         "text": "The complete example at the end of this article builds a room with a coloured wall and a sun patch.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "How the image gathers light",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The image does not trace every pixel. It places screen probes on the visible surfaces: one probe for each tile of\n16x16 rendered pixels, on the surface nearest the tile's centre, and extra probes where a tile holds more than\none surface, such as the silhouette of a column in front of a wall. A tile holds at most four extra probes, and a\nframe places at most half as many extra probes as there are tiles. Each probe traces 64 rays over its hemisphere\nthrough the scene's distance fields. A ray that meets a surface brings back the light of the surface cache,\naveraged over the neighbouring cache voxels of the same surface so that the voxels do not show as patches; a ray\nthat leaves the field's range counts as visible sky.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Each probe keeps the light of the previous frames. It reads it from the probes nearest its position in the previous\nframe that lie on the same surface, and sends its rays toward the directions that were bright, such as a sun patch\nor an emitter, so that small bright sources flicker less. A probe also averages its light with the probes of the\nneighbouring tiles on the same surface. The history is limited to the light that the probe's neighbourhood shows\nin the current frame, so a change of the scene replaces it within a few frames; where no previous probe lies on\nthe same surface, as after a camera cut or where an object uncovers a surface, the probe starts again from its own\nrays.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Each pixel then evaluates the probes of its tile and the tiles around it with its own position and shading normal,\nso normal maps, curved surfaces and a column in front of a brighter wall keep their own light. A pixel that no\nprobe represents falls back to the nearest probe in front of it, or to the full sky without bounced light.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The sky light that the probes gather reaches the image within a few frames of a change, such as a roof that opens.\nBounced light can be no faster than the surface cache that carries it: after a large change it builds up over the\ncache's refreshes, as described above.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Reflections",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The environment's specular reflection is dimmed by the sky that the probes see around the reflection direction, so\na glossy floor in a closed room no longer reflects a bright sky. Smooth surfaces are dimmed more narrowly than rough\nones. Only the environment reflection is dimmed: the scene's own surfaces do not appear in reflections, and with the\nmethod off the reflection is unchanged.",
         "level": 0,
         "links": []
       },
@@ -6562,7 +6628,25 @@
       },
       {
         "kind": "text",
-        "text": "`cachedVoxels` counts the voxels of the cache bricks refreshed in the last frame, 512 per brick, and `bounces`\nthe refreshes that the cached brick nearest to the camera has received since it took its place, up to 8.\n`sunShadowed` counts the directional lights that the field blocks. `excludedMeshes` counts meshes that have no\ndistance field, because it failed or does not fit, and `surfacelessMeshes` those that have one but no colour data. `leftOutReasons` holds\n`overBudget` for lights over the limits, `outOfRange` for lights too far from the cached ranges and `disabled`\nfor lights without intensity. `suppressed` names the other indirect methods the camera skipped:\n`screenSpaceGI` and `dynamicIrradiance`.",
+        "text": "`cachedVoxels` counts the voxels of the cache bricks refreshed in the last frame, 512 per brick, and `bounces`\nthe refreshes that the cached brick nearest to the camera has received since it took its place, up to 8.\n`sunShadowed` counts the directional lights that the field blocks. `regularProbes` is the number of tiles,\n`extraProbeBudget` the most extra probes a frame may place, and `probeMemoryBytes` the probes' share of\n`memoryBytes`. `excludedMeshes` counts meshes that have no\ndistance field, because it failed or does not fit, and `surfacelessMeshes` those that have one but no colour data. `leftOutReasons` holds\n`overBudget` for lights over the limits, `outOfRange` for lights too far from the cached ranges and `disabled`\nfor lights without intensity. `suppressed` names the other indirect methods the camera skipped:\n`screenSpaceGI` and `dynamicIrradiance`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The probe counts of the last completed frame are read back from the GPU on request, outside the render loop:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "if let counters = try await statistics?.screenProbeCounters(for: camera.id) {\n    print(counters.validProbes, counters.extraProbes, counters.rejectedHistory, counters.rejectedHistoryShare)\n}",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`validProbes` counts the probes placed on a surface, `extraProbes` the extra ones among them, and\n`rejectedHistory` the probes that found no history to continue.",
         "level": 0,
         "links": []
       },
@@ -6574,19 +6658,19 @@
       },
       {
         "kind": "text",
-        "text": "Five debug views show what the method sees:",
+        "text": "Six debug views show what the method sees:",
         "level": 0,
         "links": []
       },
       {
         "kind": "code",
-        "text": "environment.globalIlluminationDebugView = .distanceField\nenvironment.globalIlluminationDebugView = .skyVisibility\nenvironment.globalIlluminationDebugView = .surfaceColor\nenvironment.globalIlluminationDebugView = .surfaceLight\nenvironment.globalIlluminationDebugView = .indirectLight",
+        "text": "environment.globalIlluminationDebugView = .distanceField\nenvironment.globalIlluminationDebugView = .skyVisibility\nenvironment.globalIlluminationDebugView = .surfaceColor\nenvironment.globalIlluminationDebugView = .surfaceLight\nenvironment.globalIlluminationDebugView = .indirectLight\nenvironment.globalIlluminationDebugView = .screenProbes",
         "language": "swift",
         "links": []
       },
       {
         "kind": "text",
-        "text": "`distanceField` shades the surfaces that block the sky and paints the rest dark blue, so missing geometry is\nvisible. `skyVisibility` shows white where the whole sky reaches a surface and black where none does.\n`surfaceColor` shows the colour that the surface cache holds; geometry without cache data, such as an object\nwith `contributesLight` off, is dark blue. `surfaceLight` shows the light stored in the cache, and\n`indirectLight` the bounced light that reaches the image, both compressed so that dim and bright light show.",
+        "text": "`distanceField` shades the surfaces that block the sky and paints the rest dark blue, so missing geometry is\nvisible. `skyVisibility` shows white where the whole sky reaches a surface and black where none does.\n`surfaceColor` shows the colour that the surface cache holds; geometry without cache data, such as an object\nwith `contributesLight` off, is dark blue. `surfaceLight` shows the light stored in the cache, and\n`indirectLight` the bounced light that reaches the image, both compressed so that dim and bright light show.\n`screenProbes` draws each regular probe as a square and each extra probe as a diamond, filled with the light it\ngathered.",
         "level": 0,
         "links": []
       },
@@ -6598,7 +6682,7 @@
       },
       {
         "kind": "text",
-        "text": "A camera that runs the method holds 64 MiB for its distance volumes, 129 MiB for the surface cache and 84\nbytes for each half-resolution pixel of its screen passes, about 42 MiB at 1920x1080. All cameras share up to\n64 MiB of mesh field data and 16 MiB of surface colour data, which the CPU also keeps in system memory.\nThe memory is released when the method is turned off or the camera is destroyed, and the screen resources\nare recreated when the camera is resized.",
+        "text": "A camera that runs the method holds 64 MiB for its distance volumes, 129 MiB for the surface cache and\nabout 50 MiB for its screen passes and probes at 1920x1080, 28 MiB of it for the probes; the screen\npart grows with the number of pixels. All cameras share up to\n64 MiB of mesh field data and 16 MiB of surface colour data, which the CPU also keeps in system memory.\nThe memory is released when the method is turned off or the camera is destroyed, and the screen resources\nare recreated when the camera is resized.",
         "level": 0,
         "links": []
       },
@@ -6610,7 +6694,7 @@
       },
       {
         "kind": "text",
-        "text": "On an NVIDIA RTX 4070 at 1920x1080 in a release build, the method added 2.9 to 3.5 ms of median GPU time in a\nscene of 400 spheres and 16 moving boxes with a moving camera, a sun and eight point and spot lights, and the\ncamera held 238 MiB. The `globalIllumination` sample, 2.5 to 2.7 ms of that, holds the surface cache and the half\nresolution trace of the sky, the bounced light and the sun; the rest is the shading that reads them. The trace\ngrows with the number of pixels. Other GPUs and larger resolutions have not been measured; read the\n`globalIllumination` sample to measure your own scene.",
+        "text": "On an NVIDIA RTX 4070 at 1920x1080 in a release build, the method added 4.0 to 4.2 ms of median GPU time\nin a scene of 400 spheres and 16 moving boxes with a moving camera, a sun and eight point and spot lights, and the\ncamera held 246 MiB. The `globalIllumination` sample, 2.5 to 2.6 ms of that, holds the surface cache, the\nscreen probes and the half-resolution trace of the sun; the rest is the shading that reads them. The trace\ngrows with the number of pixels. Other GPUs and larger resolutions have not been measured; read the\n`globalIllumination` sample to measure your own scene.",
         "level": 0,
         "links": []
       },
@@ -6646,7 +6730,7 @@
       },
       {
         "kind": "text",
-        "text": "• Sky visibility is estimated at half resolution from a few rays per pixel, accumulated over frames and\n  smoothed over 8x8 full-resolution pixels. The estimate varies by a few percent from row to row. In a dark\n  interior with tone mapping and dithering off, that and the 8-bit output can show faint bands on large flat\n  surfaces, and thin bright dashes can appear where a floor meets a wall at a grazing angle. Light settles over\n  several frames after large changes.\n• Sharp contact occlusion is not the goal: combine the method with screen-space ambient occlusion for small\n  details.\n• Moving the camera or objects updates a limited part of the representation each frame. After a jump of the\n  camera across the scene, surfaces far from the new position can be lit with stale data for about half a\n  second while the nearest parts are refreshed first.\n• A ray that needs more than 48 steps, which happens among many small objects, is treated as reaching the sky.\n• The surface cache stores one colour per voxel, so detail smaller than a voxel of the range, and the pattern of\n  an emissive texture, are averaged. Each mesh's colour data has at most 32 voxels along its longest side.\n• Bounced light and the sun's field visibility come from the same thickened field as the sky visibility, so\n  openings narrower than about two voxels can let no sun through, and light can leak through walls thinner than\n  the voxel of their mesh.\n• The field visibility of directional lights is traced at half resolution from a start that moves within a voxel, averaged over\n  a few frames and over 8x8 full-resolution pixels, so its edges are soft and reach about a voxel beyond the\n  object, and the shadow of a moving object trails it by a few frames.\n  Where the light also casts shadow maps, the smaller visibility wins, so a soft fringe surrounds the sharp\n  shadow of the map.\n• Bounced light in the surface cache settles over several refreshes, so that its noise averages out; the faster\n  refreshes after a change of light make it slightly noisier for a moment, and while the sun keeps turning a quarter\n  of the refreshes of each brick are faster ones, so it stays slightly noisier. Direct light and emission that reach a\n  cached surface show at once. Each frame refreshes 128\n  bricks. The region a changed light reaches comes first, but a light that reaches most of a large cache, such\n  as a sun that turns, still takes several frames to reach all of it, and a closed room of nearly white surfaces\n  keeps its bounced light for a long time.\n• Bounced light is added to diffuse light only. Glossy reflections of lit surfaces are not part of this method.\n• The scene is gathered every frame for every camera that uses the method. Placements far beyond the range cost\n  little, and a frame in which nothing near the camera changed reuses the previous result, but each static instance\n  is still visited: 100,000 instances far away cost about 0.4 ms of CPU time per frame on a desktop CPU. Only the\n  nearest 16,384 placements are represented in the field.",
+        "text": "• Sky light and bounced light come from one probe per 16x16 pixels and the extra probes at silhouettes, so\n  detail smaller than a tile, such as the contact of a ball with the floor, is smeared: the floor around a ball\n  is darkened a little beyond its contact. Sharp contact occlusion is not the goal: combine the method with\n  screen-space ambient occlusion for small details, as described in \"Add contact occlusion\" above.\n• A still camera keeps its indirect light within about 2% from frame to frame. With temporal upscaling the\n  probes move with the jittered image, and a few pixels where the light changes steeply can vary slightly more.\n• Moving the camera or objects updates a limited part of the representation each frame. After a jump of the\n  camera across the scene, surfaces far from the new position can be lit with stale data for about half a\n  second while the nearest parts are refreshed first.\n• A ray that needs more than 48 steps, which happens among many small objects, is treated as reaching the sky.\n• The surface cache stores one colour per voxel, so detail smaller than a voxel of the range, and the pattern of\n  an emissive texture, are averaged. Each mesh's colour data has at most 32 voxels along its longest side.\n• Bounced light and the sun's field visibility come from the same thickened field as the sky visibility, so\n  openings narrower than about two voxels can let no sun through, and light can leak through walls thinner than\n  the voxel of their mesh.\n• The field visibility of directional lights is traced at half resolution from a start that moves within a voxel, averaged over\n  a few frames and over 8x8 full-resolution pixels, so its edges are soft and reach about a voxel beyond the\n  object, and the shadow of a moving object trails it by a few frames. This shows only beyond the shadow maps'\n  last cascade and for lights without shadow maps.\n• Bounced light in the surface cache settles over several refreshes, so that its noise averages out; the faster\n  refreshes after a change of light make it slightly noisier for a moment, and while the sun keeps turning a quarter\n  of the refreshes of each brick are faster ones, so it stays slightly noisier. Direct light and emission that reach a\n  cached surface show at once. Each frame refreshes 128\n  bricks. The region a changed light reaches comes first, but a light that reaches most of a large cache, such\n  as a sun that turns, still takes several frames to reach all of it, and a closed room of nearly white surfaces\n  keeps its bounced light for a long time.\n• Bounced light is added to diffuse light only. Glossy reflections of lit surfaces are not part of this method;\n  only the environment's reflection is dimmed where the sky is hidden.\n• The scene is gathered every frame for every camera that uses the method. Placements far beyond the range cost\n  little, and a frame in which nothing near the camera changed reuses the previous result, but each static instance\n  is still visited: 100,000 instances far away cost about 0.4 ms of CPU time per frame on a desktop CPU. Only the\n  nearest 16,384 placements are represented in the field.",
         "level": 0,
         "links": []
       },

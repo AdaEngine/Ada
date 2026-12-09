@@ -93,8 +93,8 @@ measure how many frames the visible result takes to settle.
 
 **Acceptance Scenarios**:
 
-1. **Given** a settled room, **When** the roof is removed or returned, **Then** the screen's indirect and sky light
-   reach 90% of their settled change within SC-306's frame count.
+1. **Given** a settled room, **When** the roof is removed or returned, **Then** the screen's sky light reaches 90%
+   of its settled change within SC-306's frame count, and the indirect light keeps up with the surface cache.
 2. **Given** a box moving across a lit floor, **Then** the floor behind it does not keep its darkened sky light
    for longer than SC-306's frame count.
 3. **Given** a camera that turns quickly, **Then** surfaces that come into view show plausible light within
@@ -242,11 +242,17 @@ gathered, and reads the probe counts in the status.
   the probes replace its gather.
 - **SC-304**: Milestone 3 adds at most 64 MiB of GPU memory for one view at 1920x1080 to Milestone 2's 194 MiB.
 - **SC-305**: On flat walls of the room fixtures with a still camera, after 60 frames, the indirect light of a
-  pixel changes by at most 2% of its value between frames, and neighbouring pixels four apart along a row differ
-  by at most 0.02 in the sky visibility debug view (Milestone 1's limit is 0.03).
-- **SC-306**: After the roof is removed or returned, or an occluder moves, the screen's indirect and sky light
-  reach 90% of their settled change within 6 frames, and the sun's field visibility within 4 frames
-  (Milestone 2's closing-roof check allows 10).
+  pixel changes by at most 2% of its value plus one step of the 8-bit image between frames, and neighbouring pixels
+  four apart along a row differ by at most 0.02 in the sky visibility debug view (Milestone 1's limit is 0.03).
+  With temporal upscaling (US5.2) the probes move with the jittered image, so a pixel may change by one more step of
+  the 8-bit image. (Amended 2026-12-09 by the human at the Phase 8 gate: at render scale 0.75 one wall pixel of about
+  3,700 changed by 0.00055 more than 2% plus one step.)
+- **SC-306**: After the roof is removed or returned, or an occluder moves, the screen's sky light reaches 90% of
+  its settled change within 6 frames, and the sun's field visibility within 4 frames (Milestone 2's closing-roof
+  check allows 10). The screen's indirect light adds no delay of its own: within the same 6 frames it makes at least
+  the share of its settled change that the surface cache it reads has made. (Amended 2026-12-09 by the human at the
+  Phase 5 gate: the surface cache of Milestone 2 makes 11% and 32% of the roof change in 6 frames, so 90% of the
+  indirect light is out of this milestone's reach.)
 - **SC-307**: At the silhouette of a thin column in front of a wall at least four times brighter, pixels of the
   column within two pixels of the edge take at most 10% of the difference toward the wall's indirect light.
 - **SC-308**: On a sphere in a lit room, indirect light changes by at most 0.02 between neighbouring pixels along

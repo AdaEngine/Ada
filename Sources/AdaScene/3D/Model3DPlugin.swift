@@ -224,7 +224,9 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
         }
 
         let isMotion = world.getResource(ActiveMotion3DPass.self)?.isEnabled == true
-        let isContact = world.getResource(ActiveContactDepth3DPass.self)?.isEnabled == true
+        // The prepass of dynamic global illumination draws what the contact prepass draws, and its normals.
+        let isDepthNormal = world.getResource(ActiveGIDepthNormal3DPass.self)?.isEnabled == true
+        let isContact = world.getResource(ActiveContactDepth3DPass.self)?.isEnabled == true || isDepthNormal
         let edges = !isMotion && !isContact && world.getResource(Wireframe3DResources.self)?.drawingEdges == true
         let pbrMaterial = item.material as? PBRMaterial
         let decals = !isMotion && !isContact && !edges && pbrMaterial.map(Decal3D.supports) == true
@@ -264,7 +266,10 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
             )
         }
         var pipeline: any RenderPipeline
-        if isContact {
+        if isDepthNormal {
+            let pipelines = world.getRefResource(RenderPipelines<GlobalIlluminationDepthNormal3DPipeline>.self)
+            pipeline = pipelines.wrappedValue.pipeline(for: Shadow3DConfiguration(vertex: part.vertexDescriptor, morph: morphed), device: renderDevice)
+        } else if isContact {
             let pipelines = world.getRefResource(RenderPipelines<ContactDepth3DPipeline>.self)
             pipeline = pipelines.wrappedValue.pipeline(for: Shadow3DConfiguration(vertex: part.vertexDescriptor, morph: morphed), device: renderDevice)
         } else if isMotion {
@@ -281,8 +286,8 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
                     material: graph,
                     base: pipeline,
                     device: renderDevice,
-                    variant: "pbr:\(isMotion):\(isContact):\(drawConfiguration.blended):\(drawConfiguration.temporalDepth):\(drawConfiguration.features.rawValue)",
-                    features: drawConfiguration.features,
+                    variant: "pbr:\(isMotion):\(isContact):\(isDepthNormal):\(drawConfiguration.blended):\(drawConfiguration.temporalDepth):\(drawConfiguration.features.rawValue)",
+                    features: isDepthNormal ? drawConfiguration.features.union(.depthNormal) : drawConfiguration.features,
                     template: ShaderGraph3DPipeline.surfaceTemplatePath(isContact ? "directional_shadow_3d" : (isMotion ? "motion_3d" : "flat3d"))
                 )
             } catch {

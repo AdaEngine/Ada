@@ -75,8 +75,11 @@ extension Render3DGPUTests {
         static let floorPixel = (x: 320, y: 440)
         static let ceilingPixel = (x: 320, y: 20)
 
+        /// The render scale of temporal upscaling for the rooms built in this task, if they upscale (User Story 5.2).
+        @TaskLocal static var temporalRenderScale: Float?
+
         static func room(offset: Vector3 = .zero, thickness: Float = 0.3) async throws -> Room {
-            let scene = try await BakedLighting.scene()
+            let scene = try await BakedLighting.scene(temporalRenderScale: Self.temporalRenderScale)
             let white = Texture2D(image: Image(width: 1, height: 1, color: .white))
             let sky = BakedLighting.texture(width: 2, height: 1) { _, _ in [0.8, 0.8, 0.8, 1] }
             let black = BakedLighting.texture(width: 2, height: 2) { _, _ in [0, 0, 0, 1] }
@@ -128,6 +131,12 @@ extension Render3DGPUTests {
             #expect(room.statistics?.snapshots.isEmpty == true)
             #expect(room.volumes?.isEmpty == true)
             #expect(room.cacheVolumes?.isEmpty == true, "The surface cache allocates nothing while the method is off.")
+            // The views are a value: read them again after each change.
+            func probeCounters() async throws -> ScreenProbeCounters? {
+                let views = try #require(room.scene.app.getSubworldBuilder(by: .renderWorld)?.getResource(SkyVisibility3DViews.self))
+                return try await views.screenProbeCounters(view: room.scene.camera.id)
+            }
+            #expect(try await probeCounters() == nil, "No probes exist while the method is off.")
 
             try room.setMethod(.dynamic)
             _ = try await room.settle()
@@ -135,6 +144,13 @@ extension Render3DGPUTests {
             #expect(room.volumes?.keys.contains(room.scene.camera.id) == true)
             #expect(room.cacheVolumes?.keys.contains(room.scene.camera.id) == true)
             #expect(room.snapshot?.active == .dynamic)
+            #expect(try await probeCounters() != nil)
+            // The public status reports the same probes (FR-312).
+            let published = try await room.statistics?.screenProbeCounters(for: room.scene.camera.id)
+            #expect((published?.validProbes ?? 0) > 0, "The public counters see the placed probes: \(String(describing: published))")
+            let snapshot = try #require(room.snapshot)
+            #expect(snapshot.regularProbes > 0)
+            #expect(snapshot.probeMemoryBytes > 0 && snapshot.probeMemoryBytes < snapshot.memoryBytes, "\(snapshot)")
 
             try room.setMethod(.off)
             let after = try await room.render(frames: 4)
@@ -142,6 +158,8 @@ extension Render3DGPUTests {
             #expect(room.statistics?.snapshots.isEmpty == true)
             #expect(room.volumes?.isEmpty == true)
             #expect(room.cacheVolumes?.isEmpty == true)
+            #expect(try await probeCounters() == nil, "Turning the method off releases the probes.")
+            #expect(try await room.statistics?.screenProbeCounters(for: room.scene.camera.id) == nil)
             #expect(GoldenFrame.compare(after, before, tolerance: GoldenFrame.activeTolerance).passes(GoldenFrame.activeTolerance))
         }
 
@@ -428,10 +446,12 @@ extension Render3DGPUTests {
             let view = try await room.render(frames: 4)
             try Self.save(view, "gi-ball-on-thin-floor")
             // The lower half of the ball faces the ground, which hides the sky from it. The trace used to start two
-            // voxels out, below the ground, and saw the sky through it: a bright edge under a dark band.
+            // voxels out, below the ground, and saw the sky through it: a bright edge under a dark band. The window
+            // holds the lowest rows of the ball only: the ground right at the contact takes the light of screen probes
+            // a tile away (specification 014, decided by the human on 2026-12-08), which the article documents.
             var brightest: Float = 0
-            for y in 308...316 {
-                for x in 312...328 {
+            for y in 306...312 {
+                for x in 314...326 {
                     brightest = max(brightest, view.getPixel(x: x, y: y).green)
                 }
             }

@@ -127,18 +127,14 @@ public struct GlobalIlluminationDebug3DRenderNode: RenderNode {
         guard let field = resources.frames[view] else {
             return
         }
+        // The sky visibility, indirect light and probe views show the screen probes evaluated at every half-resolution
+        // pixel; the probe view has the probes marked on the indirect light.
         var visibility: Texture2D = .whiteTexture
-        if mode == .skyVisibility {
-            guard let traced = sky.latest(view: view) else {
+        if mode == .skyVisibility || mode == .indirectLight || mode == .screenProbes {
+            guard let evaluated = sky.latestEvaluated(view: view) else {
                 return
             }
-            visibility = traced
-        }
-        if mode == .indirectLight {
-            guard let traced = sky.latestIndirect(view: view) else {
-                return
-            }
-            visibility = traced
+            visibility = mode == .skyVisibility ? evaluated.sky : evaluated.indirect
         }
         // The views that do not read the surface cache bind the field volumes in its place.
         var albedo = field.levels
@@ -157,6 +153,7 @@ public struct GlobalIlluminationDebug3DRenderNode: RenderNode {
         case .surfaceColor: code = 3
         case .surfaceLight: code = 4
         case .indirectLight: code = 5
+        case .screenProbes: code = 6
         case .none: return
         }
         let render = camera.viewport.rect

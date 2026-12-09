@@ -3,6 +3,7 @@ import ada_engine::tonemapping::adaLinearToSrgb;
 import ada_engine::shadow_pcf::{adaDirectionalShadowPCF, adaDirectionalShadowPCSS, adaNearestShadowDepth};
 import ada_engine::baked_diffuse::adaBakedDiffuse;
 import ada_engine::distance_field::{adaDistanceFieldVisibility, distanceField};
+@if(ADA_SKY_VISIBILITY) import package::screen_probe_common::{screenProbeWeights, screenProbeIrradiance, screenProbeSky, ScreenProbeWeights};
 @if(ADA_MORPH) import ada_engine::morph::applyMorph;
 
 // WESL port of flat3d.glsl. Retained resources keep their original binding slots.
@@ -130,14 +131,13 @@ struct SurfaceLighting3DUniform {
 @if(ADA_DECALS) @group(0) @binding(53) var decalProjection: texture_2d<f32>;
 @if(ADA_DECALS) @group(0) @binding(54) var decalAtlas: texture_2d<f32>;
 @if(ADA_DECALS) @group(0) @binding(55) var decalSampler: sampler;
-// Half resolution: r is the visibility of the sky, g the camera distance it was traced at.
-@if(ADA_SKY_VISIBILITY) @group(0) @binding(56) var u_SkyVisibility: texture_2d<f32>;
-
-// Dynamic global illumination (specification 013): bounced light in rgb and the part of the sun that the scene
-// field lets through in alpha, both traced at half resolution.
-@if(ADA_SKY_VISIBILITY) @group(0) @binding(62) var u_Indirect: texture_2d<f32>;
-// The part of each additional directional light that the scene field lets through, in rgb, in their order.
-@if(ADA_SKY_VISIBILITY) @group(0) @binding(63) var u_AdditionalVisibility: texture_2d<f32>;
+// Dynamic global illumination (specifications 013 and 014). The sky and the bounced light come from the screen probes,
+// whose records and harmonics `screen_probe_common` binds at 65, 66 and 67.
+// The part of each directional light that the scene field lets through: the additional lights in rgb, in their order,
+// and the sun in alpha.
+@if(ADA_SKY_VISIBILITY) @group(0) @binding(63) var u_DirectionalVisibility: texture_2d<f32>;
+// The half-resolution prepass: the octahedral world normal in xy and the view depth in z, 0 where nothing drew.
+@if(ADA_SKY_VISIBILITY) @group(0) @binding(64) var u_GlobalIlluminationNormals: texture_2d<f32>;
 
 @if(ADA_DECALS)
 fn decalProjectionTexel(index: u32) -> vec4f {
@@ -575,77 +575,88 @@ fn samplePrefiltered(inputDirection: vec3f, roughness: f32) -> vec3f {
     return mix(left, right, layer - lower);
 }
 
+// The screen probe light of the fragment: rgb the bounced light, alpha the visible sky, as irradiance over pi around
+// the shading normal. Set once per fragment by `adaPrepareProbeLight`.
+@if(ADA_SKY_VISIBILITY) var<private> g_ProbeLight: vec4f = vec4f(0.0, 0.0, 0.0, 1.0);
+// The probes and weights behind `g_ProbeLight`, reused for the sky around the reflection.
+@if(ADA_SKY_VISIBILITY) var<private> g_ProbeWeights: ScreenProbeWeights;
+
+// Evaluates the screen probes at the fragment (research.md R7), with the shading normal in view space.
 @if(ADA_SKY_VISIBILITY)
-fn adaSkyVisibility() -> f32 {
-    // Depth-aware upsampling, so that light does not bleed across silhouettes.
-    let size = vec2i(textureDimensions(u_SkyVisibility, 0));
-    let coordinate = Input.position.xy * 0.5 - vec2f(0.5);
-    let base = vec2i(floor(coordinate));
-    let t = coordinate - floor(coordinate);
-    let distance = length(Input.viewPosition);
-    var sum = 0.0;
-    var total = 0.0;
-    for (var i = 0; i < 4; i += 1) {
-        let offset = vec2i(i & 1, i >> 1);
-        let texel = textureLoad(u_SkyVisibility, clamp(base + offset, vec2i(0), size - vec2i(1)), 0);
-        let bilinear = abs(1.0 - f32(offset.x) - t.x) * abs(1.0 - f32(offset.y) - t.y);
-        let weight = (bilinear + 0.001) * exp(-abs(texel.g - distance) / (0.02 * distance + 0.02));
-        sum += texel.r * weight;
-        total += weight;
+fn adaPrepareProbeLight(shadingNormal: vec3f) {
+    let inverseView = upperLeft(ibl.u_EnvironmentInverseView);
+    // The probes stand on the side of a surface that faces the camera.
+    var geometric = Input.viewNormal;
+    if dot(geometric, -Input.viewPosition) < 0.0 {
+        geometric = -geometric;
     }
-    if total < 1.0e-6 {
-        return textureLoad(u_SkyVisibility, clamp(vec2i(Input.position.xy * 0.5), vec2i(0), size - vec2i(1)), 0).r;
-    }
-    return sum / total;
+    let tiles = (textureDimensions(u_GlobalIlluminationNormals, 0) + vec2u(7u)) / 8u;
+    g_ProbeWeights = screenProbeWeights(
+        Input.position.xy, Input.worldPosition, normalize(inverseView * geometric), abs(Input.viewPosition.z), tiles
+    );
+    g_ProbeLight = screenProbeIrradiance(g_ProbeWeights, normalize(inverseView * shadingNormal));
 }
 
-// The light that other surfaces send back, from the surface cache, in rgb; the sun visibility of the scene field in
-// alpha. The half-resolution texels are weighted by how well their camera distance matches the fragment.
+@if(ADA_SKY_VISIBILITY)
+fn adaSkyVisibility() -> f32 {
+    return g_ProbeLight.a;
+}
+
+// research.md R10: the sky that the probes see around a world reflection direction, the same cosine-convolved L1
+// evaluation as the diffuse sky, narrowed for smooth surfaces so that a glossy floor in a closed room stays dark.
+@if(ADA_SKY_VISIBILITY)
+fn adaReflectionVisibility(direction: vec3f, roughness: f32) -> f32 {
+    let seen = screenProbeSky(g_ProbeWeights, normalize(direction));
+    return pow(clamp(seen, 0.0, 1.0), 1.0 + 2.0 * (1.0 - clamp(roughness, 0.0, 1.0)));
+}
+
+// The light that other surfaces send back, from the surface cache through the screen probes.
 @if(ADA_SKY_VISIBILITY)
 fn adaDynamicLight() -> vec4f {
-    let size = vec2i(textureDimensions(u_Indirect, 0));
+    return vec4f(g_ProbeLight.rgb, 1.0);
+}
+
+// The visibility of the directional lights: the additional lights in rgb, the sun in alpha. The half-resolution
+// texels are weighted by how well the prepass surface matches the fragment, in view depth and in normal, so that a
+// shadow does not bleed across a silhouette or onto a crease.
+@if(ADA_SKY_VISIBILITY)
+fn adaDirectionalVisibility() -> vec4f {
+    let size = vec2i(textureDimensions(u_DirectionalVisibility, 0));
     let coordinate = Input.position.xy * 0.5 - vec2f(0.5);
     let base = vec2i(floor(coordinate));
     let t = coordinate - floor(coordinate);
-    let distance = length(Input.viewPosition);
+    let depth = abs(Input.viewPosition.z);
+    let normal = normalize(upperLeft(ibl.u_EnvironmentInverseView) * Input.viewNormal);
     var sum = vec4f(0.0);
     var total = 0.0;
     for (var i = 0; i < 4; i += 1) {
         let offset = vec2i(i & 1, i >> 1);
         let texel = clamp(base + offset, vec2i(0), size - vec2i(1));
         let bilinear = abs(1.0 - f32(offset.x) - t.x) * abs(1.0 - f32(offset.y) - t.y);
-        let weight = (bilinear + 0.001) * exp(-abs(textureLoad(u_SkyVisibility, texel, 0).g - distance) / (0.02 * distance + 0.02));
-        sum += textureLoad(u_Indirect, texel, 0) * weight;
+        let surface = textureLoad(u_GlobalIlluminationNormals, texel, 0);
+        var weight = bilinear + 0.001;
+        if surface.z > 0.0 {
+            let texelNormal = adaDecodeNormal(surface.xy);
+            // Either side: a two-sided surface's prepass normal faces the camera.
+            let facing = abs(dot(texelNormal, normal));
+            weight *= exp(-abs(surface.z - depth) / (0.02 * depth + 0.02)) * facing * facing * facing * facing;
+        }
+        sum += textureLoad(u_DirectionalVisibility, texel, 0) * weight;
         total += weight;
     }
     if total < 1.0e-6 {
-        return textureLoad(u_Indirect, clamp(vec2i(Input.position.xy * 0.5), vec2i(0), size - vec2i(1)), 0);
+        return textureLoad(u_DirectionalVisibility, clamp(vec2i(Input.position.xy * 0.5), vec2i(0), size - vec2i(1)), 0);
     }
     return sum / total;
 }
 
-// The visibility of the additional directional lights, upsampled like the bounced light.
 @if(ADA_SKY_VISIBILITY)
-fn adaAdditionalVisibility() -> vec3f {
-    let size = vec2i(textureDimensions(u_AdditionalVisibility, 0));
-    let coordinate = Input.position.xy * 0.5 - vec2f(0.5);
-    let base = vec2i(floor(coordinate));
-    let t = coordinate - floor(coordinate);
-    let distance = length(Input.viewPosition);
-    var sum = vec3f(0.0);
-    var total = 0.0;
-    for (var i = 0; i < 4; i += 1) {
-        let offset = vec2i(i & 1, i >> 1);
-        let texel = clamp(base + offset, vec2i(0), size - vec2i(1));
-        let bilinear = abs(1.0 - f32(offset.x) - t.x) * abs(1.0 - f32(offset.y) - t.y);
-        let weight = (bilinear + 0.001) * exp(-abs(textureLoad(u_SkyVisibility, texel, 0).g - distance) / (0.02 * distance + 0.02));
-        sum += textureLoad(u_AdditionalVisibility, texel, 0).rgb * weight;
-        total += weight;
+fn adaDecodeNormal(encoded: vec2f) -> vec3f {
+    var normal = vec3f(encoded, 1.0 - abs(encoded.x) - abs(encoded.y));
+    if normal.z < 0.0 {
+        normal = vec3f((vec2f(1.0) - abs(encoded.yx)) * select(vec2f(-1.0), vec2f(1.0), encoded >= vec2f(0.0)), normal.z);
     }
-    if total < 1.0e-6 {
-        return textureLoad(u_AdditionalVisibility, clamp(vec2i(Input.position.xy * 0.5), vec2i(0), size - vec2i(1)), 0).rgb;
-    }
-    return sum / total;
+    return normalize(normal);
 }
 
 @if(!ADA_SKY_VISIBILITY)
@@ -678,7 +689,10 @@ fn environmentLighting(
         let bend = g_Anisotropy * clamp(5.0 * roughness, 0.0, 1.0);
         reflectionNormal = normalize(inverseView * normalize(mix(normal, anisotropicNormal, bend)));
     }
-    let reflected = samplePrefiltered(reflect(-worldView, reflectionNormal), roughness);
+    var reflected = samplePrefiltered(reflect(-worldView, reflectionNormal), roughness);
+    @if(ADA_SKY_VISIBILITY) {
+        reflected *= adaReflectionVisibility(reflect(-worldView, reflectionNormal), roughness);
+    }
     let lutSize = vec2f(textureDimensions(u_BRDF, 0));
     let lutUV = clamp(vec2f(ndotv, roughness), vec2f(0.5) / lutSize, vec2f(1.0) - vec2f(0.5) / lutSize);
     let lut = textureSampleLevel(u_BRDF, u_IBLSampler, lutUV, 0.0).rg;
@@ -722,7 +736,9 @@ fn cotangentFrame(normal: vec3f, uvX: vec2f, uvY: vec2f) -> mat3x3f {
     let positionXPerpendicular = cross(normal, g_PositionDx);
     let tangent = positionYPerpendicular * uvX.x + positionXPerpendicular * uvY.x;
     let bitangent = positionYPerpendicular * uvX.y + positionXPerpendicular * uvY.y;
-    let scale = inverseSqrt(max(max(dot(tangent, tangent), dot(bitangent, bitangent)), 0.000001));
+    // The products of screen derivatives are tiny on a distant or large surface (about 1e-10 for a wall a few metres
+    // away), so the floor only guards against a zero frame and must stay far below them.
+    let scale = inverseSqrt(max(max(dot(tangent, tangent), dot(bitangent, bitangent)), 1.0e-30));
     return mat3x3f(tangent * scale, bitangent * scale, normal);
 }
 
@@ -747,6 +763,12 @@ fn materialNormal() -> vec3f {
     return normalize(cotangentFrame(normal, coordinate.dx, coordinate.dy) * tangentNormal);
 }
 
+// Whether the last cascade looked up covered the receiver: inside its projection.
+var<private> g_CascadeInside: bool = false;
+// How much the sun's shadow map covers the receiver: 1 inside a cascade, falling to 0 across the last cascade's
+// blend band, 0 beyond it and for a light without shadow maps (research.md R9).
+var<private> g_CascadeCoverage: f32 = 0.0;
+
 fn cascadeVisibility(cascade: i32, normal: vec3f, lightDirection: vec3f) -> f32 {
     var shadowMatrix = directional.u_ShadowViewProjection;
     if cascade == 1 {
@@ -757,9 +779,11 @@ fn cascadeVisibility(cascade: i32, normal: vec3f, lightDirection: vec3f) -> f32 
     let position = shadowMatrix * vec4f(Input.worldPosition, 1.0);
     let projected = position.xyz / position.w;
     let localUV = projected.xy * vec2f(0.5, -0.5) + vec2f(0.5);
+    g_CascadeInside = false;
     if projected.z < 0.0 || projected.z > 1.0 || any(localUV < vec2f(0.0)) || any(localUV > vec2f(1.0)) {
         return 1.0;
     }
+    g_CascadeInside = true;
     let atlas = directional.u_ShadowAtlas;
     let count = max(directional.u_CascadeSplits.w, 1.0);
     let uv = vec2f((localUV.x + f32(cascade)) / count, localUV.y);
@@ -779,6 +803,7 @@ fn cascadeVisibility(cascade: i32, normal: vec3f, lightDirection: vec3f) -> f32 
 
 fn directionalShadow(normal: vec3f, lightDirection: vec3f) -> f32 {
     let splits = directional.u_CascadeSplits;
+    g_CascadeCoverage = 0.0;
     if Input.shadowFlags.x < 0.5 || directional.u_ShadowParameters.x < 0.5 {
         return 1.0;
     }
@@ -790,15 +815,26 @@ fn directionalShadow(normal: vec3f, lightDirection: vec3f) -> f32 {
     var cascade = select(select(2, 1, depth <= splits.y), 0, depth <= splits.x);
     cascade = min(cascade, count - 1);
     var visibility = cascadeVisibility(cascade, normal, lightDirection);
+    var coverage = select(0.0, 1.0, g_CascadeInside);
     if cascade < count - 1 {
         let edge = select(splits.y, splits.x, cascade == 0);
         let start = select(splits.x, 0.0, cascade == 0);
         let width = (edge - start) * directional.u_ShadowAtlas.z;
         if width > 0.0 && depth > edge - width {
             let next = cascadeVisibility(cascade + 1, normal, lightDirection);
-            visibility = mix(visibility, next, smoothstep(edge - width, edge, depth));
+            let blend = smoothstep(edge - width, edge, depth);
+            visibility = mix(visibility, next, blend);
+            coverage = mix(coverage, select(0.0, 1.0, g_CascadeInside), blend);
+        }
+    } else {
+        // Across the last cascade's blend band the field takes over (research.md R9), so no seam shows at the split.
+        let start = select(select(splits.y, splits.x, cascade == 1), 0.0, cascade == 0);
+        let width = (splits.z - start) * directional.u_ShadowAtlas.z;
+        if width > 0.0 && depth > splits.z - width {
+            coverage *= 1.0 - smoothstep(splits.z - width, splits.z, depth);
         }
     }
+    g_CascadeCoverage = coverage;
     return visibility;
 }
 
@@ -930,7 +966,7 @@ fn additionalLighting(normal: vec3f, viewDirection: vec3f, baseColor: vec3f, met
     var fieldVisibility = vec3f(1.0);
     @if(ADA_SKY_VISIBILITY) {
         if localLighting.u_LightCounts.x > 0.5 && Input.shadowFlags.x > 0.5 {
-            fieldVisibility = adaAdditionalVisibility();
+            fieldVisibility = adaDirectionalVisibility().rgb;
         }
     }
     for (var i = 0; i < 3; i++) {
@@ -1604,12 +1640,16 @@ fn flat3d_fragment(input: Flat3DVertex, @builtin(front_facing) frontFacing: bool
     // The sun term is multiplied by n.l, so surfaces facing away from it skip the cascade lookups. The clearcoat
     // follows the geometric normal and can still be lit there.
     let coatLit = hasClearcoat();
-    var shadowVisibility = 1.0;
+    var mapVisibility = 1.0;
     if normalLight > 0.0 || coatLit {
-        shadowVisibility = directionalShadow(normal, lightDirection);
+        mapVisibility = directionalShadow(normal, lightDirection);
     }
+    var shadowVisibility = mapVisibility;
+    // Contact and mesh distance field shadows, which apply under either rule below.
+    var otherVisibility = 1.0;
     if surfaceLighting.u_ContactQuality.z > 0.5 {
-        shadowVisibility *= contactVisibility(normal, lightDirection, surfaceLighting.u_Contact.y);
+        otherVisibility = contactVisibility(normal, lightDirection, surfaceLighting.u_Contact.y);
+        shadowVisibility *= otherVisibility;
     }
     var distanceFieldVisibility = 1.0;
     let sdfTrace = distanceField.u_SDFTrace;
@@ -1625,15 +1665,21 @@ fn flat3d_fragment(input: Flat3DVertex, @builtin(front_facing) frontFacing: bool
             distanceField.u_SDFCountsDistance.w
         );
         shadowVisibility *= distanceFieldVisibility;
+        otherVisibility *= distanceFieldVisibility;
     }
-    // The scene field of dynamic global illumination blocks the sun; with a shadow map the smaller visibility wins.
+    // The scene field of dynamic global illumination blocks the sun where its shadow map does not reach: a cascade
+    // that covers the receiver decides alone, so no soft field fringe surrounds its sharp shadow (research.md R9).
     @if(ADA_SKY_VISIBILITY) {
-        if Input.shadowFlags.x > 0.5 && (normalLight > 0.0 || coatLit) && shadowVisibility > 0.0 {
-            shadowVisibility = min(shadowVisibility, adaDynamicLight().a);
+        if Input.shadowFlags.x > 0.5 && (normalLight > 0.0 || coatLit) && g_CascadeCoverage < 1.0 {
+            let field = adaDirectionalVisibility().a;
+            shadowVisibility = otherVisibility * mix(field, mapVisibility, g_CascadeCoverage);
         }
     }
     var directLighting = evaluateDirect(normal, viewDirection, lightDirection, baseColor.rgb, metallic, roughness, radiance) * shadowVisibility;
     directLighting += additionalLighting(normal, viewDirection, baseColor.rgb, metallic, roughness);
+    @if(ADA_SKY_VISIBILITY) {
+        adaPrepareProbeLight(normal);
+    }
     var ambient = baseColor.rgb * (1.0 - metallic) * max(directional.u_LightRadianceAmbient.w, 0.0) * adaSkyVisibility();
     let baked = adaBakedDiffuse(
         Input.worldPosition, normalize(upperLeft(ibl.u_EnvironmentInverseView) * normal), Input.textureCoordinate1,

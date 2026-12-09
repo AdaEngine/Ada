@@ -230,6 +230,8 @@ public struct Core3DPlugin: Plugin, DeferredRenderSnapshotPlugin {
             .insertResource(SurfaceLighting3DViews())
             .insertResource(ActiveContactDepth3DPass())
             .insertResource(RenderPipelines(configurator: ContactDepth3DPipeline()))
+            .insertResource(ActiveGIDepthNormal3DPass())
+            .insertResource(RenderPipelines(configurator: GlobalIlluminationDepthNormal3DPipeline()))
             .insertResource(ExtractedDebugLines3D())
             .insertResource(DebugDraw3DResources())
             .addSystem(ExtractDebugDraw3DSystem.self, on: .extract)

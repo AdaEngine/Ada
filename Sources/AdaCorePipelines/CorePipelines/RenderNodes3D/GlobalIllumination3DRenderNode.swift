@@ -184,7 +184,12 @@ public struct GlobalIllumination3DRenderNode: RenderNode {
                 + cacheBytes + resolution.surfaceMemoryBytes
             snapshot.cacheMemoryBytes = cacheBytes
             snapshot.updatedBricks = update.field.bricks.count
-            statistics.record(snapshot, view: source.entityId)
+            if let grid = ScreenProbeGrid3D(renderSize: size) {
+                snapshot.regularProbes = grid.tileCount
+                snapshot.extraProbeBudget = grid.extraBudget
+                snapshot.probeMemoryBytes = grid.memoryBytes
+            }
+            statistics.record(snapshot, view: source.entityId, probes: sky.latestProbes(view: source.entityId))
         }
         if let submitted {
             if let metrics {

@@ -20,7 +20,9 @@ pass, whose four channels hold the sun and the three additional lights.
 
 - **Tiles**: `ceil(width / 16) x ceil(height / 16)` render pixels; 120 x 68 = 8,160 at 1920x1080.
 - **Regular probes**: one per tile, index `tile`. Invalid when the tile has no valid pixel.
-- **Extra probes**: budget `tiles / 2` = 4,080, indices after the regular ones. Up to four per tile.
+- **Extra probes**: budget `tiles / 2` = 4,080, indices after the regular ones. Up to four per tile. The budget is
+  also clamped to 65,536 (the 16-bit slots of a tile record) and to the probes a 16,384-texel light atlas holds
+  (262,144), which only views above about 8K render width reach.
 - **Probe record** (storage buffer, 32 bytes): world position (xyz) and view depth (w); octahedral normal (xy),
   pixel in half resolution (packed), flags (regular, extra, valid, history rejected).
 - **Tile record** (storage buffer, 16 bytes): number of extra probes and their indices (four 16-bit values packed in
@@ -72,7 +74,7 @@ around the shading normal (diffuse) or the reflection direction (R10).
 ## Limits and validation
 
 - Tile size 16 and the 8x8 directions per probe are fixed for this milestone; the extra budget is clamped to
-  `[0, tiles]`.
+  `[0, tiles]`, to 65,536 and to the atlas limit above.
 - A view whose render size is zero or whose half size has no tile allocates nothing.
 - Debug view `screenProbes` (`GlobalIlluminationDebugView3D`) decodes from scenes; unknown values still decode to
   `.none` (Milestone 1 behaviour).

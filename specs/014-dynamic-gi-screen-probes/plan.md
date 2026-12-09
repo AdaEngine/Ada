@@ -84,7 +84,8 @@ New (the scope grows through the runner `scope` command as files are added):
 
 ```text
 Sources/AdaCorePipelines/Assets/Shaders/directional_visibility_3d.wesl
-Sources/AdaCorePipelines/Assets/Shaders/global_illumination_trace_3d.wesl
+Sources/AdaCorePipelines/Assets/Shaders/global_illumination_trace_3d.wgsl
+Sources/AdaCorePipelines/Assets/Shaders/screen_probe_common.wgsl
 Sources/AdaCorePipelines/Assets/Shaders/screen_probe_place_3d.wesl
 Sources/AdaCorePipelines/Assets/Shaders/screen_probe_trace_3d.wesl
 Sources/AdaCorePipelines/Assets/Shaders/screen_probe_filter_3d.wesl
@@ -110,7 +111,9 @@ Sources/AdaCorePipelines/CorePipelines/Core3DPlugin.swift
 Sources/AdaCorePipelines/CorePipelines/GlobalIllumination/GlobalIllumination3D.swift
 Sources/AdaCorePipelines/CorePipelines/GlobalIllumination/SkyVisibility3D.swift
 Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/GlobalIllumination3DRenderNode.swift
+Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/GlobalIlluminationDebug3DRenderNode.swift
 Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/Main3DRenderNode.swift
+Sources/AdaRender/Materials/PBRMaterial.swift (a package-level `depthNormal` variant flag for shader graph materials)
 Sources/AdaScene/3D/Model3DPlugin.swift
 Sources/AdaEngine/AdaEngine.docc/Articles/3D/DynamicGlobalIllumination.md
 Editor/WebUI/assets/agent-contract.json (if the export lists the debug views or statistics)
@@ -118,7 +121,25 @@ Tests/AdaEngineTests/Render3DGlobalIlluminationTests.swift
 Tests/AdaEngineTests/Render3DSurfaceCacheTests.swift
 Tests/AdaEngineTests/Render3DPerformanceBenchmarkTests.swift
 Tests/AdaEngineTests/GlobalIllumination3DSettingsTests.swift
+script/gpu_validation_package.py (lists the new GPU test files)
 ```
+
+Deviation recorded during Phase 2: shader graph materials select their shadow variant through `PBRMaterial` feature
+flags, so the depth-normal variant needs one more package-level flag in AdaRender. The public API of AdaRender does
+not change.
+
+Deviation recorded during Phase 2 (T005): the shared trace module is `global_illumination_trace_3d.wgsl`, not
+`.wesl`, following the repository's other imported modules (`mesh_morph.wgsl`, `clouds_common.wgsl`). The
+directional visibility history is validated by clamping it to the range of the current 4x4 block (as R6 does for
+probes) instead of Milestone 2's camera-distance test, because the data model gives the directional visibility no
+distance channel; the resolve runs in `sky_visibility_filter_3d.wesl`, which the plan already reduces to the
+directional lights.
+
+Deviation recorded during Phase 3 (T009-T012): the probe records, the octahedral helpers and the R7 evaluation live
+in one more shared module, `screen_probe_common.wgsl`, which the probe passes, the main pass and the debug views
+import, so that the weights cannot drift between them. The sky visibility and indirect light debug views read the
+probes evaluated at every half-resolution pixel by an `ADA_PROBE_EVALUATE` variant of the trace shader, which runs
+only while one of those views is shown.
 
 ## AdaEngine Validation
 

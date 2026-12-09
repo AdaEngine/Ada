@@ -17,8 +17,9 @@ public enum GlobalIlluminationMethod3D: String, Codable, Sendable, CaseIterable 
 /// Developer visualization of the dynamic lighting scene representation.
 public enum GlobalIlluminationDebugView3D: String, Codable, Sendable, CaseIterable {
     /// ``surfaceColor`` shows the colour that the surface cache holds, ``surfaceLight`` the light stored in it,
-    /// and ``indirectLight`` the bounced light that reaches the image.
-    case none, distanceField, skyVisibility, surfaceColor, surfaceLight, indirectLight
+    /// and ``indirectLight`` the bounced light that reaches the image. ``screenProbes`` marks the screen probes on the
+    /// image, regular probes as squares and extra probes as diamonds, each filled with the light it gathered.
+    case none, distanceField, skyVisibility, surfaceColor, surfaceLight, indirectLight, screenProbes
 
     /// A value written by a newer engine falls back to normal rendering.
     public init(from decoder: any Decoder) throws {
@@ -118,6 +119,12 @@ public final class Render3DGlobalIlluminationStatistics: Resource, Sendable {
         public var cacheMemoryBytes = 0
         /// Directional lights that received visibility from the scene field.
         public var sunShadowed = 0
+        /// Tiles of the view: the most regular screen probes it can place.
+        public var regularProbes = 0
+        /// Extra screen probes the view may place in a frame where a tile's depth breaks.
+        public var extraProbeBudget = 0
+        /// GPU bytes of the view's screen probes, included in ``memoryBytes``.
+        public var probeMemoryBytes = 0
     }
 
     /// Whether dynamic lighting ran for the view in the last frame, so that it replaces the other indirect methods.
@@ -128,6 +135,7 @@ public final class Render3DGlobalIlluminationStatistics: Resource, Sendable {
     }
 
     private let state = Mutex<[String: Snapshot]>([:])
+    private let probes = Mutex<[Entity.ID: ScreenProbeSet3D]>([:])
 
     public init() {}
 
@@ -136,14 +144,33 @@ public final class Render3DGlobalIlluminationStatistics: Resource, Sendable {
         state.withLock { $0 }
     }
 
+    /// Downloads the screen probe counters of the view's last completed frame: probes placed, extra probes, and
+    /// probes that started again without history. Nil when the view does not run dynamic global illumination.
+    ///
+    /// The render loop never reads them back on its own; each call waits for one small GPU download.
+    public func screenProbeCounters(for view: Entity.ID) async throws -> ScreenProbeCounters? {
+        guard let set = probes.withLock({ $0[view] }) else {
+            return nil
+        }
+        return try await set.counters()
+    }
+
     func record(_ snapshot: Snapshot, view: Entity.ID) {
+        record(snapshot, view: view, probes: nil)
+    }
+
+    func record(_ snapshot: Snapshot, view: Entity.ID, probes set: ScreenProbeSet3D?) {
         state.withLock { $0["\(view)"] = snapshot }
+        probes.withLock { $0[view] = set }
     }
 
     func retain(_ views: Set<Entity.ID>) {
         let keys = Set(views.map { "\($0)" })
         state.withLock { state in
             state = state.filter { keys.contains($0.key) }
+        }
+        probes.withLock { probes in
+            probes = probes.filter { views.contains($0.key) }
         }
     }
 }
