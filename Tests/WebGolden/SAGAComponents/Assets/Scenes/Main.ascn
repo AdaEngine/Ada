@@ -1,0 +1,451 @@
+{
+  "format": "ada.scene",
+  "schemaVersion": 1,
+  "engineVersion": "1.0.0",
+  "scene": {
+    "id": "saga-components",
+    "name": "SAGA Components"
+  },
+  "entities": [
+    {
+      "id": "Camera",
+      "name": "Camera",
+      "enabled": true,
+      "components": {
+        "AdaTransform.Transform": {
+          "position": [
+            0,
+            3,
+            -12
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "AdaRender.Camera": {
+          "projection": "perspective",
+          "isActive": true,
+          "renderOrder": 0,
+          "backgroundColor": {
+            "red": 0,
+            "green": 0,
+            "blue": 0,
+            "alpha": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "Wall",
+      "name": "Wall",
+      "enabled": true,
+      "components": {
+        "AdaTransform.Transform": {
+          "position": [
+            0,
+            3,
+            5
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            30,
+            20,
+            1
+          ]
+        },
+        "AdaScene.Mesh3DComponent": {
+          "mesh": "Cube",
+          "size": 1,
+          "color": {
+            "red": 1,
+            "green": 1,
+            "blue": 1,
+            "alpha": 1
+          },
+          "metallic": 0,
+          "roughness": 0.8
+        }
+      }
+    },
+    {
+      "id": "Spot",
+      "name": "Spot",
+      "enabled": true,
+      "components": {
+        "AdaTransform.Transform": {
+          "position": [
+            0,
+            3,
+            -10
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "AdaScene.SpotLightComponent": {
+          "castShadows": false,
+          "innerConeAngle": 15,
+          "intensity": 300,
+          "outerConeAngle": 30,
+          "radiance": [
+            1,
+            0.1,
+            0.1
+          ],
+          "range": 40
+        }
+      }
+    },
+    {
+      "id": "Everything",
+      "name": "Everything",
+      "enabled": true,
+      "components": {
+        "AdaTransform.Transform": {
+          "position": [
+            900,
+            900,
+            900
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "AdaPhysics.PhysicsBody2DComponent": {
+          "angularVelocity": 0,
+          "filter": {
+            "categoryBitMask": 1,
+            "collisionBitMask": 18446744073709551615
+          },
+          "fixedRotation": false,
+          "gravityScale": 1,
+          "isTrigger": false,
+          "linearVelocity": {
+            "x": 0,
+            "y": 0
+          },
+          "massProperties": {
+            "inertia": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "mass": 1
+          },
+          "material": {
+            "density": 1,
+            "friction": 0.6,
+            "restitution": 0
+          },
+          "mode": {
+            "dynamic": {}
+          },
+          "shapes": [
+            {
+              "fixture": {
+                "box": {
+                  "_0": {
+                    "angle": 0,
+                    "halfHeight": 0.5,
+                    "halfWidth": 0.5,
+                    "offset": {
+                      "x": 0,
+                      "y": 0
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "AdaRender.Environment3D": {
+          "debugView": "none",
+          "localShadows": {
+            "isEnabled": true,
+            "maximumLights": 4
+          },
+          "postProcess": {
+            "autoExposure": {
+              "isEnabled": false,
+              "maximumEV": 3,
+              "minimumEV": -3,
+              "speedDown": 2.5,
+              "speedUp": 1
+            },
+            "bloom": {
+              "intensity": 0.20000000298023224,
+              "isEnabled": false,
+              "scatter": 0.699999988079071,
+              "softKnee": 0.5,
+              "threshold": 1
+            },
+            "colorGrading": {
+              "contrast": 1,
+              "correctionMode": "lut",
+              "curves": {
+                "blue": {
+                  "points": [
+                    {
+                      "input": 0,
+                      "output": 0
+                    },
+                    {
+                      "input": 1,
+                      "output": 1
+                    }
+                  ]
+                },
+                "green": {
+                  "points": [
+                    {
+                      "input": 0,
+                      "output": 0
+                    },
+                    {
+                      "input": 1,
+                      "output": 1
+                    }
+                  ]
+                },
+                "master": {
+                  "points": [
+                    {
+                      "input": 0,
+                      "output": 0
+                    },
+                    {
+                      "input": 1,
+                      "output": 1
+                    }
+                  ]
+                },
+                "red": {
+                  "points": [
+                    {
+                      "input": 0,
+                      "output": 0
+                    },
+                    {
+                      "input": 1,
+                      "output": 1
+                    }
+                  ]
+                }
+              },
+              "lut": null,
+              "lutIntensity": 1,
+              "saturation": 1
+            },
+            "depthOfField": {
+              "aperture": 1,
+              "focusDistance": 5,
+              "isEnabled": false,
+              "maximumBlurRadius": 10
+            },
+            "exposureEV": 0,
+            "toneMapper": "aces",
+            "vignette": {
+              "intensity": 0,
+              "radius": 0.75,
+              "smoothness": 0.4000000059604645
+            }
+          },
+          "screenSpaceReflection": {
+            "edgeFade": 0.07999999821186066,
+            "intensity": 0.699999988079071,
+            "isEnabled": true,
+            "maxDistance": 35,
+            "maxSteps": 48,
+            "stride": 0.25,
+            "thickness": 0.18000000715255737
+          },
+          "skybox": {
+            "groundColor": {
+              "alpha": 1,
+              "blue": 0.10999999940395355,
+              "green": 0.09000000357627869,
+              "red": 0.07999999821186066
+            },
+            "horizonColor": {
+              "alpha": 1,
+              "blue": 0.8199999928474426,
+              "green": 0.7200000286102295,
+              "red": 0.6200000047683716
+            },
+            "intensity": 1,
+            "isEnabled": true,
+            "starfield": {
+              "density": 0.18000000715255737,
+              "intensity": 2,
+              "isEnabled": false,
+              "seed": 0,
+              "size": 1
+            },
+            "texture": null,
+            "zenithColor": {
+              "alpha": 1,
+              "blue": 0.550000011920929,
+              "green": 0.2800000011920929,
+              "red": 0.11999999731779099
+            }
+          }
+        },
+        "AdaRender.Visibility": {
+          "value": "visible"
+        },
+        "AdaScene.DirectionalLightComponent": {
+          "castShadows": true,
+          "intensity": 0,
+          "radiance": [
+            1,
+            1,
+            1
+          ]
+        },
+        "AdaScene.Mesh3DComponent": {
+          "castShadows": true,
+          "color": {
+            "alpha": 1,
+            "blue": 1,
+            "green": 1,
+            "red": 1
+          },
+          "mesh": "Cube",
+          "metallic": 0,
+          "receiveShadows": true,
+          "roughness": 0.5,
+          "size": 1
+        },
+        "AdaScene.ModelAnimationPlayback3DComponent": {
+          "clip": "",
+          "isPlaying": true,
+          "repeats": true,
+          "speed": 1,
+          "synchronizePhase": false,
+          "transitionDuration": 0.22
+        },
+        "AdaScene.PointLightComponent": {
+          "castShadows": true,
+          "intensity": 1,
+          "radiance": [
+            1,
+            1,
+            1
+          ],
+          "range": 10,
+          "shadowBias": 0.002,
+          "shadowPriority": 0,
+          "shadowSlopeBias": 0.004
+        },
+        "AdaSprite.Mesh2D": {
+          "color": {
+            "alpha": 1,
+            "blue": 1,
+            "green": 1,
+            "red": 1
+          },
+          "mesh": "Quad",
+          "size": 64
+        },
+        "AdaSprite.Sprite": {
+          "anchor": {
+            "x": 0,
+            "y": 0
+          },
+          "flipX": false,
+          "flipY": false,
+          "imageMode": {
+            "stretch": {}
+          },
+          "size": null,
+          "texture": null,
+          "tintColor": {
+            "alpha": 1,
+            "blue": 1,
+            "green": 1,
+            "red": 1
+          }
+        },
+        "AdaPhysics.PhysicsBody3DComponent": {
+          "angularVelocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "gravityScale": 1,
+          "isTrigger": false,
+          "linearVelocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "massProperties": {
+            "inertia": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "mass": 1
+          },
+          "material": {
+            "density": 1,
+            "friction": 0.6,
+            "restitution": 0
+          },
+          "mode": {
+            "dynamic": {}
+          },
+          "shapes": [
+            {
+              "fixture": {
+                "box": {
+                  "_0": {
+                    "center": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "halfExtents": {
+                      "x": 0.5,
+                      "y": 0.5,
+                      "z": 0.5
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -3,6 +3,7 @@ import AdaAssets
 import AdaEngine
 import AdaScriptCompilerCore
 import AdaScripting
+import AdaStudioCore
 import AdaUIDescription
 import Foundation
 #if os(WASI)
@@ -131,6 +132,17 @@ final class PlayerAgentBridge {
                 switch name {
                 case "AdaPhysics.PhysicsBody2DComponent": _ = try JSONDecoder().decode(PhysicsBody2DComponent.self, from: data)
                 case "AdaScene.PointLightComponent": _ = try JSONDecoder().decode(PointLightComponent.self, from: data)
+                case "AdaScene.SpotLightComponent":
+                    try PlayerSceneComponents.validateSpotLight(JSONDecoder().decode(StudioValue.self, from: data))
+                    _ = try JSONDecoder().decode(SpotLightComponent.self, from: data)
+                case "AdaScene.ModelAnimationPlayback3DComponent":
+                    // The Player fills missing keys with engine defaults, so the preflight does too.
+                    struct PlaybackValues: Decodable { let clip: String?; let speed: Double?; let transitionDuration: Double? }
+                    let values = try JSONDecoder().decode(PlaybackValues.self, from: data)
+                    _ = try AdaWebPlayerModelAnimationPlayback(clip: values.clip, speed: values.speed, transitionDuration: values.transitionDuration)
+                case "AdaPhysics.PhysicsBody3DComponent":
+                    try PlayerSceneComponents.validatePhysicsBody3D(JSONDecoder().decode(StudioValue.self, from: data))
+                    _ = try JSONDecoder().decode(PhysicsBody3DComponent.self, from: data)
                 case "AdaRender.Environment3D", "AdaCorePipelines.Environment3D": _ = try JSONDecoder().decode(Environment3D.self, from: data)
                 case "AdaSprite.Sprite":
                     struct SpriteValues: Decodable { let anchor: SpriteAnchor; let imageMode: SpriteImageMode }

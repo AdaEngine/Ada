@@ -221,6 +221,80 @@ test("native 64-bit values and enum spellings normalize losslessly and round-tri
     (e) => e.code === "component.integer",
   );
 });
+test("the native contract offers the spot light, model animation and 3D physics components and the browser stores them with Player validation", async () => {
+  for (const name of [
+    "AdaScene.SpotLightComponent",
+    "AdaScene.ModelAnimationPlayback3DComponent",
+    "AdaPhysics.PhysicsBody3DComponent",
+  ]) {
+    const schema = contract.components.find((c) => c.typeName === name);
+    assert.ok(schema, `${name} is missing from the contract`);
+    assert.deepEqual(schema.platforms, ["web"]);
+    assert.ok(Object.keys(schema.defaultPayload).length > 0);
+  }
+  const spot = contract.components.find(
+    (c) => c.typeName === "AdaScene.SpotLightComponent",
+  );
+  // Fields the Player ignores must not be advertised as browser features.
+  assert.deepEqual(spot.fields.map((f) => f.name).sort(), [
+    "castShadows",
+    "innerConeAngle",
+    "intensity",
+    "outerConeAngle",
+    "radiance",
+    "range",
+  ]);
+  const s = studio(3);
+  const native = [];
+  s.preview.message = async (_, payload) => {
+    assert.equal(payload.name, "validate-component-values");
+    native.push(...payload.components.map((c) => c.typeName));
+    return { valid: true };
+  };
+  await runTool(s, "editor_scene_apply", {
+    expectedRevision: await sceneRevision(s.snapshot),
+    operations: [
+      {
+        op: "createEntity",
+        name: "Lamp",
+        components: {
+          "AdaTransform.Transform": contract.components.find(
+            (c) => c.typeName === "AdaTransform.Transform",
+          ).defaultPayload,
+          "AdaScene.SpotLightComponent": spot.defaultPayload,
+          "AdaScene.ModelAnimationPlayback3DComponent":
+            contract.components.find(
+              (c) =>
+                c.typeName === "AdaScene.ModelAnimationPlayback3DComponent",
+            ).defaultPayload,
+          "AdaPhysics.PhysicsBody3DComponent": contract.components.find(
+            (c) => c.typeName === "AdaPhysics.PhysicsBody3DComponent",
+          ).defaultPayload,
+        },
+      },
+    ],
+  });
+  const lamp = s.scene.entities.find((e) => e.name === "Lamp");
+  assert.equal(
+    lamp.components["AdaScene.SpotLightComponent"].outerConeAngle,
+    35,
+  );
+  assert.equal(
+    lamp.components["AdaScene.ModelAnimationPlayback3DComponent"].speed,
+    1,
+  );
+  assert.deepEqual(native.sort(), [
+    "AdaPhysics.PhysicsBody3DComponent",
+    "AdaScene.ModelAnimationPlayback3DComponent",
+    "AdaScene.SpotLightComponent",
+  ]);
+  assert.equal(s.document.undoStack.length, 1);
+  s.document.undo();
+  assert.equal(
+    s.scene.entities.find((e) => e.name === "Lamp"),
+    undefined,
+  );
+});
 test("new sources and component attachment validate the proposed source set, commit one Undo and reject stale responses", async () => {
   const source =
     '@component(id: "game.player") struct PlayerState { @export var speed = 120.0; }';
