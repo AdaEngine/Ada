@@ -1,0 +1,256 @@
+{
+  "format": "ada.scene",
+  "schemaVersion": 1,
+  "engineVersion": "1.0.0",
+  "scene": {
+    "id": "saga-physics3d",
+    "name": "SAGA Physics 3D"
+  },
+  "entities": [
+    {
+      "id": "Camera",
+      "name": "Camera",
+      "enabled": true,
+      "components": {
+        "AdaTransform.Transform": {
+          "position": [
+            0,
+            3,
+            -12
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "AdaRender.Camera": {
+          "projection": "perspective",
+          "isActive": true,
+          "renderOrder": 0,
+          "backgroundColor": {
+            "red": 0,
+            "green": 0,
+            "blue": 0,
+            "alpha": 1
+          }
+        },
+        "AdaCorePipelines.Environment3D": {}
+      }
+    },
+    {
+      "id": "Sun",
+      "name": "Sun",
+      "enabled": true,
+      "components": {
+        "AdaTransform.Transform": {
+          "position": [
+            0,
+            10,
+            -5
+          ],
+          "rotation": [
+            0.5,
+            0,
+            0,
+            0.8660254
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "AdaScene.DirectionalLightComponent": {
+          "radiance": [
+            1,
+            1,
+            1
+          ],
+          "intensity": 3,
+          "castShadows": false
+        }
+      }
+    },
+    {
+      "id": "Floor",
+      "name": "Floor",
+      "enabled": true,
+      "components": {
+        "AdaTransform.Transform": {
+          "position": [
+            0,
+            -5,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "AdaScene.Mesh3DComponent": {
+          "mesh": "Cube",
+          "size": 10,
+          "color": {
+            "red": 0,
+            "green": 1,
+            "blue": 0,
+            "alpha": 1
+          },
+          "metallic": 0,
+          "roughness": 0.6
+        },
+        "AdaPhysics.PhysicsBody3DComponent": {
+          "mode": {
+            "static": {}
+          },
+          "isTrigger": false,
+          "gravityScale": 1,
+          "linearVelocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "angularVelocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "material": {
+            "friction": 0.6,
+            "restitution": 0,
+            "density": 1
+          },
+          "massProperties": {
+            "mass": 1,
+            "inertia": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          },
+          "shapes": [
+            {
+              "fixture": {
+                "box": {
+                  "_0": {
+                    "halfExtents": {
+                      "x": 5.0,
+                      "y": 5.0,
+                      "z": 5.0
+                    },
+                    "center": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "Cube",
+      "name": "Falling Cube",
+      "enabled": true,
+      "components": {
+        "AdaTransform.Transform": {
+          "position": [
+            0,
+            6,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "AdaScene.Mesh3DComponent": {
+          "mesh": "Cube",
+          "size": 2,
+          "color": {
+            "red": 1,
+            "green": 0,
+            "blue": 0,
+            "alpha": 1
+          },
+          "metallic": 0,
+          "roughness": 0.6
+        },
+        "AdaPhysics.PhysicsBody3DComponent": {
+          "mode": {
+            "dynamic": {}
+          },
+          "isTrigger": false,
+          "gravityScale": 1,
+          "linearVelocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "angularVelocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "material": {
+            "friction": 0.6,
+            "restitution": 0,
+            "density": 1
+          },
+          "massProperties": {
+            "mass": 1,
+            "inertia": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          },
+          "shapes": [
+            {
+              "fixture": {
+                "box": {
+                  "_0": {
+                    "halfExtents": {
+                      "x": 1.0,
+                      "y": 1.0,
+                      "z": 1.0
+                    },
+                    "center": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

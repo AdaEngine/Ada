@@ -110,8 +110,14 @@ struct PlayerAdaProjectSettings: Sendable {
         let settings: PluginSettings
         var multiplayerEnabled: Bool { enable.contains("multiplayer") && !disable.contains("multiplayer") }
     }
+    /// Project 3D physics settings; Ada Studio's defaults when the project does not customize them.
+    struct Physics3D: Sendable {
+        let gravity: Vector3
+        let subStepCount: Int32
+    }
     let inputActions: [InputAction]
     let runtime: Runtime
+    let physics3D: Physics3D
     static func load(from directory: URL) throws -> Self {
         let staged = directory.appendingPathComponent("runtime-settings.json")
         let source = FileManager.default.fileExists(atPath: staged.path) ? staged : directory.appendingPathComponent(".ada/project.json")
@@ -128,7 +134,23 @@ struct PlayerAdaProjectSettings: Sendable {
             disable: plugins["disable"].array.compactMap(\.string),
             settings: PluginSettings(multiplayer: multiplayer)
         ))
-        return Self(inputActions: actions, runtime: runtime)
+        let physics = plugins["settings"]["physics3d"]
+        var gravity = Vector3(0, -9.81, 0)
+        if physics["gravity"] != .null {
+            let values = physics["gravity"].array.compactMap(\.number)
+            guard values.count == 3, physics["gravity"].array.count == 3, values.allSatisfy(\.isFinite) else {
+                throw AdaWebPlayerProjectError.invalid("3D physics gravity must be three finite numbers")
+            }
+            gravity = Vector3(Float(values[0]), Float(values[1]), Float(values[2]))
+        }
+        var subSteps: Int32 = 2
+        if physics["subStepCount"] != .null {
+            guard let count = physics["subStepCount"].number, count.isFinite, count >= 1, count <= 16, count == count.rounded() else {
+                throw AdaWebPlayerProjectError.invalid("3D physics sub-step count must be a whole number from 1 to 16")
+            }
+            subSteps = Int32(count)
+        }
+        return Self(inputActions: actions, runtime: runtime, physics3D: Physics3D(gravity: gravity, subStepCount: subSteps))
     }
 }
 
@@ -323,6 +345,8 @@ struct PlayerScene {
         )
         self.script = script
         let components = try PlayerSceneComponents.prepare(scene: scene, script: script, project: project, directory: directory)
+        // 3D physics costs a Box3D world and a debug line pipeline, so only scenes that author a body pay for it.
+        let usesPhysics3D = !PlayerBrowserSession.editMode && scene.entities.contains { $0.components.raw["AdaPhysics.PhysicsBody3DComponent"] != nil }
         let editor = PlayerEditorBridge()
         let configuration: MultiplayerConfiguration?
         let transport: (any MultiplayerTransport)?
@@ -377,6 +401,7 @@ struct PlayerScene {
                     app.addPlugin(Core3DPlugin())
                     app.addPlugin(Model3DPlugin())
                     if !PlayerBrowserSession.editMode { app.addPlugin(Physics2DPlugin()) }
+                    if usesPhysics3D { app.addPlugin(Physics3DPlugin(gravity: settings.physics3D.gravity, subStepCount: settings.physics3D.subStepCount)) }
                     app.addPlugin(AudioPlugin())
                     app.addPlugin(Mesh2DPlugin())
                     app.addPlugin(SpritePlugin())

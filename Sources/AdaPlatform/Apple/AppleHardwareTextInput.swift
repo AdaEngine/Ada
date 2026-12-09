@@ -52,6 +52,7 @@ struct AppleHardwareTextInput {
         .escape,
         .delete,
         .home,
+        .end,
         .pageUp,
         .pageDown,
         .shift,

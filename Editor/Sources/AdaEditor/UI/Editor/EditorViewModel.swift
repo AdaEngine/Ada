@@ -115,6 +115,7 @@ final class EditorViewModel {
     var showLeftPanel = true
     var showRightPanel = false
     var showBottomPanel = false
+    @ObservationIgnored var tweaksStorage: EditorTweaksViewModel?
 
     @ObservationIgnored
     let workspaceService: any SwiftPMWorkspaceServicing

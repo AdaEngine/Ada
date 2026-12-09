@@ -123,6 +123,51 @@ installs component schemas without running gameplay systems; Game runs gameplay.
 The inspector edits authored component values, including position/quaternion/scale.
 Unknown runtime components fail with a diagnostic before scene entities spawn.
 
+### Components in the browser Player
+
+**Add component** lists only components the Player can decode and run, so a scene you build in the browser always plays.
+The list comes from the checked-in agent contract; the Player rejects any other component name with an
+"Unsupported Web Player component" diagnostic before an entity spawns. The following components are available.
+
+| Component | Browser fields | Not available in the browser |
+| --- | --- | --- |
+| Transform, Visibility, Camera, Sprite, Tile map | as before | |
+| Mesh 2D, Mesh 3D, 3D model, Audio source | as before | |
+| Directional light, Point light, Environment 3D | as before | |
+| Physics body 2D | as before | |
+| Spot light | `radiance`, `intensity`, `range`, `castShadows`, `innerConeAngle`, `outerConeAngle` | shadow bias, shadow priority, indirect intensity |
+| Model animation (playback) | `clip`, `speed`, `repeats`, `isPlaying`, `transitionDuration`, `synchronizePhase` | |
+| Physics body 3D | `mode`, `isTrigger`, `gravityScale`, `linearVelocity`, `angularVelocity`, `material`, `massProperties`, `shapes` | collision filters, joints, character controllers, ray casts |
+
+A **Spot light** lights a cone along its local +Z axis; rotate the object to aim it. Angles are half-angles in degrees, and
+the Player requires `0 <= innerConeAngle <= outerConeAngle <= 90` with `outerConeAngle` above 0, a `range` above 0 and
+at most 100 000 meters, and finite, non-negative `radiance` and `intensity`. A **Model animation** component sits on an
+object with a 3D model. `clip` names an animation inside that model; leaving it empty keeps the model's own clip. An
+unknown clip name does not fail the scene, but the whole component is skipped for that frame: the model keeps its current
+clip, speed, repeat and pause settings until the name matches a clip. `speed` may be negative to play
+backwards, and `transitionDuration` is in seconds, from 0 to 3600.
+
+A **Physics body 3D** makes an object a rigid body. `mode` is `static`, `dynamic` or `kinematic`; `shapes` needs at least one
+box or sphere shape (triangle-mesh shapes are not checked in the browser), and the Player rejects box half extents and sphere radii that are not finite and above 0, non-finite values, velocities that are not three numbers, and a negative
+`friction`, `restitution`, `density` or `mass`. Add it beside a Transform; give the visual a mesh of the same size, because the
+body is invisible. The Player starts the 3D physics world only when the scene contains a body, and then takes gravity and
+sub-steps from the project settings (`runtime.plugins.settings.physics3d`, `gravity` as three numbers and `subStepCount`
+from 1 to 16; defaults `[0, -9.81, 0]` and 2). Physics runs in Play, not in the editor viewport, and a scene without a body
+pays nothing. `Tests/WebGolden/SAGAPhysics3D` is the browser check: a cube falls onto a floor and rests on it
+(`node script/web_golden_saga.mjs <bundle> --physics3d`). `Tests/WebGolden/SAGAComponents` loads every component that
+needs no asset (`--components`).
+
+```json
+"AdaScene.SpotLightComponent": { "radiance": [1, 0.9, 0.7], "intensity": 4, "range": 12, "castShadows": true, "innerConeAngle": 15, "outerConeAngle": 30 }
+```
+
+An invalid value is refused when you edit it in the inspector and fails scene loading with a diagnostic that names the
+field. The Model animation component acts only on an object that also has a 3D model, and it does not animate in the editor
+viewport; press Play. Spot light shadow bias, priority and indirect intensity are not offered in the inspector, and a scene
+file that sets them is not checked. Components that need assets
+the browser cannot yet preload (sprite animations, particle effects, terrain) and the 2D lighting components are not
+listed; they are tracked in `specs/020-playground-component-coverage`.
+
 ### 2D meshes in the browser Player
 
 The browser Player renders the same 2D mesh component that Studio authors, `AdaSprite.Mesh2D`. Add it to an entity
