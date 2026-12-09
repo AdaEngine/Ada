@@ -52,7 +52,7 @@ enum EditorAgentKnowledge {
                         "typeName": descriptor.typeName, "description": descriptor.description,
                         "requiredComponents": descriptor.requiredComponentTypeNames,
                         "defaultPayload": try JSONSerialization.jsonObject(with: JSONEncoder().encode(descriptor.makeDefaultPayload())),
-                        "fields": descriptor.fields.map { ["name": $0.key, "kind": String(describing: $0.kind), "editable": $0.isEditable] as [String: Any] },
+                        "fields": descriptor.fields.map(\.agentDescription),
                     ]
                 },
                 "total": components.count,

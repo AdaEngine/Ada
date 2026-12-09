@@ -33,6 +33,7 @@ enum EditorBuiltInComponentType {
     static let pointLight3D = String(reflecting: PointLightComponent.self)
     static let spotLight3D = String(reflecting: SpotLightComponent.self)
     static let environment3D = String(reflecting: Environment3D.self)
+    static let globalIlluminationOccluder3D = String(reflecting: GlobalIlluminationOccluder3D.self)
     static let tileMap = String(reflecting: TileMapComponent.self)
 }
 
@@ -111,6 +112,9 @@ struct EditorComponentField: Equatable, Identifiable, Sendable {
         if coding == .spriteAnchorPreset {
             return EditorSpriteLayoutFields.anchorPreset(in: payload)
         }
+        if coding == .optionalBool {
+            return optionalBoolDisplayValue(in: payload)
+        }
         let value = storedValue(in: payload) ?? defaultValue
         if coding == .spriteSize, case let .object(dimensions) = value {
             return ["width", "height"].map { dimensions[$0]?.stringValue ?? "0" }.joined(separator: ", ")
@@ -153,6 +157,10 @@ struct EditorComponentField: Equatable, Identifiable, Sendable {
             EditorSpriteLayoutFields.writeImageMode(rawValue, to: &payload)
             return
         }
+        if coding == .optionalBool {
+            writeOptionalBool(rawValue, to: &payload)
+            return
+        }
         if key == "anchor" {
             let values = rawValue.split { $0 == "," || $0.isWhitespace }.compactMap { Float($0) }
             guard values.count == 2, values.allSatisfy(\.isFinite) else {
@@ -174,7 +182,7 @@ struct EditorComponentField: Equatable, Identifiable, Sendable {
         }
         switch coding {
         case .standard, .spriteSize: break
-        case .spriteImageMode, .spriteAnchorPreset, .shaderGraphPath, .shaderGraphValue: return
+        case .spriteImageMode, .spriteAnchorPreset, .shaderGraphPath, .shaderGraphValue, .optionalBool: return
         case .enumCase: value = .object([value.stringValue: .object([:])])
         case .json:
             guard let decoded = try? JSONDecoder().decode(EditorSceneValue.self, from: Data(rawValue.utf8)) else {
@@ -302,6 +310,7 @@ enum EditorComponentRegistry {
         pointLight3DDescriptor,
         spotLight3DDescriptor,
         environment3DDescriptor,
+        globalIlluminationOccluder3DDescriptor,
         tileMapDescriptor,
         sceneInstanceDescriptor,
         uiComponentDescriptor,

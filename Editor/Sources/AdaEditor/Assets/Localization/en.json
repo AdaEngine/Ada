@@ -3517,5 +3517,14 @@
   "Unable to open the GLB model": "Unable to open the GLB model",
   "Unable to update mesh collision. The previous collider is still active.": "Unable to update mesh collision. The previous collider is still active.",
   "Unable to update the mesh group. Previous placements are still visible.": "Unable to update the mesh group. Previous placements are still visible.",
-  "Unable to update mesh placements": "Unable to update mesh placements"
+  "Unable to update mesh placements": "Unable to update mesh placements",
+  "Global Illumination Occluder 3D": "Global Illumination Occluder 3D",
+  "Sets whether the entity and its children block light and light their neighbours in dynamic global illumination.": "Sets whether the entity and its children block light and light their neighbours in dynamic global illumination.",
+  "Occluder": "Occluder",
+  "Contributes light": "Contributes light",
+  "Same as occluder": "Same as occluder",
+  "Same as occluder (Yes)": "Same as occluder (Yes)",
+  "Same as occluder (No)": "Same as occluder (No)",
+  "Yes": "Yes",
+  "No": "No"
 }
