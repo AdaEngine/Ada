@@ -6472,7 +6472,7 @@
       },
       {
         "kind": "text",
-        "text": "An entity that is not an occluder takes no part in the surface cache either, unless you ask for it:\n`contributesLight` follows `isOccluder` until you set it, so turning `isOccluder` off later, in code or in Studio,\nalso takes the entity out of the cache. Ada Studio's inspector shows a choice that the scene does not store as off,\nalthough it follows `isOccluder`; setting it in the inspector stores it. To let an object block light without\nlighting its neighbours, keep it an occluder and turn off `contributesLight`:",
+        "text": "An entity that is not an occluder takes no part in the surface cache either, unless you ask for it:\n`contributesLight` follows `isOccluder` until you set it, so turning `isOccluder` off later, in code or in Studio,\nalso takes the entity out of the cache. In the Ada Studio inspector, **Contributes light** offers\n**Same as occluder**, which leaves the value unset and names the value it currently gives, **Yes** and **No**.\nTo let an object block light without lighting its neighbours, keep it an occluder and turn off `contributesLight`:",
         "level": 0,
         "links": []
       },

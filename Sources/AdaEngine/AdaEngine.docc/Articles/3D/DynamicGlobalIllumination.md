@@ -98,9 +98,9 @@ glassRoof.components += GlobalIlluminationOccluder3D(isOccluder: false)
 
 An entity that is not an occluder takes no part in the surface cache either, unless you ask for it:
 `contributesLight` follows `isOccluder` until you set it, so turning `isOccluder` off later, in code or in Studio,
-also takes the entity out of the cache. Ada Studio's inspector shows a choice that the scene does not store as off,
-although it follows `isOccluder`; setting it in the inspector stores it. To let an object block light without
-lighting its neighbours, keep it an occluder and turn off `contributesLight`:
+also takes the entity out of the cache. In the Ada Studio inspector, **Contributes light** offers
+**Same as occluder**, which leaves the value unset and names the value it currently gives, **Yes** and **No**.
+To let an object block light without lighting its neighbours, keep it an occluder and turn off `contributesLight`:
 
 ```swift
 blackCurtain.components += GlobalIlluminationOccluder3D(isOccluder: true, contributesLight: false)
