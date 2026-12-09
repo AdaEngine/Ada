@@ -310,6 +310,8 @@ struct EditorSceneViewportView: View {
         guard configureSceneViewApp(&app) else {
             return
         }
+        // Draws scene overlays into the game frame, so Play and captured frames match.
+        app.addPlugin(ViewportUIOverlayPlugin())
         performanceSession.attach(app, title: document.title)
         var runtimeInstalled = true
         do {

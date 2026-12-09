@@ -91,9 +91,10 @@ cannot do, and does not present a placeholder as finished:
 - different images for hover and keyboard focus (they share one image);
 - hover on touch devices.
 
-Some Studio views do not draw game interfaces made with AdaUI overlays in a
-captured frame. In that case the agent keeps the AdaUI interface, marks the
-visual checks as manual and tells you how to look at the running game.
+Game interfaces made with AdaUI overlays are part of the captured frame in scene Play
+and in the Run window. If a frame still lacks the interface (an AdaScript view entry, or an older
+Studio build), the agent keeps the AdaUI interface, marks the visual checks as manual and tells you
+how to look at the running game.
 
 ## See also
 

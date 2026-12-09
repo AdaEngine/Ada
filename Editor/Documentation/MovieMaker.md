@@ -18,8 +18,9 @@ and are not needed by exported games.
 
 **Start Recording** saves open documents, prepares the project's runtime, loads
 scene/model assets before frame zero, and runs the engine's fixed-step Movie Maker.
-It records the authored game cameras without editor panels or gizmos. A UI overlay
-drawn outside the camera's render pipeline is not included. Asynchronous game code,
+It records the authored game cameras without editor panels or gizmos, including
+`UIComponent` overlays. A UI overlay drawn outside the game's render pipeline, such
+as an AdaScript `@view` entry, is not included. Asynchronous game code,
 network input and random seeds retain the same repeatability requirements as the
 [engine API](../../Sources/AdaEngine/AdaEngine.docc/MovieMaker.md).
 

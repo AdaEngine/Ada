@@ -14,14 +14,17 @@ never the editor window; without a running game `editor.play.capture` errors and
 its `world` field. `editor.play.run_scenario` replays timed key/mouse input in an
 isolated offscreen runtime (or the running Play game), saves frames under
 `.ada/workspace/agent-captures`, and returns entity/component snapshots, script
-logs and limits-bounded results; the offscreen runtime renders scene cameras, not
-the `@view` HUD. Snapshots include `componentFields` for native and world-scoped
+logs and limits-bounded results. Play, scenario and captured frames include
+`UIComponent` overlays (`ViewportUIOverlayPlugin` draws them into the game frame);
+the `@view` HUD is composed by the Run window and is not captured, and
+`ui.get_tree` does not list game overlays. Snapshots include `componentFields` for native and world-scoped
 AdaScript component schemas, preserving structured scalar/vector values. Watch
 filters accept qualified native names and runtime stable IDs/aliases. Timed pointer
 moves emit relative motion events as well as position updates. Coverage:
 `EditorScenarioComponentSnapshotTests`. Guide: [MobileAgentTools.md](../../Documentation/MobileAgentTools.md#desktop-game-verification).
 Coverage: [EditorPlayScenarioTests.swift](../../Tests/AdaEditorTests/EditorPlayScenarioTests.swift),
-engine [SceneViewFrameCaptureTests.swift](../../../Tests/AdaEngineTests/SceneViewFrameCaptureTests.swift).
+engine [SceneViewFrameCaptureTests.swift](../../../Tests/AdaEngineTests/SceneViewFrameCaptureTests.swift)
+and [SceneViewUIOverlayTests.swift](../../../Tests/AdaEngineTests/SceneViewUIOverlayTests.swift).
 
 The Windows AdaMCP staging patch adds world-scoped runtime schemas to
 `entity.list_components`, `component.get` and `entity.find`, including stable IDs
