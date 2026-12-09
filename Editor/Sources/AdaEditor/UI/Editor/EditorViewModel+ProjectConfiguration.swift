@@ -31,6 +31,11 @@ extension EditorViewModel {
                 return
             }
             self.autosaveTasks[documentID] = nil
+            // Saving would end a drag that is still running and split it into several Undo steps.
+            if self.workbench.scenePreview?.original.id == documentID {
+                self.scheduleAutosave(documentID: documentID)
+                return
+            }
             guard let document = self.workbench.openDocuments.first(where: { $0.id == documentID }), document.isDirty else {
                 return
             }

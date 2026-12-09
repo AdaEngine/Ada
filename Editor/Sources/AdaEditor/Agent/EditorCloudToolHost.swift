@@ -96,9 +96,12 @@ final class EditorCloudToolHost {
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
         let roots: Set<String> = ["Sources", "Scenes", "Assets", "Tests", "Docs", "Documentation"]
         let notes: Set<String> = ["AGENTS.md", "DESIGN.md", "PLAN.md", "PROGRESS.md", "README.md"]
+        // Tweak files are a desktop feature: the folder itself and the group files in it.
+        let isTweakPath = !isMobile && parts.first.map(String.init) == EditorTweakStore.directoryName
+            && (parts.count == 1 || parts.count == 2 && path.hasSuffix("." + EditorTweakStore.fileExtension))
         guard !path.isEmpty, path.utf8.count <= 512, !path.contains("\\"), !path.contains(":"), !path.unicodeScalars.contains(where: { $0.value < 32 }),
             parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }),
-            roots.contains(String(parts[0])) || notes.contains(path) || path.hasPrefix(".ada/skills/") || EditorAgentGeneratorToolService.isRecipePath(path)
+            isTweakPath || roots.contains(String(parts[0])) || notes.contains(path) || path.hasPrefix(".ada/skills/") || EditorAgentGeneratorToolService.isRecipePath(path)
         else {
             throw EditorAgentServiceError.pathOutsideProject(path)
         }
@@ -125,7 +128,8 @@ final class EditorCloudToolHost {
             }
         }
         let extensions: Set<String> = ["ada", "ascn", "ui", "md", "txt", "json", "glsl", "swift", "wesl", "wgsl"]
-        guard extensions.contains(url.pathExtension.lowercased()) || EditorAgentGeneratorToolService.isRecipePath(path) else {
+        let isTweakFile = path.hasPrefix(EditorTweakStore.directoryName + "/") && url.pathExtension == EditorTweakStore.fileExtension
+        guard isTweakFile || extensions.contains(url.pathExtension.lowercased()) || EditorAgentGeneratorToolService.isRecipePath(path) else {
             throw EditorAIError.invalidResponse
         }
         if name == "editor.file.read" {
@@ -146,8 +150,21 @@ final class EditorCloudToolHost {
             text = value
         }
         guard text.utf8.count <= 512_000 else { throw EditorAIError.invalidResponse }
+        let tweaks = isTweakFile ? EditorAgentMCPTools.shared.activeViewModel?.tweaks : nil
+        // Ada AI's server contract has no delete action here, so emptying a group removes it.
+        if isTweakFile, name == "editor.file.patch", EditorTweakGroup.hasNoControls(text) {
+            try FileManager.default.removeItem(at: url)
+            tweaks?.reload()
+            return "Removed " + path
+        }
+        do {
+            try tweaks?.checkFile(text, name: url.deletingPathExtension().lastPathComponent)
+        } catch let problem as EditorTweakProblem {
+            throw EditorAgentServiceError.providerFailure(problem.message)
+        }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try text.write(to: url, atomically: true, encoding: .utf8)
+        tweaks?.didSaveGroup()
         return "Saved " + path
     }
     private func listFiles() throws -> String {

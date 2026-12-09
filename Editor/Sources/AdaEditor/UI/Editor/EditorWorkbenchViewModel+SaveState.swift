@@ -49,6 +49,9 @@ extension EditorWorkbenchViewModel {
 
     @discardableResult
     func saveSceneDocument(id documentID: String) -> Bool {
+        if scenePreview?.original.id == documentID {
+            endScenePreview()
+        }
         guard let index = storedDocumentIndex(id: documentID), case let .scene(current) = storedDocument(at: index) else {
             return false
         }

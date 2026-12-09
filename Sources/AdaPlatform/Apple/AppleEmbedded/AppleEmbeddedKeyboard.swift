@@ -112,7 +112,7 @@
             keycodes[0x4A] = KeyCode.home  // keyboardHome
             keycodes[0x4B] = KeyCode.pageUp  // keyboardPageUp
             keycodes[0x4C] = KeyCode.delete  // keyboardDeleteForward
-            // 0x4D - keyboardEnd (not in KeyCode)
+            keycodes[0x4D] = KeyCode.end  // keyboardEnd
             keycodes[0x4E] = KeyCode.pageDown  // keyboardPageDown
 
             // Arrow keys

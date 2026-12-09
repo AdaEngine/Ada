@@ -161,6 +161,9 @@ final class EditorAgentMCPTools {
     }
 
     func handle(name: String, arguments: [String: Value]) -> CallTool.Result? {
+        if EditorAgentTweakTools.contains(name) {
+            return EditorAgentTweakTools.handle(name: name, arguments: arguments, viewModel: viewModel, allowsChanges: allowsExternalInvocations)
+        }
         do {
             let result: String
             switch name {
