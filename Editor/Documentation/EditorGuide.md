@@ -7,6 +7,8 @@ visible action surfaces and states, themed fields, colored vector-axis badges an
 
 Use **Create new project** on the welcome screen, or choose **File > Open Project** to open an existing project. AdaScript projects use `.ada` source files. Projects with native Swift code also use Swift Package Manager.
 
+In the browser, [Ada Studio Web](StudioWeb.md) explains how to walk, run, and customize the Playground 3D starter, and how to watch Ada AI edit your level.
+
 On macOS, project windows open maximized within the display's usable area.
 
 In the browser, [Open a repository in Playground](StudioWeb.md#open-a-repository-in-playground) explains how to run an AdaScript project, switch branches and open a draft pull request.

@@ -22,6 +22,12 @@ const paths = {
   folder: "M3 6h6l2 2h10v12H3Z",
   branch:
     "M6 8v8m12-8a6 6 0 0 1-6 6H6M4 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0m0 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M16 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
+  apps: "M4 4h6v6H4Zm10 0h6v6h-6ZM4 14h6v6H4Zm10 0h6v6h-6Z",
+  pen: "m4 20 4-1L19 8l-3-3L5 16Zm10-13 3 3",
+  square: "M5 5h14v14H5Z",
+  pointer: "M5 19 19 5M9 5h10v10",
+  text: "M5 6h14M12 6v13",
+  list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
   image: "M3 4h18v16H3Zm0 12 6-6 5 5 3-3 4 4M15 8h.01",
   plus: "M12 5v14M5 12h14",
   minus: "M5 12h14",

@@ -336,7 +336,9 @@ export class PeerOverlay {
 
   draw(editor, { vp, size }) {
     if (!this.items.size || !vp) return;
-    const own = editor.state.camera.slice(12, 15);
+    // Draw against the frame on screen, like the local selection.
+    const shown = editor.view();
+    const own = shown.camera.slice(12, 15);
     const far = (item) => M.length(M.sub(item.pose.position, own));
     // Nearer participants are painted over farther ones.
     const items = [...this.items].sort((a, b) => far(b[1]) - far(a[1]));
@@ -345,7 +347,7 @@ export class PeerOverlay {
         "data-peer": id,
         "pointer-events": "none",
       });
-      const selected = editor.state.entities.find(
+      const selected = shown.entities.find(
         (e) => e.id === item.selected,
       );
       if (selected) {
@@ -371,7 +373,7 @@ export class PeerOverlay {
       }
       const { position, rotation, zoom } = item.pose;
       let anchor;
-      if (editor.state.zoom && zoom) {
+      if (shown.zoom && zoom) {
         // 2D: the area this participant sees, for a window like ours.
         const width = size[0] / zoom / 2;
         const height = size[1] / zoom / 2;

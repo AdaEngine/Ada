@@ -15,6 +15,8 @@ import { t, languagePreference, resolveLanguage } from "./localization.js";
 import { installNavigation } from "./navigation.js";
 import { CloudPanel } from "./ui/cloud-panel.jsx";
 import { JoinButton, SessionButton, SessionLayer } from "./ui/session.jsx";
+import { SceneSelect } from "./ui/scene-select.jsx";
+import { CreditsChip } from "./ui/credits-chip.jsx";
 import { OpenRepository, RepositoryControls } from "./ui/repository.jsx";
 import { finishGitHubAuthorization } from "./repository-auth.js";
 import "./style.css";
@@ -23,6 +25,7 @@ import "./playground.css";
 import "./repository.css";
 import "./scene-layout.css";
 import "./project-navigation.css";
+import "./workspace-tools.css";
 function App() {
   useSyncExternalStore(studio.subscribe, studio.getVersion);
   const s = studio;
@@ -138,6 +141,7 @@ function App() {
                           : t("Saving…")}
                   </span>
                 )}
+                {s.document && !s.projectBrowser && <SceneSelect />}
               </div>
               {s.document && !s.projectBrowser && (
                 <span className="workspace-section-name">
@@ -158,6 +162,7 @@ function App() {
           <div className="header-actions">
             {s.document && !library && (
               <>
+                {!repository && !guest && <CreditsChip />}
                 <SessionButton />
                 {!s.projectBrowser && !guest && (
                   <Button
@@ -165,6 +170,7 @@ function App() {
                     label={t("Annotate")}
                     className={repository ? "repository-annotate" : ""}
                     active={s.annotationMode}
+                    title={t("Annotate")}
                     data-annotation-ui
                     onClick={() => s.toggleAnnotations()}
                   >

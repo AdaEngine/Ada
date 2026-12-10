@@ -100,14 +100,21 @@ public final class AdaScriptInterfaceRegistry: Resource {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(contracts.filter { $0.id != AdaScriptSwiftProtocol.noise2D.id }).write(to: url, options: .atomic)
+        let schema = try encoder.encode(contracts.filter { $0.id != AdaScriptSwiftProtocol.noise2D.id })
+        #if os(WASI)
+            try schema.write(to: url)
+        #else
+            try schema.write(to: url, options: .atomic)
+        #endif
     }
 }
 
 extension AppWorlds {
     @MainActor
     public var adaScriptInterfaces: AdaScriptInterfaceRegistry {
-        if let registry = getResource(AdaScriptInterfaceRegistry.self) { return registry }
+        if let registry = getResource(AdaScriptInterfaceRegistry.self) {
+            return registry
+        }
         let registry = AdaScriptInterfaceRegistry()
         insertResource(registry)
         return registry
@@ -134,9 +141,13 @@ public final class ScriptNoise2D: Noise {
     public var firstFailure: AdaScriptInterfaceError? { diagnostic.withLock { $0 } }
 
     public func sample(at point: Vector2, frequency: Double) -> Double {
-        guard point.x.isFinite, point.y.isFinite, frequency.isFinite else { return .nan }
+        guard point.x.isFinite, point.y.isFinite, frequency.isFinite else {
+            return .nan
+        }
         return diagnostic.withLock { failure in
-            guard failure == nil else { return .nan }
+            guard failure == nil else {
+                return .nan
+            }
             do {
                 let arguments: [ReflectedFieldValue] = [point.adaScriptValue, .double(frequency)]
                 switch try invocation.call("sample", arguments: arguments) {

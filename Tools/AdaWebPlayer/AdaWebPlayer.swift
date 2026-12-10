@@ -64,7 +64,9 @@ private struct PlayerContent: View {
     private func load(reload: Bool = false, requestID: String? = nil) -> String? {
         agentBridge.install()
         installReloadCallback()
-        guard reload || !didLoad else { return nil }
+        guard reload || !didLoad else {
+            return nil
+        }
         didLoad = true
         do {
             let currentProject = reload ? try AdaWebPlayerProject.load(at: directory) : project
@@ -75,12 +77,18 @@ private struct PlayerContent: View {
             if project.entryScene != nil {
                 #if os(WASI)
                 let frameID = requestID ?? JSObject.global["__adaStudioRequestID"].string
+                let countFrame = JSObject.global["__adaStudioCountFrame"].function
                 #else
                 let frameID: String? = nil
                 #endif
                 var presented = false
                 let scene = try PlayerScene(project: project, sources: sources, directory: directory, onFrameRendered: { _ in
-                    guard !presented else { return }
+                    #if os(WASI)
+                    if let frameID, let countFrame { _ = countFrame(frameID) }
+                    #endif
+                    guard !presented else {
+                        return
+                    }
                     presented = true
                     #if os(WASI)
                     if let frameID, let ready = JSObject.global["__adaStudioFrameReady"].function { _ = ready(frameID) }
@@ -118,7 +126,9 @@ private struct PlayerContent: View {
 
     private func installReloadCallback() {
         #if os(WASI)
-        guard reloadCallback == nil, JSObject.global["__adaStudioPreview"].boolean == true else { return }
+        guard reloadCallback == nil, JSObject.global["__adaStudioPreview"].boolean == true else {
+            return
+        }
         let callback = JSClosure { values in
             let requestID = values.first?.string
             let error = MainActor.assumeIsolated { load(reload: true, requestID: requestID) }
@@ -131,8 +141,11 @@ private struct PlayerContent: View {
 
     var body: some View {
         Group {
-            if let content { content }
-            else { Text("Loading game…").foregroundColor(.white) }
+            if let content {
+                content
+            } else {
+                Text("Loading game…").foregroundColor(.white)
+            }
         }
         // RenderEngine's default textures are installed after the window exists.
         // Scene assets must not be constructed while WindowGroup is still being described.

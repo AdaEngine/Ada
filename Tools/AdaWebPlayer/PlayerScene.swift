@@ -423,6 +423,7 @@ struct PlayerScene {
             )
             #if os(WASI)
             .queuesCompletedFrames(PlayerBrowserSession.isStudioPlay)
+            .onPrepareFramePresentation { PlayerBrowserSession.prepareFramePresentation() }
             #endif
         )
     }

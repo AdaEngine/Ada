@@ -5,6 +5,7 @@ import { refreshAICredits } from "./ai-credits.js";
 import { setBillingMode, developmentAssistant } from "./provider-settings.js";
 import { runAgent, runTool } from "./agent.js";
 import { sceneRevision } from "./scene-tools.js";
+import { stringifySceneValue } from "./scene-codec.js";
 import { boundedRuntimeLines } from "./runtime-output.js";
 import {
   chatState,
@@ -29,11 +30,13 @@ import {
   annotateUI,
   annotatePreview,
   addAnnotation,
+  attachDrawing,
   removeAnnotation,
   editAnnotation,
 } from "./annotations.js";
 import { json, recovery, Preview, base64, download } from "./platform.js";
 import { Collaboration } from "./collab/controller.js";
+import { previewConfig } from "./preview.js";
 import {
   Document,
   clone,
@@ -44,10 +47,21 @@ import {
   starterTemplate,
   template,
   portable,
+  runnable,
   exportZIP,
   importZIP,
-  transform,
 } from "./documents.js";
+import { newScene, setStartupScene } from "./scenes.js";
+import { fileKind, readDockState } from "./project-files.js";
+import { canPlace, objectPresets } from "./authoring-menu.js";
+import {
+  addComponent,
+  createObject,
+  listComponents,
+  placeAsset,
+  removeComponent,
+  resetComponent,
+} from "./authoring-actions.js";
 export class Studio {
   version = 0;
   listeners = new Set();
@@ -73,7 +87,9 @@ export class Studio {
   selected = null;
   inspector = true;
   assistant = true;
-  assetPanel = false;
+  dock = readDockState(globalThis.sessionStorage?.getItem("studio:dock"));
+  filePreview = null;
+  draggingFile = null;
   status = "loading";
   errorValue = "";
   get error() {
@@ -121,6 +137,7 @@ export class Studio {
   timer = null;
   recoveryQueue = Promise.resolve();
   agent = null;
+  agentScene = null;
   checkpointPending = false;
   latestCodeSelection = "";
   tool = "move";
@@ -210,7 +227,14 @@ export class Studio {
         )
       ) {
         e.preventDefault();
-        e.shiftKey ? this.redo() : this.undo();
+        // While drawing, Undo takes back a stroke, not a scene edit.
+        if (
+          this.annotationMode &&
+          this.drawing &&
+          this.drawing.tool !== "cursor"
+        ) {
+          if (!e.shiftKey && this.drawing.strokes.pop()) this.emit();
+        } else e.shiftKey ? this.redo() : this.undo();
       }
     });
     window.addEventListener("keydown", (e) => {
@@ -304,6 +328,9 @@ export class Studio {
   }
   removeAnnotation(id) {
     removeAnnotation(this, id);
+  }
+  attachDrawing(image, note) {
+    attachDrawing(this, image, note);
   }
   newSession() {
     newSession(this);
@@ -419,7 +446,7 @@ export class Studio {
   get codeFiles() {
     return (
       this.snapshot?.files
-        .filter((f) => /\.(ada|md|txt|ui|json|ascn)$/.test(f.path))
+        .filter((f) => f.path.endsWith(".ascn") || fileKind(f.path) === "text")
         .sort((a, b) => a.path.localeCompare(b.path)) || []
     );
   }
@@ -472,10 +499,22 @@ export class Studio {
       throw new LocalizedError("Wait for the repository action to finish");
     if (this.running)
       throw new LocalizedError("Stop the assistant before switching projects");
-    await this.save();
-    await this.createSnapshot(
-      example ? template(dimension) : starterTemplate(dimension),
-    );
+    if (this.admitting) return;
+    const previous = this.document;
+    this.admitting = true;
+    this.emit();
+    try {
+      await this.save();
+      const snapshot = example
+        ? template(dimension)
+        : await starterTemplate(dimension);
+      if (this.document !== previous)
+        throw new LocalizedError("A different project is open");
+      await this.createSnapshot(snapshot);
+    } finally {
+      this.admitting = false;
+      this.emit();
+    }
   }
   async createSnapshot(snapshot) {
     const clean = portable(snapshot),
@@ -533,7 +572,7 @@ export class Studio {
     this.view = "editor";
     this.projectBrowser = false;
     this.leavePrompt = "";
-    this.assetPanel = false;
+    this.filePreview = null;
     this.viewportExpanded = false;
     this.playing = false;
     this.viewportError = "";
@@ -594,7 +633,7 @@ export class Studio {
     this.projectBrowser = false;
     this.view = view;
     if (view === "editor") this.playing = false;
-    this.assetPanel = false;
+    this.filePreview = null;
     this.viewportExpanded = false;
     if (this.repository.current)
       this.router?.openedRepository(this.repository.current);
@@ -683,6 +722,7 @@ export class Studio {
     const record = this.workspace,
       snapshot = clone(this.snapshot),
       account = this.account.id;
+    delete snapshot.openScene;
     this.recoveryQueue = this.recoveryQueue
       .then(() =>
         recovery("save", account, record.id, {
@@ -770,6 +810,64 @@ export class Studio {
     )
       return this.save();
   }
+  assertSceneSwitch() {
+    if (this.running)
+      throw new LocalizedError("Stop the assistant before switching scenes");
+    this.document.assertEditable();
+  }
+  openScene(path) {
+    this.assertSceneSwitch();
+    if (!this.document.openScene(path)) return;
+    this.selected = null;
+    this.cancelAnnotation();
+    // A scene switch saves nothing, so session guests are told directly.
+    this.collab?.saved();
+    this.emit();
+  }
+  createScene(name) {
+    this.assertSceneSwitch();
+    newScene(this.document, name);
+    this.selected = null;
+    this.cancelAnnotation();
+    this.changed();
+  }
+  setStartupScene() {
+    this.assertSceneSwitch();
+    setStartupScene(this.document);
+    this.changed();
+  }
+  setDock(patch) {
+    this.dock = { ...this.dock, ...patch };
+    globalThis.sessionStorage?.setItem(
+      "studio:dock",
+      JSON.stringify(this.dock),
+    );
+    this.emit();
+  }
+  /** Shows a dock tab, or hides the dock when that tab is already shown. */
+  toggleDock(tab) {
+    this.setDock({ open: !(this.dock.open && this.dock.tab === tab), tab });
+  }
+  openFile(path) {
+    const kind = fileKind(path);
+    if (kind === "scene" && !this.document.readOnly) {
+      this.openScene(path);
+      return this.stop();
+    }
+    if (kind === "text" && !this.document.readOnly) {
+      this.activeFile = path;
+      return this.navigate("code");
+    }
+    this.filePreview = path;
+    this.emit();
+  }
+  useInChat(path) {
+    this.prompt += (this.prompt ? "\n" : "") + t("Use {0}", path);
+    this.assistant = true;
+    if (this.view !== "editor") this.navigate("assistant");
+    ++this.composerFocus;
+    this.emit();
+  }
   editScene(update) {
     this.document.scene(update);
     this.changed();
@@ -792,6 +890,117 @@ export class Studio {
         ...options,
       })
       .catch((error) => this.fail(error));
+  }
+  get agentSceneWorking() {
+    const activity = this.agentScene;
+    return Boolean(
+      activity &&
+        this.running &&
+        this.agent === activity.controller &&
+        !activity.controller.signal.aborted &&
+        this.document === activity.document &&
+        this.view === "editor" &&
+        !this.playing &&
+        !this.projectBrowser,
+    );
+  }
+  get agentSceneAnchor() {
+    const activity = this.agentScene;
+    if (
+      !this.agentSceneWorking ||
+      this.permissionRequest ||
+      !this.preview.ready ||
+      activity.generation !== this.document.contentGeneration ||
+      activity.revision !== this.preview.editorRevision
+    )
+      return null;
+    return activity.point ?? null;
+  }
+  get isThirdPersonStarter() {
+    return Boolean(
+      this.snapshot &&
+        file(this.snapshot, "Sources/ThirdPerson.ada") &&
+        this.scene?.entities.some(
+          (item) => item.components["playground.player"],
+        ),
+    );
+  }
+  beginAgentScene(document, controller) {
+    const snapshot = document.snapshot;
+    if (
+      metadata(snapshot).runtime?.plugins?.preset === "game3d" ||
+      scene(snapshot).entities.some(({ enabled, components }) => {
+        const camera = components["AdaRender.Camera"];
+        return (
+          enabled !== false &&
+          camera?.projection === "perspective" &&
+          camera.isActive !== false
+        );
+      })
+    )
+      this.agentScene = { document, controller };
+  }
+  presentAgentSceneEdit(document, controller, previous, authored) {
+    const activity = this.agentScene;
+    if (
+      activity?.document !== document ||
+      activity.controller !== controller ||
+      this.document !== document ||
+      controller.signal.aborted
+    )
+      return;
+    const next = document.snapshot;
+    const previousPath = scenePath(previous);
+    const path = scenePath(next);
+    if (
+      previousPath === path &&
+      file(previous, path).data === file(next, path).data
+    )
+      return;
+
+    // Schema normalization fills defaults throughout the document. Target the
+    // tool's authored changes but render only the accepted normalized revision.
+    const candidate =
+      authored?.path === path
+        ? {
+            ...next,
+            files: next.files.map((entry) =>
+              entry.path === path ? authored : entry,
+            ),
+          }
+        : next;
+    const targets =
+      previousPath === path
+        ? agentTargets(scene(previous), scene(candidate))
+        : [];
+    Object.assign(activity, {
+      targets,
+      generation: document.contentGeneration,
+      revision: null,
+      point: null,
+    });
+    if (this.agentSceneWorking && this.preview.host)
+      return this.syncViewport(true).catch(() => {
+        // The viewport owns load diagnostics and discards superseded frames.
+      });
+  }
+  endAgentScene(controller) {
+    if (this.agentScene?.controller !== controller) return;
+    const revision = this.agentScene.revision;
+    this.agentScene = null;
+    if (
+      revision &&
+      this.preview.ready &&
+      this.preview.editorRevision === revision
+    ) {
+      void this.preview
+        .message("editor", {
+          action: "agentProgress",
+          revision,
+          targets: [],
+        })
+        .catch(() => {});
+    }
   }
   previewInspectorTransform(document, generation, id, transform) {
     if (
@@ -834,6 +1043,29 @@ export class Studio {
         (type === "shortcut" && !["escape"].includes(value.key)))
     )
       return;
+    if (type === "agent-progress") {
+      const activity = this.agentScene;
+      if (
+        !this.agentSceneWorking ||
+        !this.preview.ready ||
+        activity.revision !== this.preview.editorRevision ||
+        activity.generation !== this.document.contentGeneration
+      )
+        return;
+      const point = value?.point;
+      activity.point =
+        activity.targets.includes(value?.id) &&
+        Array.isArray(point) &&
+        point.length === 2 &&
+        point.every(
+          (coordinate) =>
+            Number.isFinite(coordinate) && coordinate >= 0 && coordinate <= 1,
+        )
+          ? point
+          : null;
+      this.emit();
+      return;
+    }
     if (type === "select") {
       this.selected = this.scene.entities.some((e) => e.id === value.id)
         ? value.id
@@ -930,38 +1162,36 @@ export class Studio {
       if (entity) entity.components[component][field] = value;
     });
   }
-  addEntity() {
-    const id = crypto.randomUUID();
-    const visual =
-      metadata(this.snapshot).runtime.plugins.preset === "game2d"
-        ? {
-            "AdaSprite.Sprite": {
-              tintColor: { red: 0.52, green: 0.47, blue: 0.98, alpha: 1 },
-              size: { width: 80, height: 80 },
-            },
-          }
-        : {
-            "AdaScene.Mesh3DComponent": {
-              mesh: "Cube",
-              size: 1,
-              color: { red: 0.52, green: 0.47, blue: 0.98, alpha: 1 },
-              roughness: 0.65,
-              metallic: 0,
-            },
-          };
-    this.editScene((s) =>
-      s.entities.push({
-        id,
-        name: t("New object"),
-        enabled: true,
-        parent: null,
-        components: {
-          "AdaTransform.Transform": transform(),
-          ...visual,
-        },
-      }),
+  get dimension() {
+    return metadata(this.snapshot).runtime.plugins?.preset === "game2d" ? 2 : 3;
+  }
+  /** Adds a preset object; without one, the project's basic shape. */
+  addEntity(preset, asset) {
+    this.document.assertEditable();
+    const basic = this.dimension === 2 ? "sprite" : "cube";
+    return createObject(
+      this,
+      preset ?? objectPresets(this.dimension).find((p) => p.id === basic),
+      asset,
     );
-    this.select(id);
+  }
+  canPlace(path) {
+    return canPlace(path, this.dimension);
+  }
+  placeAsset(path) {
+    return placeAsset(this, path);
+  }
+  listComponents(entityID) {
+    return listComponents(this, entityID);
+  }
+  addComponent(entityID, schema, asset) {
+    return addComponent(this, entityID, schema, asset);
+  }
+  resetComponent(entityID, typeName) {
+    return resetComponent(this, entityID, typeName);
+  }
+  removeComponent(entityID, typeName) {
+    return removeComponent(this, entityID, typeName);
   }
   removeEntity() {
     const removed = new Set([this.selected]);
@@ -1072,23 +1302,30 @@ export class Studio {
     return this.syncViewport(editMode);
   }
   async syncViewport(editMode = !this.playing) {
-    if (!this.snapshot) return;
+    if (!this.snapshot || editMode !== !this.playing) return;
     const document = this.document;
     const generation = document.contentGeneration;
-    const snapshot = portable(this.snapshot);
+    const request = this.viewportRequest;
+    if (
+      request?.document !== document ||
+      request.generation !== generation ||
+      request.editMode !== editMode
+    )
+      this.viewportRequest = { document, generation, editMode };
+    const owner = this.viewportRequest;
+    const snapshot = runnable(this.snapshot);
     snapshot.messages = [];
     const revision = await sceneRevision(snapshot);
     const current = () =>
-      this.document === document && document.contentGeneration === generation;
+      this.viewportRequest === owner &&
+      this.document === document &&
+      document.contentGeneration === generation &&
+      editMode === !this.playing;
     try {
       // Creating a project from the home composer mounts Workspace asynchronously.
       if (!this.preview.host) await new Promise(requestAnimationFrame);
-      const repository = this.repository?.current;
-      const config = repository?.runtime ?? this.config;
-      if (repository && (!config.enabled || !config.previewURL))
-        throw new LocalizedError(
-          "Browser Studio is not enabled on this server.",
-        );
+      if (!current()) return;
+      const config = previewConfig(this.config, this.repository?.current);
       await this.preview.load(snapshot, config, editMode);
       if (current()) {
         this.viewportError = "";
@@ -1109,6 +1346,22 @@ export class Studio {
         if (editMode) {
           await this.editorCommand();
           this.collab?.viewportReady();
+          const activity = this.agentScene;
+          if (
+            this.agentSceneWorking &&
+            current() &&
+            activity.generation === generation &&
+            activity.revision !== this.preview.editorRevision
+          ) {
+            activity.revision = this.preview.editorRevision;
+            await this.preview
+              .message("editor", {
+                action: "agentProgress",
+                revision: activity.revision,
+                targets: activity.targets,
+              })
+              .catch(() => {});
+          }
         }
       }
     } catch (e) {
@@ -1150,6 +1403,8 @@ export class Studio {
   }
   stopAgent() {
     this.agent?.abort();
+    this.endAgentScene(this.agent);
+    this.emit();
   }
   append(value) {
     this.document.append(value);
@@ -1168,4 +1423,29 @@ export class Studio {
       throw new LocalizedError("Ada AI is unavailable in repository projects");
     return runTool(this, name, args);
   }
+}
+
+function agentTargets(before, after) {
+  const previous = new Map(
+    before.entities.map((item) => [item.id, stringifySceneValue(item)]),
+  );
+  const children = new Map();
+  const changed = [];
+  for (const item of after.entities) {
+    if (item.parent) {
+      if (!children.has(item.parent)) children.set(item.parent, []);
+      children.get(item.parent).push(item.id);
+    }
+    if (previous.get(item.id) !== stringifySceneValue(item))
+      changed.push(item.id);
+  }
+  const affected = new Set(changed);
+  // A group transform or visibility edit also changes its authored descendants.
+  for (const id of affected) {
+    for (const child of children.get(id) ?? []) affected.add(child);
+  }
+  return after.entities
+    .filter((item) => affected.has(item.id) && item.enabled !== false)
+    .reverse()
+    .map((item) => item.id);
 }

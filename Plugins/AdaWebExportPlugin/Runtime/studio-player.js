@@ -1,4 +1,5 @@
 import { StudioEditor } from './studio-editor.js';
+import { captureLiveFrame } from './studio-capture.js';
 // Fixed-runtime preview host. It receives sources only, never Cloud/provider credentials.
 const protocol = 'ada-studio-preview-v1';
 const requestedOrigin = new URLSearchParams(location.hash.slice(1)).get('studioParent');
@@ -10,6 +11,7 @@ const originalFetch = globalThis.fetch.bind(globalThis);
 const logs = [];
 let ready, failed, loaded = false, frameWaiter, currentResources;
 let activeRevision = null, lastDiagnostics = '';
+let frameSample = null;
 const gameReady = new Promise((resolve,reject) => {ready=resolve;failed=reject;});
 gameReady.catch(()=>{});
 for (const level of ['log','info','warn','error']) {
@@ -29,9 +31,28 @@ const editor = new StudioEditor((type, value) => {
   parent.postMessage({protocol, event:'editor', type, value, revision:editor.revision}, requestedOrigin);
 });
 globalThis.__adaStudioPreview = true;
+// The engine reports which scene frame is on screen so overlays stay on it.
+globalThis.__adaStudioFramePrepared = () => editor.framePrepared();
+globalThis.__adaStudioFramePresented = id => editor.framePresented(id);
 globalThis.__adaStudioFrameReady = id => {
   if (frameWaiter?.id === id) frameWaiter.resolve();
 };
+
+function countSceneFrame(id) {
+  if (frameSample?.id === id && !document.hidden) frameSample.frames++;
+}
+
+function reportFrameRate(fps) {
+  parent.postMessage({protocol,event:'frame-rate',revision:frameSample.revision,fps},requestedOrigin);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!frameSample) return;
+  frameSample.started = performance.now();
+  frameSample.frames = 0;
+  frameSample.receivedFrame = false;
+  if (document.hidden) reportFrameRate(null);
+});
 
 async function load(snapshot) {
   editor.cancel();editor.enabled=false;editor.svg.remove();
@@ -50,14 +71,19 @@ async function load(snapshot) {
   globalThis.__adaStudioRequestID = id;
   globalThis.__adaSoloMode = true;
   globalThis.__adaStudioEditMode = snapshot.editMode === true;
+  frameSample = null;
+  const measureFPS = snapshot.debugFrameRate === true && !globalThis.__adaStudioEditMode;
+  globalThis.__adaStudioCountFrame = measureFPS ? countSceneFrame : undefined;
   currentResources = resources;
   const frame = new Promise((resolve,reject) => {
     const timer = setTimeout(()=>reject(new Error('AdaEngine did not render the updated scene')),90000);
     frameWaiter = {id,resolve:()=>{clearTimeout(timer);resolve();},reject:error=>{clearTimeout(timer);reject(error);}};
   });
   frame.catch(()=>{});
+  let cover=null;
   try {
   if (loaded) {
+    cover=await holdFrame();
     if (typeof globalThis.__adaInstallStudioFiles !== 'function' || typeof globalThis.__adaStudioReload !== 'function') throw new Error('Update the fixed AdaPlayer to enable editor scene reload');
     globalThis.__adaInstallStudioFiles([...resources.values()]);
     const error = globalThis.__adaStudioReload(id);
@@ -89,15 +115,28 @@ async function load(snapshot) {
   await frame;
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   await editor.load(snapshot.editMode===true,snapshot.revision,metadata.runtime?.plugins?.preset);
+  if (cover && snapshot.editMode===true) await modelsSettled();
   activeRevision = snapshot.revision; lastDiagnostics = '';
+  if (measureFPS) {
+    frameSample = {id,revision:activeRevision,started:performance.now(),frames:0,receivedFrame:false};
+  }
   return {ready:true, editMode:snapshot.editMode===true};
   } catch (error) {frameWaiter?.reject(error);throw error;}
-  finally {if(frameWaiter?.id===id)frameWaiter=null;}
+  finally {cover?.remove();if(frameWaiter?.id===id)frameWaiter=null;}
 }
 
 // Runtime errors can arrive after the first rendered frame. Keep them attached
 // to the accepted revision; failed candidate loads leave the old revision alone.
 setInterval(() => {
+  if (frameSample && !document.hidden) {
+    const now = performance.now(), elapsed = now - frameSample.started;
+    if (elapsed >= 500) {
+      frameSample.receivedFrame ||= frameSample.frames > 0;
+      if (frameSample.receivedFrame) reportFrameRate(Math.round(frameSample.frames * 1000 / elapsed));
+      frameSample.frames = 0;
+      frameSample.started = now;
+    }
+  }
   if (!activeRevision || typeof globalThis.__adaStudioTool !== 'function') return;
   try {
     const result = JSON.parse(globalThis.__adaStudioTool(JSON.stringify({name:'runtime-diagnostics'})));
@@ -109,6 +148,29 @@ setInterval(() => {
     parent.postMessage({protocol,event:'runtime-diagnostics',revision:activeRevision,diagnostics},requestedOrigin);
   } catch { /* Startup and load errors are reported by the load response. */ }
 }, 500);
+
+// Replacing the world clears the canvas for a moment. Keep the last picture on
+// screen until the new scene, and its models, are drawn.
+async function holdFrame() {
+  const canvas=document.querySelector('canvas');
+  if(!loaded||!canvas||!canvas.width)return null;
+  try {
+    const cover=await captureLiveFrame(canvas,{maxWidth:canvas.width});
+    const box=canvas.getBoundingClientRect();
+    Object.assign(cover.style,{position:'fixed',left:box.left+'px',top:box.top+'px',width:box.width+'px',height:box.height+'px',pointerEvents:'none'});
+    cover.setAttribute('aria-hidden','true');
+    document.body.append(cover);
+    return cover;
+  } catch { return null; }
+}
+async function modelsSettled() {
+  for(let attempt=0;attempt<50;attempt++) {
+    const state=editor.native({type:'state'});
+    if(!state.entities?.some(entity=>entity.agentPending))break;
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+}
 
 async function execute(type,payload) {
   if(type==='agent-tool') {
@@ -124,10 +186,7 @@ async function execute(type,payload) {
   const canvas=document.querySelector('canvas');
   if(!loaded||!canvas)throw new Error('Game is not ready');
   if(type==='capture') {
-    await new Promise(resolve=>requestAnimationFrame(resolve));
-    const image=document.createElement('canvas'), scale=Math.min(1,1024/canvas.width);
-    image.width=Math.max(1,Math.round(canvas.width*scale));image.height=Math.max(1,Math.round(canvas.height*scale));
-    image.getContext('2d').drawImage(canvas,0,0,image.width,image.height);
+    const image=await captureLiveFrame(canvas);
     if(payload?.point) {
       const p=payload.point;
       if(![p.x,p.y].every(n=>Number.isFinite(n)&&n>=0&&n<=1))throw new Error('Invalid annotation point');

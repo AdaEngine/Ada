@@ -41,11 +41,37 @@ struct MaterialUploadReuseTests {
     }
 
     @Test
+    func immutableMaterialBufferSurvivesASkippedExtraction() throws {
+        let device = HeadlessRenderBackend().renderDevice
+        var uniforms = PBR3DUniforms()
+        let material = PBRMaterial()
+        let descriptor = VertexDescriptor()
+        uniforms.beginFrame()
+        uniforms.write(material: material, descriptor: descriptor, device: device)
+        let initial = try #require(uniforms.buffer(for: material))
+
+        uniforms.beginFrame()
+        #expect(uniforms.buffer(for: material) == nil)
+        uniforms.beginFrame()
+        #expect(uniforms.buffer(for: material) == nil)
+        uniforms.write(material: material, descriptor: descriptor, device: device)
+        #expect(uniforms.buffer(for: material) === initial)
+
+        let retentionFrames = max(2, unsafe RenderEngine.configurations.maxFramesInFlight)
+        for _ in 0...retentionFrames {
+            uniforms.beginFrame()
+        }
+        uniforms.write(material: material, descriptor: descriptor, device: device)
+        #expect(uniforms.buffer(for: material) !== initial)
+    }
+
+    @Test
     func everySharedUniformFieldInvalidatesTheMaterialSnapshot() throws {
         let device = HeadlessRenderBackend().renderDevice
         let texture = Texture2D(
             gpuTexture: device.createTexture(from: .init(textureUsage: .read, textureType: .texture2D)),
-            sampler: device.createSampler(from: SamplerDescriptor()), size: [1, 1]
+            sampler: device.createSampler(from: SamplerDescriptor()),
+            size: [1, 1]
         )
         let edits: [(PBRMaterial) -> Void] = [
             { $0.baseColorFactor.w = 0.4 },

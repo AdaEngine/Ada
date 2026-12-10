@@ -3,6 +3,14 @@ import { t, LocalizedError } from "./localization.js";
 const cancelled = () =>
   new DOMException(t("Scene update cancelled"), "AbortError");
 
+export function previewConfig(config, repository) {
+  if (!repository) return config;
+  const runtime = repository.runtime;
+  if (!runtime?.enabled || !runtime.previewURL)
+    throw new LocalizedError("Browser Studio is not enabled on this server.");
+  return runtime;
+}
+
 /** One AdaEngine instance per open project; snapshots replace its scene, not its renderer. */
 export class Preview {
   frame = null;
@@ -18,9 +26,15 @@ export class Preview {
   loading = null;
   cancelMount = null;
   editorRevision = null;
+  measuringFrameRate = false;
 
-  constructor(changed) {
+  constructor(
+    changed,
+    debugFrameRate = typeof __STUDIO_DEBUG_FPS__ !== "undefined" &&
+      __STUDIO_DEBUG_FPS__,
+  ) {
     this.changed = changed;
+    this.debugFrameRate = debugFrameRate;
     window.addEventListener("message", (event) => {
       if (
         event.source !== this.frame?.contentWindow ||
@@ -56,6 +70,18 @@ export class Preview {
           );
         return;
       }
+      if (event.data.event === "frame-rate") {
+        const { fps, revision } = event.data;
+        if (
+          this.ready &&
+          this.measuringFrameRate &&
+          revision === this.editorRevision &&
+          (fps === null || (Number.isSafeInteger(fps) && fps >= 0))
+        ) {
+          this.onFrameRate?.(fps);
+        }
+        return;
+      }
       const entry = this.pending.get(event.data.id);
       if (!entry) return;
       this.pending.delete(event.data.id);
@@ -73,6 +99,8 @@ export class Preview {
     this.frame?.remove();
     this.frame = null;
     this.ready = false;
+    this.measuringFrameRate = false;
+    this.onFrameRate?.(null);
     this.editorRevision = null;
     this.hasFrame = false;
     this.key = "";
@@ -99,23 +127,28 @@ export class Preview {
       if (this.startupError) throw this.startupError;
       if (this.ready && this.key === key) return;
       this.ready = false;
+      this.measuringFrameRate = false;
+      this.onFrameRate?.(null);
       this.changed("loading");
       if (!this.frame) await this.mount(config);
       active();
       if (this.startupError) throw this.startupError;
       const revision = crypto.randomUUID();
+      const debugFrameRate = this.debugFrameRate && !editMode;
       await this.message("load", {
         formatVersion: 1,
         title: snapshot.title,
         files: snapshot.files,
         editMode,
         revision,
+        ...(debugFrameRate ? { debugFrameRate } : {}),
       });
       if (epoch !== this.epoch) throw cancelled();
       this.hasFrame = true;
       this.key = key;
       this.editorRevision = revision;
       active();
+      this.measuringFrameRate = debugFrameRate;
       this.ready = true;
       this.changed("ready");
     };

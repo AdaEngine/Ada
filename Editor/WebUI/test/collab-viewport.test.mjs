@@ -182,3 +182,29 @@ test("a camera crossing the near plane still draws finite shapes", () => {
     for (const value of Object.values(node.attributes))
       assert.doesNotMatch(String(value), /NaN|Infinity/);
 });
+
+test("a peer selection box moves together with the frame on screen", () => {
+  const { editor, nodes } = viewport();
+  const cube = {
+    id: "cube",
+    matrix: [...M.identity],
+    min: [-1, -1, -1],
+    max: [1, 1, 1],
+  };
+  editor.state.entities = [cube];
+  const box = () =>
+    nodes.find((n) => n.attributes["stroke-dasharray"]).attributes.d;
+  editor.command({ action: "peers", peers: [peer({ selected: "cube" })] });
+  editor.framePresented(editor.framePrepared());
+  const onScreen = box();
+
+  const matrix = [...M.identity];
+  matrix[12] = 2;
+  editor.state = { ...editor.state, entities: [{ ...cube, matrix }] };
+  const next = editor.framePrepared();
+  editor.draw();
+  assert.equal(box(), onScreen, "a queued frame must not move the box");
+
+  editor.framePresented(next);
+  assert.notEqual(box(), onScreen);
+});

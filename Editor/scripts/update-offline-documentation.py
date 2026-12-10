@@ -12,7 +12,7 @@ OUTPUT = EDITOR / 'Sources/AdaEditor/Assets/Documentation/catalog.json'
 
 def articles():
     sources = [(EDITOR / f'Documentation/{name}.md', 'Editor')
-               for name in ['EditorGuide', 'AnimationAuthoring', 'CodeReferenceCounts', 'UIScenes', 'AgentInterface', 'AgentCatalog', 'AgentGameUI', 'Agent3DWorkflow', 'AgentPixelArt', 'A2UI', 'AdaScriptGameplayRecipes',
+               for name in ['EditorGuide', 'StudioWeb', 'AnimationAuthoring', 'CodeReferenceCounts', 'UIScenes', 'AgentInterface', 'AgentCatalog', 'AgentGameUI', 'Agent3DWorkflow', 'AgentPixelArt', 'A2UI', 'AdaScriptGameplayRecipes',
                             'InspectorGroups', 'NumericFields', 'BuildExport', 'CLI', 'Terrain', 'CSG', 'StudioInteractionFlows', 'StudioTools', 'CloudAI', 'Tweaks']]
     for module, section in [('AdaEngine', 'AdaEngine'), ('AdaScripting', 'AdaScript')]:
         catalog = ROOT / f'Sources/{module}/{module}.docc'

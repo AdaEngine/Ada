@@ -29,7 +29,7 @@ def prepare(editor, player, origins, legacy=False, ui_dist=None):
         (editor / 'index.html').write_text(html, encoding='utf-8')
     if not (player / 'AdaWebPlayer.wasm').is_file():
         raise RuntimeError('Missing fixed player export')
-    for name in ('studio-player.js', 'studio-editor.js', 'studio-editor-math.js', 'studio-peers.js', 'studio-bootstrap.js'):
+    for name in ('studio-player.js', 'studio-editor.js', 'studio-editor-math.js', 'studio-peers.js', 'studio-capture.js', 'studio-bootstrap.js'):
         shutil.copy2(ROOT / 'Plugins/AdaWebExportPlugin/Runtime' / name, player / name)
     html = (player / 'index.html').read_text(encoding='utf-8')
     html = re.sub(r'<script type="module" src="\./(?:player-lobby|main)\.js"></script>', '<script type="module" src="./studio-player.js"></script>', html)

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Preview } from "../src/preview.js";
 
-function harness(autoReply = true) {
+function harness(autoReply = true, debugFrameRate = false) {
   let listener;
   const frames = [],
     sent = [],
@@ -50,7 +50,7 @@ function harness(autoReply = true) {
       },
       ...changes,
     });
-  const preview = new Preview((state) => states.push(state));
+  const preview = new Preview((state) => states.push(state), debugFrameRate);
   preview.host = {
     append(frame) {
       queueMicrotask(() => frame.onload());
@@ -66,12 +66,50 @@ function harness(autoReply = true) {
   };
 }
 const config = { previewURL: "http://127.0.0.1:18444/studio-preview.html" };
+const fakeCredential = "test value";
 const snapshot = {
   title: "Scene",
   files: [{ path: ".ada/project.json", data: "e30=" }],
   messages: [{ content: "private chat" }],
-  apiKey: "private key",
+  apiKey: fakeCredential,
 };
+
+test("FPS diagnostics belong to the ready debug Play revision", async () => {
+  const release = harness();
+  await release.preview.load(snapshot, config);
+  assert.equal(release.sent[0].message.payload.debugFrameRate, undefined);
+
+  const debug = harness(true, true);
+  await debug.preview.load(snapshot, config, true);
+  assert.equal(debug.sent[0].message.payload.debugFrameRate, undefined);
+  await debug.preview.load(snapshot, config);
+  assert.equal(
+    debug.sent[1].message.payload.debugFrameRate,
+    true,
+    "Debug Play requests FPS",
+  );
+
+  const values = [];
+  debug.preview.onFrameRate = (value) => values.push(value);
+  const event = {
+    source: debug.preview.frame.contentWindow,
+    origin: "http://127.0.0.1:18444",
+    data: {
+      protocol: "ada-studio-preview-v1",
+      event: "frame-rate",
+      revision: debug.preview.editorRevision,
+      fps: 58,
+    },
+  };
+  debug.dispatch({ ...event, origin: "https://untrusted.example" });
+  debug.dispatch({ ...event, data: { ...event.data, revision: "stale" } });
+  debug.dispatch({ ...event, data: { ...event.data, fps: -1 } });
+  debug.dispatch(event);
+  debug.dispatch({ ...event, data: { ...event.data, fps: null } });
+  await debug.preview.load(snapshot, config, true);
+  debug.dispatch(event);
+  assert.deepEqual(values, [58, null, null]);
+});
 
 test("editor commits require the current iframe, allowed origin and rendered revision", async () => {
   const h = harness(),

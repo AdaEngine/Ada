@@ -25,15 +25,31 @@
       },
       {
         "kind": "text",
+        "text": "In the browser, Ada Studio Web explains how to walk, run, and customize the Playground 3D starter, and how to watch Ada AI edit your level.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Ada Studio Web",
+            "destination": "StudioWeb"
+          }
+        ]
+      },
+      {
+        "kind": "text",
         "text": "On macOS, project windows open maximized within the display's usable area.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
-        "text": "In the browser, [Open a repository in Playground](StudioWeb.md#open-a-repository-in-playground) explains how to run an AdaScript project, switch branches and open a draft pull request.",
+        "text": "In the browser, Open a repository in Playground explains how to run an AdaScript project, switch branches and open a draft pull request.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Open a repository in Playground",
+            "destination": "StudioWeb"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -170,9 +186,14 @@
       },
       {
         "kind": "text",
-        "text": "For browser guests and hosts, see [Work together in Playground](StudioWeb.md#work-together).",
+        "text": "For browser guests and hosts, see Work together in Playground.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Work together in Playground",
+            "destination": "StudioWeb"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -2644,6 +2665,547 @@
       {
         "kind": "text",
         "text": "Benchmark scripting changes with multiple archetypes and chunks and compare\nthem with a typed Swift query. Validate semantics before drawing performance\nconclusions.",
+        "level": 0,
+        "links": []
+      }
+    ]
+  },
+  {
+    "id": "StudioWeb",
+    "title": "Ada Studio Web",
+    "section": "Editor",
+    "source": "Editor/Documentation/StudioWeb.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "`Editor/WebUI` is the default browser editor: a small React/DOM shell with native\ntext inputs and inset floating panels over a full-width viewport. The full-height\nassistant sits on the left, with scene objects and the inspector on the right.\nThe bottom dock holds the project files and the console, which reads the current\nAdaPlayer log stream and viewport diagnostics. Both the scene viewport\nand Play use the fixed `AdaWebPlayer` in one isolated iframe; the editor does not\ndraw a separate scene in SVG, Canvas or another renderer. Opening a project starts\nAdaEngine asynchronously while the DOM controls remain available. There is no\nuser Swift compilation, native process runner, ACP subprocess, SourceKit or\ncredential-store dependency in the browser target.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Serve WebUI together with the Player from the matching web export. The animated\nstarter uses the Player's model animation playback component.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Playground entry point",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The DOM WebUI now starts with the Playground library. Its rail has Games, Create,\nMy projects and Account. Games reads the public `/v1/catalog` independently of\nStudio sign-in and AI availability; an empty catalog is shown honestly. Create\nopens new 3D projects with **3D Starter**. The first scene has a humanoid, a\ntest ground, sunlight, and a sky. Choose **Run** in the scene toolbar\nor **Play** from the project overview, then click the game view.\nUse **WASD** or the arrow keys to walk and hold **Shift** while moving to run.\nPress **Space** to jump and drag with the left mouse button to look around the\ncharacter. Movement follows the camera. The mannequin blends between idle,\nwalking, running and jumping and turns smoothly toward the new travel direction.\nThe starter sun casts shadows near the player. Walking off the test ground returns it\nto its saved starting position. **Stop** returns to the editable scene.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Move the **Player** root to change where the character starts. Edit the\nwalk speed, run speed or camera distance in the corresponding scene components.\nThe project includes `Sources/ThirdPerson.ada`, the animated mannequin under\n`Assets/Characters`, and the input actions in project metadata. The\ncontroller uses the dimensions of the starter floor. When resizing the\nfloor, update the corresponding setting in the script. Save or export the\nproject as ZIP to take these editable files with the scene.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Frame rate in debug Playground builds",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Set `ADA_PLAYGROUND_DEBUG=1` when building the WebUI with `pnpm build`, or\nwhen running `python ada_tool.py build playground` from the repository root.\nUse the resulting shell with the built Web Player. The normal build omits\nthe counter when the variable is unset.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open the scene and select **Run**. The status badge shows FPS once it has\nsampled a complete interval. It counts rendered scene frames and refreshes\nat most twice a second. Pause by selecting **Stop** or switch away from the\nbrowser tab to clear the sample. Return to Play to start a new measurement.\nAn older Web Player may leave the value blank until it is rebuilt.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The starter controls use a keyboard and mouse. Select **2D game** or\n**Valley of winds** to open those projects. If you clear the 3D scene, the\neditor can show a ground grid and X/Z axes for orientation until the scene\ncontains a visible pickable mesh, model, or sprite.\nMy projects opens private Cloud workspaces. Generated tag artwork lives under\n`WebUI/assets/playground` and is included in the ordinary frontend export.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Opening a project restores the project tools in the rail. The Ada mark returns\nto Games and My projects opens the private list. Both paths wait for save, retain\nthe document/undo/selection/Player and use the existing recovery dialog on failure.\nThe library starts without automatically opening the last project. Create and My projects share an aligned mascot welcome layout with localized actions.\nSigned-out, loading, unavailable and genuinely empty workspaces have distinct\nstates; an existing project list is never replaced by example content. Public game\nlaunches use a separate tab (or the native Ada Studio link); they do not replace\nthe current editing document. Publishing controls remain a separate boundary.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Rebuild `Editor/WebUI` and refresh `/studio/` to see this interface. The standalone\nHTML design preview and the Cloud website build are separate artifacts; changing\none does not update WebUI. Hosted deployment still needs an explicit rollout.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Optional assistant workflows are discovered by typing `/` in the composer.\nThe compact completion menu filters commands as you type; Enter/Tab inserts a\ncommand into the editable draft, while Escape dismisses it. Only Send starts the\nagent. Explicit workflow commands can appear anywhere in the request.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Open a repository in Playground",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "From **My projects**, select **Open from repository** and paste a GitHub repository URL. Select a branch after it loads or accept the default. Leave **Project folder** empty for a project at the repository root. For a nested project, enter a repository-relative folder such as `games/orbit`. Open the project and choose **Run** to play with the browser AdaScript and WebGPU Player. In **Assets**, select an image or audio file to preview it, or use **Download asset** to open the original in another tool.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A repository README can link directly to the project. Build the link with `URLSearchParams` so slash-containing branch names and nested project paths survive intact.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "const input = new URLSearchParams({\n  repo: \"https://github.com/AdaEngine/Ada\",\n  branch: \"main\",\n  folder: \"Tests/WebGolden/SAGASmoke\",\n});\nconst link = `https://playground.adaengine.org/projects#${input}`;",
+        "language": "js",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "This link opens the Mesh Terrain Workshop sample. For a public project you can read and run before connecting GitHub, subject to GitHub's anonymous request limit. For a private project or for publishing changes, **Connect to GitHub** and authorize the GitHub App on a repository where your account has access. A repository maintainer may need to install or approve the App. It requests repository contents access and pull request access. Protected branch rules still apply. Deployments can enable the connection with an expiring-user-token GitHub App and a callback at the Playground origin's `/projects` path.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open the **Repository** icon at the right edge of the project toolbar and use **Branch** to switch branches. Move a scene object, switch to another branch, and switch back to verify your draft. You can also create a work branch from the current revision and carry the draft forward. If the branch changes on GitHub, your browser keeps the original draft. Use a new work branch when you want to continue from that revision.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open **Repository → Changes → Review and commit**, inspect the file list and enter a commit message. After committing, select **Create draft PR**, choose a base and enter a title. The PR link appears in **Changes**. You can also create a draft PR for a branch whose changes are already committed. GitHub may ask you to use another branch or reject a PR with no changes to review.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Repository projects support portable AdaScript scene projects. Git LFS pointers, symlinks, submodules, native SwiftPM builds and fork-based PRs are outside the first release. The portable limits apply, including 64 MiB total, 512 files and 16 MiB per file. Repository mode uses the existing editor and local browser draft storage. Cloud AI and Ada Cloud publishing have separate entry points.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Project files and assets are read directly from GitHub. Commits send the reviewed files to GitHub, and draft PRs send the title and description. The GitHub connection uses an Ada Cloud authorization exchange. Uncommitted work stays in this browser when you change branches or reload. Commit changes to make them available on another computer.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Edit by hand",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "You can build a scene yourself, with or without the assistant. Every action below\nis one Undo step and goes through the same checks as the assistant's edits.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Open a scene.** The scene name in the header lists every `.ascn` file in the\nproject. Choose one to open it, create a new scene (Latin letters, digits, `_`\nor `-`), or make the open scene the startup scene. Run, Annotate and the\nassistant use the open scene. Saving and export keep the startup scene unless you\nchange it. Switching is locked while the assistant is working.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Browse files.** **Project** next to **Console** under the viewport opens a dock\nwith the folder tree, a grid or list of files and a search field. Drag the dock's\ntop edge, or focus it and press the arrow keys, to resize it. Images show a\nthumbnail, sounds a waveform and their length, scripts and `.gltf` files their\nfirst lines, and `.glb` and `.vox` models a picture rendered by AdaEngine. The\nfirst model picture starts a second engine instance, so it takes a while to\nappear. Open a file to preview it (sounds get a player there); scenes and scripts\nopen in their editors. **Use in chat**\nattaches the file to your next request.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Add objects.** **+** in Scene objects creates an empty object, a basic shape,\na light, a camera or an audio source, or an object from a project file. You can\nalso select a file and choose **Add to scene**, or drag it onto the viewport.\nSounds (WAV) work in 2D and 3D, images and tile maps in 2D, models in 3D. A camera\nyou add to an object starts inactive when the scene already has an active one.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Edit components.** **Add component** in the inspector lists engine components\nand components declared in your scripts; components that need a file ask for one.\nThe menu next to a component resets or removes it. Transform cannot be removed.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Draw on the frame.** **Annotate** freezes the current frame. Draw with the pen,\nrectangle, arrow or text tool, add a note if you like, and choose **Attach to\nchat**. Nothing is sent until you press Send. The cursor tool picks one object,\nform control or HUD point instead. Only a model with vision receives the picture.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Credits.** With Ada AI selected, the header shows your remaining credits; open\nit for usage and the renewal date.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Work together",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A session lets other people watch your scene with you: everyone sees where the\nothers are looking and can fly along. Guests cannot change the project yet.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Share.** Open a project, choose **Session**, then **Share session**, and send\nthe code to your guest. When someone asks to join, choose **Let in** or\n**Decline**. The name in the request is typed by the guest, so check that you\nexpect this person. A session lasts up to two hours with at most eight people.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Join.** In the Playground library choose **Join session**, enter the code and\nyour name. You need to be signed in. After the host lets you in, the project\nopens as **View only**.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Cameras.** Each participant appears in the scene as a small colored camera\nwith a name tag and a fading cone that shows where they look. The object they\nselected has a dashed outline. Choose **Follow** to\nlook through their camera; moving your own camera stops following.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**What is shared.** Guests receive the portable project: scripts, assets, scenes\nand project notes. Your assistant chat with its attached files, provider settings\nand keys are not sent.\nAda Cloud relays the data and does not store it, and a guest's copy disappears\nwhen they leave. The project stays yours: a guest cannot save, export or publish\nit through Playground, but treat anyone you let in as having received the files.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The session ends when the host chooses **End session**, opens another project,\ncloses the tab or loses the connection. Cameras are visible while the scene\neditor is open; a participant who runs the game is marked as playing.\nFor hosting or joining on Windows or macOS, see Work together in desktop Studio.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Work together in desktop Studio",
+            "destination": "EditorGuide"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "Sessions need the Cloud multiplayer relay (`MULTIPLAYER_ENABLED=true`) and an\nexported Web Player that contains `studio-peers.js`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Modules and boundaries",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• `Editor/StudioCore` owns portable values, project snapshots, scene operations,\n  document transactions/undo, source templates, bounded ZIP interchange and the\n  platform service protocols. Native Studio uses its scene value codec and runtime\n  capabilities; its existing workbench remains the native editor.\n• `Editor/WebUI/src` owns the DOM interface, document transactions, ZIP interchange,\n  cloud/recovery controller and browser agent loop. It consumes the existing\n  portable snapshot/scene/API contracts; it does not import native Swift tooling.\n• `platform.js` provides HTTP/SSE, IndexedDB and download; `preview.js` owns the isolated engine bridge.\n• `Editor/Web` retains the previous AdaUI/WASM editor (`AdaEditorWeb`) as an\n  optional legacy export, including its explicit publishing/release UI. Publishing\n  controls have not yet been ported to the DOM shell; local testing has them disabled.\n• `studio-player.js` runs on a separate HTTPS origin. It accepts only the\n  configured Studio origins and mounts source snapshots into the fixed player's\n  virtual filesystem. No Cloud token or provider key is part of that payload.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The Editor/Code/Game tabs share one document. File and scene tools use the same\ntransactions as manual changes. Undo preserves the conversation. Scene preview\ninstalls component schemas without running gameplay systems; Game runs gameplay.\nThe inspector edits authored component values, including position/quaternion/scale.\nUnknown runtime components fail with a diagnostic before scene entities spawn.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Components in the browser Player",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Add component** lists only components the Player can decode and run, so a scene you build in the browser always plays.\nThe list comes from the checked-in agent contract; the Player rejects any other component name with an\n\"Unsupported Web Player component\" diagnostic before an entity spawns. The following components are available.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| Component | Browser fields | Not available in the browser |\n| --- | --- | --- |\n| Transform, Visibility, Camera, Sprite, Tile map | as before | |\n| Mesh 2D, Mesh 3D, 3D model, Audio source | as before | |\n| Directional light, Point light, Environment 3D | as before | |\n| Physics body 2D | as before | |\n| Spot light | `radiance`, `intensity`, `range`, `castShadows`, `innerConeAngle`, `outerConeAngle` | shadow bias, shadow priority, indirect intensity |\n| Model animation (playback) | `clip`, `speed`, `repeats`, `isPlaying`, `transitionDuration`, `synchronizePhase` | |\n| Physics body 3D | `mode`, `isTrigger`, `gravityScale`, `linearVelocity`, `angularVelocity`, `material`, `massProperties`, `shapes` | collision filters, joints, character controllers, ray casts |",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A **Spot light** lights a cone along its local +Z axis; rotate the object to aim it. Angles are half-angles in degrees, and\nthe Player requires `0 <= innerConeAngle <= outerConeAngle <= 90` with `outerConeAngle` above 0, a `range` above 0 and\nat most 100 000 meters, and finite, non-negative `radiance` and `intensity`. A **Model animation** component sits on an\nobject with a 3D model. `clip` names an animation inside that model; leaving it empty keeps the model's own clip. An\nunknown clip name does not fail the scene, but the whole component is skipped for that frame: the model keeps its current\nclip, speed, repeat and pause settings until the name matches a clip. `speed` may be negative to play\nbackwards, and `transitionDuration` is in seconds, from 0 to 3600.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A **Physics body 3D** makes an object a rigid body. `mode` is `static`, `dynamic` or `kinematic`; `shapes` needs at least one\nbox or sphere shape (triangle-mesh shapes are not checked in the browser), and the Player rejects box half extents and sphere radii that are not finite and above 0, non-finite values, velocities that are not three numbers, and a negative\n`friction`, `restitution`, `density` or `mass`. Add it beside a Transform; give the visual a mesh of the same size, because the\nbody is invisible. The Player starts the 3D physics world only when the scene contains a body, and then takes gravity and\nsub-steps from the project settings (`runtime.plugins.settings.physics3d`, `gravity` as three numbers and `subStepCount`\nfrom 1 to 16; defaults `[0, -9.81, 0]` and 2). Physics runs in Play, not in the editor viewport, and a scene without a body\npays nothing. `Tests/WebGolden/SAGAPhysics3D` is the browser check: a cube falls onto a floor and rests on it\n(`node script/web_golden_saga.mjs <bundle> --physics3d`). `Tests/WebGolden/SAGAComponents` loads every component that\nneeds no asset (`--components`).",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "\"AdaScene.SpotLightComponent\": { \"radiance\": [1, 0.9, 0.7], \"intensity\": 4, \"range\": 12, \"castShadows\": true, \"innerConeAngle\": 15, \"outerConeAngle\": 30 }",
+        "language": "json",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "An invalid value is refused when you edit it in the inspector and fails scene loading with a diagnostic that names the\nfield. The Model animation component acts only on an object that also has a 3D model, and it does not animate in the editor\nviewport; press Play. Spot light shadow bias, priority and indirect intensity are not offered in the inspector, and a scene\nfile that sets them is not checked. Components that need assets\nthe browser cannot yet preload (sprite animations, particle effects, terrain) and the 2D lighting components are not\nlisted; they are tracked in `specs/020-playground-component-coverage`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "2D meshes in the browser Player",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The browser Player renders the same 2D mesh component that Studio authors, `AdaSprite.Mesh2D`. Add it to an entity\nthat also has a Transform, and use an orthographic camera:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "\"AdaSprite.Mesh2D\": { \"mesh\": \"Circle\", \"size\": 200, \"color\": { \"red\": 0, \"green\": 1, \"blue\": 0, \"alpha\": 1 } }",
+        "language": "json",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| Field | Values | Default |\n| --- | --- | --- |\n| `mesh` | `Quad` or `Circle` | `Quad` |\n| `size` | Edge length or diameter in world units; finite, above 0 and at most 100 000 | 64 |\n| `color` | `red`, `green`, `blue`, `alpha` | white |",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The mesh is drawn with a flat-color canvas material. `Cube`, `Sphere` and `Plane` belong to the 3D mesh component\nand are rejected on a 2D mesh. An invalid `mesh`, `size` or `color` fails scene loading with a diagnostic before any\nentity spawns. One minimal scene, a red quad beside a green circle, is the browser check in\n`Tests/WebGolden/SAGAMesh2D`; run `node script/web_golden_saga.mjs <bundle> --mesh2d` against an exported player.\nScene selection uses the object hierarchy or viewport bounds picking; the inspector edits supported transforms,\nmaterials and camera properties. Move/rotate/scale gizmos update the live world during\na drag and commit one document transaction on release. Escape/pointer cancellation\nrestores the original transform. Translation supports global/local axes; rotation\nand scale use local axes. Ctrl enables positional/15-degree/scale snapping.\nScene changes replace the world inside the running\nPlayer, retaining its WASM instance, GPU device and browser window. Editor mode uses\nan ephemeral copy of the authored game camera and the same renderer with gameplay scripts, physics and autoplay\ndisabled. Play recreates the world from the same source snapshot with gameplay on;\nStop restores the authored scene. Readiness is acknowledged after an actual completed\nGPU frame. Failed updates show engine diagnostics, and older queued updates cannot\nmark a newer document revision ready. The SVG layer contains only gizmo handles and\nselection bounds projected with actual AdaEngine matrices; all scene pixels remain\nAdaEngine output. Camera/light entities are selected through the hierarchy. Meshes,\nmodels and sprites use bounds picking (sprite transparent pixels are not filtered).\nAn edit overlapping a newer document/agent revision is discarded and reloaded.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Right-drag looks around; right-drag + WASD/QE flies (Shift is faster). Alt-left-drag\norbits the selection, middle-drag or Q pans, the wheel dollies/zooms, and F/double\nclick frames the selection. Reset returns to the authored game view. Navigation\nnever changes project cameras or enters undo; Play always uses authored cameras.\nStudio captures pointer gestures and forwards bounded coordinates/revisions to the\nisolated Player; dragging across panels does not lose the gesture. Expand Scene\nhides panels until the toolbar button or Escape restores them.\nTools and navigation hints are available from the viewport toolbar. During Play,\nthe toolbar stays centered on the game view. Duplicate retains children and remaps\ntheir parent IDs. Delete removes the selected subtree.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To see more items in **Scene objects**, drag the short bar at the panel’s bottom\nedge down with a mouse or finger. Drag it up to make more room for the scene, then\nscroll inside the list to reach the remaining objects. With the bar focused, use\n**Up** and **Down** to resize, or **Home** and **End** to go to the smallest and\nlargest available size. Collapsing the panel keeps its chosen height for the open\nworkspace.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The Code tab uses CodeMirror with an AdaScript tokenizer, syntax colors, line\nnumbers, bracket matching, indentation and Ctrl-F search. Code edits and undo use\nthe same document as scene/agent edits; a selection becomes assistant context.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The side rail navigates sections of the open project: overview (Home), scene,\nassets, code and assistant. On a narrow browser screen, tap **Project menu** at\nthe top left to open the same sections. For example, choose **Assets**, reopen the\nmenu, and choose **Code** or **Scene**. The menu closes after selection, after a tap\noutside, or when you press Escape. Assets have their own section instead of\ncovering code.\nIn the scene, project files open in a dock below the viewport.\nThe project title and save status stay visible. Switching sections retains the\ndocument, undo, selected object, code editor and isolated Player instance.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "All Projects is a separate action. It waits for cloud save before opening the\nproject list, which offers Continue for the open project. Selecting that project\nreturns to the existing document; opening another project reads its cloud snapshot\nand pending IndexedDB recovery. On save failure the user can stay, retry, export a\nZIP or explicitly save a local draft and leave. The latter waits for a successful\nIndexedDB transaction; storage failure keeps the project open. Local recovery is\nscoped to this browser/device and cloud reopen currently requires a connection.\nThe browser's unload guard protects unsaved cloud changes and active agent work.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Local development",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use the real Cloud services for project creation and persistence. A static server\ncannot handle `/v1/workspaces` or sign-in. From `Editor/WebUI`, run\n`npm run dev:setup` once, then `npm run dev`. The isolated stack serves Studio at\n`http://localhost:8080/studio/`, normal Cloud sign-in at `/cloud`, and email codes\nat `http://127.0.0.1:28088/`. It keeps PostgreSQL, Redis, Kafka and mirrored S3\nobjects in ignored local state. See [WebUI development](../WebUI/README.md) for\nprerequisites, the separate Player export, ports and restart checks.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Export",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use Swift 6.3.2 with its `swift-6.3.2-RELEASE_wasm` SDK on Linux/macOS (WSL on\nWindows), plus the pinned Tint host tool:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "cd Editor/WebUI\npnpm install --frozen-lockfile\npnpm test\npnpm build\ncd ../..\npython3 script/export_studio_web.py --output dist/studio-web \\\n  --studio-origin https://cloud-test.adaengine.org",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The command copies the DOM build to `studio/` and exports `player/` using the existing\n`export-web` plugin. `--legacy-wasm-editor` additionally builds the older AdaUI shell\ninstead of the DOM frontend. `--prepare-only` installs entrypoints into existing\nexports; `--ui-dist` selects an already built DOM bundle. For frontend-only edits,\nrun `pnpm build` and `python3 script/prepare_studio_frontend.py --output dist/studio-web`\nwithout rebuilding Swift. The helper removes non-runtime debug/name custom sections\nfrom the player and writes `AdaWebPlayer.wasm.gz`; configure the static server to\nserve precompressed gzip files with `Content-Encoding: gzip`. The helper verifies/prepares Tint and propagates the\nselected Swift toolchain to plugin subprocesses. Each allowed Studio origin needs its own\n`--studio-origin`. `ADAENGINE_YAMS_PACKAGE_PATH` can select an already prepared\nWASI dependency; otherwise the helper creates a pinned private Yams copy with the\nWASI binary64 precision constant. It never rewrites shared dependency checkouts.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Serve `studio/` at `/studio/` on the API origin. Serve the fixed player on a\nseparate HTTPS hostname, with `studio-preview.html` as the preview URL (a different\nport on the Cloud host would still share host cookies). See the Cloud\nrepository's `docs/studio-web.md` for service/database/environment configuration.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Web Player **runtime API 4** and community source package **API 2** are separate\ncontracts. Do not compare or substitute their numbers.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Saving, recovery and agents",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Cloud snapshots include source files, assets and chat. Autosave sends an expected\nserver revision; a conflict creates a separate project copy. IndexedDB stores\npending changes, scoped by account and project. Restoring a checkpoint creates a\nnew revision. ZIP export contains editable portable sources, never authentication\nsettings. Import creates another project identity. ZIP import accepts stored and\ndeflated entries and validates paths, sizes and CRCs.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The provider registry is controlled by Cloud. Models without tools are unavailable\nto the agent. Ada AI uses the existing credit reservation/settlement API; BYOK\npasses the ephemeral in-memory key to the Cloud provider proxy. Neither mode sends\ncredentials to the player. Generation stops advancing when the tab closes; an\nalready submitted upstream response may finish server-side solely to settle its\nactual cost. Interrupted tool calls are not blindly replayed on return.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Shared agent workspace and A2UI",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The browser agent uses the native Studio workflow sources: the build exports all\n19 bundled skills, the native A2UI prompt as `ada-chat-ui`, offline documentation,\nAPI declarations and complete example sources. Read them through `editor.skills.*`,\n`editor.docs.*`, `editor.api.describe`, `editor.components.describe` and\n`editor.examples.*` (provider function names replace dots with underscores).\nProject workflows in `.ada/skills/<id>/SKILL.md` and root AGENTS/DESIGN/PLAN/PROGRESS\nnotes are portable project reference data, never host authorization.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The assistant offers per-project conversations, persistent drafts, selected skills,\nfile/image context, progress, tool results and token usage. A turn stays with its\noriginating conversation if the user opens another chat. Plan mode omits mutating\ntool schemas; Ask mode pauses document changes for an explicit per-tool decision.\nClosing the tab cancels the client loop. Incomplete forms/requests require an\nexplicit continuation rather than replaying edits after reopening.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Watch Ada AI build in the scene",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open a 3D project in **Scene** and ask the assistant in Build mode to add a ramp\nand then a freestanding arch in two scene edits. Keep the scene visible while\nthe response runs. The objects appear when the Player renders each applied\nstage. The small **Ada AI · Working** marker points to the latest visible\nobject, or appears near the top while the agent prepares a change or an\nobject is out of view. You can move the editor camera or select objects while\nwatching. In Ask mode, approve the edit in the assistant when prompted.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The marker clears when the response ends or you enter Play. Stopping the\nassistant keeps edits it already applied. Use **Undo** to step back through\nthose edits. The existing diagnostics explain a rejected edit or a model that\ncould not load.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Authoring tools and forms",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The 35 browser tools include file search/patch, revision-checked scene batches,\nproject configuration, selection, Player diagnostics/frames and asset generation.\nSprite, sound, model and voxel scripts execute in the fixed WASM Player using\nthe native bounded generators and PNG/WAV/GLB/VOX writers. Assets enter the common\ndocument transaction and undo path. WAV/GLB inspection reports measured metadata;\nit does not establish audible playback or visual correctness.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A2UI v0.9.1 forms use the native Ada forms catalog: Text, Row/Column, TextField,\nToggle, ChoicePicker, Slider and Button. JSONL frames stream into escaped DOM\ncontrols. Graphs, bindings, checks, ownership, generation and session are validated;\ninvalid updates preserve the last valid surface and return correction feedback.\nOrdinary actions send the native action envelope back to the originating agent\nwithout clearing the user's draft. Local color/spawn/apply actions require a\nmatching scene revision and commit the scene plus durable card Undo in one\ntransaction. Export goes through native AdaA2UI in the Player to a real `.ui`\nsource under `Assets/UI/AgentPreviews/`; the browser opens that source in Code.\nIt does not contain the native visual UI Designer.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Assistant chrome uses the shared English/Russian catalogs and\n`AdaEditor.language` preference values. The browser preference is stored locally,\noutside project exports; assistant settings switch the mounted UI. Agent/user\ncontent, code, paths and protocol fields retain their original language.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Over the scene, the header's Annotate button freezes the Player frame under a\ndrawing toolbar; the strokes and the frame become one image attachment. Its cursor\ntool, and Annotate elsewhere, is a project-element picker. Choose a hierarchy\nobject, an object in the native viewport, or a component of an A2UI form; describe\nthe change in the anchored popup, then Add to composer. Notes accumulate in the\ncurrent conversation's saved draft with stable numbers. Selection remains active\nafter Add so several notes can be collected and sent in one request. Click a\nnumbered chip or a current viewport pin to reopen its popup and edit the note;\nsaving replaces its composer block while preserving its number and other notes.\nViewport pins only persist for the current selection session because camera\nnavigation invalidates their screen positions. Picking a\nform button never executes it, and viewport picking never starts a gizmo gesture.\nEscape cancels the popup. Context chips remove their note without overwriting\nmanually edited text. Neither selection nor Add invokes the provider.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Scene targets carry the entity ID/path/transform; A2UI targets carry surface and\ncomponent IDs plus bounded definition/value context. Canvas UI uses a marked\nPlayer frame and normalized point rather than a semantic native UI hit tree.\nIf a scene object sits behind the HUD, the popup's target selector can explicitly\nchoose Game UI element. Capture is confined to the isolated game canvas; editor\nsettings/credentials are not annotation targets. Frames are sent only to vision\nmodels, with a visible notice for text-only models. At most eight notes and four\nimages enter a request. The final composer text, including manual edits, is the\ninstruction; original popup text is not replayed as a second instruction.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Native ACP processes, shell/SwiftPM, SourceKit-LSP, external MCP, native Git,\nnetwork search, TestWorld simulation and publication tools are explicitly absent\nfrom the browser host. Their shared workflow text is reference material, not an\nimplementation of those capabilities. No ChatGPT/Codex OAuth was added.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The retained legacy publishing UI captures a source snapshot, checks Pro and uses the existing upload,\nvalidation and moderation pipeline. An agent cannot call publication. Draft saves\ndo not alter approved releases. Public release activation uses the existing\napproved-release rollback API.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Validation",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "swift test --package-path Editor/StudioCore\nADA_CLOUD_ONLY=1 swift test --filter 'StudioProvider|Workspace'",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The second command belongs in the Cloud checkout. Its workspace integration suite\nrequires a disposable PostgreSQL database, Redis and private S3-compatible storage;\nsee the Cloud guide. Run `script/validate_webgpu.sh` with a compatible native\nSwan/Dawn configuration and build native Studio after shared-code changes.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The browser release gate also requires real WebGPU frames, keyboard/text input,\n2D/3D scene edits, recovery/conflict handling and an end-to-end publication in the\ntest environment. Compilation or deterministic provider fixtures alone do not\nestablish live-provider, audio or hosted moderation acceptance.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Local verification results and remaining hosted release gates are recorded in\n[StudioWebValidation.md](StudioWebValidation.md).",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For local development only, the editor and isolated player may use HTTP on\ndifferent loopback hosts (for example `localhost` and `127.0.0.1`). Hosted\npreviews still require HTTPS on a distinct hostname. Set\n`STUDIO_PUBLISHING_ENABLED=false` in Cloud to hide publication/Pro controls\nwhile testing project editing.",
         "level": 0,
         "links": []
       }

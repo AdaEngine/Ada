@@ -1,6 +1,6 @@
 // Messages of an editor collaboration session. Everything received from another
 // participant is untrusted and passes through this module.
-import { portable, validPath } from "../documents.js";
+import { runnable, validPath } from "../documents.js";
 import { parseSceneValue, stringifySceneValue } from "../scene-codec.js";
 import { base64, bytes, decode, encode, encoder } from "../platform.js";
 import { LocalizedError } from "../localization.js";
@@ -71,7 +71,7 @@ export function cleanName(name) {
 
 /** The portable project without chat, provider settings or editor state. */
 export function sharedSnapshot(snapshot) {
-  const copy = portable(snapshot);
+  const copy = runnable(snapshot);
   // Files attached to the assistant chat are part of that chat.
   const shared = copy.files.filter(
     (entry) => !/^docs\/attachments\//i.test(entry.path),

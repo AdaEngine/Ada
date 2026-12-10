@@ -5,8 +5,14 @@ import { createHash } from "node:crypto";
 import { mkdir, copyFile, readFile, cp, writeFile } from "node:fs/promises";
 import { agentResources } from "./agent-resources.mjs";
 import { inspectLocalization } from "./check-localization.mjs";
+import { starterAssets } from "./starter-assets.mjs";
+import { starterAssetFile } from "../src/playground-starter.js";
 await mkdir("dist", { recursive: true });
 await agentResources("dist");
+await writeFile(
+  `dist/${starterAssetFile}`,
+  JSON.stringify(await starterAssets()),
+);
 const panels =
   process.env.ADA_CLOUD_PANELS_DIST ||
   fileURLToPath(
@@ -62,6 +68,9 @@ await build({
   define: {
     __STUDIO_AGENT_LOCALES__: JSON.stringify(locales),
     __CLOUD_PANELS_VERSIONS__: JSON.stringify(panelVersions),
+    __STUDIO_DEBUG_FPS__: JSON.stringify(
+      process.env.ADA_PLAYGROUND_DEBUG === "1",
+    ),
   },
 });
 // Keep the export's stable filenames, but invalidate browser asset caches on rebuild.

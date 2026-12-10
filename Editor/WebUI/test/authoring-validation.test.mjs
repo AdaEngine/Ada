@@ -10,6 +10,8 @@ import {
 } from "../src/documents.js";
 import { normalizeScene } from "../src/authoring-validation.js";
 import { runTool } from "../src/agent.js";
+import { authoredSceneFile } from "../src/authoring.js";
+import { Studio } from "../src/studio.js";
 import { sceneRevision } from "../src/scene-tools.js";
 import { decode } from "../src/platform.js";
 
@@ -80,6 +82,51 @@ test("builtin fields, dependencies, resource paths, enum cases and vector length
     assert.equal(s.document.undoStack.length, 0);
   }
 });
+test("the native environment spelling still accepts ordinary agent scene edits", async () => {
+  const s = studio();
+  const canonical = "AdaRender.Environment3D";
+  const native = "AdaCorePipelines.Environment3D";
+  s.document.scene((value) => {
+    value.entities[0].components[native] = contract.components.find(
+      (schema) => schema.typeName === canonical,
+    ).defaultPayload;
+  });
+  let nativeChecks;
+  s.preview.message = async (_, args) => {
+    nativeChecks = args.components;
+    return { valid: true };
+  };
+  const previous = s.snapshot;
+  const controller = new AbortController();
+  Studio.prototype.beginAgentScene.call(s, s.document, controller);
+  const arch = crypto.randomUUID();
+  const result = await runTool(s, "editor_scene_apply", {
+    expectedRevision: await sceneRevision(s.snapshot),
+    operations: [
+      {
+        op: "createEntity",
+        id: arch,
+        name: "Arch",
+        components: {},
+      },
+    ],
+  });
+  assert.ok(s.scene.entities[0].components[native]);
+  assert.ok(s.scene.entities.some((e) => e.name === "Arch"));
+  assert.deepEqual(
+    nativeChecks.map((item) => item.typeName),
+    [canonical],
+  );
+  Studio.prototype.presentAgentSceneEdit.call(
+    s,
+    s.document,
+    controller,
+    previous,
+    result[authoredSceneFile],
+  );
+  assert.deepEqual(s.agentScene.targets, [arch]);
+});
+
 test("existing texture paths normalize to the native resource root without admitting missing or escaping files", async () => {
   for (const texture of [
     "Sprites/player.png",
