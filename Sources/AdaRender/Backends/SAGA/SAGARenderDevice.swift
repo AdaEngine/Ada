@@ -22,8 +22,23 @@
 
         // The browser path starts without the optional GPU-driven features of the native backend.
         public var supportsInstancedVertexInputs: Bool { true }
-        public var supportsSpatialUpscaling: Bool { false }
-        public var supportsTemporalUpscaling: Bool { dlssStatus.isAvailable }
+        public var supportsSpatialUpscaling: Bool {
+            #if SAGA_METAL_NATIVE_PASS && canImport(MetalFX) && (os(macOS) || os(iOS))
+            context.metalFX?.supportsSpatial == true
+            #else
+            false
+            #endif
+        }
+
+        public var supportsTemporalUpscaling: Bool { supportsMetalFXTemporalUpscaling || dlssStatus.isAvailable }
+
+        public var supportsMetalFXTemporalUpscaling: Bool {
+            #if SAGA_METAL_NATIVE_PASS && canImport(MetalFX) && (os(macOS) || os(iOS))
+            context.metalFX?.supportsTemporal == true
+            #else
+            false
+            #endif
+        }
         #if SAGA_NATIVE
             /// Probed once: discovery touches the file system and the result cannot change while the process runs.
             public var dlssStatus: DLSSRuntimeStatus {
@@ -157,6 +172,11 @@
                     return nil
                 }
                 return SAGADLSSUpscaler(session: session, context: context, inputSize: inputSize, outputSize: outputSize)
+            #elseif SAGA_METAL_NATIVE_PASS && canImport(MetalFX) && (os(macOS) || os(iOS))
+                guard let metalFX = context.metalFX else {
+                    return nil
+                }
+                return SAGAMetalFXTemporalUpscaler(context: context, metalFX: metalFX, inputSize: inputSize, outputSize: outputSize)
             #else
                 return nil
             #endif

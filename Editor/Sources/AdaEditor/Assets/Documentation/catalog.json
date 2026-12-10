@@ -683,7 +683,7 @@
       },
       {
         "kind": "text",
-        "text": "• Building Ada\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Dynamic global illumination\n• Camera Look Presets\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• Compile modular WESL shaders",
+        "text": "• Building Ada\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Dynamic global illumination\n• Camera Look Presets\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• MetalFX Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• Compile modular WESL shaders",
         "level": 0,
         "links": [
           {
@@ -745,6 +745,10 @@
           {
             "title": "DLSS Upscaling",
             "destination": "DLSSUpscaling"
+          },
+          {
+            "title": "MetalFX Upscaling",
+            "destination": "MetalFXUpscaling"
           },
           {
             "title": "Hardware Path Tracing",
@@ -7877,6 +7881,56 @@
       {
         "kind": "text",
         "text": "• Meshes with skinning make the view use the shader BVH. Morph targets already reject tracing, as before.\n• The shader BVH budget is 131072 placed triangles. Vulkan ray queries have a separate budget of 1,398,101\n  triangles in the shared shading table and up to 1,048,576 placed parts. Repeated placements can share triangles.\n• Large scene changes can prepare geometry over several frames. The view uses raster rendering while preparation runs.\n• Performance depends on the scene. On the author's RTX 4070, in a synthetic scene of about 85 thousand triangles at\n  640 by 480 (unoptimized build, wall-clock time per frame including CPU work), hardware was clearly faster when the\n  trace was the bottleneck (8 samples per pixel: about 30 to 45 percent less frame time). At 2 samples per pixel it was\n  about 5 percent slower with double-sided materials and up to about 18 percent slower with single-sided materials. When\n  one object moved every frame it was 11 to 14 percent faster. Measure your own scene, and set `.software` if hardware\n  is slower for you.\n• Hardware ray queries are used on the Vulkan renderer only.",
+        "level": 0,
+        "links": []
+      }
+    ]
+  },
+  {
+    "id": "MetalFXUpscaling",
+    "title": "MetalFX Upscaling",
+    "section": "AdaEngine",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/3D/MetalFXUpscaling.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Render the scene at a reduced resolution and reconstruct the output at the camera's full size. SAGA Metal uses Apple MetalFX on compatible macOS and iOS devices.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Configure a 3D camera",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "camera.temporalUpscaling = TemporalUpscalingSettings(renderScale: 0.75)",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The default `.automatic` method selects MetalFX Temporal when the device and camera targets support it. The renderer uses color, depth, motion, and a reactive transparency mask. Each camera keeps its own history and resets it after a cut, resize, or change to `resetGeneration`. UI is composed at output resolution after temporal reconstruction.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Set `method: .metalFX` to request MetalFX explicitly. Use `.portable` to select the built-in shader reconstruction. Automatic and explicit MetalFX selection use portable reconstruction when MetalFX cannot be used. Read `TemporalReconstructionStatuses` in the render world to inspect the active method and fallback reason.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Configure spatial upscaling",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use `renderUpscaling(.spatial(renderScale: 0.75))` for a window without temporal reconstruction. MetalFX Spatial uses the current color image. A device without a native spatial scaler renders at native size. Pixel-perfect cameras retain nearest-neighbor presentation and foveated cameras use the compositor's sizing.",
         "level": 0,
         "links": []
       }

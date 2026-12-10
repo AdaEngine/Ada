@@ -13,7 +13,7 @@ environment.shadows.lightAngularRadius = 0.27 // degrees, emitter angular radius
 
 // TAA at native resolution. Use renderScale 0.67 for temporal upscaling.
 camera.temporalUpscaling = .init(renderScale: 1, method: .portable)
-// The default .automatic still selects native DLSS/MetalFX and preserves its fallback.
+// .automatic selects MetalFX on a compatible Apple renderer or DLSS on a compatible NVIDIA device.
 
 environment.fog.isEnabled = true
 environment.fog.volumetric.isEnabled = true
@@ -177,8 +177,9 @@ This is a basic temporal reconstruction path, not an assertion of TSR/DLSS
 quality. Fine transparency/particles, lighting changes and low input resolution
 still need scene-specific artifact review. Two color/depth history pairs take
 approximately 49.8 MB at 1080p in addition to common temporal targets. Explicit
-`.portable` selection keeps DLSS availability reporting and native fallback
-semantics unchanged.
+`.portable` selects this shader path directly. `.automatic` also uses it when
+the native temporal scaler is unavailable. The render world exposes the active
+method and any fallback reason through `TemporalReconstructionStatuses`.
 
 Actual WebGPU verification is in `Render3DGPUTests/LightingFoundation`,
 `Render3DGPUTests/ShadowFiltering`, `Render3DGPUTests/Fog` and the existing

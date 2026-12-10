@@ -67,6 +67,9 @@ public protocol RenderDevice: AnyObject, Sendable {
     /// Whether the device supports temporal reconstruction of color, depth and motion.
     var supportsTemporalUpscaling: Bool { get }
 
+    /// Whether this device can create an Apple MetalFX temporal scaler.
+    var supportsMetalFXTemporalUpscaling: Bool { get }
+
     /// Whether NVIDIA DLSS can run on this device, and why not when it cannot.
     var dlssStatus: DLSSRuntimeStatus { get }
 
@@ -223,6 +226,7 @@ extension RenderDevice {
     public func createComputePipeline(from _: ComputePipelineDescriptor) -> (any ComputePipelineState)? { nil }
     public var supportsSpatialUpscaling: Bool { false }
     public var supportsTemporalUpscaling: Bool { false }
+    public var supportsMetalFXTemporalUpscaling: Bool { false }
     public var dlssStatus: DLSSRuntimeStatus { .unavailable(reason: "DLSS is not supported by this renderer") }
     public var supportsRayQueries: Bool { false }
     public func createAccelerationStructure(_: AccelerationStructureKind) -> (any AccelerationStructure)? { nil }
