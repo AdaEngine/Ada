@@ -21,6 +21,8 @@ struct EditorTopToolbar: View {
     var interface: EditorInterfaceState?
     var buildTargets: EditorBuildTargetsModel?
     var canChangeBuildTarget = true
+    var sessionPanelPresented = false
+    var onToggleSessionPanel: (() -> Void)?
 
     @Environment(\.metrics) private var metrics
     @Environment(\.theme) private var theme
@@ -50,6 +52,16 @@ struct EditorTopToolbar: View {
                 EditorUpdateButton()
                 if let buildTargets {
                     EditorBuildTargetButton(model: buildTargets, enabled: canChangeBuildTarget)
+                }
+                if let onToggleSessionPanel {
+                    EditorSceneToolbarButton(
+                        title: "Session",
+                        symbol: "\u{E157}",
+                        identifier: "AdaEditor.Session.ToolbarButton",
+                        isSelected: sessionPanelPresented,
+                        restingFill: theme.editorColors.surfaceElevated,
+                        action: onToggleSessionPanel
+                    )
                 }
                 runDestinationControls
                 runStopControls

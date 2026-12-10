@@ -1,0 +1,299 @@
+{
+  "version": 1,
+  "about": "Accept and refuse cases shared by Editor/WebUI/test/collab-vectors.test.mjs and Editor/Tests/AdaEditorTests/EditorSessionVectorTests.swift. A string may be written as {\"parts\": [\"text\", {\"unit\": \"a\", \"count\": 3}]}. `valid` is what the browser implementation does; `native` (when present) is the stricter native result, and it must never be true when `valid` is false.",
+  "paths": [
+    { "path": ".ada/project.json", "valid": true },
+    { "path": "README.md", "valid": true },
+    { "path": "AGENTS.md", "valid": true },
+    { "path": "Sources/Main.ada", "valid": true },
+    { "path": "Sources/a/b/c.ada", "valid": true },
+    { "path": "Tests/t.ada", "valid": true },
+    { "path": "Docs/guide.md", "valid": true },
+    { "path": "Docs/a/b.txt", "valid": true },
+    { "path": "Assets/Scenes/Main.ascn", "valid": true },
+    { "path": "Assets/Art/a.PNG", "valid": true },
+    { "path": "Assets/Models/m.glb", "valid": true },
+    { "path": ".ada/skills/foo/SKILL.md", "valid": true },
+    { "path": ".ada/skills/foo/notes.md", "valid": true },
+    { "path": "", "valid": false, "why": "empty" },
+    { "path": "/Sources/a.ada", "valid": false, "why": "absolute" },
+    { "path": "../Sources/a.ada", "valid": false, "why": "traversal" },
+    { "path": "Sources/../a.ada", "valid": false, "why": "traversal inside" },
+    { "path": "Sources//a.ada", "valid": false, "why": "empty segment" },
+    { "path": "Sources/./a.ada", "valid": false, "why": "dot segment" },
+    { "path": "Sources\\a.ada", "valid": false, "why": "backslash" },
+    { "path": "C:/Sources/a.ada", "valid": false, "why": "drive" },
+    { "path": "C:\\Sources\\a.ada", "valid": false, "why": "drive with backslashes" },
+    { "path": "//server/share/a.ada", "valid": false, "why": "UNC" },
+    { "path": "Sources/a b.ada", "valid": false, "why": "space" },
+    { "path": "Sources/a\u0000.ada", "valid": false, "why": "NUL" },
+    { "path": "Sources/\u00e9.ada", "valid": false, "why": "non-ASCII" },
+    { "path": "Sources/", "valid": false, "why": "trailing slash" },
+    { "path": "Root.ada", "valid": false, "why": "outside the allowed folders" },
+    { "path": "Sources/a.swift", "valid": false, "why": "wrong extension" },
+    { "path": "Assets/a.exe", "valid": false, "why": "wrong asset extension" },
+    { "path": "Assets/png", "valid": false, "why": "extension must follow a dot" },
+    { "path": "Docs/x.MD", "valid": false, "why": "document extensions are lower case" },
+    { "path": "readme.md", "valid": false, "why": "root document names are case sensitive" },
+    { "path": "README.txt", "valid": false, "why": "root document name" },
+    { "path": ".ada/skills/foo/bar/x.md", "valid": false, "why": "skill depth" },
+    { "path": ".ada/skills/foo.bar/SKILL.md", "valid": false, "why": "skill id characters" },
+    { "path": ".ada/config.json", "valid": false, "why": "only project.json and skills" },
+    { "path": { "parts": ["Sources/", { "unit": "a", "count": 500 }, ".ada"] }, "valid": true, "why": "exactly 512 characters" },
+    { "path": { "parts": ["Sources/", { "unit": "a", "count": 501 }, ".ada"] }, "valid": false, "why": "513 characters" },
+    { "path": "Sources/CON.ada", "valid": true, "native": false, "why": "reserved device name on Windows" },
+    { "path": "Docs/nul.txt", "valid": true, "native": false, "why": "reserved device name on Windows" },
+    { "path": "Docs/com1/readme.md", "valid": true, "native": false, "why": "reserved device name as a folder" },
+    { "path": "Docs/a./b.md", "valid": true, "native": false, "why": "segment ends with a dot" }
+  ],
+  "names": [
+    { "input": "Anna", "expected": "Anna" },
+    { "input": "  Anna  ", "expected": "Anna" },
+    { "input": "A\u0007nna", "expected": "Anna", "why": "control character removed" },
+    { "input": "A\u202Enna", "expected": "Anna", "why": "bidirectional override removed" },
+    { "input": "A\u200Fnna", "expected": "Anna", "why": "right-to-left mark removed" },
+    { "input": "", "expected": null },
+    { "input": "   ", "expected": null },
+    { "input": "\u0007\u202E", "expected": null },
+    { "input": { "parts": [{ "unit": "a", "count": 64 }] }, "expected": { "parts": [{ "unit": "a", "count": 64 }] } },
+    { "input": { "parts": [{ "unit": "a", "count": 65 }] }, "expected": { "parts": [{ "unit": "a", "count": 64 }] } },
+    { "input": { "parts": [{ "unit": "\uD83D\uDE00", "count": 70 }] }, "expected": { "parts": [{ "unit": "\uD83D\uDE00", "count": 64 }] }, "why": "the cap counts code points" },
+    { "input": { "parts": [{ "unit": "e\u0301", "count": 70 }] }, "expected": { "parts": [{ "unit": "e\u0301", "count": 32 }] }, "why": "combining marks count as code points, so a name cannot be unbounded" }
+  ],
+  "presence": [
+    {
+      "name": "perspective camera",
+      "value": { "scene": "Assets/Scenes/Main.ascn", "camera": { "position": [1, 2, 3], "rotation": [0, 0, 0, 1] }, "selected": null, "playing": false, "sequence": 1 },
+      "valid": true
+    },
+    {
+      "name": "orthographic camera with a selection",
+      "value": { "scene": "Assets/Scenes/Main.ascn", "camera": { "position": [0, 0, -10], "rotation": [0, 0, 0, 1], "zoom": 25 }, "selected": "entity-1", "playing": true, "sequence": 0 },
+      "valid": true
+    },
+    {
+      "name": "position out of range",
+      "value": { "scene": "Assets/Scenes/Main.ascn", "camera": { "position": [1000000, 0, 0], "rotation": [0, 0, 0, 1] }, "selected": null, "playing": false, "sequence": 1 },
+      "valid": false
+    },
+    {
+      "name": "overflowing number",
+      "raw": "{\"scene\":\"Assets/Scenes/Main.ascn\",\"camera\":{\"position\":[1e400,0,0],\"rotation\":[0,0,0,1]},\"selected\":null,\"playing\":false,\"sequence\":1}",
+      "valid": false
+    },
+    {
+      "name": "zero rotation",
+      "value": { "scene": "Assets/Scenes/Main.ascn", "camera": { "position": [0, 0, 0], "rotation": [0, 0, 0, 0] }, "selected": null, "playing": false, "sequence": 1 },
+      "valid": false
+    },
+    {
+      "name": "two position values",
+      "value": { "scene": "Assets/Scenes/Main.ascn", "camera": { "position": [0, 0], "rotation": [0, 0, 0, 1] }, "selected": null, "playing": false, "sequence": 1 },
+      "valid": false
+    },
+    {
+      "name": "zero zoom",
+      "value": { "scene": "Assets/Scenes/Main.ascn", "camera": { "position": [0, 0, 0], "rotation": [0, 0, 0, 1], "zoom": 0 }, "selected": null, "playing": false, "sequence": 1 },
+      "valid": false
+    },
+    {
+      "name": "zoom above the limit",
+      "value": { "scene": "Assets/Scenes/Main.ascn", "camera": { "position": [0, 0, 0], "rotation": [0, 0, 0, 1], "zoom": 10001 }, "selected": null, "playing": false, "sequence": 1 },
+      "valid": false
+    },
+    {
+      "name": "negative sequence",
+      "value": { "scene": "Assets/Scenes/Main.ascn", "camera": { "position": [0, 0, 0], "rotation": [0, 0, 0, 1] }, "selected": null, "playing": false, "sequence": -1 },
+      "valid": false
+    },
+    {
+      "name": "scene with a space",
+      "value": { "scene": "Assets/My Scene.ascn", "camera": { "position": [0, 0, 0], "rotation": [0, 0, 0, 1] }, "selected": null, "playing": false, "sequence": 1 },
+      "valid": false
+    },
+    {
+      "name": "empty scene",
+      "value": { "scene": "", "camera": { "position": [0, 0, 0], "rotation": [0, 0, 0, 1] }, "selected": null, "playing": false, "sequence": 1 },
+      "valid": false
+    },
+    {
+      "name": "selection of 129 characters",
+      "value": { "scene": "Assets/Scenes/Main.ascn", "camera": { "position": [0, 0, 0], "rotation": [0, 0, 0, 1] }, "selected": { "parts": [{ "unit": "s", "count": 129 }] }, "playing": false, "sequence": 1 },
+      "valid": false
+    },
+    {
+      "name": "playing as a string",
+      "value": { "scene": "Assets/Scenes/Main.ascn", "camera": { "position": [0, 0, 0], "rotation": [0, 0, 0, 1] }, "selected": null, "playing": "yes", "sequence": 1 },
+      "valid": false
+    },
+    {"name": "missing selected field", "value": {"scene": "Assets/Scenes/Main.ascn", "camera": {"position": [1, 2, 3], "rotation": [0, 0, 0, 1]}, "playing": false, "sequence": 1}, "valid": false},
+    {"name": "null orthographic zoom", "value": {"scene": "Assets/Scenes/Main.ascn", "camera": {"position": [1, 2, 3], "rotation": [0, 0, 0, 1], "zoom": null}, "selected": null, "playing": false, "sequence": 1}, "valid": false},
+    {"name": "sequence beyond JavaScript safe integer", "value": {"scene": "Assets/Scenes/Main.ascn", "camera": {"position": [1, 2, 3], "rotation": [0, 0, 0, 1]}, "selected": null, "playing": false, "sequence": 9007199254740992}, "valid": false}
+  ],
+  "frames": [
+    { "name": "admit", "json": { "v": 1, "type": "admit" }, "valid": true },
+    { "name": "decline", "json": { "v": 1, "type": "decline" }, "valid": true },
+    { "name": "wrong version", "json": { "v": 2, "type": "admit" }, "valid": false },
+    { "name": "no version", "json": { "type": "admit" }, "valid": false },
+    { "name": "not JSON", "text": "not json", "valid": false },
+    { "name": "empty frame", "text": "", "valid": false },
+    { "name": "frame of exactly 256 KiB", "padTo": 262144, "json": { "v": 1, "type": "admit" }, "valid": true },
+    { "name": "frame above 256 KiB", "padTo": 262145, "json": { "v": 1, "type": "admit" }, "valid": false },
+    { "name": "chunk header sent as text", "json": { "v": 1, "type": "snapshot.chunk", "revision": 1, "path": "Sources/a.ada", "index": 0 }, "valid": false },
+    {
+      "name": "binary chunk",
+      "binary": { "header": { "v": 1, "type": "snapshot.chunk", "revision": 1, "path": "Sources/a.ada", "index": 0 }, "body": "abc" },
+      "valid": true
+    },
+    {
+      "name": "binary chunk with an empty body",
+      "binary": { "header": { "v": 1, "type": "snapshot.chunk", "revision": 1, "path": "Sources/a.ada", "index": 0 }, "body": "" },
+      "valid": true
+    },
+    {
+      "name": "binary frame that is not a chunk",
+      "binary": { "header": { "v": 1, "type": "admit" }, "body": "abc" },
+      "valid": false
+    },
+    {
+      "name": "header length beyond the frame",
+      "binary": { "header": { "v": 1, "type": "snapshot.chunk", "revision": 1, "path": "Sources/a.ada", "index": 0 }, "body": "abc", "headerLength": 1000 },
+      "valid": false
+    },
+    {
+      "name": "binary frame shorter than its prefix",
+      "binary": { "truncateTo": 3 },
+      "valid": false
+    }
+  ],
+  "snapshots": [
+    {
+      "name": "one small file",
+      "revision": 1,
+      "files": [{ "path": "Sources/a.ada", "size": 10, "sha256": "00" }],
+      "removed": [],
+      "valid": true
+    },
+    {
+      "name": "no files",
+      "revision": 0,
+      "files": [],
+      "removed": [],
+      "valid": true
+    },
+    {
+      "name": "largest safe revision",
+      "revision": 9007199254740991,
+      "files": [],
+      "removed": [],
+      "valid": true
+    },
+    {
+      "name": "revision above the safe range",
+      "revision": 9007199254740993,
+      "files": [],
+      "removed": [],
+      "valid": false
+    },
+    {
+      "name": "revision at the 64-bit limit",
+      "revision": 9223372036854775807,
+      "files": [],
+      "removed": [],
+      "valid": false,
+      "why": "a native guest adds one to the revision, which must never trap"
+    },
+    {
+      "name": "negative revision",
+      "revision": -1,
+      "files": [],
+      "removed": [],
+      "valid": true,
+      "native": false
+    },
+    {
+      "name": "fractional revision",
+      "raw": "{\"revision\":1.5,\"files\":[],\"removed\":[]}",
+      "valid": false
+    },
+    {
+      "name": "two paths that differ only in case",
+      "revision": 1,
+      "files": [
+        { "path": "Sources/A.ada", "size": 1, "sha256": "00" },
+        { "path": "Sources/a.ada", "size": 1, "sha256": "00" }
+      ],
+      "removed": [],
+      "valid": false
+    },
+    {
+      "name": "file above 16 MiB",
+      "revision": 1,
+      "files": [{ "path": "Assets/a.bin", "size": 16777217, "sha256": "00" }],
+      "removed": [],
+      "valid": false
+    },
+    {
+      "name": "file of exactly 16 MiB",
+      "revision": 1,
+      "files": [{ "path": "Assets/a.bin", "size": 16777216, "sha256": "00" }],
+      "removed": [],
+      "valid": true
+    },
+    {
+      "name": "negative size",
+      "revision": 1,
+      "files": [{ "path": "Sources/a.ada", "size": -1, "sha256": "00" }],
+      "removed": [],
+      "valid": false
+    },
+    {
+      "name": "project above 64 MiB",
+      "revision": 1,
+      "files": [
+        { "path": "Assets/a.bin", "size": 16777216, "sha256": "00" },
+        { "path": "Assets/b.bin", "size": 16777216, "sha256": "00" },
+        { "path": "Assets/c.bin", "size": 16777216, "sha256": "00" },
+        { "path": "Assets/d.bin", "size": 16777216, "sha256": "00" },
+        { "path": "Assets/e.bin", "size": 1, "sha256": "00" }
+      ],
+      "removed": [],
+      "valid": false
+    },
+    {
+      "name": "traversal in a file path",
+      "revision": 1,
+      "files": [{ "path": "Sources/../a.ada", "size": 1, "sha256": "00" }],
+      "removed": [],
+      "valid": false
+    },
+    {
+      "name": "traversal in a removed path",
+      "revision": 1,
+      "files": [],
+      "removed": ["../a.ada"],
+      "valid": false
+    },
+    {
+      "name": "513 files",
+      "revision": 1,
+      "fileCount": 513,
+      "removed": [],
+      "valid": false
+    },
+    {
+      "name": "512 files",
+      "revision": 1,
+      "fileCount": 512,
+      "removed": [],
+      "valid": true
+    },
+    {
+      "name": "513 removed paths",
+      "revision": 1,
+      "files": [],
+      "removedCount": 513,
+      "valid": false
+    }
+  ]
+}

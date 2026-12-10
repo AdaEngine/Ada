@@ -36,7 +36,7 @@ extension EditorComponentRegistry {
             if case let .array(values) = payload["cells"] {
                 for value in values {
                     guard case let .array(coordinates) = value else { continue }
-                    cells.append(coordinates.compactMap { $0.doubleValue.map(Int.init) })
+                    cells.append(coordinates.compactMap(\.tileMapInteger))
                 }
             }
             var paletteLayers: [(name: String, zIndex: Int, isEnabled: Bool, cells: [[Int]])] = []
@@ -47,12 +47,12 @@ extension EditorComponentRegistry {
                     if case let .array(entries)? = fields["cells"] {
                         for entry in entries {
                             guard case let .array(coordinates) = entry else { continue }
-                            layerCells.append(coordinates.compactMap { $0.doubleValue.map(Int.init) })
+                            layerCells.append(coordinates.compactMap(\.tileMapInteger))
                         }
                     }
                     paletteLayers.append((
                         name: fields["name"]?.stringValue ?? "Layer \(paletteLayers.count + 1)",
-                        zIndex: fields["zIndex"]?.doubleValue.map(Int.init) ?? paletteLayers.count,
+                        zIndex: fields["zIndex"]?.tileMapInteger ?? paletteLayers.count,
                         isEnabled: fields["isEnabled"]?.boolValue ?? true,
                         cells: layerCells
                     ))
@@ -100,7 +100,7 @@ extension EditorComponentRegistry {
                 }
             }
             if let path = payload["tileSetReference"]?.stringValue, !path.isEmpty {
-                let handle = try AssetsManager.loadSync(TileSet.self, at: path)
+                let handle = try AssetsManager.loadSync(TileSet.self, at: EditorSessionSceneAssets.assetPath(path))
                 guard let linkedSet = handle.asset else {
                     throw EditorTileMapReferenceError.invalid(path)
                 }
@@ -108,11 +108,11 @@ extension EditorComponentRegistry {
                 if case let .array(entries) = payload["tileSetTiles"] {
                     for entry in entries {
                         guard case let .object(fields) = entry,
-                            let sourceID = fields["sourceID"]?.doubleValue.map(Int.init),
+                            let sourceID = fields["sourceID"]?.tileMapInteger,
                             case let .array(coordinates)? = fields["atlasCoordinates"] else { continue }
                         palette.append(TileMapSourceTile(
                             sourceID: sourceID,
-                            atlasCoordinates: coordinates.compactMap { $0.doubleValue.map(Int.init) }
+                            atlasCoordinates: coordinates.compactMap(\.tileMapInteger)
                         ))
                     }
                 }
@@ -143,6 +143,12 @@ extension EditorComponentRegistry {
 }
 
 private extension EditorSceneValue {
+    var tileMapInteger: Int? {
+        guard let value = doubleValue, let integer = Int(exactly: value.rounded(.towardZero)) else { return nil }
+        if EditorSessionSceneAssets.activeRoot != nil, !(-1_000_000...1_000_000).contains(integer) { return nil }
+        return integer
+    }
+
     var tileMapArrayCount: Int {
         if case let .array(values) = self { return values.count }
         return 0

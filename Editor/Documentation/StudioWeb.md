@@ -94,8 +94,8 @@ it through Playground, but treat anyone you let in as having received the files.
 
 The session ends when the host chooses **End session**, opens another project,
 closes the tab or loses the connection. Cameras are visible while the scene
-editor is open; a participant who runs the game is marked as playing. Hosting
-and joining from desktop Studio is not available yet.
+editor is open; a participant who runs the game is marked as playing.
+For hosting or joining on Windows or macOS, see [Work together in desktop Studio](EditorGuide.md#work-together).
 
 Sessions need the Cloud multiplayer relay (`MULTIPLAYER_ENABLED=true`) and an
 exported Web Player that contains `studio-peers.js`.

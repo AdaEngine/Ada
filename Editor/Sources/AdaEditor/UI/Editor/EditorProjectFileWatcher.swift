@@ -8,6 +8,7 @@ final class EditorProjectFileWatcher {
     private let root: URL
     /// Its path inside the project, when it is not the project itself.
     private let folder: String?
+    private let includesPortableMetadata: Bool
     private let onChange: @MainActor ([String]) -> Void
     private var watcher: FileWatcher?
     private var pendingTask: Task<Void, Never>?
@@ -15,10 +16,11 @@ final class EditorProjectFileWatcher {
     private var generation = UUID()
     private var rootAliases: Set<String> = []
 
-    init(root: URL, folder: String? = nil, onChange: @escaping @MainActor ([String]) -> Void) {
+    init(root: URL, folder: String? = nil, includesPortableMetadata: Bool = false, onChange: @escaping @MainActor ([String]) -> Void) {
         let project = root.resolvingSymlinksInPath()
         self.root = folder.map { project.appendingPathComponent($0, isDirectory: true) } ?? project
         self.folder = folder
+        self.includesPortableMetadata = includesPortableMetadata
         self.onChange = onChange
     }
 
@@ -94,13 +96,20 @@ final class EditorProjectFileWatcher {
     }
 
     private func enqueue(_ paths: [AbsolutePath]) {
-        let ignored: Set<String> = [".git", ".lore", ".build", ".builds", ".swiftpm", ".ada", "DerivedData", ".DS_Store"]
+        let ignored: Set<String> = [".git", ".lore", ".build", ".builds", ".swiftpm", "DerivedData", ".DS_Store"]
         let relativePaths = paths.compactMap { path -> String? in
             guard let relative = relativePath(for: path) else {
                 return nil
             }
             guard !relative.split(separator: "/").contains(where: { ignored.contains(String($0)) }) else {
                 return nil
+            }
+            if relative.split(separator: "/").contains(".ada") {
+                guard includesPortableMetadata,
+                      relative == ".ada" || relative == ".ada/project.json" ||
+                      relative == ".ada/skills" || relative.hasPrefix(".ada/skills/") else {
+                    return nil
+                }
             }
             guard let folder else {
                 return relative

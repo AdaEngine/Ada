@@ -49,6 +49,39 @@ Above AdaScript and Swift declarations, the editor can show the number of source
 
 To connect a game button or text field to a script on the same entity, follow [UI Scene actions](UIScenes.md#bind-a-button-to-an-adascript-method).
 
+## Work together
+
+On Windows and macOS, a collaboration session lets people in Studio and
+Playground watch the same AdaScript project. Sign in to Ada Cloud on each client.
+Sessions require a server with the multiplayer relay enabled.
+
+1. Open a saved AdaScript project in desktop Studio. In the toolbar, choose
+   **Session**, then **Share session**. Use **Copy code** or **Copy link** to invite
+   someone.
+2. The guest chooses **Join a session** from the welcome screen or the session
+   panel. A Studio invite link fills in the code. Enter a display name and
+   choose **Join**.
+3. Check who is asking to join and choose **Let in**. The guest supplied that
+   name. The transfer starts after admission, and the guest sees its progress.
+4. Open the same scene to see each other's cameras. Use **Follow** in the
+   participant list or move your camera to stop following. The host can keep
+   editing and save changes while the guest watches.
+
+Guests can browse the project and switch scenes in **View only**. Studio keeps
+their temporary copy until they leave or the session ends. The guest cannot
+run project code or use Save, Run, Terminal or Agent in the viewer. To end
+the session for everyone, the host chooses **End session**. To disconnect just
+one guest, use **Remove** beside their name.
+
+Sessions carry portable project files through Ada Cloud without storing a
+project copy there. Local run settings, assistant chats, attachments, provider
+settings and build output are left out. A session supports eight people
+including the host and lasts up to two hours. Projects can share up to 512 files
+and 64 MiB total, with a 16 MiB limit per asset. If a Windows guest cannot receive
+a deeply nested file, shorten the project paths and share the project again.
+
+For browser guests and hosts, see [Work together in Playground](StudioWeb.md#work-together).
+
 ## Keep quick controls for a scene
 
 Ask the agent for sliders, toggles, colours or lists for the values you adjust
