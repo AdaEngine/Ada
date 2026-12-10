@@ -109,13 +109,7 @@ package struct MeshDistanceFieldCache: Sendable {
         guard data.count <= min(maximumBytes, MeshSurfaceData.maximumFileSize) else {
             return
         }
-        do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try data.write(to: url, options: .atomic)
-            try evict(keeping: url)
-        } catch {
-            return
-        }
+        store(data, at: url, in: directory)
     }
 
     private func store(_ field: MeshDistanceField) {
@@ -126,9 +120,17 @@ package struct MeshDistanceFieldCache: Sendable {
         guard data.count <= maximumBytes else {
             return
         }
+        store(data, at: url, in: directory)
+    }
+
+    private func store(_ data: Data, at url: URL, in directory: URL) {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try data.write(to: url, options: .atomic)
+            #if os(WASI)
+                try data.write(to: url)
+            #else
+                try data.write(to: url, options: .atomic)
+            #endif
             try evict(keeping: url)
         } catch {
             // A read-only or full disk only costs a rebuild in the next run.
