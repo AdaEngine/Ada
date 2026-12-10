@@ -6,6 +6,9 @@
 #if SAGA_RENDER && canImport(SAGACompiler)
     import Foundation
     import Math
+    #if SAGA_METAL_NATIVE_PASS && canImport(MetalFX) && (os(macOS) || os(iOS))
+    import Metal
+    #endif
     import SAGA
     import SAGACore
     import SAGATypes
@@ -44,6 +47,10 @@
         let sampledSlot: ResourceSlot<ResourceID>
         private let viewSlot: ResourceSlot<ResourceID>?
         let pixelFormat: PixelFormat
+        #if SAGA_METAL_NATIVE_PASS && canImport(MetalFX) && (os(macOS) || os(iOS))
+        let metalFXUsage: MTLTextureUsage
+        let isSingleLevelMetalFXTexture: Bool
+        #endif
         let allowsBindingCache: Bool
         let allowsTransientBindingCache: Bool
         private let ownsResource: Bool
@@ -85,6 +92,16 @@
             }
             // Uploads need a copy destination even for textures declared write-only.
             usage.insert(.copyDestination)
+
+            #if SAGA_METAL_NATIVE_PASS && canImport(MetalFX) && (os(macOS) || os(iOS))
+            // These SAGA descriptor flags guarantee the corresponding native texture usages.
+            var metalUsage: MTLTextureUsage = []
+            if usage.contains(.renderAttachment) { metalUsage.insert(.renderTarget) }
+            if usage.contains(.textureBinding) { metalUsage.insert(.shaderRead) }
+            if usage.contains(.storageBinding) { metalUsage.formUnion([.shaderRead, .shaderWrite]) }
+            metalFXUsage = metalUsage
+            isSingleLevelMetalFXTexture = descriptor.textureType == .texture2D && mipLevelCount == 1
+            #endif
 
             let layers: Int = descriptor.textureType == .textureCube
                 ? 6 : (descriptor.textureType == .texture2DArray ? max(1, descriptor.arrayLength) : 1)

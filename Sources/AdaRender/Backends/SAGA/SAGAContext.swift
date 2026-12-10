@@ -35,6 +35,10 @@
         #endif
         let supportsPresentation: Bool
         let supportsPackedVertexIndexBuffers: Bool
+        #if SAGA_METAL_NATIVE_PASS && canImport(MetalFX) && (os(macOS) || os(iOS))
+        let metalFXSession = Mutex<SAGAMetalFX?>(nil)
+        var metalFX: SAGAMetalFX? { metalFXSession.withLock { $0 } }
+        #endif
         #if SAGA_NATIVE && os(Windows) && canImport(SAGAVulkan)
         /// The DLSS runtime of this context's Vulkan device, set by the native backend.
         let dlssSession = Mutex<SAGADLSSSession?>(nil)

@@ -49,6 +49,7 @@ For more details and guides, check out the tutorials below.
 - <doc:MovieMaker>
 - <doc:PipelinedRendering>
 - <doc:DLSSUpscaling>
+- <doc:MetalFXUpscaling>
 - <doc:HardwarePathTracing>
 - <doc:Terrain>
 - <doc:Decals>

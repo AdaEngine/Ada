@@ -107,9 +107,15 @@ public struct Temporal3DRenderNode: RenderNode {
                 var items = lists.items(view: source.entityId, pass: -1)
                 let environment = environments?.environments[source.entityId] ?? .init()
                 if context.world.getResource(Meshlet3DState.self) != nil, !environment.pathTracing.isEnabled || environment.debugView == .meshlets {
-                    let guides = meshlets.prepareMotion(items: &items, view: source.entityId, settings: environment.meshVisibility,
-                        projection: uniform.viewProjectionMatrix, viewport: output.size, device: device.renderDevice,
-                        map: environment.debugView == .meshlets)
+                    let guides = meshlets.prepareMotion(
+                        items: &items,
+                        view: source.entityId,
+                        settings: environment.meshVisibility,
+                        projection: uniform.viewProjectionMatrix,
+                        viewport: output.size,
+                        device: device.renderDevice,
+                        map: environment.debugView == .meshlets
+                    )
                     meshletStatistics?.recordMotion(items: guides.items, triangles: guides.triangles, view: source.entityId)
                 }
                 try RenderItems<Opaque3DRenderItem>(items: items).render(with: mesh, world: context.world, view: view)
@@ -117,9 +123,18 @@ public struct Temporal3DRenderNode: RenderNode {
             mesh.endRenderPass()
 
             let guides = context.world.getResource(PathTracing3DViews.self)?.entries[source.entityId]?.rayReconstructionGuides
-            let encoded = guides.map {
-                scaler.encodeDenoised(commandBuffer: command, color: input, depth: depth, motion: motion, reactive: reactive,
-                    guides: $0, output: output, jitter: target.temporalJitter, reset: target.temporalReset || $0.reset)
+            var encoded = guides.map {
+                scaler.encodeDenoised(
+                    commandBuffer: command,
+                    color: input,
+                    depth: depth,
+                    motion: motion,
+                    reactive: reactive,
+                    guides: $0,
+                    output: output,
+                    jitter: target.temporalJitter,
+                    reset: target.temporalReset || $0.reset
+                )
             } == true || scaler.encode(
                 commandBuffer: command,
                 color: input,
@@ -130,6 +145,25 @@ public struct Temporal3DRenderNode: RenderNode {
                 jitter: target.temporalJitter,
                 reset: target.temporalReset
             )
+            if !encoded, var entry = views.entries[source.entityId], entry.method == .metalFX {
+                entry.usePortable(device: device.renderDevice, view: source.entityId, reason: "MetalFX Temporal rejected the frame textures")
+                encoded = entry.scaler?.encode(
+                    commandBuffer: command,
+                    color: input,
+                    depth: depth,
+                    motion: motion,
+                    reactive: reactive,
+                    output: output,
+                    jitter: target.temporalJitter,
+                    reset: true
+                ) == true
+                if let settings = camera.temporalUpscaling, let resolution = entry.resolution,
+                   context.world.getResource(TemporalReconstructionStatuses.self) != nil {
+                    let statuses = context.world.getRefResource(TemporalReconstructionStatuses.self)
+                    statuses.wrappedValue.statuses[source.entityId] = TemporalReconstructionStatus(settings: settings, resolution: resolution)
+                }
+                views.entries[source.entityId] = entry
+            }
             views.entries[source.entityId]?.encoded = encoded
             statistics.record(view: source.entityId, input: input.size, output: output.size, encoded: encoded, reset: target.temporalReset)
             let reconstructed = encoded || command.encodeSpatialUpscale(source: input, destination: output)

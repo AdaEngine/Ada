@@ -5,9 +5,12 @@ rendering on devices whose backend provides a spatial upscaler. The scale is
 linear and clamped to `0.5...1`. A scale of `0.75` corresponds to approximately
 56% of the output pixel count.
 
-SAGA currently presents ordinary cameras at native resolution for both
-`.disabled` and `.spatial`. This also applies to the default 0.75 request on iOS.
-Pixel-perfect cameras retain their own nearest-neighbor presentation.
+On macOS and iOS, SAGA Metal uses MetalFX Spatial on devices that support it.
+An ordinary window camera renders at the lower resolution when configured with
+`.spatial`. On a device without a native spatial scaler, the same request keeps
+native resolution. If a target is incompatible with the scaler, the renderer
+presents it with its regular sampling pass. Pixel-perfect cameras keep their
+nearest-neighbor presentation.
 
 For a 3D camera, use the portable temporal reconstruction path to render below
 output resolution on SAGA:

@@ -8,6 +8,10 @@ import AdaTransform
 import AdaUtils
 import Foundation
 import Math
+#if os(macOS) && canImport(MetalFX)
+import Metal
+import MetalFX
+#endif
 import Testing
 
 @testable import AdaCorePipelines
@@ -350,6 +354,58 @@ extension Render3DGPUTests {
                 sphereEntities: sphereEntities
             )
         }
+
+        #if os(macOS) && canImport(MetalFX)
+        @Test(.enabled(if: Self.enabled))
+        func metalFXTemporalUsesIndependentCameraHistory() async throws {
+            let native = try #require(MTLCreateSystemDefaultDevice())
+            guard MTLFXTemporalScalerDescriptor.supportsDevice(native) else {
+                return
+            }
+            let scene = try await Self.makeScene(temporalRenderScale: 0.75)
+            var camera = try #require(scene.camera.components[Camera.self])
+            camera.temporalUpscaling = .init(renderScale: 0.75, method: .portable)
+            scene.camera.components[Camera.self] = camera
+            _ = try await scene.render(.none)
+            camera.temporalUpscaling?.method = .automatic
+            scene.camera.components[Camera.self] = camera
+            let secondTarget = RenderTexture(size: [320, 240], scaleFactor: 1, format: .bgra8)
+            var secondCamera = Camera(renderTarget: secondTarget)
+            secondCamera.temporalUpscaling = .init(renderScale: 0.75)
+            let second = scene.app.main.spawn("Second temporal camera", bundle: Camera3D(
+                camera: secondCamera, transform: Transform(position: [0, 0.5, -3.4]), environment: Environment3D()
+            ))
+            let world = try #require(scene.app.getSubworldBuilder(by: .renderWorld))
+            let statistics = try #require(world.getResource(Render3DTemporalStatistics.self))
+            let image = try await scene.render(.none, frames: 6)
+            let firstID = String(scene.camera.id)
+            let secondID = String(second.id)
+            let status = try #require(world.getResource(TemporalReconstructionStatuses.self))
+            #expect(status[scene.camera.id]?.active.rawValue == "metalFX")
+            #expect(status[second.id]?.active.rawValue == "metalFX")
+            let first = try #require(statistics.snapshots[firstID])
+            let other = try #require(statistics.snapshots[secondID])
+            #expect(first.inputWidth == 480 && first.outputWidth == 640)
+            #expect(other.inputWidth == 240 && other.outputWidth == 320)
+            #expect(first.encodedFrames > 1 && first.fallbackFrames == 0)
+            #expect(other.encodedFrames > 1 && other.fallbackFrames == 0)
+            #expect(image.width == 640 && image.height == 480)
+            #expect(image.getPixel(x: 320, y: 440) != image.getPixel(x: 320, y: 20))
+
+            camera.temporalUpscaling?.resetGeneration += 1
+            scene.camera.components[Camera.self] = camera
+            _ = try await scene.render(.none, frames: 2)
+            #expect(statistics.snapshots[firstID]?.historyResets == first.historyResets + 1)
+            #expect(statistics.snapshots[secondID]?.historyResets == other.historyResets)
+
+            let resized = RenderTexture(size: [400, 300], scaleFactor: 1, format: .bgra8)
+            secondCamera.renderTarget = Camera(renderTarget: resized).renderTarget
+            second.components[Camera.self] = secondCamera
+            _ = try await scene.render(.none, frames: 2)
+            #expect(statistics.snapshots[secondID]?.historyResets == other.historyResets + 1)
+            #expect(statistics.snapshots[secondID]?.outputWidth == 400)
+        }
+        #endif
 
         private static func expectGolden(_ image: Image, named name: String) throws {
             switch try GoldenFrame.check(image, name: name) {
