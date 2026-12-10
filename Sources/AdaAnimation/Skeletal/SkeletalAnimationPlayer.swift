@@ -243,7 +243,8 @@ public struct SkeletalAnimationPlayer: Sendable {
 
     private mutating func sampleRigControls() {
         let amount = transitionDuration > 0 && transitionTime < transitionDuration ? Float(transitionTime / transitionDuration) : nil
-        rigControls?.sample(time: time, clipIndex: clipIndex, repeats: repeats, clips: clips, graph: graphState, transition: amount)
+        let (time, clipIndex, repeats, clips, graph) = (self.time, self.clipIndex, self.repeats, self.clips, graphState)
+        rigControls?.sample(time: time, clipIndex: clipIndex, repeats: repeats, clips: clips, graph: graph, transition: amount)
     }
 
     private mutating func captureRigTransition() {
