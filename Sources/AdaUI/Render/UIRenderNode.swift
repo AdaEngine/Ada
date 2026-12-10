@@ -184,13 +184,7 @@ public struct UIRenderNode: RenderNode {
                 scaleFactor: effectiveScaleFactor
             )
 
-            // Update the UI view uniform buffer
-            let uiViewUniform = makeUIViewUniform(
-                projection: uiProjection
-            )
-            let viewConstants = self.uiViewUniform.write(
-                uiViewUniform, view: source.entityId, pass: isWindowOverlay ? 1 : 0, device: renderDevice.renderDevice
-            )
+            let viewUniform = makeUIViewUniform(projection: uiProjection)
 
             let uiRenderPassDescriptor = RenderPassDescriptor(
                 label: "UI Render Pass",
@@ -243,6 +237,7 @@ public struct UIRenderNode: RenderNode {
             }
 
             var renderPass: RenderCommandEncoder?
+            var viewConstants: BufferData<GlobalViewUniform>?
             var geometryLeases: [UIGeometryBufferPool.Lease] = []
 
             for item in renderItems.items
@@ -258,8 +253,13 @@ public struct UIRenderNode: RenderNode {
                 }
 
                 if renderPass == nil {
+                    // A camera with no matching UI items needs no GPU view constants.
+                    let constants = viewConstants ?? uiViewUniform.write(
+                        viewUniform, view: source.entityId, pass: isWindowOverlay ? 1 : 0, device: renderDevice.renderDevice
+                    )
+                    viewConstants = constants
                     let activePass = commandBuffer.beginRenderPass(uiRenderPassDescriptor)
-                    activePass.setVertexBuffer(viewConstants, offset: 0, slot: GlobalBufferIndex.viewUniform)
+                    activePass.setVertexBuffer(constants, offset: 0, slot: GlobalBufferIndex.viewUniform)
                     activePass.setViewport(uiViewport)
                     renderPass = activePass
                 }
@@ -279,6 +279,9 @@ public struct UIRenderNode: RenderNode {
                 }
             }
 
+            guard renderPass != nil || pixelPerfectPresent != nil else {
+                return
+            }
             renderPass?.endRenderPass()
             commandBuffer.retainUIGeometry(geometryLeases)
             commandBuffer.commit()
@@ -305,7 +308,6 @@ public struct UIRenderNode: RenderNode {
     ) -> GlobalViewUniform {
         uiViewUniform.viewProjectionMatrix = projection
 
-        // Update the uniform buffer with UI projection
         let uniform = GlobalViewUniform(
             projectionMatrix: projection,
             viewProjectionMatrix: projection,

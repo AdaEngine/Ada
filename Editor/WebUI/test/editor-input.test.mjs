@@ -237,3 +237,31 @@ test("annotation picking uses scene bounds without selecting, dragging or transf
     /Invalid annotation/,
   );
 });
+
+test("overlay follows the frame on screen, not the newest camera", () => {
+  const { editor } = viewport();
+  let draws = 0;
+  editor.draw = () => draws++;
+  const cameraX = () => {
+    const g = editor.geometry();
+    return M.project([0, 0, 0], g.vp, g.size)[0];
+  };
+  const first = editor.state;
+  editor.framePresented(editor.framePrepared());
+  const onScreen = cameraX();
+
+  const camera = [...first.camera];
+  camera[12] = 2;
+  editor.state = { ...first, camera };
+  const next = editor.framePrepared();
+  assert.equal(cameraX(), onScreen, "a queued frame must not move the overlay");
+
+  const before = draws;
+  editor.framePresented(next);
+  assert.notEqual(cameraX(), onScreen);
+  assert.equal(draws, before + 1);
+
+  editor.framePresented(next);
+  editor.framePresented(999);
+  assert.equal(draws, before + 1, "repeated or unknown frames redraw nothing");
+});

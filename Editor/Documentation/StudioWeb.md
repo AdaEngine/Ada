@@ -3,23 +3,57 @@
 `Editor/WebUI` is the default browser editor: a small React/DOM shell with native
 text inputs and inset floating panels over a full-width viewport. The full-height
 assistant sits on the left, with scene objects and the inspector on the right.
-The bottom console reads the current AdaPlayer log stream and viewport diagnostics. Both the scene viewport
+The bottom dock holds the project files and the console, which reads the current
+AdaPlayer log stream and viewport diagnostics. Both the scene viewport
 and Play use the fixed `AdaWebPlayer` in one isolated iframe; the editor does not
 draw a separate scene in SVG, Canvas or another renderer. Opening a project starts
 AdaEngine asynchronously while the DOM controls remain available. There is no
 user Swift compilation, native process runner, ACP subprocess, SourceKit or
 credential-store dependency in the browser target.
 
+Serve WebUI together with the Player from the matching web export. The animated
+starter uses the Player's model animation playback component.
+
 ## Playground entry point
 
 The DOM WebUI now starts with the Playground library. Its rail has Games, Create,
 My projects and Account. Games reads the public `/v1/catalog` independently of
 Studio sign-in and AI availability; an empty catalog is shown honestly. Create
-opens new 3D projects with **Empty 3D**, a camera, a directional light, and a
-procedural sky. In the editor, an empty 3D viewport shows a ground grid and
-X/Z axes for orientation. The guides are visible in the editor until the scene
-contains a visible pickable mesh, model, or sprite. Select **Valley of winds**
-under **Example projects** to create a project with a scene already populated.
+opens new 3D projects with **3D Starter**. The first scene has a humanoid, a
+test ground, sunlight, and a sky. Choose **Run** in the scene toolbar
+or **Play** from the project overview, then click the game view.
+Use **WASD** or the arrow keys to walk and hold **Shift** while moving to run.
+Press **Space** to jump and drag with the left mouse button to look around the
+character. Movement follows the camera. The mannequin blends between idle,
+walking, running and jumping and turns smoothly toward the new travel direction.
+The starter sun casts shadows near the player. Walking off the test ground returns it
+to its saved starting position. **Stop** returns to the editable scene.
+
+Move the **Player** root to change where the character starts. Edit the
+walk speed, run speed or camera distance in the corresponding scene components.
+The project includes `Sources/ThirdPerson.ada`, the animated mannequin under
+`Assets/Characters`, and the input actions in project metadata. The
+controller uses the dimensions of the starter floor. When resizing the
+floor, update the corresponding setting in the script. Save or export the
+project as ZIP to take these editable files with the scene.
+
+### Frame rate in debug Playground builds
+
+Set `ADA_PLAYGROUND_DEBUG=1` when building the WebUI with `pnpm build`, or
+when running `python ada_tool.py build playground` from the repository root.
+Use the resulting shell with the built Web Player. The normal build omits
+the counter when the variable is unset.
+
+Open the scene and select **Run**. The status badge shows FPS once it has
+sampled a complete interval. It counts rendered scene frames and refreshes
+at most twice a second. Pause by selecting **Stop** or switch away from the
+browser tab to clear the sample. Return to Play to start a new measurement.
+An older Web Player may leave the value blank until it is rebuilt.
+
+The starter controls use a keyboard and mouse. Select **2D game** or
+**Valley of winds** to open those projects. If you clear the 3D scene, the
+editor can show a ground grid and X/Z axes for orientation until the scene
+contains a visible pickable mesh, model, or sprite.
 My projects opens private Cloud workspaces. Generated tag artwork lives under
 `WebUI/assets/playground` and is included in the ordinary frontend export.
 
@@ -65,6 +99,45 @@ Open **Repository → Changes → Review and commit**, inspect the file list and
 Repository projects support portable AdaScript scene projects. Git LFS pointers, symlinks, submodules, native SwiftPM builds and fork-based PRs are outside the first release. The portable limits apply, including 64 MiB total, 512 files and 16 MiB per file. Repository mode uses the existing editor and local browser draft storage. Cloud AI and Ada Cloud publishing have separate entry points.
 
 Project files and assets are read directly from GitHub. Commits send the reviewed files to GitHub, and draft PRs send the title and description. The GitHub connection uses an Ada Cloud authorization exchange. Uncommitted work stays in this browser when you change branches or reload. Commit changes to make them available on another computer.
+
+## Edit by hand
+
+You can build a scene yourself, with or without the assistant. Every action below
+is one Undo step and goes through the same checks as the assistant's edits.
+
+**Open a scene.** The scene name in the header lists every `.ascn` file in the
+project. Choose one to open it, create a new scene (Latin letters, digits, `_`
+or `-`), or make the open scene the startup scene. Run, Annotate and the
+assistant use the open scene. Saving and export keep the startup scene unless you
+change it. Switching is locked while the assistant is working.
+
+**Browse files.** **Project** next to **Console** under the viewport opens a dock
+with the folder tree, a grid or list of files and a search field. Drag the dock's
+top edge, or focus it and press the arrow keys, to resize it. Images show a
+thumbnail, sounds a waveform and their length, scripts and `.gltf` files their
+first lines, and `.glb` and `.vox` models a picture rendered by AdaEngine. The
+first model picture starts a second engine instance, so it takes a while to
+appear. Open a file to preview it (sounds get a player there); scenes and scripts
+open in their editors. **Use in chat**
+attaches the file to your next request.
+
+**Add objects.** **+** in Scene objects creates an empty object, a basic shape,
+a light, a camera or an audio source, or an object from a project file. You can
+also select a file and choose **Add to scene**, or drag it onto the viewport.
+Sounds (WAV) work in 2D and 3D, images and tile maps in 2D, models in 3D. A camera
+you add to an object starts inactive when the scene already has an active one.
+
+**Edit components.** **Add component** in the inspector lists engine components
+and components declared in your scripts; components that need a file ask for one.
+The menu next to a component resets or removes it. Transform cannot be removed.
+
+**Draw on the frame.** **Annotate** freezes the current frame. Draw with the pen,
+rectangle, arrow or text tool, add a note if you like, and choose **Attach to
+chat**. Nothing is sent until you press Send. The cursor tool picks one object,
+form control or HUD point instead. Only a model with vision receives the picture.
+
+**Credits.** With Ada AI selected, the header shows your remaining credits; open
+it for usage and the renewal date.
 
 ## Work together
 
@@ -232,6 +305,7 @@ the top left to open the same sections. For example, choose **Assets**, reopen t
 menu, and choose **Code** or **Scene**. The menu closes after selection, after a tap
 outside, or when you press Escape. Assets have their own section instead of
 covering code.
+In the scene, project files open in a dock below the viewport.
 The project title and save status stay visible. Switching sections retains the
 document, undo, selected object, code editor and isolated Player instance.
 
@@ -323,6 +397,23 @@ tool schemas; Ask mode pauses document changes for an explicit per-tool decision
 Closing the tab cancels the client loop. Incomplete forms/requests require an
 explicit continuation rather than replaying edits after reopening.
 
+### Watch Ada AI build in the scene
+
+Open a 3D project in **Scene** and ask the assistant in Build mode to add a ramp
+and then a freestanding arch in two scene edits. Keep the scene visible while
+the response runs. The objects appear when the Player renders each applied
+stage. The small **Ada AI · Working** marker points to the latest visible
+object, or appears near the top while the agent prepares a change or an
+object is out of view. You can move the editor camera or select objects while
+watching. In Ask mode, approve the edit in the assistant when prompted.
+
+The marker clears when the response ends or you enter Play. Stopping the
+assistant keeps edits it already applied. Use **Undo** to step back through
+those edits. The existing diagnostics explain a rejected edit or a model that
+could not load.
+
+### Authoring tools and forms
+
 The 35 browser tools include file search/patch, revision-checked scene batches,
 project configuration, selection, Player diagnostics/frames and asset generation.
 Sprite, sound, model and voxel scripts execute in the fixed WASM Player using
@@ -346,7 +437,9 @@ Assistant chrome uses the shared English/Russian catalogs and
 outside project exports; assistant settings switch the mounted UI. Agent/user
 content, code, paths and protocol fields retain their original language.
 
-The header's Annotate button enters a project-element picker. Choose a hierarchy
+Over the scene, the header's Annotate button freezes the Player frame under a
+drawing toolbar; the strokes and the frame become one image attachment. Its cursor
+tool, and Annotate elsewhere, is a project-element picker. Choose a hierarchy
 object, an object in the native viewport, or a component of an A2UI form; describe
 the change in the anchored popup, then Add to composer. Notes accumulate in the
 current conversation's saved draft with stable numbers. Selection remains active

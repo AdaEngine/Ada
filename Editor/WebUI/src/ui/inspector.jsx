@@ -5,6 +5,7 @@ import { studio } from "./state.js";
 import { useState, useEffect, useMemo } from "react";
 import { Icon, Mark, Button, act, entityIcon } from "./controls.jsx";
 import { isNumeric, NumericField } from "./numeric-field.jsx";
+import { AddComponentMenu, ComponentActions } from "./authoring-menus.jsx";
 
 const componentLabels = {
   Transform: () => t("Transform"),
@@ -19,6 +20,11 @@ const componentLabels = {
   Audio: () => t("Audio"),
   Model3DSource: () => t("3D model"),
   SceneInstance: () => t("Scene instance"),
+  AudioSource: () => t("Audio"),
+};
+const componentLabel = (typeName) => {
+  const name = typeName.split(".").at(-1);
+  return componentLabels[name] ? componentLabels[name]() : name;
 };
 function Inspector() {
   const s = studio,
@@ -93,9 +99,14 @@ function Inspector() {
                 name={component.includes("Transform") ? "move" : entityIcon(e)}
                 size={13}
               />
-              {componentLabels[component.split(".").at(-1)]
-                ? componentLabels[component.split(".").at(-1)]()
-                : component.split(".").at(-1)}
+              <span>{componentLabel(component)}</span>
+              {!s.document.readOnly && (
+                <ComponentActions
+                  entityID={e.id}
+                  typeName={component}
+                  name={componentLabel(component)}
+                />
+              )}
             </h3>
             {Object.entries(fields).map(([name, value]) => (
               <Property
@@ -133,6 +144,9 @@ function Inspector() {
             ))}
           </div>
         ))}
+        {!s.document.readOnly && (
+          <AddComponentMenu entityID={e.id} labelFor={componentLabel} />
+        )}
         <button
           className="text-button danger"
           onClick={act(() => s.removeEntity())}

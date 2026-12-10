@@ -23,7 +23,7 @@ import { sceneRevision, sceneApply } from "./scene-tools.js";
 import { annotationNumber } from "./annotations.js";
 import { mentionedSkills } from "./slash-commands.js";
 import { sceneToolJSON } from "./scene-codec.js";
-import { authoringEdit } from "./authoring.js";
+import { authoringEdit, authoredSceneFile } from "./authoring.js";
 import { boundedRuntimeLines } from "./runtime-output.js";
 import {
   adaAIToolContract,
@@ -97,7 +97,12 @@ export async function runAgent(studio, text, options = {}) {
       if (previousDocument) await studio.save();
       if (studio.document !== previousDocument)
         throw new LocalizedError("A different project is open");
-      const snapshot = starterTemplate(creation.dimension, text.slice(0, 60));
+      const snapshot = await starterTemplate(
+        creation.dimension,
+        text.slice(0, 60),
+      );
+      if (studio.document !== previousDocument)
+        throw new LocalizedError("A different project is open");
       putAttachments(snapshot, homeAttachments, "main", text);
       await studio.createSnapshot(snapshot);
     }
@@ -143,6 +148,7 @@ export async function runAgent(studio, text, options = {}) {
   studio.agent = controller;
   studio.running = true;
   studio.runningSessionID = session.id;
+  if (session.mode !== "plan") studio.beginAgentScene?.(document, controller);
   studio.turnText = text;
   studio.turnOwner = owner;
   if (!options.preserveDraft) {
@@ -407,10 +413,22 @@ export async function runAgent(studio, text, options = {}) {
           controller.signal.throwIfAborted();
           if (studio.document !== document)
             throw new LocalizedError("A different project is open");
+          const beforeEdit = document.snapshot;
+          const beforeGeneration = document.contentGeneration;
           result = action
             ? await runGroupedAction(studio, action)
             : await studio.runTool(entry.name, args);
           entry.status = "done";
+          if (document.contentGeneration !== beforeGeneration)
+            await waitForAgentViewport(
+              studio.presentAgentSceneEdit?.(
+                document,
+                controller,
+                beforeEdit,
+                result?.[authoredSceneFile],
+              ),
+              controller.signal,
+            );
         } catch (e) {
           result = {
             error: e.message,
@@ -458,7 +476,10 @@ export async function runAgent(studio, text, options = {}) {
         studio.syncViewport
       ) {
         try {
-          await studio.syncViewport(!studio.playing);
+          await waitForAgentViewport(
+            studio.syncViewport(!studio.playing),
+            controller.signal,
+          );
         } catch {
           /* Revision-bound diagnostics are supplied below. */
         }
@@ -526,6 +547,7 @@ export async function runAgent(studio, text, options = {}) {
       studio.fail(error);
     }
     studio.running = false;
+    studio.endAgentScene?.(controller);
     studio.agent = null;
     studio.runningSessionID = null;
     studio.streamText = "";
@@ -535,6 +557,21 @@ export async function runAgent(studio, text, options = {}) {
   }
   return completed;
 }
+async function waitForAgentViewport(pending, signal) {
+  if (!pending) return;
+  let cancel;
+  const cancelled = new Promise((_, reject) => {
+    cancel = () => reject(signal.reason);
+    if (signal.aborted) cancel();
+    else signal.addEventListener("abort", cancel, { once: true });
+  });
+  try {
+    await Promise.race([pending, cancelled]);
+  } finally {
+    signal.removeEventListener("abort", cancel);
+  }
+}
+
 function providerHistory(messages, version) {
   const foreignCalls = new Set();
   return messages.flatMap((message) => {

@@ -4,6 +4,8 @@ import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { agentResources } from "../scripts/agent-resources.mjs";
+import { starterAssets } from "../scripts/starter-assets.mjs";
+import { starterAssetFile } from "../src/playground-starter.js";
 import { Studio } from "../src/studio.js";
 import {
   Document,
@@ -44,7 +46,7 @@ function harness() {
   globalThis.window = { addEventListener() {} };
   const s = new Studio();
   s.billingMode = "byok";
-  s.apiKey = "fixture-key";
+  s.apiKey = crypto.randomUUID();
   s.document = new Document(template(3));
   s.workspace = { id: "project", revision: 1 };
   s.account = { id: "owner" };
@@ -57,6 +59,8 @@ function harness() {
     { id: "provider", models: [{ id: "model", tools: true, vision: true }] },
   ];
   globalThis.fetch = async (url) => {
+    if (String(url).endsWith(`/${starterAssetFile}`))
+      return Response.json(await starterAssets());
     assert.equal(url, "./agent-resources.json");
     return Response.json(catalog);
   };
@@ -670,7 +674,7 @@ test("staged media survive admission and Cloud errors, then reach the agent with
   assert.equal(s.homeAttachments, staged);
   assert.equal(s.document, null);
   assert.ok(s.prompt);
-  s.apiKey = "fixture-key";
+  s.apiKey = crypto.randomUUID();
   s.createSnapshot = async () => {
     throw new Error("Cloud offline");
   };

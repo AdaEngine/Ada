@@ -61,8 +61,15 @@ public struct ScreenSpaceReflectionRenderNode: RenderNode {
         _pipeline.update(from: world)
         _scratch.update(from: world)
         _renderDevice.update(from: world)
-        var activeViews: [Entity.ID] = []
-        query.forEach { _, _, _, _, source in activeViews.append(source.entityId) }
+        let activeViews: [Entity.ID]
+        if let targets = world.getResource(ExtractedCameraRenderViewTargets.self) {
+            // A full display ring can defer extraction for a camera that is still alive.
+            activeViews = Array(targets.activeCameraIDs)
+        } else {
+            var extractedViews: [Entity.ID] = []
+            query.forEach { _, _, _, _, source in extractedViews.append(source.entityId) }
+            activeViews = extractedViews
+        }
         scratch.cache.retainViews(activeViews)
     }
 

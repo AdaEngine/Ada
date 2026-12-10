@@ -1,0 +1,38 @@
+.stage-badge.agent-stage-badge {
+  display: flex;
+  z-index: 4;
+  max-width: calc(100% - 1.5rem);
+  color: #e9e9ed;
+  background: #17191cf2;
+  border-color: var(--accent);
+  text-align: center;
+}
+.agent-stage-badge .live-dot {
+  flex-shrink: 0;
+  background: var(--accent);
+}
+.agent-stage-badge.agent-stage-anchored {
+  transform: translate(-50%, calc(-100% - 0.9rem));
+  white-space: nowrap;
+}
+.agent-stage-anchored::before,
+.agent-stage-anchored::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+}
+.agent-stage-anchored::before {
+  width: 1px;
+  height: 0.9rem;
+  background: #ded8ff;
+}
+.agent-stage-anchored::after {
+  width: 7px;
+  height: 7px;
+  margin-top: calc(0.9rem - 3px);
+  border: 1px solid #f3edff;
+  border-radius: 50%;
+  background: var(--accent);
+}

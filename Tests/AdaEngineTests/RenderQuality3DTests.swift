@@ -196,6 +196,58 @@ struct RenderQuality3DIntegrationTests {
     }
 
     @Test
+    func environmentUniformRingRetainsDeferredSourceCameras() async throws {
+        try setup()
+        let app = AppWorlds(main: World())
+        app.addPlugin(MainSchedulerPlugin()).addPlugin(RenderWorldPlugin()).addPlugin(Core3DPlugin())
+        try await app.build()
+        let world = try #require(app.getSubworldBuilder(by: .renderWorld)?.main)
+        let cameraID = app.main.spawn().id
+        var targets = ExtractedCameraRenderViewTargets()
+        targets.activeCameraIDs.insert(cameraID)
+        world.insertResource(targets)
+        let scratch = world.getRefResource(ScreenSpaceReflectionScratch.self)
+        let device = unsafe RenderEngine.shared.renderDevice
+        let constants = Environment3DUniform(
+            projection: .identity,
+            inverseProjection: .identity,
+            inverseView: .identity,
+            zenithColor: .zero,
+            horizonColor: .zero,
+            groundColor: .zero,
+            clearColor: .zero,
+            reflection: .zero,
+            reflectionQuality: .zero,
+            environmentFlags: .zero,
+            starfield: .zero,
+            ibl: .zero,
+            quality: .zero,
+            postProcess: .zero,
+            grading: .zero,
+            vignette: .zero,
+            fogColor: .zero,
+            fogShape: .zero,
+            fogRange: .zero,
+            fogSun: .zero,
+            fogSunColor: .zero
+        )
+        let slots = max(1, unsafe RenderEngine.configurations.maxFramesInFlight)
+        let initial = try (0..<slots).map { _ in
+            try #require(scratch.wrappedValue.cache.write(constants, view: cameraID, device: device).buffer)
+        }
+
+        let node = ScreenSpaceReflectionRenderNode()
+        node.update(from: world)
+        let returned = try #require(scratch.wrappedValue.cache.write(constants, view: cameraID, device: device).buffer)
+        #expect(returned === initial[0])
+
+        world.insertResource(ExtractedCameraRenderViewTargets())
+        node.update(from: world)
+        let fresh = try #require(scratch.wrappedValue.cache.write(constants, view: cameraID, device: device).buffer)
+        #expect(initial.allSatisfy { $0 !== fresh })
+    }
+
+    @Test
     func cortaoShadersLinkAndPipelinesBuildWhereSupported() throws {
         try setup()
         let device = unsafe RenderEngine.shared.renderDevice

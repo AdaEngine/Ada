@@ -73,7 +73,12 @@ export function AnnotationLayer() {
       }
     };
     const key = (event) => {
-      if (s.annotationMode && event.key === "Escape") {
+      if (
+        s.annotationMode &&
+        event.key === "Escape" &&
+        // Escape in a drawn label only drops that label.
+        !event.target.closest?.("[data-drawing-text]")
+      ) {
         event.preventDefault();
         event.stopPropagation();
         s.cancelAnnotation();
@@ -97,6 +102,8 @@ export function AnnotationLayer() {
     input.current?.focus();
   }, [draft]);
   if (!s.annotationMode || !s.document || s.projectBrowser) return null;
+  // Over the scene the drawing tools replace this hint.
+  if (!draft && ["editor", "preview"].includes(s.view)) return null;
   if (!draft)
     return (
       <aside className="annotation-hint" role="status" data-annotation-ui>

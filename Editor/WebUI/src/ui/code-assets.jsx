@@ -1,12 +1,12 @@
-import { t, currentLanguage } from "../localization.js";
+import { t } from "../localization.js";
 import React from "react";
 import { studio } from "./state.js";
-import { useRef, useState } from "react";
-import { Icon, Mark, Button, act, entityIcon } from "./controls.jsx";
-import { decode, bytes, download } from "../platform.js";
+import { useState } from "react";
+import { Icon, Button, act } from "./controls.jsx";
+import { decode } from "../platform.js";
+import { ProjectBrowser, ProjectToolbar } from "./project-browser.jsx";
 import { file } from "../documents.js";
 import { SourceEditor } from "./source-editor.jsx";
-import { RepositoryDialog } from "./repository.jsx";
 
 function Code({ hidden = false }) {
   const s = studio,
@@ -48,11 +48,10 @@ function Code({ hidden = false }) {
     </section>
   );
 }
+/** The Assets section: the dock's project browser at full size. */
 function Assets() {
-  const s = studio,
-    input = useRef();
-  const [selectedPath, selectPath] = useState(null);
-  const selected = s.repository.current && file(s.snapshot, selectedPath);
+  const s = studio;
+  const [search, setSearch] = useState("");
   return (
     <section className="panel assets-panel">
       <div className="panel-heading">
@@ -60,118 +59,15 @@ function Assets() {
           <Icon name="folder" size={15} />
           {t("Project assets")}
         </h2>
-        <span />
-        <Button
-          icon="upload"
-          label={t("Upload asset")}
-          onClick={() => input.current.click()}
-        />
+        <ProjectToolbar search={search} onSearch={setSearch} />
         <Button
           icon="close"
           label={t("Close assets")}
-          onClick={() => {
-            s.view === "assets" ? s.navigate("editor") : (s.assetPanel = false);
-            s.emit();
-          }}
+          onClick={() => s.navigate("editor")}
         />
       </div>
-      <div className="asset-grid">
-        {s.snapshot.files
-          .filter((f) => f.path.startsWith("Assets/"))
-          .map((f) => (
-            <button
-              key={f.path}
-              onClick={() => {
-                if (s.repository.current) {
-                  selectPath(f.path);
-                  return;
-                }
-                s.prompt += (s.prompt ? "\n" : "") + t("Use {0}", f.path);
-                s.assistant = true;
-                s.navigate("assistant");
-              }}
-            >
-              {/\.(png|jpe?g)$/i.test(f.path) ? (
-                <img
-                  src={`data:image/${f.path.endsWith(".png") ? "png" : "jpeg"};base64,${f.data}`}
-                  alt=""
-                />
-              ) : (
-                <Icon
-                  name={f.path.endsWith(".glb") ? "cube" : "file"}
-                  size={26}
-                />
-              )}
-              <span title={f.path}>{f.path.split("/").at(-1)}</span>
-              <small>
-                {t(
-                  "{0} KB",
-                  (bytes(f.data).length / 1024).toLocaleString(
-                    currentLanguage(),
-                    { minimumFractionDigits: 1, maximumFractionDigits: 1 },
-                  ),
-                )}
-              </small>
-            </button>
-          ))}
-      </div>
-      {selected && (
-        <RepositoryAssetPreview
-          asset={selected}
-          close={() => selectPath(null)}
-        />
-      )}
-      <input
-        ref={input}
-        hidden
-        type="file"
-        accept=".png,.jpg,.jpeg,.wav,.ogg,.glb,.vox"
-        onChange={(e) => {
-          if (e.target.files[0])
-            s.action(() => s.uploadAsset(e.target.files[0]));
-          e.target.value = "";
-        }}
-      />
+      <ProjectBrowser search={search} />
     </section>
-  );
-}
-
-function RepositoryAssetPreview({ asset, close }) {
-  const name = asset.path.split("/").at(-1);
-  const extension = name.split(".").at(-1).toLowerCase();
-  const image = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" }[
-    extension
-  ];
-  const audio = { wav: "audio/wav", ogg: "audio/ogg" }[extension];
-  return (
-    <RepositoryDialog title={name} close={close} busy={false}>
-      <div className="repository-form repository-asset-preview">
-        {image && <img alt={name} src={`data:${image};base64,${asset.data}`} />}
-        {audio && (
-          <audio
-            aria-label={name}
-            controls
-            src={`data:${audio};base64,${asset.data}`}
-          />
-        )}
-        <p className="repository-note">{asset.path}</p>
-        <footer>
-          <Button
-            type="button"
-            icon="download"
-            onClick={() =>
-              download(
-                name,
-                bytes(asset.data),
-                image || audio || "application/octet-stream",
-              )
-            }
-          >
-            {t("Download asset")}
-          </Button>
-        </footer>
-      </div>
-    </RepositoryDialog>
   );
 }
 

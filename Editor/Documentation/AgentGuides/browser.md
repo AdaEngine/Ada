@@ -9,7 +9,7 @@ Implementation and coverage descriptions do not establish runtime or hosted acce
 
 `WebUI/` is the default React/DOM browser shell, with inset floating panels over
 a full-width viewport: a full-height assistant on the left, scene panels on the
-right, a bottom log console and native text inputs. The scene viewport and Play use one isolated fixed AdaPlayer
+right, a bottom dock (project files and log console) and native text inputs. The scene viewport and Play use one isolated fixed AdaPlayer
 with authored cameras, materials and lighting. Opening a project loads the engine;
 document/mode changes replace its world without recreating WASM or the GPU device.
 There is no separate SVG scene renderer. Editor mode disables gameplay, physics
@@ -48,7 +48,25 @@ en/ru catalogs and language preference enum. Language changes preserve mounted i
 the frontend build rejects hardcoded Russian UI literals and missing translations. OS/process,
 external MCP, search, TestWorld and publication tools remain unavailable here.
 
-Web Annotate selects entities via hierarchy/native viewport, A2UI components, or
+While a build is active in a 3D project, committed agent scene edits schedule
+edit frames during the turn. The projected status uses editor viewport bounds
+for the latest accepted revision and falls back to fixed placement while the
+target is unavailable. The open document, run and preview revision guard
+transient status. Awaiting approval, Undo and saved data use their usual paths.
+
+Hand authoring (`authoring-menu.js`, `authoring-actions.js`) uses the assistant's
+scene operations and validation. The open scene is editor-only state
+(`openScene` in `documents.js`): Run, sessions and tools see it, saved and exported
+projects keep the startup scene. Engine fields absent from the web schema stay
+as saved but cannot be added or changed. Model thumbnails use a second, short-lived
+Player on a private project.
+
+A scene change still rebuilds the Player's world; `studio-player.js` keeps the last
+captured frame over the canvas until the new frame and its models are drawn, so the
+viewport does not flash black.
+
+Over the scene, Annotate draws on a captured frame (`drawing.js`) and attaches one
+image. Its cursor tool selects entities via hierarchy/native viewport, A2UI components, or
 canvas UI via a marked frame/point. Its popup adds context to the originating
 conversation's persistent composer; only Send invokes the agent. Selection
 stays active after Add for collecting multiple notes. Numbered chips and current
@@ -67,3 +85,8 @@ entry and `/studio/*` serves static assets. Shared account/auth/legal/publicatio
 panels are built from adawebsite (`npm run build:panels`) and embedded without an
 iframe. Every navigation uses the existing save/leave guard. Keep publication
 page IDs separate from private workspace IDs and retain native/Store auth callbacks.
+
+**3D Starter** is the default new 3D project in Create, including assistant
+creation. Its mannequin, root controller, camera and level floor are editable
+project data. Keep the bundled assets in each project snapshot and reuse the
+AdaScript input actions and ordinary Player Edit/Play paths.

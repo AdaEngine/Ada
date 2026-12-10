@@ -3,7 +3,7 @@ import { knowledge, resources } from "./knowledge.js";
 import { sceneApply, sceneRevision } from "./scene-tools.js";
 import { file, metadata, scenePath, clone } from "./documents.js";
 import { decode, encode, bytes } from "./platform.js";
-import { authoringEdit } from "./authoring.js";
+import { authoringEdit, authoredSceneFile } from "./authoring.js";
 import { applyOperations } from "./scene-tools.js";
 import { scene } from "./documents.js";
 import { stringifySceneValue } from "./scene-codec.js";
@@ -348,12 +348,15 @@ export async function extraTool(s, name, args) {
       const text = decode(f.data);
       if (!args.oldText || text.split(args.oldText).length !== 2)
         throw new LocalizedError("Patch must match exactly once");
-      await authorFile(
+      const status = await authorFile(
         s,
         args.path,
         text.replace(args.oldText, () => args.newText),
       );
-      return { path: args.path };
+      return {
+        path: args.path,
+        [authoredSceneFile]: status[authoredSceneFile],
+      };
     }
     case "editor_files_search":
       return s.snapshot.files

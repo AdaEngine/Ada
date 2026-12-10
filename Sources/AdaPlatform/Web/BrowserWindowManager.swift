@@ -152,6 +152,21 @@
                 }
             )
             closures.append(
+                addEventListener("pointercancel", to: canvas) { [weak self, weak window] _ in
+                    self?.releaseFocusedInput(window: window, releaseKeys: false)
+                }
+            )
+            closures.append(
+                addEventListener("blur", to: canvas) { [weak self, weak window] _ in
+                    self?.releaseFocusedInput(window: window, releaseKeys: true)
+                }
+            )
+            closures.append(
+                addEventListener("blur", to: browserWindow) { [weak self, weak window] _ in
+                    self?.releaseFocusedInput(window: window, releaseKeys: true)
+                }
+            )
+            closures.append(
                 addEventListener("wheel", to: canvas) { [weak self, weak window, weak surface] event in
                     self?.handleWheel(event, window: window, surface: surface)
                 }
@@ -271,6 +286,9 @@
             if phase == .began {
                 setActiveWindow(window)
                 _ = surface.canvas.focus?()
+                if let pointerID = event.pointerId.number {
+                    _ = surface.canvas.setPointerCapture?(Int(pointerID))
+                }
             }
 
             inputRef.wrappedValue.mousePosition = surface.location(from: event)
@@ -284,6 +302,43 @@
                     time: Float(Time.absolute)
                 )
             )
+        }
+
+        private func releaseFocusedInput(window: UIWindow?, releaseKeys: Bool) {
+            guard let window, activeWindow === window, let inputRef else {
+                return
+            }
+            let input = inputRef.wrappedValue
+            var keys = releaseKeys ? input.keyEvents : []
+            var buttons = Set(MouseButton.allCases.filter { input.isMouseButtonPressed($0) })
+            for event in input.pendingEventsPool {
+                if let key = event as? KeyEvent, releaseKeys {
+                    if key.status == .down {
+                        keys.insert(key.keyCode)
+                    } else {
+                        keys.remove(key.keyCode)
+                    }
+                } else if let pointer = event as? MouseEvent {
+                    if pointer.phase == .ended || pointer.phase == .cancelled {
+                        buttons.remove(pointer.button)
+                    } else {
+                        buttons.insert(pointer.button)
+                    }
+                }
+            }
+            let time = Float(Time.absolute)
+            for key in keys {
+                inputRef.wrappedValue.receiveEvent(KeyEvent(
+                    window: window.id, keyCode: key, modifiers: [], status: .up, time: time, isRepeated: false
+                ))
+            }
+            buttons.remove(.none)
+            buttons.remove(.scrollWheel)
+            for button in buttons {
+                inputRef.wrappedValue.receiveEvent(MouseEvent(
+                    window: window.id, button: button, mousePosition: input.mousePosition, phase: .cancelled, modifierKeys: [], time: time
+                ))
+            }
         }
 
         private func handleWheel(_ event: JSObject, window: UIWindow?, surface: BrowserRenderSurface?) {

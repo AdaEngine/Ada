@@ -12,6 +12,11 @@ const root = fileURLToPath(new URL("../../..", import.meta.url));
 test("the real native snapshot is current, complete and preserves unsafe integer values as text", async () => {
   const value = await nativeAgentContract(root);
   assert.equal(value.components.length, 16);
+  const playback = value.components.find(
+    ({ typeName }) => typeName === "AdaScene.ModelAnimationPlayback3DComponent",
+  );
+  assert.ok(playback.fields.some(({ name }) => name === "clip"));
+  assert.ok(playback.fields.some(({ name }) => name === "isPlaying"));
   assert.equal(value.input.bindings.length, 147);
   assert.equal(value.runtimeAPI, 4);
   const space = value.input.bindings.find(

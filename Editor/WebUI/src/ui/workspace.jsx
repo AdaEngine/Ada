@@ -5,24 +5,52 @@ import { Icon, Mark, Button, act, entityIcon } from "./controls.jsx";
 import { Assistant } from "./assistant.jsx";
 import { Inspector } from "./inspector.jsx";
 import { Code, Assets } from "./code-assets.jsx";
+import { Dock } from "./dock.jsx";
+import { AddObjectMenu } from "./authoring-menus.jsx";
+import { FilePreview } from "./file-preview.jsx";
+import { clampDockHeight } from "../project-files.js";
 import { ProjectOverview } from "./project-overview.jsx";
 import { ViewportInput } from "./viewport-input.jsx";
-import { AnnotationViewport } from "./annotations.jsx";
-import { RuntimeConsole } from "./runtime-console.jsx";
 import { FollowBanner } from "./session.jsx";
 import { ScenePanelGrip } from "./scene-panel-grip.jsx";
+import { DrawingSurface, DrawingBar } from "./drawing-overlay.jsx";
+import { metadata } from "../documents.js";
 import { t } from "../localization.js";
+import "../agent-stage.css";
+
+function DebugFrameRate({ preview }) {
+  const [fps, setFPS] = useState(null);
+  useEffect(() => {
+    preview.onFrameRate = setFPS;
+    return () => {
+      preview.onFrameRate = null;
+    };
+  }, [preview]);
+  return <span className="stage-frame-rate">{fps ?? "—"} FPS</span>;
+}
 
 function Workspace({ hidden = false }) {
   const s = studio,
     host = useRef(),
     objectsHeight = useRef(null),
+    surface = useRef(),
+    agentBadge = useRef(),
+    [placeAgentAnchor, setPlaceAgentAnchor] = useState(false),
     [mobile, setMobile] = useState(false),
     [help, setHelp] = useState(false),
-    [assistantCollapsed, setAssistantCollapsed] = useState(false),
-    [consoleOpen, setConsoleOpen] = useState(false);
+    [assistantCollapsed, setAssistantCollapsed] = useState(false);
   const viewport = ["editor", "preview"].includes(s.view);
+  const docked = viewport && s.dock.open && !s.viewportExpanded;
+  const dockTab = (tab) => s.dock.open && s.dock.tab === tab;
   const guest = s.document.readOnly === true;
+  const showFrameRate =
+    s.preview.debugFrameRate && s.playing && s.runtime === "ready";
+  const starterControls = s.view === "preview" && s.isThirdPersonStarter;
+  const canSprint =
+    starterControls &&
+    metadata(s.snapshot).inputActions?.some(
+      (action) => action.name === "Sprint",
+    );
   useEffect(() => {
     s.preview.host = host.current;
     return () => {
@@ -57,10 +85,39 @@ function Workspace({ hidden = false }) {
     s.inspector &&
     s.selected &&
     s.view === "editor";
+  const showAgent = !hidden && s.agentSceneWorking && s.runtime !== "error";
+  const agentAnchor = showAgent ? s.agentSceneAnchor : null;
+  useEffect(() => {
+    if (!agentAnchor || !surface.current || !agentBadge.current) {
+      setPlaceAgentAnchor(false);
+      return;
+    }
+    const area = surface.current.getBoundingClientRect();
+    const halfWidth = agentBadge.current.offsetWidth / 2 + 5;
+    const badgeHeight = agentBadge.current.offsetHeight + 20;
+    const x = area.left + agentAnchor[0] * area.width;
+    const y = area.top + agentAnchor[1] * area.height;
+    setPlaceAgentAnchor(
+      [
+        [x - halfWidth, y - badgeHeight],
+        [x + halfWidth, y - badgeHeight],
+        [x, y],
+      ].every(([left, top]) =>
+        surface.current.contains(document.elementFromPoint(left, top)),
+      ),
+    );
+  });
   return (
     <main
       hidden={hidden}
-      className={`workspace section-${s.view} ${showAssistant ? "has-assistant" : ""} ${assistantCollapsed ? "assistant-collapsed" : ""} ${showObjects || showInspector ? "has-scene-sidebar" : ""} ${s.viewportExpanded && viewport ? "viewport-expanded" : ""}`}
+      style={
+        docked
+          ? {
+              "--dock-height": `${clampDockHeight(s.dock.height, innerHeight)}px`,
+            }
+          : undefined
+      }
+      className={`workspace section-${s.view} ${docked ? "has-dock" : ""} ${showAssistant ? "has-assistant" : ""} ${assistantCollapsed ? "assistant-collapsed" : ""} ${showObjects || showInspector ? "has-scene-sidebar" : ""} ${s.viewportExpanded && viewport ? "viewport-expanded" : ""}`}
     >
       <div className="scene-center" hidden={!viewport}>
         <div className="scene-viewport">
@@ -69,13 +126,31 @@ function Workspace({ hidden = false }) {
             style={{ pointerEvents: viewport ? "auto" : "none" }}
             className={`stage ${mobile ? "mobile-preview" : ""}`}
           >
-            <div className="stage-surface">
+            <div className="stage-surface" ref={surface}>
               <div ref={host} className="player-host visible" />
-              {!hidden && viewport && <AnnotationViewport />}
+              {!hidden && viewport && <DrawingSurface />}
               {!hidden &&
                 s.view === "editor" &&
                 s.runtime === "ready" &&
                 !s.playing && <ViewportInput />}
+              {s.draggingFile && s.view === "editor" && !s.playing && (
+                // The Player is a separate frame, so the drop needs a cover.
+                <div
+                  className="asset-drop"
+                  onDragOver={(event) => event.preventDefault()}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    const path = event.dataTransfer.getData(
+                      "application/x-ada-file",
+                    );
+                    s.draggingFile = null;
+                    s.emit();
+                    if (path) s.action(() => s.placeAsset(path));
+                  }}
+                >
+                  {t("Drop to add to the scene")}
+                </div>
+              )}
               {viewport && (s.runtime === "error" || !s.preview.hasFrame) && (
                 <div
                   className={
@@ -107,23 +182,47 @@ function Workspace({ hidden = false }) {
                   )}
                 </div>
               )}
+              {showAgent && (
+                <div
+                  ref={agentBadge}
+                  role="status"
+                  className={`stage-badge agent-stage-badge ${agentAnchor && placeAgentAnchor ? "agent-stage-anchored" : ""}`}
+                  style={
+                    agentAnchor && placeAgentAnchor
+                      ? {
+                          left: `${agentAnchor[0] * 100}%`,
+                          top: `${agentAnchor[1] * 100}%`,
+                        }
+                      : undefined
+                  }
+                >
+                  <span className="live-dot" aria-hidden="true" />
+                  {t("Ada AI · Working")}
+                </div>
+              )}
             </div>
           </div>
+          {viewport && !hidden && <DrawingBar />}
           {viewport && <FollowBanner />}
-          {viewport && (
-            <div className="stage-badge">
+          {viewport && !showAgent && (
+            <div
+              className={`stage-badge${showFrameRate ? " debug-stage-badge" : ""}`}
+            >
               <span
                 className={s.runtime === "ready" ? "live-dot" : "muted-dot"}
               />
-              {s.runtime === "loading"
-                ? t("AdaEngine · Updating scene…")
-                : s.runtime === "error"
-                  ? t("AdaEngine · Scene error")
-                  : s.runtime === "idle"
-                    ? t("AdaEngine · Starting…")
-                    : s.playing
-                      ? t("AdaEngine · Game running")
-                      : t("AdaEngine · Scene editor")}
+              <span className="stage-runtime-state">
+                {s.runtime === "loading"
+                  ? t("AdaEngine · Updating scene…")
+                  : s.runtime === "error"
+                    ? t("AdaEngine · Scene error")
+                    : s.runtime === "idle"
+                      ? t("AdaEngine · Starting…")
+                      : s.playing
+                        ? t("AdaEngine · Game running")
+                        : t("AdaEngine · Scene editor")}
+              </span>
+              {showFrameRate && <DebugFrameRate preview={s.preview} />}
             </div>
           )}
           {viewport && (
@@ -144,10 +243,24 @@ function Workspace({ hidden = false }) {
               </div>
               <div className="viewport-toolbar">
                 <Button
+                  icon="folder"
+                  label={
+                    dockTab("project")
+                      ? t("Hide project files")
+                      : t("Show project files")
+                  }
+                  active={dockTab("project")}
+                  onClick={() => s.toggleDock("project")}
+                >
+                  {t("Project")}
+                </Button>
+                <Button
                   icon="terminal"
-                  label={consoleOpen ? t("Hide console") : t("Show console")}
-                  active={consoleOpen}
-                  onClick={() => setConsoleOpen(!consoleOpen)}
+                  label={
+                    dockTab("console") ? t("Hide console") : t("Show console")
+                  }
+                  active={dockTab("console")}
+                  onClick={() => s.toggleDock("console")}
                 >
                   {t("Console")}
                 </Button>
@@ -250,16 +363,6 @@ function Workspace({ hidden = false }) {
                       disabled={!s.document.redoStack.length}
                       onClick={() => s.redo()}
                     />
-                    <span className="divider" />
-                    <Button
-                      icon="image"
-                      label={t("Project assets")}
-                      active={s.assetPanel}
-                      onClick={() => {
-                        s.assetPanel = !s.assetPanel;
-                        s.emit();
-                      }}
-                    />
                   </>
                 )}
                 <Button
@@ -312,22 +415,21 @@ function Workspace({ hidden = false }) {
           {viewport && (
             <div className="viewport-caption">
               {s.view === "preview"
-                ? t("Playing your current version")
+                ? starterControls
+                  ? canSprint
+                    ? t(
+                        "WASD / arrows — walk · Shift — run · Space — jump · Drag — orbit",
+                      )
+                    : t("WASD / arrows — move · Space — jump · Drag — orbit")
+                  : t("Playing your current version")
                 : t("Right mouse + WASD — camera · Wheel — zoom · F — focus")}
               <kbd>
                 {s.view === "preview" ? "WebGPU" : t("W / E / R — gizmos")}
               </kbd>
             </div>
           )}
-          {s.assetPanel && s.view === "editor" && <Assets />}
         </div>
-        {consoleOpen && (
-          <RuntimeConsole
-            key={s.workspace.id}
-            active={!hidden && viewport}
-            onClose={() => setConsoleOpen(false)}
-          />
-        )}
+        {docked && <Dock key={s.workspace.id} active={!hidden} />}
       </div>
       {!viewport && <div className="section-cover" aria-hidden="true" />}
       {(showObjects || showInspector) && (
@@ -353,6 +455,7 @@ function Workspace({ hidden = false }) {
       {s.view === "assets" && <Assets />}
       {s.view === "overview" && <ProjectOverview />}
       <Code key={s.workspace.id} hidden={s.view !== "code"} />
+      <FilePreview />
     </main>
   );
 }
@@ -389,13 +492,7 @@ function Objects({ heightPreference, hasInspector }) {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            {!s.document.readOnly && (
-              <Button
-                icon="plus"
-                label={t("Add object")}
-                onClick={act(() => s.addEntity())}
-              />
-            )}
+            {!s.document.readOnly && <AddObjectMenu />}
           </div>
           <div className="tree-heading">
             <Icon name="down" size={11} /> {t("Objects")}{" "}
@@ -416,7 +513,7 @@ function Objects({ heightPreference, hasInspector }) {
                     10 + Math.min(6, hierarchyDepth(e, s.scene.entities)) * 12,
                 }}
               >
-                <Icon name={entityIcon(e)} size={15} />
+                <SceneObjectIcon entity={e} />
                 <span>{e.name}</span>
                 {s.selected === e.id && <span className="selection-dot" />}
               </button>
@@ -440,6 +537,28 @@ function Objects({ heightPreference, hasInspector }) {
       )}
     </section>
   );
+}
+
+function SceneObjectIcon({ entity }) {
+  const icon = entityIcon(entity);
+  const components = entity.components;
+  let kind = icon;
+
+  if (icon === "cube") {
+    if (components["playground.player"]) {
+      kind = "character";
+    } else if (
+      components["AdaScene.Model3DSource"] ||
+      components["AdaScene.Mesh3DComponent"] ||
+      components["AdaSprite.Mesh2D"] ||
+      components["AdaSprite.Sprite"] ||
+      components["AdaTilemap.TileMapComponent"]
+    ) {
+      kind = "geometry";
+    }
+  }
+
+  return <Icon name={icon} size={15} data-entity-icon={kind} />;
 }
 
 function hierarchyDepth(entity, entities) {

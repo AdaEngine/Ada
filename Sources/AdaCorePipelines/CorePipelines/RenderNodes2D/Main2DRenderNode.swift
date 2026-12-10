@@ -79,10 +79,10 @@ public struct Main2DRenderNode: RenderNode {
                 )
             )
 
-            renderPass.setVertexBuffer(uniform, slot: GlobalBufferIndex.viewUniform)
             renderPass.setViewport(camera.viewport.rect)
 
             if !renderItems.items.items.isEmpty {
+                renderPass.setVertexBuffer(uniform, slot: GlobalBufferIndex.viewUniform)
                 try renderItems.items.render(with: renderPass, world: context.world, view: view)
             }
 

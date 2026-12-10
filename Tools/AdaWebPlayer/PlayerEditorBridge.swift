@@ -81,10 +81,14 @@ final class PlayerEditorBridge {
                 let rotation = try numbers(command["rotation"], count: 4)
                 let length = rotation.reduce(Float.zero) { $0 + $1 * $1 }.squareRoot()
                 guard length > 0.00001 else { throw AdaWebPlayerProjectError.invalid("Invalid camera rotation") }
-                cameraEntity.components += Transform(
+                let transform = Transform(
                     rotation: Quat(x: rotation[0] / length, y: rotation[1] / length, z: rotation[2] / length, w: rotation[3] / length),
                     position: Vector3(position[0], position[1], position[2])
                 )
+                cameraEntity.components += transform
+                // The camera system reads the world transform before it is propagated;
+                // without this the next frame would still render the previous pose.
+                cameraEntity.components += GlobalTransform(matrix: transform.matrix)
                 if case var .orthographic(projection) = camera.projection, let zoom = command["zoom"] as? Double, zoom.isFinite {
                     projection.scale = Float(min(10_000, max(0.1, zoom)))
                     camera.projection = .orthographic(projection)
@@ -102,6 +106,10 @@ final class PlayerEditorBridge {
                 result["entities"] = entities.sorted { $0.key < $1.key }.map { id, entity -> [String: Any] in
                     let transform = entity.components[Transform.self] ?? Transform()
                     let bounds = Self.bounds(entity)
+                    let modelSource = entity.components[Model3DSource.self]
+                    let modelState = entity.components[Model3DSourceState.self]
+                    let modelCurrent = modelState?.reference == modelSource
+                    let modelReady = modelCurrent && modelState?.rootEntityID != nil && modelState?.error == nil
                     return [
                         "id": id,
                         "matrix": Self.array(Self.matrix(entity)),
@@ -114,7 +122,12 @@ final class PlayerEditorBridge {
                         "visible": Self.visible(entity),
                         "pickable": entity.components[Sprite.self] != nil
                             || entity.components[Mesh3DComponent.self] != nil
-                            || entity.components[Model3DSource.self] != nil,
+                            || modelSource != nil,
+                        "agentGeometry": entity.components[Sprite.self] != nil
+                            || entity.components[Mesh2D.self] != nil
+                            || entity.components[Mesh3DComponent.self] != nil
+                            || modelReady,
+                        "agentPending": modelSource != nil && !modelCurrent,
                         "sprite": entity.components[Sprite.self] != nil
                     ]
                 }
@@ -161,6 +174,9 @@ final class PlayerEditorBridge {
 
     private static func bounds(_ entity: Entity) -> AABB {
         if let mesh = entity.components[Mesh3DComponent.self] {
+            return mesh.mesh.bounds
+        }
+        if let mesh = entity.components[Mesh2D.self] {
             return mesh.mesh.bounds
         }
         if let component = entity.components[BoundingComponent.self], case let .aabb(bounds) = component.bounds {

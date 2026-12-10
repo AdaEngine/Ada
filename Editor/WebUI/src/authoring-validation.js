@@ -42,7 +42,12 @@ const finite = (value) =>
   Math.abs(value) <= 3.4028234663852886e38;
 const vector = (value, size) =>
   Array.isArray(value) && value.length === size && value.every(finite);
-const at = (value, path) => path.reduce((part, key) => part?.[key], value);
+const at = (value, path) =>
+  path.reduce(
+    (part, key) =>
+      object(part) && Object.hasOwn(part, key) ? part[key] : undefined,
+    value,
+  );
 const assign = (value, path, next) => {
   for (const key of path.slice(0, -1)) value = value[key];
   value[path.at(-1)] = next;
@@ -215,7 +220,9 @@ function fieldValue(value, field, path, snapshot, context) {
     );
   return value;
 }
-function checkKeys(value, fields, defaults, prefix, path, context) {
+// `saved` is the component as the open scene already holds it: engine fields
+// the web schema does not describe stay as they are, but cannot be edited.
+function checkKeys(value, fields, defaults, saved, prefix, path, context) {
   for (const [key, child] of Object.entries(value)) {
     const parts = [...prefix, key];
     if (unsafe.has(key))
@@ -232,7 +239,12 @@ function checkKeys(value, fields, defaults, prefix, path, context) {
     );
     // Some serialized defaults include native, non-editable nested fields (inertia.x/y, LUT intensity).
     if (nested && object(child))
-      checkKeys(child, fields, defaults, parts, path, context);
+      checkKeys(child, fields, defaults, saved, parts, path, context);
+    else if (
+      at(saved, parts) !== undefined &&
+      stringifySceneValue(at(saved, parts)) === stringifySceneValue(child)
+    )
+      continue;
     else if (at(defaults, parts) === undefined)
       reject(
         "component.field",
@@ -250,7 +262,7 @@ function checkKeys(value, fields, defaults, prefix, path, context) {
   }
 }
 /** Returns a normalized clone; never changes the candidate or current document. */
-export function normalizeScene(snapshot, contract, schemas = []) {
+export function normalizeScene(snapshot, contract, schemas = [], saved) {
   const value = scene(snapshot);
   const catalog = [
     ...contract.components,
@@ -274,6 +286,7 @@ export function normalizeScene(snapshot, contract, schemas = []) {
       const schema = catalog.find(
         (s) =>
           s.typeName === typeName ||
+          s.nativeTypeName === typeName ||
           s.name === typeName ||
           s.aliases?.includes(typeName),
       );
@@ -296,7 +309,10 @@ export function normalizeScene(snapshot, contract, schemas = []) {
       const script = schema.kind === "component";
       context.script = script;
       const defaults = schema.defaultPayload || {};
-      checkKeys(input, schema.fields, defaults, [], path, context);
+      const kept = saved?.entities.find((e) => e.id === entity.id)?.components[
+        typeName
+      ];
+      checkKeys(input, schema.fields, defaults, kept, [], path, context);
       const payload = merge(defaults, input);
       for (const field of schema.fields.filter((f) =>
         ["enumCase", "spriteImageMode"].includes(f.coding),
@@ -374,10 +390,10 @@ export function normalizeScene(snapshot, contract, schemas = []) {
           "AdaScene.SpotLightComponent",
           "AdaScene.ModelAnimationPlayback3DComponent",
           "AdaPhysics.PhysicsBody3DComponent",
-        ].includes(typeName)
+        ].includes(schema.typeName)
       )
         nativeChecks.push({
-          typeName,
+          typeName: schema.typeName,
           entityID: entity.id,
           payloadJSON: stringifySceneValue(payload),
         });

@@ -3,17 +3,25 @@ import { parseSceneValue, stringifySceneValue } from "./scene-codec.js";
 import { unzipSync, zipSync } from "fflate";
 import { bytes, decode, encode, base64 } from "./platform.js";
 import { defaultChat, validateChat } from "./chat.js";
+import {
+  loadStarterAssets,
+  populateThirdPersonStarter,
+} from "./playground-starter.js";
 export const clone = (value) => structuredClone(value);
 export const textFile = (path, text) => ({ path, data: encode(text) });
 export const file = (snapshot, path) =>
   snapshot.files.find((f) => f.path === path);
 export const metadata = (snapshot) =>
   JSON.parse(decode(file(snapshot, ".ada/project.json").data));
-export const scenePath = (snapshot) => metadata(snapshot).runtime.entry.scene;
-export function scene(snapshot) {
-  const value = parseSceneValue(
-    decode(file(snapshot, scenePath(snapshot)).data),
-  );
+export const startupScenePath = (snapshot) =>
+  metadata(snapshot).runtime.entry.scene;
+// The scene being edited. It is editor state and never part of the project.
+export const scenePath = (snapshot) =>
+  snapshot.openScene && file(snapshot, snapshot.openScene)
+    ? snapshot.openScene
+    : startupScenePath(snapshot);
+export function scene(snapshot, path = scenePath(snapshot)) {
+  const value = parseSceneValue(decode(file(snapshot, path).data));
   if (
     value?.format !== "ada.scene" ||
     value.schemaVersion !== 1 ||
@@ -91,10 +99,11 @@ export function validate(snapshot) {
   if (total > 64 * 1024 * 1024)
     throw new LocalizedError("The project exceeds 64 MB");
   const meta = metadata(snapshot);
+  const startup = meta.runtime?.entry?.scene;
   if (
     meta.build?.system !== "adascript" ||
     meta.runtime?.entry?.view ||
-    !file(snapshot, scenePath(snapshot)) ||
+    !file(snapshot, startup) ||
     !snapshot.files.some((f) => f.path.startsWith("Sources/"))
   )
     throw new LocalizedError("An AdaScript project with a scene is required");
@@ -113,12 +122,15 @@ export function validate(snapshot) {
   )
     throw new LocalizedError("Chat history exceeds the project limit");
   validateChat(snapshot);
-  scene(snapshot);
+  const open = scenePath(snapshot);
+  scene(snapshot, startup);
+  if (open !== startup) scene(snapshot, open);
 }
 export function portable(snapshot, newIdentity = false) {
   validate(snapshot);
   const copy = clone(snapshot),
     meta = metadata(copy);
+  delete copy.openScene;
   meta.ai = {};
   meta.editor = {};
   meta.run = {};
@@ -129,6 +141,19 @@ export function portable(snapshot, newIdentity = false) {
   }
   if (newIdentity) meta.project.id = crypto.randomUUID();
   file(copy, ".ada/project.json").data = encode(JSON.stringify(meta, null, 2));
+  return copy;
+}
+/** A portable copy that starts in the open scene, for Run and session guests. */
+export function runnable(snapshot) {
+  const copy = portable(snapshot);
+  const open = scenePath(snapshot);
+  if (open !== startupScenePath(copy)) {
+    const meta = metadata(copy);
+    meta.runtime.entry.scene = open;
+    file(copy, ".ada/project.json").data = encode(
+      JSON.stringify(meta, null, 2),
+    );
+  }
   return copy;
 }
 export function exportZIP(snapshot) {
@@ -249,17 +274,19 @@ export const transform = (
   rotation = [0, 0, 0, 1],
 ) => ({ position, scale, rotation });
 const color = (red, green, blue) => ({ red, green, blue, alpha: 1 });
-export function starterTemplate(dimension, title) {
-  return dimension === 3
-    ? template(3, title ?? t("Empty 3D"), { empty: true })
-    : template(dimension, title);
+export async function starterTemplate(dimension, title) {
+  if (dimension !== 3) return template(dimension, title);
+  const assets = await loadStarterAssets();
+  return template(3, title ?? t("3D Starter"), { starterAssets: assets });
 }
 
 export function template(
   dimension = 3,
   title = dimension === 3 ? t("Valley of winds") : t("New 2D game"),
-  { empty = false } = {},
+  { empty = false, starterAssets } = {},
 ) {
+  const starter = dimension === 3 && Array.isArray(starterAssets);
+  const simple3D = empty || starter;
   const meta = {
     schemaVersion: 1,
     project: {
@@ -283,7 +310,7 @@ export function template(
     return id;
   };
   add(t("Camera"), {
-    "AdaTransform.Transform": empty
+    "AdaTransform.Transform": simple3D
       ? transform([0, 3, -9], [1, 1, 1], [0.09, 0, 0, Math.sqrt(1 - 0.09 ** 2)])
       : dimension === 3
         ? transform([0, 5, -12], [1, 1, 1], [0.17, 0, 0, 0.985444])
@@ -294,8 +321,8 @@ export function template(
       renderOrder: 0,
       backgroundColor: color(0.09, 0.13, 0.18),
     },
-    ...(empty && {
-      "AdaCorePipelines.Environment3D": {
+    ...(simple3D && {
+      "AdaRender.Environment3D": {
         skybox: {
           zenithColor: color(0.035, 0.056, 0.083),
           horizonColor: color(0.16, 0.2, 0.245),
@@ -324,21 +351,27 @@ export function template(
         roughness: 0.85,
       },
     });
-  if (dimension === 3) {
-    add(t("Sun"), {
-      "AdaTransform.Transform": transform(
-        [0, 6, -4],
-        [1, 1, 1],
-        [0.25, 0.2, 0, 0.94736],
-      ),
-      "AdaScene.DirectionalLightComponent": {
-        radiance: empty ? [1, 0.98, 0.93] : [1, 0.94, 0.83],
-        intensity: empty ? 2.2 : 3,
-        castShadows: true,
+  const addSun = (parent = null) =>
+    add(
+      t("Sun"),
+      {
+        "AdaTransform.Transform": transform(
+          [0, 6, -4],
+          [1, 1, 1],
+          [0.25, 0.2, 0, 0.94736],
+        ),
+        "AdaScene.DirectionalLightComponent": {
+          radiance: simple3D ? [1, 0.98, 0.93] : [1, 0.94, 0.83],
+          intensity: simple3D ? 2.2 : 3,
+          castShadows: true,
+        },
       },
-    });
-  }
-  if (dimension === 3 && !empty) {
+      parent,
+    );
+  if (dimension === 3 && !starter) addSun();
+  if (starter) {
+    populateThirdPersonStarter(entities, add, addSun, meta);
+  } else if (dimension === 3 && !empty) {
     mesh(t("Meadow"), "Cube", [0, -0.3, 4], [24, 0.5, 28], [0.33, 0.44, 0.25]);
     mesh("Player", "Cube", [0, 0.5, 0], [0.8, 1, 0.8], [0.79, 0.65, 0.44]);
     for (let i = 0; i < 9; i++) {
@@ -387,10 +420,14 @@ export function template(
     files: [
       textFile(".ada/project.json", JSON.stringify(meta, null, 2)),
       textFile(meta.runtime.entry.scene, JSON.stringify(value, null, 2)),
-      textFile(
-        "Sources/Game.ada",
-        "// Describe your game to the assistant to add gameplay.\n",
-      ),
+      ...(starter
+        ? starterAssets
+        : [
+            textFile(
+              "Sources/Game.ada",
+              "// Describe your game to the assistant to add gameplay.\n",
+            ),
+          ]),
     ],
     messages: [],
   };
@@ -402,6 +439,8 @@ export class Document {
     this.snapshot = clone(snapshot);
     this.undoStack = [];
     this.redoStack = [];
+    // Which scene each undo entry's edit ended in.
+    this.sceneAfter = new WeakMap();
     this.generation = 0;
     this.contentGeneration = 0;
     /** A session guest's temporary copy: only the host changes it. */
@@ -424,11 +463,23 @@ export class Document {
     validate(next);
     if (JSON.stringify(next) === JSON.stringify(this.snapshot)) return;
     this.undoStack.push(this.snapshot);
+    this.sceneAfter.set(this.snapshot, scenePath(next));
     if (this.undoStack.length > 50) this.undoStack.shift();
     this.redoStack = [];
     this.snapshot = next;
     this.generation++;
     this.contentGeneration++;
+  }
+  /** Switches the edited scene: the viewport reloads, nothing is saved. */
+  openScene(path) {
+    if (path === scenePath(this.snapshot)) return false;
+    if (!file(this.snapshot, path))
+      throw new LocalizedError("Invalid file: {0}", path);
+    const next = { ...this.snapshot, openScene: path };
+    scene(next);
+    this.snapshot = next;
+    this.contentGeneration++;
+    return true;
   }
   write(path, text) {
     this.edit((s) => {
@@ -471,10 +522,15 @@ export class Document {
     this.snapshot = next;
     this.generation++;
   }
+  // History entries remember the scene of their edit, so Undo shows it.
   undo() {
     const previous = this.undoStack.pop();
     if (!previous) return;
-    this.redoStack.push(this.snapshot);
+    // Redo shows the scene the edit ended in, Undo the one it started in.
+    this.redoStack.push({
+      ...this.snapshot,
+      openScene: this.sceneAfter.get(previous) ?? previous.openScene,
+    });
     this.snapshot = { ...previous, messages: this.snapshot.messages };
     this.generation++;
     this.contentGeneration++;
@@ -482,7 +538,9 @@ export class Document {
   redo() {
     const next = this.redoStack.pop();
     if (!next) return;
-    this.undoStack.push(this.snapshot);
+    const entry = { ...this.snapshot };
+    this.sceneAfter.set(entry, next.openScene);
+    this.undoStack.push(entry);
     this.snapshot = { ...next, messages: this.snapshot.messages };
     this.generation++;
     this.contentGeneration++;

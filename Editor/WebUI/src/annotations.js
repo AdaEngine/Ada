@@ -37,6 +37,7 @@ export function validateAnnotations(items = []) {
 
 export function toggleAnnotations(s) {
   s.annotationMode = !s.annotationMode;
+  s.drawing = null;
   s.annotationDraft = null;
   s.annotationBatchID = s.annotationMode ? crypto.randomUUID() : null;
   ++s.annotationEpoch;
@@ -44,6 +45,7 @@ export function toggleAnnotations(s) {
 }
 export function cancelAnnotation(s) {
   s.annotationMode = false;
+  s.drawing = null;
   s.annotationDraft = null;
   s.annotationBatchID = null;
   ++s.annotationEpoch;
@@ -273,6 +275,19 @@ export function addAnnotation(s) {
   ++s.composerFocus;
   s.emit();
   return true;
+}
+/** Adds the drawn-over frame to the composer; nothing is sent yet. */
+export function attachDrawing(s, image, note) {
+  const draft = open(
+    s,
+    { kind: "preview", label: t("Drawing on the frame"), drawing: true },
+    { x: 0, y: 0 },
+  );
+  if (!draft) return;
+  draft.image = image;
+  draft.note = note.trim() || t("See the drawing on the attached frame.");
+  addAnnotation(s);
+  cancelAnnotation(s);
 }
 export function removeAnnotation(s, id) {
   const item = s.session.annotations?.find((r) => r.id === id);

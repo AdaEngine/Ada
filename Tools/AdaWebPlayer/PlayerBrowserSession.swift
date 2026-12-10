@@ -13,6 +13,21 @@ struct PlayerBrowserSession: Decodable {
     static var isStudioPlay: Bool {
         JSObject.global["__adaStudioPreview"].boolean == true && !editMode
     }
+
+    /// Tells the editor overlay which scene frame is on screen, so selection
+    /// bounds and gizmos do not run ahead of the rendered camera.
+    @MainActor
+    static func prepareFramePresentation() -> @MainActor () -> Void {
+        guard editMode, let prepared = JSObject.global["__adaStudioFramePrepared"].function else {
+            return {}
+        }
+        let frame = prepared()
+        return {
+            if let presented = JSObject.global["__adaStudioFramePresented"].function {
+                _ = presented(frame)
+            }
+        }
+    }
     #endif
 
     static var editMode: Bool {
