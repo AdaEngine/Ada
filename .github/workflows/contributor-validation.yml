@@ -152,6 +152,7 @@ jobs:
       ADAENGINE_PACKAGE_PATH: ${{ github.workspace }}/AdaEngine
       ADAENGINE_GRAVITY_PACKAGE_PATH: ${{ github.workspace }}/AdaEngine/Sources/gravity-lang
       ADA_MCP_LOCAL_PATH: ${{ github.workspace }}/.build-tools/contributor-mcp
+      ADA_CLOUD_PANELS_DIST: ${{ github.workspace }}/ada-website/dist-panels
     steps:
       - uses: actions/checkout@v4
         with:
@@ -212,6 +213,30 @@ jobs:
           swift package --scratch-path .build-tools/contribution/swift-build resolve
           swift package --package-path Editor --scratch-path .build-tools/contribution/swift-build-editor resolve
           git diff --stat -- Package.resolved Editor/Package.resolved
+      - name: Select the pinned Cloud panels revision
+        if: steps.scope.outputs.web == 'true'
+        id: cloud_panels
+        env:
+          CLOUD_PANELS_SOURCE: https://github.com/AdaEngine/ada-website/commit/dd33e1cbf55bf714fa75d727cdd992c5e9661c7a
+        run: echo "revision=${CLOUD_PANELS_SOURCE##*/}" >> "$GITHUB_OUTPUT"
+      - name: Check out the Cloud panels source
+        if: steps.scope.outputs.web == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: AdaEngine/ada-website
+          ref: ${{ steps.cloud_panels.outputs.revision }}
+          path: ada-website
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/public/
+      - name: Build Cloud panels
+        if: steps.scope.outputs.web == 'true'
+        working-directory: ada-website
+        run: |
+          npm ci --include=dev
+          npm run build:panels
       - uses: pnpm/action-setup@v4
         if: steps.scope.outputs.web == 'true'
         with:
