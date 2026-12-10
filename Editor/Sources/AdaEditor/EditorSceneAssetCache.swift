@@ -74,8 +74,8 @@ struct EditorSceneAssetCache: Resource {
         #else
             let handle =
                 try models[path] == nil
-                ? AssetsManager.loadSync(ModelAsset3D.self, at: path)
-                : AssetHandle(AssetsManager.loadFreshSync(ModelAsset3D.self, at: path))
+                ? AssetsManager.loadSync(ModelAsset3D.self, at: EditorSessionSceneAssets.assetPath(path))
+                : AssetHandle(AssetsManager.loadFreshSync(ModelAsset3D.self, at: EditorSessionSceneAssets.assetPath(path)))
             guard let asset = handle.asset else { throw AssetError.message("Model has not loaded: \(path)") }
             models[path] = handle
             revisions[path] = revision
@@ -95,8 +95,8 @@ struct EditorSceneAssetCache: Resource {
         #else
             let handle =
                 try skeletons[path] == nil
-                ? AssetsManager.loadSync(SpineSkeleton.self, at: path)
-                : AssetHandle(AssetsManager.loadFreshSync(SpineSkeleton.self, at: path))
+                ? AssetsManager.loadSync(SpineSkeleton.self, at: EditorSessionSceneAssets.assetPath(path))
+                : AssetHandle(AssetsManager.loadFreshSync(SpineSkeleton.self, at: EditorSessionSceneAssets.assetPath(path)))
             guard let asset = handle.asset else { throw AssetError.message("Spine skeleton has not loaded: \(path)") }
             skeletons[path] = handle
             revisions[path] = revision
@@ -116,8 +116,8 @@ struct EditorSceneAssetCache: Resource {
         #else
             let handle =
                 try libraries[path] == nil
-                ? AssetsManager.loadSync(AnimationLibraryResource.self, at: path)
-                : AssetHandle(AssetsManager.loadFreshSync(AnimationLibraryResource.self, at: path))
+                ? AssetsManager.loadSync(AnimationLibraryResource.self, at: EditorSessionSceneAssets.assetPath(path))
+                : AssetHandle(AssetsManager.loadFreshSync(AnimationLibraryResource.self, at: EditorSessionSceneAssets.assetPath(path)))
             guard let library = handle.asset?.library else { throw AssetError.message("Animation library has not loaded: \(path)") }
             libraries[path] = handle
             revisions[path] = revision
@@ -133,6 +133,7 @@ struct EditorSceneAssetCache: Resource {
         sourceURL: URL?,
         resourceRootURL: URL?,
         reusing previous: Self = Self(),
+        refreshesResources: Bool = false,
         onProgress: @Sendable (EditorSceneLoadingProgress) async -> Void = { _ in }
     ) async throws -> Self {
         var paths = Paths()
@@ -148,12 +149,12 @@ struct EditorSceneAssetCache: Resource {
             await onProgress(EditorSceneLoadingProgress(phase: .resources, completed: completed, total: total, resourceName: name))
             do {
                 let revision = FileRevision(path: path)
-                if previous.revisions[path] == revision, let handle = previous.models[path], handle.asset != nil {
+                if !refreshesResources, previous.revisions[path] == revision, let handle = previous.models[path], handle.asset != nil {
                     result.models[path] = handle
-                } else if previous.models[path] != nil {
-                    result.models[path] = AssetHandle(try await AssetsManager.loadFresh(ModelAsset3D.self, at: path))
+                } else if refreshesResources || previous.models[path] != nil {
+                    result.models[path] = AssetHandle(try await AssetsManager.loadFresh(ModelAsset3D.self, at: EditorSessionSceneAssets.assetPath(path)))
                 } else {
-                    result.models[path] = try await AssetsManager.load(ModelAsset3D.self, at: path)
+                    result.models[path] = try await AssetsManager.load(ModelAsset3D.self, at: EditorSessionSceneAssets.assetPath(path))
                 }
                 result.revisions[path] = revision
             } catch {
@@ -168,12 +169,12 @@ struct EditorSceneAssetCache: Resource {
             await onProgress(EditorSceneLoadingProgress(phase: .resources, completed: completed, total: total, resourceName: name))
             do {
                 let revision = FileRevision(path: path)
-                if previous.revisions[path] == revision, let handle = previous.skeletons[path], handle.asset != nil {
+                if !refreshesResources, previous.revisions[path] == revision, let handle = previous.skeletons[path], handle.asset != nil {
                     result.skeletons[path] = handle
-                } else if previous.skeletons[path] != nil {
-                    result.skeletons[path] = AssetHandle(try await AssetsManager.loadFresh(SpineSkeleton.self, at: path))
+                } else if refreshesResources || previous.skeletons[path] != nil {
+                    result.skeletons[path] = AssetHandle(try await AssetsManager.loadFresh(SpineSkeleton.self, at: EditorSessionSceneAssets.assetPath(path)))
                 } else {
-                    result.skeletons[path] = try await AssetsManager.load(SpineSkeleton.self, at: path)
+                    result.skeletons[path] = try await AssetsManager.load(SpineSkeleton.self, at: EditorSessionSceneAssets.assetPath(path))
                 }
                 result.revisions[path] = revision
             } catch {
@@ -186,12 +187,12 @@ struct EditorSceneAssetCache: Resource {
             try Task.checkCancellation()
             do {
                 let revision = FileRevision(path: path)
-                if previous.revisions[path] == revision, let handle = previous.libraries[path], handle.asset != nil {
+                if !refreshesResources, previous.revisions[path] == revision, let handle = previous.libraries[path], handle.asset != nil {
                     result.libraries[path] = handle
-                } else if previous.libraries[path] != nil {
-                    result.libraries[path] = AssetHandle(try await AssetsManager.loadFresh(AnimationLibraryResource.self, at: path))
+                } else if refreshesResources || previous.libraries[path] != nil {
+                    result.libraries[path] = AssetHandle(try await AssetsManager.loadFresh(AnimationLibraryResource.self, at: EditorSessionSceneAssets.assetPath(path)))
                 } else {
-                    result.libraries[path] = try await AssetsManager.load(AnimationLibraryResource.self, at: path)
+                    result.libraries[path] = try await AssetsManager.load(AnimationLibraryResource.self, at: EditorSessionSceneAssets.assetPath(path))
                 }
                 result.revisions[path] = revision
             } catch { result.failures[path] = error.localizedDescription }
@@ -209,12 +210,12 @@ struct EditorSceneAssetCache: Resource {
             try Task.checkCancellation()
             do {
                 let revision = FileRevision(path: path)
-                if previous.revisions[path] == revision, let handle = previous.modifiers[path], handle.asset != nil {
+                if !refreshesResources, previous.revisions[path] == revision, let handle = previous.modifiers[path], handle.asset != nil {
                     result.modifiers[path] = handle
-                } else if previous.modifiers[path] != nil {
-                    result.modifiers[path] = AssetHandle(try await AssetsManager.loadFresh(AnimationModifierResource.self, at: path))
+                } else if refreshesResources || previous.modifiers[path] != nil {
+                    result.modifiers[path] = AssetHandle(try await AssetsManager.loadFresh(AnimationModifierResource.self, at: EditorSessionSceneAssets.assetPath(path)))
                 } else {
-                    result.modifiers[path] = try await AssetsManager.load(AnimationModifierResource.self, at: path)
+                    result.modifiers[path] = try await AssetsManager.load(AnimationModifierResource.self, at: EditorSessionSceneAssets.assetPath(path))
                 }
                 result.revisions[path] = revision
             } catch { result.failures[path] = error.localizedDescription }
@@ -232,12 +233,12 @@ struct EditorSceneAssetCache: Resource {
             try Task.checkCancellation()
             do {
                 let revision = FileRevision(path: path)
-                if previous.revisions[path] == revision, let handle = previous.rigs[path], handle.asset != nil {
+                if !refreshesResources, previous.revisions[path] == revision, let handle = previous.rigs[path], handle.asset != nil {
                     result.rigs[path] = handle
-                } else if previous.rigs[path] != nil {
-                    result.rigs[path] = AssetHandle(try await AssetsManager.loadFresh(AnimationRigResource.self, at: path))
+                } else if refreshesResources || previous.rigs[path] != nil {
+                    result.rigs[path] = AssetHandle(try await AssetsManager.loadFresh(AnimationRigResource.self, at: EditorSessionSceneAssets.assetPath(path)))
                 } else {
-                    result.rigs[path] = try await AssetsManager.load(AnimationRigResource.self, at: path)
+                    result.rigs[path] = try await AssetsManager.load(AnimationRigResource.self, at: EditorSessionSceneAssets.assetPath(path))
                 }
                 result.revisions[path] = revision
             } catch { result.failures[path] = error.localizedDescription }
@@ -248,12 +249,12 @@ struct EditorSceneAssetCache: Resource {
             try Task.checkCancellation()
             do {
                 let revision = FileRevision(path: path)
-                if previous.revisions[path] == revision, let handle = previous.lightmaps[path], handle.asset != nil {
+                if !refreshesResources, previous.revisions[path] == revision, let handle = previous.lightmaps[path], handle.asset != nil {
                     result.lightmaps[path] = handle
-                } else if previous.lightmaps[path] != nil {
-                    result.lightmaps[path] = AssetHandle(try await AssetsManager.loadFresh(LightmapSet3D.self, at: path))
+                } else if refreshesResources || previous.lightmaps[path] != nil {
+                    result.lightmaps[path] = AssetHandle(try await AssetsManager.loadFresh(LightmapSet3D.self, at: EditorSessionSceneAssets.assetPath(path)))
                 } else {
-                    result.lightmaps[path] = try await AssetsManager.load(LightmapSet3D.self, at: path)
+                    result.lightmaps[path] = try await AssetsManager.load(LightmapSet3D.self, at: EditorSessionSceneAssets.assetPath(path))
                 }
                 result.revisions[path] = revision
             } catch {
@@ -387,8 +388,8 @@ extension EditorSceneAssetCache {
         #else
             let handle =
                 try lightmaps[path] == nil
-                ? AssetsManager.loadSync(LightmapSet3D.self, at: path)
-                : AssetHandle(AssetsManager.loadFreshSync(LightmapSet3D.self, at: path))
+                ? AssetsManager.loadSync(LightmapSet3D.self, at: EditorSessionSceneAssets.assetPath(path))
+                : AssetHandle(AssetsManager.loadFreshSync(LightmapSet3D.self, at: EditorSessionSceneAssets.assetPath(path)))
             guard let asset = handle.asset else { throw AssetError.message("Lightmap has not loaded: \(path)") }
             lightmaps[path] = handle
             revisions[path] = revision
@@ -408,8 +409,8 @@ extension EditorSceneAssetCache {
         #else
             let handle =
                 try rigs[path] == nil
-                ? AssetsManager.loadSync(AnimationRigResource.self, at: path)
-                : AssetHandle(AssetsManager.loadFreshSync(AnimationRigResource.self, at: path))
+                ? AssetsManager.loadSync(AnimationRigResource.self, at: EditorSessionSceneAssets.assetPath(path))
+                : AssetHandle(AssetsManager.loadFreshSync(AnimationRigResource.self, at: EditorSessionSceneAssets.assetPath(path)))
             guard let graph = handle.asset?.graph else { throw AssetError.message("Rig graph has not loaded: \(path)") }
             rigs[path] = handle
             revisions[path] = revision
@@ -429,8 +430,8 @@ extension EditorSceneAssetCache {
         #else
             let handle =
                 try modifiers[path] == nil
-                ? AssetsManager.loadSync(AnimationModifierResource.self, at: path)
-                : AssetHandle(AssetsManager.loadFreshSync(AnimationModifierResource.self, at: path))
+                ? AssetsManager.loadSync(AnimationModifierResource.self, at: EditorSessionSceneAssets.assetPath(path))
+                : AssetHandle(AssetsManager.loadFreshSync(AnimationModifierResource.self, at: EditorSessionSceneAssets.assetPath(path)))
             guard let stack = handle.asset?.stack else { throw AssetError.message("Animation modifiers have not loaded: \(path)") }
             modifiers[path] = handle
             revisions[path] = revision

@@ -1,204 +1,204 @@
-# NumberInput для AdaUI и AdaEditor
+# NumberInput for AdaUI and AdaEditor
 
-Статус: предложение к реализации, 9 октября 2026 года. Все новые имена API
-и правила взаимодействия ниже — проектный контракт.
+Proposed for implementation on October 9, 2026. The new API names and
+interaction rules below define the design contract.
 
-`NumberInput` объединяет точный ввод числа с клавиатуры, изменение на заданный
-шаг и scrubbing — изменение значения горизонтальным перетаскиванием.
-Компонент нужен прежде всего в Inspector: для координат, размеров, параметров
-материалов, света, физики и анимации. Общий контрол принадлежит AdaUI;
-оформление Inspector и интеграция с историей документов принадлежат AdaEditor.
+`NumberInput` supports precise keyboard entry, changes in configured steps, and
+scrubbing, where horizontal dragging adjusts the value.
+It is primarily intended for Inspector fields such as coordinates, dimensions,
+materials, lighting, physics, and animation. AdaUI owns the shared control.
+AdaEditor owns Inspector styling and document history integration.
 
-Референс: приложенное `number_input.mp4` и описание `FeathersNumberInput`.
-Из референса берём сочетание текстового ввода и перетаскивания, отдельные
-жёсткие и мягкие границы, настройку точности и шагов. Конкретные жесты,
-обработка ошибок, API и Undo ниже определяют предлагаемое поведение AdaUI.
+The references are the attached `number_input.mp4` and the `FeathersNumberInput` description.
+They inform combined text entry and dragging, separate hard and soft limits,
+and configurable precision and steps. The gestures, error handling,
+API, and Undo rules below define the proposed AdaUI behavior.
 
-## Что уже есть
+## Existing implementation
 
-В AdaUI есть [TextField](../../Sources/AdaUI/DSL/TextField.swift) с
-`Binding<String>` и `onSubmit`. В
+AdaUI's [TextField](../../Sources/AdaUI/DSL/TextField.swift) supports
+`Binding<String>` and `onSubmit`. In the
 [Inspector](../Sources/AdaEditor/UI/Editor/EditorInspectorSidebar.swift)
-редактируемые скалярные поля без специализированного контрола попадают в
-`editorTextField`; координаты векторов также используют текстовые поля.
-[Поля графа анимации](../Sources/AdaEditor/UI/Editor/EditorAnimationGraphEditor.swift)
-хранят отдельный текстовый черновик и обновляют число при успешном разборе.
+editable scalar fields without a dedicated control fall back to
+`editorTextField`. Vector coordinates also use text fields.
+[Animation graph fields](../Sources/AdaEditor/UI/Editor/EditorAnimationGraphEditor.swift)
+store a separate text draft and update the value when parsing succeeds.
 
 [EditorComponentField](../Sources/AdaEditor/EditorComponentRegistry.swift)
-уже различает числовые виды полей и содержит `minimumValue`.
-Для нового контрола потребуется согласованная конфигурация обеих границ,
-мягкого диапазона, шага и точности. Существующие ограничения полей нужно
-сохранить при миграции.
+already distinguishes numeric field types and has a `minimumValue`.
+The new control needs a consistent configuration for hard bounds,
+soft bounds, steps, and precision. Preserve existing field constraints
+during migration.
 
-## Вид и взаимодействие
+## Appearance and interaction
 
-В покое поле показывает число и, при необходимости, единицу измерения.
-Подпись свойства остаётся снаружи. Для вектора используются независимые
-поля X/Y/Z/W с существующими цветами осей. Единица измерения — отдельный
-визуальный суффикс, она не входит в редактируемую строку.
+At rest, the field shows the number and an optional unit.
+The property label stays outside the field. Vectors use separate X/Y/Z/W
+fields with the existing axis colors. The unit appears as a separate visual
+suffix outside the editable string.
 
-| Действие | Результат |
+| Action | Result |
 | --- | --- |
-| Клик по числу без перемещения | Текстовый режим, число выделено целиком |
-| Перетаскивание по неактивному полю | После порога 4 логических точки начинается scrubbing |
-| Перетаскивание по тексту в текстовом режиме | Обычное выделение текста |
-| Enter в текстовом режиме | Подтверждение ввода |
-| Escape | Отмена текущего ввода или перетаскивания |
-| Tab / Shift+Tab | Подтверждение корректного ввода и переход фокуса |
-| Стрелки ↑ / ↓ при фокусе | Увеличение / уменьшение на `step` |
-| Кнопки − / +, если включены | Изменение на `step` |
-| Shift при scrubbing или шаговом изменении | Точный режим: множитель 0.1 |
-| Alt / Option при scrubbing или шаговом изменении | Быстрый режим: множитель 10 |
+| Click the number without moving | Enter text mode and select the whole number |
+| Drag on an inactive field | Begin scrubbing after 4 logical points of movement |
+| Drag over text in text mode | Select text normally |
+| Enter in text mode | Commit the input |
+| Escape | Cancel the current edit or drag |
+| Tab / Shift+Tab | Commit valid input and move focus |
+| ↑ / ↓ while focused | Increase or decrease by `step` |
+| − / + buttons, if enabled | Change by `step` |
+| Shift while scrubbing or stepping | Precision mode with a 0.1 multiplier |
+| Alt / Option while scrubbing or stepping | Fast mode with a 10 multiplier |
 
-Если оба модификатора нажаты одновременно, приоритет у точного режима.
-Модификаторы не меняют арифметику вручную введённого числа. В целочисленном
-поле минимальный эффективный шаг равен 1.
+Precision mode takes priority when both modifiers are held.
+Modifiers apply to scrubbing and stepping. Numbers typed by hand are parsed
+directly. The minimum effective step for an integer field is 1.
 
-При наведении на доступную для scrubbing область используется горизонтальный
-курсор изменения размера; в текстовом режиме — текстовый курсор. Поле имеет
-различимые состояния hover, focus, drag, error и disabled. Шаговые кнопки
-опциональны; если включены, их место резервируется, чтобы число не сдвигалось
-при наведении. На соответствующей жёсткой границе кнопка отключается.
+Use a horizontal resize cursor over the scrubbable area and a text cursor
+in text mode. Give the field distinct hover, focus, drag, error, and disabled
+states. Stepper buttons are optional. When enabled, reserve their space so
+the number stays put on hover. Disable each button at the corresponding
+hard limit.
 
-Колесо мыши в первой версии прокручивает Inspector. Scrubbing не требует
-бесконечного перемещения или системного переноса курсора.
+In v1, the mouse wheel scrolls the Inspector. Scrubbing works with ordinary
+pointer movement, without unbounded dragging or system cursor warping.
 
-## Жёсткие и мягкие границы
+## Hard and soft limits
 
-**Hard limits** задают допустимые значения, которые контрол может записать
-через binding. Они действуют при текстовом вводе, вставке, scrubbing,
-клавиатурных шагах и нажатии кнопок. Границы включительные; каждую сторону
-можно не задавать. При подтверждении корректное число за пределами диапазона
-ограничивается ближайшей границей, и поле показывает полученное значение.
+**Hard limits** define the values the control may write through the
+binding. They apply to typing, pasting, scrubbing, keyboard steps, and
+stepper buttons. Limits are inclusive, and either side may be omitted.
+On commit, a valid number outside the range is clamped to the nearest
+bound and the field displays the resulting value.
 
-**Soft limits** задают рабочий диапазон только для scrubbing. Они позволяют
-быстро подбирать обычные значения, сохраняя возможность вручную ввести
-большее или меньшее число. Клавиатурные шаги и кнопки используют hard limits.
-Если мягкая сторона не задана, на этой стороне действует только hard limit.
+**Soft limits** define the working range for scrubbing only. They let users
+quickly choose common values while retaining the ability to type a larger or
+smaller number. Keyboard steps and buttons use hard limits.
+If a soft bound is omitted on one side, only the hard limit applies there.
 
-Пример: интенсивность света имеет hard range `0…100`, soft range `0…10`.
-Из значения `5` можно дотянуть до `10`; вручную можно ввести `25`.
-Ввод `150` подтверждается как `100`.
+For example, light intensity has a hard range of `0…100` and a soft range of `0…10`.
+Starting from `5`, dragging can reach `10`. Typing can enter `25`.
+Committing `150` stores `100`.
 
-### Scrubbing из значения вне мягкого диапазона
+### Scrubbing from outside the soft range
 
-Число, введённое за мягкой границей, не должно прыгать к этой границе в начале
-жеста. Предлагается направленное ограничение:
+A value entered beyond a soft bound should stay where it is when the gesture
+begins. Apply a directional limit.
 
-- Из `25` при soft maximum `10` движение вправо не увеличивает значение.
-  Движение влево уменьшает его постепенно: `25 → 24 → 23 → … → 10`.
-- После входа в мягкий диапазон дальнейший scrubbing остаётся внутри него.
-- Для значения ниже soft minimum действует симметричное правило.
-- Hard limits действуют на каждом обновлении, включая движение вне soft range.
+- At `25` with a soft maximum of `10`, dragging right leaves the value at `25`.
+  Dragging left decreases it gradually through `25 → 24 → 23 → … → 10`.
+- After entering the soft range, further scrubbing stays within it.
+- Apply the symmetric rule to values below the soft minimum.
+- Enforce hard limits at every update, including movement outside the soft range.
 
-Конфигурация валидна, если обе пары границ упорядочены, soft range находится
-внутри hard range, а все заданные числа конечны и представимы в типе значения.
-Пустой диапазон допустим: одинаковые границы фиксируют одно значение.
-Ошибочная конфигурация должна выдавать диагностику и отключать изменение,
-не приводя к падению и не переставляя границы молча.
+A configuration is valid when both bound pairs are ordered, the soft range fits
+within the hard range, and all supplied numbers are finite and representable
+in the value type. Equal bounds are valid and fix the field at one value.
+An invalid configuration should report a diagnostic and disable editing.
+Preserve the supplied bounds and keep the application running.
 
-Внешняя модель отвечает за собственную валидацию: UI-контрол не защищает
-запись из скрипта, загрузчика сцены или другого API. Некорректное внешнее
-значение показывается как ошибка и не исправляется побочным эффектом отрисовки.
-Для конечного значения вне hard range следующий успешный ввод нормализует
-результат; для NaN/Infinity scrubbing и шаги недоступны, но текстовый ввод
-позволяет восстановить корректное число.
+The external model validates writes from scripts, scene loaders, and other APIs.
+The control displays invalid external values as errors and keeps the model
+untouched during rendering.
+For a finite value outside the hard range, the next successful edit normalizes
+the result. For NaN or Infinity, disable scrubbing and stepping while allowing
+text entry to restore a valid number.
 
-## Шаг, чувствительность и точность
+## Step size, sensitivity, and precision
 
-Эти настройки имеют разное назначение:
+Each setting controls a different part of numeric input.
 
-| Настройка | Назначение | Предлагаемое значение по умолчанию |
+| Setting | Purpose | Proposed default |
 | --- | --- | --- |
-| `step` | Прибавка для кнопок и стрелок | 1 |
-| `dragStep` | Прибавка за одну логическую точку горизонтального движения | 0.01 для Float/Double, 1 для Int |
-| `fractionDigits` | Максимум знаков после разделителя в покое | 3 для Float/Double, 0 для Int |
-| `valuePrecision` | Округление записываемого значения до заданного числа десятичных знаков | Отсутствует |
-| `showsStepper` | Показ кнопок − / + | false |
+| `step` | Increment for buttons and arrow keys | 1 |
+| `dragStep` | Increment per logical point of horizontal movement | 0.01 for Float/Double, 1 for Int |
+| `fractionDigits` | Maximum decimal places shown at rest | 3 for Float/Double, 0 for Int |
+| `valuePrecision` | Round the stored value to this many decimal places | Unset |
+| `showsStepper` | Show − / + buttons | false |
 
-`step` и `dragStep` должны быть положительными и конечными. Для `Int` задаются
-целые шаги; коэффициенты модификаторов сохраняют целочисленный результат.
-Переполнение ограничивается границей типа до записи в binding.
+`step` and `dragStep` must be positive and finite. For `Int`, configure
+integer steps and keep results integral after applying modifiers.
+Clamp overflow at the type bounds before writing to the binding.
 
-В обычном режиме при движении на `dx` значение меняется на `dx × dragStep`.
-Точный и быстрый режимы умножают эту прибавку на свой коэффициент. Расчёт
-хранит накопленное смещение с достаточной точностью: частые маленькие события
-не должны теряться после округления. Изменение модификатора во время жеста
-меняет чувствительность последующего движения без скачка значения.
+In normal mode, horizontal movement of `dx` changes the value by `dx × dragStep`.
+Precision and fast modes apply their multipliers to this increment. Accumulate
+movement with enough precision to retain frequent small pointer events after
+rounding. Pressing or releasing a modifier mid-gesture changes the sensitivity
+of subsequent movement while keeping the current value continuous.
 
-После упора в границу движение обратно сразу меняет число. Избыточное
-смещение за границей не накапливается как расстояние, которое нужно «отмотать».
+After hitting a bound, movement in the opposite direction changes the value
+immediately. Discard excess movement beyond the bound.
 
-`fractionDigits` влияет только на отображение: показ `1.235` не должен
-перезаписывать значение `1.23456`. При входе в текстовый режим используется
-представление, которое позволяет сохранить исходное число без потери точности;
-подтверждение без изменения не меняет модель.
+`fractionDigits` applies only to display. Showing `1.235` leaves the stored
+value `1.23456` intact. Enter text mode with a representation that can round-trip
+the original number, and leave the model untouched when the user commits
+without changing the text.
 
-Если задан `valuePrecision`, новые значения округляются до указанного числа
-десятичных знаков; половины округляются от нуля. Затем применяются hard limits
-и ограничения направления scrubbing. Граница имеет приоритет над округлением:
-для максимума `0.995` допустимо сохранить `0.995` даже при precision `2`.
-Шаг меньше кванта точности отклоняется как некорректная конфигурация, если
-не способен изменить представимое значение. Для Int точность фиксирована на 0.
+With `valuePrecision` set, round new values to the configured number of decimal
+places, with half values rounded away from zero. Then apply hard limits and
+directional scrubbing limits. A bound takes priority over rounding, so a maximum
+of `0.995` may be stored as `0.995` even with precision `2`.
+Reject a step smaller than the precision increment if it cannot change the
+representable value. Int precision is fixed at 0.
 
-Форматирование убирает лишние конечные нули и отображает отрицательный ноль
-как `0`. Округление для вывода никогда не участвует в арифметике жеста.
+Formatting trims trailing zeroes and displays negative zero
+as `0`. Gesture arithmetic uses unformatted values.
 
-## Текстовый ввод и ошибки
+## Text entry and errors
 
-Текстовый черновик хранится отдельно от числового binding. Промежуточные
-строки `""`, `"-"`, `"."`, `"0."` не превращаются автоматически в ноль
-и не меняют модель. В первой версии текст обновляет число при подтверждении;
-scrubbing обновляет его непрерывно для предпросмотра сцены.
+Keep the draft text separate from the numeric binding. Intermediate inputs
+`""`, `"-"`, `"."`, and `"0."` stay as drafts without becoming zero.
+V1 applies typed values on commit, while scrubbing updates values continuously
+for live scene previews.
 
-Разбор принимает знак, десятичное число и экспоненциальную запись для
-Float/Double. Принимаются точка и десятичный разделитель текущей локали;
-разделители групп разрядов и строки с неоднозначным сочетанием разделителей
-отклоняются. Вставка использует те же правила. Для Int дробная и
-экспоненциальная запись отклоняются; большие целые не проходят через Double.
-Формулы и автоматическое преобразование единиц в первую версию не входят.
+For Float and Double, accept an optional sign, decimals, and scientific notation.
+Accept a period or the current locale's decimal separator. Reject grouping
+separators and ambiguous combinations of separators.
+Use the same rules for paste. For Int, reject fractions and scientific notation
+and parse large integers directly to preserve precision.
+Formulas and automatic unit conversion are outside v1.
 
-При Enter с некорректной строкой поле остаётся в текстовом режиме и показывает
-ошибку; binding сохраняет прежнее значение. При уходе фокуса или Tab
-некорректный черновик отменяется, отображается последнее значение модели,
-фокус продолжает переход. Escape отменяет черновик без сообщения об ошибке.
-NaN, Infinity и переполнение при разборе всегда считаются ошибкой.
+Pressing Enter with invalid text keeps the field in text mode and shows an error.
+The binding retains its previous value. On blur or Tab, discard an invalid draft,
+restore the latest model value, and let focus continue.
+Escape discards the draft silently.
+NaN, Infinity, and parsing overflow are always invalid.
 
-## Жизненный цикл изменения и Undo
+## Edit lifecycle and Undo
 
-Контрол сообщает начало взаимодействия и его завершение. Запись в binding
-сообщает промежуточное значение; итог завершения различает `committed`,
-`cancelled` и `interrupted`.
+The control reports the start and end of an interaction. Writes to the binding
+provide intermediate values, and completion distinguishes `committed`,
+`cancelled`, and `interrupted`.
 
-- Scrubbing: начало после порога движения, промежуточные записи во время
-  жеста, подтверждение при отпускании указателя.
-- Текст: начало при входе в редактирование, одна запись при успешном
-  подтверждении, завершение после подтверждения или отмены.
-- Кнопка или одиночное нажатие стрелки: одна завершённая операция.
-  Автоповтор удерживаемой клавиши группируется до её отпускания.
-- Escape во время scrubbing восстанавливает значение начала жеста и
-  завершает операцию как `cancelled`.
-- Потеря захвата указателя или деактивация окна отменяет scrubbing.
-- Смена документа, выбранной сущности или внешнее изменение binding
-  прерывает взаимодействие как `interrupted`: старая операция не должна
-  перезаписать новый внешний результат.
+- Scrubbing begins after the movement threshold, writes intermediate values
+  during the gesture, and commits on pointer release.
+- Text editing starts when the field enters text mode, writes once on successful
+  commit, and ends on commit or cancellation.
+- A button or a single arrow press completes one operation.
+  Group key repeat through key release.
+- Escape during scrubbing restores the value at the start of the gesture
+  and ends the operation as `cancelled`.
+- Lost pointer capture or window deactivation cancels scrubbing.
+- A document change, a selected entity change, or an external binding update
+  ends the interaction as `interrupted`. Preserve the new external result
+  and discard the outdated edit.
 
-AdaEditor сохраняет один снимок до операции, показывает промежуточные
-изменения сцены и записывает один итоговый шаг истории. Отмена и операция
-без изменения итогового значения не создают шаг Undo. После interrupted
-старый снимок не применяется к новому документу или внешней ревизии.
+AdaEditor keeps one snapshot from before the operation, shows intermediate
+scene updates, and records one final history step. Cancelled operations and
+edits with no net value change create no Undo step. After an interruption,
+discard the old snapshot to preserve the new document or external revision.
 
-Текущий [EditorDocumentHistory](../Sources/AdaEditor/UI/Editor/EditorDocumentHistory.swift)
-записывает снимки отдельных изменений; для scrubbing потребуется группировка
-транзакции. Нельзя просто отправлять каждое движение в существующий путь
-записи истории. Постоянный компонент AdaUI не должен зависеть от типов
-документов, сущностей или истории AdaEditor.
+The current [EditorDocumentHistory](../Sources/AdaEditor/UI/Editor/EditorDocumentHistory.swift)
+stores snapshots for individual changes. Scrubbing needs transaction grouping
+so intermediate movement travels through preview updates and the final change
+enters history once. The reusable AdaUI control stays independent of AdaEditor
+document, entity, and history types.
 
-## Предлагаемый Swift API
+## Proposed Swift API
 
-Эскиз API, а не пример, доступный в текущем пакете. `NumberInput<Value>`
-и типизированная конфигурация поддерживают `Int`, `Float` и `Double`.
-Числовая семантика для Int сохраняется без промежуточной конверсии в Double.
+This API sketch describes the proposed addition. `NumberInput<Value>`
+and its typed configuration support `Int`, `Float`, and `Double`.
+Int semantics preserve precision by operating on integers directly.
 
 ```swift
 @State private var intensity: Double = 5
@@ -222,78 +222,78 @@ NumberInput(
 )
 ```
 
-Конфигурация — value type; изменяемое состояние ввода и жеста принадлежит
-runtime-узлу контрола и сохраняется при обычной перестройке View.
-Стиль задаёт внешний вид, сохраняя одинаковую числовую семантику.
-Подпись используется и для accessibility; суффикс единицы можно добавить
-в стиль или редакторскую обёртку.
+Configuration is a value type. The control's runtime node owns mutable input
+and gesture state and preserves it through ordinary View updates.
+Styling controls appearance and keeps numeric behavior consistent.
+Use the label for accessibility. Add the unit suffix through the style or
+an editor wrapper.
 
-## Интеграция в Inspector
+## Inspector integration
 
-Первый этап — скалярные поля `.int` / `.float` и отдельные оси векторов
-Transform. Затем тот же контрол можно использовать для света, материалов,
-физики и анимации. Переход отдельных панелей не должен менять правила
-сериализации сцен или автоматически ограничивать ранее сохранённые значения.
+First cover `.int` and `.float` scalar fields and individual vector axes in
+Transform. The same control can later serve lighting, materials, physics,
+and animation. Migrate panels without changing scene serialization rules or
+automatically clamping values in saved scenes.
 
-Предлагаемые настройки для первых сценариев:
+The first use cases can start with these settings.
 
-| Свойство | Hard limits | Soft limits | step / dragStep | fractionDigits |
+| Property | Hard limits | Soft limits | step / dragStep | fractionDigits |
 | --- | --- | --- | --- | --- |
-| Position X/Y/Z | Без дополнительных границ | Без дополнительных границ | 1 / 0.1 | 3 |
-| Rotation в градусах | Без дополнительных границ | −180…180 | 1 / 0.5 | 2 |
-| Интенсивность света, пример | 0…100 | 0…10 | 0.1 / 0.01 | 3 |
+| Position X/Y/Z | No additional limits | No additional limits | 1 / 0.1 | 3 |
+| Rotation in degrees | No additional limits | −180…180 | 1 / 0.5 | 2 |
+| Light intensity example | 0…100 | 0…10 | 0.1 / 0.01 | 3 |
 | Roughness / Metallic | 0…1 | 0…1 | 0.01 / 0.005 | 3 |
-| Количество элементов, Int | 0…10000 | 0…100 | 1 / 1 | 0 |
+| Element count, Int | 0…10000 | 0…100 | 1 / 1 | 0 |
 
-Это UX-пресеты. Ограничения конкретного компонента имеют приоритет;
-значения таблицы не устанавливают новых требований движка.
-Углы не нормализуются по модулю 360 автоматически. Для Scale не вводится
-универсальная положительная нижняя граница: допустимость отрицательных
-значений определяется компонентом.
+These are interaction presets. Component-specific constraints take priority,
+and the table imposes no new engine requirements.
+Keep angle values as entered without automatic modulo 360 normalization.
+Allow each Scale component to define whether negative values are valid
+and what lower bound applies.
 
-Метаданные числового поля нужно передавать через дескриптор, а не определять
-по тексту подписи. Текущий `minimumValue` переносится в hard minimum.
-Readonly-поля не получают жестов и шаговых действий.
+Pass numeric metadata through the field descriptor independently of
+the label text. Map the existing `minimumValue` to the hard minimum.
+Read-only fields disable gestures and step actions.
 
-## Платформы и доступность
+## Platforms and accessibility
 
-Общий контрол реализуется в AdaUI без зависимости от SwiftUI/AppKit/UIKit.
-Первая интеграция — desktop Inspector. Мышь и клавиатура должны проходить
-через штатные маршруты событий и фокуса AdaUI.
+Implement the shared control in AdaUI independently of SwiftUI, AppKit, and UIKit.
+The first integration is the desktop Inspector. Mouse and keyboard input must
+follow existing AdaUI event and focus routes.
 
-На touch-устройствах тап открывает текстовый ввод; scrubbing начинается
-только из явной зоны или после удержания, чтобы не захватывать вертикальную
-прокрутку. Это отдельный этап проверки, а не обещание мобильного паритета.
-Клавиатурные и accessibility-действия увеличения/уменьшения обеспечивают
-альтернативу перетаскиванию. Озвучиваются подпись, значение, единица,
-ошибка и жёсткие границы. Цвет оси дополняется буквой X/Y/Z/W.
+On touch devices, tap to enter text mode. Start scrubbing only from a dedicated
+area or after a long press so vertical scrolling stays available.
+Validate touch support in a separate stage.
+Keyboard and accessibility increment and decrement actions provide alternatives
+to dragging. Announce the label, value, unit, error, and hard limits.
+Use X/Y/Z/W letters alongside the axis colors.
 
-## Критерии приёмки
+## Acceptance criteria
 
-1. Клик открывает текстовый ввод; движение ниже порога не меняет число.
-   Выделение текста в активном поле не запускает scrubbing.
-2. Ввод `25` при hard `0…100`, soft `0…10` сохраняет `25`; ввод `150`
-   сохраняет `100`. Кнопки и стрелки могут выйти за soft range, но не за hard.
-3. Scrubbing из `5` упирается в `10`. Из `25` движение вправо не меняет число,
-   движение влево уменьшает его без начального скачка; возврат от границы
-   реагирует сразу.
-4. Скорость не зависит от частоты событий и физического масштаба экрана.
-   Изменение Shift/Alt во время жеста не вызывает скачок.
-5. `-`, `0.`, некорректная вставка и переполнение не меняют binding.
-   Enter, Tab, потеря фокуса и Escape выполняют описанные правила.
-6. Настройка отображения не округляет модель; неизменённый текстовый ввод
-   сохраняет точное число. Int не теряет точность выше `2^53` на 64-битной платформе.
-7. Один жест с множеством обновлений создаёт один шаг Undo и один Redo.
-   Escape восстанавливает начало; возврат к исходному значению не создаёт Undo.
-8. Смена выбранного объекта, внешняя ревизия и закрытие документа во время
-   изменения не записывают старое значение в новый объект.
-9. Сохранение и повторное открытие сцены сохраняют итоговое число;
-   Play использует это же значение. Локальный черновик поля не сериализуется.
-10. Узкий Inspector, светлая/тёмная тема и масштаб экрана не обрезают
-    значение и кнопки. Disabled/readonly и ошибки конфигурации не меняют модель.
+1. Clicking opens text entry, and movement below the threshold preserves the value.
+   Selecting text in an active field stays in text selection mode.
+2. With hard `0…100` and soft `0…10`, entering `25` stores `25`, and entering `150`
+   stores `100`. Buttons and arrows can exceed the soft range within hard limits.
+3. Scrubbing from `5` stops at `10`. From `25`, dragging right preserves the value
+   and dragging left reduces it with no initial jump. Reversing away from a bound
+   takes effect immediately.
+4. Scrubbing speed is independent of event frequency and physical display scale.
+   Changing Shift or Alt mid-gesture keeps the value continuous.
+5. `-`, `0.`, invalid paste, and overflow leave the binding untouched.
+   Enter, Tab, blur, and Escape follow the specified rules.
+6. Display formatting preserves the model, and re-committing unchanged text
+   retains the exact value. Int stays precise above `2^53` on 64-bit platforms.
+7. One gesture with many updates creates one Undo and one Redo step.
+   Escape restores the starting value, and returning to it creates no Undo step.
+8. Changing the selected object, receiving an external revision, or closing the document
+   during an edit preserves the new object and prevents stale writes.
+9. Saving and reopening the scene retains the final number, and Play uses the same
+   value. The local field draft stays out of serialization.
+10. Values and buttons fit in a narrow Inspector, in light and dark themes, and
+    at different display scales. Disabled and read-only states and configuration errors leave the model untouched.
 
-Числовые правила проверяются Swift Testing в AdaUI; реальный маршрут
-событий — тестами runtime-узла; история, дескрипторы и сохранение — тестами
-AdaEditor. Перед выпуском необходима видимая проверка Inspector с мышью
-и клавиатурой. Для последующей touch-интеграции отдельно проверяются
-запуск в Simulator, ввод и конфликт с прокруткой.
+Use Swift Testing in AdaUI to check numeric rules, runtime-node tests for the actual
+event route, and AdaEditor tests for history, descriptors, and persistence.
+Before release, visually verify the Inspector using mouse and keyboard.
+For later touch integration, separately verify launch in Simulator, input,
+and interaction with scrolling.

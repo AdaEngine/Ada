@@ -90,9 +90,12 @@ public struct UIRenderNode: RenderNode {
         }
 
         let overlayWindows = isWindowOverlay ? Set(renderItems.items.lazy.filter(\.isWindowOverlay).compactMap(\.windowId)) : []
+        // An offscreen game has no window: its overlay surface stands in for the one that would show the largest camera texture.
+        let viewportWindow = isWindowOverlay ? context.world.getResource(ViewportUIOverlayTarget.self)?.windowID : nil
+        let viewportCamera = viewportWindow == nil ? nil : largestTextureCamera()
         var drawnOverlayWindows: Set<WindowID> = []
         try query.forEach { entity, camera, target, _, source in
-            let targetWindowId = camera.targetWindowId(from: primaryWindowId)
+            let targetWindowId = entity.id == viewportCamera ? viewportWindow : camera.targetWindowId(from: primaryWindowId)
             if isWindowOverlay {
                 guard let targetWindowId, camera.isActive, target.outputTexture != nil, overlayWindows.contains(targetWindowId),
                     drawnOverlayWindows.insert(targetWindowId).inserted
@@ -129,7 +132,7 @@ public struct UIRenderNode: RenderNode {
             let texHeight = texture.height
 
             // Snapshot main target for glass (must complete before glass fragments sample it).
-            if !isWindowOverlay && (glassBackground.texture == nil
+            if (!isWindowOverlay || viewportCamera != nil) && (glassBackground.texture == nil
                 || glassBackground.texture?.width != texWidth
                 || glassBackground.texture?.height != texHeight) {
                 glassBackground.texture = RenderTexture(
@@ -282,6 +285,19 @@ public struct UIRenderNode: RenderNode {
         }
 
         return []
+    }
+
+    private func largestTextureCamera() -> Entity.ID? {
+        var largest: (camera: Entity.ID, area: Int)?
+        query.forEach { entity, camera, target, _, _ in
+            guard camera.isActive, case .texture = camera.renderTarget, let output = target.outputTexture,
+                output.width * output.height > largest?.area ?? 0
+            else {
+                return
+            }
+            largest = (entity.id, output.width * output.height)
+        }
+        return largest?.camera
     }
 
     private func makeUIViewUniform(

@@ -47,9 +47,15 @@ jobs:
     timeout-minutes: 45
     env:
       ADAENGINE_HEADLESS: "1"
+    defaults:
+      run:
+        working-directory: AdaEngine
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-ubuntu-swift
+        with:
+          # AdaMCP references the local package identity AdaEngine.
+          path: AdaEngine
+      - uses: ./AdaEngine/.github/actions/setup-ubuntu-swift
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.x'
@@ -60,7 +66,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends libx11-dev libxi-dev libasound2-dev libvulkan-dev
       - name: Test signed native worker lifecycle
         run: |
-          export ADAENGINE_PACKAGE_PATH="$GITHUB_WORKSPACE"
+          export ADAENGINE_PACKAGE_PATH="$GITHUB_WORKSPACE/AdaEngine"
           LORE_LINUX_SDK_PATH="$(python3 script/ensure_linux_lore.py)"
           ADAEDITOR_LORE_PACKAGE_PATH="$(python3 script/ensure_linux_lore.py --package)"
           ADA_MCP_LOCAL_PATH="$(python3 script/ensure_windows_mcp.py)"

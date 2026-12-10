@@ -19,9 +19,18 @@ enum AdaEngineStyleContent {
         EditorToolStripItem(identifier: "debug", title: "Debug", icon: "\u{E868}"),
         EditorToolStripItem(identifier: "animator", title: "Animator", icon: "\u{E71C}"),
     ]
+    /// Tweaks is a desktop tool.
+    private static var tweakTools: [EditorToolStripItem] {
+        #if os(macOS) || os(Windows) || os(Linux)
+            [EditorToolStripItem(identifier: "tweaks", title: "Tweaks", icon: "\u{E429}")]
+        #else
+            []
+        #endif
+    }
     static let rightSidebarTools = [
         EditorToolStripItem(identifier: "agentChat", title: "Agent Chat", icon: "\u{E65F}"),
         EditorToolStripItem(identifier: "inspector", title: "Inspector", icon: "\u{E88E}"),
+    ] + tweakTools + [
         EditorToolStripItem(
             identifier: "projectDependencies",
             title: "Project Dependencies",
@@ -102,6 +111,7 @@ struct EditorWindowContentView: View {
     @State private var viewModel: EditorViewModel
     @State private var projectSwitcher: EditorProjectSwitcherViewModel
     @State private var isRunDestinationMenuPresented = false
+    @State private var isSessionPanelPresented = false
     @Environment(\.theme) private var theme
 
     init(project: EditorProjectReference?, viewModel: EditorViewModel? = nil, usesNativeOrnaments: Bool = false) {
@@ -128,7 +138,9 @@ struct EditorWindowContentView: View {
                         isRunDestinationMenuPresented = false
                         viewModel.buildTargets.isMenuPresented = false
                         projectSwitcher.toggle()
-                    }
+                    },
+                    sessionPanelPresented: isSessionPanelPresented,
+                    onToggleSessionPanel: sessionPanelAction
                 )
                 .onAppear {
                     viewModel.startEditorSessionIfNeeded()
@@ -223,6 +235,23 @@ struct EditorWindowContentView: View {
                     onAndroidSettings: { viewModel.presentSettings(.buildExport, page: "ANDROID") }
                 )
             }
+            #if os(macOS) || os(Windows)
+            .overlay(anchor: .topTrailing) {
+                if isSessionPanelPresented {
+                    ScrollView(.vertical, showsIndicators: true) {
+                        EditorSessionPanel(
+                            project: viewModel.projectURL,
+                            openSignIn: { viewModel.presentSettings(.general) },
+                            close: { isSessionPanelPresented = false }
+                        )
+                    }
+                    .frame(width: min(380, max(0, geometry.size.width - 16)))
+                    .frame(maxHeight: max(0, geometry.size.height - metrics.topToolbarHeight - 14))
+                    .offset(x: -8, y: metrics.topToolbarHeight + 4)
+                    .zIndex(29)
+                }
+            }
+            #endif
             .overlay(anchor: .topTrailing) {
                 if viewModel.buildTargets.isMenuPresented {
                     ZStack(anchor: .topTrailing) {
@@ -245,6 +274,19 @@ struct EditorWindowContentView: View {
         .overlay {
             EditorAgentActivityOverlay(state: viewModel.agent.activityState, activityID: viewModel.agent.lastActivityID)
         }
+    }
+
+    private var sessionPanelAction: (() -> Void)? {
+        #if os(macOS) || os(Windows)
+        return {
+            isRunDestinationMenuPresented = false
+            viewModel.buildTargets.isMenuPresented = false
+            projectSwitcher.dismiss()
+            isSessionPanelPresented.toggle()
+        }
+        #else
+        return nil
+        #endif
     }
 
     var body: some View {
@@ -379,7 +421,15 @@ struct EditorWindowContentView: View {
                     forward: { [weak viewModel] in viewModel?.navigateForward() }
                 )
             }
+            .onChange(of: viewModel.projectURL) { previous, current in
+                if let previous, previous != current {
+                    EditorSessionController.shared.endHosting(project: previous)
+                }
+            }
             .onDisappear {
+                if let project = viewModel.projectURL {
+                    EditorSessionController.shared.endHosting(project: project)
+                }
                 viewModel.terminals.stop()
                 viewModel.tests.stopDiscovery()
                 EditorAgentMCPTools.shared.deactivate(viewModel)
@@ -397,6 +447,8 @@ struct EditorWindowContentView: View {
                 EditorNavigationMouseShortcutMonitor.shared.stop()
             }
             .debugOverlay(viewModel.showsDebugOverlay ?? .off)
+            // Last, so panels and dialogs get it too: without it text carets take the system accent colour.
+            .theme(.adaEditor)
     }
 
     private var editorKeyboardShortcuts: [KeyboardShortcutAction] {
@@ -591,6 +643,13 @@ struct EditorRightSidebarContent: View {
             EditorStudioToolDestinationView(model: viewModel, launcher: launcher).id(launcher.id)
         } else if viewModel.toolStrip.activeRightTool == "agentChat" {
             EditorAgentSidebar(viewModel: viewModel.agent, onOpenCatalog: { viewModel.presentSettings(.agent) })
+        } else if viewModel.toolStrip.activeRightTool == "tweaks" {
+            EditorTweaksSidebar(
+                model: viewModel.tweaks,
+                isPlaying: viewModel.playModeState.isPlaying,
+                onAskAgent: { viewModel.draftAgentRequest($0) },
+                onOpenScene: { viewModel.openScene(atRelativePath: $0) }
+            )
         } else if viewModel.toolStrip.activeRightTool == "studioTools" {
             EditorStudioToolsSidebar(
                 host: viewModel.studioTools,

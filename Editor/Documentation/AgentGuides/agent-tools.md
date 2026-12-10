@@ -14,14 +14,17 @@ never the editor window; without a running game `editor.play.capture` errors and
 its `world` field. `editor.play.run_scenario` replays timed key/mouse input in an
 isolated offscreen runtime (or the running Play game), saves frames under
 `.ada/workspace/agent-captures`, and returns entity/component snapshots, script
-logs and limits-bounded results; the offscreen runtime renders scene cameras, not
-the `@view` HUD. Snapshots include `componentFields` for native and world-scoped
+logs and limits-bounded results. Play, scenario and captured frames include
+`UIComponent` overlays (`ViewportUIOverlayPlugin` draws them into the game frame);
+the `@view` HUD is composed by the Run window and is not captured, and
+`ui.get_tree` does not list game overlays. Snapshots include `componentFields` for native and world-scoped
 AdaScript component schemas, preserving structured scalar/vector values. Watch
 filters accept qualified native names and runtime stable IDs/aliases. Timed pointer
 moves emit relative motion events as well as position updates. Coverage:
 `EditorScenarioComponentSnapshotTests`. Guide: [MobileAgentTools.md](../../Documentation/MobileAgentTools.md#desktop-game-verification).
 Coverage: [EditorPlayScenarioTests.swift](../../Tests/AdaEditorTests/EditorPlayScenarioTests.swift),
-engine [SceneViewFrameCaptureTests.swift](../../../Tests/AdaEngineTests/SceneViewFrameCaptureTests.swift).
+engine [SceneViewFrameCaptureTests.swift](../../../Tests/AdaEngineTests/SceneViewFrameCaptureTests.swift)
+and [SceneViewUIOverlayTests.swift](../../../Tests/AdaEngineTests/SceneViewUIOverlayTests.swift).
 
 The Windows AdaMCP staging patch adds world-scoped runtime schemas to
 `entity.list_components`, `component.get` and `entity.find`, including stable IDs
@@ -46,6 +49,15 @@ anatomy inference and visual imported-rig editing remain outside these tools.
 Desktop scene changes use document revisions
 and undo, and asset writes reject matching dirty open documents.
 
+Studio's desktop MCP server also offers `editor.tweaks.list/save/remove` for the
+[Tweaks tab](../Tweaks.md). They manage `Tweaks/*.tweak` files and never change
+scene values; `list` returns each control's stored definition, so it can be sent
+back to `save`. These tools are not in Ada AI's server tool contract: Ada AI
+writes the same files through its file tools, with the same validation, and
+removes a group by patching it to `controls: []` (the server contract has no
+desktop delete). The bundled `ada-tweaks` skill covers both routes. Coverage:
+`EditorAgentTweakToolsTests`.
+
 Ada AI on desktop can connect user-configured local MCP stdio executables from
 **Settings → Agents → Local MCP servers**. Studio keeps launch settings and tool
 selections on the desktop. Discover and describe in Ask, Plan or Build, and use
@@ -57,6 +69,18 @@ session catalogs without per-project installation. Agents load it on demand for
 game creation and iteration. It covers playable loops, persistent authoring,
 controls/HUD, and build/simulation/visible Play verification using the host's
 available tools; catalog discovery does not enforce model selection.
+
+The bundled genre library adds 69 `ada-genre-*` skills plus the `ada-genres`
+router (brief matching, camera-token legend, online stand-in levels),
+`ada-genres-mashups` and `ada-genres-art-direction`, adapted from the
+MIT-licensed Claude-Code-Game-Studios genre sheets (attribution footer per
+skill, `NOTICE.md` in the skills root). `ada-game-builder` and
+`ada-autonomous-studio` point at them when a brief names or implies a genre.
+`editor.skills.read` returns `SKILL.md` content only, so every loadable sheet
+is a top-level skill directory; the router's `SOURCES.md` is repository
+traceability, not tool-readable. User guide:
+[AgentGenreSkills.md](../AgentGenreSkills.md). Game HUD and menu work uses
+`ada-game-ui` and its two companions: [AgentGameUI.md](../AgentGameUI.md).
 
 Scripted asset generation ([ADR-0026](../../../Documentation/ArchitectureDecisions/0026-scripted-asset-generation-and-autonomous-studio.md)):
 `editor.voxel.generate` (`.vox`), `editor.model.generate` (`.glb`), `editor.audio.generate` (`.wav`)

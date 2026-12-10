@@ -291,4 +291,4 @@ function LeaveProject() {
   );
 }
 
-export { Settings, History, LeaveProject };
+export { Settings, History, LeaveProject, Modal };

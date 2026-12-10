@@ -55,6 +55,7 @@ extension EditorSceneViewportView {
             runtimeWarnings = loadResult.warnings
             viewProxy.redraw()
         }
+        if sessionViewer != nil { return }
         if let agent = annotationAgent {
             let annotations = agent.sceneAnnotations
             viewportModel.setAnnotationMode(annotations.isSelecting)

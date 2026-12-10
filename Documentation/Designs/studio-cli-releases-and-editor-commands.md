@@ -72,6 +72,17 @@ A shell-side MCP client is a smaller alternative, but a direct interface provide
 instance discovery and a stable shell contract independent of MCP sessions. Initial live
 command validation targets macOS and Windows. The selected project must already be open.
 
+### Project commands
+
+The [AdaScript CLI commands specification](../../specs/010-adascript-cli-commands/spec.md)
+extends the live bridge to saved annotated functions in the project's `Commands/`
+source root. Group discovery shows the selected workspace's project commands.
+An invocation from a subdirectory resolves the nearest Ada project. An explicit
+`--project` selects the named root. Studio validates arguments before execution
+and runs the function with the bounded editor scripting profile. Commands can
+opt in to a detached live scene context and commit a single undoable batch.
+The terminal keeps the same text, JSON and failure reporting.
+
 ## Run a game and run its tests
 
 `adastudio run --target android [--project <directory>] [--device <serial> | --emulator

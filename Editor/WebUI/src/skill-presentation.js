@@ -13,6 +13,12 @@ const summaries = {
   "ada-coding": () => t("Write and update your game’s AdaScript code."),
   "ada-community-publish": () => t("Prepare a game for Community review."),
   "ada-game-builder": () => t("Turn your idea into a playable game."),
+  "ada-game-ui": () =>
+    t("Design a game’s HUD and menus in its own visual style."),
+  "ada-game-ui-hud": () =>
+    t("Choose the basic HUD elements for your game’s genre."),
+  "ada-game-ui-recipes": () =>
+    t("Build health bars, counters, minimaps and textured buttons."),
   "ada-gravity-lsp": () => t("Check AdaScript symbols and code diagnostics."),
   "ada-pixel-art": () => t("Create pixel art and animated sprites."),
   "ada-procedural-models": () =>

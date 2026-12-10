@@ -1,0 +1,161 @@
+/* Collaboration session controls, built from the Studio tokens. */
+.session-avatars {
+  display: flex;
+  padding-left: 0.46154rem;
+}
+.session-avatar {
+  width: 1.84615rem;
+  height: 1.84615rem;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #101112;
+  font-size: 0.84615rem;
+  font-weight: 700;
+}
+.session-avatars .session-avatar {
+  margin-left: -0.46154rem;
+  border: 2px solid var(--panel);
+}
+.session-badge {
+  min-width: 1.23077rem;
+  height: 1.23077rem;
+  padding: 0 0.30769rem;
+  border-radius: 1rem;
+  background: var(--accent);
+  color: #101112;
+  font-size: 0.76923rem;
+  font-weight: 700;
+}
+.session-panel {
+  position: fixed;
+  top: 5rem;
+  right: 0.92308rem;
+  z-index: 40;
+  width: min(27.7rem, calc(100vw - 1.84615rem));
+  max-height: calc(100vh - 6rem);
+  overflow: auto;
+  border-radius: 0.76923rem;
+}
+.session-panel .panel-heading h2 {
+  align-items: center;
+}
+.session-panel .panel-heading small {
+  margin: 0 0 0 0.61538rem;
+  align-self: center;
+  font-weight: 400;
+  font-size: 0.84615rem;
+}
+.session-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.76923rem;
+  padding: 0 1.07692rem 1.07692rem;
+}
+.session-body p {
+  margin: 0;
+}
+.session-code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.76923rem;
+  padding: 0.76923rem;
+  border-radius: 0.61538rem;
+  background: #0d0e0f;
+}
+.session-code output,
+.session-code-input {
+  font-family: ui-monospace, Consolas, monospace;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+}
+.session-code output {
+  font-size: 1.53846rem;
+  user-select: all;
+}
+.session-request {
+  display: flex;
+  flex-direction: column;
+  gap: 0.46154rem;
+  padding: 0.76923rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.61538rem;
+}
+.session-request > div {
+  display: flex;
+  gap: 0.46154rem;
+}
+.session-people {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.session-person {
+  display: flex;
+  align-items: center;
+  gap: 0.61538rem;
+  min-height: 3.07692rem;
+}
+.session-person-name {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.session-person-name b,
+.session-person-name small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.button.small {
+  height: 1.84615rem;
+  padding: 0 0.61538rem;
+  font-size: 0.84615rem;
+}
+.session-leave {
+  align-self: flex-end;
+  color: #e57373;
+}
+.session-join {
+  display: flex;
+  flex-direction: column;
+  gap: 0.76923rem;
+}
+.session-join progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.session-join input:focus-visible {
+  outline: 2px solid var(--accent);
+  caret-color: #fff;
+}
+.session-follow {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  border: 2px solid var(--peer);
+  pointer-events: none;
+}
+.session-follow-label {
+  position: absolute;
+  top: 4rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.61538rem;
+  padding: 0.46154rem 0.46154rem 0.46154rem 0.92308rem;
+  border-radius: 0.61538rem;
+  background: var(--panel);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.session-follow-label i {
+  width: 0.53846rem;
+  height: 0.53846rem;
+  border-radius: 50%;
+  background: var(--peer);
+}

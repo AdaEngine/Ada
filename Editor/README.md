@@ -174,9 +174,9 @@ the repository root. The same output directory is used by
 ## Command Line
 
 The standalone macOS bundle also includes the `adastudio` command-line entry for
-project inspection, validation and AdaScript app builds. See [CLI](Documentation/CLI.md)
-for commands, SDK prerequisites and the JSON contract. iOS uses its existing
-embedded validation and Play services.
+project inspection, validation and AdaScript app builds. The [CLI guide](Documentation/CLI.md)
+covers project commands written in AdaScript, SDK prerequisites and the JSON
+contract. iOS uses its existing embedded validation and Play services.
 
 ## TestFlight
 

@@ -300,7 +300,8 @@ struct EditorAgentTests {
         #expect(prompt.contains("ada-chat-ui"))
         #expect(!prompt.contains("createSurface"))
         #expect(!prompt.contains("updateComponents"))
-        for skill in skills {
+        // The per-genre sheets share one entry; every other skill keeps its own line.
+        for skill in skills where !skill.id.hasPrefix("ada-genre-") {
             #expect(prompt.contains("/\(skill.id):"))
             #expect(!prompt.contains(skill.localPath))
         }

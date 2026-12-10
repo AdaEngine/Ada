@@ -1,12 +1,12 @@
 # Agent Activity Glow — sample
 
-Отключение эффекта: **Settings → General → Appearance → Agent activity glow**. Настройка применяется сразу во всех окнах, сохраняется между запусками и не останавливает агента. По умолчанию свечение включено. Здесь же доступны **Accent color**, **Effect radius** (ширина свечения внутрь окна, 4–100 px) и **Opacity** (0–100%). Спокойные значения по умолчанию: 24 px и 45%. Цвет по умолчанию берётся из темы; кнопка Use theme color сбрасывает пользовательский цвет.
+Turn off the effect in **Settings → General → Appearance → Agent activity glow**. The setting takes effect immediately in all windows, persists across launches, and leaves the agent running. The glow is on by default. The same panel offers **Accent color**, **Effect radius** (how far the glow extends into the window, 4–100 px), and **Opacity** (0–100%). The default radius is 24 px and the default opacity is 45%. The color defaults to the current theme. Select **Use theme color** to reset a custom color.
 
-Мягкая движущаяся волна по периметру окна: тонкая светлая кромка, цветное свечение внутрь окна и прозрачный центр. Оттенки получаются из одного `accent`, с небольшим сдвигом hue в обе стороны; для серого accent эффект остаётся нейтральным.
+A soft wave moves around the window perimeter, with a thin bright edge, a colored glow extending inward, and a transparent center. The hues derive from one `accent` with a slight shift in either direction. A gray accent produces a neutral glow.
 
-Исходник примера находится в [`agent_activity.wesl`](../../Sources/AdaEditor/Assets/Shaders/agent_activity.wesl). Этот же модуль использует [слой Studio](../../Sources/AdaEditor/UI/Editor/EditorAgentActivityBackground.swift) на SAGA. Функция `agentActivityGlow` принимает параметры эффекта напрямую и возвращает цвет для fragment stage.
+The sample source is in [`agent_activity.wesl`](../../Sources/AdaEditor/Assets/Shaders/agent_activity.wesl). The [Studio layer](../../Sources/AdaEditor/UI/Editor/EditorAgentActivityBackground.swift) uses the same module on SAGA. The `agentActivityGlow` function accepts the effect parameters directly and returns a color for the fragment stage.
 
-Вызов во fragment stage:
+Call the function from the fragment stage as shown below.
 
 ```wgsl
 let result = agentActivityGlow(
@@ -15,9 +15,9 @@ let result = agentActivityGlow(
 );
 ```
 
-Начальные параметры примера (настройки редактора указаны выше): `accentRGB = vec3f(0.42, 0.36, 1.0)`, `activity = 1.0`, `intensity = 1.15`, `width = 42.0`, `radius = 14.0`, `speed = 1.0`.
+The sample starts with `accentRGB = vec3f(0.42, 0.36, 1.0)`, `activity = 1.0`, `intensity = 1.15`, `width = 42.0`, `radius = 14.0`, and `speed = 1.0`. The editor settings are described above.
 
-Чтобы собрать WGSL-стадии из корня AdaEngine, запустите:
+Run this command from the AdaEngine root to compile the WGSL stages.
 
 ```sh
 ADAENGINE_WEB_EXPORT=1 swift run AdaShaderTranspilerTool \
@@ -26,35 +26,35 @@ ADAENGINE_WEB_EXPORT=1 swift run AdaShaderTranspilerTool \
   --output-directory /tmp/ada-agent-glow --web-stages
 ```
 
-- `position`, `size`, `width`, `radius`: логические пиксели, начало координат сверху слева; `size` больше 2 px по обеим осям, `width >= 1`.
-- `elapsedSeconds`: монотонное время относительно запуска эффекта; `speed` в пределах 0–2 для sample.
-- `accentRGB`: RGB 0–1 в цветовом пространстве целевого render target. При переносе в linear pipeline преобразуйте входной цвет соответствующим образом.
-- `activity`: 0–1, плавное появление и затухание. Для ожидания можно использовать интенсивность 0.6, для внесения правок — 1.15. Примерные значения, не измеренные показатели работы агента.
-- Результат premultiplied RGBA: blend `ONE, ONE_MINUS_SRC_ALPHA`. Не умножайте RGB на alpha повторно.
-- Рисуйте отдельным overlay поверх окна, без hit testing. Не меняйте layout содержимого. Радиус должен совпадать с окном; для прямых углов передайте 0.
-- При Reduce Motion заморозьте время и переключайте цвет сразу; сохраняйте текстовый статус. Также приостанавливайте время и отрисовку у невидимого окна.
+- `position`, `size`, `width`, and `radius` use logical pixels with the origin at the top left. Both dimensions of `size` must exceed 2 px, and `width >= 1`.
+- `elapsedSeconds` is monotonic time since the effect started. The sample uses a `speed` in the range 0–2.
+- `accentRGB` uses RGB values in the range 0–1 in the target render surface's color space. Convert the input color as appropriate when moving to a linear pipeline.
+- `activity` ranges from 0 to 1 and controls fading in and out. Waiting and editing can use illustrative intensity values of 0.6 and 1.15, respectively.
+- The result is premultiplied RGBA. Blend with `ONE, ONE_MINUS_SRC_ALPHA` and use RGB directly.
+- Draw a separate window overlay with hit testing disabled and keep the content layout intact. Match the window's corner radius, using 0 for square corners.
+- Under Reduce Motion, freeze time, change colors immediately, and keep the text status visible. Pause time and rendering while the window is hidden.
 
-## Состояния
+## States
 
-Для проверки эффекта можно передавать следующие состояния вручную.
+Pass these states manually to check the effect.
 
-| Состояние | Цвет | Движение волн | `hueSpread` |
+| State | Color | Wave motion | `hueSpread` |
 | --- | --- | --- | --- |
-| `working` — работает | Настраиваемый accent | Обычная скорость | 0.065 |
-| `completed` — завершил | Зелёный `#34D27B` | Останавливается; через 3 с плавно гаснет | 0.012 |
-| `needsInput` — tool approval или любое действие пользователя | Жёлтый `#F5C842` | 0.32 от обычной скорости | 0.012 |
-| `failed` — ошибка | Красный `#F06464` | 0.15 от обычной скорости | 0.012 |
+| `working` | Configurable accent | Normal speed | 0.065 |
+| `completed` | Green `#34D27B` | Stops, then fades out after 3 seconds | 0.012 |
+| `needsInput` — tool approval or another user action | Yellow `#F5C842` | 0.32 times normal speed | 0.012 |
+| `failed` — error | Red `#F06464` | 0.15 times normal speed | 0.012 |
 
-Состояние разрешается на стороне приложения: передавайте соответствующий RGB как `accent`. Пользовательский accent сохраняется отдельно и снова используется при возвращении в `working`. Цвета статусов не зависят от него. Узкий `hueSpread` сохраняет узнаваемость зелёного, жёлтого и красного по всему периметру.
+The app resolves the state and passes the corresponding RGB as `accent`. Store the user's accent separately and restore it on return to `working`. Each status has a fixed color. A narrow `hueSpread` keeps green, yellow, and red recognizable around the perimeter.
 
-Цвет и скорость переходят к новым значениям через `1 - exp(-deltaSeconds * 14)`. Появление и скрытие используют отдельный fade на 300 ms. После перехода в `completed` зелёное свечение сохраняется 3 секунды, затем гаснет за 300 ms. Изменение настроек не перезапускает таймер; новая операция (новый activity ID) запускает его заново. Время учитывает паузу приложения через монотонные часы. При Reduce Motion переходы мгновенные, волны неподвижны, но таймер завершения продолжает действовать.
+Color and speed ease toward their new values using `1 - exp(-deltaSeconds * 14)`. The glow uses a separate 300 ms fade when it appears or disappears. After entering `completed`, the green glow holds for 3 seconds and fades out over 300 ms. A new operation with a new activity ID restarts the timer. Settings changes preserve the timer. The monotonic clock accounts for time while the app is suspended. Under Reduce Motion, transitions are immediate, the waves are still, and the completion timer continues to run.
 
-Статус дублируется текстом и значком. Для подключения к агенту ошибка имеет приоритет над ожиданием пользователя; ожидание — над работой. `completed` выбирается только после подтверждённого успешного завершения без ожидающих approval/действий. Наличие внесённых правок само по себе не означает завершение.
+Text and an icon also show the status. For an agent connection, errors take priority over waiting for the user, and waiting takes priority over working. Enter `completed` only after successful completion is confirmed and all pending approvals or actions have cleared. Applied edits alone are insufficient to confirm completion.
 
-Для состояния `working` передавайте `hueSpread = 0.065`.
+Pass `hueSpread = 0.065` for `working`.
 
-В Studio эффект использует `UIShaderMaterial`, передаёт размер фонового слоя и обновляет uniforms без перестроения дерева редактора. Рабочий accent берётся из настройки либо из `theme.editorColors.blue`. Opacity применяется ко всему premultiplied RGBA, включая кромку. При выключении слой сохраняется до конца fade; после скрытия прекращаются его отрисовка и обновления фазы волн.
+In Studio, the effect uses `UIShaderMaterial`, passes the background layer size, and updates the uniforms in place. The working accent comes from settings or `theme.editorColors.blue`. Opacity applies to the entire premultiplied RGBA value, including the edge. When disabled, the layer stays until the fade finishes. Rendering and wave phase updates stop once the layer is hidden.
 
-В редакторе `EditorAgentActivityOverlay` рисует эффект поверх интерфейса по внешнему периметру всего окна, без отступов тулбара, футера и боковых полос. Он игнорирует safe area; центр прозрачен, клики проходят сквозь слой. Собственные фоны панелей сохранены, дополнительные защитные подложки удалены. `EditorSafeAreaBackground` остаётся обычным фоном. Состояние берётся из последней операции именно этого окна: `needsAttention` означает approval или другое явно зарегистрированное ожидание пользователя; отмена скрывает эффект, ошибка соединения отображается красным. Текст произвольных сообщений агента не используется для угадывания состояния.
+In the editor, `EditorAgentActivityOverlay` draws over the interface along the entire outer window perimeter, including the toolbar, footer, and side strips. It ignores the safe area, leaves the center transparent, and passes clicks through. Panels keep their own backgrounds, and `EditorSafeAreaBackground` provides the regular background. The overlay uses the latest operation for that window. `needsAttention` means an approval or another explicitly registered user action is pending. Cancellation hides the effect, and a connection error appears in red. Status comes from recorded operation state.
 
-Важно: `@Uniform` привязывает весь блок `EditorAgentGlowMaterial` к структуре `EditorAgentGlowParameters`, а не отдельные `u_Color`/`u_Geometry`/`u_Style`. Система материалов обновляет целый отражённый uniform-буфер. Тест Metal считывает фактически загруженные через `CustomMaterial` значения, прежде чем рисовать ими.
+`@Uniform` binds the entire `EditorAgentGlowMaterial` block to `EditorAgentGlowParameters`, whose members include `u_Color`, `u_Geometry`, and `u_Style`. The material system updates the entire reflected uniform buffer. The Metal test reads back the values uploaded through `CustomMaterial` before using them to draw.

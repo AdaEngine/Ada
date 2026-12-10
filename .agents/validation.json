@@ -120,6 +120,42 @@
       "Tools/Android/tests"
     ]
   },
+  "python_suite_requirements": {
+    "script/test_build_studio_windows.py": {
+      "platforms": ["win32"],
+      "commands": ["swift"]
+    },
+    "script/test_install_studio_macos.py": {
+      "platforms": ["darwin"]
+    },
+    "script/test_install_studio_windows.py": {
+      "platforms": ["win32"]
+    },
+    "script/test_prepare_meshlet_lod.py": {
+      "executables": [".build-tools/meshlet-builder/MeshletLOD"]
+    },
+    "script/test_wesl_backend_artifacts.py": {
+      "environment": ["ADAENGINE_TEST_WESL_TRANSPILER"]
+    },
+    "script/test_wesl_transpiler.py": {
+      "environment": ["ADAENGINE_TEST_WESL_TRANSPILER"]
+    },
+    "Editor/WebUI/scripts/test_dev_cloud.py": {
+      "modules": ["boto3", "moto"],
+      "tests": ["StorageTests"]
+    },
+    "Tools/3DAssets/test_baked_gi.py": {
+      "modules": ["numpy", "PIL"],
+      "commands": [["clang++", "g++"]]
+    },
+    "Tools/3DAssets/test_sdf.py": {
+      "modules": ["numpy", "PIL"],
+      "commands": [["clang++", "g++"]]
+    },
+    "Tools/Windows/test_build_worker.py": {
+      "platforms": ["linux"]
+    }
+  },
   "runtime_paths": [
     "Sources/AdaAssets/*",
     "Sources/AdaUI/*",
@@ -255,6 +291,96 @@
           {
             "workflow": ".github/workflows/contributor-validation.yml",
             "job": "quality"
+          }
+        ],
+        "reason": "Unavailable local validation remains mandatory on the configured CI host; its result is not assumed successful"
+      },
+      "script/test_build_studio_windows.py": {
+        "targets": [
+          {
+            "workflow": ".github/workflows/contributor-validation.yml",
+            "job": "windows-suites"
+          }
+        ],
+        "reason": "Unavailable local validation remains mandatory on the configured CI host; its result is not assumed successful"
+      },
+      "script/test_install_studio_macos.py": {
+        "targets": [
+          {
+            "workflow": ".github/workflows/contributor-validation.yml",
+            "job": "native-suites"
+          }
+        ],
+        "reason": "Unavailable local validation remains mandatory on the configured CI host; its result is not assumed successful"
+      },
+      "script/test_install_studio_windows.py": {
+        "targets": [
+          {
+            "workflow": ".github/workflows/contributor-validation.yml",
+            "job": "windows-suites"
+          }
+        ],
+        "reason": "Unavailable local validation remains mandatory on the configured CI host; its result is not assumed successful"
+      },
+      "script/test_prepare_meshlet_lod.py": {
+        "targets": [
+          {
+            "workflow": ".github/workflows/contributor-validation.yml",
+            "job": "windows-suites"
+          }
+        ],
+        "reason": "Unavailable local validation remains mandatory on the configured CI host; its result is not assumed successful"
+      },
+      "script/test_wesl_backend_artifacts.py": {
+        "targets": [
+          {
+            "workflow": ".github/workflows/contributor-validation.yml",
+            "job": "native-suites"
+          }
+        ],
+        "reason": "Unavailable local validation remains mandatory on the configured CI host; its result is not assumed successful"
+      },
+      "script/test_wesl_transpiler.py": {
+        "targets": [
+          {
+            "workflow": ".github/workflows/contributor-validation.yml",
+            "job": "native-suites"
+          }
+        ],
+        "reason": "Unavailable local validation remains mandatory on the configured CI host; its result is not assumed successful"
+      },
+      "Editor/WebUI/scripts/test_dev_cloud.py": {
+        "targets": [
+          {
+            "workflow": ".github/workflows/contributor-validation.yml",
+            "job": "linux-suites"
+          }
+        ],
+        "reason": "Unavailable local validation remains mandatory on the configured CI host; its result is not assumed successful"
+      },
+      "Tools/3DAssets/test_baked_gi.py": {
+        "targets": [
+          {
+            "workflow": ".github/workflows/contributor-validation.yml",
+            "job": "linux-suites"
+          }
+        ],
+        "reason": "Unavailable local validation remains mandatory on the configured CI host; its result is not assumed successful"
+      },
+      "Tools/3DAssets/test_sdf.py": {
+        "targets": [
+          {
+            "workflow": ".github/workflows/contributor-validation.yml",
+            "job": "linux-suites"
+          }
+        ],
+        "reason": "Unavailable local validation remains mandatory on the configured CI host; its result is not assumed successful"
+      },
+      "Tools/Windows/test_build_worker.py": {
+        "targets": [
+          {
+            "workflow": ".github/workflows/contributor-validation.yml",
+            "job": "linux-suites"
           }
         ],
         "reason": "Unavailable local validation remains mandatory on the configured CI host; its result is not assumed successful"

@@ -1,52 +1,52 @@
-# Задержки кадров Sponza + Ivy
+# Sponza + Ivy Frame Stutter
 
-Дата: 2026-11-03. Windows, RTX 4070 12 GiB, Dawn 148 / D3D12, Swift 6.3.1+Asserts.
+Measured on 2026-11-03 on Windows with an RTX 4070 12 GiB, Dawn 148 / D3D12, and Swift 6.3.1+Asserts.
 
-## Подтверждённая причина
+## Confirmed cause
 
-`LocalShadow3DRenderNode.update` определял живые камеры по текущим extracted proxy entities с `Camera` и `GlobalViewUniform`. SceneView может временно не извлечь такую камеру, когда его кольцо публикации занято. Исходная камера при этом остаётся в сцене. Узел ошибочно удалял её atlas, fingerprints граней и uniform caches, затем создавал и рисовал их заново при возобновлении extraction.
+`LocalShadow3DRenderNode.update` identified live cameras from the currently extracted proxy entities with `Camera` and `GlobalViewUniform`. SceneView can temporarily skip extracting a camera while its publication ring is busy, even though the source camera is still in the scene. The node discarded the camera's atlas, face fingerprints, and uniform caches, then recreated the resources and rendered the atlas again when extraction resumed.
 
-Подробный исходный прогон `local-probes` показал 126 медленных выделений local atlas, максимум 202,96 мс. Максимум CPU-узла локальных теней — 249,84 мс. Это происходило и во втором одинаковом повороте камеры; его худший опубликованный кадр занял 273,83 мс. Самое долгое выделение помечено resolution=1024; полный local atlas — 6144×4096 R32F и соответствующий depth/stencil. Это не изменение качества теней пользователем.
+The detailed baseline run, `local-probes`, recorded 126 slow local atlas allocations, with a maximum of 202.96 ms. CPU time for the local shadow node peaked at 249.84 ms. This recurred during the second identical camera rotation, whose slowest published frame took 273.83 ms. The longest allocation was tagged resolution=1024. The full local atlas is 6144×4096 R32F with a corresponding depth/stencil texture. Shadow quality was held constant during this measurement.
 
-Теперь local shadow cache сохраняется по authoritative `ExtractedCameraRenderViewTargets.activeCameraIDs`. Пустой authoritative set по-прежнему удаляет ресурсы действительно удалённых камер. Standalone render worlds без этого ресурса используют прежний query fallback. Тот же lifetime исправлен для scratch uniforms солнечных теней. Движение источников/геометрии продолжает проверяться прежними fingerprints.
+The local shadow cache now uses `ExtractedCameraRenderViewTargets.activeCameraIDs` as the authoritative set of live cameras. An empty authoritative set still releases resources for removed cameras. Standalone render worlds without this resource use the existing query fallback. The same lifetime fix applies to directional shadow scratch uniforms. Existing fingerprints still detect light and geometry movement.
 
-## Подготовка демки
+## Demo warmup
 
-Отдельная пауза первого переключения DLSS off занимала около 2,7 с: семь первых компиляций PBR pipeline с другим depth format, примерно по 350 мс. Демка теперь прогревает обычный raster и temporal raster при загрузке. Этапы завершаются по шести реальным публикациям SceneView, а temporal также требует успешных encoded frames. Пользовательские контролы доступны после прогрева и восстановления выбранного режима; ожидание ограничено timeout и поддерживает cancellation.
+The first switch to DLSS off caused a separate pause of about 2.7 s due to seven initial PBR pipeline compilations with a different depth format, each taking around 350 ms. The demo now warms up regular and temporal rasterization during loading. Each stage waits for six actual SceneView publications. The temporal stage also requires successfully encoded frames. User controls become available after warmup and restoration of the selected mode. The wait has a timeout and supports cancellation.
 
-Для GPU-мешлетов прогревается точный leaf stream с LOD off, затем восстанавливается выбранный hierarchical LOD. Это переносит первую загрузку большого v1 index stream плюща в подготовку. Engine defaults, разрешения текстур/теней, число света и допустимая ошибка LOD не снижены.
+For GPU meshlets, warmup loads the exact leaf stream with LOD off and then restores the selected hierarchical LOD. This moves the ivy's first large v1 index stream upload into startup. Engine defaults, texture and shadow resolutions, light count, and LOD error tolerance retained their original values.
 
-## Как измерялось
+## Measurement method
 
-Опциональный сценарий `ADAENGINE_SPONZA_PROFILE_STUTTER=1` записывает интервалы фактической публикации SceneView, а не обратную величину среднего FPS из внешнего overlay. Размер выхода всех сравнений — 3810×1684, DLSS Quality 2540×1123, 12 локальных источников, высокие тени 80 м, GPU meshlets, LOD 2 px. Flying light и Hi-Z выключены. Для отдельных этапов меняется только соответствующий параметр.
+The optional `ADAENGINE_SPONZA_PROFILE_STUTTER=1` scenario records actual SceneView publication intervals directly. Across all comparisons, output is 3810×1684 with DLSS Quality at 2540×1123, 12 local lights, high shadows at 80 m, GPU meshlets, and 2 px LOD. The flying light and Hi-Z are off. Each stage changes only the setting it measures.
 
-Сценарий: stationary 6 с; два одинаковых поворота по 12 с; перемещение 12 с; LOD off/on и DLSS off/on по 6 с; baseline/high shadows и lights off/on по 4 с. Readback изображений и GPU index counters в измеряемом интервале отсутствует. Снимки graph diagnostics и запись JSON выполняются между интервалами; async App timings, пересекающие эту границу, не трактуются как CPU-время конкретного кадра.
+The scenario runs a 6 s stationary stage, two identical 12 s rotations, and 12 s of camera movement. Each LOD off/on and DLSS off/on stage takes 6 s, and each baseline/high shadow and lights off/on stage takes 4 s. Image and GPU index-counter readbacks stay outside the measured interval. Graph diagnostic snapshots and JSON writes occur between intervals. Async App timings that cross an interval boundary are excluded from per-frame CPU timings.
 
-`ADAENGINE_STALL_PROBE=1` включает монотонные slow-operation метки (`ADAENGINE_STALL_THRESHOLD_MS=15` в этих прогонах). Без opt-in метки не выводятся. `WGPU.CompletionLatency` включает доставку callback и не является GPU timestamp. WPR не удалось включить из-за ошибки policy 0xc5585011; ETW-профиль GPU не заявляется.
+`ADAENGINE_STALL_PROBE=1` enables monotonic slow-operation markers. These runs used `ADAENGINE_STALL_THRESHOLD_MS=15`. Markers require opt-in. `WGPU.CompletionLatency` measures through callback delivery. WPR could not start because of policy error 0xc5585011, so the run produced no GPU ETW profile.
 
-## Результат финального прогона
+## Final run results
 
-5545 интервалов публикации: **0 кадров дольше 200 мс**, 2 кадра дольше 100 мс. Во всех этапах движения камеры и переключения LOD кадров дольше 100 мс не было. Значения ниже — максимум опубликованного интервала, а не GPU timestamp:
+Of 5,545 publication intervals, **0 exceeded 200 ms** and 2 exceeded 100 ms. All camera movement and LOD switching stages stayed below 100 ms. The table shows each stage's longest SceneView publication interval.
 
-| Этап | До, мс (`local-probes`) | После, мс (`final`) |
+| Stage | Before, ms (`local-probes`) | After, ms (`final`) |
 | --- | ---: | ---: |
-| Первый полный поворот | 227,88 | 54,98 |
-| Повтор того же поворота | 273,83 | 54,03 |
-| Перемещение в галерее | 36,10 | 55,01 |
-| LOD off и поворот | 302,85 | 50,83 |
-| LOD on и поворот | 224,29 | 54,78 |
-| DLSS off | 2707,82 | 103,07 |
-| DLSS on | 296,65 | 80,88 |
-| Высокие тени после baseline | 123,62 | 103,78 |
+| First full rotation | 227.88 | 54.98 |
+| Repeat of the same rotation | 273.83 | 54.03 |
+| Movement through the gallery | 36.10 | 55.01 |
+| LOD off and rotation | 302.85 | 50.83 |
+| LOD on and rotation | 224.29 | 54.78 |
+| DLSS off | 2707.82 | 103.07 |
+| DLSS on | 296.65 | 80.88 |
+| High shadows after baseline | 123.62 | 103.78 |
 
-P95 при двух поворотах — 18,92 и 18,35 мс; при перемещении — 19,27 мс. Это ограниченный воспроизводимый маршрут, а не гарантия минимального FPS во всей сцене. Худший интервал перемещения вырос, поэтому уменьшение каждого отдельного максимума не заявляется. Первые компиляции перенесены в загрузку, а не устранены как вычислительная работа.
+P95 was 18.92 and 18.35 ms on the two rotations and 19.27 ms during movement. The measurements cover a limited, reproducible route. The worst interval during gallery movement increased. Initial compilation now runs during loading.
 
-Оставшиеся 103–104 мс возникли по одному разу при отключении DLSS и повышении качества теней. Изменение разрешения требует нового atlas: в финальном прогоне это заняло 30,37 мс; прежние повторные выделения при движении отсутствуют. Дополнительный GPU stall/residency механизм по этим данным не доказан; переделка ownership caches не выполнялась. Во время записи flying light выключен, поэтому результат не описывает стоимость динамических point-light shadow faces.
+The remaining 103–104 ms intervals occurred once each when disabling DLSS and increasing shadow quality. A resolution change needs a new atlas, which took 30.37 ms in the final run. The repeated allocations during movement were absent. The data did not establish another GPU stall or residency mechanism, and cache ownership was unchanged. The flying light was off for the recording, so dynamic point-light shadow faces are outside these results.
 
-## Проверки
+## Validation
 
-`script/validate_webgpu.sh`, release, enable-testing, изолированный scratch `.build-codex/meshlets-p0`, native DLSS runtime: **47 tests / 17 suites passed за 31,932 секунды**. Фильтр: `ShadowCacheLifetime|LocalShadowPrecision|Meshlet|DLSS|Temporal3D|WGPUCommandCompletion|TintToolchain|TintShaderCompiler`.
+`script/validate_webgpu.sh` used release, enable-testing, the isolated scratch directory `.build-codex/meshlets-p0`, and the native DLSS runtime. **47 tests across 17 suites passed in 31.932 seconds** with filter `ShadowCacheLifetime|LocalShadowPrecision|Meshlet|DLSS|Temporal3D|WGPUCommandCompletion|TintToolchain|TintShaderCompiler`.
 
-Два новых GPU-теста выделяют настоящие atlas/depth textures. Первый временно убирает extracted Camera/GlobalViewUniform, вызывает production update, проверяет сохранение texture identity, fingerprints и slots, возобновление без redraw; удаление исходной камеры обязано освободить cache. Второй меняет camera pose, temporal input scale и meshlet LOD и проверяет reuse статических граней. Дополнительно выполняются существующие GPU meshlet/temporal/DLSS/precision и fresh Tint проверки. Полный suite всего репозитория и Metal в этом исправлении не запускались.
+Two new GPU tests allocate real atlas and depth textures. The first temporarily removes the extracted Camera/GlobalViewUniform, invokes the production update, and verifies that texture identity, fingerprints, and slots survive and rendering resumes without a redraw. Removing the source camera must release the cache. The second changes the camera pose, temporal input scale, and meshlet LOD and verifies reuse of static faces. The run also covered existing GPU meshlet, temporal, DLSS, and precision tests and fresh Tint checks. The full repository suite and Metal were outside this fix's test run.
 
-Компактные summaries и журналы: `Evidence/Meshlets/Stutter-2026-11-03`. Полные исходные интервалы/diagnostics сохранены в task scratch `stutter/*.json`; ранние прогоны `fixed`/`fixed-repeat` предшествуют дополнительному прогреву finest stream и не подменяют финальный результат.
+Compact summaries and logs are in `Evidence/Meshlets/Stutter-2026-11-03`. Full raw intervals and diagnostics are in the task scratch directory under `stutter/*.json`. The earlier `fixed` and `fixed-repeat` runs predate the added warmup for the finest index stream. Use `final` for the final results.

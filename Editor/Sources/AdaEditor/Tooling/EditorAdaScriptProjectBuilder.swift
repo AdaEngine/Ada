@@ -96,8 +96,9 @@ struct EditorAdaScriptProjectBuilder {
         let storageIdentifier = try EditorProjectStorageIdentity.resolve(project)
 
         let sourceRoot = project.paths.sources ?? "Sources"
+        let editorSourceRoots = ["Tools", "Commands"].map { projectURL.appendingPathComponent($0, isDirectory: true) }
         let sources =
-            try loadSources(at: projectURL.appendingPathComponent(sourceRoot, isDirectory: true), toolsRoot: projectURL.appendingPathComponent("Tools"))
+            try loadSources(at: projectURL.appendingPathComponent(sourceRoot, isDirectory: true), excluding: editorSourceRoots)
                 .filter { project.includesSource(relativePath: $0.path) }
                 .map { source in
                     let projectPath = sourceRoot + "/" + source.path
@@ -227,8 +228,9 @@ struct EditorAdaScriptProjectBuilder {
         }
     }
 
-    private func loadSources(at sourceRoot: URL, toolsRoot: URL) throws -> [AdaScriptSource] {
+    private func loadSources(at sourceRoot: URL, excluding editorSourceRoots: [URL]) throws -> [AdaScriptSource] {
         let sourceRoot = sourceRoot.standardizedFileURL
+        let excludedPaths = editorSourceRoots.map { $0.resolvingSymlinksInPath().standardizedFileURL.pathComponents }
         guard
             let enumerator = fileManager.enumerator(
                 at: sourceRoot,
@@ -242,8 +244,7 @@ struct EditorAdaScriptProjectBuilder {
         var sources: [AdaScriptSource] = []
         for case let fileURL as URL in enumerator where fileURL.pathExtension.lowercased() == "ada" {
             let resolved = fileURL.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-            let toolsPath = toolsRoot.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-            guard !resolved.starts(with: toolsPath) else { continue }
+            guard !excludedPaths.contains(where: { resolved.starts(with: $0) }) else { continue }
             let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
             guard values.isRegularFile == true, values.isSymbolicLink != true else {
                 continue

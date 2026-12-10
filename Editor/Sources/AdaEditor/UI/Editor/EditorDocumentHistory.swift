@@ -39,6 +39,7 @@ extension EditorWorkbenchViewModel {
 
     @discardableResult
     func performDocumentHistory(redo: Bool) -> Bool {
+        endScenePreview()
         if case let .asset(asset)? = activeDocument, let workspace = animationWorkspaces[asset.id],
             workspace.mode == .rigKeys {
             guard let library = workspace.library, workspace.rigUnkeyed == nil else {

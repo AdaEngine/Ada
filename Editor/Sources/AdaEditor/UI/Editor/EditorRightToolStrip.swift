@@ -19,6 +19,16 @@ struct EditorRightToolStrip: View {
                         onSelectTool(item)
                     }
                 )
+                .overlay(anchor: .topTrailing) {
+                    // A group the agent saved that the user has not opened the tab for yet.
+                    if item.identifier == "tweaks" && viewModel.tweaks.hasUnseenGroups {
+                        Circle()
+                            .fill(theme.editorColors.purple)
+                            .frame(width: 8, height: 8)
+                            .allowsHitTesting(false)
+                            .accessibilityIdentifier("AdaEditor.ToolStrip.tweaks.Badge")
+                    }
+                }
             }
             ForEach(viewModel.studioToolLaunchers.filter { $0.placement == .panelRight }) { launcher in
                 adaEditorStripButton(launcher.stripItem, active: viewModel.isRightToolPresented(launcher.stripItem), theme: theme, tooltipEdge: .right) {

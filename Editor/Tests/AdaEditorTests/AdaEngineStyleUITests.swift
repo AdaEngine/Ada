@@ -831,7 +831,7 @@ struct AdaEngineStyleUITests {
         #expect(AdaEngineStyleContent.leftTopSidebarTools.map(\.title) == ["File Tree", "Source Control"])
         let consoleTitle = EditorDistribution.current == .standalone ? "Terminal" : "Logs"
         #expect(AdaEngineStyleContent.leftBottomSidebarTools.map(\.title) == [consoleTitle, "Build", "Debug", "Animator"])
-        #expect(AdaEngineStyleContent.rightSidebarTools.map(\.title) == ["Agent Chat", "Inspector", "Project Dependencies", "Swift Package Tasks", "Plugins", "Project Settings"])
+        #expect(AdaEngineStyleContent.rightSidebarTools.map(\.title) == ["Agent Chat", "Inspector", "Tweaks", "Project Dependencies", "Swift Package Tasks", "Plugins", "Project Settings"])
         #expect(AdaEngineStyleContent.projectTreeItems == ["src", "EngineLoop.ada", "Renderer.ada", "Main.ascn"])
         #expect(AdaEngineStyleContent.editorTabs.contains("Main.ascn"))
         #expect(AdaEngineStyleContent.outputTabs == ["Problems", "Build", "Tests", "References", "Output", "Performance"])
@@ -1155,7 +1155,7 @@ struct AdaEngineStyleUITests {
         let viewModel = EditorViewModel()
 
         viewModel.toolbar.searchText = "Renderer"
-        viewModel.toolStrip.selectRightTool(AdaEngineStyleContent.rightSidebarTools[5])
+        viewModel.toolStrip.selectRightTool(AdaEngineStyleContent.rightSidebarTools[6])
         viewModel.toolStrip.selectLeftBottomTool(AdaEngineStyleContent.leftBottomSidebarTools[0])
         viewModel.selectOutputTab("Terminal")
         viewModel.workbench.aiPrompt = "Generate a platformer controller"
@@ -1343,7 +1343,7 @@ struct AdaEngineStyleUITests {
         let fileTree = AdaEngineStyleContent.leftTopSidebarTools[0]
         let build = AdaEngineStyleContent.leftBottomSidebarTools[1]
         let inspector = AdaEngineStyleContent.rightSidebarTools[1]
-        let settings = AdaEngineStyleContent.rightSidebarTools[5]
+        let settings = AdaEngineStyleContent.rightSidebarTools[6]
 
         #expect(viewModel.showLeftPanel)
         #expect(viewModel.isLeftTopToolPresented(fileTree))

@@ -41,6 +41,65 @@ The compact completion menu filters commands as you type; Enter/Tab inserts a
 command into the editable draft, while Escape dismisses it. Only Send starts the
 agent. Explicit workflow commands can appear anywhere in the request.
 
+## Open a repository in Playground
+
+From **My projects**, select **Open from repository** and paste a GitHub repository URL. Select a branch after it loads or accept the default. Leave **Project folder** empty for a project at the repository root. For a nested project, enter a repository-relative folder such as `games/orbit`. Open the project and choose **Run** to play with the browser AdaScript and WebGPU Player. In **Assets**, select an image or audio file to preview it, or use **Download asset** to open the original in another tool.
+
+A repository README can link directly to the project. Build the link with `URLSearchParams` so slash-containing branch names and nested project paths survive intact.
+
+```js
+const input = new URLSearchParams({
+  repo: "https://github.com/AdaEngine/Ada",
+  branch: "main",
+  folder: "Tests/WebGolden/SAGASmoke",
+});
+const link = `https://playground.adaengine.org/projects#${input}`;
+```
+
+This link opens the Mesh Terrain Workshop sample. For a public project you can read and run before connecting GitHub, subject to GitHub's anonymous request limit. For a private project or for publishing changes, **Connect to GitHub** and authorize the GitHub App on a repository where your account has access. A repository maintainer may need to install or approve the App. It requests repository contents access and pull request access. Protected branch rules still apply. Deployments can enable the connection with an expiring-user-token GitHub App and a callback at the Playground origin's `/projects` path.
+
+Open the **Repository** icon at the right edge of the project toolbar and use **Branch** to switch branches. Move a scene object, switch to another branch, and switch back to verify your draft. You can also create a work branch from the current revision and carry the draft forward. If the branch changes on GitHub, your browser keeps the original draft. Use a new work branch when you want to continue from that revision.
+
+Open **Repository → Changes → Review and commit**, inspect the file list and enter a commit message. After committing, select **Create draft PR**, choose a base and enter a title. The PR link appears in **Changes**. You can also create a draft PR for a branch whose changes are already committed. GitHub may ask you to use another branch or reject a PR with no changes to review.
+
+Repository projects support portable AdaScript scene projects. Git LFS pointers, symlinks, submodules, native SwiftPM builds and fork-based PRs are outside the first release. The portable limits apply, including 64 MiB total, 512 files and 16 MiB per file. Repository mode uses the existing editor and local browser draft storage. Cloud AI and Ada Cloud publishing have separate entry points.
+
+Project files and assets are read directly from GitHub. Commits send the reviewed files to GitHub, and draft PRs send the title and description. The GitHub connection uses an Ada Cloud authorization exchange. Uncommitted work stays in this browser when you change branches or reload. Commit changes to make them available on another computer.
+
+## Work together
+
+A session lets other people watch your scene with you: everyone sees where the
+others are looking and can fly along. Guests cannot change the project yet.
+
+**Share.** Open a project, choose **Session**, then **Share session**, and send
+the code to your guest. When someone asks to join, choose **Let in** or
+**Decline**. The name in the request is typed by the guest, so check that you
+expect this person. A session lasts up to two hours with at most eight people.
+
+**Join.** In the Playground library choose **Join session**, enter the code and
+your name. You need to be signed in. After the host lets you in, the project
+opens as **View only**.
+
+**Cameras.** Each participant appears in the scene as a small colored camera
+with a name tag and a fading cone that shows where they look. The object they
+selected has a dashed outline. Choose **Follow** to
+look through their camera; moving your own camera stops following.
+
+**What is shared.** Guests receive the portable project: scripts, assets, scenes
+and project notes. Your assistant chat with its attached files, provider settings
+and keys are not sent.
+Ada Cloud relays the data and does not store it, and a guest's copy disappears
+when they leave. The project stays yours: a guest cannot save, export or publish
+it through Playground, but treat anyone you let in as having received the files.
+
+The session ends when the host chooses **End session**, opens another project,
+closes the tab or loses the connection. Cameras are visible while the scene
+editor is open; a participant who runs the game is marked as playing.
+For hosting or joining on Windows or macOS, see [Work together in desktop Studio](EditorGuide.md#work-together).
+
+Sessions need the Cloud multiplayer relay (`MULTIPLAYER_ENABLED=true`) and an
+exported Web Player that contains `studio-peers.js`.
+
 ## Modules and boundaries
 
 - `Editor/StudioCore` owns portable values, project snapshots, scene operations,
@@ -63,6 +122,51 @@ transactions as manual changes. Undo preserves the conversation. Scene preview
 installs component schemas without running gameplay systems; Game runs gameplay.
 The inspector edits authored component values, including position/quaternion/scale.
 Unknown runtime components fail with a diagnostic before scene entities spawn.
+
+### Components in the browser Player
+
+**Add component** lists only components the Player can decode and run, so a scene you build in the browser always plays.
+The list comes from the checked-in agent contract; the Player rejects any other component name with an
+"Unsupported Web Player component" diagnostic before an entity spawns. The following components are available.
+
+| Component | Browser fields | Not available in the browser |
+| --- | --- | --- |
+| Transform, Visibility, Camera, Sprite, Tile map | as before | |
+| Mesh 2D, Mesh 3D, 3D model, Audio source | as before | |
+| Directional light, Point light, Environment 3D | as before | |
+| Physics body 2D | as before | |
+| Spot light | `radiance`, `intensity`, `range`, `castShadows`, `innerConeAngle`, `outerConeAngle` | shadow bias, shadow priority, indirect intensity |
+| Model animation (playback) | `clip`, `speed`, `repeats`, `isPlaying`, `transitionDuration`, `synchronizePhase` | |
+| Physics body 3D | `mode`, `isTrigger`, `gravityScale`, `linearVelocity`, `angularVelocity`, `material`, `massProperties`, `shapes` | collision filters, joints, character controllers, ray casts |
+
+A **Spot light** lights a cone along its local +Z axis; rotate the object to aim it. Angles are half-angles in degrees, and
+the Player requires `0 <= innerConeAngle <= outerConeAngle <= 90` with `outerConeAngle` above 0, a `range` above 0 and
+at most 100 000 meters, and finite, non-negative `radiance` and `intensity`. A **Model animation** component sits on an
+object with a 3D model. `clip` names an animation inside that model; leaving it empty keeps the model's own clip. An
+unknown clip name does not fail the scene, but the whole component is skipped for that frame: the model keeps its current
+clip, speed, repeat and pause settings until the name matches a clip. `speed` may be negative to play
+backwards, and `transitionDuration` is in seconds, from 0 to 3600.
+
+A **Physics body 3D** makes an object a rigid body. `mode` is `static`, `dynamic` or `kinematic`; `shapes` needs at least one
+box or sphere shape (triangle-mesh shapes are not checked in the browser), and the Player rejects box half extents and sphere radii that are not finite and above 0, non-finite values, velocities that are not three numbers, and a negative
+`friction`, `restitution`, `density` or `mass`. Add it beside a Transform; give the visual a mesh of the same size, because the
+body is invisible. The Player starts the 3D physics world only when the scene contains a body, and then takes gravity and
+sub-steps from the project settings (`runtime.plugins.settings.physics3d`, `gravity` as three numbers and `subStepCount`
+from 1 to 16; defaults `[0, -9.81, 0]` and 2). Physics runs in Play, not in the editor viewport, and a scene without a body
+pays nothing. `Tests/WebGolden/SAGAPhysics3D` is the browser check: a cube falls onto a floor and rests on it
+(`node script/web_golden_saga.mjs <bundle> --physics3d`). `Tests/WebGolden/SAGAComponents` loads every component that
+needs no asset (`--components`).
+
+```json
+"AdaScene.SpotLightComponent": { "radiance": [1, 0.9, 0.7], "intensity": 4, "range": 12, "castShadows": true, "innerConeAngle": 15, "outerConeAngle": 30 }
+```
+
+An invalid value is refused when you edit it in the inspector and fails scene loading with a diagnostic that names the
+field. The Model animation component acts only on an object that also has a 3D model, and it does not animate in the editor
+viewport; press Play. Spot light shadow bias, priority and indirect intensity are not offered in the inspector, and a scene
+file that sets them is not checked. Components that need assets
+the browser cannot yet preload (sprite animations, particle effects, terrain) and the 2D lighting components are not
+listed; they are tracked in `specs/020-playground-component-coverage`.
 
 ### 2D meshes in the browser Player
 
@@ -107,15 +211,27 @@ never changes project cameras or enters undo; Play always uses authored cameras.
 Studio captures pointer gestures and forwards bounded coordinates/revisions to the
 isolated Player; dragging across panels does not lose the gesture. Expand Scene
 hides panels until the toolbar button or Escape restores them.
-Tools and navigation hints are available from the viewport toolbar. Duplicate
-retains children and remaps their parent IDs. Delete removes the selected subtree.
+Tools and navigation hints are available from the viewport toolbar. During Play,
+the toolbar stays centered on the game view. Duplicate retains children and remaps
+their parent IDs. Delete removes the selected subtree.
+
+To see more items in **Scene objects**, drag the short bar at the panel’s bottom
+edge down with a mouse or finger. Drag it up to make more room for the scene, then
+scroll inside the list to reach the remaining objects. With the bar focused, use
+**Up** and **Down** to resize, or **Home** and **End** to go to the smallest and
+largest available size. Collapsing the panel keeps its chosen height for the open
+workspace.
 
 The Code tab uses CodeMirror with an AdaScript tokenizer, syntax colors, line
 numbers, bracket matching, indentation and Ctrl-F search. Code edits and undo use
 the same document as scene/agent edits; a selection becomes assistant context.
 
 The side rail navigates sections of the open project: overview (Home), scene,
-assets, code and assistant. Assets have their own section instead of covering code.
+assets, code and assistant. On a narrow browser screen, tap **Project menu** at
+the top left to open the same sections. For example, choose **Assets**, reopen the
+menu, and choose **Code** or **Scene**. The menu closes after selection, after a tap
+outside, or when you press Escape. Assets have their own section instead of
+covering code.
 The project title and save status stay visible. Switching sections retains the
 document, undo, selected object, code editor and isolated Player instance.
 

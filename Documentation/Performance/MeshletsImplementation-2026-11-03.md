@@ -1,66 +1,66 @@
-# Meshlets v1 — реализация и проверка, 2026-11-03
+# Meshlets v1 — Implementation and Validation, 2026-11-03
 
-## Реализованный контракт
+## Implemented behavior
 
-Первая версия добавляет подготовленные кластеры без упрощения модели, CPU reference, GPU frustum culling и отдельную карту кластеров. Обычный renderer остаётся значением по умолчанию для движка и старых сцен. Sponza явно включает экспериментальный GPU-режим; кнопка переключает `disabled / cpuReference / gpu`, соседняя «Карта мешлетов» показывает разбиение цветом.
+Version 1 adds prepared clusters at full model detail, a CPU reference, GPU frustum culling, and a separate cluster map. The regular renderer stays the default for the engine and existing scenes. Sponza enables the experimental GPU mode. One button cycles through `disabled / cpuReference / gpu`, and the adjacent meshlet map button colors the clusters.
 
-Native WebGPU проверен на Windows / RTX 4070 / D3D12, Swift 6.3.1, pinned Swan/Dawn 148. Metal processor реализован, но на этой машине не собран и не проверен на устройстве. Browser processor пока возвращает `nil`. Это frustum-only версия: совместное meshlet Hi-Z и cone culling остаются отдельными этапами. При включённом существующем Hi-Z используется прежний renderer.
+Native WebGPU was tested on Windows with an RTX 4070, D3D12, Swift 6.3.1, and pinned Swan/Dawn 148. The Metal processor was implemented but had no build or device validation on this machine. The browser processor still returns `nil`. This version supports frustum culling. Combined meshlet Hi-Z and cone culling are separate stages. Enabling existing Hi-Z selects the legacy renderer.
 
-### Подготовка данных
+### Data preparation
 
-`script/build_meshlet_tool.py` собирает отдельный CPU tool с meshoptimizer 1.3, commit `9e1f07b159d3cb777f1c67ed31fc11fd117986f4`, проверяя исходники и лицензию по SHA-256. C++ dependency не попадает в SwiftPM runtime/WASM graph. `script/prepare_meshlets.py --builder native` пишет adjacent `.gltf.meshlets` и JSON receipt. Python reference scan используется для независимого сравнения. Профиль 64 вершин / 96 треугольников сохраняет исходную последовательность всех треугольников, включая winding, повторения и degenerates.
+`script/build_meshlet_tool.py` builds a separate CPU tool with meshoptimizer 1.3, commit `9e1f07b159d3cb777f1c67ed31fc11fd117986f4`, and verifies the sources and license by SHA-256. The C++ dependency stays outside the SwiftPM runtime and WASM graphs. `script/prepare_meshlets.py --builder native` writes an adjacent `.gltf.meshlets` file and JSON receipt. The Python reference scan provides an independent comparison. The profile of 64 vertices and 96 triangles preserves the original sequence of all triangles, including winding, duplicates, and degenerates.
 
-Полная Sponza + Ivy: **8 812 576 треугольников, 122 845 кластеров, 407 primitives**. Исходные `.gltf`/`.bin` не изменены. Подготовлены также оба `lighting-pt.gltf`; мешлеты не являются PT LOD и не ускоряют программный BVH tracer. Provenance и сравнение 64/64, 64/96, 64/126 находятся в `Evidence/Meshlets/Preparation-2026-11-03`.
+The full Sponza + Ivy scene contains **8,812,576 triangles, 122,845 clusters, and 407 primitives**. The source `.gltf` and `.bin` files were retained. Both `lighting-pt.gltf` files were also prepared. The meshlets serve raster rendering and leave PT LOD and software BVH tracer performance unchanged. Provenance and comparisons of 64/64, 64/96, and 64/126 are in `Evidence/Meshlets/Preparation-2026-11-03`.
 
-Дисковый формат `ADAMSHL1` version 1 — явные little-endian поля, header 24 байта, part 28, cluster 32. Reader ограничивает размер 64 MiB и проверяет размеры, диапазоны, coverage, конечность bounds, дубликаты part identity и normalized-geometry digest. Неподдерживаемый, устаревший, отсутствующий или повреждённый sidecar оставляет исходную геометрию. Source-buffer identity/index-count replacement инвалидирует prepared data. Изменение содержимого GPU buffer на месте требует пересоздания поколения mesh; автоматический derived-file hot reload/export packaging пока не добавлен. При ручной доставке sidecar должен лежать рядом с моделью.
+Version 1 of the `ADAMSHL1` disk format uses explicit little-endian fields, with 24 bytes for a header, 28 for a part, and 32 for a cluster. The reader enforces a 64 MiB limit and validates sizes, ranges, coverage, finite bounds, unique part identities, and the normalized-geometry digest. Unsupported, stale, missing, or corrupt sidecars fall back to source geometry. A change to source-buffer identity or index count invalidates prepared data. Editing GPU buffer contents in place requires a new mesh generation. Automatic hot reload and export packaging for derived files remain pending. For manual delivery, put the sidecar beside the model.
 
-### Рендер и ограничения
+### Rendering and limits
 
-Eligibility проверяется после прежнего coarse culling, LOD и batching: static opaque PBR, singleton batch, triangle list, prepared data и draw pass, явно реализующий `MeshletGeometryDrawPass`. Instancing, MASK/BLEND, skin/morph, Shader Graph, parallax, force-visible и неизвестные passes сохраняют обычную геометрию. В этом наборе Ivy использует OPAQUE; четыре BLEND draw архитектуры остаются fallback.
+Eligibility is checked after existing coarse culling, LOD, and batching. It requires static opaque PBR, a singleton batch, a triangle list, prepared data, and a draw pass that explicitly implements `MeshletGeometryDrawPass`. Instancing, MASK/BLEND, skinning, morphing, Shader Graph, parallax, force-visible draws, and unknown passes use regular geometry. Ivy is OPAQUE in this dataset. Four BLEND draws for the architecture retain the fallback.
 
-CPU reference объединяет соседние видимые диапазоны. GPU использует консервативный world AABB / шесть frustum planes с теми же правилами, включая affine reflection, nonuniform scale и shear. Полностью содержащийся в frustum part сразу использует исходный draw. Для частичных частей три compute-прохода на view классифицируют кластеры, выполняют prefix scan по группам из 256 потоков и scatter индексов. Порядок primitives сохраняется; остаётся один indexed indirect draw на исходный coarse draw, а не draw на кластер. GPU ABI: descriptor 64, view 144, indexed arguments 20 байт.
+The CPU reference merges adjacent visible ranges. The GPU tests a conservative world-space AABB against six frustum planes using the same rules, including affine reflection, nonuniform scaling, and shear. A part fully inside the frustum uses the original draw immediately. For partially visible parts, three compute passes per view classify clusters, run a prefix scan in groups of 256 threads, and scatter indices. Primitive order is preserved, with one indexed indirect draw per original coarse draw. In the GPU ABI, the descriptor is 64 bytes, the view is 144 bytes, and indexed arguments are 20 bytes.
 
-Compute и потребляющий raster находятся в одном command buffer; ring slot освобождается completion handler либо при уничтожении неотправленной команды. Исходные buffers остаются для fallback, теней, motion и contact passes. При отказе allocation/capability/indirect исходные index buffer и count восстанавливаются вместе. Обычные кадры не делают CPU readback GPU counts.
+Compute and its consuming raster pass use the same command buffer. The completion handler releases the ring slot, or the slot is released when an unsubmitted command is destroyed. Original buffers remain available for fallback, shadow, motion, and contact passes. Allocation, capability, or indirect draw failures restore the original index buffer and count together. Regular frames skip CPU readback of GPU counts.
 
-Лимиты: один buffer до 128 MiB, device-owned immutable upload cache до 256 MiB, transient resources до 192 MiB на ring slot, неактивный draw-resource cache до 32 MiB на slot; до 65 536 кластеров на draw и 524 288 на encode. Лимиты устройства проверяются дополнительно. Это отдельные бюджеты, а не общий физический GPU-memory ceiling. Кэши сохраняются при переключении режима Off и освобождаются с владельцами.
+Each buffer is capped at 128 MiB, the device-owned immutable upload cache at 256 MiB, transient resources at 192 MiB per ring slot, and inactive draw-resource caches at 32 MiB per slot. The limits are 65,536 clusters per draw and 524,288 per encode. Device limits are checked separately. These budgets apply individually and can coexist. Caches persist when the mode is switched Off and are released with their owners.
 
-### Карта мешлетов
+### Meshlet map
 
-`DebugView3D.meshlets` показывает стабильный цвет настоящего local cluster ID. Геометрия целиком сохраняет силуэт; серым отмечены surfaces без подходящей карты. Диагностический expanded vertex stream создаётся при первом запросе, ограничен 512 MiB и использует один draw на part. Он не запускает ненужную visibility compaction. Карта переключает демку в full-scene raster и отключает DLSS для вывода 1:1; PT остаётся отдельным режимом. Время и память карты не входят в production A/B.
+`DebugView3D.meshlets` assigns a stable color to the actual local cluster ID. Full geometry preserves the silhouette, and surfaces without an eligible map appear gray. The debug path creates the expanded vertex stream on first use, caps it at 512 MiB, and uses one draw per part without visibility compaction. The map switches the demo to full-scene raster rendering and disables DLSS for 1:1 output. PT remains a separate mode. Production A/B measurements exclude the map's time and memory.
 
-## Проверка
+## Validation
 
-Контрольная release-сборка через `script/validate_webgpu.sh` прошла **48 тестов в 13 suites за 28,573 секунды**. Фильтр: `Meshlet|Render3DDebugViewSettingsTests|PathTracing|DLSS|Temporal3D|SponzaCameraTests|WGPUCommandCompletion`; включены `ADAENGINE_VALIDATE_SPONZA=1` и `ADAENGINE_DLSS_TESTS=1`. Проверка включает свежий SPIR-V → WGSL, настоящие GPU pixels и readback, all/none/partial compaction, несколько draws, границы 255/256/257 и 65 536 кластеров, ring exhaustion/reuse, affine camera/object transforms, карту и fallback нестандартного DrawPass. ModelAsset3D тестируется на реальных временных glTF с missing/valid/stale/corrupt sidecars. PT/DLSS/temporal/camera/completion регрессии также входят в фильтр. Журнал: `Evidence/Meshlets/Implementation-2026-11-03/validate-meshlets-seventh.log.gz`.
+The release validation build using `script/validate_webgpu.sh` passed **48 tests in 13 suites in 28.573 seconds**. The filter was `Meshlet|Render3DDebugViewSettingsTests|PathTracing|DLSS|Temporal3D|SponzaCameraTests|WGPUCommandCompletion`, with `ADAENGINE_VALIDATE_SPONZA=1` and `ADAENGINE_DLSS_TESTS=1`. Coverage included fresh SPIR-V → WGSL compilation, actual GPU pixels and readback, all/none/partial compaction, multiple draws, 255/256/257 and 65,536 cluster boundaries, ring exhaustion and reuse, affine camera and object transforms, the debug map, and fallback for a custom DrawPass. ModelAsset3D tests use temporary glTF files with missing, valid, stale, and corrupt sidecars. The filter also covers PT, DLSS, temporal, camera, and completion regressions. See `Evidence/Meshlets/Implementation-2026-11-03/validate-meshlets-seventh.log.gz`.
 
-`python script/test_prepare_meshlets.py`: **3/3 passed**, включая вызов native builder для трёх профилей. `git diff --check` прошёл. Это проверка выделенного native validation package, не заявление о полном `swift test --parallel` для всего репозитория и всех платформ.
+`python script/test_prepare_meshlets.py` passed **3/3 tests**, including native builder invocations for three profiles. `git diff --check` passed. This run covered the dedicated native validation package. A full cross-platform `swift test --parallel` run was outside its scope.
 
-Ранее запущенные соседние suites проверили shadow filtering, skinning batches и прежний WebGPU visibility. Четыре несовпадения старых golden images воспроизводят прежний baseline побайтно: SHA-256 actual PNG совпадают с сохранёнными до meshlets. Сравнение находится в `Evidence/Meshlets/Implementation-2026-11-03/legacy-golden-comparison.json`; references не перезаписывались.
+Earlier related suites covered shadow filtering, skinning batches, and existing WebGPU visibility. Four old golden-image mismatches occurred byte-for-byte in the previous baseline. The SHA-256 hashes of the actual PNGs match the pre-meshlet captures. The comparison is in `Evidence/Meshlets/Implementation-2026-11-03/legacy-golden-comparison.json`. Reference images were retained.
 
-## Методика A/B
+## A/B methodology
 
-`ADAENGINE_SPONZA_PROFILE_MESHLETS=1` сравнивает три режима на полной сцене, без DLSS, локального/летающего света, Hi-Z и карты, с одинаковыми солнечными тенями. Прогрев: внешний вид 3 секунды и полный поворот галереи 6 секунд. Затем gallery rotation и stationary outside, три чередующихся раунда, по секунде прогрева и четыре секунды измерения: 18 случаев. Окно и разрешение фиксированы.
+`ADAENGINE_SPONZA_PROFILE_MESHLETS=1` compares the three modes on the full scene. Directional shadows are identical across modes. DLSS, local lights, the flying light, Hi-Z, and the map are disabled. Initial warmup is three seconds of the exterior view and a six-second full gallery rotation. Gallery rotation and stationary exterior then run in three alternating rounds, each with a one-second warmup and a four-second measurement. This gives 18 cases at a fixed window size and resolution.
 
-Измеряются интервалы публикации SceneView и CPU render-graph encoding, **не GPU timestamps и не native Present**. Фактический GPU index count читается только после измерения; это отдельный sample, а не среднее за интервал. Для полностью видимых частей compaction отсутствует, поэтому этот count может отсутствовать законно. Candidate, fast-path и fallback triangles записываются раздельно.
+The run measures SceneView publication intervals and CPU render graph encoding time. GPU timestamps and native Present are outside these measurements. It reads the actual GPU index count after each measurement as a single sample. Fully visible parts bypass compaction, so the count may be absent. Candidate, fast-path, and fallback triangles are recorded separately.
 
-Первый serial-scan prototype оказался медленнее legacy; исходный JSON сохранён как `initial-serial-scan-benchmark.json.gz`. По этому измерению добавлены fully-visible bypass, групповой parallel scan и объединение compute encoding в три прохода на кадр. Числа этого отвергнутого прототипа не используются как результат окончательного варианта.
+The first serial-scan prototype ran slower than the legacy renderer. The original JSON is saved as `initial-serial-scan-benchmark.json.gz`. Those measurements prompted a fully visible bypass, parallel scan within groups, and batched compute encoding in three passes per frame. The final results use the revised implementation.
 
-### Результаты окончательного native прогона
+### Final native results
 
-Разрешение всех 18 случаев: **1890 × 843**. FPS каждого повтора вычислен как `1000 / mean(published interval)`, таблица показывает медиану трёх повторов; p95 — медиана трёх отдельных p95. CPU encode — медиана sample timings `Main3DRenderNode`, отдельно от времени кадра.
+All 18 cases ran at **1890 × 843**. FPS per repeat is `1000 / mean(published interval)`. The table shows medians across the three repeats, and p95 is the median of the three individual p95 measurements. CPU encoding is the median of `Main3DRenderNode` timing samples and is measured separately from frame time.
 
-| Вид / режим | FPS | Mean interval, ms | p95, ms | Main CPU encode, ms |
+| View / mode | FPS | Mean interval, ms | p95, ms | Main CPU encode, ms |
 | --- | ---: | ---: | ---: | ---: |
-| Галерея / disabled | 122,79 | 8,144 | 10,206 | 2,460 |
-| Галерея / cpuReference | 116,17 | 8,608 | 10,943 | 2,467 |
-| Галерея / gpu | 102,75 | 9,732 | 11,837 | 3,748 |
-| Снаружи / disabled | 56,33 | 17,751 | 35,764 | 5,640 |
-| Снаружи / cpuReference | 52,53 | 19,035 | 38,558 | 7,382 |
-| Снаружи / gpu | 64,09 | 15,603 | 35,407 | 5,605 |
+| Gallery / disabled | 122.79 | 8.144 | 10.206 | 2.460 |
+| Gallery / cpuReference | 116.17 | 8.608 | 10.943 | 2.467 |
+| Gallery / gpu | 102.75 | 9.732 | 11.837 | 3.748 |
+| Exterior / disabled | 56.33 | 17.751 | 35.764 | 5.640 |
+| Exterior / cpuReference | 52.53 | 19.035 | 38.558 | 7.382 |
+| Exterior / gpu | 64.09 | 15.603 | 35.407 | 5.605 |
 
-Галерея: FPS повторов legacy 122,79 / 123,08 / 120,89, GPU 102,75 / 99,94 / 108,28. Mean interval GPU хуже примерно на 19,5%; CPU encoding также дороже. Отсечение действительно выполняется: в последних samples 134–136 compacted draws, 56–58 fully-visible draws, четыре alpha fallback; compacted index count 1 546 164–1 592 766. Этот count не включает fully-visible/fallback draws и не является средним за движение.
+In the gallery, legacy repeats recorded 122.79 / 123.08 / 120.89 FPS, and GPU repeats recorded 102.75 / 99.94 / 108.28 FPS. The GPU mean interval was about 19.5% longer, and CPU encoding also cost more. The last samples show that culling ran, with 134–136 compacted draws, 56–58 fully visible draws, and four alpha fallbacks. The sampled compacted index count was 1,546,164–1,592,766. This sample covers compacted draws only and was taken at the end of the run.
 
-Снаружи все 403 eligible parts проходят fully-visible bypass, compaction и её readback отсутствуют; остаются четыре alpha fallback. FPS повторов legacy 56,33 / 54,13 / 60,02, GPU 64,06 / 68,78 / 64,09. Положительную разницу нельзя приписывать meshlet rejection: оно здесь ничего не отсекает. Большие p95 и вариативность публикации требуют отдельного pacing/native-Present исследования, прежде чем считать этот контроль доказательством ускорения. CPU encode практически одинаков.
+In the exterior view, all 403 eligible parts took the fully visible bypass, so there was no compaction or readback. Four alpha fallback draws remained. Legacy repeats recorded 56.33 / 54.13 / 60.02 FPS, and GPU repeats recorded 64.06 / 68.78 / 64.09 FPS. Every meshlet was retained, so meshlet rejection cannot account for the difference. High p95 and publication variability require a separate frame-pacing and native Present investigation before this control can establish a speedup. CPU encoding was nearly identical.
 
-**Rollout gate не пройден:** на целевом gallery path остаётся регрессия, переносимость и полный контрольный набор ADR также не закрыты. Feature готова для функционального исследования и визуальной диагностики, но ускорение на этой Sponza не подтверждено. Engine default остаётся `disabled`; demo предоставляет явное сравнение режимов. Следующие исследования: сокращение per-draw uniform uploads/CPU planning, более тесные bounds либо spatial reorder с отдельными correctness gates, затем shared Hi-Z или native mesh shaders. Они не включены неявно в этот frustum-only результат.
+**Rollout criteria were unmet.** The target gallery path still regresses, and portability and the full ADR validation set remain open. The feature is available for functional investigation and visual debugging, with performance gains on this Sponza scene still unconfirmed. The engine defaults to `disabled`, and the demo lets users compare modes explicitly. Future work includes reducing per-draw uniform uploads and CPU planning, tightening bounds or spatially reordering triangles with separate correctness checks, then investigating shared Hi-Z or native mesh shaders. The current result covers frustum culling only.
 
-Raw/summary JSON и stdout/stderr сохранены в `Evidence/Meshlets/Implementation-2026-11-03`. Живая демка проверена на переключение карты; карта показывает пол, стены, колонны, арки и Ivy полной сцены. Снимки галереи и внешнего вида сохраняются там же.
+Raw and summary JSON plus stdout and stderr are saved in `Evidence/Meshlets/Implementation-2026-11-03`. The map toggle was tested in the live demo and shows the floor, walls, columns, arches, and ivy across the full scene. Gallery and exterior screenshots are in the same directory.

@@ -13,6 +13,8 @@ struct EditorCLIInvocation: Sendable {
     let command: Command
     let format: Format
     let projectURL: URL
+    let commandProjectURL: URL?
+    let commandArguments: [String: String]
     let options: [String: String]
     let operands: [String]
     let childArguments: [String]
@@ -65,6 +67,8 @@ struct EditorCLIInvocation: Sendable {
             while index < words.count && !words[index].hasPrefix("--") { index += 1 }
         }
         operands = Array(words[1..<index])
+        let acceptsCommandArguments = command == .command && operands.count == 2 && EditorCLIWorkspace.groups[operands[0]] == nil
+        var commandArguments: [String: String] = [:]
         var remainder: [String] = []
         while index < words.count {
             let flag = words[index]
@@ -78,6 +82,10 @@ struct EditorCLIInvocation: Sendable {
                 guard parsed[key] == nil else { throw EditorCLIError.argument("Duplicate option '\(flag)'.") }
                 parsed[key] = "true"
                 index += 1
+                continue
+            }
+            if acceptsCommandArguments, flag.hasPrefix("--"), flag != "--format", flag != "--project" {
+                index = try Self.parseCommandArgument(words, at: index, into: &commandArguments)
                 continue
             }
             guard flag.hasPrefix("--"), allowed.contains(String(flag.dropFirst(2))) else {
@@ -133,7 +141,42 @@ struct EditorCLIInvocation: Sendable {
         }
         options = parsed
         childArguments = remainder
-        projectURL = URL(fileURLWithPath: parsed["project"] ?? directory.path, relativeTo: directory).standardizedFileURL
+        self.commandArguments = commandArguments
+        let explicitProject = parsed["project"].map { URL(fileURLWithPath: $0, relativeTo: directory).standardizedFileURL }
+        commandProjectURL = command == .command ? explicitProject ?? Self.containingProject(at: directory) : nil
+        projectURL = commandProjectURL ?? explicitProject ?? directory.standardizedFileURL
+    }
+
+    private static func parseCommandArgument(_ words: [String], at index: Int, into inputs: inout [String: String]) throws -> Int {
+        let parts = words[index].dropFirst(2).split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+        guard let name = parts.first.map(String.init), !name.isEmpty, name != "format", name != "project" else {
+            throw EditorCLIError.argument("Invalid command argument '\(words[index])'.")
+        }
+        guard inputs[name] == nil else { throw EditorCLIError.argument("Duplicate command argument '--\(name)'.") }
+        if parts.count == 2 {
+            inputs[name] = String(parts[1])
+            return index + 1
+        }
+        guard index + 1 < words.count, !words[index + 1].hasPrefix("--") else {
+            throw EditorCLIError.argument("Missing value for '--\(name)'.")
+        }
+        inputs[name] = words[index + 1]
+        return index + 2
+    }
+
+    private static func containingProject(at directory: URL) -> URL? {
+        var current = directory.resolvingSymlinksInPath().standardizedFileURL
+        while true {
+            let metadata = ProjectSystem.metadataURL(forProjectAt: current)
+            if (try? metadata.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+                return current
+            }
+            let parent = current.deletingLastPathComponent()
+            guard parent.path != current.path, !parent.path.isEmpty else {
+                return nil
+            }
+            current = parent
+        }
     }
 
     static let help = """
@@ -164,12 +207,13 @@ struct EditorCLIInvocation: Sendable {
       mcp configure <client>     Register the Studio MCP server in an AI client
       setup <client>             Configure MCP and install Ada skills for an AI client
       status                     List running Studio workspaces
-      command [group] [action]   Discover or call a running editor command
+      command [group] [action]   Discover or call a Studio or project AdaScript command
       install <latest|tag>       Install an official GitHub release (Windows console launcher)
       agent-resources            Export native agent contracts with --output <file>
 
     Common:    --format text|json
     Project:   --project <directory> (default: current directory)
+    Command:   Searches parent directories for the nearest project when --project is omitted.
     Validate:  --lint warning|strict|off (default: warning; strict fails on style issues)
     Run:       --artifact <APK> (default: project Exports/Android); --device or --emulator
     Test:      --filter <name>; --swift <Swift executable> for SwiftPM

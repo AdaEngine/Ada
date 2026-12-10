@@ -2,7 +2,7 @@
 
 - **Created:** 2026-10-20.
 - **Request:** add all four groups selected in this chat: joints/mechanisms, additional 2D colliders, spatial queries, and a 2D character controller including mover/pogo support.
-- **Approval:** approved by the user on 2026-10-21 ("делай"); strategy A.
+- **Approval:** The user approved strategy A on 2026-10-21 (“Go ahead,” translated from Russian).
 - **Trunk:** `main` (`origin/main` observed at `5b6085790a14fa8a7461804e53c7ae3547f3b543`).
 - **Checkout inspected:** `codex/shader-graph-effects`, HEAD `22dcd4a0c9bcdb23a4446cf4249a52119a4baa35`.
 - **Baseline:** the inspected physics sources, physics tests and `Demos/Physics2D` have no committed differences between this HEAD and `origin/main`. Existing Shader Graph / Editor work is unrelated and must be preserved.

@@ -46,14 +46,20 @@ def publication_checks(root, checks, config):
     selected = []
     for check in checks:
         reason = unavailable(check)
-        rule = rules.get(check.name)
+        key = check.delegation or check.name
+        rule = rules.get(key)
         if not reason or not rule:
             selected.append(check)
             continue
         if not rule.get("reason", "").strip() or not rule.get("targets"):
-            raise ValueError("CI delegation requires a reason and target jobs: " + check.name)
+            raise ValueError("CI delegation requires a reason and target jobs: " + key)
         targets = [validate_target(root, target) for target in rule["targets"]]
         description = ", ".join(target["workflow"] + "/" + target["job"] for target in targets)
         selected.append(replace(check, status="deferred", ci_targets=targets,
                                 reason=reason + "; mandatory CI: " + description))
     return selected
+
+
+def host_suite_checks(root, checks, config):
+    """Delegate only host-bound Python suites, for a CI job whose sibling jobs run them."""
+    return [publication_checks(root, [check], config)[0] if check.delegation else check for check in checks]

@@ -3,7 +3,9 @@
 import fnmatch
 import json
 import importlib.util
+import os
 from pathlib import Path
+import shutil
 import sys
 
 from .execution import Check
@@ -45,6 +47,31 @@ def python_suites(root, paths, config):
             elif (root / path.parent).exists():
                 suites.update(p.relative_to(root).as_posix() for p in (root / path.parent).glob("test_*.py"))
     return sorted(suites)
+
+
+def missing_prerequisite(root, requirement):
+    """Describe what this host lacks to run a Python suite, or return an empty string."""
+    unknown = set(requirement) - {"platforms", "environment", "executables", "commands", "modules", "tests"}
+    if unknown:
+        raise ValueError("Unknown Python suite requirement: " + ", ".join(sorted(unknown)))
+    platforms = requirement.get("platforms")
+    if platforms and sys.platform not in platforms:
+        return "Suite requires host platform " + " or ".join(platforms)
+    unset = [name for name in requirement.get("environment", []) if not os.environ.get(name)]
+    if unset:
+        return "Suite requires environment variable " + ", ".join(unset)
+    alternatives = [[entry] if isinstance(entry, str) else entry for entry in requirement.get("commands", [])]
+    absent = [" or ".join(names) for names in alternatives if not any(shutil.which(name) for name in names)]
+    if absent:
+        return "Suite requires a command on PATH: " + ", ".join(absent)
+    uninstalled = [name for name in requirement.get("modules", []) if importlib.util.find_spec(name) is None]
+    if uninstalled:
+        return "Suite requires Python module " + ", ".join(uninstalled)
+    suffix = ".exe" if sys.platform == "win32" else ""
+    unbuilt = [name + suffix for name in requirement.get("executables", []) if not (root / (name + suffix)).is_file()]
+    if unbuilt:
+        return "Suite requires a built tool: " + ", ".join(unbuilt)
+    return ""
 
 
 def build_checks(root, paths, config, paths_file, logs, quick=False, runtime=None, platform_command=None,
@@ -90,10 +117,22 @@ def build_checks(root, paths, config, paths_file, logs, quick=False, runtime=Non
                 suites = sorted(set(suites) | {"script/test_contribution.py"})
             if not suites:
                 checks.append(Check("python-tests", "tests", status="blocked", reason="No owning Python suite configured"))
+            requirements = config.get("python_suite_requirements", {})
             for number, suite in enumerate(suites):
                 argv = [python, "-m", "unittest", "discover", "-s", suite] if (root / suite).is_dir() else [
                     python, "-m", "unittest", "discover", "-s", str(Path(suite).parent), "-p", Path(suite).name]
-                checks.append(Check("python-tests-" + str(number), "tests", argv, tests=True, timeout=timeout))
+                missing = missing_prerequisite(root, requirements[suite]) if suite in requirements else ""
+                name = "python-tests-" + str(number)
+                gated = requirements.get(suite, {}).get("tests") if missing else None
+                if gated:
+                    # The other classes need nothing extra: run them here and leave only the gated ones unmet.
+                    partial = str(Path(__file__).with_name("partial_suite.py"))
+                    checks.append(Check(name, "tests", [python, partial, suite, "--without", *gated],
+                                        tests=True, timeout=timeout))
+                    name, missing = name + "-gated", missing + " for " + ", ".join(gated)
+                checks.append(Check(name, "tests", argv, tests=True, timeout=timeout,
+                                    status="blocked" if missing else "", reason=missing,
+                                    delegation=suite if suite in requirements else ""))
     if "swift" in profiles or "editor" in profiles:
         swift_paths = [p for p in paths if p.endswith(".swift") and (root / p).is_file()]
         checks.append(adapter("swift-lint", "style") if swift_paths else

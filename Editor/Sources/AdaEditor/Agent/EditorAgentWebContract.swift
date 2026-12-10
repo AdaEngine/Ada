@@ -46,6 +46,9 @@ enum EditorAgentWebContract {
         "AdaScene.Mesh3DComponent": ["mesh", "size", "color", "metallic", "roughness", "castShadows", "receiveShadows"],
         "AdaScene.Model3DSource": ["source", "animation", "autoplay", "repeats"],
         "AdaScene.DirectionalLightComponent": ["radiance", "intensity", "castShadows"],
+        "AdaScene.SpotLightComponent": ["radiance", "intensity", "range", "castShadows", "innerConeAngle", "outerConeAngle"],
+        "AdaScene.ModelAnimationPlayback3DComponent": ["clip", "speed", "repeats", "isPlaying", "transitionDuration", "synchronizePhase"],
+        "AdaPhysics.PhysicsBody3DComponent": ["mode", "isTrigger", "gravityScale", "linearVelocity", "angularVelocity", "material", "massProperties", "shapes"],
         "AdaAudio.AudioSource": ["source", "volume", "loops", "autoplay"],
     ]
 
@@ -99,6 +102,11 @@ enum EditorAgentWebContract {
             defaultPayloadJSON = try JSONSerialization.data(withJSONObject: defaultPayload, options: .sortedKeys)
             fields = [["name": "map", "path": ["map"], "kind": "assetReference", "coding": "standard", "editable": true],
                       ["name": "tileDisplaySize", "path": ["tileDisplaySize"], "kind": "vector2", "coding": "standard", "editable": true]]
+        }
+        // Reflected components report no defaults; the engine's own initializer is the source of truth.
+        if descriptor.typeName == "AdaScene.ModelAnimationPlayback3DComponent" {
+            defaultPayloadJSON = try JSONEncoder().encode(ModelAnimationPlayback3DComponent())
+            defaultPayload = try JSONSerialization.jsonObject(with: defaultPayloadJSON)
         }
         return [
             "typeName": typeName, "nativeTypeName": descriptor.typeName, "description": descriptor.description,

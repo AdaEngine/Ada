@@ -21,6 +21,7 @@ struct EditorSceneViewportView: View {
     var annotationAgent: EditorAgentViewModel?
     var onAnnotationAdded: (() -> Void)?
     var isDocumentActive = true
+    var sessionViewer: EditorSessionViewerModel?
 
     @State private var performanceSession = EditorGamePerformanceSession()
     @State var viewportPresentation = EditorViewportPresentation()
@@ -35,6 +36,8 @@ struct EditorSceneViewportView: View {
     @State private var displayMode: EditorSceneViewportDisplayMode = .twoD
     @State private var activeTool: EditorSceneViewportTool = .translate
     @State var viewportModel = EditorSceneViewportModel()
+    @State private var displayedSessionCameras: [UUID: EditorSessionCamera] = [:]
+    @State private var displayedSessionScene: String?
     @Environment(\.theme) var theme
     @Environment(\.viewProxy) var viewProxy
     @Environment(\.workbenchInspection) private var workbenchInspection
@@ -61,10 +64,13 @@ struct EditorSceneViewportView: View {
         .accessibilityIdentifier("AdaEditor.SceneViewport.\(document.title)")
         .onAppear {
             selectViewportMode(has3DGeometry ? .threeD : initialDisplayMode)
-            if isAssetPreview { selectTool(.select) }
+            if isAssetPreview || sessionViewer != nil { selectTool(.select) }
         }
         .onChange(of: has3DGeometry) { _, hasModels in
             if hasModels { selectViewportMode(.threeD) }
+        }
+        .onChange(of: sessionViewer?.assetRevision) { _, revision in
+            if revision != nil { _ = viewportModel.reloadSceneRuntimeIfReady(refreshesResources: true) }
         }
         .onDisappear {
             viewportModel.disconnect()
@@ -156,7 +162,11 @@ struct EditorSceneViewportView: View {
                             #endif
                             if let input = world.getResource(Input.self) {
                                 for event in input.getInputEvents() {
-                                    let handled = viewportModel.handleInput(event, allowsToolShortcuts: !isAssetPreview, onSelectTool: selectTool)
+                                    let handled = viewportModel.handleInput(
+                                        event,
+                                        allowsToolShortcuts: !isAssetPreview && sessionViewer == nil,
+                                        onSelectTool: selectTool
+                                    )
                                     if let mouse = event as? MouseEvent {
                                         workbenchInspection?.observedInput(mouse)
                                         #if os(Windows)
@@ -170,6 +180,9 @@ struct EditorSceneViewportView: View {
                                 }
                             }
                             if viewportModel.update(deltaTime: deltaTime) {
+                                didChangeViewport = true
+                            }
+                            if isDocumentActive && updateSession(deltaTime: deltaTime, playing: false) {
                                 didChangeViewport = true
                             }
                             if didChangeViewport {
@@ -217,6 +230,11 @@ struct EditorSceneViewportView: View {
                     if isDocumentActive {
                         viewportSceneOverlay(width: geometry.size.width)
                             .frame(width: geometry.size.width, height: geometry.size.height)
+                        if let sessionViewer {
+                            sessionCameraLayer(sessionViewer.participants)
+                        } else if let sessionHost {
+                            sessionCameraLayer(sessionHost.participants)
+                        }
                     }
 
                     if !usesInlineSceneControls(width: geometry.size.width) {
@@ -289,8 +307,9 @@ struct EditorSceneViewportView: View {
                         frameCaptureLabel: EditorGameFrameCapture.gameLabel,
                         useSceneCameras: true,
                         make: configurePlayWorld,
-                        updateContent: { world, _ in
+                        updateContent: { world, deltaTime in
                             world.getResource(EditorSkeleton3DOverlay.self)?.isEnabled = showsBones && displayMode == .threeD
+                            if isDocumentActive { _ = updateSession(deltaTime: deltaTime, playing: true) }
                             updatePlayMeshCollisionIssue(in: world)
                         }
                     )
@@ -310,6 +329,8 @@ struct EditorSceneViewportView: View {
         guard configureSceneViewApp(&app) else {
             return
         }
+        // Draws scene overlays into the game frame, so Play and captured frames match.
+        app.addPlugin(ViewportUIOverlayPlugin())
         performanceSession.attach(app, title: document.title)
         var runtimeInstalled = true
         do {
@@ -387,9 +408,7 @@ struct EditorSceneViewportView: View {
         defer { span.end() }
         app.runtimeLogSource = isPlayingThisDocument ? "Game" : "Editor"
         if let resourceRootURL {
-            let runtime = UIComponentRuntime(resourceRoot: resourceRootURL, catalog: uiCatalog)
-            runtime.enableAdaScript(sourceRoot: Self.uiProjectRoot(from: resourceRootURL))
-            app.main.insertResource(UIComponentRuntimeResource(runtime))
+            Self.installUIRuntime(in: app.main, resourceRoot: resourceRootURL, catalog: uiCatalog, sessionViewer: sessionViewer != nil)
         }
 
         EditorComponentRegistry.registerBuiltIns()
@@ -398,7 +417,11 @@ struct EditorSceneViewportView: View {
         app.addPlugin(RenderWorldPlugin())
         app.addPlugin(EventsPlugin())
         app.addPlugin(CameraPlugin())
-        if let resourceRootURL {
+        if let sessionViewer {
+            guard let directories = sessionViewer.directories else { return false }
+            app.main.insertResource(EditorSessionSceneAssets(root: directories.assetsDirectory))
+            app.addPlugin(AssetsPlugin(directories: directories))
+        } else if let resourceRootURL {
             do {
                 app.addPlugin(AssetsPlugin(directories: try Self.assetDirectories(for: resourceRootURL)))
             } catch {
@@ -428,6 +451,15 @@ struct EditorSceneViewportView: View {
         app.addPlugin(Light2DPlugin())
         app.addPlugin(UpscalePlugin())
         return true
+    }
+
+    @MainActor
+    static func installUIRuntime(in world: World, resourceRoot: URL, catalog: UICatalog, sessionViewer: Bool) {
+        let runtime = UIComponentRuntime(resourceRoot: resourceRoot, catalog: catalog)
+        if !sessionViewer {
+            runtime.enableAdaScript(sourceRoot: uiProjectRoot(from: resourceRoot))
+        }
+        world.insertResource(UIComponentRuntimeResource(runtime))
     }
 
     @MainActor
@@ -498,7 +530,7 @@ struct EditorSceneViewportView: View {
                 #endif
             }
             Spacer(minLength: 0)
-            if !isAssetPreview {
+            if !isAssetPreview && sessionViewer == nil {
                 entityMarkerVisibilityButton(compact: compact)
                 if showsDecalTool {
                     EditorSceneToolbarButton(
@@ -548,7 +580,7 @@ struct EditorSceneViewportView: View {
                     redrawViewport()
                 }
             }
-            if !isAssetPreview {
+            if !isAssetPreview && sessionViewer == nil {
                 EditorSceneToolbarButton(
                     title: "Mesh Instancing",
                     symbol: "\u{E8F1}",
@@ -710,12 +742,67 @@ struct EditorSceneViewportView: View {
             onSelectDisplayMode: selectViewportMode,
             onSelectTool: selectTool,
             onStop: { onStop?() },
-            showsEditingTools: !isAssetPreview,
-            showsPlayback: !isAssetPreview,
+            showsEditingTools: !isAssetPreview && sessionViewer == nil,
+            showsPlayback: !isAssetPreview && sessionViewer == nil,
             inline: inline,
-            csgSnap: viewportModel.sceneModel?.hasCSG == true && !isAssetPreview ? viewportModel.csgPreview.snapsToGrid : nil,
+            csgSnap: viewportModel.sceneModel?.hasCSG == true && !isAssetPreview && sessionViewer == nil ? viewportModel.csgPreview.snapsToGrid : nil,
             onToggleCSGSnap: { viewportModel.csgPreview.snapsToGrid.toggle() }
         )
+    }
+
+    private var sessionHost: EditorSessionController? {
+        let session = EditorSessionController.shared
+        guard let owner = session.ownerProject, let path = document.absolutePath,
+              URL(fileURLWithPath: path).standardizedFileURL.pathComponents.starts(with: owner.standardizedFileURL.pathComponents) else {
+            return nil
+        }
+        return session
+    }
+
+    private func updateSession(deltaTime: Float, playing: Bool) -> Bool {
+        let participants = sessionViewer?.participants ?? sessionHost?.participants ?? []
+        if !playing { updateSessionCameras(participants, deltaTime: deltaTime) }
+        if let sessionViewer {
+            let follows = sessionViewer.following != nil
+            sessionViewer.updateView(viewportModel, scene: document.relativePath, selected: viewportModel.selectedEditorID, deltaTime: deltaTime)
+            return follows
+        }
+        guard let sessionHost else { return false }
+        let follows = sessionHost.following != nil && !playing
+        sessionHost.updateView(
+            model: viewportModel,
+            scene: document.relativePath,
+            selected: viewportModel.selectedEditorID,
+            playing: playing,
+            deltaTime: deltaTime
+        )
+        return follows
+    }
+
+    private func updateSessionCameras(_ participants: [EditorSessionParticipant], deltaTime: Float) {
+        let scene = document.relativePath
+        if displayedSessionScene != scene {
+            displayedSessionScene = scene
+            displayedSessionCameras.removeAll()
+        }
+        var next: [UUID: EditorSessionCamera] = [:]
+        for participant in participants {
+            guard let pose = participant.presence, pose.scene == scene else { continue }
+            next[participant.id] = if let displayed = displayedSessionCameras[participant.id] {
+                EditorSessionViewportCamera.smooth(from: displayed, to: pose.camera, deltaTime: deltaTime)
+            } else {
+                pose.camera
+            }
+        }
+        if displayedSessionCameras != next { displayedSessionCameras = next }
+    }
+
+    private func sessionCameraLayer(_ participants: [EditorSessionParticipant]) -> some View {
+        let cameras = displayedSessionCameras
+        return Canvas { context, size in
+            EditorSessionCameraOverlay.draw(participants, cameras: cameras, scene: document.relativePath, in: &context, model: viewportModel, size: size)
+        }
+        .allowsHitTesting(false)
     }
 
     private var viewportGridLayer: some View {

@@ -251,7 +251,8 @@ final class EditorSceneViewportModel {
         if runtimeChanged && !retainedHistory && supersedingHistory { endTerrainStroke(cancelled: true) }
         var loadResult: EditorSceneRuntimeLoadResult?
         if runtimeChanged && !retainedHistory {
-            if !contextChanged && liveSceneEdits.isReady {
+            // Session updates must go through the full loader's asset scope.
+            if !contextChanged && liveSceneEdits.isReady && world?.getResource(EditorSessionSceneAssets.self) == nil {
                 liveSceneEdits.submit(model, in: self)
             } else {
                 loadResult = reloadSceneRuntimeIfReady()
@@ -334,7 +335,7 @@ final class EditorSceneViewportModel {
     }
 
     @discardableResult
-    func reloadSceneRuntimeIfReady() -> EditorSceneRuntimeLoadResult? {
+    func reloadSceneRuntimeIfReady(refreshesResources: Bool = false) -> EditorSceneRuntimeLoadResult? {
         guard let world, let model = sceneModel else {
             return nil
         }
@@ -350,10 +351,15 @@ final class EditorSceneViewportModel {
                 || $0.components[EditorBuiltInComponentType.sceneInstance] != nil
         }
         // The immersive editor supplies its own world lifecycle rather than a SceneView application.
-        guard !isImmersive && (needsAssets || model.entities.count > 128 || previousLoad != nil) else {
+        guard !isImmersive && (needsAssets || refreshesResources || model.entities.count > 128 || previousLoad != nil) else {
             sceneLoadTask = nil
             onSceneLoadingChanged?(false)
-            let result = installSceneRuntime(model, in: world)
+            let result: EditorSceneRuntimeLoadResult
+            if world.getResource(EditorSessionSceneAssets.self) != nil, let sceneApplication {
+                result = sceneApplication.withExecutionContext { installSceneRuntime(model, in: world) }
+            } else {
+                result = installSceneRuntime(model, in: world)
+            }
             refreshLocomotionInspector()
             onSceneLoaded?(result)
             return result
@@ -362,18 +368,31 @@ final class EditorSceneViewportModel {
         onSceneLoadingProgress?(EditorSceneLoadingProgress())
         let sourceURL = sceneSourceURL
         let rootURL = sceneResourceRootURL
+        let sessionRoot = world.getResource(EditorSessionSceneAssets.self)?.root
+        let sessionApplication = sessionRoot == nil ? nil : sceneApplication
         let previous = world.getResource(EditorSceneAssetCache.self) ?? EditorSceneAssetCache()
         sceneLoadTask = Task { @MainActor [weak self, weak world] in
             do {
-                let assets = try await EditorSceneAssetCache.prepare(
-                    model: model,
-                    sourceURL: sourceURL,
-                    resourceRootURL: rootURL,
-                    reusing: previous,
-                    onProgress: { [weak self] progress in
-                        await self?.reportSceneLoadingProgress(progress, generation: generation)
+                let prepare = { @MainActor in
+                    try await EditorSessionSceneAssets.$activeRoot.withValue(sessionRoot) {
+                        try await EditorSceneAssetCache.prepare(
+                            model: model,
+                            sourceURL: sourceURL,
+                            resourceRootURL: rootURL,
+                            reusing: previous,
+                            refreshesResources: refreshesResources,
+                            onProgress: { [weak self] progress in
+                                await self?.reportSceneLoadingProgress(progress, generation: generation)
+                            }
+                        )
                     }
-                )
+                }
+                let assets: EditorSceneAssetCache
+                if let sessionApplication {
+                    assets = try await sessionApplication.withExecutionContext(prepare)
+                } else {
+                    assets = try await prepare()
+                }
                 // A cancelled install still owns cleanup of the entities it created.
                 await previousLoad?.value
                 guard !Task.isCancelled, let self, let world, self.sceneLoadGeneration == generation else {
@@ -390,7 +409,11 @@ final class EditorSceneViewportModel {
                 // Keep the editor's frames running while this preview's update and
                 // extraction are suspended; its last completed texture stays visible.
                 let result: EditorSceneRuntimeLoadResult?
-                if let application = self.sceneApplication {
+                if let sessionApplication {
+                    result = try await sessionApplication.withHostedUpdatesSuspended {
+                        try await sessionApplication.withExecutionContext(install)
+                    }
+                } else if let application = self.sceneApplication {
                     result = try await application.withHostedUpdatesSuspended(install)
                 } else {
                     result = try await install()
@@ -518,14 +541,16 @@ final class EditorSceneViewportModel {
         }
         world.flush()
 
-        let result = EditorSceneFileLoader.load(
-            model: model,
-            into: world,
-            loadsScriptableObjects: false,
-            loadsPhysicsBodies: isImmersive,
-            sourceURL: sceneSourceURL,
-            resourceRootURL: sceneResourceRootURL
-        )
+        let result = EditorSessionSceneAssets.$activeRoot.withValue(world.getResource(EditorSessionSceneAssets.self)?.root) {
+            EditorSceneFileLoader.load(
+                model: model,
+                into: world,
+                loadsScriptableObjects: false,
+                loadsPhysicsBodies: isImmersive,
+                sourceURL: sceneSourceURL,
+                resourceRootURL: sceneResourceRootURL
+            )
+        }
         finishSceneRuntime(result, in: world)
         return result
     }
@@ -546,9 +571,11 @@ final class EditorSceneViewportModel {
         }
         world.flush()
         try Task.checkCancellation()
-        let result = try await EditorSceneFileLoader.loadIncrementally(
-            model: model, into: world, sourceURL: sceneSourceURL, resourceRootURL: sceneResourceRootURL
-        )
+        let result = try await EditorSessionSceneAssets.$activeRoot.withValue(world.getResource(EditorSessionSceneAssets.self)?.root) {
+            try await EditorSceneFileLoader.loadIncrementally(
+                model: model, into: world, sourceURL: sceneSourceURL, resourceRootURL: sceneResourceRootURL
+            )
+        }
         if Task.isCancelled {
             for id in result.entitiesByEditorID.values {
                 world.removeEntity(id, recursively: true)

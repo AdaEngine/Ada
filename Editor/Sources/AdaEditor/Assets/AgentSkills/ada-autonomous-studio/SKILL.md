@@ -19,8 +19,8 @@ Three files carry the state between steps and sessions. Keep them in the project
 Do these five steps in order. The first line of code comes after step 4, and within about ten read-only calls of the start.
 
 1. **Context once.** Call `editor.project.context` and copy the facts you will need (roots, build system, destination, plugins, available tools, which verification tools exist) into `PROGRESS.md` under "Facts". Read them from there afterwards; never repeat a discovery call (`editor.project.context`, `editor.skills.list`, `editor.docs.*`, `editor.api.describe`, `editor.components.describe`, `editor.examples.list`) for something already in "Facts".
-2. **Read only the required skills.** Required now: this skill, `ada-game-builder`, `ada-coding` (code layout) and the asset skills the design needs: `ada-sound-design` always, plus `ada-pixel-art` (2D) or `ada-procedural-models` / `ada-voxel-models` (3D). Everything else on demand, when the task first needs it: `ada-scene-authoring`, `ada-ui-forms` (HUD), `ada-build-run` (first build), `ada-visual-verification` (first frame), `ada-assets`, `ada-3d-assets`, `ada-3d-materials`, `ada-3d-animation`. Do not read all skills up front.
-3. **One research pass.** `editor.examples.list` with the genre words ("3D game", "side scroller", "flappy", "runner", "2D platformer"), `editor.examples.read` the closest example once (for a 3D side-scroller or runner: `side-scroller-3d`; copy its file layout and idioms, not its numbers), and `editor.docs.search` for "AdaScript gameplay recipes". Do not search engine sources for syntax; the example and recipes carry it. Note the useful facts in `PROGRESS.md`.
+2. **Read only the required skills.** Required now: this skill, `ada-game-builder`, `ada-coding` (code layout) and the asset skills the design needs: `ada-sound-design` always, plus `ada-pixel-art` (2D) or `ada-procedural-models` / `ada-voxel-models` (3D). Everything else on demand, when the task first needs it: `ada-scene-authoring`, `ada-game-ui` (HUD and menus, with `ada-game-ui-hud` and `ada-game-ui-recipes`), `ada-build-run` (first build), `ada-visual-verification` (first frame), `ada-assets`, `ada-3d-assets`, `ada-3d-materials`, `ada-3d-animation`. Do not read all skills up front.
+3. **One research pass.** `editor.examples.list` with the genre words ("3D game", "side scroller", "flappy", "runner", "2D platformer"), `editor.examples.read` the closest example once (for a 3D side-scroller or runner: `side-scroller-3d`; copy its file layout and idioms, not its numbers), and `editor.docs.search` for "AdaScript gameplay recipes". Do not search engine sources for syntax; the example and recipes carry it. Note the useful facts in `PROGRESS.md`. The `side-scroller-3d` example still shows a control-hint line on screen; do not copy it, because games here show no control hints.
 4. **Write the three notes.** `DESIGN.md` (with the file layout, the palette and the sound table), `PLAN.md`, `PROGRESS.md`, before any game code.
 5. **Build M1, then M2.** Playable core on primitives, then the art and sound milestone, each ending in its check (see Plan).
 
@@ -42,6 +42,8 @@ Ask once, in one message, only what would change the game materially, at most fi
 
 ## 3. Design document
 
+When the brief names or implies a genre, load `ada-genres` and the matching `ada-genre-*` skill first: its defaults feed the camera, rules, content counts and acceptance criteria; joined genres also need `ada-genres-mashups`, and an undecided look needs `ada-genres-art-direction` for the art direction section.
+
 Write `DESIGN.md` with these sections, short and concrete:
 
 1. **Pitch**: one sentence, and the player's fantasy.
@@ -51,7 +53,7 @@ Write `DESIGN.md` with these sections, short and concrete:
 5. **Content**: levels, enemies, items, with counts for the first version.
 6. **Art direction**: dimension, style, grid or unit scale, a fixed palette (list the colors), sprite sizes. Every generated asset follows this.
 7. **Audio direction**: a table of sounds (name, trigger, character such as "short rising blip") and whether there is music.
-8. **UI**: HUD fields, menus, game-over and restart.
+8. **UI**: load `ada-game-ui`. Write its **HUD table** here (element, reason, visibility, state source, feedback, status) and its five-line **interface art direction**, then menus, pause, game-over and restart.
 9. **Technical choices**: project language and runtime, scene layout, plugins and input actions, and the **file layout decided before the first line of code**: a table of path and responsibility following `ada-coding` (one responsibility per file, folders `Components`, `Systems`, `Rules`, `Config`, `UI`, `Tests`, `Generators`; balance numbers in `Config`; size limits; no `Main`/`Game` catch-all file), the system order, and the test plan. For Swift projects also write the same rules into the project `AGENTS.md`. Update the table whenever the layout changes.
 10. **Scope and non-goals**: what is deliberately left out.
 11. **Acceptance criteria**: a numbered list of observable statements ("pressing space makes the player jump and the jump sound plays", "touching an enemy shows Game Over and R restarts with score 0"). Each ends with how it is verified, using the weakest sufficient method: *build* (compiles, no diagnostics), *validate* (scene, asset or model validation), *simulation* (logic stepped with inputs), *play frame* (screenshot of visible Play at a stated moment), *measurement* (asset metrics from `editor.audio.inspect`, `editor.model.inspect`), or *manual* (needs a human: how it feels, how it sounds). A criterion that can only be checked by hand is marked *manual* from the start.
@@ -61,7 +63,7 @@ Write `DESIGN.md` with these sections, short and concrete:
 Write `PLAN.md` as milestones, each a vertical slice that ends in something that runs and in a check. Art and sound sit right behind the core, not at the end, so the content and polish milestones are built on the real look and sound.
 
 - **M1, playable core**: input, movement, the main challenge, an outcome and restart, following the file layout from `DESIGN.md`. Primitives and placeholder shapes are fine here, and only here. Exit check: it builds, and the core loop is exercised (simulation or a frame).
-- **M2, art and sound** (immediately after M1, before content): choose the palette and style from `DESIGN.md`, generate the minimal asset set and wire it in: the player, the main obstacle or enemy and the ground or backdrop (`editor.sprite.generate`, `editor.model.generate`, `editor.voxel.generate`, tiles via `editor.tileset.create`), and **3-6 sounds** (`editor.audio.generate`: for example action, success, failure, plus UI and ambience) attached through `AudioSource` entities and played by a system. Exit check: assets validate or are measured (`editor.audio.inspect`, `editor.model.inspect`), the scene references them, and the game builds and runs.
+- **M2, art and sound** (immediately after M1, before content): choose the palette and style from `DESIGN.md`, generate the minimal asset set and wire it in: the player, the main obstacle or enemy and the ground or backdrop (`editor.sprite.generate`, `editor.model.generate`, `editor.voxel.generate`, tiles via `editor.tileset.create`), the **interface textures and icons** from the interface art direction (panels, buttons, bars, icons), and **3-6 sounds** (`editor.audio.generate`: for example action, success, failure, plus button hover and press sounds and ambience) attached through `AudioSource` entities and played by a system. Exit check: assets validate or are measured (`editor.audio.inspect`, `editor.model.inspect`), the scene references them, and the game builds and runs.
 - **M3, content**: levels, enemies, items, difficulty steps.
 - **M4, interface and polish**: HUD, menus, feedback, game feel, camera, final balancing, the acceptance pass.
 
@@ -93,7 +95,8 @@ Generate what the design lists, in the style and palette of `DESIGN.md`, reusing
 | Textures and materials | `editor.texture.render` for patterns and flat PBR maps; `editor.image.generate` when a provider is configured; `ada-3d-materials` |
 | Existing models | `ada-3d-assets` (`editor.model.import`); `editor.store.*` for the asset store |
 | Scenes, entities, components | `ada-scene-authoring` |
-| HUD, menus, forms | `ada-ui-forms` |
+| HUD, menus, pause and outcome screens | `ada-game-ui` (genre baselines in `ada-game-ui-hud`, building blocks in `ada-game-ui-recipes`) |
+| Forms shown in chat | `ada-ui-forms` |
 
 Not available yet: finished music and voices (they need an audio generation provider), organic or rigged character models and skeletal animation. Use short generated loops for music, and block-style or sprite characters, and say so in the report instead of faking it. Silence is a choice that must be written in `DESIGN.md`, not a default.
 

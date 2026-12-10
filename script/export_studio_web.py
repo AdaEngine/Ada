@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,7 +29,7 @@ def prepare(editor, player, origins, legacy=False, ui_dist=None):
         (editor / 'index.html').write_text(html, encoding='utf-8')
     if not (player / 'AdaWebPlayer.wasm').is_file():
         raise RuntimeError('Missing fixed player export')
-    for name in ('studio-player.js', 'studio-editor.js', 'studio-editor-math.js', 'studio-bootstrap.js'):
+    for name in ('studio-player.js', 'studio-editor.js', 'studio-editor-math.js', 'studio-peers.js', 'studio-bootstrap.js'):
         shutil.copy2(ROOT / 'Plugins/AdaWebExportPlugin/Runtime' / name, player / name)
     html = (player / 'index.html').read_text(encoding='utf-8')
     html = re.sub(r'<script type="module" src="\./(?:player-lobby|main)\.js"></script>', '<script type="module" src="./studio-player.js"></script>', html)
@@ -47,7 +48,7 @@ def main():
     parser.add_argument('--swift', default='swift')
     parser.add_argument('--swift-sdk', default='swift-6.3.2-RELEASE_wasm')
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--scratch-path', type=Path, default=Path('/tmp/ada-studio-export'))
+    parser.add_argument('--scratch-path', type=Path, default=Path(tempfile.gettempdir()) / 'ada-studio-export')
     parser.add_argument('--studio-origin', action='append', required=True)
     parser.add_argument('--prepare-only', action='store_true', help='Install browser entrypoints into existing exports')
     parser.add_argument('--ui-dist', type=Path, default=ROOT / 'Editor/WebUI/dist')

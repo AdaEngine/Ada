@@ -404,8 +404,21 @@ export class Document {
     this.redoStack = [];
     this.generation = 0;
     this.contentGeneration = 0;
+    /** A session guest's temporary copy: only the host changes it. */
+    this.readOnly = false;
+  }
+  assertEditable() {
+    if (this.readOnly) throw new LocalizedError("This session is view only");
+  }
+  receive(snapshot) {
+    const next = clone({ ...snapshot, messages: this.snapshot.messages });
+    validate(next);
+    this.snapshot = next;
+    this.generation++;
+    this.contentGeneration++;
   }
   edit(update) {
+    this.assertEditable();
     const next = clone(this.snapshot);
     update(next);
     validate(next);
@@ -432,6 +445,7 @@ export class Document {
     });
   }
   append(value) {
+    this.assertEditable();
     const next = clone(this.snapshot);
     next.messages.push({ id: crypto.randomUUID(), ...value });
     validate(next);
@@ -439,6 +453,7 @@ export class Document {
     this.generation++;
   }
   chat(update) {
+    if (this.readOnly) return;
     const next = clone(this.snapshot);
     let marker = next.messages.find((m) => m.kind === "studio-state");
     if (!marker) {

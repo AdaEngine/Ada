@@ -8,28 +8,6 @@ import Testing
 
 @MainActor @Suite("Multiplayer HUD runtime", .serialized)
 struct EditorMultiplayerHUDRuntimeTests {
-    @Test("Native overlays keep their view and detach when their entity is disabled or removed")
-    func overlayLifetimeFollowsEntity() {
-        let world = World(name: "Overlay lifetime")
-        let view = UIView()
-        let entity = world.spawn { UIComponent(view: view, behaviour: .overlay) }
-        let session = EditorSceneUIOverlaySession()
-        session.prepare(world)
-        #expect(session.views.count == 1)
-        #expect(session.views.first?.view === view)
-        session.prepare(world)
-        #expect(session.views.first?.view === view)
-        entity.isActive = false
-        session.prepare(world)
-        #expect(session.views.isEmpty)
-        entity.isActive = true
-        session.prepare(world)
-        #expect(session.views.first?.view === view)
-        world.remove(UIComponent.self, from: entity.id)
-        session.prepare(world)
-        #expect(session.views.isEmpty)
-    }
-
     @Test("Network resources resolve before scriptable UI is registered")
     func registersNetworkResourceBeforeHUD() async throws {
         let identifier = "test.network-hud." + UUID().uuidString
@@ -53,9 +31,15 @@ struct EditorMultiplayerHUDRuntimeTests {
             moduleName: project.runtime.moduleName,
             plugins: plugins,
             report: .init(
-                entryDescription: "Network HUD", entryView: nil, moduleName: project.runtime.moduleName,
-                pluginIDs: ["multiplayer"], sourceCount: 1, startupScene: nil, startupSystem: nil,
-                systemCount: 0, viewCount: 0
+                entryDescription: "Network HUD",
+                entryView: nil,
+                moduleName: project.runtime.moduleName,
+                pluginIDs: ["multiplayer"],
+                sourceCount: 1,
+                startupScene: nil,
+                startupSystem: nil,
+                systemCount: 0,
+                viewCount: 0
             ),
             sceneModel: nil,
             scenePlayRuntime: runtime,

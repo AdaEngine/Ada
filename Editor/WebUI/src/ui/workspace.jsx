@@ -1,6 +1,6 @@
 import React from "react";
 import { studio } from "./state.js";
-import { useRef, useEffect, useState } from "react";
+import { useRef, useEffect, useId, useState } from "react";
 import { Icon, Mark, Button, act, entityIcon } from "./controls.jsx";
 import { Assistant } from "./assistant.jsx";
 import { Inspector } from "./inspector.jsx";
@@ -9,16 +9,20 @@ import { ProjectOverview } from "./project-overview.jsx";
 import { ViewportInput } from "./viewport-input.jsx";
 import { AnnotationViewport } from "./annotations.jsx";
 import { RuntimeConsole } from "./runtime-console.jsx";
+import { FollowBanner } from "./session.jsx";
+import { ScenePanelGrip } from "./scene-panel-grip.jsx";
 import { t } from "../localization.js";
 
 function Workspace({ hidden = false }) {
   const s = studio,
     host = useRef(),
+    objectsHeight = useRef(null),
     [mobile, setMobile] = useState(false),
     [help, setHelp] = useState(false),
     [assistantCollapsed, setAssistantCollapsed] = useState(false),
     [consoleOpen, setConsoleOpen] = useState(false);
   const viewport = ["editor", "preview"].includes(s.view);
+  const guest = s.document.readOnly === true;
   useEffect(() => {
     s.preview.host = host.current;
     return () => {
@@ -42,11 +46,17 @@ function Workspace({ hidden = false }) {
     if (s.composerFocus) setAssistantCollapsed(false);
   }, [s.composerFocus]);
   const showAssistant =
-    (!s.viewportExpanded && s.assistant && s.view === "editor") ||
-    s.view === "assistant";
+    !guest &&
+    !s.repository.current &&
+    ((!s.viewportExpanded && s.assistant && s.view === "editor") ||
+      s.view === "assistant");
   const showObjects = !s.viewportExpanded && viewport && s.panel === "objects";
   const showInspector =
-    !s.viewportExpanded && s.inspector && s.selected && s.view === "editor";
+    !guest &&
+    !s.viewportExpanded &&
+    s.inspector &&
+    s.selected &&
+    s.view === "editor";
   return (
     <main
       hidden={hidden}
@@ -67,7 +77,13 @@ function Workspace({ hidden = false }) {
                 s.runtime === "ready" &&
                 !s.playing && <ViewportInput />}
               {viewport && (s.runtime === "error" || !s.preview.hasFrame) && (
-                <div className={s.preview.hasFrame ? "runtime-loading runtime-recovery" : "runtime-loading"}>
+                <div
+                  className={
+                    s.preview.hasFrame
+                      ? "runtime-loading runtime-recovery"
+                      : "runtime-loading"
+                  }
+                >
                   {s.runtime !== "error" && <span className="spinner" />}
                   <h3>
                     {s.runtime === "error"
@@ -93,6 +109,7 @@ function Workspace({ hidden = false }) {
               )}
             </div>
           </div>
+          {viewport && <FollowBanner />}
           {viewport && (
             <div className="stage-badge">
               <span
@@ -148,7 +165,7 @@ function Workspace({ hidden = false }) {
                     s.emit();
                   }}
                 />
-                {!s.playing && (
+                {!s.playing && !guest && (
                   <>
                     {[
                       ["hand", "camera", t("Camera / pan (Q)")],
@@ -204,28 +221,47 @@ function Workspace({ hidden = false }) {
                     <span className="divider" />
                   </>
                 )}
-                <Button
-                  icon="undo"
-                  label={t("Undo edit")}
-                  disabled={!s.document.undoStack.length}
-                  onClick={() => s.undo()}
-                />
-                <Button
-                  icon="redo"
-                  label={t("Redo edit")}
-                  disabled={!s.document.redoStack.length}
-                  onClick={() => s.redo()}
-                />
-                <span className="divider" />
-                <Button
-                  icon="image"
-                  label={t("Project assets")}
-                  active={s.assetPanel}
-                  onClick={() => {
-                    s.assetPanel = !s.assetPanel;
-                    s.emit();
-                  }}
-                />
+                {guest && !s.playing && (
+                  <>
+                    <Button
+                      icon="focus"
+                      label={t("Focus selection (F)")}
+                      disabled={!s.selected}
+                      onClick={() => s.editorCommand({ action: "focus" })}
+                    />
+                    <Button
+                      icon="reset"
+                      label={t("Reset to game camera")}
+                      onClick={() => s.editorCommand({ action: "reset" })}
+                    />
+                  </>
+                )}
+                {!guest && (
+                  <>
+                    <Button
+                      icon="undo"
+                      label={t("Undo edit")}
+                      disabled={!s.document.undoStack.length}
+                      onClick={() => s.undo()}
+                    />
+                    <Button
+                      icon="redo"
+                      label={t("Redo edit")}
+                      disabled={!s.document.redoStack.length}
+                      onClick={() => s.redo()}
+                    />
+                    <span className="divider" />
+                    <Button
+                      icon="image"
+                      label={t("Project assets")}
+                      active={s.assetPanel}
+                      onClick={() => {
+                        s.assetPanel = !s.assetPanel;
+                        s.emit();
+                      }}
+                    />
+                  </>
+                )}
                 <Button
                   icon="help"
                   label={t("Scene controls")}
@@ -299,7 +335,12 @@ function Workspace({ hidden = false }) {
           className={`scene-sidebar ${showInspector ? "has-inspector" : ""}`}
           aria-label={t("Scene panels")}
         >
-          {showObjects && <Objects />}
+          {showObjects && (
+            <Objects
+              heightPreference={objectsHeight}
+              hasInspector={!!showInspector}
+            />
+          )}
           {showInspector && <Inspector />}
         </aside>
       )}
@@ -315,15 +356,19 @@ function Workspace({ hidden = false }) {
     </main>
   );
 }
-function Objects() {
+function Objects({ heightPreference, hasInspector }) {
   const s = studio,
+    panelId = useId(),
     [search, setSearch] = useState(""),
     [collapsed, setCollapsed] = useState(false);
   const entities = (s.scene?.entities ?? []).filter((e) =>
     e.name.toLowerCase().includes(search.toLowerCase()),
   );
   return (
-    <section className={`panel objects-panel ${collapsed ? "collapsed" : ""}`}>
+    <section
+      id={panelId}
+      className={`panel objects-panel ${collapsed ? "collapsed" : ""}`}
+    >
       <div className="panel-heading">
         <h2>{t("Scene objects")}</h2>
         <Button
@@ -344,11 +389,13 @@ function Objects() {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            <Button
-              icon="plus"
-              label={t("Add object")}
-              onClick={act(() => s.addEntity())}
-            />
+            {!s.document.readOnly && (
+              <Button
+                icon="plus"
+                label={t("Add object")}
+                onClick={act(() => s.addEntity())}
+              />
+            )}
           </div>
           <div className="tree-heading">
             <Icon name="down" size={11} /> {t("Objects")}{" "}
@@ -376,9 +423,19 @@ function Objects() {
             ))}
           </div>
           <div className="panel-footnote">
-            <Icon name="cloud" size={13} />{" "}
-            {t("Changes are saved automatically")}
+            <Icon name={s.repository.current ? "file" : "cloud"} size={13} />{" "}
+            {s.document.readOnly
+              ? t("This session is view only")
+              : s.repository.current
+                ? t("Changes are saved in this browser")
+                : t("Changes are saved automatically")}
           </div>
+          <ScenePanelGrip
+            panelId={panelId}
+            workspaceID={s.workspace.id}
+            heightPreference={heightPreference}
+            hasInspector={hasInspector}
+          />
         </>
       )}
     </section>
