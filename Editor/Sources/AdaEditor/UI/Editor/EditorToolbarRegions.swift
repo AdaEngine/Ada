@@ -6,6 +6,8 @@ struct EditorTopToolbarRegion: View {
     let isRunDestinationMenuPresented: Bool
     let onToggleRunDestinationMenu: () -> Void
     let onToggleProjectSwitcher: () -> Void
+    var sessionPanelPresented = false
+    var onToggleSessionPanel: (() -> Void)?
 
     var body: some View {
         EditorTopToolbar(
@@ -24,7 +26,9 @@ struct EditorTopToolbarRegion: View {
             onOpenCloud: { viewModel.presentSettings(.general) },
             interface: viewModel.interface,
             buildTargets: viewModel.project == nil ? nil : viewModel.buildTargets,
-            canChangeBuildTarget: viewModel.canChangeBuildTarget
+            canChangeBuildTarget: viewModel.canChangeBuildTarget,
+            sessionPanelPresented: sessionPanelPresented,
+            onToggleSessionPanel: onToggleSessionPanel
         )
     }
     private var canRun: Bool {

@@ -4,6 +4,7 @@
 //
 
 @_spi(AdaEngine) import AdaEngine
+import Foundation
 
 enum EditorWindowSafeAreaPolicy {
     #if os(Windows)
@@ -57,6 +58,9 @@ enum ProjectEditorLauncher {
 
         let editorWindow = manager.spawnWindow(configuration: configuration) {
             EditorView(project: project)
+        }
+        editorWindow.onDidDisappear = {
+            EditorSessionController.shared.endHosting(project: URL(fileURLWithPath: project.path, isDirectory: true))
         }
         promoteToPrimaryWindow(editorWindow)
         editorWindow.showWindow(makeFocused: true)

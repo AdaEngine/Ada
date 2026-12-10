@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Ada Studio session notices</title>
+<style>
+@font-face{font-family:Studio;src:url("../../Editor/Sources/AdaEditor/Assets/Fonts/GoogleSans-Medium.ttf")}
+:root{color-scheme:dark;--surface:#27292e;--elevated:#18191d;--border:#42464e;--text:#dfe1e5;--muted:#8b919b;--blue:#3574f0}
+*{box-sizing:border-box}
+body{margin:0;background:#1e1f22;color:var(--text);font:14px/1.45 system-ui,sans-serif}
+main{width:min(940px,100%);margin:0 auto;padding:24px 20px}
+h1,h2{font-family:Studio,system-ui,sans-serif;margin:0;font-weight:600}
+h1{font-size:19px} h2{font-size:14px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+section{display:grid;grid-template-rows:auto 1fr auto;min-height:120px;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 14px}
+p{margin:6px 0 10px;color:var(--muted);overflow-wrap:anywhere}
+.actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+button{min-height:28px;padding:3px 10px;font:inherit;color:var(--text);background:var(--elevated);border:1px solid var(--border);border-radius:6px}
+button:hover{background:#343840} button:active{background:#42464e}
+button:focus-visible{outline:2px solid white;outline-offset:2px}
+.primary,button[aria-pressed=true]{border-color:var(--blue);background:#3574f030}
+.primary:hover{background:#3574f050}
+@media(max-width:580px){.grid{grid-template-columns:1fr}}
+</style>
+<main>
+<header><h1></h1><div><button lang="en">EN</button> <button lang="ru">RU</button></div></header>
+<div class="grid"></div>
+</main>
+<script>
+const texts = {
+  en: [
+    ["Session notices in Ada Studio", "OK"],
+    ["You’re already in a session", "Leave the current session to start or join another.", "Back to session"],
+    ["Sign in to Ada Cloud", "Sign in before starting or joining a session.", "Sign in", "Cancel"],
+    ["Session service unavailable", "Ada Studio couldn’t reach the session service. Try again in a moment.", "Try again", "Cancel"],
+    ["Session ended", "The host closed the session. Your temporary copy was cleared."],
+    ["Session expired", "The session reached its two-hour limit."],
+    ["Session is full", "Eight participants are already connected, including the host."],
+    ["Connection lost", "The connection was interrupted. Enter the code again to rejoin."],
+    ["Join request declined", "The host declined your request. You didn’t receive any project files."],
+    ["You were removed", "The host removed you from the session."],
+    ["No session found", "Check the code or ask the host for a new one."],
+    ["Invalid project data", "Ada Studio ended the session because the project data failed validation."],
+    ["Couldn’t write the project copy", "Check the available disk space and try joining again."]
+  ],
+  ru: [
+    ["Сообщения о сессии в Ada Studio", "Понятно"],
+    ["Вы уже в сессии", "Выйдите из текущей сессии, чтобы создать другую или присоединиться к ней.", "Вернуться в сессию"],
+    ["Войдите в Ada Cloud", "Для создания сессии или входа в неё нужен аккаунт.", "Войти", "Отмена"],
+    ["Сервис сессий недоступен", "Ada Studio не удалось связаться с сервисом сессий. Попробуйте чуть позже.", "Повторить", "Отмена"],
+    ["Сессия завершена", "Хост завершил сессию. Временная копия проекта удалена."],
+    ["Время сессии истекло", "Достигнут лимит в два часа."],
+    ["В сессии нет мест", "В сессии уже восемь участников вместе с хостом."],
+    ["Связь потеряна", "Соединение прервалось. Чтобы вернуться, введите код сессии ещё раз."],
+    ["Запрос отклонён", "Хост не принял запрос. Файлы проекта не передавались."],
+    ["Вас удалили из сессии", "Хост отключил вас от сессии."],
+    ["Сессия не найдена", "Проверьте код или попросите у хоста новый."],
+    ["Данные проекта не прошли проверку", "Ada Studio завершила сессию из-за ошибки в полученных данных."],
+    ["Не удалось записать копию проекта", "Проверьте свободное место на диске и попробуйте войти снова."]
+  ]
+};
+function element(tag, label, style) {
+  const node = document.createElement(tag);
+  node.textContent = label;
+  if (style) node.className = style;
+  return node;
+}
+function render(lang) {
+  const [[title, ok], ...cards] = texts[lang];
+  document.documentElement.lang = lang;
+  document.querySelector("h1").textContent = title;
+  for (const button of document.querySelectorAll("header button")) {
+    button.setAttribute("aria-pressed", String(button.lang === lang));
+  }
+  document.querySelector(".grid").replaceChildren(...cards.map(([heading, message, primary, secondary]) => {
+    const card = element("section", "");
+    const actions = element("div", "", "actions");
+    if (secondary) actions.append(element("button", secondary));
+    actions.append(element("button", primary ?? ok, "primary"));
+    card.append(element("h2", heading), element("p", message), actions);
+    return card;
+  }));
+}
+for (const button of document.querySelectorAll("header button")) {
+  button.addEventListener("click", () => render(button.lang));
+}
+render(new URLSearchParams(location.search).get("lang") === "ru" ? "ru" : "en");
+</script>
+</html>

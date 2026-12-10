@@ -3,6 +3,32 @@ import AdaScriptCompilerCore
 import AdaSpine
 import Foundation
 
+struct EditorSessionSceneAssets: Resource {
+    let root: URL
+
+    @TaskLocal static var activeRoot: URL?
+
+    static func permits(_ url: URL) -> Bool {
+        guard let activeRoot else { return true }
+        let scope = activeRoot.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        let path = url.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        return path.count > scope.count && path.starts(with: scope)
+    }
+
+    static func assetPath(_ path: String) throws -> String {
+        guard let activeRoot, !path.hasPrefix("@res://") else { return path }
+        let pieces = path.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
+        guard let file = pieces.first, !file.isEmpty else { throw EditorSessionError.invalidData }
+        let url = URL(fileURLWithPath: String(file)).resolvingSymlinksInPath().standardizedFileURL
+        let scope = activeRoot.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        let components = url.pathComponents
+        guard components.count > scope.count, components.starts(with: scope) else { throw EditorSessionError.invalidData }
+        let relative = components.dropFirst(scope.count).joined(separator: "/")
+        let query = pieces.count == 2 ? "#" + pieces[1] : ""
+        return "@res://" + relative + query
+    }
+}
+
 struct EditorSceneLoadSummary: Equatable, Sendable {
     var entityCount: Int
     var warnings: [String]
@@ -245,8 +271,11 @@ enum EditorSceneFileLoader {
             let resource = try EditorTileMapResource.read(from: mapURL)
             resolvedPayload.merge(resource.componentPayload) { _, resource in resource }
             if let paths = resource.atlasTextures {
-                resolvedPayload["atlasTextures"] = .array(paths.map { path in
+                resolvedPayload["atlasTextures"] = .array(try paths.map { path in
                     let url = URL(fileURLWithPath: path, relativeTo: mapURL.deletingLastPathComponent()).standardizedFileURL
+                    guard EditorSessionSceneAssets.permits(url) else {
+                        throw EditorTileMapReferenceError.invalid(path)
+                    }
                     return .string(url.path)
                 })
             }
@@ -258,6 +287,9 @@ enum EditorSceneFileLoader {
                     tileSetURL = URL(fileURLWithPath: tileSetReference, relativeTo: mapURL.deletingLastPathComponent()).standardizedFileURL
                 }
                 let resolvedTileSetURL = tileSetURL.resolvingSymlinksInPath().standardizedFileURL
+                guard EditorSessionSceneAssets.permits(resolvedTileSetURL) else {
+                    throw EditorTileMapReferenceError.invalid(tileSetReference)
+                }
                 if tileSetReference.hasPrefix("@res://"), let resourceRootURL {
                     let rootPath = resourceRootURL.resolvingSymlinksInPath().standardizedFileURL.path
                     guard resolvedTileSetURL.path.hasPrefix(rootPath + "/") else {
@@ -268,6 +300,23 @@ enum EditorSceneFileLoader {
                     throw EditorTileMapReferenceError.invalid(tileSetReference)
                 }
                 resolvedPayload["tileSetReference"] = .string(resolvedTileSetURL.path)
+            }
+        }
+        if typeName == EditorBuiltInComponentType.tileMap, EditorSessionSceneAssets.activeRoot != nil {
+            if case let .array(atlases)? = resolvedPayload["atlasTextures"] {
+                resolvedPayload["atlasTextures"] = .array(try atlases.map { atlas in
+                    guard case let .string(path) = atlas, !path.isEmpty else {
+                        throw EditorTileMapReferenceError.invalid("Tile atlas")
+                    }
+                    let url = URL(fileURLWithPath: path, relativeTo: sourceURL?.deletingLastPathComponent()).standardizedFileURL
+                    guard EditorSessionSceneAssets.permits(url) else { throw EditorTileMapReferenceError.invalid(path) }
+                    return .string(url.path)
+                })
+            }
+            if let path = resolvedPayload["tileSetReference"]?.stringValue, !path.isEmpty {
+                let url = URL(fileURLWithPath: path, relativeTo: sourceURL?.deletingLastPathComponent()).standardizedFileURL
+                guard EditorSessionSceneAssets.permits(url) else { throw EditorTileMapReferenceError.invalid(path) }
+                resolvedPayload["tileSetReference"] = .string(url.path)
             }
         }
         return resolvedPayload
@@ -731,6 +780,13 @@ enum EditorSceneFileLoader {
     }
 
     static func lightmapPath(_ reference: String, relativeTo sourceURL: URL?, resourceRootURL: URL?) throws -> String {
+        if EditorSessionSceneAssets.activeRoot != nil, !reference.hasPrefix("@res://") {
+            let url = URL(fileURLWithPath: reference, relativeTo: sourceURL?.deletingLastPathComponent()).standardizedFileURL
+            guard EditorSessionSceneAssets.permits(url) else {
+                throw AssetError.message("Lightmap must be inside the session assets.")
+            }
+            return url.path
+        }
         guard reference.hasPrefix("@res://") else {
             return reference
         }
@@ -760,7 +816,7 @@ enum EditorSceneFileLoader {
             url = sourceURL.deletingLastPathComponent().appendingPathComponent(reference)
         }
         let resolved = url.resolvingSymlinksInPath().standardizedFileURL
-        guard resolved.pathExtension == fileExtension else {
+        guard resolved.pathExtension == fileExtension, EditorSessionSceneAssets.permits(resolved) else {
             return nil
         }
         if reference.hasPrefix("@res://") || ["particles", "animlib", "animmod", "rig3d"].contains(fileExtension), let root {
@@ -800,6 +856,7 @@ enum EditorSceneFileLoader {
             return nil
         }
         let standardizedURL = resolvedURL.resolvingSymlinksInPath().standardizedFileURL
+        guard EditorSessionSceneAssets.permits(standardizedURL) else { return nil }
         if trimmed.hasPrefix("@res://"), let resourceRootURL {
             let root = resourceRootURL.resolvingSymlinksInPath().standardizedFileURL.path
             guard standardizedURL.path == root || standardizedURL.path.hasPrefix("\(root)/") else {

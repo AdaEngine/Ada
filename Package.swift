@@ -489,6 +489,7 @@ var targets: [Target] = [
             "AdaTransform",
             "AdaUtils",
             "Math",
+            .target(name: "CWindowsWebSocket", condition: .when(platforms: [.windows])),
             .product(
                 name: "JavaScriptKit",
                 package: "JavaScriptKit",
@@ -501,6 +502,11 @@ var targets: [Target] = [
             )
         ],
         swiftSettings: swiftSettings
+    ),
+    .target(
+        name: "CWindowsWebSocket",
+        publicHeadersPath: "include",
+        linkerSettings: [.linkedLibrary("Winhttp", .when(platforms: [.windows]))]
     ),
     .adaTarget(
         name: "AdaECS",

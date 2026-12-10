@@ -118,9 +118,15 @@ struct ProjectOpeningView: View {
             LauncherColor.window.ignoresSafeArea()
         }
         .overlay(anchor: .topTrailing) {
-            EditorAICreditsBadge(onOpen: { presentSettings(.general) })
-                .padding(.top, 18)
-                .padding(.trailing, 18)
+            HStack(spacing: 8) {
+                #if os(macOS) || os(Windows)
+                EditorSessionButton("Join a session") { EditorSessionRouter.open() }
+                    .theme(.adaEditor)
+                #endif
+                EditorAICreditsBadge(onOpen: { presentSettings(.general) })
+            }
+            .padding(.top, 18)
+            .padding(.trailing, 18)
         }
         .fullScreenCover(
             isPresented: Binding(

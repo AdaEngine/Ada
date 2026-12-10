@@ -140,6 +140,42 @@
       },
       {
         "kind": "heading",
+        "text": "Work together",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On Windows and macOS, a collaboration session lets people in Studio and\nPlayground watch the same AdaScript project. Sign in to Ada Cloud on each client.\nSessions require a server with the multiplayer relay enabled.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Open a saved AdaScript project in desktop Studio. In the toolbar, choose\n   **Session**, then **Share session**. Use **Copy code** or **Copy link** to invite\n   someone.\n2\\. The guest chooses **Join a session** from the welcome screen or the session\n   panel. A Studio invite link fills in the code. Enter a display name and\n   choose **Join**.\n3\\. Check who is asking to join and choose **Let in**. The guest supplied that\n   name. The transfer starts after admission, and the guest sees its progress.\n4\\. Open the same scene to see each other's cameras. Use **Follow** in the\n   participant list or move your camera to stop following. The host can keep\n   editing and save changes while the guest watches.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Guests can browse the project and switch scenes in **View only**. Studio keeps\ntheir temporary copy until they leave or the session ends. The guest cannot\nrun project code or use Save, Run, Terminal or Agent in the viewer. To end\nthe session for everyone, the host chooses **End session**. To disconnect just\none guest, use **Remove** beside their name.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Sessions carry portable project files through Ada Cloud without storing a\nproject copy there. Local run settings, assistant chats, attachments, provider\nsettings and build output are left out. A session supports eight people\nincluding the host and lasts up to two hours. Projects can share up to 512 files\nand 64 MiB total, with a 16 MiB limit per asset. If a Windows guest cannot receive\na deeply nested file, shorten the project paths and share the project again.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For browser guests and hosts, see [Work together in Playground](StudioWeb.md#work-together).",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
         "text": "Keep quick controls for a scene",
         "level": 2,
         "links": []
@@ -3780,7 +3816,7 @@
       },
       {
         "kind": "text",
-        "text": "Some Studio views do not draw game interfaces made with AdaUI overlays in a\ncaptured frame. In that case the agent keeps the AdaUI interface, marks the\nvisual checks as manual and tells you how to look at the running game.",
+        "text": "Game interfaces made with AdaUI overlays are part of the captured frame in scene Play\nand in the Run window. If a frame still lacks the interface (an AdaScript view entry, or an older\nStudio build), the agent keeps the AdaUI interface, marks the visual checks as manual and tells you\nhow to look at the running game.",
         "level": 0,
         "links": []
       },

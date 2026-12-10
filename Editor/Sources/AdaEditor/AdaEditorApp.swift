@@ -74,6 +74,9 @@ struct AdaEditorApp: App {
     #if os(macOS) || os(Windows) || os(Linux)
     private let launchProject: EditorProjectReference?
     #endif
+    #if os(Windows)
+    private let launchInvite: EditorSessionInvite?
+    #endif
 
     init() {
         EditorComponentRegistry.registerBuiltIns()
@@ -91,6 +94,13 @@ struct AdaEditorApp: App {
         }
         #endif
         _ = EditorProjectOpenURLRouter.shared
+        #if os(macOS) || os(Windows)
+        EditorSessionFolder.sweep()
+        #endif
+        #if os(Windows)
+        EditorWindowsCloudAuthentication.registerCallbackIfMissing()
+        launchInvite = EditorSessionInvite.fromLaunchArguments(CommandLine.arguments)
+        #endif
         EditorAchievementBootstrap.install()
         EditorCloudSettingsView.installSync()
         let notifications = EditorNotificationCenter.shared
@@ -126,16 +136,27 @@ struct AdaEditorApp: App {
 
     var body: some AppScene {
         WindowGroup {
-            #if os(macOS) || os(Windows) || os(Linux)
-            if let launchProject {
-                EditorView(project: launchProject)
-            } else {
+            Group {
+                #if os(macOS) || os(Windows) || os(Linux)
+                if let launchProject {
+                    EditorView(project: launchProject)
+                } else {
+                    #if os(Windows)
+                    ProjectOpeningView(autoOpenLastProject: launchInvite == nil)
+                    #else
+                    ProjectOpeningView()
+                    #endif
+                }
+                #elseif os(iOS)
+                MobileEditorPadShell()
+                #else
                 ProjectOpeningView()
+                #endif
             }
-            #elseif os(iOS)
-            MobileEditorPadShell()
-            #else
-            ProjectOpeningView()
+            #if os(Windows)
+            .onAppear {
+                if let launchInvite { EditorSessionRouter.openAtLaunch(launchInvite) }
+            }
             #endif
         }
         #if os(macOS)

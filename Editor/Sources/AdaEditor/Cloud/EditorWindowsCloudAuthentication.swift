@@ -17,6 +17,9 @@ enum EditorWindowsCloudAuthentication {
         guard let argument = arguments.first(where: { $0.hasPrefix("--cloud-callback=") }) else {
             return false
         }
+        if let url = URL(string: String(argument.dropFirst("--cloud-callback=".count))), EditorSessionInvite.isSessionLink(url) {
+            return false
+        }
         guard let url = URL(string: String(argument.dropFirst("--cloud-callback=".count))),
               let state = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "state" })?.value,
               state.range(of: "^[A-Za-z0-9_-]{43}$", options: .regularExpression) != nil else {
@@ -61,6 +64,18 @@ enum EditorWindowsCloudAuthentication {
             try await Task.sleep(for: .milliseconds(150))
         }
         throw EditorCloudAccount.CloudError.message("Browser sign-in timed out. Please try again.")
+    }
+
+    static func registerCallbackIfMissing() {
+        let command = "adaeditor\\shell\\open\\command"
+        var existing: HKEY?
+        let result = command.withCString(encodedAs: UTF16.self) {
+            RegOpenKeyExW(HKEY_CLASSES_ROOT, $0, 0, DWORD(KEY_QUERY_VALUE), &existing)
+        }
+        if let existing { RegCloseKey(existing) }
+        if result == ERROR_FILE_NOT_FOUND || result == ERROR_PATH_NOT_FOUND {
+            try? registerCallbackHandler()
+        }
     }
 
     private static func registerCallbackHandler() throws {
