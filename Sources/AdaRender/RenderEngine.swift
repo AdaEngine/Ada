@@ -7,7 +7,7 @@
 
 import AdaUtils
 import Foundation
-#if SAGA_WEBGPU && canImport(JavaScriptKit)
+#if WASM && canImport(JavaScriptKit)
 import JavaScriptKit
 #endif
 import Math
@@ -81,13 +81,23 @@ public final class RenderEngine: RenderBackend, Sendable {
         #endif
     }
 
-    #if os(Windows)
+    #if os(Windows) || os(Linux)
         package func retryWindowPresentationIfNeeded(_ id: WindowID) {
             #if SAGA_RENDER && SAGA_NATIVE && canImport(SAGAVulkan) && canImport(SAGACompiler)
                 (renderBackend as? SAGANativeRenderBackend)?.window(for: id)?.retryPresentationIfNeeded()
             #endif
         }
+    #endif
 
+    #if os(Linux)
+        package func validateWaylandPresentation(display: UInt, surface: UInt) throws {
+            #if SAGA_RENDER && SAGA_NATIVE && canImport(SAGAVulkan) && canImport(SAGACompiler)
+                try (renderBackend as? SAGANativeRenderBackend)?.validateWaylandPresentation(display: display, surface: surface)
+            #endif
+        }
+    #endif
+
+    #if os(Windows)
         package func pacePendingWindowPresentation(_ id: WindowID) async -> RenderPresentationMode? {
             #if SAGA_RENDER && SAGA_NATIVE && canImport(SAGAVulkan) && canImport(SAGACompiler)
                 guard let window = (renderBackend as? SAGANativeRenderBackend)?.window(for: id) else {
@@ -157,11 +167,17 @@ public final class RenderEngine: RenderBackend, Sendable {
         try self.renderBackend.destroyWindow(windowId)
     }
 
-    #if os(Windows)
+    #if os(Windows) || os(Linux) || WASM
         /// Keeps the native window alive until the render backend has released its surface.
         /// Call after removing the render window with `destroyWindow`.
         @MainActor
         package func afterPendingWindowRetirement(_ completion: @escaping @MainActor @Sendable () -> Void) {
+            #if SAGA_WEBGPU && canImport(SAGAWebHost) && canImport(JavaScriptKit) && canImport(SAGACompiler)
+                if let saga = renderBackend as? SAGARenderBackend {
+                    saga.context.queue.enqueueCleanup { await completion() }
+                    return
+                }
+            #endif
             #if SAGA_RENDER && SAGA_NATIVE && canImport(SAGAVulkan) && canImport(SAGACompiler)
                 if let saga = renderBackend as? SAGANativeRenderBackend {
                     saga.context.queue.enqueueCleanup { await completion() }
@@ -169,6 +185,15 @@ public final class RenderEngine: RenderBackend, Sendable {
                 }
             #endif
             completion()
+        }
+    #endif
+
+    #if WASM && canImport(JavaScriptKit)
+        @MainActor
+        package func detachRetiredBrowserCanvas(_ canvas: JSObject) {
+            #if SAGA_WEBGPU && canImport(SAGAWebHost) && canImport(SAGACompiler)
+                (renderBackend as? SAGARenderBackend)?.detachCanvas(canvas)
+            #endif
         }
     #endif
 

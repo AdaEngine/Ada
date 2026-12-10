@@ -52,7 +52,7 @@ to select a different checkout.
 On Linux, `XDG_DATA_HOME` defaults to `~/.local/share`. On macOS the CLI builds
 the `AdaEditor-Standalone` Xcode scheme, then applies and verifies a local ad-hoc
 signature. Xcode must be installed and selected; Command Line Tools alone do not
-provide the app build. Linux needs X11/XWayland/WSLg, Vulkan drivers and Zenity.
+provide the app build. Linux needs Wayland or X11, Vulkan drivers and Zenity.
 See [Linux development](Linux.md) for the platform's current limits.
 
 ```sh

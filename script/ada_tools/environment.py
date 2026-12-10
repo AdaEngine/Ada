@@ -116,7 +116,9 @@ def system_dependencies(ctx):
         prefix = [] if hasattr(os, "geteuid") and os.geteuid() == 0 else ["sudo"]
         ctx.run([*prefix, "apt-get", "update"])
         ctx.run([*prefix, "apt-get", "install", "-y", "build-essential", "clang", "lld", "cmake", "ninja-build", "pkg-config", "git",
-                 "curl", "unzip", "zip", "gnupg2", "ca-certificates", "libx11-dev", "libxi-dev", "libasound2-dev", "libpulse0", "libvulkan-dev",
+                 "curl", "unzip", "zip", "gnupg2", "ca-certificates", "libx11-dev", "libx11-xcb-dev", "libxrandr-dev",
+                 "libxcb1-dev", "libxcb-randr0-dev", "libxi-dev", "libxext-dev", "libxcursor-dev", "libwayland-dev",
+                 "libxkbcommon-dev", "libcairo2-dev", "libasound2-dev", "libpulse0", "libvulkan-dev",
                  "mesa-vulkan-drivers", "vulkan-tools", "libcurl4-openssl-dev", "libicu-dev", "libxml2-dev", "libsqlite3-dev",
                  "libncurses-dev", "libedit-dev", "libblocksruntime-dev", "libpython3-dev", "zenity"])
 
@@ -265,10 +267,11 @@ def wsl(ctx, arguments):
         raise ToolError("Install WSL 2 with Ubuntu 24.04: wsl --install -d Ubuntu-24.04; then run prepare wasm")
     root = ctx.run(["wsl.exe", "--exec", "wslpath", "-a", "-u", ctx.root], capture=True) or "/mnt/<drive>/AdaEngine"
     variables = []
-    if saga := ctx.env.get("ADAENGINE_SAGA_PACKAGE_PATH"):
-        if not saga.startswith("/"):
-            saga = ctx.run(["wsl.exe", "--exec", "wslpath", "-a", "-u", saga], capture=True) or saga
-        variables.append(f"ADAENGINE_SAGA_PACKAGE_PATH={saga}")
+    for package in ("ADAENGINE_SAGA_PACKAGE_PATH", "ADAENGINE_MADO_PACKAGE_PATH"):
+        if checkout := ctx.env.get(package):
+            if not checkout.startswith("/"):
+                checkout = ctx.run(["wsl.exe", "--exec", "wslpath", "-a", "-u", checkout], capture=True) or checkout
+            variables.append(f"{package}={checkout}")
     environment = ["env", *variables] if variables else []
     return ctx.run(["wsl.exe", "--cd", root, "--exec", *environment, "python3", root + "/ada_tool.py", *arguments])
 

@@ -22,6 +22,13 @@
         let pixelFormat: PixelFormat
         private let waitsForPresentation: Bool
         private let limitsQueuedPresentations: Bool
+        struct PresentationCallbacks: Sendable {
+            let canAcquire: @Sendable () -> Bool
+            let prepare: @Sendable () -> Bool
+            let cancel: @Sendable () -> Void
+        }
+
+        private let presentationCallbacks: PresentationCallbacks?
         private static let presentationLimit = 2
         /// The presentation surface of this window. Windows beyond the first receive theirs from the backend.
         let surface = ResourceSlot<UInt32>()
@@ -48,13 +55,15 @@
             pixelFormat: PixelFormat,
             surfaceID: UInt32? = 0,
             waitsForPresentation: Bool = false,
-            limitsQueuedPresentations: Bool = false
+            limitsQueuedPresentations: Bool = false,
+            presentationCallbacks: PresentationCallbacks? = nil
         ) {
             self.context = context
             self.windowId = windowId
             self.pixelFormat = pixelFormat
             self.waitsForPresentation = waitsForPresentation
             self.limitsQueuedPresentations = limitsQueuedPresentations
+            self.presentationCallbacks = presentationCallbacks
             if let surfaceID { surface.fulfill(surfaceID) }
             self.state = Mutex(State(size: size, scaleFactor: scaleFactor, backbuffer: nil))
         }
@@ -95,9 +104,10 @@
         }
 
         func updatePresentationRetry(_ needed: Bool) {
-            guard limitsQueuedPresentations else {
+            guard limitsQueuedPresentations || presentationCallbacks != nil else {
                 return
             }
+            if needed { presentationCallbacks?.cancel() }
             state.withLock { $0.presentationNeedsRetry = needed && !$0.isRetired }
         }
 
@@ -126,7 +136,8 @@
         /// Returns the texture for the current frame, creating it after a resize.
         func currentBackbuffer() -> SAGAGPUTexture? {
             state.withLock { state in
-                guard !state.isRetired, !state.isPresenting, state.queuedPresentations < Self.presentationLimit else {
+                guard !state.isRetired, !state.isPresenting, state.queuedPresentations < Self.presentationLimit,
+                      presentationCallbacks?.canAcquire() != false else {
                     return nil
                 }
                 if let backbuffer = state.backbuffer {
@@ -152,6 +163,10 @@
                 guard !state.isRetired, !state.isPresenting, state.queuedPresentations < Self.presentationLimit else {
                     return
                 }
+                guard presentationCallbacks?.canAcquire() != false else {
+                    state.presentationNeedsRetry = true
+                    return
+                }
                 // Android can deliver Choreographer ticks faster than Vulkan can present.
                 // Keep retirement from having to drain a backlog of frames for the old window.
                 state.isPresenting = waitsForPresentation
@@ -160,7 +175,19 @@
                 context.queue.enqueue(onUnavailable: { [self] in finishPresentation() }) { [self] device in
                     var waitsOffQueue = false
                     defer { if !waitsOffQueue { finishPresentation() } }
-                    let ticket = try await device.present(try backbuffer.slot.get(), surface: try surface.get())
+                    let texture = try backbuffer.slot.get()
+                    let surfaceID = try surface.get()
+                    guard presentationCallbacks?.prepare() != false else {
+                        self.state.withLock { $0.presentationNeedsRetry = !$0.isRetired }
+                        return
+                    }
+                    let ticket: SubmissionTicket
+                    do {
+                        ticket = try await device.present(texture, surface: surfaceID)
+                    } catch {
+                        if presentationCallbacks != nil { updatePresentationRetry(true) }
+                        throw error
+                    }
                     self.state.withLock { $0.lastPresentation = ticket }
                     if limitsQueuedPresentations {
                         waitsOffQueue = true
@@ -169,7 +196,12 @@
                             try await ticket.wait()
                         }
                     } else if waitsForPresentation {
-                        try await ticket.wait()
+                        do {
+                            try await ticket.wait()
+                        } catch {
+                            updatePresentationRetry(true)
+                            throw error
+                        }
                     }
                 }
             }

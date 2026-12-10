@@ -7,6 +7,9 @@
     import Foundation
     import Logging
     import Math
+    #if canImport(Mado)
+        import Mado
+    #endif
 
     @MainActor
     final class AndroidWindowManager: UIWindowManager {
@@ -17,23 +20,16 @@
                 Logger(label: "org.adaengine.android").error("Android NativeActivity supports one window per activity")
                 return
             }
-            guard let surface = AndroidRenderSurface() else { return }
-            surfaces[window.id] = surface
-            window.frame = Rect(origin: .zero, size: surface.logicalSize)
-            window.systemWindow = AndroidSystemWindow(size: surface.logicalSize)
-            do {
-                unsafe try RenderEngine.shared.createWindow(window.id, for: surface, size: surface.logicalSize.toSizeInt())
-            } catch {
-                Logger(label: "org.adaengine.android").error("Cannot create Android render window: \(error)")
-                unsafe ada_android_finish()
-                return
-            }
+            window.canDraw = false
+            window.systemWindow = AndroidSystemWindow(size: window.frame.size)
             super.createWindow(for: window)
+            surfaceChanged()
         }
 
         func surfaceLost() {
             for id in surfaces.keys {
                 unsafe try? RenderEngine.shared.destroyWindow(id)
+                windows[id]?.canDraw = false
             }
             surfaces.removeAll()
         }
@@ -45,12 +41,18 @@
             for (id, surface) in surfaces where !surface.matchesCurrentNativeWindow {
                 unsafe try? RenderEngine.shared.destroyWindow(id)
                 surfaces[id] = nil
+                windows[id]?.canDraw = false
             }
             for (id, window) in windows.values where surfaces[id] == nil {
                 guard let surface = AndroidRenderSurface() else { continue }
-                surfaces[id] = surface
-                unsafe try? RenderEngine.shared.createWindow(id, for: surface, size: surface.logicalSize.toSizeInt())
-                window.frame.size = surface.logicalSize
+                do {
+                    unsafe try RenderEngine.shared.createWindow(id, for: surface, size: surface.logicalSize.toSizeInt())
+                    surfaces[id] = surface
+                    window.canDraw = true
+                    window.setNeedsPresentation()
+                } catch {
+                    Logger(label: "org.adaengine.android").error("Cannot create Android render window: \(error)")
+                }
             }
             for (id, surface) in surfaces {
                 guard let window = windows[id] else { continue }
@@ -100,9 +102,22 @@
     // thread-safe. The lease can outlive its main-actor surface in a GPU job.
     private final class AndroidNativeWindowLease: @unchecked Sendable {
         let pointer: UnsafeMutableRawPointer
+        @MainActor
         init?() {
-            guard let pointer = unsafe ada_android_acquire_window() else { return nil }
+            guard let pointer = unsafe Self.acquireCurrentWindow() else { return nil }
             unsafe self.pointer = pointer
+        }
+
+        @MainActor
+        static func acquireCurrentWindow() -> UnsafeMutableRawPointer? {
+            #if canImport(Mado)
+                if let host = AndroidMadoHost.current {
+                    guard case .android(let pointer) = host.window?.nativeHandle else { return nil }
+                    unsafe ada_android_retain_window(pointer)
+                    return unsafe pointer
+                }
+            #endif
+            return unsafe ada_android_acquire_window()
         }
         deinit { unsafe ada_android_release_window(pointer) }
     }
@@ -113,7 +128,7 @@
         var nativeWindow: UnsafeMutableRawPointer { unsafe lease.pointer }
         var nativeWindowLifetime: any Sendable { lease }
         var matchesCurrentNativeWindow: Bool {
-            guard let current = unsafe ada_android_acquire_window() else { return false }
+            guard let current = unsafe AndroidNativeWindowLease.acquireCurrentWindow() else { return false }
             defer { unsafe ada_android_release_window(current) }
             return unsafe current == lease.pointer
         }

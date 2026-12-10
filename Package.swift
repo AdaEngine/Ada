@@ -70,6 +70,8 @@ let isSAGAMetalNativePassEnabled = isSAGAMetalEnabled
 
 // Local compiler development can override the checked-in, patched AdaScript runtime.
 let gravityDevelopmentPath = ProcessInfo.processInfo.environment["ADAENGINE_GRAVITY_PACKAGE_PATH"]
+let madoDevelopmentPath = ProcessInfo.processInfo.environment["ADAENGINE_MADO_PACKAGE_PATH"]
+let madoWindowPlatforms: [Platform] = [.windows, .linux, .android, .wasi]
 let gravityAOTDependencies: [Target.Dependency] = [
     .product(name: "GravityAOT", package: "gravity-lang")
 ]
@@ -460,6 +462,7 @@ var targets: [Target] = [
     .adaTarget(
         name: "AdaPlatform",
         dependencies: [
+            .product(name: "Mado", package: "Mado", condition: .when(platforms: madoWindowPlatforms)),
             .target(name: "X11", condition: .when(platforms: [.linux])),
             .target(name: "CWindowsFileDrop", condition: .when(platforms: [.windows])),
             "AdaUtils",
@@ -478,7 +481,8 @@ var targets: [Target] = [
                 condition: .when(platforms: [.wasi])
             )
         ],
-        swiftSettings: swiftSettings
+        swiftSettings: swiftSettings,
+        linkerSettings: [.linkedLibrary("Comctl32", .when(platforms: [.windows]))]
     ),
     .adaTarget(
         name: "AdaMultiplayer",
@@ -952,7 +956,11 @@ targets.append(.testTarget(
 
 #if os(Linux)
 targets += [
-    .testTarget(name: "AdaPlatformTests", dependencies: ["AdaPlatform", "AdaECS", "AdaInput", "AdaRender", "AdaUI", "AdaUtils", "Math", "X11"], swiftSettings: swiftSettings),
+    .testTarget(
+        name: "AdaPlatformTests",
+        dependencies: ["AdaApp", "AdaPlatform", "AdaECS", "AdaInput", "AdaRender", "AdaUI", "AdaUtils", "Math", "X11"],
+        swiftSettings: swiftSettings
+    ),
 ]
 #endif
 
@@ -1513,11 +1521,20 @@ if !isWebExportEnabled && !isAndroidBuildEnabled {
 if let sagaPath = sagaCheckoutPath {
     package.dependencies.append(.package(name: "SAGA", path: sagaPath))
 } else {
-    // Metal indexed draw grouping and validated shared upload batches.
-    let sagaRevision = "77a5b9793f9604d2ce28b8ff7ec501502d6e7410"
+    // Includes client-selected Vulkan swapchain extents for Wayland.
+    let sagaRevision = "f9a3cbdd02f34bb2dea29dcc03d016a7cce8c91e"
     package.dependencies.append(.package(
         url: "https://github.com/AdaEngine/SAGA.git",
         revision: sagaRevision
+    ))
+}
+
+if let madoPath = madoDevelopmentPath, !madoPath.isEmpty {
+    package.dependencies.append(.package(name: "Mado", path: madoPath))
+} else {
+    package.dependencies.append(.package(
+        url: "https://github.com/AdaEngine/Mado.git",
+        revision: "215115027d5935ae9bfb20e4840975e1cb1afcdf"
     ))
 }
 

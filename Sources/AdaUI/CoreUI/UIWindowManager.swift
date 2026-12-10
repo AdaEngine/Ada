@@ -101,6 +101,12 @@ open class UIWindowManager: InputPointerDriver {
         #endif
     }
 
+    package func nativeRelativeMouseCaptureDidEnd(in window: UIWindow.ID) {
+        if pointerWindow == window, relativeCaptureEnded != nil, let pointerOwner {
+            releaseMouseMode(owner: pointerOwner)
+        }
+    }
+
     public func releaseMouseMode(owner: UUID) {
         guard pointerOwner == owner else { return }
         let onEnd = relativeCaptureEnded

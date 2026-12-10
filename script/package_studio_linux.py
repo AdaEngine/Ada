@@ -88,10 +88,11 @@ exec "$root/ada-studio" --ada-studio-cli "$@"
         shutil.copy2(swift_license, directory / "LICENSE-Swift.txt")
         (directory / "README.txt").write_text(
             "Ada Studio Standalone for Linux\n\nRun ./ada-studio from this folder.\n"
-            "Requires an X11 desktop (or XWayland), Vulkan drivers, libX11, libXi, libpulse and Zenity.\n"
+            "Requires a Wayland or X11 desktop, Vulkan drivers, the Mado system libraries, libpulse and Zenity.\n"
             "Built on the current host: use a distribution with compatible glibc/libstdc++.\n"
             "Swift runtime, resources, AdaScript compiler and source BuildSDK are bundled.\n"
-            "Building Swift games also requires Swift 6.3.2, clang, pkg-config, libx11-dev, libxi-dev and libasound2-dev.\n"
+            "Building Swift games requires Swift 6.3.2, clang and pkg-config. "
+            "See the Linux development guide for the development library packages.\n"
             "Web/Android export, remote AdaPlayer, local agents and debugger parity are not validated on Linux.\n",
             encoding="utf-8",
         )

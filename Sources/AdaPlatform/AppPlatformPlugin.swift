@@ -35,14 +35,16 @@ public struct AppPlatformPlugin: Plugin {
             #endif
 
             #if os(Linux)
-                application = unsafe try LinuxApplication(argc: argc, argv: argv)
+                application = unsafe try LinuxMadoApplication(argc: argc, argv: argv)
             #endif
 
             #if os(Windows)
                 application = unsafe try WindowsApplication(argc: argc, argv: argv)
             #endif
 
-            #if WASM
+            #if WASM && canImport(Mado)
+                application = unsafe try BrowserMadoApplication(argc: argc, argv: argv)
+            #elseif WASM
                 application = unsafe try BrowserApplication(argc: argc, argv: argv)
             #endif
 
@@ -80,8 +82,10 @@ public struct AppPlatformPlugin: Plugin {
 public func ApplicationUpdate(
     _ windowManager: Res<WindowManagerResource>
 ) async {
-    if windowManager.windowManager.windows.isEmpty,
-        Application.shared.lastWindowCloseBehavior == .terminateApplication {
-        Application.shared.terminate()
-    }
+    let manager = windowManager.windowManager
+    guard manager.windows.isEmpty, Application.shared.lastWindowCloseBehavior == .terminateApplication else { return }
+    #if WASM && canImport(Mado)
+        if (manager as? BrowserMadoWindowManager)?.isReplacingWindow == true { return }
+    #endif
+    Application.shared.terminate()
 }
