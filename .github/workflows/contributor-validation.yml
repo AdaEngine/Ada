@@ -152,7 +152,6 @@ jobs:
       ADAENGINE_PACKAGE_PATH: ${{ github.workspace }}/AdaEngine
       ADAENGINE_GRAVITY_PACKAGE_PATH: ${{ github.workspace }}/AdaEngine/Sources/gravity-lang
       ADA_MCP_LOCAL_PATH: ${{ github.workspace }}/.build-tools/contributor-mcp
-      ADA_CLOUD_PANELS_DIST: ${{ github.workspace }}/ada-website/dist-panels
     steps:
       - uses: actions/checkout@v4
         with:
@@ -225,7 +224,8 @@ jobs:
         with:
           repository: AdaEngine/ada-website
           ref: ${{ steps.cloud_panels.outputs.revision }}
-          path: ada-website
+          # Match the WebUI build's relative lookup without changing CLI test fixtures.
+          path: My Projects/adawebsite
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -233,7 +233,7 @@ jobs:
             !/public/
       - name: Build Cloud panels
         if: steps.scope.outputs.web == 'true'
-        working-directory: ada-website
+        working-directory: My Projects/adawebsite
         run: |
           npm ci --include=dev
           npm run build:panels
