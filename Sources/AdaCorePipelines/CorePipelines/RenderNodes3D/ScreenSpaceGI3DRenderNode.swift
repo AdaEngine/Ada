@@ -28,6 +28,7 @@ public struct ScreenSpaceGI3DRenderNode: RenderNode {
             guard entity == view else { return }
             let settings = (environments.environments[source.entityId]?.screenSpaceGI ?? .init()).sanitized
             guard context.world.getResource(PathTracing3DViews.self)?.entries[source.entityId]?.active != true,
+                context.world.getResource(Render3DGlobalIlluminationStatistics.self)?.replacesOtherIndirectLight(view: source.entityId) != true,
                 settings.isEnabled, settings.intensity > 0,
                 let surface = target.diffuseSurface3DTexture, let position = target.viewPositionMetallic3DTexture,
                 let normal = target.normalRoughness3DTexture, let color = target.sceneColor3DTexture,

@@ -57,8 +57,8 @@ extension Render3DGPUTests {
             return Mesh.generate(from:[d],renderDevice:device)
         }
 
-        static func scene(pathTracingPresentation: Bool = false) async throws -> DebugViews.Scene {
-            let s = try await DebugViews.makeScene(pathTracingPresentation:pathTracingPresentation)
+        static func scene(pathTracingPresentation: Bool = false, temporalRenderScale: Float? = nil) async throws -> DebugViews.Scene {
+            let s = try await DebugViews.makeScene(temporalRenderScale: temporalRenderScale, pathTracingPresentation: pathTracingPresentation)
             try s.setSunIntensity(0)
             for entity in s.app.main.getEntities() where entity.id != s.camera.id && entity.id != s.sun.id { s.app.main.removeEntity(entity) }
             s.camera.components[Transform.self] = Transform(position:[0,0,-3.4])

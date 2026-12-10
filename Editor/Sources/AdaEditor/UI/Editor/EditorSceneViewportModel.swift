@@ -2009,6 +2009,9 @@ extension EditorSceneViewportModel {
             if typeName == EditorBuiltInComponentType.model3DSource {
                 return EditorComponentRegistry.modelFieldForInspector(field, in: payload, supportsStaticMeshCollision: supportsStaticMeshCollision)
             }
+            if typeName == EditorBuiltInComponentType.globalIlluminationOccluder3D {
+                return EditorComponentRegistry.occluderFieldForInspector(field, in: payload)
+            }
             return field
         }
         return EditorInspectorSidebarViewModel.ComponentSection(

@@ -329,6 +329,250 @@ extension Render3DGPUTests {
             }
             #expect(results.allSatisfy { $0.frameMilliseconds > 0 && $0.freeRunningMilliseconds > 0 })
         }
+
+        private struct Motion {
+            var frameMilliseconds: [Double] = []
+            var gpuMilliseconds: [Double] = []
+            var illuminationMilliseconds: [Double] = []
+            var memoryBytes = 0
+            var cacheMemoryBytes = 0
+            var cachedVoxels = 0
+            var contributingLights = 0
+            var representedMeshes = 0
+            var passMilliseconds: [String: [Double]] = [:]
+        }
+
+        private static func median(_ values: [Double]) -> Double {
+            values.isEmpty ? 0 : values.sorted()[values.count / 2]
+        }
+
+        /// The heavy scene with a camera that travels and objects that move every frame.
+        private static func measureMotion(_ method: GlobalIlluminationMethod3D, size: SizeInt, frames: Int) async throws -> Motion {
+            let scene = try await makeScene(size: size, temporalScale: nil, localLights: true)
+            try scene.configure { $0.globalIllumination = method }
+            let box = Mesh.generateCube(size: .one, renderDevice: scene.device)
+            let movers = (0..<16).map { index in
+                scene.app.main.spawn("Mover \(index)") {
+                    Mesh3DComponent(mesh: box, materials: [PBRMaterial()])
+                    Transform(position: [Float(index) - 8, 1.5, 2])
+                }
+            }
+            let start = try #require(scene.camera.components[Transform.self])
+            let renderWorld = try #require(scene.app.getSubworldBuilder(by: .renderWorld)?.main)
+            var step = 0
+            func advance() async throws {
+                step += 1
+                var camera = start
+                camera.position.x += 6 * Math.sin(Float(step) * 0.016)
+                scene.camera.components[Transform.self] = camera
+                for (index, mover) in movers.enumerated() {
+                    let height = 1.5 + Math.sin(Float(step) * 0.05 + Float(index))
+                    mover.components[Transform.self] = Transform(position: [Float(index) - 8, height, 2])
+                }
+                try await scene.app.update()
+            }
+            var result = Motion()
+            for _ in 0..<180 {
+                try await advance()
+            }
+            for _ in 0..<frames {
+                let begin = ContinuousClock.now
+                try await advance()
+                let elapsed = begin.duration(to: .now)
+                result.frameMilliseconds.append(Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15)
+            }
+            for _ in 0..<frames {
+                let metrics = Render3DPerformanceMetrics(warmupSamples: 0, synchronizesPasses: true)
+                renderWorld.insertResource(metrics)
+                try await advance()
+                result.gpuMilliseconds.append(metrics.totalAverageMilliseconds)
+                for sample in metrics.samples {
+                    result.passMilliseconds[sample.pass, default: []].append(sample.averageMilliseconds)
+                }
+                if let sample = metrics.samples.first(where: { $0.pass == "globalIllumination" }) {
+                    result.illuminationMilliseconds.append(sample.averageMilliseconds)
+                }
+            }
+            let statistics = renderWorld.getResource(Render3DGlobalIlluminationStatistics.self)
+            if let snapshot = statistics?.snapshots["\(scene.camera.id)"] {
+                result.memoryBytes = snapshot.memoryBytes
+                result.cacheMemoryBytes = snapshot.cacheMemoryBytes
+                result.cachedVoxels = snapshot.cachedVoxels
+                result.contributingLights = snapshot.contributingLights
+                result.representedMeshes = snapshot.representedMeshes
+            }
+            return result
+        }
+
+        /// SC-003 and SC-004 of specification 009, SC-203 and SC-204 of specification 013: the surface cache, its light
+        /// and the indirect light run with the local lights of the scene. Timings are recorded; only the memory budget is asserted.
+        @Test(.enabled(if: Self.enabled))
+        func dynamicGlobalIlluminationBudgets() async throws {
+            let size = Self.size
+            let frames = Int(ProcessInfo.processInfo.environment["ADAENGINE_PERF_FRAMES"] ?? "") ?? 180
+            let off = try await Self.measureMotion(.off, size: size, frames: frames)
+            let on = try await Self.measureMotion(.dynamic, size: size, frames: frames)
+            func milliseconds(_ value: Double) -> String { String(format: "%.3f", value) }
+            func row(_ name: String, _ motion: Motion) -> String {
+                "| \(name) | \(milliseconds(Self.median(motion.gpuMilliseconds))) | \(milliseconds(Self.median(motion.illuminationMilliseconds))) | "
+                    + "\(milliseconds(Self.median(motion.frameMilliseconds))) | \(milliseconds(motion.frameMilliseconds.max() ?? 0)) |"
+            }
+            let report = [
+                "Moving camera and 16 moving boxes among \(Self.grid * Self.grid) spheres, \(size.width)x\(size.height), \(frames) frames.",
+                "Memory \(on.memoryBytes) bytes, of which \(on.cacheMemoryBytes) for the surface cache; \(on.representedMeshes) represented meshes, "
+                    + "\(on.cachedVoxels) cached voxels in the last frame, \(on.contributingLights) lights in the cache.",
+                "| method | median GPU ms | median globalIllumination ms | median frame ms | longest frame ms |",
+                "| --- | ---: | ---: | ---: | ---: |",
+                row("off", off),
+                row("dynamic", on),
+                "",
+                "| pass | off median ms | dynamic median ms |",
+                "| --- | ---: | ---: |"
+            ].joined(separator: "\n") + "\n" + Set(off.passMilliseconds.keys).union(on.passMilliseconds.keys).sorted().map { pass in
+                "| \(pass) | \(milliseconds(Self.median(off.passMilliseconds[pass] ?? []))) | \(milliseconds(Self.median(on.passMilliseconds[pass] ?? []))) |"
+            }.joined(separator: "\n")
+            print("GI PERF REPORT\n" + report)
+            if let path = ProcessInfo.processInfo.environment["ADAENGINE_PERF_OUTPUT"] {
+                try report.write(toFile: path, atomically: true, encoding: .utf8)
+            }
+            #expect(on.illuminationMilliseconds.count == frames)
+            #expect(on.representedMeshes > 0)
+            #expect(on.memoryBytes > 0 && on.memoryBytes <= 256 * 1024 * 1024)
+            #expect(on.cacheMemoryBytes > 0 && on.contributingLights > 0)
+        }
+
+        /// SC-206 of specification 013: scenery far from every view costs almost no CPU time. The whole CPU path of the
+        /// dynamic lighting nodes is timed: collection, the shared fields and the composition schedule. The budget is
+        /// asserted, because a release build is what the benchmark runs.
+        @Test(.enabled(if: Self.enabled))
+        func farPlacementsCostAlmostNothing() async throws {
+            let scene = try await Self.makeScene(size: SizeInt(width: 640, height: 360), temporalScale: nil, localLights: false)
+            try await scene.app.update()
+            let renderWorld = try #require(scene.app.getSubworldBuilder(by: .renderWorld)?.main)
+            let extracted = try #require(renderWorld.getResource(ExtractedMesh3DSources.self)?.meshes)
+            var template = try #require(extracted.first)
+            template.transform = Transform3D(translation: [5_000, 0, 0])
+            template.bounds = MeshVisibility3DMath.transformed(template.mesh.bounds, by: template.transform)
+            let far = [Mesh3DRenderSource](repeating: template, count: 100_000)
+            let nearby = extracted
+            let timing = try await Self.timeCPUPath(nearby + far)
+            let reference = nearby.count
+            let report = "Collecting \(reference) near and 100000 far sources: CPU path median \(String(format: "%.3f", timing.median)) ms "
+                + "(collection alone \(String(format: "%.3f", timing.collection)) ms), \(timing.placements) placements, "
+                + "\(timing.reused) of \(timing.frames) frames reused."
+            print("GI CPU REPORT: " + report)
+            if let path = ProcessInfo.processInfo.environment["ADAENGINE_PERF_OUTPUT"] {
+                try report.write(toFile: path, atomically: true, encoding: .utf8)
+            }
+            #expect(timing.placements > 0 && timing.placements <= reference * 4)
+            #expect(timing.median <= 0.5)
+        }
+
+        /// Plan Decision 5 of specification 013: many distinct meshes near the camera. Each needs its own field; once
+        /// they are built, an unchanged frame reuses them. Timings are recorded; only the field count is asserted.
+        @Test(.enabled(if: Self.enabled))
+        func manyUniqueMeshes() async throws {
+            let scene = try await Self.makeScene(size: SizeInt(width: 640, height: 360), temporalScale: nil, localLights: false)
+            try await scene.app.update()
+            let renderWorld = try #require(scene.app.getSubworldBuilder(by: .renderWorld)?.main)
+            let template = try #require(renderWorld.getResource(ExtractedMesh3DSources.self)?.meshes.first)
+            let device = unsafe RenderEngine.shared.renderDevice
+            let side = 16
+            var unique: [Mesh3DRenderSource] = []
+            for index in 0..<(side * side) {
+                var source = template
+                let size = 0.5 + Float(index) / Float(side * side)
+                source.mesh = Mesh.generateCube(size: [size, size * 0.75, size * 0.5], renderDevice: device)
+                source.transform = Transform3D(translation: [Float(index % side) * 2 - Float(side), 0.5, Float(index / side) * 2 - Float(side)])
+                source.bounds = MeshVisibility3DMath.transformed(source.mesh.bounds, by: source.transform)
+                source.entity = template.entity + 1_000_000 + index
+                unique.append(source)
+            }
+            let timing = try await Self.timeCPUPath(unique)
+            let report = "\(unique.count) unique meshes: \(String(format: "%.1f", timing.settleSeconds)) s until every field was built, "
+                + "CPU path median \(String(format: "%.3f", timing.streaming)) ms while they streamed in, "
+                + "then \(String(format: "%.3f", timing.median)) ms, \(timing.represented) represented, "
+                + "\(timing.reused) of \(timing.frames) frames reused."
+            print("GI CPU REPORT: " + report)
+            if let path = ProcessInfo.processInfo.environment["ADAENGINE_PERF_OUTPUT"] {
+                try report.write(toFile: path, atomically: true, encoding: .utf8)
+            }
+            #expect(timing.represented == unique.count)
+        }
+
+        private struct CPUPathTiming {
+            var median = 0.0
+            var collection = 0.0
+            var placements = 0
+            var represented = 0
+            var reused = 0
+            var frames = 0
+            var settleSeconds = 0.0
+            /// The CPU path while fields were still being built and appended.
+            var streaming = 0.0
+        }
+
+        /// Runs the CPU path of the dynamic lighting nodes until every field is built, then times it.
+        private static func timeCPUPath(_ sources: [Mesh3DRenderSource]) async throws -> CPUPathTiming {
+            let registry = MeshDistanceFieldRegistry3D()
+            let fields = SceneDistanceField3DViews()
+            let view = Entity.ID(1)
+            let size = SizeInt(width: 640, height: 360)
+            func frame() -> MeshDistanceFieldRegistry3D.Resolution {
+                let placements = OccluderPlacement3D.collect(
+                    from: sources,
+                    around: [.zero],
+                    radius: SceneDistanceField3D.placementRadius,
+                    keeping: registry.collected,
+                    materials: registry.materials
+                )
+                let resolution = registry.resolve(placements)
+                _ = fields.update(view: view, camera: .zero, instances: resolution.instances, screenSize: size)
+                return resolution
+            }
+            func milliseconds(_ duration: Duration) -> Double {
+                Double(duration.components.seconds) * 1000 + Double(duration.components.attoseconds) / 1e15
+            }
+            let settle = ContinuousClock.now
+            var resolution = frame()
+            var waited = 0
+            var streaming: [Double] = []
+            while resolution.pendingMeshes > 0, waited < 6_000 {
+                try await Task.sleep(for: .milliseconds(10))
+                waited += 1
+                let begin = ContinuousClock.now
+                resolution = frame()
+                streaming.append(milliseconds(begin.duration(to: .now)))
+            }
+            var timing = CPUPathTiming()
+            let settled = settle.duration(to: .now)
+            timing.settleSeconds = Double(settled.components.seconds) + Double(settled.components.attoseconds) / 1e18
+            timing.streaming = median(streaming)
+            var times: [Double] = []
+            var collections: [Double] = []
+            for _ in 0..<60 {
+                let begin = ContinuousClock.now
+                resolution = frame()
+                times.append(milliseconds(begin.duration(to: .now)))
+                if resolution.reused {
+                    timing.reused += 1
+                }
+                let collect = ContinuousClock.now
+                timing.placements = OccluderPlacement3D.collect(
+                    from: sources,
+                    around: [.zero],
+                    radius: SceneDistanceField3D.placementRadius,
+                    keeping: registry.collected,
+                    materials: registry.materials
+                ).count
+                collections.append(milliseconds(collect.duration(to: .now)))
+            }
+            timing.frames = times.count
+            timing.median = median(times)
+            timing.collection = median(collections)
+            timing.represented = resolution.representedMeshes
+            return timing
+        }
     }
 }
 #endif

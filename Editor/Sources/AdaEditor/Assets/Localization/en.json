@@ -3780,5 +3780,14 @@
   "Unavailable in a view-only session": "Unavailable in a view-only session",
   "Participants": "Participants",
   "Project files": "Project files",
-  "Received %d%%": "Received %d%%"
+  "Received %d%%": "Received %d%%",
+  "Global Illumination Occluder 3D": "Global Illumination Occluder 3D",
+  "Sets whether the entity and its children block light and light their neighbours in dynamic global illumination.": "Sets whether the entity and its children block light and light their neighbours in dynamic global illumination.",
+  "Occluder": "Occluder",
+  "Contributes light": "Contributes light",
+  "Same as occluder": "Same as occluder",
+  "Same as occluder (Yes)": "Same as occluder (Yes)",
+  "Same as occluder (No)": "Same as occluder (No)",
+  "Yes": "Yes",
+  "No": "No"
 }

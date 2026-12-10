@@ -153,30 +153,41 @@ struct EditorInspectorSidebar: View {
         let isCollapsed = collapsedComponentTypeNames.contains(component.typeName)
         let fields = colorCorrectionVisibleFields(component)
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
+            // Stacked rather than in an HStack, which measures its children at their one-line width:
+            // a long (often Russian) name then wraps onto more lines and the row grows to fit it.
+            ZStack(anchor: .topLeading) {
+                if component.canRemove {
+                    HStack(spacing: 0) {
+                        Spacer()
+                        Button(action: { viewModel.removeComponentRequested(component.typeName) }) {
+                            Text("\u{E872}")
+                                .font(AdaEditorMaterialSymbolFont.font(size: 16))
+                                .foregroundColor(.red)
+                                .frame(width: 24, height: 24)
+                        }
+                        .buttonStyle(DefaultButtonStyle())
+                        .accessibilityIdentifier("AdaEditor.Inspector.RemoveComponent.\(component.typeName)")
+                    }
+                }
                 Button(action: { toggleComponentCollapsed(component.typeName) }) {
-                    HStack(spacing: 5) {
-                        Text(isCollapsed ? "\u{E5CC}" : "\u{E5CF}")
-                            .font(AdaEditorMaterialSymbolFont.font(size: 15))
-                            .foregroundColor(theme.editorColors.muted)
+                    ZStack(anchor: .topLeading) {
                         Text(L10n.tr(component.displayName))
                             .font(.system(size: 11, weight: .bold))
                             .foregroundColor(theme.editorColors.text)
+                            .lineLimit(nil)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.leading, 20)
+                            .padding(.vertical, 4.5)
+                        Text(isCollapsed ? "\u{E5CC}" : "\u{E5CF}")
+                            .font(AdaEditorMaterialSymbolFont.font(size: 15))
+                            .foregroundColor(theme.editorColors.muted)
+                            .fixedSize()
+                            .padding(.top, 3)
                     }
                 }
                 .buttonStyle(DefaultButtonStyle())
                 .accessibilityIdentifier("AdaEditor.Inspector.ToggleComponent.\(component.typeName)")
-                Spacer()
-                if component.canRemove {
-                    Button(action: { viewModel.removeComponentRequested(component.typeName) }) {
-                        Text("\u{E872}")
-                            .font(AdaEditorMaterialSymbolFont.font(size: 16))
-                            .foregroundColor(.red)
-                            .frame(width: 24, height: 24)
-                    }
-                    .buttonStyle(DefaultButtonStyle())
-                    .accessibilityIdentifier("AdaEditor.Inspector.RemoveComponent.\(component.typeName)")
-                }
+                .padding(.trailing, component.canRemove ? 30 : 0)
             }
 
             if !isCollapsed && component.typeName == EditorBuiltInComponentType.locomotion3D {

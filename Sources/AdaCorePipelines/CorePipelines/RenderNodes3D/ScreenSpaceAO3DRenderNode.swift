@@ -132,14 +132,6 @@ public struct ScreenSpaceAO3DRenderNode: RenderNode {
             .init(binding: 0, resource: .sampledTexture(position, mipLevel: nil)),
             .init(binding: 1, resource: .sampledTexture(normal, mipLevel: nil)),
         ]
-        for level in 0..<levelCount {
-            bindings.append(.init(binding: 2 + level, resource: .storageTexture(pyramid, mipLevel: level)))
-        }
-        encoder.setComputePipelineState(compute)
-        encoder.setResourceSet(ComputeResourceSet(bindings: bindings), index: 0)
-        encoder.dispatch(threadgroups: SIMD3((position.size.width + 15) / 16, (position.size.height + 15) / 16, 1))
-        encoder.endComputePass()
-
         // With accumulation the seed changes every frame so history averages the noise; without it the seed stays fixed.
         let accumulation = temporal
             ? scratch.advanceCortaoHistory(
@@ -164,6 +156,19 @@ public struct ScreenSpaceAO3DRenderNode: RenderNode {
             pass: 0,
             device: renderDevice
         )
+        for level in 0..<levelCount {
+            bindings.append(.init(binding: 2 + level, resource: .storageTexture(pyramid, mipLevel: level)))
+        }
+        // The pyramid keeps a pseudo-random texel of each block; with accumulation the choice follows the frame seed too,
+        // so that the history averages the representatives instead of keeping one fixed pattern of them.
+        if let seed = constants.buffer {
+            bindings.append(.init(binding: 6, resource: .buffer(seed)))
+        }
+        encoder.setComputePipelineState(compute)
+        encoder.setResourceSet(ComputeResourceSet(bindings: bindings), index: 0)
+        encoder.dispatch(threadgroups: SIMD3((position.size.width + 15) / 16, (position.size.height + 15) / 16, 1))
+        encoder.endComputePass()
+
         drawFullscreen(
             command,
             label: "CORTAO 3D",

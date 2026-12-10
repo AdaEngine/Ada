@@ -3780,5 +3780,14 @@
   "Unavailable in a view-only session": "Недоступно в режиме просмотра",
   "Participants": "Участники",
   "Project files": "Файлы проекта",
-  "Received %d%%": "Получено %d%%"
+  "Received %d%%": "Получено %d%%",
+  "Global Illumination Occluder 3D": "Препятствие для глобального освещения 3D",
+  "Sets whether the entity and its children block light and light their neighbours in dynamic global illumination.": "Задаёт, заслоняют ли объект и его дочерние объекты свет и освещают ли соседей в динамическом глобальном освещении.",
+  "Occluder": "Препятствие",
+  "Contributes light": "Освещает соседние объекты",
+  "Same as occluder": "Как у препятствия",
+  "Same as occluder (Yes)": "Как у препятствия (Да)",
+  "Same as occluder (No)": "Как у препятствия (Нет)",
+  "Yes": "Да",
+  "No": "Нет"
 }

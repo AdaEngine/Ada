@@ -95,7 +95,8 @@
                 usage: usage,
                 mipLevelCount: UInt32(max(1, descriptor.mipmapLevel)),
                 arrayLayerCount: UInt32(layers),
-                dimension: descriptor.textureType == .texture3D ? .d3 : (descriptor.textureType == .texture1D ? .d1 : .d2)
+                dimension: descriptor.textureType == .texture3D ? .d3 : (descriptor.textureType == .texture1D ? .d1 : .d2),
+                depth: descriptor.textureType == .texture3D ? UInt32(max(1, descriptor.depth)) : 1
             )
             let slot = ResourceSlot<ResourceID>()
             self.slot = slot

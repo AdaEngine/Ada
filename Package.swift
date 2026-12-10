@@ -573,6 +573,7 @@ var targets: [Target] = [
         dependencies: [
             "AdaECS",
             "AdaApp",
+            "AdaAssets",
             "AdaRender",
             "AdaUtils",
             "Math"
