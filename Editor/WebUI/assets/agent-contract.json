@@ -5499,7 +5499,7 @@
     "Sources/AdaCorePipelines/CorePipelines/ColorCorrection3DViews.swift": "619d09af12b191e8082b6b6b874c53f08fc66a6c9421e0f169a43ad957f4702c",
     "Sources/AdaCorePipelines/CorePipelines/ColorCurves3D.swift": "c63135e8c6a1e07cd7c01f1ca4b676e71dbf2e9d0da5aaee0053dae509677736",
     "Sources/AdaCorePipelines/CorePipelines/Core2DPlugin.swift": "ec6e618ed3b8f4be75674710e47a0515779736ff863f94f9ac596cc8548a37c8",
-    "Sources/AdaCorePipelines/CorePipelines/Core3DPlugin.swift": "c3177a0fe0a96fe9d5d4b380f001785c4227238cb3555c5a51f090fdd3c95572",
+    "Sources/AdaCorePipelines/CorePipelines/Core3DPlugin.swift": "44093ef767f398e0ba77d265e97eba3bd2fce3e69fae54c51a56fa072974e7b4",
     "Sources/AdaCorePipelines/CorePipelines/CortaoOccluderTable.swift": "4f750ffe2bd4478f0bf00d7478c15ec0b8316b607f9acd53cb3bae9aa898eea0",
     "Sources/AdaCorePipelines/CorePipelines/DebugDraw3D.swift": "767f9ea2b7a348f567e5f8e069eb2462048dea0beda4c834c6215bacce9142fa",
     "Sources/AdaCorePipelines/CorePipelines/DebugView3D.swift": "50def3fc073962020cc999f7323f53281adc286a79b55d9d669ba19ce456699d",
