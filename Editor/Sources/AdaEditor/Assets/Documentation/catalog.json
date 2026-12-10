@@ -6406,7 +6406,7 @@
       },
       {
         "kind": "text",
-        "text": "The occlusion darkens only the indirect light, which includes the light of the method, never the sun or other\ndirect lights. CORTAO accumulates its result over frames and, with image-based lighting, also writes bent normals;\nsee `ScreenSpaceAO3D` for its radius, intensity and sample count.",
+        "text": "The occlusion darkens only the indirect light, which includes the light of the method, never the sun or other\ndirect lights. CORTAO accumulates its result over frames. As the camera turns, it blends nearby history samples that match the\nsurface depth. When dynamic GI is active, CORTAO applies scalar occlusion to the indirect light already\ncomputed by the main pass. This preserves the sky visibility of enclosed rooms. With ordinary image-based\nlighting, the composite can use bent normals for its environment lookup. See `ScreenSpaceAO3D` for its radius,\nintensity and sample count.",
         "level": 0,
         "links": []
       },
@@ -6472,7 +6472,7 @@
       },
       {
         "kind": "text",
-        "text": "Each pixel then evaluates the probes of its tile and the tiles around it with its own position and shading normal,\nso normal maps, curved surfaces and a column in front of a brighter wall keep their own light. A pixel that no\nprobe represents falls back to the nearest probe in front of it, or to the full sky without bounced light.",
+        "text": "A half-resolution pass gathers the probes around each visible surface and reuses light from the previous frame\nwhere depth and normals agree. The main pass reads nearby samples that match the surface and evaluates the light\nusing the fragment's shading normal. This preserves normal-map detail and keeps sky pixels from contributing at\nan opaque silhouette. When no sample matches the surface, such as on a tight crease, the main pass uses the\nnearest resolved sample.",
         "level": 0,
         "links": []
       },
@@ -6682,7 +6682,7 @@
       },
       {
         "kind": "text",
-        "text": "A camera that runs the method holds 64 MiB for its distance volumes, 129 MiB for the surface cache and\nabout 50 MiB for its screen passes and probes at 1920x1080, 28 MiB of it for the probes; the screen\npart grows with the number of pixels. All cameras share up to\n64 MiB of mesh field data and 16 MiB of surface colour data, which the CPU also keeps in system memory.\nThe memory is released when the method is turned off or the camera is destroyed, and the screen resources\nare recreated when the camera is resized.",
+        "text": "A camera that runs the method holds 64 MiB for its distance volumes, 129 MiB for the surface cache and\nabout 90 MiB for its screen passes and probes at 1920x1080, including 28 MiB for the probes and 40 MiB for\nresolved light and surface history. The screen\npart grows with the number of pixels. All cameras share up to\n64 MiB of mesh field data and 16 MiB of surface colour data, which the CPU also keeps in system memory.\nThe memory is released when the method is turned off or the camera is destroyed, and the screen resources\nare recreated when the camera is resized.",
         "level": 0,
         "links": []
       },
@@ -6694,7 +6694,7 @@
       },
       {
         "kind": "text",
-        "text": "On an NVIDIA RTX 4070 at 1920x1080 in a release build, the method added 4.0 to 4.2 ms of median GPU time\nin a scene of 400 spheres and 16 moving boxes with a moving camera, a sun and eight point and spot lights, and the\ncamera held 246 MiB. The `globalIllumination` sample, 2.5 to 2.6 ms of that, holds the surface cache, the\nscreen probes and the half-resolution trace of the sun; the rest is the shading that reads them. The trace\ngrows with the number of pixels. Other GPUs and larger resolutions have not been measured; read the\n`globalIllumination` sample to measure your own scene.",
+        "text": "On an NVIDIA RTX 4070 at 1920x1080 in a release build, the method added 3.25 ms of median GPU time and held\nabout 286 MiB for one view. The benchmark scene contains 400 spheres, 16 moving boxes, a moving camera, a sun\nand eight point and spot lights. The `globalIllumination` sample took 2.23 ms and covers the surface cache,\nscreen probes and half-resolution trace of the sun. The geometry pass includes the shading that reads them.",
         "level": 0,
         "links": []
       },

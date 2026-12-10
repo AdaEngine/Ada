@@ -28,6 +28,8 @@ struct Sky {
     additional: array<vec4f, 3>,
     // x: 1 when the field holds geometry that lights its neighbours without blocking light.
     field: vec4f,
+    // The previous raster projection, including the previous frame's jitter.
+    previousDrawViewProjection: mat4x4f,
 }
 
 @group(0) @binding(0) var depthImage: texture_2d<f32>;

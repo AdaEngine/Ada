@@ -31,6 +31,7 @@ struct SkyVisibility3DUniform: Sendable {
     var additional2: Vector4
     /// x: 1 when the field holds geometry that lights its neighbours without blocking light.
     var field: Vector4
+    var previousDrawViewProjection: Transform3D
 }
 
 /// The half-resolution screen resources of the views that trace dynamic global illumination: the prepass, the
@@ -48,7 +49,15 @@ struct SkyVisibility3DViews: Resource {
         /// This frame's per-pixel trace of the directional lights, before the filter resolves it.
         let lightsTraced: RenderTexture
         var index = 0
-        var previous: (viewProjection: Transform3D, camera: Vector3, projection: Transform3D)?
+        struct PreviousFrame {
+            let viewProjection: Transform3D
+            let drawViewProjection: Transform3D
+            let camera: Vector3
+            let projection: Transform3D
+            let viewport: Rect
+        }
+
+        var previous: PreviousFrame?
         var frame = 0
     }
 
@@ -74,6 +83,9 @@ struct SkyVisibility3DViews: Resource {
     /// The share of the current frame in the accumulated result.
     static let frameWeight: Float = 0.15
 
+    /// Views whose opaque shading used resolved GI in this frame.
+    var viewsUsingResolvedLight: Set<Entity.ID> = []
+
     private var targets: [Entity.ID: Targets] = [:]
     private var depthUniforms = FrameUniformCache3D<DirectionalShadowViewUniform>()
     private var uniforms = FrameUniformCache3D<SkyVisibility3DUniform>()
@@ -88,13 +100,15 @@ struct SkyVisibility3DViews: Resource {
         SizeInt(width: (size.width + 1) / 2, height: (size.height + 1) / 2)
     }
 
-    /// GPU bytes held for a view of the given render size: the prepass, the directional lights and the screen probes.
+    /// GPU bytes held for a view of the given render size: the prepass, the directional lights, the screen probes and
+    /// their light resolved at every pixel.
     static func bytes(for size: SizeInt) -> Int {
         let half = halfSize(size)
         // r32f, depth-stencil, the rgba16f normal and three rgba16f textures of the directional lights: the trace and
         // the resolved result with its history.
         let screen = half.width * half.height * (4 + 8 + 8 + 3 * 8)
-        return screen + (ScreenProbeGrid3D(renderSize: size)?.memoryBytes ?? 0)
+        let probes = ScreenProbeGrid3D(renderSize: size).map { $0.memoryBytes + ScreenProbePixels3D.bytes(size: half) } ?? 0
+        return screen + probes
     }
 
     /// Nil when the device cannot run compute passes.
@@ -157,6 +171,7 @@ struct SkyVisibility3DViews: Resource {
     }
 
     mutating func retain(_ active: Set<Entity.ID>) {
+        viewsUsingResolvedLight.removeAll(keepingCapacity: true)
         targets = targets.filter { active.contains($0.key) }
         probes.retain(active)
         depthUniforms.retainViews(Array(active))
@@ -188,8 +203,8 @@ struct SkyVisibility3DViews: Resource {
         let encoding = own ?? command
         try drawDepth(into: targets, view: view, items: items, world: world, command: encoding, device: device)
         let radiance = world.getResource(SurfaceCacheResources3D.self)?.radiance(view: view.camera)
-        let guidesRays = world.getResource(ScreenProbeTuning3D.self)?.guidesRays ?? true
-        let result = trace(view: view, field: field, radiance: radiance, guidesRays: guidesRays, command: encoding, device: device)
+        let tuning = world.getResource(ScreenProbeTuning3D.self) ?? ScreenProbeTuning3D()
+        let result = trace(view: view, field: field, radiance: radiance, tuning: tuning, command: encoding, device: device)
         if let own, let metrics {
             own.label = "Sky visibility"
             own.addCompletedTimingHandler { [timing = resources.timing, camera = view.camera] in
@@ -305,7 +320,7 @@ struct SkyVisibility3DViews: Resource {
         view: View,
         field: SceneDistanceFieldFrame3D,
         radiance: [Texture2D]?,
-        guidesRays: Bool,
+        tuning: ScreenProbeTuning3D,
         command: any CommandBuffer,
         device: RenderDevice
     ) -> Bool {
@@ -318,7 +333,8 @@ struct SkyVisibility3DViews: Resource {
             return false
         }
         let camera = uniform.viewMatrix.inverse.origin
-        let previous = state.previous
+        // Both histories use pixel coordinates in this viewport. A different viewport starts a new history.
+        let previous = state.previous.flatMap { $0.viewport == viewport ? $0 : nil }
         let constants = uniforms.write(
             SkyVisibility3DUniform(
                 viewProjection: drawUniform.viewProjectionMatrix,
@@ -335,7 +351,8 @@ struct SkyVisibility3DViews: Resource {
                 additional0: Self.traced(view.additional, at: 0),
                 additional1: Self.traced(view.additional, at: 1),
                 additional2: Self.traced(view.additional, at: 2),
-                field: Vector4(field.hasLightOnly ? 1 : 0, 0, 0, 0)
+                field: Vector4(field.hasLightOnly ? 1 : 0, 0, 0, 0),
+                previousDrawViewProjection: previous?.drawViewProjection ?? drawUniform.viewProjectionMatrix
             ),
             view: view.camera,
             device: device
@@ -377,7 +394,7 @@ struct SkyVisibility3DViews: Resource {
             renderSize: view.size,
             inputs: ScreenProbeResources3D.Inputs(field: cache, depth: state.depth, normal: state.normal, view: buffer),
             continuous: continuous,
-            guidesRays: guidesRays,
+            tuning: tuning,
             evaluate: view.probeEvaluation,
             command: command,
             device: device
@@ -416,7 +433,13 @@ struct SkyVisibility3DViews: Resource {
         filterPass.dispatch(threadgroups: groups)
         filterPass.endComputePass()
         state.index = 1 - state.index
-        state.previous = (uniform.viewProjectionMatrix, camera, uniform.projectionMatrix)
+        state.previous = Targets.PreviousFrame(
+            viewProjection: uniform.viewProjectionMatrix,
+            drawViewProjection: drawUniform.viewProjectionMatrix,
+            camera: camera,
+            projection: uniform.projectionMatrix,
+            viewport: viewport
+        )
         state.frame += 1
         targets[view.camera] = state
         return true

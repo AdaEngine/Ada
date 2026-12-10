@@ -215,3 +215,21 @@ Every metric is computed from rendered pixels. Room fixtures are those of Milest
 - **Removed** the unused `encodeNormal` from `global_illumination_trace_3d.wgsl`.
 - `script/validate_gpu.sh` after the three changes: 503 tests in 86 suites passed
   (`.build-tools/gi014-validate-gpu2.log`, Windows, Vulkan, RTX 4070).
+
+## Follow-up validation for resolved light and CORTAO
+
+Windows, SAGA Vulkan, RTX 4070, Swift 6.3.1. The filtered 71-test run had one failure at temporal render scale 0.75.
+When all half-resolution surface comparisons rejected the taps, the new full-sky fallback brightened a crease in a
+closed room. The nearest resolved sample now provides the fallback. The follow-up GPU run passed all three tests:
+`storiesHoldWithTemporalUpscaling`, `columnAgainstSkyDoesNotTakeBackgroundLight`, and
+`cortaoHoldsHistoryWhileTurning`. The final log is `.build-tools/gi009-codex-final.log`.
+
+In the two halls, the share of occluded pixels more than 12 of 255 steps from the settled frame fell from 23.55% to
+5.32% at the same camera pose immediately after a turn. In the front-facing column fixture, the two silhouette
+pixels that read 196 of 255 in the indirect lighting debug image now read zero, matching the shaded centre.
+
+The 180-frame release run at 1920x1080 recorded median GPU times of 1.667 ms off and 4.921 ms dynamic. That is
+3.254 ms added, using the same delta as the earlier SC-303 report. Memory was 299,613,932 bytes, 48.15 MiB above
+the 013 baseline and within SC-304's 64 MiB increase. `dynamicGlobalIlluminationBudgets` still fails its existing
+256 MiB total-memory assertion. The timing report is `.build-tools/gi009-codex-perf-final.md` and the assertion
+is in `.build-tools/gi009-codex-perf-final.log`.

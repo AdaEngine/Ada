@@ -3,8 +3,8 @@
 // Adapted from https://github.com/theagentd/CORTAO, Copyright (c) 2026 Daniel Isheden, MIT License. See CORTAO-LICENSE.txt.
 //
 // Each texel holds (view depth, spheremap normal.xy, source pixel index within the 16x16 tile). Level 0 comes from the G-buffer. Every higher level keeps
-// one pseudo-randomly chosen texel of each 2x2 block rather than an average, so silhouettes stay sharp, exactly
-// as the reference prepass does. A 16x16 workgroup produces levels 0...3 for its tile through shared memory.
+// one pseudo-randomly chosen texel of each 2x2 block rather than an average, so silhouettes stay sharp, as the
+// reference prepass does; the choice changes with the frame seed, so that accumulation averages it. A 16x16 workgroup produces levels 0...3 for its tile through shared memory.
 // Compute shaders may bind at most four storage textures, which caps the pyramid at four levels.
 import package::cortao_common::{cortaoDecodeNormal, cortaoEncodeNormal, cortaoHash, cortaoSeed};
 
@@ -14,6 +14,13 @@ import package::cortao_common::{cortaoDecodeNormal, cortaoEncodeNormal, cortaoHa
 @group(0) @binding(3) var level1: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(4) var level2: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(5) var level3: texture_storage_2d<rgba16float, write>;
+// The main pass's uniform (cortao_3d): only the frame seed in passParameters.y is read here.
+struct CortaoUniform {
+    projection: mat4x4f,
+    parameters: vec4f,
+    passParameters: vec4f,
+}
+@group(0) @binding(6) var<uniform> cortao: CortaoUniform;
 
 var<workgroup> tile: array<vec4f, 256>;
 
@@ -34,7 +41,8 @@ fn baseTexel(pixel: vec2i, size: vec2i, tileIndex: u32) -> vec4f {
 // Picks one pseudo-random texel of the 2x2 block starting at `blockStart` in the previous level, which the tile
 // stores with `stride` texels per row. `coords` is the output texel's position in its own level.
 fn pick(coords: vec2u, blockStart: vec2u, level: u32, stride: u32) -> vec4f {
-    let h = cortaoHash(cortaoSeed(coords + vec2u(level * 7919u)));
+    // The frame seed changes the choice every frame when the occlusion is accumulated, and is 0 otherwise.
+    let h = cortaoHash(cortaoSeed(coords + vec2u(level * 7919u)) + u32(cortao.passParameters.y) * 0x9E3779B1u);
     let choice = vec2u(h & 1u, (h >> 1u) & 1u);
     let source = blockStart + choice;
     return tile[source.y * stride + source.x];

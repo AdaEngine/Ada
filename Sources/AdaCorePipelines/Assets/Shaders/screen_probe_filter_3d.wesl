@@ -4,7 +4,10 @@ import package::screen_probe_common::{
 };
 
 // The spatial filter of the screen probes (research.md R6). One workgroup per probe and one invocation per texel of
-// its map: the texel is averaged with the same texel of the probes of the surrounding 3x3 tiles, regular and extra.
+// its map: the texel is averaged with the same texel of the probes of the surrounding tiles, regular and extra: its
+// bounced light over 3x3 tiles, its sky over 5x5. Every probe settles on a small error of its own in the sky it sees,
+// from where its rays sample the scene field, and over 3x3 tiles those errors still show as blotches of a tile or two
+// on open ground. The bounced light keeps the narrower reach, where the guided rays of each probe pay off.
 // A neighbour counts when it lies on this probe's plane, faces the same way, and the point its ray hit, seen from
 // this probe, lies within the texel's cone, so that a neighbour on the other side of a wall does not leak light.
 
@@ -63,8 +66,10 @@ fn screen_probe_filter(
     let last = vec2i(grid.tiles.xy) - vec2i(1);
     var sum = own;
     var total = 1.0;
-    for (var y = -1; y <= 1; y += 1) {
-        for (var x = -1; x <= 1; x += 1) {
+    var skySum = own.a;
+    var skyTotal = 1.0;
+    for (var y = -2; y <= 2; y += 1) {
+        for (var x = -2; x <= 2; x += 1) {
             let neighbourTile = tile + vec2i(x, y);
             if any(neighbourTile < vec2i(0)) || any(neighbourTile > last) {
                 continue;
@@ -98,10 +103,15 @@ fn screen_probe_filter(
                     continue;
                 }
                 let weight = facing * facing * facing * facing;
-                sum += textureLoad(radianceAtlas, otherTexel, 0) * weight;
-                total += weight;
+                let value = textureLoad(radianceAtlas, otherTexel, 0);
+                skySum += value.a * weight;
+                skyTotal += weight;
+                if abs(x) <= 1 && abs(y) <= 1 {
+                    sum += value * weight;
+                    total += weight;
+                }
             }
         }
     }
-    textureStore(filteredAtlas, texel, sum / total);
+    textureStore(filteredAtlas, texel, vec4f(sum.rgb / total, skySum / skyTotal));
 }

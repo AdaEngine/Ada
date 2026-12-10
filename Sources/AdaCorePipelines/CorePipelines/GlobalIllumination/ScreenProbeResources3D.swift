@@ -6,10 +6,13 @@ import Foundation
 import Math
 
 /// Internal switches of the screen probes, for tests that compare the guided trace with the unguided one. A render
-/// world without it guides the rays.
+/// world without it guides the rays and filters the pixels' light over time.
 struct ScreenProbeTuning3D: Resource {
     /// Guide each probe's rays toward the bright directions of its history (research.md R5).
     var guidesRays = true
+    /// Blend each pixel's resolved light with its history (research.md R14). Without it the image shows the probes'
+    /// own light, as the tests of the probes' temporal behaviour measure it.
+    var filtersPixels = true
 }
 
 /// Matches `ProbeGrid` in the `screen_probe_*_3d.wesl` passes.
@@ -17,7 +20,8 @@ struct ScreenProbeGridUniform: Sendable {
     /// x, y: tile columns and rows; z: extra probe budget; w: frame.
     var tiles: SIMD4<UInt32>
     /// x: 1 when the previous frame's probes are a history of this one; y: 1 when the evaluation marks the probes;
-    /// z: 1 when the rays follow the history (research.md R5).
+    /// z: 1 when the rays follow the history (research.md R5); w: 1 when the previous frame's resolved pixel light is
+    /// a history of this one (research.md R14).
     var history: SIMD4<UInt32>
 }
 
@@ -43,6 +47,8 @@ final class ScreenProbeSet3D: @unchecked Sendable {
     let history: [RenderTexture]
     /// L1 harmonics of red, green, blue and the visible sky, four texels per probe.
     let harmonics: RenderTexture
+    /// The probe light resolved at every half-resolution pixel and filtered over time, which the shading passes read.
+    var pixels: ScreenProbePixels3D?
     /// Sky visibility and indirect light evaluated at every half-resolution pixel, for the debug views only.
     var evaluated: (sky: RenderTexture, indirect: RenderTexture)?
     var index = 0
@@ -109,6 +115,7 @@ struct ScreenProbeResources3D: Sendable {
     private var evaluatePipeline: (any ComputePipelineState)?
     private var filterPipeline: (any ComputePipelineState)?
     private var historyPipeline: (any ComputePipelineState)?
+    private var resolvePipeline: (any ComputePipelineState)?
     private var attemptedPipelines = false
     private var uniforms = FrameUniformCache3D<ScreenProbeGridUniform>()
 
@@ -151,8 +158,9 @@ struct ScreenProbeResources3D: Sendable {
             evaluatePipeline = pipeline(["ADA_PROBE_EVALUATE"], "screen_probe_trace_3d")
             filterPipeline = pipeline([], "screen_probe_filter_3d")
             historyPipeline = pipeline([], "screen_probe_history_3d")
+            resolvePipeline = pipeline([], "screen_probe_resolve_3d")
         }
-        let all = [placePipeline, extraPipeline, tracePipeline, evaluatePipeline, filterPipeline, historyPipeline]
+        let all = [placePipeline, extraPipeline, tracePipeline, evaluatePipeline, filterPipeline, historyPipeline, resolvePipeline]
         let ready = all.compactMap { $0 }
         return ready.count == all.count ? ready : nil
     }
@@ -161,7 +169,7 @@ struct ScreenProbeResources3D: Sendable {
     mutating func pipelineFailure(device: RenderDevice) -> String? {
         _ = pipelines(device: device)
         return GlobalIlluminationConditions3D.creationFailure(
-            of: [placePipeline, extraPipeline, tracePipeline, evaluatePipeline, filterPipeline, historyPipeline]
+            of: [placePipeline, extraPipeline, tracePipeline, evaluatePipeline, filterPipeline, historyPipeline, resolvePipeline]
         )
     }
 
@@ -183,7 +191,7 @@ struct ScreenProbeResources3D: Sendable {
         renderSize: SizeInt,
         inputs: Inputs,
         continuous: Bool,
-        guidesRays: Bool,
+        tuning: ScreenProbeTuning3D,
         evaluate: ScreenProbeEvaluation3D?,
         command: any CommandBuffer,
         device: RenderDevice
@@ -199,10 +207,16 @@ struct ScreenProbeResources3D: Sendable {
         set.frame &+= 1
         // New resources hold no history; the first frame after them, or after a cut, starts again.
         let hasHistory = !prepared.isNew && continuous && set.frame > 1
+        let half = inputs.depth.size
+        let pixelsAreNew = set.pixels?.size != half
+        if pixelsAreNew {
+            set.pixels = ScreenProbePixels3D(size: half)
+        }
+        let pixelHistory = hasHistory && !pixelsAreNew && tuning.filtersPixels
         let constants = uniforms.write(
             ScreenProbeGridUniform(
                 tiles: SIMD4(UInt32(grid.tiles.width), UInt32(grid.tiles.height), UInt32(grid.extraBudget), set.frame),
-                history: SIMD4(hasHistory ? 1 : 0, evaluate == .markers ? 1 : 0, guidesRays ? 1 : 0, 0)
+                history: SIMD4(hasHistory ? 1 : 0, evaluate == .markers ? 1 : 0, tuning.guidesRays ? 1 : 0, pixelHistory ? 1 : 0)
             ),
             view: view,
             device: device
@@ -292,9 +306,11 @@ struct ScreenProbeResources3D: Sendable {
         )
         history.dispatch(threadgroups: probeGroups)
         history.endComputePass()
+        guard let pixels = set.pixels, encodePixels(pixels, set: set, grid: gridBuffer, inputs: inputs, pipelines: pipelines, command: command) else {
+            return nil
+        }
 
         if evaluate != nil {
-            let half = inputs.depth.size
             if set.evaluated?.sky.size != half {
                 func texture(_ label: String) -> RenderTexture {
                     RenderTexture(size: half, scaleFactor: 1, format: .rgba_16f, debugLabel: label, usage: [.read, .storage])
@@ -312,6 +328,7 @@ struct ScreenProbeResources3D: Sendable {
                         .init(binding: 65, resource: .buffer(set.probes[set.index])),
                         .init(binding: 66, resource: .buffer(set.tiles[set.index])),
                         .init(binding: 67, resource: .sampledTexture(set.harmonics, mipLevel: nil)),
+                        .init(binding: 73, resource: .sampledTexture(pixels.light[set.index], mipLevel: nil)),
                         .init(binding: 47, resource: .storageTexture(evaluated.sky, mipLevel: 0)),
                         .init(binding: 48, resource: .storageTexture(evaluated.indirect, mipLevel: 0))
                     ]),
@@ -324,6 +341,42 @@ struct ScreenProbeResources3D: Sendable {
             set.evaluated = nil
         }
         return set
+    }
+
+    /// Resolves the probes at every half-resolution pixel and blends the result with the previous frame's (research.md
+    /// R14). False when the pass could not begin.
+    private func encodePixels(
+        _ pixels: ScreenProbePixels3D,
+        set: ScreenProbeSet3D,
+        grid: any Buffer,
+        inputs: Inputs,
+        pipelines: [any ComputePipelineState],
+        command: any CommandBuffer
+    ) -> Bool {
+        guard let pass = command.beginComputePass(ComputePassDescriptor(label: "Screen probe resolve")) else {
+            return false
+        }
+        let previous = 1 - set.index
+        pass.setComputePipelineState(pipelines[6])
+        pass.setResourceSet(
+            ComputeResourceSet(bindings: [
+                .init(binding: 0, resource: .sampledTexture(inputs.depth, mipLevel: nil)),
+                .init(binding: 7, resource: .buffer(inputs.view)),
+                .init(binding: 21, resource: .sampledTexture(inputs.normal, mipLevel: nil)),
+                .init(binding: 40, resource: .buffer(grid)),
+                .init(binding: 65, resource: .buffer(set.probes[set.index])),
+                .init(binding: 66, resource: .buffer(set.tiles[set.index])),
+                .init(binding: 67, resource: .sampledTexture(set.harmonics, mipLevel: nil)),
+                .init(binding: 69, resource: .sampledTexture(pixels.light[previous], mipLevel: nil)),
+                .init(binding: 70, resource: .storageTexture(pixels.light[set.index], mipLevel: 0)),
+                .init(binding: 71, resource: .sampledTexture(pixels.depth[previous], mipLevel: nil)),
+                .init(binding: 72, resource: .storageTexture(pixels.depth[set.index], mipLevel: 0))
+            ]),
+            index: 0
+        )
+        pass.dispatch(threadgroups: SIMD3((pixels.size.width + 7) / 8, (pixels.size.height + 7) / 8, 1))
+        pass.endComputePass()
+        return true
     }
 
     /// The counters of the view's last completed frame, downloaded on request.

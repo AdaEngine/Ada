@@ -187,7 +187,7 @@ public struct GlobalIllumination3DRenderNode: RenderNode {
             if let grid = ScreenProbeGrid3D(renderSize: size) {
                 snapshot.regularProbes = grid.tileCount
                 snapshot.extraProbeBudget = grid.extraBudget
-                snapshot.probeMemoryBytes = grid.memoryBytes
+                snapshot.probeMemoryBytes = grid.memoryBytes + ScreenProbePixels3D.bytes(size: SkyVisibility3DViews.halfSize(size))
             }
             statistics.record(snapshot, view: source.entityId, probes: sky.latestProbes(view: source.entityId))
         }

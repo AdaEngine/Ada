@@ -216,7 +216,10 @@ public struct ScreenSpaceReflectionRenderNode: RenderNode {
                 } ?? false
                 bakedLighting = target.irradianceGridActive || lightmapped
             }
+            // The main pass has already applied the probes' sky visibility. Replacing that light with a raw
+            // environment lookup would light closed rooms, so use scalar AO on the existing indirect light.
             let bentNormalLighting = pipeline.supportsBentNormalLighting && bentNormals && !bakedLighting
+                && context.world.getResource(SkyVisibility3DViews.self)?.viewsUsingResolvedLight.contains(source.entityId) != true
             uniform.diffuseGI.w = bentNormalLighting ? 1 : 0
             let proceduralPipeline = uniform.supportsProceduralComposite ? pipeline.proceduralRenderPipeline : nil
             let constants = scratch.cache.write(uniform, view: source.entityId, device: renderDevice.renderDevice)

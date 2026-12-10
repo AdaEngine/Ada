@@ -183,6 +183,27 @@ extension Render3DGPUTests {
             #expect(snapshot.memoryBytes > 0 && snapshot.memoryBytes <= 256 * 1024 * 1024)
         }
 
+        @Test("CORTAO preserves dynamic sky occlusion in a closed room")
+        func cortaoPreservesDynamicSkyOcclusion() async throws {
+            let room = try await Self.room()
+            let open = try await room.render(frames: 4)
+            let skyLight = Self.light(open, Self.wallPixel)
+            try #require(skyLight > 0.2)
+
+            try room.setMethod(.dynamic)
+            try room.scene.configure {
+                $0.ambientOcclusion = ScreenSpaceAO3D(isEnabled: true, technique: .cortao, bentNormals: true)
+            }
+            let closed = try await room.settle()
+            try #require(room.snapshot?.active == .dynamic)
+            let world = try #require(room.scene.app.getSubworldBuilder(by: .renderWorld))
+            let scratch = try #require(world.getResource(ScreenQuality3DScratch.self))
+            try #require(scratch.bentNormalViews.contains(room.scene.camera.id), "CORTAO must have produced its bent normals")
+            try Self.save(closed, "gi-room-cortao-closed")
+            let brightest = Self.brightest(closed)
+            #expect(brightest <= skyLight * 0.05, "CORTAO restored blocked sky light: \(brightest) versus \(skyLight) unoccluded")
+        }
+
         @Test("Removing and returning walls settles within thirty frames")
         func runtimeEdits() async throws {
             let room = try await Self.room()

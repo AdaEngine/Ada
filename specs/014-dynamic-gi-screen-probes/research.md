@@ -171,3 +171,14 @@ behaviour cited here was read from the code at commit `b9a6c4ed` (Milestone 2).
   the render size changes, and the history is dropped then, as Milestone 2 drops its screen resources. Budgets are
   stated at 1920x1080 render resolution. Camera cuts drop the history when the camera moves farther than the
   field's finest range in one frame or the projection changes.
+
+## R14. Resolve screen-probe light before shading
+
+The half-resolution resolve gathers L1 harmonics from the probes around each surface. It reprojects each surface
+into the previous frame's jittered view projection and blends bilinear history taps that match its depth and normal.
+A viewport change drops the history. The current probes bound the history so that changes in light can reach the
+screen quickly. At full resolution the shading pass weights the four nearby surface samples by depth and normal
+and evaluates their harmonics around the shading normal. Empty prepass samples have no weight at opaque surfaces.
+
+Each half-resolution pixel uses four `rgba16float` texels for the light and one `rgba16float` texel for view depth
+and normal. The two sets of textures add 39.55 MiB at 1920x1080. The final GPU time is measured by SC-303.

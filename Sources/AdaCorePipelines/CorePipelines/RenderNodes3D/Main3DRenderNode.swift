@@ -486,6 +486,7 @@ public struct Main3DRenderNode: RenderNode {
             skyPass.wrappedValue.isEnabled = probes != nil
             defer { skyPass.wrappedValue.isEnabled = false }
             if let probes {
+                sky.viewsUsingResolvedLight.insert(source.entityId)
                 bindGlobalIllumination(probes: probes, view: source.entityId, renderPass: renderPass)
             }
 
@@ -541,14 +542,12 @@ public struct Main3DRenderNode: RenderNode {
     }
 
     /// Binds the visibility of the directional lights (the sun in alpha), the prepass normals that its upsampling
-    /// weighs texels by and that size the probe tiles, and the screen probes that carry the sky and the bounced light.
+    /// weighs texels by, and the screen probe light resolved at every pixel that carries the sky and the bounced light.
     private func bindGlobalIllumination(probes: ScreenProbeSet3D, view: Entity.ID, renderPass: RenderCommandEncoder) {
         renderPass.setResourceSet(.init(bindings: [
             .init(binding: 63, shaderStages: .fragment, resource: .texture(sky.latestDirectionalVisibility(view: view) ?? Self.unblockedLights)),
             .init(binding: 64, shaderStages: .fragment, resource: .texture(sky.latestNormals(view: view) ?? Self.noSurface)),
-            .init(binding: 65, shaderStages: .fragment, resource: .storageBuffer(probes.probes[probes.index])),
-            .init(binding: 66, shaderStages: .fragment, resource: .storageBuffer(probes.tiles[probes.index])),
-            .init(binding: 67, shaderStages: .fragment, resource: .texture(probes.harmonics))
+            .init(binding: 65, shaderStages: .fragment, resource: .texture(probes.pixels?.light[probes.index] ?? Self.noProbeLight))
         ]), index: 0)
     }
 
@@ -563,6 +562,9 @@ public struct Main3DRenderNode: RenderNode {
 
     /// As normals, no surface, so that upsampling falls back to bilinear weights.
     private static let noSurface = Texture2D(image: Image(width: 1, height: 1, color: .black))
+
+    /// No probe light: zero harmonics, so no sky and no bounced light, until the probes have resolved a frame.
+    private static let noProbeLight = Texture2D(image: Image(width: 1, height: 1, color: .clear))
 
     /// No directional light is blocked.
     private static let unblockedLights = Texture2D(image: Image(width: 1, height: 1, color: .white))

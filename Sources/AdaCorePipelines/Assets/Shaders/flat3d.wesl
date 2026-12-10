@@ -3,7 +3,6 @@ import ada_engine::tonemapping::adaLinearToSrgb;
 import ada_engine::shadow_pcf::{adaDirectionalShadowPCF, adaDirectionalShadowPCSS, adaNearestShadowDepth};
 import ada_engine::baked_diffuse::adaBakedDiffuse;
 import ada_engine::distance_field::{adaDistanceFieldVisibility, distanceField};
-@if(ADA_SKY_VISIBILITY) import package::screen_probe_common::{screenProbeWeights, screenProbeIrradiance, screenProbeSky, ScreenProbeWeights};
 @if(ADA_MORPH) import ada_engine::morph::applyMorph;
 
 // WESL port of flat3d.glsl. Retained resources keep their original binding slots.
@@ -132,7 +131,9 @@ struct SurfaceLighting3DUniform {
 @if(ADA_DECALS) @group(0) @binding(54) var decalAtlas: texture_2d<f32>;
 @if(ADA_DECALS) @group(0) @binding(55) var decalSampler: sampler;
 // Dynamic global illumination (specifications 013 and 014). The sky and the bounced light come from the screen probes,
-// whose records and harmonics `screen_probe_common` binds at 65, 66 and 67.
+// resolved at every half-resolution pixel and filtered over time (`screen_probe_resolve_3d`): the L1 harmonics of red,
+// green, blue and the visible sky, as four texels in a 2x2 block per pixel.
+@if(ADA_SKY_VISIBILITY) @group(0) @binding(65) var u_ProbeLight: texture_2d<f32>;
 // The part of each directional light that the scene field lets through: the additional lights in rgb, in their order,
 // and the sun in alpha.
 @if(ADA_SKY_VISIBILITY) @group(0) @binding(63) var u_DirectionalVisibility: texture_2d<f32>;
@@ -578,23 +579,58 @@ fn samplePrefiltered(inputDirection: vec3f, roughness: f32) -> vec3f {
 // The screen probe light of the fragment: rgb the bounced light, alpha the visible sky, as irradiance over pi around
 // the shading normal. Set once per fragment by `adaPrepareProbeLight`.
 @if(ADA_SKY_VISIBILITY) var<private> g_ProbeLight: vec4f = vec4f(0.0, 0.0, 0.0, 1.0);
-// The probes and weights behind `g_ProbeLight`, reused for the sky around the reflection.
-@if(ADA_SKY_VISIBILITY) var<private> g_ProbeWeights: ScreenProbeWeights;
+// The harmonics behind `g_ProbeLight`, reused for the sky around the reflection.
+@if(ADA_SKY_VISIBILITY) var<private> g_ProbeHarmonics: array<vec4f, 4>;
 
-// Evaluates the screen probes at the fragment (research.md R7), with the shading normal in view space.
+// The irradiance over pi of L1 harmonics around a direction: the cosine lobe convolved with L1, pi Y0 L0 and
+// 2 pi / 3 Y1 L1, over pi.
+@if(ADA_SKY_VISIBILITY)
+fn adaHarmonicIrradiance(coefficients: vec4f, direction: vec3f) -> f32 {
+    return max(0.282095 * coefficients.x + 0.325735 * dot(coefficients.yzw, direction), 0.0);
+}
+
+// Reads the resolved probe light at the fragment (research.md R7, R14) and evaluates it with the shading normal in
+// view space. The half-resolution texels are weighted as in `adaDirectionalVisibility`, by how well their prepass
+// surface matches the fragment, so that light does not bleed across a silhouette or a crease.
 @if(ADA_SKY_VISIBILITY)
 fn adaPrepareProbeLight(shadingNormal: vec3f) {
     let inverseView = upperLeft(ibl.u_EnvironmentInverseView);
-    // The probes stand on the side of a surface that faces the camera.
-    var geometric = Input.viewNormal;
-    if dot(geometric, -Input.viewPosition) < 0.0 {
-        geometric = -geometric;
+    let size = vec2i(textureDimensions(u_GlobalIlluminationNormals, 0));
+    let coordinate = Input.position.xy * 0.5 - vec2f(0.5);
+    let base = vec2i(floor(coordinate));
+    let t = coordinate - floor(coordinate);
+    let depth = abs(Input.viewPosition.z);
+    let normal = normalize(inverseView * Input.viewNormal);
+    var sum = array<vec4f, 4>(vec4f(0.0), vec4f(0.0), vec4f(0.0), vec4f(0.0));
+    var total = 0.0;
+    for (var i = 0; i < 4; i += 1) {
+        let offset = vec2i(i & 1, i >> 1);
+        let texel = clamp(base + offset, vec2i(0), size - vec2i(1));
+        let bilinear = abs(1.0 - f32(offset.x) - t.x) * abs(1.0 - f32(offset.y) - t.y);
+        let surface = textureLoad(u_GlobalIlluminationNormals, texel, 0);
+        if surface.z <= 0.0 {
+            continue;
+        }
+        let facing = abs(dot(adaDecodeNormal(surface.xy), normal));
+        let weight = (bilinear + 0.001) * exp(-abs(surface.z - depth) / (0.02 * depth + 0.02)) * facing * facing * facing * facing;
+        for (var channel = 0; channel < 4; channel += 1) {
+            sum[channel] += textureLoad(u_ProbeLight, texel * 2 + vec2i(channel & 1, channel >> 1), 0) * weight;
+        }
+        total += weight;
     }
-    let tiles = (textureDimensions(u_GlobalIlluminationNormals, 0) + vec2u(7u)) / 8u;
-    g_ProbeWeights = screenProbeWeights(
-        Input.position.xy, Input.worldPosition, normalize(inverseView * geometric), abs(Input.viewPosition.z), tiles
-    );
-    g_ProbeLight = screenProbeIrradiance(g_ProbeWeights, normalize(inverseView * shadingNormal));
+    let direction = normalize(inverseView * shadingNormal);
+    let nearest = clamp(vec2i(Input.position.xy * 0.5), vec2i(0), size - vec2i(1));
+    for (var channel = 0; channel < 4; channel += 1) {
+        if total < 1.0e-6 {
+            // At a tight crease the prepass and shading normals may disagree on all four taps. Preserve the light
+            // of the nearest resolved sample when there is no compatible tap.
+            g_ProbeHarmonics[channel] = textureLoad(u_ProbeLight, nearest * 2 + vec2i(channel & 1, channel >> 1), 0);
+        } else {
+            g_ProbeHarmonics[channel] = sum[channel] / total;
+        }
+        g_ProbeLight[channel] = adaHarmonicIrradiance(g_ProbeHarmonics[channel], direction);
+    }
+    g_ProbeLight.a = min(g_ProbeLight.a, 1.0);
 }
 
 @if(ADA_SKY_VISIBILITY)
@@ -606,7 +642,7 @@ fn adaSkyVisibility() -> f32 {
 // evaluation as the diffuse sky, narrowed for smooth surfaces so that a glossy floor in a closed room stays dark.
 @if(ADA_SKY_VISIBILITY)
 fn adaReflectionVisibility(direction: vec3f, roughness: f32) -> f32 {
-    let seen = screenProbeSky(g_ProbeWeights, normalize(direction));
+    let seen = min(adaHarmonicIrradiance(g_ProbeHarmonics[3], normalize(direction)), 1.0);
     return pow(clamp(seen, 0.0, 1.0), 1.0 + 2.0 * (1.0 - clamp(roughness, 0.0, 1.0)));
 }
 

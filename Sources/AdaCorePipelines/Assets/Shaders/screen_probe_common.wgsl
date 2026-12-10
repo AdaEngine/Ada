@@ -11,6 +11,8 @@ const PROBE_DIRECTIONS: u32 = 8u;
 const PROBE_VALID: u32 = 1u;
 const PROBE_REGULAR: u32 = 2u;
 const PROBE_EXTRA: u32 = 4u;
+// The L0 coefficient of a whole visible sky: its irradiance over pi is 1.
+const PROBE_SKY_ONLY: f32 = 3.5449077;
 // A sub-tile whose centre gets less interpolation weight than this from the regular probes places an extra probe.
 const PROBE_EXTRA_THRESHOLD: f32 = 0.05;
 
@@ -87,6 +89,12 @@ fn probeSlot(tile: vec4u, index: u32) -> u32 {
 
 fn probeAtlasOrigin(probe: u32) -> vec2i {
     return vec2i(i32((probe % PROBE_ATLAS_ROW) * PROBE_DIRECTIONS), i32((probe / PROBE_ATLAS_ROW) * PROBE_DIRECTIONS));
+}
+
+// The L1 harmonics of one channel of a probe: red, green, blue or the sky, as (L0, L1x, L1y, L1z).
+fn probeCoefficients(probe: u32, channel: i32) -> vec4f {
+    let origin = vec2i(i32((probe % PROBE_ATLAS_ROW) * 4u), i32(probe / PROBE_ATLAS_ROW));
+    return textureLoad(probeHarmonics, origin + vec2i(channel, 0), 0);
 }
 
 // The irradiance of a probe's harmonics around a direction, divided by pi: rgb the bounced light, alpha the visible sky.

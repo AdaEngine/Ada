@@ -104,7 +104,9 @@ extension Render3DGPUTests.ScreenProbes {
         func flicker(guided: Bool) async throws -> Float {
             let room = try await Self.bounceRoom()
             let renderWorld = try #require(room.scene.app.getSubworldBuilder(by: .renderWorld))
-            renderWorld.insertResource(ScreenProbeTuning3D(guidesRays: guided))
+            // The probes' own light: the pixels' temporal filter would hide the change the rays make (human decision,
+            // 2026-12-09).
+            renderWorld.insertResource(ScreenProbeTuning3D(guidesRays: guided, filtersPixels: false))
             try room.setMethod(.dynamic)
             _ = try await room.settle()
             try room.scene.configure { $0.globalIlluminationDebugView = .indirectLight }

@@ -7,7 +7,7 @@
 @if(!ADA_PROBE_EVALUATE) import package::screen_probe_previous::{ProbeHistory, probePreviousLight};
 @if(ADA_PROBE_EVALUATE) import package::global_illumination_trace_3d::{sky, depthImage, normalImage, worldPosition, decodeNormal};
 @if(ADA_PROBE_EVALUATE) import package::screen_probe_common::{
-    screenProbeLight, probeRecords, probeTiles, probeIrradiance, probeIsValid, probeNormal, probePixel, probeSlot,
+    probeRecords, probeTiles, probeIrradiance, probeIsValid, probeNormal, probePixel, probeSlot,
     PROBE_TILE_HALF
 };
 
@@ -20,8 +20,9 @@
 // the temporal pass and the projection to spherical harmonics follow (`screen_probe_filter_3d`,
 // `screen_probe_history_3d`).
 //
-// ADA_PROBE_EVALUATE evaluates the probes at every half-resolution pixel for the sky visibility and indirect light
-// debug views, with the prepass normal, and marks the probes on the indirect light for the screen probe view.
+// ADA_PROBE_EVALUATE evaluates the resolved probe light (`screen_probe_resolve_3d`) at every half-resolution pixel for
+// the sky visibility and indirect light debug views, with the prepass normal, and marks the probes on the indirect
+// light for the screen probe view.
 
 // Cone radius per unit of distance, as Milestone 2's sky cones: a wider cone darkens what it sees through openings
 // smaller than its footprint.
@@ -42,6 +43,8 @@ struct ProbeGrid {
 @if(!ADA_PROBE_EVALUATE) @group(0) @binding(45) var distanceAtlas: texture_storage_2d<r32float, write>;
 @if(ADA_PROBE_EVALUATE) @group(0) @binding(47) var skyOutput: texture_storage_2d<rgba16float, write>;
 @if(ADA_PROBE_EVALUATE) @group(0) @binding(48) var indirectOutput: texture_storage_2d<rgba16float, write>;
+// The resolved probe light: the L1 harmonics of red, green, blue and the sky, a 2x2 block of texels per pixel.
+@if(ADA_PROBE_EVALUATE) @group(0) @binding(73) var pixelLight: texture_2d<f32>;
 
 // The cosine-weighted solid angle of each texel above the probe's plane, and the rays the texels receive: how many,
 // and the index of the first. Each ray knows its texel and its place among the texel's rays.
@@ -375,7 +378,12 @@ fn screen_probe_trace(@builtin(global_invocation_id) id: vec3u) {
         normal = -normal;
     }
     let tiles = (vec2u(size) + vec2u(PROBE_TILE_HALF - 1u)) / PROBE_TILE_HALF;
-    let light = screenProbeLight(vec2f(pixel) * 2.0 + vec2f(1.0), position, normal, normal, prepass.z, tiles);
+    var light = vec4f(0.0);
+    for (var channel = 0; channel < 4; channel += 1) {
+        let coefficients = textureLoad(pixelLight, pixel * 2 + vec2i(channel & 1, channel >> 1), 0);
+        light[channel] = max(0.282095 * coefficients.x + 0.325735 * dot(coefficients.yzw, normal), 0.0);
+    }
+    light.a = min(light.a, 1.0);
     textureStore(skyOutput, pixel, vec4f(light.a, length(sky.camera.xyz - position), 0.0, 0.0));
     var indirect = light.rgb;
     if grid.history.y == 1u {

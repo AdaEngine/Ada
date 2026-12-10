@@ -83,6 +83,8 @@ for relative in [
     "Tests/AdaEngineTests/Render3DScreenProbeTests.swift",
     "Tests/AdaEngineTests/Render3DScreenProbeTemporalTests.swift",
     "Tests/AdaEngineTests/Render3DScreenProbeLightingTests.swift",
+    "Tests/AdaEngineTests/Render3DScreenProbeNoiseTests.swift",
+    "Tests/AdaEngineTests/Render3DScreenProbeLeakTests.swift",
     "Tests/AdaEngineTests/Render3DSurfaceCacheTests.swift",
     "Tests/AdaEngineTests/Render3DDynamicIrradianceTests.swift",
     "Tests/AdaEngineTests/Render3DPathTracingTests.swift",
