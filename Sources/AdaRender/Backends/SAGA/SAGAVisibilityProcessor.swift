@@ -71,8 +71,11 @@
                 levels = (0..<count).map { _ in ResourceSlot<ResourceID>() }
                 context.queue.enqueue { [texture, levels] device in
                     let id = try await device.createTexture(.init(
-                        width: UInt32(size.width), height: UInt32(size.height), format: .r32Float,
-                        usage: [.textureBinding, .storageBinding], mipLevelCount: UInt32(count)
+                        width: UInt32(size.width),
+                        height: UInt32(size.height),
+                        format: .r32Float,
+                        usage: [.textureBinding, .storageBinding],
+                        mipLevelCount: UInt32(count)
                     ))
                     texture.fulfill(id)
                     for (index, level) in levels.enumerated() {
@@ -104,7 +107,9 @@
         init(context: SAGAContext) throws {
             self.context = context
             pipelines = try context.visibilityPipelines.withLock { cached in
-                if let cached { return cached }
+                if let cached {
+                    return cached
+                }
                 let compiled = try SAGAVisibilityPipelines(context: context)
                 cached = compiled
                 return compiled
@@ -135,7 +140,9 @@
                     ?? Pyramid(size: depth.size, context: context)
                 state.pyramid = pyramid
                 // Keep the CPU visibility path active during preparation or if creation failed.
-                guard pyramid.isReady else { return nil }
+                guard pyramid.isReady else {
+                    return nil
+                }
                 let candidateBytes = candidates.count * MemoryLayout<GPUVisibilityCandidate>.stride
                 let argumentBytes = draws.count * MemoryLayout<IndexedIndirectArguments>.stride
                 let slot = state.cursor
@@ -152,17 +159,24 @@
                     )
                     state.frames[slot] = frame
                 }
-                guard frame.isReady else { return nil }
+                guard frame.isReady else {
+                    return nil
+                }
                 state.cursor = (slot + 1) % state.frames.count
                 return (pyramid, frame)
             }
-            guard let (pyramid, frame) = prepared else { return nil }
+            guard let (pyramid, frame) = prepared else {
+                return nil
+            }
 
             var initializedDraws = draws
             for index in initializedDraws.indices { initializedDraws[index].instanceCount = 0 }
             let view = View(
-                projection: viewProjection, width: UInt32(depth.size.width), height: UInt32(depth.size.height),
-                count: UInt32(candidates.count), words: UInt32(instanceStride / 4)
+                projection: viewProjection,
+                width: UInt32(depth.size.width),
+                height: UInt32(depth.size.height),
+                count: UInt32(candidates.count),
+                words: UInt32(instanceStride / 4)
             )
             appendWrite(unsafe candidates.withUnsafeBytes { Array($0) }, to: frame.candidates, on: command)
             appendWrite(unsafe initializedDraws.withUnsafeBytes { Array($0) }, to: frame.arguments, on: command)
@@ -170,13 +184,18 @@
 
             let width = UInt32(depth.size.width), height = UInt32(depth.size.height)
             command.append { [pipelines] in
-                .dispatchCompute(pipeline: try pipelines.copy.get(), bindings: [:], workgroups: .init(x: (width + 7) / 8, y: (height + 7) / 8),
-                                 textures: [.init(binding: 0): try depth.slot.get(), .init(binding: 1): try pyramid.levels[0].get()])
+                .dispatchCompute(
+                    pipeline: try pipelines.copy.get(),
+                    bindings: [:],
+                    workgroups: .init(x: (width + 7) / 8, y: (height + 7) / 8),
+                    textures: [.init(binding: 0): try depth.slot.get(), .init(binding: 1): try pyramid.levels[0].get()]
+                )
             }
             for level in pyramid.levels.indices.dropFirst() {
                 command.append { [pipelines] in
                     .dispatchCompute(
-                        pipeline: try pipelines.reduce.get(), bindings: [:],
+                        pipeline: try pipelines.reduce.get(),
+                        bindings: [:],
                         workgroups: .init(x: (max(1, width >> level) + 7) / 8, y: (max(1, height >> level) + 7) / 8),
                         textures: [.init(binding: 0): try pyramid.levels[level - 1].get(), .init(binding: 1): try pyramid.levels[level].get()]
                     )
@@ -219,7 +238,9 @@
                       starts[candidate.draw] == nil || starts[candidate.draw] == candidate.destination else { return false }
                 starts[candidate.draw] = candidate.destination
                 counts[candidate.draw, default: 0] += 1
-                if counts[candidate.draw, default: 0] > Int(draws[Int(candidate.draw)].instanceCount) { return false }
+                if counts[candidate.draw, default: 0] > Int(draws[Int(candidate.draw)].instanceCount) {
+                    return false
+                }
             }
             let segments = starts.map { (start: UInt64($0.value), end: UInt64($0.value) + UInt64(draws[Int($0.key)].instanceCount)) }
                 .sorted { $0.start < $1.start }

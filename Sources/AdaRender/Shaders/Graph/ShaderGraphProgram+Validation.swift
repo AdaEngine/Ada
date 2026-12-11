@@ -57,7 +57,6 @@ extension ShaderGraphProgram {
         #endif
     }
 
-
     /// Inserts the graph program into its renderer template.
     public func inserting(in template: String) -> String {
         return template.replacingOccurrences(of: "// ADA_GRAPH_SOURCE_MARKER", with: source)

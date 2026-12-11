@@ -59,8 +59,10 @@ struct SAGAMetalNativeSubmissionTests {
 
         var events: [String] = []
         try await MetalInterop.submitSAGAMetalPass(
-            on: device, label: "Read previous pass",
-            textures: [.init(source), .init(destination, access: .write)], buffers: [.init(vertices)],
+            on: device,
+            label: "Read previous pass",
+            textures: [.init(source), .init(destination, access: .write)],
+            buffers: [.init(vertices)],
             onCommitted: { events.append("committed") }
         ) { commandBuffer, textures, buffers in
             try #require(textures.count == 2)
@@ -68,9 +70,17 @@ struct SAGAMetalNativeSubmissionTests {
             events.append("recorded")
             let blit = try #require(commandBuffer.makeBlitCommandEncoder())
             let origin = MTLOrigin(x: 0, y: 0, z: 0)
-            blit.copy(from: textures[0], sourceSlice: 0, sourceLevel: 0, sourceOrigin: origin,
-                      sourceSize: MTLSize(width: 2, height: 2, depth: 1), to: textures[1],
-                      destinationSlice: 0, destinationLevel: 0, destinationOrigin: origin)
+            blit.copy(
+                from: textures[0],
+                sourceSlice: 0,
+                sourceLevel: 0,
+                sourceOrigin: origin,
+                sourceSize: MTLSize(width: 2, height: 2, depth: 1),
+                to: textures[1],
+                destinationSlice: 0,
+                destinationLevel: 0,
+                destinationOrigin: origin
+            )
             blit.endEncoding()
         }
         #expect(events == ["recorded", "committed"])
@@ -100,9 +110,13 @@ struct SAGAMetalNativeSubmissionTests {
         let extent = MTLSize(width: 64, height: 64, depth: 1)
         let descriptor = MTLRasterizationRateMapDescriptor(screenSize: extent)
         for index in 0..<layers {
-            descriptor.setLayer(MTLRasterizationRateLayerDescriptor(
-                horizontal: index == 0 ? [0.25, 0.5, 1, 0.5] : [1, 0.5, 0.5, 0.25],
-                vertical: [0.5, 1, 0.5, 0.25]), at: index)
+            descriptor.setLayer(
+                MTLRasterizationRateLayerDescriptor(
+                    horizontal: index == 0 ? [0.25, 0.5, 1, 0.5] : [1, 0.5, 0.5, 0.25],
+                    vertical: [0.5, 1, 0.5, 0.25]
+                ),
+                at: index
+            )
         }
         let native = try #require(metal.makeRasterizationRateMap(descriptor: descriptor))
         let map = try MetalInterop.rasterizationRateMap(native, layer: layer)
@@ -130,8 +144,10 @@ struct SAGAMetalNativeSubmissionTests {
             """)
         let vertex = try #require(module.getShader(for: .vertex))
         let pipeline = device.createRenderPipeline(from: RenderPipelineDescriptor(
-            vertex: vertex, fragment: module.getShader(for: .fragment),
-            debugName: "Foveated geometry regression", backfaceCulling: false,
+            vertex: vertex,
+            fragment: module.getShader(for: .fragment),
+            debugName: "Foveated geometry regression",
+            backfaceCulling: false,
             depthStencilDescriptor: .init(isDepthWriteEnabled: true, depthCompareOperator: .always),
             depthPixelFormat: .depth_32f,
             colorAttachments: colors.map { _ in .init(format: .rgba8) }
@@ -152,9 +168,17 @@ struct SAGAMetalNativeSubmissionTests {
             on: device, label: "Read foveated depth", textures: [.init(depth)], buffers: [.init(readback, access: .write)]
         ) { commands, textures, buffers in
             let blit = try #require(commands.makeBlitCommandEncoder())
-            blit.copy(from: textures[0], sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
-                      sourceSize: extent, to: buffers[0], destinationOffset: 0,
-                      destinationBytesPerRow: 256, destinationBytesPerImage: 16_384)
+            blit.copy(
+                from: textures[0],
+                sourceSlice: 0,
+                sourceLevel: 0,
+                sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+                sourceSize: extent,
+                to: buffers[0],
+                destinationOffset: 0,
+                destinationBytesPerRow: 256,
+                destinationBytesPerImage: 16_384
+            )
             blit.endEncoding()
         }
         let depthBytes = try await readback.readData()
