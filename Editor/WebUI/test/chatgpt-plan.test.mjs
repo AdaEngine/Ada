@@ -293,3 +293,37 @@ test("Plan cards belong to the verified account and connection", () => {
   studio.billingMode = "byok";
   assert.equal(identity(studio), "plan:model");
 });
+
+test("Plan actions recheck the card owner after refreshing the connection", async () => {
+  let connectionID = "original";
+  const provider = {
+    id: "plan",
+    transport: "chatgpt-plan",
+    hosted: true,
+    models: [{ id: "fixture", tools: true }],
+  };
+  const { plan, studio } = makePlan(async (path) =>
+    path === endpoint
+      ? { status: "connected", accountID: "ada-owner", connectionID }
+      : [provider],
+  );
+  Object.assign(studio, {
+    document: { id: "open-project" },
+    billingMode: "chatgpt-plan",
+    chatGPTPlan: plan,
+    providerID: provider.id,
+    modelID: provider.models[0].id,
+    model: provider.models[0],
+  });
+  await plan.refresh();
+  const expectedOwner = identity(studio);
+  assert.ok(expectedOwner);
+
+  connectionID = "replacement";
+  await assert.rejects(
+    runAgent(studio, "Submit old form", { expectedOwner }),
+    /Card unavailable/,
+  );
+  assert.notEqual(identity(studio), expectedOwner);
+  assert.ok(!studio.running);
+});
