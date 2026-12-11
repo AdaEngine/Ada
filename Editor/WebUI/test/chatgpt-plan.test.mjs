@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ChatGPTPlan } from "../src/chatgpt-plan.js";
 import { runAgent } from "../src/agent.js";
+import { identity } from "../src/chat.js";
+import { editSurface } from "../src/chat-ui-controller.js";
 
 const endpoint = "/v1/ai/chatgpt-plan";
 const origin = "https://playground.adaengine.org";
@@ -254,4 +256,40 @@ test("plan streams on its own HTTP route without using an Ada wallet or API key"
     globalThis.fetch = originalFetch;
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test("Plan cards belong to the verified account and connection", () => {
+  const studio = {
+    billingMode: "chatgpt-plan",
+    account: { id: "ada-owner" },
+    providerID: "plan",
+    modelID: "model",
+    chatGPTPlan: { connection: { status: "connected", connectionID: "first" } },
+    session: { id: "main" },
+    chat: { surfaces: [] },
+  };
+  const owner = identity(studio);
+  assert.ok(owner);
+  studio.chat.surfaces.push({
+    id: "form",
+    generation: "one",
+    sessionID: "main",
+    owner,
+    status: "ready",
+  });
+  studio.account.id = "different-owner";
+  assert.throws(
+    () => editSurface(studio, "form", "one", "/value", "x"),
+    /Card unavailable/,
+  );
+  studio.account.id = "ada-owner";
+  studio.chatGPTPlan.connection.connectionID = "replacement";
+  assert.throws(
+    () => editSurface(studio, "form", "one", "/value", "x"),
+    /Card unavailable/,
+  );
+  studio.chatGPTPlan.connection = null;
+  assert.equal(identity(studio), null);
+  studio.billingMode = "byok";
+  assert.equal(identity(studio), "plan:model");
 });

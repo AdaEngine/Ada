@@ -149,6 +149,19 @@ export async function runAgent(studio, text, options = {}) {
     );
   const controller = new AbortController(),
     owner = identity(studio);
+  if (
+    (options.expectedOwner && owner !== options.expectedOwner) ||
+    (planConnection &&
+      (studio.billingMode !== "chatgpt-plan" ||
+        studio.account?.id !== planConnection.accountID ||
+        studio.chatGPTPlan?.connection?.connectionID !==
+          planConnection.connectionID ||
+        !owner))
+  ) {
+    throw new LocalizedError(
+      "Card unavailable: select its original agent and wait for the response to finish.",
+    );
+  }
   const providerID = studio.providerID,
     model = studio.modelID,
     billingMode = studio.billingMode,

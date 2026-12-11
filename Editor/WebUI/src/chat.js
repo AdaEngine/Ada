@@ -118,7 +118,23 @@ export const sessionMessages = (snapshot, id) =>
   snapshot.messages.filter(
     (m) => m.kind !== "studio-state" && (m.sessionID || "main") === id,
   );
-export const identity = (s) => `${s.providerID}:${s.modelID}`;
+export function identity(s) {
+  const agent = s.providerID + ":" + s.modelID;
+  if (s.billingMode !== "chatgpt-plan") return agent;
+  const connection = s.chatGPTPlan?.connection;
+  if (
+    connection?.status !== "connected" ||
+    !s.account?.id ||
+    !connection.connectionID
+  )
+    return null;
+  return JSON.stringify([
+    "chatgpt-plan",
+    s.account.id,
+    connection.connectionID,
+    agent,
+  ]);
+}
 export function editChat(studio, update) {
   studio.document.chat(update);
   studio.changed();
