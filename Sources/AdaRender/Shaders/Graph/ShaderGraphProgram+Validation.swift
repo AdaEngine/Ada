@@ -32,7 +32,10 @@ extension ShaderGraphProgram {
                 """ + "\n"
             let suffix = "\n@fragment fn main() -> @location(0) vec4f { return ada_graph_evaluate(vec2f(0.5)).color; }"
             do {
-                _ = try IndependentShaderCompiler().parseAndValidate(.wgsl(prefix + source + suffix))
+                let shader = prefix + source + suffix
+                try RenderShaderCompilerStack.run {
+                    _ = try IndependentShaderCompiler().parseAndValidate(.wgsl(shader))
+                }
             } catch ShaderFailure.diagnostics(let diagnostics) {
                 let diagnostic = diagnostics.first { $0.severity == .error } ?? diagnostics.first
                 let location = diagnostic?.span.flatMap { span -> Location? in

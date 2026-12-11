@@ -7748,13 +7748,19 @@
       },
       {
         "kind": "text",
-        "text": "• The Vulkan renderer (Windows or Linux) on a device that supports ray queries. It has been verified on an NVIDIA\n  GeForce RTX 4070 only.\n• Path tracing enabled on the view's environment. See the path tracing guide for the tracer itself.",
+        "text": "Enable path tracing on the view's environment and use a supported renderer.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
-        "text": "Metal, D3D12, Android and the browser keep the shader BVH.",
+        "text": "• The Vulkan renderer (Windows or Linux) on a device that supports ray queries. It has been verified on an NVIDIA\n  GeForce RTX 4070 only.\n• SAGA Metal on an Apple GPU that supports ray queries from fragment shaders. The same renderer uses the shader\n  BVH when the device exposure is limited to compute ray queries.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "D3D12, Android and the browser keep the shader BVH.",
         "level": 0,
         "links": []
       },
@@ -7850,7 +7856,7 @@
       },
       {
         "kind": "code",
-        "text": "if let status = statistics.snapshots[String(cameraID)] {\n    print(status.implementation)            // \"vulkan-ray-query\" or \"portable-shader-bvh\"\n    if let reason = status.intersectionFallback { print(\"Hardware not used: \\(reason)\") }\n    print(status.radianceCache ?? \"disabled\")\n    if let reason = status.radianceCacheFallback { print(reason) }\n}",
+        "text": "if let status = statistics.snapshots[String(cameraID)] {\n    print(status.implementation)            // \"metal-ray-query\", \"vulkan-ray-query\", or \"portable-shader-bvh\"\n    if let reason = status.intersectionFallback { print(\"Hardware not used: \\(reason)\") }\n    print(status.radianceCache ?? \"disabled\")\n    if let reason = status.radianceCacheFallback { print(reason) }\n}",
         "language": "swift",
         "links": []
       },

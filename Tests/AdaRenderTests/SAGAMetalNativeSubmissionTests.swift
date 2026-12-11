@@ -3,6 +3,9 @@
 import AdaUtils
 import Foundation
 import Metal
+#if canImport(MetalFX)
+import MetalFX
+#endif
 import Testing
 
 func metalSupportsRateMapLayers(_ count: Int) -> Bool {
@@ -11,6 +14,33 @@ func metalSupportsRateMapLayers(_ count: Int) -> Bool {
 
 @MainActor
 struct SAGAMetalNativeSubmissionTests {
+    #if canImport(MetalFX)
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["ADAENGINE_VALIDATE_WGSL"] == "1"))
+    func metalFXSpatialWritesAnUpscaledFrame() async throws {
+        let native = try #require(MTLCreateSystemDefaultDevice())
+        guard MTLFXSpatialScalerDescriptor.supportsDevice(native) else {
+            return
+        }
+        try RenderEngine.setupRenderEngine()
+        let device = try #require(unsafe RenderEngine.shared).renderDevice
+        let source = RenderTexture(size: [48, 48], scaleFactor: 1, format: .bgra8)
+        let output = RenderTexture(size: [64, 64], scaleFactor: 1, format: .bgra8)
+        let command = device.createCommandQueue().makeCommandBuffer()
+        let pass = command.beginRenderPass(.init(colorAttachments: [
+            .init(texture: source, operation: .init(loadAction: .clear, storeAction: .store), clearColor: .red)
+        ]))
+        pass.endRenderPass()
+        #expect(device.supportsSpatialUpscaling)
+        #expect(!command.encodeSpatialUpscale(source: source, destination: source))
+        try #require(command.encodeSpatialUpscale(source: source, destination: output))
+        command.commit()
+        let image = try #require(try await device.readImage(from: output))
+        #expect(output.size == [64, 64])
+        let pixel = image.getPixel(x: 32, y: 32)
+        #expect(pixel.red > 0.9 && pixel.green < 0.05 && pixel.blue < 0.05)
+    }
+    #endif
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["ADAENGINE_VALIDATE_WGSL"] == "1"))
     func platformPassReadsEarlierRendererWorkAndReportsCommit() async throws {
         try RenderEngine.setupRenderEngine()

@@ -3,6 +3,7 @@ import AdaStudioCore
 import Foundation
 
 enum EditorCLIAssetBundle {
+    static let archiveLimit = StudioSnapshot.maximumBytes + 1024 * 1024
     private static let manifestPath = "ada-manifest.json"
     private static let maxFileSize = 16 * 1024 * 1024
 
@@ -24,8 +25,7 @@ enum EditorCLIAssetBundle {
             report.entries = manifest.assets.map { ["path": $0, "kind": "asset"] }
                 + manifest.dependencies.map { ["path": $0, "kind": "dependency"] }
             if operands.first == "import" {
-                let root = try assetRoot(for: invocation.projectURL)
-                try importFiles(payload, at: root)
+                let root = try importAssets(payload, into: invocation.projectURL)
                 report.details["assetRoot"] = root.path
             }
         case "export":
@@ -39,6 +39,17 @@ enum EditorCLIAssetBundle {
         default:
             throw EditorCLIError.argument("Use 'assets inspect|export|import'.")
         }
+    }
+
+    static func importAssets(_ bundle: URL, into project: URL) throws {
+        let (_, payload) = try load(bundle)
+        _ = try importAssets(payload, into: project)
+    }
+
+    private static func importAssets(_ files: [StudioFile], into project: URL) throws -> URL {
+        let root = try assetRoot(for: project)
+        try importFiles(files, at: root)
+        return root
     }
 
     static func exportProject(at root: URL, to output: URL) throws {
@@ -84,7 +95,7 @@ enum EditorCLIAssetBundle {
     static func importProject(_ archive: URL, to root: URL) throws {
         let manager = FileManager.default
         guard !manager.fileExists(atPath: root.path) else { throw EditorCLIError.project("The destination project directory already exists.") }
-        let data = try regularData(at: archive, limit: StudioSnapshot.maximumBytes + 1024 * 1024)
+        let data = try regularData(at: archive, limit: archiveLimit)
         let files = try StudioArchive.decode(
             data,
             maximumBytes: StudioSnapshot.maximumBytes,
@@ -122,7 +133,7 @@ enum EditorCLIAssetBundle {
     }
 
     private static func load(_ bundle: URL) throws -> (Manifest, [StudioFile]) {
-        let archive = try regularData(at: bundle, limit: StudioSnapshot.maximumBytes + 1024 * 1024)
+        let archive = try regularData(at: bundle, limit: archiveLimit)
         let files = try StudioArchive.decode(
             archive,
             maximumBytes: StudioSnapshot.maximumBytes,

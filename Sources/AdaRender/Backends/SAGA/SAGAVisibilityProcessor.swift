@@ -16,10 +16,15 @@
         }
 
         init(context: SAGAContext) throws {
-            let compiler = IndependentShaderCompiler()
-            let copyArtifact = try compiler.compileCompute(.wgsl(SAGAVisibilityShaders.copy), to: context.shaderOutput)
-            let reduceArtifact = try compiler.compileCompute(.wgsl(SAGAVisibilityShaders.reduce), to: context.shaderOutput)
-            let compactArtifact = try compiler.compileCompute(.wgsl(SAGAVisibilityShaders.compact), to: context.shaderOutput)
+            let output = context.shaderOutput
+            let (copyArtifact, reduceArtifact, compactArtifact) = try RenderShaderCompilerStack.run {
+                let compiler = IndependentShaderCompiler()
+                return try (
+                    compiler.compileCompute(.wgsl(SAGAVisibilityShaders.copy), to: output),
+                    compiler.compileCompute(.wgsl(SAGAVisibilityShaders.reduce), to: output),
+                    compiler.compileCompute(.wgsl(SAGAVisibilityShaders.compact), to: output)
+                )
+            }
             context.queue.enqueue { [self] device in
                 copy.fulfill(try await device.createComputePipeline(copyArtifact))
                 reduce.fulfill(try await device.createComputePipeline(reduceArtifact))

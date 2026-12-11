@@ -113,6 +113,14 @@ package into a folder you choose. To inspect a model, extract the archive and us
 **Preview local GLB** to open a compatible file. Tools with Studio plugin packages
 can be added using **Install local plugin ZIP** and the usual project permissions.
 
+On macOS, use **Install in Ada Studio** on an asset's Store page to see the
+publisher and license and choose a destination. Ada asset bundles import into an
+existing project. Studio Tool ZIPs install for the selected project, where you
+can review the tool's permissions in **Project Settings → Studio Tools**.
+Portable project templates create a new project in the location you choose.
+Use **Download ZIP** on the Store to save the package. Studio also offers
+**Save ZIP** if it cannot import the package.
+
 The **External Asset Library** is an optional Studio plugin for Windows, macOS, and iPad.
 Install its Ada Asset Store ZIP under **Project Settings → Studio Tools → Install Plugin ZIP**.
 Use the same command to install a newer ZIP and review its access. API 3 packages run

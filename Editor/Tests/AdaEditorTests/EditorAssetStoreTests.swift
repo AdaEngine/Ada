@@ -36,6 +36,27 @@ import Testing
         #expect(asset.authorName == "Fixture Name\u{FFFD}")
     }
 
+    @Test func declaresPackageKindAndHandlesOlderListings() throws {
+        let decoder = JSONDecoder()
+        let base: [String: String] = [
+            "id": "fd12c886-1d2d-4e0c-a317-dff9d098ce2d", "title": "Forest", "authorName": "Creator",
+            "category": "textures", "license": "MIT"
+        ]
+        func listing(_ category: String, kind: String? = nil) throws -> EditorAssetStoreClient.Asset {
+            var metadata: [String: Any] = base
+            metadata["category"] = category
+            metadata["assetType"] = kind
+            metadata["bytes"] = 64
+            return try decoder.decode(EditorAssetStoreClient.Asset.self, from: JSONSerialization.data(withJSONObject: metadata))
+        }
+        #expect(try listing("textures").packageKind == .assetPack)
+        #expect(try listing("tools").packageKind == .addon)
+        #expect(try listing("templates").packageKind == .projectTemplate)
+        #expect(try listing("scripts", kind: "addon").packageKind == .addon)
+        #expect(try listing("tools", kind: "asset-pack").packageKind == .assetPack)
+        #expect(try listing("textures", kind: "future-format").packageKind == .downloadOnly)
+    }
+
     @Test func rejectsInvalidSearchBeforeNetworking() async {
         await #expect(throws: EditorAssetStoreClient.StoreError.self) {
             try await EditorAssetStoreClient().search(query: "x", category: nil, sort: "unknown")

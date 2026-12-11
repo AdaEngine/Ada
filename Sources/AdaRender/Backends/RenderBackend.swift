@@ -8,7 +8,7 @@
 import AdaUtils
 import Foundation
 import Math
-#if os(Windows) && SAGA_RENDER && canImport(SAGACompiler)
+#if ((os(Windows) && SAGA_RENDER) || SAGA_METAL) && canImport(SAGACompiler)
 import SAGAShaderIR
 #endif
 
@@ -73,7 +73,7 @@ public protocol RenderDevice: AnyObject, Sendable {
     /// Whether NVIDIA DLSS can run on this device, and why not when it cannot.
     var dlssStatus: DLSSRuntimeStatus { get }
 
-    /// Whether shaders can trace rays against acceleration structures (ray queries) on this device.
+    /// Whether fragment shaders can trace rays against acceleration structures on this device.
     var supportsRayQueries: Bool { get }
 
     /// Creates an acceleration structure, or nil when the device cannot trace rays.
@@ -179,6 +179,14 @@ public protocol Drawable: AnyObject, Sendable {
 package protocol RenderDeviceWithCommandCompletion {}
 
 extension RenderDevice {
+    package var usesSAGAMetal: Bool {
+        #if SAGA_METAL && canImport(SAGACompiler)
+        (self as? SAGARenderDevice)?.context.shaderOutput == .msl
+        #else
+        false
+        #endif
+    }
+
     package var usesWindowsNativeSAGA: Bool {
         #if os(Windows) && SAGA_RENDER && SAGA_NATIVE && canImport(SAGACompiler)
         guard let output = (self as? SAGARenderDevice)?.context.shaderOutput else {

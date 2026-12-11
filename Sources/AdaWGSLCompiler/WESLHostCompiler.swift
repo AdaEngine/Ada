@@ -37,9 +37,7 @@ public enum WESLHostCompiler {
         roots["package"] = packageRoot.resolvingSymlinksInPath().standardizedFileURL
         var linker = WESLLinker(roots: roots, features: features)
         let linked = try linker.link(module)
-        let validated = try IndependentShaderCompiler().parseAndValidate(.wgsl(linked.wgsl), capabilities: validationCapabilities)
-        let entries = validated.module.entryPoints.map { EntryPoint(name: $0.name, stage: $0.stage.rawValue) }
-        return Artifact(wgsl: linked.wgsl, sources: linked.sources, entryPoints: entries)
+        return try artifact(wgsl: linked.wgsl, sources: linked.sources)
     }
 
     /// Links WESL source held in memory as a module of the package at `packageRoot`, so it can import that package's
@@ -59,9 +57,15 @@ public enum WESLHostCompiler {
         var linker = WESLLinker(roots: roots, features: features)
         linker.sourceOverrides[module] = source
         let linked = try linker.link(module)
-        let validated = try IndependentShaderCompiler().parseAndValidate(.wgsl(linked.wgsl), capabilities: validationCapabilities)
-        let entries = validated.module.entryPoints.map { EntryPoint(name: $0.name, stage: $0.stage.rawValue) }
-        return Artifact(wgsl: linked.wgsl, sources: linked.sources, entryPoints: entries)
+        return try artifact(wgsl: linked.wgsl, sources: linked.sources)
+    }
+
+    private static func artifact(wgsl: String, sources: [String]) throws -> Artifact {
+        try ShaderCompilerStack.run {
+            let validated = try IndependentShaderCompiler().parseAndValidate(.wgsl(wgsl), capabilities: validationCapabilities)
+            let entries = validated.module.entryPoints.map { EntryPoint(name: $0.name, stage: $0.stage.rawValue) }
+            return Artifact(wgsl: wgsl, sources: sources, entryPoints: entries)
+        }
     }
 
     /// Links a file relative to an explicit shader package root.

@@ -150,12 +150,12 @@
         }
 
         #if SAGA_NATIVE || SAGA_METAL
-        /// Hardware ray queries are verified on the Vulkan backend only; Metal reports false until it has coverage.
         public var supportsRayQueries: Bool {
             #if SAGA_NATIVE
                 context.capabilities.features.contains(.rayQuery)
             #else
-                false
+                // Older SAGA builds expose compute ray queries only.
+                GPUFeature(rawValue: "renderRayQuery").map { context.capabilities.features.contains($0) } ?? false
             #endif
         }
 
