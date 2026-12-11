@@ -1,6 +1,6 @@
 # AdaEngine changelog
 
-## Unreleased
+## 1.1.0 (unreleased)
 
 ### Rendering and assets
 
@@ -30,4 +30,4 @@
 - Code that uses `EditorComponentReflection` or `EditorComponentReflectionRegistry` needs to migrate to `ComponentReflection` or `ComponentReflectionRegistry`, respectively. Related descriptor and field types now use `Reflected…` names. [Current reflection API](https://github.com/AdaEngine/Ada/blob/98ab5309e/Sources/AdaECS/Component/ComponentReflection.swift)
 - Added immersive visionOS scenes and the AdaWebPlayer WebAssembly export path. [Immersive visionOS](https://github.com/AdaEngine/Ada/pull/129) · [Web export](https://github.com/AdaEngine/Ada/blob/98ab5309e/Sources/AdaEngine/AdaEngine.docc/Building.md)
 
-[Full changelog since AdaEngine 0.1.1](https://github.com/AdaEngine/Ada/compare/0.1.1...98ab5309e9624a39e6dd85b920607aba84d0c3f0)
+[Full changelog since AdaEngine 0.1.1](https://github.com/AdaEngine/Ada/compare/0.1.1...2c8b930e3844145b4b89f6facdb3a022cac39c2e)

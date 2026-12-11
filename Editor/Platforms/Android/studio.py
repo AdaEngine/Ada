@@ -17,6 +17,7 @@ def main():
     parser.set_defaults(
         package=str(ROOT / "Editor"), product="AdaStudioMobile",
         application_id="org.adaengine.studio", label="Ada Studio",
+        version_name="1.1.0",
         activity="org.adaengine.studio.StudioActivity",
         java_source=[str(Path(__file__).with_name("StudioActivity.java"))],
         callback_url=[

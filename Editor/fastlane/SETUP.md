@@ -12,10 +12,10 @@ signing and Xcode's App Store Connect upload. This route does not require the
 Fastlane API key or a manually selected distribution profile:
 
 ```bash
-BUILD_NUMBER=20261010 MARKETING_VERSION=1.0.0 bundle exec fastlane upload_xcode target:ios
-BUILD_NUMBER=20261010 MARKETING_VERSION=1.0.0 bundle exec fastlane upload_xcode target:macos
-BUILD_NUMBER=20261010 MARKETING_VERSION=1.0.0 bundle exec fastlane upload_xcode target:visionos
-BUILD_NUMBER=20261010 MARKETING_VERSION=1.0.0 bundle exec fastlane upload_xcode target:player
+BUILD_NUMBER=20261212 MARKETING_VERSION=1.1.0 bundle exec fastlane upload_xcode target:ios
+BUILD_NUMBER=20261212 MARKETING_VERSION=1.1.0 bundle exec fastlane upload_xcode target:macos
+BUILD_NUMBER=20261212 MARKETING_VERSION=1.1.0 bundle exec fastlane upload_xcode target:visionos
+BUILD_NUMBER=20261212 MARKETING_VERSION=1.1.0 bundle exec fastlane upload_xcode target:player
 ```
 
 Choose the version and build number before running. Archives and logs are saved
@@ -51,7 +51,7 @@ cp fastlane/.env.example fastlane/.env
 
 Edit the ignored `fastlane/.env`: set `IOS_PROVISIONING_PROFILE` to the exact
 installed profile name, `BUILD_NUMBER` to a positive integer higher than the last
-uploaded build for this version, and optionally `MARKETING_VERSION` (default `0.1.0`).
+uploaded build for this version, and optionally `MARKETING_VERSION` (default `1.1.0`).
 Build numbers are explicit: no Apple credentials or network query are needed to
 choose one. Coordinate numbers between local and CI uploads.
 
@@ -126,7 +126,7 @@ its private key. This is a different identity from Apple Distribution. Prepare a
 notarytool Keychain profile locally, then run:
 
 ```bash
-BUILD_NUMBER=3 MARKETING_VERSION=1.0 NOTARYTOOL_PROFILE=AdaEngine \
+BUILD_NUMBER=20261212 MARKETING_VERSION=1.1.0 NOTARYTOOL_PROFILE=AdaEngine \
   bundle exec fastlane mac website
 ```
 
@@ -174,8 +174,8 @@ The website lane now additionally requires these settings:
 export SPARKLE_TOOLS_DIR=/path/to/Sparkle/bin
 export SPARKLE_PUBLIC_ED_KEY='<public key from generate_keys>'
 export SPARKLE_FEED_URL=https://adaengine.org/updates/appcast.xml
-export SPARKLE_DOWNLOAD_URL_PREFIX=https://github.com/AdaEngine/AdaEngine/releases/download/editor-v1.0-3/
-BUILD_NUMBER=3 MARKETING_VERSION=1.0 NOTARYTOOL_PROFILE=AdaEngine \
+export SPARKLE_DOWNLOAD_URL_PREFIX=https://github.com/AdaEngine/Ada/releases/download/v1.1.0/
+BUILD_NUMBER=20261212 MARKETING_VERSION=1.1.0 NOTARYTOOL_PROFILE=AdaEngine \
   bundle exec fastlane mac website
 ```
 

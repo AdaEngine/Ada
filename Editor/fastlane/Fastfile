@@ -121,7 +121,7 @@ platform :ios do
     profile = required_setting("IOS_PROVISIONING_PROFILE")
     build_number = required_setting("BUILD_NUMBER")
     UI.user_error!("BUILD_NUMBER must be a positive integer") unless build_number.match?(/\A[1-9]\d*\z/)
-    version = ENV.fetch("MARKETING_VERSION", "0.1.0")
+    version = ENV.fetch("MARKETING_VERSION", "1.1.0")
     UI.user_error!("MARKETING_VERSION must be numeric, e.g. 1.0 or 1.2.3") unless version.match?(/\A\d+\.\d+(?:\.\d+)?\z/)
 
     project = File.join(EDITOR_ROOT, "AdaEditor.xcodeproj")

@@ -288,7 +288,11 @@ def build(args):
     write_manifest(manifest,args)
     unsigned=output/"unsigned.apk"
     dex_files=compile_java(args,output,sdk,tools,env)
-    run([tool(tools/"aapt2"),"link","--manifest",manifest,"-I",tool(sdk/"platforms"/f"android-{args.target_sdk}"/"android.jar"),"--version-code","1","--version-name","0.1", "-o",unsigned],env=env)
+    run([
+        tool(tools/"aapt2"), "link", "--manifest", manifest,
+        "-I", tool(sdk/"platforms"/f"android-{args.target_sdk}"/"android.jar"),
+        "--version-code", "1", "--version-name", args.version_name, "-o", unsigned,
+    ], env=env)
     append_payload(unsigned,staging,dex_files)
     aligned=output/"aligned.apk"
     run([tool(tools/"zipalign"),"-P","16","-f","4",unsigned,aligned],env=env)
@@ -334,6 +338,7 @@ def parser():
     parser.add_argument("--product",default="AndroidDemo",help="Name of the Swift dynamic library product")
     parser.add_argument("--application-id",default="org.adaengine.android.demo")
     parser.add_argument("--label",default="AdaEngine Android")
+    parser.set_defaults(version_name="0.1")
     parser.add_argument("--activity",default=ACTIVITY)
     parser.add_argument("--java-source",action="append",default=[],help="Java source for optional native activity services; repeat for multiple files")
     parser.add_argument("--callback-url",action="append",default=[],help="Custom-scheme callback handled by a Java activity")

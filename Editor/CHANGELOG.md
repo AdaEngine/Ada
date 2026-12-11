@@ -1,6 +1,6 @@
 # Ada Studio changelog
 
-## 1.0.1 (unreleased)
+## 1.1.0 (unreleased)
 
 ### Build levels and animate characters
 
@@ -31,4 +31,4 @@
 - Fixed a Vulkan startup crash on Windows, a window startup issue on macOS, and a Windows file-drop compilation failure. [Windows startup](https://github.com/AdaEngine/Ada/pull/220) · [macOS startup](https://github.com/AdaEngine/Ada/pull/221) · [File drop](https://github.com/AdaEngine/Ada/pull/243)
 - Reduced rendering and interaction overhead, improved Windows viewport performance, and fixed an ECS race in agent-driven Play scenarios. [Rendering and interaction](https://github.com/AdaEngine/Ada/pull/222) · [Windows performance](https://github.com/AdaEngine/Ada/pull/231) · [Play stability](https://github.com/AdaEngine/Ada/pull/240)
 
-[Full changelog since Ada Studio 1.0.0 build 20261013](https://github.com/AdaEngine/Ada/compare/editor-v1.0.0-20261013...98ab5309e9624a39e6dd85b920607aba84d0c3f0)
+[Full changelog since Ada Studio 1.0.0 build 20261013](https://github.com/AdaEngine/Ada/compare/editor-v1.0.0-20261013...2c8b930e3844145b4b89f6facdb3a022cac39c2e)
