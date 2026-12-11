@@ -1,15 +1,27 @@
 import { LocalizedError } from "./localization.js";
 export function providersForMode(studio, mode = studio.billingMode) {
-  return studio.providers.filter((provider) =>
-    mode === "codex"
-      ? provider.transport === "codex"
-      : provider.transport !== "codex" &&
-        (mode !== "ada" || provider.hosted === true),
-  );
+  return studio.providers.filter((provider) => {
+    if (provider.transport === "chatgpt-plan" || mode === "chatgpt-plan") {
+      return (
+        mode === "chatgpt-plan" &&
+        studio.config?.chatGPTPlan === true &&
+        provider.transport === "chatgpt-plan" &&
+        provider.hosted === true
+      );
+    }
+    if (mode === "codex") return provider.transport === "codex";
+    return (
+      provider.transport !== "codex" &&
+      (mode !== "ada" || provider.hosted === true)
+    );
+  });
 }
 
 export function setBillingMode(studio, mode) {
-  if (!["ada", "byok", "codex"].includes(mode))
+  if (
+    !["ada", "byok", "codex", "chatgpt-plan"].includes(mode) ||
+    (mode === "chatgpt-plan" && studio.config?.chatGPTPlan !== true)
+  )
     throw new LocalizedError("Invalid assistant mode");
   const providers = providersForMode(studio, mode);
   const provider =

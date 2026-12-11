@@ -12,6 +12,7 @@ struct EditorCloudAIConnection: Sendable {
 
 /// Parses only our server's normalized SSE contract; upstream provider data stays on Cloud.
 struct EditorCloudAIStream {
+    var chatGPTPlan = false
     private(set) var complete = false
     mutating func event(line: String) throws -> EditorCloudValue? {
         guard line.utf8.count <= 2 * 1024 * 1024 else { throw EditorAIError.invalidResponse }
@@ -22,7 +23,11 @@ struct EditorCloudAIStream {
         let data = Data(line.dropFirst(5).trimmingCharacters(in: .whitespaces).utf8)
         let event = try JSONDecoder().decode(EditorCloudValue.self, from: data)
         guard let type = event["type"].string, ["text", "tool", "usage", "complete", "error"].contains(type) else { throw EditorAIError.invalidResponse }
-        if type == "error" { throw EditorCloudAccount.CloudError.message("Generation interrupted. Your saved project is available; check your AI credits before continuing.") }
+        if type == "error" {
+            throw EditorCloudAccount.CloudError.message(chatGPTPlan
+                ? "ChatGPT plan is unavailable. Try again."
+                : "Generation interrupted. Your saved project is available; check your AI credits before continuing.")
+        }
         if type == "complete" { complete = true }
         return event
     }

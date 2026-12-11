@@ -103,3 +103,9 @@ Debug Simulator builds accept `--mobile-background-agent-qa` and the optional `-
 ## Native 3D tools and shared knowledge
 
 See [AI-assisted 3D work](Agent3DWorkflow.md) for `editor.model.inspect/validate/import/material.edit`, GLB/glTF validation through `editor.asset.validate`, and the shared desktop/mobile offline knowledge tools. `editor.skills.list/read` loads bundled 3D workflows on demand. The `basic-3d-scene` example includes a perspective camera, PBR cube, directional light and game3d configuration. Model validation is CPU import/profile evidence; visible Play and completed GPU captures remain required for rendering and clip playback.
+
+## ChatGPT plan connection
+
+On a Cloud environment that advertises ChatGPT plan access, open **Agent → Providers** and choose **Continue with ChatGPT**. Sign in and grant plan usage in the system browser to return to Studio. Choose **Choose ChatGPT plan model** to select a tool-capable model. Mobile ChatGPT plan turns currently use text and project tools. Settings show the connected account and link to **Manage usage**. Choose **Disconnect** to remove the connection. Plan permission is optional, so completing sign-in may still leave plan usage disabled.
+
+This connection is linked to your Ada Cloud account. The separate Codex Device Code connection uses its existing sign-in flow. The hosted plan connection requires a Cloud service with OpenAI plan access and verified iOS and Android return links. See [Web Studio assistant setup](StudioWeb.md#chatgpt-plan-in-your-assistant) for the corresponding browser flow.

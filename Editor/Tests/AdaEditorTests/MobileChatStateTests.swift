@@ -48,6 +48,26 @@ struct MobileChatStateTests {
     }
 
     @Test
+    func chatGPTPlanKeepsHistoryOnlyForTheSameCloudConnection() {
+        let project = UUID()
+        let state = MobileEditorChatState()
+        state.open(project)
+        state.selectProvider(.chatGPTPlan, for: project, planIdentity: "server:alice")
+        let initialID = state.sessionID(for: project)
+        state.load([EditorAgentEvent(id: "alice-message", kind: .message)], for: project, sessionID: initialID)
+
+        state.selectProvider(.chatGPTPlan, for: project, planIdentity: "server:alice")
+        #expect(state.sessionID(for: project) == initialID)
+        #expect(state.events.map(\.id) == ["alice-message"])
+
+        state.selectProvider(.chatGPTPlan, for: project, planIdentity: "server:bob")
+        #expect(state.sessionID(for: project) != initialID)
+        #expect(state.events.isEmpty)
+        state.load([EditorAgentEvent(id: "late-alice-message", kind: .message)], for: project, sessionID: initialID)
+        #expect(state.events.isEmpty)
+    }
+
+    @Test
     func projectSessionsAndPreviousSessionLinksRemainIndependent() {
         let state = MobileEditorChatState()
         let first = UUID()

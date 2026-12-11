@@ -497,3 +497,9 @@ different loopback hosts (for example `localhost` and `127.0.0.1`). Hosted
 previews still require HTTPS on a distinct hostname. Set
 `STUDIO_PUBLISHING_ENABLED=false` in Cloud to hide publication/Pro controls
 while testing project editing.
+
+## ChatGPT plan in Your assistant
+
+In a Cloud environment with ChatGPT plan access, sign in to Ada Cloud and open **Your assistant → ChatGPT plan**. Choose **Continue with ChatGPT**, finish in the authorization window, and return to the open workspace. Select a model listed for the plan. **Manage usage** opens your ChatGPT usage settings. If authorization expires, or you declined permission, connect again from **Your assistant**. **Disconnect** removes the connection.
+
+This mode uses eligible plan requests. Ada AI credits, the existing API key mode, and local development Codex each have their own provider selection. Hosted image generation is unavailable in this mode. The local fixture validates Studio behavior without exercising actual plan limits or billable usage.

@@ -1,3 +1,4 @@
+import { chatGPTUsageURL } from "../chatgpt-plan.js";
 import { attachmentAccept, attachmentEntries } from "../attachments.js";
 import { AttachmentChips } from "./attachment-chips.jsx";
 import { AICredits } from "./ai-credits.jsx";
@@ -416,6 +417,15 @@ function Composer({ home = false }) {
           {t("Preparing files…")}
         </div>
       )}
+      {s.billingMode === "chatgpt-plan" &&
+        s.chatGPTPlan.connection?.status === "connected" && (
+          <p className="fine-print">
+            {t("Using ChatGPT plan")}{" "}
+            <a href={chatGPTUsageURL} target="_blank" rel="noopener noreferrer">
+              {t("Manage usage")}
+            </a>
+          </p>
+        )}
       <div className="composer-footer">
         <Button
           type="button"

@@ -3,6 +3,7 @@ import { RepositoryWorkspace } from "./repository-workspace.js";
 import { t, LocalizedError } from "./localization.js";
 import { refreshAICredits } from "./ai-credits.js";
 import { setBillingMode, developmentAssistant } from "./provider-settings.js";
+import { ChatGPTPlan } from "./chatgpt-plan.js";
 import { runAgent, runTool } from "./agent.js";
 import { sceneRevision } from "./scene-tools.js";
 import { stringifySceneValue } from "./scene-codec.js";
@@ -123,6 +124,7 @@ export class Studio {
   aiPhase = "loading";
   aiRefreshEpoch = 0;
   development = null;
+  chatGPTPlan = new ChatGPTPlan(this);
   providers = [];
   providerID = "";
   modelID = "";
@@ -473,7 +475,9 @@ export class Studio {
         this,
         this.providers[0]?.transport === "codex"
           ? "codex"
-          : this.providers.some((p) => p.hosted)
+          : this.providers.some(
+                (p) => p.hosted && p.transport !== "chatgpt-plan",
+              )
             ? "ada"
             : "byok",
       );

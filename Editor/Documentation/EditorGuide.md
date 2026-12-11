@@ -98,6 +98,8 @@ animation sheets and GIF previews in the chat.
 
 For provider-backed image generation and reference edits, see the
 [image generation guide](MobileAgentTools.md#images-and-game-resources).
+For the ChatGPT plan connection, see [mobile Agent Providers](MobileAgentTools.md#chatgpt-plan-connection)
+and [Your assistant on the Web](StudioWeb.md#chatgpt-plan-in-your-assistant).
 
 ## Asset Store
 
