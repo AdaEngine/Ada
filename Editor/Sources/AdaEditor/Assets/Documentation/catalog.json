@@ -6861,7 +6861,7 @@
       },
       {
         "kind": "text",
-        "text": "Studio prefers an adjacent AdaMCP checkout when present; `ADA_MCP_LOCAL_PATH`\noverrides that path. The current source uses MCP tool `_meta` verification data.\nThe companion AdaMCP change adds flat Codable metadata support; keep it with this\nintegration when preparing the dependency release. A copy of that patch and the\nbackend validation report live in adaengine-service/docs.",
+        "text": "Studio uses the pinned AdaMCP revision by default. To develop against a local\ncheckout, set `ADA_MCP_LOCAL_PATH` to its path. Keep that checkout on the same\nYams revision as Studio. If you set `ADAENGINE_PACKAGE_PATH` or\n`ADAENGINE_YAMS_PACKAGE_PATH` for a manual build, also provide a local AdaMCP\npackage because SwiftPM requires local dependencies to come from local packages.\nThe current source uses MCP tool `_meta` verification data.\nThe companion AdaMCP change adds flat Codable metadata support; keep it with this\nintegration when preparing the dependency release. A copy of that patch and the\nbackend validation report live in adaengine-service/docs.",
         "level": 0,
         "links": []
       },
