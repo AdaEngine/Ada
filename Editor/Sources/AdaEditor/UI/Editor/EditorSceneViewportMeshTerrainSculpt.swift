@@ -4,14 +4,22 @@ import Math
 
 extension EditorSceneViewportModel {
     func handleMeshTerrainSculptPointer(at point: Point, began: Bool, ended: Bool, cancelled: Bool) -> Bool {
-        if cancelled { endTerrainStroke(cancelled: true); return true }
+        if cancelled {
+            endTerrainStroke(cancelled: true)
+            return true
+        }
         if terrainEditing.meshSculptPointerActive {
             if !began { recordMeshBrushPoint(point) }
             if ended { endSourceTerrainStroke() }
             return true
         }
-        if ended { endSourceTerrainStroke(); return true }
-        guard let context = terrainSourceContext, let editorID = selectedEditorID, !terrainEditing.isSourceBusy else { return true }
+        if ended {
+            endSourceTerrainStroke()
+            return true
+        }
+        guard let context = terrainSourceContext, let editorID = selectedEditorID, !terrainEditing.isSourceBusy else {
+            return true
+        }
         if began {
             let tool: EditorMeshTerrainSculptStroke.Tool
             switch (terrainEditing.dockTab, terrainEditing.sourceTool) {
@@ -19,8 +27,12 @@ extension EditorSceneViewportModel {
             case ("Materials", .paint): tool = .material(.paint(layer: terrainEditing.sourceLayerID))
             case ("Materials", .erasePaint): tool = .material(.erase)
             case ("Mesh Instancing", .scatter), ("Mesh Instancing", .eraseMeshes):
-                tool = .population(.init(prototypeID: terrainEditing.sourcePrototypeID, density: Float(terrainEditing.meshDensity),
-                    seed: terrainEditing.noise.seed, erases: terrainEditing.sourceTool == .eraseMeshes))
+                tool = .population(.init(
+                    prototypeID: terrainEditing.sourcePrototypeID,
+                    density: Float(terrainEditing.meshDensity),
+                    seed: terrainEditing.noise.seed,
+                    erases: terrainEditing.sourceTool == .eraseMeshes
+                ))
             default:
                 terrainEditing.sourceStatus = "Choose Sculpt to edit the shape of Mesh Terrain."
                 return true
@@ -29,9 +41,13 @@ extension EditorSceneViewportModel {
         } else {
             terrainEditing.sourceHoverTask?.cancel()
             terrainEditing.sourceHoverTask = Task { @MainActor [weak self] in
-                guard let self else { return }
+                guard let self else {
+                    return
+                }
                 let hit = try? await context.application.withWorldAccess { self.meshTerrainSculptHit(at: point, editorID: editorID) }
-                guard !Task.isCancelled, !self.terrainEditing.isSourceBusy, self.selectedEditorID == editorID, self.terrainEditing.usesBrush else { return }
+                guard !Task.isCancelled, !self.terrainEditing.isSourceBusy, self.selectedEditorID == editorID, self.terrainEditing.usesBrush else {
+                    return
+                }
                 self.terrainEditing.hover = hit.map { .init(editorID: $0.editorID, point: $0.sample.position, matrix: $0.matrix, queries: $0.surface.queries) }
                 self.terrainEditing.brushRevision &+= 1
             }
@@ -40,8 +56,12 @@ extension EditorSceneViewportModel {
     }
 
     func updateMeshTerrainSculpt(deltaTime: Float) -> Bool {
-        guard !terrainEditing.sourceReleaseRequested, let stroke = terrainEditing.meshSculptStroke else { return false }
-        if consumeMeshBrushPoints(stroke) { return true }
+        guard !terrainEditing.sourceReleaseRequested, let stroke = terrainEditing.meshSculptStroke else {
+            return false
+        }
+        if consumeMeshBrushPoints(stroke) {
+            return true
+        }
         guard let point = terrainEditing.pointer, let sample = meshTerrainSample(at: point, matrix: stroke.hit.matrix, queries: stroke.hit.surface.queries) else {
             return false
         }
@@ -55,13 +75,18 @@ extension EditorSceneViewportModel {
         guard point.x.isFinite, point.y.isFinite,
             (terrainEditing.meshBrushPoints.last ?? terrainEditing.meshBrushLastPoint) != point else { return }
         // Keep the most recent position even if a burst fills the bounded buffer.
-        if terrainEditing.meshBrushPoints.count == 64 { terrainEditing.meshBrushPoints[63] = point }
-        else { terrainEditing.meshBrushPoints.append(point) }
+        if terrainEditing.meshBrushPoints.count == 64 {
+            terrainEditing.meshBrushPoints[63] = point
+        } else {
+            terrainEditing.meshBrushPoints.append(point)
+        }
     }
 
     @discardableResult
     private func consumeMeshBrushPoints(_ stroke: EditorMeshTerrainSculptStroke) -> Bool {
-        guard !terrainEditing.meshBrushPoints.isEmpty else { return false }
+        guard !terrainEditing.meshBrushPoints.isEmpty else {
+            return false
+        }
         let path = terrainEditing.meshBrushPoints
         terrainEditing.meshBrushPoints.removeAll(keepingCapacity: true)
         var budget = 128, consumed = 0
@@ -96,9 +121,16 @@ extension EditorSceneViewportModel {
         return true
     }
 
-    private func beginMeshTerrainSculpt(at point: Point, editorID: String, tool: EditorMeshTerrainSculptStroke.Tool,
-                                       application: AppWorlds, assetsRoot: URL) {
-        guard let baseline = sceneModel else { return }
+    private func beginMeshTerrainSculpt(
+        at point: Point,
+        editorID: String,
+        tool: EditorMeshTerrainSculptStroke.Tool,
+        application: AppWorlds,
+        assetsRoot: URL
+    ) {
+        guard let baseline = sceneModel else {
+            return
+        }
         let radius = terrainEditing.radius, strength = terrainEditing.strength, tab = terrainEditing.dockTab
         let generation = UUID()
         terrainEditing.sourceGeneration = generation
@@ -111,7 +143,9 @@ extension EditorSceneViewportModel {
         terrainEditing.sourceFailure = nil
         terrainEditing.sourceStatus = "Drawing mesh terrainâ€¦"
         terrainEditing.sourceTask = Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             defer { self.finishSourceTerrainTask(generation: generation) }
             let isCurrent = {
                 self.terrainEditing.sourceGeneration == generation && self.terrainEditing.usesBrush && self.terrainEditing.dockTab == tab
@@ -145,12 +179,27 @@ extension EditorSceneViewportModel {
                 self.terrainEditing.meshSculptStroke = stroke
                 stroke.append(stroke.hit.sample, duration: 1 / 60)
                 let resident = try await self.previewMeshTerrainSculpt(stroke, application: application, isCurrent: isCurrent)
-                guard resident.compiled?.inputKey != stroke.hit.surface.asset.compiled?.inputKey else { return }
-                let input = EditorMeshTerrainTransaction.Input(owner: stroke.hit.owner, original: stroke.hit.source, previous: resident, candidate: resident,
-                    previousOwnership: stroke.ownership, draws: stroke.ownership.draws, collisions: stroke.ownership.collisions,
-                    bindings: [], previousBindings: [], rollbackAsset: stroke.hit.surface.asset)
-                try await EditorMeshTerrainTransaction.run(input, application: application, isCurrent: isCurrent,
-                    onProgress: { self.terrainEditing.sourceStatus = $0 }, commit: { file in
+                guard resident.compiled?.inputKey != stroke.hit.surface.asset.compiled?.inputKey else {
+                    return
+                }
+                let input = EditorMeshTerrainTransaction.Input(
+                    owner: stroke.hit.owner,
+                    original: stroke.hit.source,
+                    previous: resident,
+                    candidate: resident,
+                    previousOwnership: stroke.ownership,
+                    draws: stroke.ownership.draws,
+                    collisions: stroke.ownership.collisions,
+                    bindings: [],
+                    previousBindings: [],
+                    rollbackAsset: stroke.hit.surface.asset
+                )
+                try await EditorMeshTerrainTransaction.run(
+                    input,
+                    application: application,
+                    isCurrent: isCurrent,
+                    onProgress: { self.terrainEditing.sourceStatus = $0 },
+                    commit: { file in
                         guard isCurrent(), let index = self.sceneModel?.entities.firstIndex(where: { $0.id == editorID }) else {
                             throw EditorTerrainSourceAuthoring.Failure.sourceChanged
                         }
@@ -160,7 +209,8 @@ extension EditorSceneViewportModel {
                         self.sceneModel?.entities[index].components[EditorBuiltInComponentType.terrain3DSource]?["source"] = .string("@res://" + path.dropFirst(root.count + 1))
                         self.publishTerrainDocument()
                         self.refreshTerrainSourceControls()
-                    })
+                    }
+                )
             } catch {
                 if let captured, self.matchesMeshTerrainSculptModel(baseline) {
                     let failure = await Task { @MainActor () -> String? in
@@ -184,8 +234,11 @@ extension EditorSceneViewportModel {
         }
     }
 
-    private func previewMeshTerrainSculpt(_ stroke: EditorMeshTerrainSculptStroke, application: AppWorlds,
-                                         isCurrent: () -> Bool) async throws -> MeshTerrainDocumentAsset {
+    private func previewMeshTerrainSculpt(
+        _ stroke: EditorMeshTerrainSculptStroke,
+        application: AppWorlds,
+        isCurrent: () -> Bool
+    ) async throws -> MeshTerrainDocumentAsset {
         var revision: UInt64 = 0
         var accepted = stroke.hit.surface.asset
         while true {
@@ -201,7 +254,9 @@ extension EditorSceneViewportModel {
                 revision = requested
                 terrainEditing.brushRevision &+= 1
             }
-            if terrainEditing.sourceReleaseRequested, revision == stroke.revision, terrainEditing.meshBrushPoints.isEmpty { return accepted }
+            if terrainEditing.sourceReleaseRequested, revision == stroke.revision, terrainEditing.meshBrushPoints.isEmpty {
+                return accepted
+            }
             try await Task.sleep(for: .milliseconds(10))
         }
     }
@@ -221,8 +276,12 @@ extension EditorSceneViewportModel {
 
     private func meshTerrainSample(at point: Point, matrix: Transform3D, queries: TerrainSurfaceQueries?) -> TerrainSurfaceQueryHit? {
         let camera = cameraState(for: viewportSize)
-        guard let queries, let ray = EditorPicking.ray(point: point, viewportSize: viewportSize, cameraTransform: camera.transform.matrix,
-            projection: camera.projection.makeClipView()), let local = EditorPicking.localRay(ray, matrix: matrix) else { return nil }
+        guard let queries, let ray = EditorPicking.ray(
+            point: point,
+            viewportSize: viewportSize,
+            cameraTransform: camera.transform.matrix,
+            projection: camera.projection.makeClipView()
+        ), let local = EditorPicking.localRay(ray, matrix: matrix) else { return nil }
         return try? queries.raycast(local)
     }
 }

@@ -67,7 +67,9 @@ enum EditorSessionViewportCamera {
     }
 
     static func rotate(_ vector: Vector3, by rotation: [Float]) -> Vector3 {
-        guard let unit = unitRotation(rotation) else { return vector }
+        guard let unit = unitRotation(rotation) else {
+            return vector
+        }
         let axis = Vector3(unit[0], unit[1], unit[2])
         let twice = axis.cross(vector) * 2
         return vector + twice * unit[3] + axis.cross(twice)
@@ -96,7 +98,9 @@ enum EditorSessionViewportCamera {
     }
 
     private static func unitRotation(_ rotation: [Float]) -> [Float]? {
-        guard rotation.count == 4, let largest = rotation.map({ abs($0) }).max(), largest > 0 else { return nil }
+        guard rotation.count == 4, let largest = rotation.map({ abs($0) }).max(), largest > 0 else {
+            return nil
+        }
         let scaled = rotation.map { $0 / largest }
         let length = scaled.reduce(Float.zero) { $0 + $1 * $1 }.squareRoot()
         return scaled.map { $0 / length }

@@ -31,7 +31,9 @@ final class EditorAnimationTimelineInputView: UIView {
     }
 
     override func onMouseEvent(_ event: MouseEvent) {
-        guard let model else { return }
+        guard let model else {
+            return
+        }
         let point = event.mousePosition
         let labels = EditorAnimationTimeline.labelsWidth
         let ruler = EditorAnimationTimeline.rulerHeight
@@ -53,7 +55,9 @@ final class EditorAnimationTimelineInputView: UIView {
             }
             return
         }
-        guard event.button == .left || event.phase == .cancelled else { return }
+        guard event.button == .left || event.phase == .cancelled else {
+            return
+        }
         if event.phase != .began, epoch != model.pointerEpoch {
             operation = ""; start = nil
             return
@@ -65,9 +69,16 @@ final class EditorAnimationTimelineInputView: UIView {
             start = point
             retainedSelection = model.selectedKeys
             originalSelection = model.selectedKeys
-            if point.y < ruler, point.x >= labels { operation = "seek"; model.seek(time(at: point.x)); return }
+            if point.y < ruler, point.x >= labels {
+                operation = "seek"
+                model.seek(time(at: point.x))
+                return
+            }
             let index = Int((point.y - ruler + model.verticalOffset) / height)
-            guard rows.indices.contains(index), point.y >= ruler else { operation = ""; return }
+            guard rows.indices.contains(index), point.y >= ruler else {
+                operation = ""
+                return
+            }
             let row = rows[index]
             let additive = event.modifierKeys.contains(.control) || event.modifierKeys.contains(.main)
             if point.x < labels {
@@ -105,7 +116,9 @@ final class EditorAnimationTimelineInputView: UIView {
     }
 
     private func change(_ point: Point) {
-        guard let model, let start else { return }
+        guard let model, let start else {
+            return
+        }
         switch operation {
         case "seek": model.seek(time(at: point.x))
         case "keys":
@@ -130,11 +143,15 @@ final class EditorAnimationTimelineInputView: UIView {
     }
 
     private func time(at x: Float) -> Double {
-        guard let model else { return 0 }
+        guard let model else {
+            return 0
+        }
         return model.timeOffset + Double((x - EditorAnimationTimeline.labelsWidth) / max(1, model.pixelsPerSecond))
     }
     private func x(_ time: Double) -> Float {
-        guard let model else { return 0 }
+        guard let model else {
+            return 0
+        }
         return EditorAnimationTimeline.labelsWidth + Float(time - model.timeOffset) * model.pixelsPerSecond
     }
 }
