@@ -27,6 +27,10 @@ if [[ "${ADA_EDITOR_STANDALONE_SWIFTPM:-0}" == "1" ]]; then
         exit 1
     fi
     export ADAENGINE_PACKAGE_PATH="$editor_canonical_engine"
+    if [[ -z "${ADA_MCP_LOCAL_PATH:-}" ]]; then
+        ADA_MCP_LOCAL_PATH="$(python3 "$editor_engine_root/script/ensure_windows_mcp.py")"
+        export ADA_MCP_LOCAL_PATH
+    fi
     export CLANG_MODULE_CACHE_PATH="$editor_scratch/clang-cache"
     export SWIFTPM_MODULECACHE_OVERRIDE="$editor_scratch/swift-cache"
     "$editor_swift" build --package-path "$editor_package_root" --scratch-path "$editor_scratch" --product AdaEditor --jobs 6 --disable-sandbox --skip-update

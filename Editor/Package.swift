@@ -4,10 +4,9 @@ import PackageDescription
 
 let adaEngineLocalPath = ProcessInfo.processInfo.environment["ADAENGINE_PACKAGE_PATH"] ?? ".."
 let editorPackageURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-let adjacentAdaMCP = editorPackageURL.appendingPathComponent("../../AdaMCP").standardizedFileURL
 let adaMCPURL = ProcessInfo.processInfo.environment["ADA_MCP_LOCAL_PATH"].map {
     URL(fileURLWithPath: $0, relativeTo: editorPackageURL).standardizedFileURL
-} ?? (FileManager.default.fileExists(atPath: adjacentAdaMCP.appendingPathComponent("Package.swift").path) ? adjacentAdaMCP : nil)
+}
 let isAndroidStudio = ProcessInfo.processInfo.environment["ADAEDITOR_ANDROID"] == "1"
 #if os(macOS)
 let isStudioInteractionHost = !isAndroidStudio && ProcessInfo.processInfo.environment["ADAEDITOR_INTERACTION_HOST"] == "1"
@@ -97,7 +96,8 @@ let package = Package(
         .package(name: "AdaDebugging", path: "Debugging"),
         .package(name: "AdaPlayerConnect", path: "PlayerConnect"),
         adaMCPPackage,
-        .package(url: "https://github.com/SpectralDragon/Yams.git", revision: "3709e2865e029167c701fc5a8189560a0d855ddf"),
+        ProcessInfo.processInfo.environment["ADAENGINE_YAMS_PACKAGE_PATH"].map { .package(name: "Yams", path: $0) }
+            ?? .package(url: "https://github.com/SpectralDragon/Yams.git", revision: "3709e2865e029167c701fc5a8189560a0d855ddf"),
         .package(url: "https://github.com/TeamSloppy/swift-acp", branch: "main"),
         .package(url: "https://github.com/swiftlang/swift-syntax", "602.0.0"..<"604.0.0"),
         .package(url: "https://github.com/tree-sitter/swift-tree-sitter", from: "0.9.0"),

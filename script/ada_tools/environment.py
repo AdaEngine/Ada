@@ -235,14 +235,14 @@ def native_dependencies(ctx):
     ctx.set("ADAENGINE_PACKAGE_PATH", ctx.root)
     ctx.set("ADAENGINE_GRAVITY_PACKAGE_PATH", ctx.env.get("ADAENGINE_GRAVITY_PACKAGE_PATH", ctx.root / "Sources/gravity-lang"))
     ctx.env.update(ADAENGINE_HEADLESS="0")
+    if not ctx.env.get("ADA_MCP_LOCAL_PATH"):
+        ctx.set("ADA_MCP_LOCAL_PATH", ctx.helper("ensure_windows_mcp.py"))
     if ctx.host in ("windows", "linux"):
         helper = "ensure_windows_lore.py" if ctx.host == "windows" else "ensure_linux_lore.py"
         variable = "LORE_WINDOWS_SDK_PATH" if ctx.host == "windows" else "LORE_LINUX_SDK_PATH"
         ctx.set(variable, ctx.helper(helper))
         if not ctx.env.get("ADAEDITOR_LORE_PACKAGE_PATH"):
             ctx.set("ADAEDITOR_LORE_PACKAGE_PATH", ctx.helper(helper, "--package"))
-        if not ctx.env.get("ADA_MCP_LOCAL_PATH"):
-            ctx.set("ADA_MCP_LOCAL_PATH", ctx.helper("ensure_windows_mcp.py"))
         if ctx.host == "windows":
             ctx.prepend(ctx.env[variable])
             if not ctx.env.get("ADAEDITOR_SWIFTTERM_PACKAGE_PATH"):

@@ -1,6 +1,14 @@
 {
-  "originHash" : "2ded5739b4d35ca31ca99e57a7623d48ad92416d01a9d060a8d170d744ff76b1",
+  "originHash" : "f6fe1e6f2098acbe31b13d9a9e3870c44963a4718fef1bf2ce5651a1d1718748",
   "pins" : [
+    {
+      "identity" : "adamcp",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/AdaEngine/AdaMCP.git",
+      "state" : {
+        "revision" : "f6ebe0e9929f6134a585a354fac8b349dce6f043"
+      }
+    },
     {
       "identity" : "h",
       "kind" : "remoteSourceControl",
@@ -142,6 +150,14 @@
       "state" : {
         "revision" : "08ef81eb8620617b55b08868126707ad72bf754f",
         "version" : "0.25.0"
+      }
+    },
+    {
+      "identity" : "swiftterm",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/migueldeicaza/SwiftTerm.git",
+      "state" : {
+        "revision" : "caa1bdd3f1396c5b0ed66121f299d1c8b42bc94c"
       }
     },
     {
