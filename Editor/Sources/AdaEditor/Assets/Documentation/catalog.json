@@ -255,6 +255,12 @@
       },
       {
         "kind": "text",
+        "text": "On macOS, use **Install in Ada Studio** on an asset's Store page to see the\npublisher and license and choose a destination. Ada asset bundles import into an\nexisting project. Studio Tool ZIPs install for the selected project, where you\ncan review the tool's permissions in **Project Settings → Studio Tools**.\nPortable project templates create a new project in the location you choose.\nUse **Download ZIP** on the Store to save the package. Studio also offers\n**Save ZIP** if it cannot import the package.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
         "text": "The **External Asset Library** is an optional Studio plugin for Windows, macOS, and iPad.\nInstall its Ada Asset Store ZIP under **Project Settings → Studio Tools → Install Plugin ZIP**.\nUse the same command to install a newer ZIP and review its access. API 3 packages run\ntheir library rules from the installed script. See Studio Tools\nfor the package format and source example.",
         "level": 0,
         "links": [
