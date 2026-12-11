@@ -290,7 +290,18 @@ public final class UIContainerView<Content: View>: UIView, ViewOwner {
                 if !capture.point(inside: local, with: event) { nextHover = nil }
             }
             if hoveredModifier !== nextHover {
-                hoveredModifier?.onMouseLeave()
+                if let previous = hoveredModifier {
+                    var capture = activeMouseEventNode
+                    while let node = capture, node !== previous {
+                        capture = node.parent
+                    }
+                    if capture != nil {
+                        // This subtree still owns the drag after the pointer has left its hover area.
+                        previous.clearHover()
+                    } else {
+                        previous.onMouseLeave()
+                    }
+                }
                 hoveredModifier = nextHover
             }
         }

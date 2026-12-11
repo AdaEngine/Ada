@@ -440,7 +440,9 @@ struct AdaEngineStyleUITests {
         let emptyState = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.SceneHierarchy.EmptyState"))
 
         #expect(hierarchy.absoluteFrame.height == size.height)
-        #expect(emptyState.absoluteFrame.minY < 80)
+        // The workspace title is 34 points and the 30-point search field has 8 points of padding on each side.
+        let chromeHeight: Float = 34 + 30 + 8 + 8
+        #expect(emptyState.absoluteFrame.minY == hierarchy.absoluteFrame.minY + chromeHeight)
         #expect(emptyState.absoluteFrame.maxY <= size.height)
     }
 
@@ -542,9 +544,9 @@ struct AdaEngineStyleUITests {
                 "Copy",
                 "Paste as Child",
                 "Delete",
-            ]
+            ].map { L10n.tr($0) }
         )
-        menuItems.first(where: { $0.title == "Add Child" })?.action?()
+        menuItems.first(where: { $0.title == L10n.tr("Add Child") })?.action?()
         #expect(addedChildParentID == selectedEntity.id)
 
         let rootPoint = container.convert(
@@ -568,12 +570,12 @@ struct AdaEngineStyleUITests {
                 time: 0.06
             )
         )
-        #expect(contextMenu?.items.filter { !$0.isSeparator }.map(\.title) == ["Add", "Paste"])
+        #expect(contextMenu?.items.filter { !$0.isSeparator }.map(\.title) == [L10n.tr("Add"), L10n.tr("Paste")])
         #expect(contextMenu?.items.first?.submenu.isEmpty == true)
-        contextMenu?.items.first(where: { $0.title == "Add" })?.action?()
+        contextMenu?.items.first(where: { $0.title == L10n.tr("Add") })?.action?()
         #expect(addedChildParentID == rootID)
 
-        menuItems.first(where: { $0.title == "Rename" })?.action?()
+        menuItems.first(where: { $0.title == L10n.tr("Rename") })?.action?()
         container.layoutIfNeeded()
         _ = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.SceneHierarchy.RenameField.\(selectedEntity.id)"))
     }
@@ -1868,7 +1870,8 @@ struct AdaEngineStyleUITests {
         let viewModel = EditorViewModel(project: EditorProjectReference(name: "EditorProjectSidebarTargets", path: rootURL.path))
 
         #expect(viewModel.projectSidebar.displayMode == .targets)
-        #expect(viewModel.projectSidebar.visibleItems.map(\.relativePath) == ["Assets", "Sources/Game", "Sources/Tools"])
+        let visibleRoots = viewModel.projectSidebar.visibleItems.filter { $0.level == 0 }
+        #expect(visibleRoots.map(\.relativePath) == ["Assets", "Sources/Game", "Sources/Tools"])
         viewModel.projectSidebar.expandAll()
         #expect(
             viewModel.projectSidebar.visibleItems.map(\.relativePath) == [

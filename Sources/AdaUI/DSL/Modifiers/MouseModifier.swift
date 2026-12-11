@@ -76,18 +76,28 @@ private final class PointerNavigationModifierNode: ViewModifierNode {
 
     override func update(from newNode: ViewNode) {
         super.update(from: newNode)
-        guard let node = newNode as? PointerNavigationModifierNode else { return }
+        guard let node = newNode as? PointerNavigationModifierNode else {
+            return
+        }
         scroll = node.scroll
         pinch = node.pinch
         secondaryDrag = node.secondaryDrag
     }
 
     override func hitTest(_ point: Point, with event: any InputEvent) -> ViewNode? {
-        guard self.point(inside: point, with: event) else { return nil }
-        if event is PinchEvent { return self }
+        guard self.point(inside: point, with: event) else {
+            return nil
+        }
+        if event is PinchEvent {
+            return self
+        }
         if let mouse = event as? MouseEvent {
-            if mouse.button == .scrollWheel { return self }
-            if mouse.button == .right, secondaryDrag != nil { return self }
+            if mouse.button == .scrollWheel {
+                return self
+            }
+            if mouse.button == .right, secondaryDrag != nil {
+                return self
+            }
         }
         return super.hitTest(point, with: event)
     }
@@ -214,7 +224,9 @@ final class HoverViewModifierNode: ViewModifierNode {
     }
 
     override func update(from newNode: ViewNode) {
-        guard let node = newNode as? HoverViewModifierNode else { return }
+        guard let node = newNode as? HoverViewModifierNode else {
+            return
+        }
         action = node.action
         super.update(from: node)
     }
@@ -241,11 +253,15 @@ final class HoverViewModifierNode: ViewModifierNode {
         contentNode.onMouseEvent(event)
     }
 
-    override func onMouseLeave() {
+    func clearHover() {
         if isHovered {
             isHovered = false
             action(false)
         }
+    }
+
+    override func onMouseLeave() {
+        clearHover()
         super.onMouseLeave()
     }
 }

@@ -345,7 +345,9 @@ extension EditorViewModel {
         }
         let relativePath = String(file.path.dropFirst(root.path.count + 1))
         let items = Self.projectTreeItems(for: project, fileManager: fileManager)
-        guard let item = items.first(where: { $0.relativePath == relativePath && !$0.isFolder }) else {
+        guard fileManager.fileExists(atPath: file.path),
+            let item = items.first(where: { $0.relativePath == relativePath && !$0.isFolder && !$0.isSymbolicLink })
+        else {
             agent.statusMessage = "This file is no longer available in the project: \(relativePath)"
             return
         }
