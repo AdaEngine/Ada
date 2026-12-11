@@ -267,6 +267,7 @@ struct EditorInspectorRefreshTests {
             container.update(1.0 / 60.0)
             container.layoutIfNeeded()
         }
+        container.onKeyEvent(.init(window: .empty, keyCode: .enter, modifiers: [], status: .down, time: 0, isRepeated: false))
         let payload = try #require(scene.entities.first { $0.id == camera.id }?.components[EditorBuiltInComponentType.camera])
         let updated = EditorInspectorColorValue(colorField.field.displayValue(in: payload))
         #expect(abs(updated.green - 0.5) < 0.001)

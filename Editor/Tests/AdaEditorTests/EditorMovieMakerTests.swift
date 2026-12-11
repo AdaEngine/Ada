@@ -86,6 +86,8 @@ extension EditorLocalizationTests {
             container.onTextInputEvent(.init(window: .empty, text: character, action: .insert, time: 0))
             await settleMovieUI(container)
         }
+        #expect(model.settings.framesPerSecond == "60")
+        container.onKeyEvent(.init(window: .empty, keyCode: .enter, modifiers: [], status: .down, time: 0, isRepeated: false))
         #expect(model.settings.framesPerSecond == "24")
         for language in [EditorLanguage.english, .russian] {
             EditorLocalization.shared.preference = language

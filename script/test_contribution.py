@@ -648,7 +648,7 @@ class AdapterTests(RepositoryFixture):
             self.assertEqual(adapters.swiftlint(self.root, [changed], "analyze", logs), 0)
 
         self.assertEqual(len(calls), 2)
-        for command, options in calls:
+        for _, options in calls:
             self.assertEqual(options["env"]["XCODE_DEFAULT_TOOLCHAIN_OVERRIDE"], str(toolchain))
         local, _ = calls[0]
         self.assertIn("unused_import", local)
