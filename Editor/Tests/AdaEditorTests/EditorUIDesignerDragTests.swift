@@ -97,6 +97,13 @@ struct EditorUIDesignerDragTests {
         let text = UINodeDescription(type: "Text", arguments: ["text": .init(value: .string("Drag me"))])
         let model = try makeModel(.init(root: .init(type: "VStack", children: [text])))
         let container = makeContainer(model)
+        let windowManager = EditorPreviewTestWindowManager()
+        let viewport = UIWindow(frame: container.frame, configuration: .init(frame: container.frame), windowManager: windowManager)
+        viewport.addSubview(container)
+        defer {
+            viewport.removeSubview(container)
+            withExtendedLifetime(windowManager) {}
+        }
         await refresh(container)
         _ = try container.uiTapNode(matching: .accessibilityIdentifier("AdaEditor.UIScene.Library.Layers"))
         await refresh(container)
@@ -110,12 +117,15 @@ struct EditorUIDesignerDragTests {
         await refresh(container)
         let preview = try #require(model.preview as? UIContainerView<UISceneView>)
         let rendered = try #require(renderedFrame(of: text.id, in: preview.uiTreeRoots()))
+        try #require(rendered.width > 0 && rendered.height > 0)
         let activeCanvas = try #require(model.designerDrag.canvasFrame?())
         let zoom = model.designerDrag.canvasZoom
         let start = activeCanvas.origin + Point(rendered.midX * zoom, rendered.midY * zoom)
         let next = activeCanvas.origin + Point(activeCanvas.width * 0.15, activeCanvas.height * 0.2)
         mouse(container, start, .began)
         mouse(container, next, .changed)
+        #expect(model.designerDrag.isDragging)
+        #expect(model.designerDrag.feedback?.valid == true)
         mouse(container, next, .ended)
         #expect(try #require(model.node(text.id)?.modifiers.last?.arguments["x"]?.value?.number) < 0.3)
     }

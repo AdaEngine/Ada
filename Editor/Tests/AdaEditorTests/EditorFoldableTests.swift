@@ -1,4 +1,5 @@
 @_spi(AdaEngine) @testable import AdaEngine
+@_spi(Internal) import AdaUI
 import Foundation
 import Math
 import Testing
@@ -152,23 +153,43 @@ struct EditorFoldableTests {
         }
     }
 
-    @Test func fittedSurfaceRoutesClicksAndExcludesHinge() {
+    @Test func fittedSurfaceRoutesClicksAndExcludesHinge() throws {
         var primaryTaps = 0
         var secondaryTaps = 0
         let content = UIContainerView(
             rootView: HStack(spacing: 0) {
-                Button("Primary") { primaryTaps += 1 }.frame(width: 400, height: 640)
+                Button(action: { primaryTaps += 1 }) {
+                    Text("Primary").frame(width: 400, height: 640)
+                }
+                .accessibilityIdentifier("Foldable.Primary")
                 Color.black.frame(width: 20, height: 640).allowsHitTesting(false)
-                Button("Map") { secondaryTaps += 1 }.frame(width: 400, height: 640)
+                Button(action: { secondaryTaps += 1 }) {
+                    Text("Map").frame(width: 400, height: 640)
+                }
+                .accessibilityIdentifier("Foldable.Map")
             }
         )
+        let windowManager = EditorPreviewTestWindowManager()
+        let windowFrame = Rect(x: 0, y: 0, width: 1000, height: 800)
+        let viewport = UIWindow(frame: windowFrame, configuration: .init(frame: windowFrame), windowManager: windowManager)
+        defer { withExtendedLifetime(windowManager) {} }
         let host = AdaptiveSurfaceHost()
-        host.frame = Rect(x: 0, y: 0, width: 1000, height: 800)
-        host.configure(previewView: content, zoom: 0.5, isInteractive: true, contentSize: Size(width: 820, height: 640))
-        host.layoutSubviews()
-        for x: Float in [395, 500, 610] {
-            host.onMouseEvent(MouseEvent(window: RID(), button: .left, mousePosition: Point(x, 400), phase: .began, modifierKeys: [], time: 0))
-            host.onMouseEvent(MouseEvent(window: RID(), button: .left, mousePosition: Point(x, 400), phase: .ended, modifierKeys: [], time: 0))
+        host.frame = viewport.bounds
+        viewport.addSubview(host)
+        let zoom: Float = 0.5
+        let logicalSize = Size(width: 820, height: 640)
+        host.configure(previewView: content, zoom: zoom, isInteractive: true, contentSize: logicalSize)
+        viewport.layoutSubviews()
+        let offset = Point((host.bounds.width - logicalSize.width * zoom) / 2, (host.bounds.height - logicalSize.height * zoom) / 2)
+        func fittedCenter(_ id: String) throws -> Point {
+            let frame = try content.uiNode(matching: .accessibilityIdentifier(id)).absoluteFrame
+            return offset + Point(frame.midX * zoom, frame.midY * zoom)
+        }
+        let hinge = offset + Point(410 * zoom, 320 * zoom)
+        let points = try [fittedCenter("Foldable.Primary"), hinge, fittedCenter("Foldable.Map")]
+        for point in points {
+            host.onMouseEvent(MouseEvent(window: viewport.id, button: .left, mousePosition: point, phase: .began, modifierKeys: [], time: 0))
+            host.onMouseEvent(MouseEvent(window: viewport.id, button: .left, mousePosition: point, phase: .ended, modifierKeys: [], time: 0))
         }
         #expect(primaryTaps == 1)
         #expect(secondaryTaps == 1)
@@ -188,4 +209,11 @@ struct FoldableTestTime {
     @MainActor func update(context _: UpdateContext) {
         time = DeltaTime(deltaTime: 0.05)
     }
+}
+
+
+@MainActor
+final class EditorPreviewTestWindowManager: UIWindowManager {
+    override func resizeWindow(_: UIWindow, size _: Size) {}
+    override func getScreen(for _: UIWindow) -> Screen? { nil }
 }
