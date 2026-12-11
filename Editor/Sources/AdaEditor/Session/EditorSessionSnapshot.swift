@@ -45,14 +45,15 @@ struct EditorSessionSnapshot: Equatable, Sendable {
         }
         let rootDepth = projectRoot.pathComponents.count
         for case let url as URL in entries {
-            let path = url.pathComponents.dropFirst(rootDepth).joined(separator: "/")
+            let canonical = url.resolvingSymlinksInPath().standardizedFileURL
             let values = try url.resourceValues(forKeys: properties)
-            if values.isSymbolicLink == true || !isContained(url.resolvingSymlinksInPath(), in: projectRoot) {
+            if values.isSymbolicLink == true || !isContained(canonical, in: projectRoot) {
                 entries.skipDescendants()
                 skipped += 1
                 continue
             }
             if values.isDirectory == true { continue }
+            let path = canonical.pathComponents.dropFirst(rootDepth).joined(separator: "/")
             if path == metadataPath { continue }
             guard values.isRegularFile == true, includes(path, metadata: localProject) else {
                 skipped += 1
@@ -62,7 +63,7 @@ struct EditorSessionSnapshot: Equatable, Sendable {
                 throw EditorSessionSnapshotError.limitsExceeded
             }
             let limit = path.hasPrefix("Sources/") ? 512 * 1024 : EditorSessionAssembler.fileLimit
-            let bytes = try readFile(at: url, path: path, under: projectRoot, limit: limit)
+            let bytes = try readFile(at: canonical, path: path, under: projectRoot, limit: limit)
             let data = path.lowercased().hasSuffix(".ascn") ? try portableScene(bytes) : bytes
             total += data.count
             guard data.count <= limit, total <= EditorSessionAssembler.projectLimit else {
@@ -79,7 +80,9 @@ struct EditorSessionSnapshot: Equatable, Sendable {
 
     private static func includes(_ path: String, metadata: AdaProject) -> Bool {
         let folded = path.lowercased()
-        if folded.hasPrefix("docs/attachments/") { return false }
+        if folded.hasPrefix("docs/attachments/") {
+            return false
+        }
         let components = folded.split(separator: "/")
         let generated = [metadata.paths.build, metadata.paths.generated]
             .compactMap { $0?.split(separator: "/").joined(separator: "/").lowercased() }
@@ -145,7 +148,9 @@ struct EditorSessionSnapshot: Equatable, Sendable {
               var document = try Yams.load(yaml: text) as? [String: Any] else {
             throw EditorSessionSnapshotError.invalidProject
         }
-        guard document.removeValue(forKey: "editor") != nil else { return data }
+        guard document.removeValue(forKey: "editor") != nil else {
+            return data
+        }
         return Data(try Yams.dump(object: document, sortKeys: false).utf8)
     }
 }

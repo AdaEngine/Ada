@@ -64,7 +64,12 @@ enum EditorCLIAssetBundle {
             throw EditorCLIError.project("Could not read the project directory.")
         }
         for case let file as URL in paths {
-            let relative = String(file.path.dropFirst(root.path.count + 1))
+            let canonical = file.resolvingSymlinksInPath().standardizedFileURL
+            guard canonical.path.hasPrefix(root.path + "/") else {
+                paths.skipDescendants()
+                continue
+            }
+            let relative = String(canonical.path.dropFirst(root.path.count + 1))
             if relative.split(separator: "/").contains(where: { $0.hasPrefix(".") }) {
                 paths.skipDescendants()
                 continue

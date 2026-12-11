@@ -172,8 +172,14 @@ final class EditorCloudToolHost {
             throw EditorAIError.invalidResponse
         }
         var result: [String] = []
+        let prefix = projectURL.path + "/"
         for case let url as URL in entries {
-            let path = String(url.path.dropFirst(projectURL.path.count + 1))
+            let file = url.standardizedFileURL
+            guard file.path.hasPrefix(prefix) else {
+                entries.skipDescendants()
+                continue
+            }
+            let path = String(file.path.dropFirst(prefix.count))
             if (try? resolve(path)) == nil {
                 entries.skipDescendants()
                 continue

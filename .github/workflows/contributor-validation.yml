@@ -188,7 +188,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: AdaEngine/AdaMCP
-          ref: ed7bb9076f9f8c91e2584ca9b7201df0e03defb1
+          ref: f6ebe0e9929f6134a585a354fac8b349dce6f043
           path: .build-tools/contributor-mcp
           persist-credentials: false
       - uses: maxim-lobanov/setup-xcode@v1

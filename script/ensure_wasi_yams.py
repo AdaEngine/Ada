@@ -8,7 +8,7 @@ import argparse
 from pathlib import Path
 import subprocess
 
-REVISION = 'fb676da5b91f677ab8e8d06b7fcde45b25181531'
+REVISION = '3709e2865e029167c701fc5a8189560a0d855ddf'
 
 
 def prepare(destination, source=None):

@@ -61,20 +61,34 @@ struct EditorSceneControlsShadowTests {
             onSelectTool: { _ in },
             onStop: {}
         )
-        let container = UIContainerView(rootView: controls.theme(.adaEditor))
+        let effects = shadowEffects(in: controls.theme(.adaEditor))
+        let material: Material
+        if AdaEngineStyleLayoutSpec.usesCompactWorkspace {
+            #expect(effects.isEmpty)
+            let pill = CapsuleShape().fill(Color.black)
+                .shadow(color: .black.opacity(0.38), radius: 9, x: 0, y: 5, shape: .capsule)
+                .frame(width: 180, height: 38)
+            material = try #require(shadowEffects(in: pill).first)
+        } else {
+            material = try #require(effects.first)
+        }
+        let shader = try material.makeShaderModule(defines: [])
+        #expect(shader.getShader(for: .vertex)?.entryPoint == "ui_shadow_vertex")
+    }
+
+    private func shadowEffects<Content: View>(in view: Content) -> [Material] {
+        let container = UIContainerView(rootView: view)
         container.frame = Rect(x: 0, y: 0, width: 900, height: 500)
         container.bounds.size = container.frame.size
         container.layoutIfNeeded()
 
         let context = UIGraphicsContext()
         container.draw(with: context)
-        let material = try #require(context.getDrawCommands().compactMap { command -> Material? in
+        return context.getDrawCommands().compactMap { command in
             guard case let .drawShaderEffect(_, material) = command else {
                 return nil
             }
             return material
-        }.first)
-
-        _ = try material.makeShaderModule(defines: [])
+        }
     }
 }

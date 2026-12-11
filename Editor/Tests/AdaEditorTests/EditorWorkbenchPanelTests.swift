@@ -1,8 +1,8 @@
+@testable import AdaEditor
 @_spi(AdaEngine) import AdaEngine
 @_spi(Internal) @testable import AdaUI
 import Foundation
 import Testing
-@testable import AdaEditor
 
 @MainActor @Suite(.serialized)
 struct EditorWorkbenchPanelTests {
@@ -42,7 +42,9 @@ struct EditorWorkbenchPanelTests {
         let context = UIGraphicsContext()
         view.draw(with: context)
         let glyphCommands = context.getDrawCommands().compactMap { command -> (Glyph, Transform3D)? in
-            if case let .drawGlyph(glyph, transform, _) = command { return (glyph, transform) }
+            if case let .drawGlyph(glyph, transform, _) = command {
+                return (glyph, transform)
+            }
             return nil
         }
         #expect(glyphCommands.count == 11)
@@ -60,10 +62,13 @@ struct EditorWorkbenchPanelTests {
 
     @Test func terminalFillsWorkspaceAndFollowsResize() async throws {
         let model = EditorViewModel(activeOutputTab: "Terminal")
+        model.showLeftPanel = false
         model.showBottomPanel = true
         let root = UIContainerView(rootView: EditorWorkspaceView(
             viewModel: model,
-            leftPanel: { Color.clear }, mainPanel: { Color.clear }, rightPanel: { Color.clear },
+            leftPanel: { Color.clear },
+            mainPanel: { Color.clear },
+            rightPanel: { Color.clear },
             bottomPanel: { EditorBottomPanel(viewModel: model) }
         ).theme(.adaEditor))
         root.frame.size = Size(width: 1200, height: 700)
@@ -109,18 +114,25 @@ struct EditorWorkbenchPanelTests {
         scene.entities[index].components[EditorBuiltInComponentType.model3DSource] = ["source": .string(modelURL.path)]
         scene.selectEntity(entity.id)
         let document = EditorSceneDocument(
-            id: "animator-layout", title: "Main.ascn", relativePath: "Main.ascn",
+            id: "animator-layout",
+            title: "Main.ascn",
+            relativePath: "Main.ascn",
             absolutePath: modelURL.deletingLastPathComponent().appendingPathComponent("Main.ascn").path,
-            content: try scene.encodedYAML(), sceneModel: scene, isDirty: false,
+            content: try scene.encodedYAML(),
+            sceneModel: scene,
+            isDirty: false,
             loadSummary: .init(entityCount: scene.entities.count, warnings: [])
         )
         let workbench = EditorWorkbenchViewModel(openDocuments: [.scene(document)], activeDocumentID: document.id)
         let model = EditorViewModel(workbench: workbench)
+        model.showLeftPanel = false
         model.showBottomPanel = true
         #expect(model.skeletalAnimationTarget != nil)
         let root = UIContainerView(rootView: EditorWorkspaceView(
             viewModel: model,
-            leftPanel: { Color.clear }, mainPanel: { Color.clear }, rightPanel: { Color.clear },
+            leftPanel: { Color.clear },
+            mainPanel: { Color.clear },
+            rightPanel: { Color.clear },
             bottomPanel: { EditorAnimationPanel(viewModel: model) }
         ).theme(.adaEditor))
         root.frame.size = Size(width: 1200, height: 700)
@@ -177,11 +189,15 @@ struct EditorWorkbenchPanelTests {
         let context = UIGraphicsContext()
         view.draw(with: context)
         let glyphColors = context.getDrawCommands().compactMap { command -> Color? in
-            if case let .drawGlyph(glyph, _, _) = command { return glyph.attributes.foregroundColor }
+            if case let .drawGlyph(glyph, _, _) = command {
+                return glyph.attributes.foregroundColor
+            }
             return nil
         }
         let cellColors = context.getDrawCommands().compactMap { command -> Color? in
-            if case let .drawQuad(_, _, color) = command { return color }
+            if case let .drawQuad(_, _, color) = command {
+                return color
+            }
             return nil
         }
         #expect(foreground != background)
@@ -212,12 +228,14 @@ struct EditorWorkbenchPanelTests {
         _ = try root.uiTapNode(matching: .accessibilityIdentifier("AdaEditor.Terminal.Tab.\(first.id)"))
         await settle(root)
         #expect(model.terminals.activeSession === first)
-        #expect(String(decoding: first.terminal.getBufferAsData(), as: UTF8.self).contains("FIRST BUFFER"))
-        #expect(!String(decoding: first.terminal.getBufferAsData(), as: UTF8.self).contains("SECOND BUFFER"))
+        #expect(String(bytes: first.terminal.getBufferAsData(), encoding: .utf8)?.contains("FIRST BUFFER") == true)
+        #expect(String(bytes: first.terminal.getBufferAsData(), encoding: .utf8)?.contains("SECOND BUFFER") == false)
         let context = UIGraphicsContext()
         root.viewTree.rootNode.draw(with: context)
         let fonts = context.getDrawCommands().compactMap { command -> Font? in
-            if case let .drawGlyph(glyph, _, _) = command { return glyph.attributes.font }
+            if case let .drawGlyph(glyph, _, _) = command {
+                return glyph.attributes.font
+            }
             return nil
         }
         #expect(fonts.filter { $0 == AdaEditorMaterialSymbolFont.font(size: 16) }.count >= 8)
@@ -231,7 +249,7 @@ struct EditorWorkbenchPanelTests {
         model.selectOutputTab("Terminal")
         await settle(root)
         #expect(model.terminals.activeSession === second)
-        #expect(String(decoding: second.terminal.getBufferAsData(), as: UTF8.self).contains("SECOND BUFFER"))
+        #expect(String(bytes: second.terminal.getBufferAsData(), encoding: .utf8)?.contains("SECOND BUFFER") == true)
     }
 
     private func settle<V: View>(_ root: UIContainerView<V>) async {

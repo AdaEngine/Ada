@@ -45,7 +45,9 @@ struct EditorInspectorRefreshTests {
         let textField = try #require(
             flatten(container.uiTreeRoots())
                 .first {
-                    $0.nodeType.contains("TextFieldViewNode") && $0.canBecomeFocused
+                    $0.canBecomeFocused && (
+                        $0.nodeType.hasSuffix("TextFieldViewNode") || $0.nodeType.hasSuffix("TextFieldAdjustmentViewNode")
+                    )
                 }
         )
         _ = try container.uiFocusNode(matching: .runtimeID(textField.runtimeId))
@@ -101,18 +103,17 @@ struct EditorInspectorRefreshTests {
             onTransformChanged: { inspector.updateLiveTransform(editorID: $0, payload: $1) }
         )
         viewport.setViewportSize(Size(width: 800, height: 600))
+        inspector.attachSceneViewport(decalViewport: nil, numericViewport: viewport, csgPreview: nil, csgReadOnly: false)
         let container = UIContainerView(rootView: EditorInspectorSidebar(viewModel: inspector))
         container.frame = Rect(x: 0, y: 0, width: 360, height: 600)
         container.bounds.size = container.frame.size
         container.layoutIfNeeded()
         _ = try container.uiScrollToNode(matching: .accessibilityIdentifier("AdaEditor.Inspector.ToggleComponent.\(EditorBuiltInComponentType.transform)"))
         let initialNodes = componentHeaders(in: container.uiTreeRoots())
-        let textField = try #require(
-            flatten(container.uiTreeRoots())
-                .first {
-                    $0.nodeType.contains("TextFieldViewNode") && $0.canBecomeFocused
-                }
-        )
+        // Keep Y focused while dragging X so the live X label can follow the scene.
+        let focusID = "AdaEditor.Inspector.Axis.\(EditorBuiltInComponentType.transform).position.Y"
+        let focusAxis = try #require(flatten(container.uiTreeRoots()).first { $0.accessibilityIdentifier == focusID })
+        let textField = try #require(flatten([focusAxis]).first { $0.canBecomeFocused })
         _ = try container.uiFocusNode(matching: .runtimeID(textField.runtimeId))
         let initialFields = inspector.transformFields
         let fieldNodes = textFields(in: container.viewTree.rootNode)

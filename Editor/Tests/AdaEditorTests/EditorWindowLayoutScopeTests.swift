@@ -42,16 +42,15 @@ struct EditorWindowLayoutScopeTests {
         try await settle(container)
         let controls = try #require(container.viewTree.rootNode.findNodyByAccessibilityIdentifier("AdaEditor.SceneViewport.Controls"))
         let environment = controls.environment
+        let frame = controls.absoluteFrame()
 
         viewModel.workbench.selectSceneEntity(documentID: document.id, entityID: ids[1])
         try await settle(container)
 
-        // The scene editor rebuilds for the new selection. Its reused controls must not see environment changes
-        // for equal values; each one marks them for layout. Before value-based snapshots there were 23.
-        // The single remaining change is the animation controller an `.animation` modifier hands to new content.
+        // Animation controllers can be installed and removed during the same update.
         #expect(container.viewTree.rootNode.findNodyByAccessibilityIdentifier("AdaEditor.SceneViewport.Controls") === controls)
-        let versionChanges = Int64(bitPattern: controls.environment.version &- environment.version)
-        #expect((0...1).contains(versionChanges))
+        #expect(!ViewNode.environmentChangeAffectsLayout(controls.environment, from: environment))
+        #expect(controls.absoluteFrame() == frame)
     }
 
     /// Observation invalidations are delivered in main-actor tasks after the change.

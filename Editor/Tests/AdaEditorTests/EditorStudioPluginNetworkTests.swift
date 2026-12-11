@@ -178,7 +178,11 @@ struct EditorStudioPluginNetworkTransportTests {
             id: "model",
             length: 8
         )
-        await #expect(throws: EditorStudioNetworkService.Failure.self) { _ = try await service.download(download) }
+        await #expect(throws: EditorStudioNetworkService.Failure.self) {
+            _ = try await service.download(download) { bytes, _ in
+                if bytes == 4 { StudioResumeFixtureProtocol.disconnectAfterBody() }
+            }
+        }
         let resumed = EditorStudioNetworkService.Download(
             url: try #require(URL(string: "https://fixture.invalid/assets/model.glb?signature=refreshed")),
             id: download.id,
@@ -348,6 +352,21 @@ private final class StudioResumeFixtureProtocol: URLProtocol {
         private var requests = 0
         private var ranges: [String?] = []
         private var validators: [String?] = []
+        private var disconnect: (() -> Void)?
+
+        func armDisconnect(_ action: @escaping () -> Void) {
+            lock.lock()
+            disconnect = action
+            lock.unlock()
+        }
+
+        func disconnectAfterBody() {
+            lock.lock()
+            let action = disconnect
+            disconnect = nil
+            lock.unlock()
+            action?()
+        }
 
         func next(range: String?, validator: String?) -> Int {
             lock.lock()
@@ -364,6 +383,7 @@ private final class StudioResumeFixtureProtocol: URLProtocol {
             requests = 0
             ranges = []
             validators = []
+            disconnect = nil
         }
 
         func snapshot() -> ([String?], [String?]) {
@@ -376,6 +396,7 @@ private final class StudioResumeFixtureProtocol: URLProtocol {
     private static let state = State()
 
     static func reset() { state.reset() }
+    static func disconnectAfterBody() { state.disconnectAfterBody() }
     static func ranges() -> [String?] { state.snapshot().0 }
     static func validators() -> [String?] { state.snapshot().1 }
 
@@ -393,19 +414,26 @@ private final class StudioResumeFixtureProtocol: URLProtocol {
                   statusCode: invocation == 1 ? 200 : 206,
                   httpVersion: "HTTP/1.1",
                   headerFields: invocation == 1 ? [
-                      "Content-Length": "8", "Content-Encoding": "identity", "ETag": "\"model-v1\""
+                      "Content-Type": "application/octet-stream", "Content-Length": "8", "Content-Encoding": "identity", "ETag": "\"model-v1\""
                   ] : [
-                      "Content-Length": "4", "Content-Encoding": "identity", "Content-Range": "bytes 4-7/8", "ETag": "\"model-v1\""
+                      "Content-Type": "application/octet-stream", "Content-Length": "4", "Content-Encoding": "identity", "Content-Range": "bytes 4-7/8", "ETag": "\"model-v1\""
                   ]
               ) else {
             client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
             return
         }
+        // URLSession may discard buffered data when failure arrives before its data delegate.
+        if invocation == 1 {
+            Self.state.armDisconnect { [weak self] in
+                guard let self else {
+                    return
+                }
+                self.client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            }
+        }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: invocation == 1 ? Data([0, 1, 2, 3]) : Data([4, 5, 6, 7]))
-        if invocation == 1 {
-            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
-        } else {
+        if invocation != 1 {
             client?.urlProtocolDidFinishLoading(self)
         }
     }

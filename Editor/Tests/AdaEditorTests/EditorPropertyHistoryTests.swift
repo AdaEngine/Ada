@@ -46,7 +46,12 @@ struct EditorPropertyHistoryTests {
         _ = try container.uiTapNode(matching: .accessibilityIdentifier("AdaEditor.Enum.Toggle"))
         container.layoutSubviews()
         let picker = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Enum.Toggle"))
-        #expect(picker.absoluteFrame.height == 30)
+        #if IOS || VISIONOS || ANDROID
+            let pickerHeight: Float = 44
+        #else
+            let pickerHeight: Float = AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 26 : 30
+        #endif
+        #expect(picker.absoluteFrame.height == pickerHeight)
         #expect(menu?.items.map(\.title) == ["leading", "center", "trailing"])
         #expect(menu?.items.filter(\.isSelected).map(\.title) == ["center"])
         #expect(menu?.location == Point(picker.absoluteFrame.minX, picker.absoluteFrame.maxY))

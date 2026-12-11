@@ -23,8 +23,11 @@ struct EditorMCPComponentInspectionTests {
     func runtimeSchemas() async throws {
         let world = World(name: "Inspection")
         let health = RuntimeComponentDescriptor(
-            stableID: "game.Health", name: "Health", aliases: ["OldHealth"],
-            fieldNames: ["hp", "position"], fieldKinds: [.int, .vector3],
+            stableID: "game.Health",
+            name: "Health",
+            aliases: ["OldHealth"],
+            fieldNames: ["hp", "position"],
+            fieldKinds: [.int, .vector3],
             defaultValues: [.int(42), .array([.double(1), .double(2), .double(3)])]
         )
         let score = RuntimeComponentDescriptor(stableID: "game.Score", name: "Score", fieldNames: ["points"], defaultValues: [.int(7)])
@@ -94,7 +97,12 @@ struct EditorMCPComponentInspectionTests {
 
     private func makeRuntime(_ world: World, registry: MCPIntrospectionRegistry = .init()) -> AdaMCPRuntime {
         let app = AppWorlds(main: world)
-        return AdaMCPRuntime(appWorlds: app, registry: registry, renderCaptureService: RenderCaptureService(appWorlds: app))
+        return AdaMCPRuntime(
+            appWorlds: app,
+            registry: registry,
+            renderCaptureService: RenderCaptureService(appWorlds: app),
+            reflectNativeComponents: true
+        )
     }
 
     private func payload(_ runtime: AdaMCPRuntime, _ name: String, _ arguments: [String: Value]) async throws -> [String: Value] {

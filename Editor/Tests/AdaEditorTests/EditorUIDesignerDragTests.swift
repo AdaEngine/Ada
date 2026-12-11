@@ -108,8 +108,13 @@ struct EditorUIDesignerDragTests {
         mouse(container, end, .ended)
         #expect(model.document.root.type == "FreeLayout" && model.selectedID == text.id)
         await refresh(container)
-        let next = Point(canvas.minX + canvas.width * 0.15, canvas.minY + canvas.height * 0.2)
-        mouse(container, end, .began)
+        let preview = try #require(model.preview as? UIContainerView<UISceneView>)
+        let rendered = try #require(renderedFrame(of: text.id, in: preview.uiTreeRoots()))
+        let activeCanvas = try #require(model.designerDrag.canvasFrame?())
+        let zoom = model.designerDrag.canvasZoom
+        let start = activeCanvas.origin + Point(rendered.midX * zoom, rendered.midY * zoom)
+        let next = activeCanvas.origin + Point(activeCanvas.width * 0.15, activeCanvas.height * 0.2)
+        mouse(container, start, .began)
         mouse(container, next, .changed)
         mouse(container, next, .ended)
         #expect(try #require(model.node(text.id)?.modifiers.last?.arguments["x"]?.value?.number) < 0.3)
@@ -166,6 +171,18 @@ struct EditorUIDesignerDragTests {
         view.bounds.size = size
         view.layoutIfNeeded()
         return view
+    }
+
+    private func renderedFrame(of id: String, in nodes: [UINodeSnapshot]) -> Rect? {
+        for node in nodes {
+            if let nested = renderedFrame(of: id, in: node.children) {
+                return nested
+            }
+            if node.sceneNodeID == id {
+                return node.absoluteFrame
+            }
+        }
+        return nil
     }
 
     private func mouse(_ view: UIView, _ point: Point, _ phase: MouseEvent.Phase) {

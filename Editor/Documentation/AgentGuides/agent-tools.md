@@ -26,13 +26,14 @@ Coverage: [EditorPlayScenarioTests.swift](../../Tests/AdaEditorTests/EditorPlayS
 engine [SceneViewFrameCaptureTests.swift](../../../Tests/AdaEngineTests/SceneViewFrameCaptureTests.swift)
 and [SceneViewUIOverlayTests.swift](../../../Tests/AdaEngineTests/SceneViewUIOverlayTests.swift).
 
-The Windows AdaMCP staging patch adds world-scoped runtime schemas to
-`entity.list_components`, `component.get` and `entity.find`, including stable IDs
-and aliases. Native component reflection exposes live fields without a separate
-MCP registration; unknown value types have bounded read-only reflection with
-explicit partial-value markers. Explicit MCP serializers remain authoritative.
+AdaMCP reads live fields from the selected world's AdaScript schemas in
+`entity.list_components` and `component.get`. Lookups and `entity.find` filters
+accept runtime stable IDs, names and aliases. Registered native serializers
+expose live fields, including pointer capture and character controller state.
+For a trusted local diagnostics session, launch Studio with
+`--mcp-reflect-native-components` to read stored fields of other native value
+types. Partial results mark unavailable fields and collection limits.
 Coverage: `EditorMCPComponentInspectionTests` and `script/test_ensure_windows_mcp.py`.
-This requires rebuilding Studio; already running processes retain their old tools.
 
 Native AI model tools on desktop and mobile inspect/validate GLB/glTF through
 CPU native import, import project-local dependency bundles and patch PBR material
