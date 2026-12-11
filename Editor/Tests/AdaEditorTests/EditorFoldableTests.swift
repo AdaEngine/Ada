@@ -211,7 +211,6 @@ struct FoldableTestTime {
     }
 }
 
-
 @MainActor
 final class EditorPreviewTestWindowManager: UIWindowManager {
     override func resizeWindow(_: UIWindow, size _: Size) {}
