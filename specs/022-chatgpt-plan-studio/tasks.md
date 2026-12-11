@@ -12,7 +12,8 @@
 - The final Web slice passed 16 focused tests including loopback SSE, provider isolation, status from a different Ada account, cancellation, and English/Russian rendering.
 - The real Web assistant dialog completed a fixture consent flow in Chromium. It preserved the previous billing selection until Continue, loaded the Plan model catalog, and supported disconnect.
 - Two Swift tests against the production return parser passed in an isolated SwiftPM target. The iOS-specific sources parsed against the simulator SDK, and the Android manifest generator preserved Device Code and generated verified-link filters for the two HTTPS hosts.
-- Web localization and the 60 offline guides passed. The full Web suite and build are blocked by the stale native-agent contract for the pre-existing PathTracing3DRenderNode.swift change.
+- After the merge with current main and regeneration of the native agent contract, all 316 WebUI tests passed. The WebUI build, localization and 60 offline guides passed.
+- The macOS Editor build and all 1,996 Editor tests passed. Regression coverage includes rotating the mobile conversation when the Cloud owner changes and rechecking the Web card owner after refreshing the connection. The changed Swift files also parsed for the iOS Simulator target. This does not provide current mobile runtime or real OAuth verification.
 - The iOS simulator build is queued in bq as #400 and the Android APK build as #401. Native rendered validation, production links, and OpenAI usage are pending.
 - Independent review found no remaining blocking local client defect after account binding and history isolation. Feature approval remains open pending mobile and real backend evidence.
 
