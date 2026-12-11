@@ -1,6 +1,5 @@
 import AdaAssets
 import AdaScriptCompilerCore
-import AdaScripting
 import AdaUIDescription
 import Foundation
 #if canImport(FoundationNetworking)
