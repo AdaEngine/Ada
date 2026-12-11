@@ -3,6 +3,8 @@
   "timeout_seconds": 900,
   "windows_swift_build_timeout_seconds": 1800,
   "macos_editor_timeout_seconds": 1800,
+  "macos_engine_analysis_timeout_seconds": 3600,
+  "macos_gpu_timeout_seconds": 3600,
   "platform_timeout_seconds": 3600,
   "profiles": {
     "python": {

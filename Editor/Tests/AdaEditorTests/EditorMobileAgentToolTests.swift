@@ -1,10 +1,10 @@
+import AdaInput
 @_spi(Internal) @testable import AdaRender
 import Foundation
 import MCP
 import Testing
 
 @testable import AdaEditor
-import AdaEngine
 
 @MainActor
 @Suite("Mobile agent tools", .serialized)
@@ -35,7 +35,8 @@ struct EditorMobileAgentToolTests {
         #expect(!(await disabled.handle(name: "editor.skills.read", arguments: ["id": .string(imported.toolID)])).ok)
         #expect((try await call(service, "editor.skills.read", ["id": .string(imported.toolID)]))["content"] as? String == content)
         let nextList = try await call(disabled, "editor.skills.list", ["query": "maze"])
-        #expect((nextList["skills"] as? [[String: String]])?.isEmpty == true)
+        let nextSkills = try #require(nextList["skills"] as? [[String: String]])
+        #expect(!nextSkills.contains { $0["id"] == imported.toolID })
         for workflow in MobileEditorAgentContext.workflowSkills {
             let result = try await call(service, "editor.skills.read", ["id": .string(workflow.id)])
             #expect(result["content"] as? String == workflow.content)

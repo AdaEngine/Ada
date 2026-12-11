@@ -194,14 +194,19 @@ enum EditorCLIProjectCommands {
             var sources: [AdaScriptCompilerSource] = []
             for case let file as URL in files {
                 let properties = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-                if properties.isSymbolicLink == true || file.resolvingSymlinksInPath().path != file.path {
+                if properties.isSymbolicLink == true {
                     files.skipDescendants()
                     continue
                 }
-                guard properties.isRegularFile == true, file.pathExtension.lowercased() == "ada", file.path.hasPrefix(prefix) else { continue }
-                let path = String(file.path.dropFirst(prefix.count))
+                let canonical = file.resolvingSymlinksInPath().standardizedFileURL
+                guard canonical.path.hasPrefix(prefix) else {
+                    files.skipDescendants()
+                    continue
+                }
+                guard properties.isRegularFile == true, canonical.pathExtension.lowercased() == "ada" else { continue }
+                let path = String(canonical.path.dropFirst(prefix.count))
                 do {
-                    sources.append(.init(path: path, source: try String(contentsOf: file, encoding: .utf8)))
+                    sources.append(.init(path: path, source: try String(contentsOf: canonical, encoding: .utf8)))
                 } catch {
                     throw EditorCLIError.project("\(path): \(error.localizedDescription)")
                 }

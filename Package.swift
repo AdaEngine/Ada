@@ -1474,7 +1474,7 @@ package.dependencies += [
     .package(url: "https://github.com/swiftlang/swift-markdown.git", from: "0.7.3"),
     // TODO: SpectralDragon packages should move to AdaEngine
     ProcessInfo.processInfo.environment["ADAENGINE_YAMS_PACKAGE_PATH"].map { .package(name: "Yams", path: $0) }
-        ?? .package(url: "https://github.com/SpectralDragon/Yams.git", revision: "fb676da"),
+        ?? .package(url: "https://github.com/SpectralDragon/Yams.git", revision: "3709e2865e029167c701fc5a8189560a0d855ddf"),
     // Plugins
     .package(url: "https://github.com/apple/swift-docc-plugin", from: "1.4.5"),
     .package(url: "https://github.com/swiftlang/swift-syntax", "602.0.0"..<"604.0.0"),
@@ -1513,8 +1513,8 @@ if !isWebExportEnabled && !isAndroidBuildEnabled {
 if let sagaPath = sagaCheckoutPath {
     package.dependencies.append(.package(name: "SAGA", path: sagaPath))
 } else {
-    // Metal indexed draw grouping and validated shared upload batches.
-    let sagaRevision = "77a5b9793f9604d2ce28b8ff7ec501502d6e7410"
+    // Metal fragment-stage ray queries.
+    let sagaRevision = "0ec1175bc95feedeb6e77d1b02e94baf4545ae0f"
     package.dependencies.append(.package(
         url: "https://github.com/AdaEngine/SAGA.git",
         revision: sagaRevision

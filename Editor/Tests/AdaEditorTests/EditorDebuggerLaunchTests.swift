@@ -53,7 +53,7 @@ import Testing
                 }
                 #expect(viewModel.debugger.swift.state == .paused)
                 #expect(viewModel.debugger.swift.watchValues["value"]?.contains("42") == true)
-                #expect(viewModel.activeOutputTab == "Debug")
+                #expect(viewModel.toolStrip.activeLeftBottomTool == "debug")
                 #expect(viewModel.showBottomPanel)
                 #expect(viewModel.workbench.activeDocument?.absolutePath == source.path)
                 #expect(viewModel.isProjectRunning)

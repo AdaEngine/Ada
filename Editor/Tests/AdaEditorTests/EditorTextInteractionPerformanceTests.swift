@@ -50,8 +50,10 @@ struct EditorTextInteractionPerformanceTests {
     }
 
     @Test("Text edits keep the project tree's active path observation local")
-    func textEditsDoNotPublishActivePath() {
-        let model = makeModel()
+    func textEditsDoNotPublishActivePath() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("text-observation-\(UUID()).ada")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let model = makeModel(absolutePath: file.path)
         let changes = Mutex(0)
         withObservationTracking {
             _ = model.activeDocumentRelativePath
@@ -63,6 +65,7 @@ struct EditorTextInteractionPerformanceTests {
         #expect(changes.withLock { $0 } == 0)
         #expect(model.activeDocumentRelativePath == model.activeDocument?.relativePath)
         model.closeDocument(id: "text")
+        #expect(try String(contentsOf: file, encoding: .utf8).hasSuffix(" inserted"))
         #expect(changes.withLock { $0 } == 1)
         #expect(model.activeDocumentRelativePath == nil)
     }
@@ -185,19 +188,33 @@ struct EditorTextInteractionPerformanceTests {
         let highlight = milliseconds(highlightStart.duration(to: clock.now))
 
         #expect(model.textDocument(id: "text")?.content.contains("let typed = 1234567890 // abc") == true)
-        print("Code editor benchmark: bytes=\(source.utf8.count), open+first draw=\(open) ms, keystroke p50=\(keystrokes[keystrokes.count / 2]) ms, p95=\(keystrokes[Int(Double(keystrokes.count) * 0.95)]) ms, max=\(keystrokes.last ?? 0) ms, synchronous full highlight (old per-keystroke cost)=\(highlight) ms")
-    }
-
-    private func makeModel() -> EditorWorkbenchViewModel {
-        let source = "let value = \"Привет 👩🏽‍💻 e\u{301}\"\nlet other = 2\n" + String(repeating: "let item = 3\n", count: 30)
-        return EditorWorkbenchViewModel(
-            openDocuments: [.text(EditorTextDocument(id: "text", title: "Text.ada", relativePath: "Text.ada", language: .ada, content: source, errorMessage: nil))],
-            activeDocumentID: "text"
+        let median = keystrokes[keystrokes.count / 2]
+        let p95 = keystrokes[Int(Double(keystrokes.count) * 0.95)]
+        print(
+            "Code editor benchmark: bytes=\(source.utf8.count), open+first draw=\(open) ms, "
+                + "keystroke p50=\(median) ms, p95=\(p95) ms, max=\(keystrokes.last ?? 0) ms, "
+                + "synchronous full highlight (old per-keystroke cost)=\(highlight) ms"
         )
     }
 
+    private func makeModel(absolutePath: String? = nil) -> EditorWorkbenchViewModel {
+        let source = "let value = \"Привет 👩🏽‍💻 e\u{301}\"\nlet other = 2\n" + String(repeating: "let item = 3\n", count: 30)
+        let document = EditorTextDocument(
+            id: "text",
+            title: "Text.ada",
+            relativePath: "Text.ada",
+            absolutePath: absolutePath,
+            language: .ada,
+            content: source,
+            errorMessage: nil
+        )
+        return EditorWorkbenchViewModel(openDocuments: [.text(document)], activeDocumentID: "text")
+    }
+
     private func editorNode(in node: ViewNode) -> TextEditorViewNode? {
-        if let editor = node as? TextEditorViewNode { return editor }
+        if let editor = node as? TextEditorViewNode {
+            return editor
+        }
         return node.transientEnvironmentChildren.lazy.compactMap { editorNode(in: $0) }.first
     }
 

@@ -10,9 +10,16 @@ struct EditorAssetStoreClient: Sendable {
     static let categoryIDs = ["2d", "3d", "textures", "materials", "audio", "animations", "scripts", "templates", "ui", "tools"]
     typealias Progress = @Sendable (Int64, Int64?) -> Void
 
+    enum PackageKind: String, Sendable {
+        case assetPack = "asset-pack"
+        case addon
+        case projectTemplate = "project-template"
+        case downloadOnly
+    }
+
     struct Asset: Decodable, Identifiable, Sendable {
         private enum CodingKeys: String, CodingKey {
-            case id, title, authorName, category, license, cover, gallery, bytes, version
+            case id, title, authorName, category, license, cover, gallery, bytes, version, assetType
         }
 
         let id: UUID
@@ -24,6 +31,7 @@ struct EditorAssetStoreClient: Sendable {
         let gallery: [UUID]?
         let bytes: Int64
         let version: String?
+        let packageKind: PackageKind
 
         init(from decoder: any Decoder) throws {
             let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -36,6 +44,15 @@ struct EditorAssetStoreClient: Sendable {
             gallery = try values.decodeIfPresent([UUID].self, forKey: .gallery)
             bytes = try values.decode(Int64.self, forKey: .bytes)
             version = try values.decodeIfPresent(String.self, forKey: .version)
+            if let declaredKind = try values.decodeIfPresent(String.self, forKey: .assetType) {
+                packageKind = PackageKind(rawValue: declaredKind) ?? .downloadOnly
+            } else {
+                switch category {
+                case "tools": packageKind = .addon
+                case "templates": packageKind = .projectTemplate
+                default: packageKind = .assetPack
+                }
+            }
         }
 
         var artwork: [UUID] {

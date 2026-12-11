@@ -46,7 +46,8 @@ struct EditorSceneSelectionRegressionTests {
         var publishedContent: String?
         var publications = 0
         viewport.configure(
-            sceneContent: content, model: model,
+            sceneContent: content,
+            model: model,
             onSelectionChanged: { _ in },
             onDocumentContentChanged: { publishedContent = $0; publications += 1 }
         )
@@ -78,15 +79,17 @@ struct EditorSceneSelectionRegressionTests {
         #expect(publications == 1)
     }
 
-    @Test("Selection and foldouts retain runtime entities while authored edits reload them")
+    @Test("Selection and foldouts retain runtime entities while renaming replaces the edited entity")
     func editorStateRetainsRuntime() throws {
         var model = EditorSceneModel.default(projectName: "Retained preview")
         let rootID = try #require(model.rootEntityID)
         let child = model.addEntity(name: "Child", parentID: rootID)
         let viewport = EditorSceneViewportModel()
         viewport.configure(
-            sceneContent: try model.encodedYAML(), model: model,
-            onSelectionChanged: { _ in }, onDocumentContentChanged: { _ in }
+            sceneContent: try model.encodedYAML(),
+            model: model,
+            onSelectionChanged: { _ in },
+            onDocumentContentChanged: { _ in }
         )
         let world = World()
         let result = EditorSceneFileLoader.load(model: model, into: world, loadsScriptableObjects: false)
@@ -97,19 +100,26 @@ struct EditorSceneSelectionRegressionTests {
         model.toggleEntityExpanded(rootID)
         var selectedID: String?
         let unchanged = viewport.configure(
-            sceneContent: try model.encodedYAML(), model: model,
-            onSelectionChanged: { selectedID = $0?.editorID }, onDocumentContentChanged: { _ in }
+            sceneContent: try model.encodedYAML(),
+            model: model,
+            onSelectionChanged: { selectedID = $0?.editorID },
+            onDocumentContentChanged: { _ in }
         )
         #expect(unchanged == nil)
         #expect(world.getEntityByID(runtimeID) === original)
         #expect(selectedID == rootID)
         let renamed = model.renameEntity(child.id, to: "Renamed")
         #expect(renamed)
-        let changed = viewport.configure(
-            sceneContent: try model.encodedYAML(), model: model,
-            onSelectionChanged: { _ in }, onDocumentContentChanged: { _ in }
+        let rootRuntimeID = try #require(result.entitiesByEditorID[rootID])
+        let runtimeRoot = try #require(world.getEntityByID(rootRuntimeID))
+        viewport.configure(
+            sceneContent: try model.encodedYAML(),
+            model: model,
+            onSelectionChanged: { _ in },
+            onDocumentContentChanged: { _ in }
         )
-        #expect(changed != nil)
-        #expect(world.getEntityByID(runtimeID) !== original)
+        let replacement = try #require(world.getEntityByName("Renamed"))
+        #expect(replacement !== original)
+        #expect(world.getEntityByID(rootRuntimeID) === runtimeRoot)
     }
 }

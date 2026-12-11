@@ -24,7 +24,7 @@ public struct PathTracing3DStatus: Codable, Sendable {
     public var width = 0
     public var height = 0
     public var failure: String?
-    /// `"vulkan-ray-query"` or `"portable-shader-bvh"` (see ``PathTracingTraversalSelection``).
+    /// `"metal-ray-query"`, `"vulkan-ray-query"`, or `"portable-shader-bvh"`.
     public var implementation = "portable-shader-bvh"
     /// Why GPU ray queries were not used, if they were not.
     public var intersectionFallback: String?
@@ -190,10 +190,15 @@ struct PathTracing3DViews: Resource {
         return hash.value
     }
 
-    /// The pipeline whose intersection step is a ray query, or nil when its shader variant cannot be created.
+    /// The ready ray-query pipeline, or nil while preparing it or after a failure.
     mutating func getHardwarePipeline(_ device: RenderDevice) -> (any RenderPipeline)? {
         if let hardwarePipeline {
-            return hardwarePipeline
+            if let failure = hardwarePipeline.creationFailure {
+                hardwareShaderFailure = failure
+                FileHandle.standardError.write(Data("AdaEngine hardware path tracing unavailable: \(failure)\n".utf8))
+                return nil
+            }
+            return hardwarePipeline.isReady ? hardwarePipeline : nil
         }
         guard hardwareShaderFailure == nil else {
             return nil
@@ -214,7 +219,7 @@ struct PathTracing3DViews: Resource {
             descriptor.colorAttachments = [.init(format: .rgba_16f)]
             let result = device.createRenderPipeline(from: descriptor)
             hardwarePipeline = result
-            return result
+            return result.isReady ? result : nil
         } catch {
             let reason = "The ray-query shader variant could not be created: \(error)"
             hardwareShaderFailure = reason
@@ -470,7 +475,7 @@ public struct PathTracing3DRenderNode: RenderNode {
             selection = PathTracingTraversalSelection.select(
                 settings.intersection,
                 deviceSupportsRayQueries: true,
-                sceneBlocker: resources.hardwareShaderFailure
+                sceneBlocker: resources.hardwareShaderFailure ?? "The ray-query pipeline is preparing"
             )
         }
         var hardware = selection.traversal == .hardwareRayQuery
@@ -818,7 +823,8 @@ public struct PathTracing3DRenderNode: RenderNode {
         entry.status.encodedFrames += 1
         entry.status.accumulatedFrames = min(entry.status.accumulatedFrames + 1, settings.historyLimit)
         entry.status.hybridFirstHit = hybridSurface != nil
-        entry.status.implementation = selection.traversal.rawValue
+        entry.status.implementation = selection.traversal == .hardwareRayQuery && device.renderDevice.usesSAGAMetal
+            ? "metal-ray-query" : selection.traversal.rawValue
         entry.status.intersectionFallback = selection.fallbackReason
         entry.status.denoiser = denoiser.rawValue
         entry.status.rayReconstructionSpecularHitDistance = entry.rayReconstructionGuides?.specularHitDistance != nil

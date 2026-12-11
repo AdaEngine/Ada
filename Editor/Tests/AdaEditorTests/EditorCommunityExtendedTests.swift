@@ -1,8 +1,8 @@
-@testable import AdaEditor
 @_spi(Internal) import AdaApp
-@_spi(Internal) import AdaRender
+@testable import AdaEditor
 @_spi(AdaEngine) @testable import AdaEngine
 import AdaMultiplayer
+@_spi(Internal) import AdaRender
 import Foundation
 import Testing
 
@@ -101,7 +101,15 @@ struct EditorCommunityExtendedTests {
         }
         try data.write(to: assets.appendingPathComponent("mesh.bin"))
         let model = """
-        {"asset":{"version":"2.0"},"buffers":[{"uri":"mesh.bin","byteLength":36}],"bufferViews":[{"buffer":0,"byteLength":36}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"nodes":[{"mesh":0}],"scenes":[{"nodes":[0]}]}
+        {
+          "asset":{"version":"2.0"},
+          "buffers":[{"uri":"mesh.bin","byteLength":36}],
+          "bufferViews":[{"buffer":0,"byteLength":36}],
+          "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],
+          "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],
+          "nodes":[{"mesh":0}],
+          "scenes":[{"nodes":[0]}]
+        }
         """
         let file = assets.appendingPathComponent("model.gltf")
         try model.write(to: file, atomically: true, encoding: .utf8)
@@ -179,14 +187,24 @@ struct EditorCommunityExtendedTests {
         let root = try project(source: "", preset: .game3D)
         defer { try? FileManager.default.removeItem(at: root) }
         let session = try EditorCommunityPlayerSession(directory: root, gameID: gameID, apiVersion: 2)
-        let coordinator = SceneViewCoordinator(useSceneCameras: true, make: { app in
-            session.configure(&app)
-            var camera = Camera()
-            camera.projection = .perspective(PerspectiveProjection())
-            app.main.spawn("GameCamera") { camera; Transform(position: [0, 0, 5]) }
-            var inactive = camera; inactive.isActive = false
-            app.main.spawn("DisabledCamera") { inactive }
-        }, updateContent: { _, _ in })
+        let previousHost = AppWorldsSession.current
+        let host = AppWorlds(main: World(name: "Viewport scheduling"))
+        AppWorldsSession.current = host
+        defer { AppWorldsSession.current = previousHost }
+        let coordinator = SceneViewCoordinator(
+            useSceneCameras: true,
+            make: { app in
+                session.configure(&app)
+                var camera = Camera()
+                camera.projection = .perspective(PerspectiveProjection())
+                app.main.spawn("GameCamera") { camera; Transform(position: [0, 0, 5]) }
+                var inactive = camera
+                inactive.isActive = false
+                app.main.spawn("DisabledCamera") { inactive }
+            },
+            updateContent: { _, _ in },
+            maximumPendingFrames: 1
+        )
         defer { coordinator.shutdown() }
         coordinator.bootstrapIfNeeded()
         for _ in 0..<500 where coordinator.appWorlds == nil { await Task.yield() }
@@ -195,15 +213,17 @@ struct EditorCommunityExtendedTests {
         let entity = try #require(app.main.getEntityByName("GameCamera"))
         let camera = try #require(entity.components[Camera.self])
         if case .perspective = camera.projection {} else { Issue.record("Game camera projection was replaced") }
-        guard case let .texture(handle) = camera.renderTarget else { Issue.record("Game camera has no offscreen target"); return }
+        guard case let .texture(handle) = camera.renderTarget else {
+            Issue.record("Game camera has no offscreen target")
+            return
+        }
         #expect(handle.asset.width == 64 && handle.asset.height == 128)
         #expect(app.main.getEntityByName("SceneView_Camera") == nil)
         #expect(app.main.getEntityByName("DisabledCamera")?.components[Camera.self]?.isActive == false)
-        let poolSize = max(3, unsafe RenderEngine.configurations.maxFramesInFlight + 2)
-        for _ in 0...poolSize {
-            coordinator.tick(0.016)
-            for _ in 0..<1000 where coordinator.standaloneTickInFlight { await Task.yield() }
-        }
+        // Without advancing the host, the first scheduled frame remains pending.
+        #expect(coordinator.worldAccessRoot === host)
+        coordinator.tick(0.016)
+        coordinator.tick(0.016)
         let exhausted = try #require(entity.components[Camera.self])
         #expect(exhausted.isActive)
         if case .window(.primary) = exhausted.renderTarget {} else { Issue.record("Exhausted viewport reused a pending render target") }
@@ -226,7 +246,16 @@ struct EditorCommunityExtendedTests {
         let client = EditorCommunityMultiplayerClient(server: server, api: { path, body, authenticated in
             #expect(body["gameID"].string == gameID); #expect(body["buildID"].string == buildID)
             #expect(authenticated == (path == "/multiplayer/sessions"))
-            return ["sessionID": .string(UUID().uuidString), "peerID": .string(UUID().uuidString), "joinCode": "ABCDEFGH", "relayURL": "wss://relay.example.com/v1/multiplayer/connect", "connectionTicket": "opaque-ticket", "expiresAt": .number(Date().timeIntervalSince1970 + 60), "gameID": .string(gameID), "buildID": .string(buildID)]
+            return [
+                "sessionID": .string(UUID().uuidString),
+                "peerID": .string(UUID().uuidString),
+                "joinCode": "ABCDEFGH",
+                "relayURL": "wss://relay.example.com/v1/multiplayer/connect",
+                "connectionTicket": "opaque-ticket",
+                "expiresAt": .number(Date().timeIntervalSince1970 + 60),
+                "gameID": .string(gameID),
+                "buildID": .string(buildID)
+            ]
         })
         #expect(try await client.create(gameID: gameID, buildID: buildID).role == .host)
         #expect(try await client.join(code: "abcdefgh", gameID: gameID, buildID: buildID).role == .peer)

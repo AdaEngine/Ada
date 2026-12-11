@@ -58,6 +58,16 @@
                 ) -> Bool { false }
             }
 
+            private final class RejectedRayPipeline: RenderPipeline, Sendable {
+                let descriptor: RenderPipelineDescriptor
+                let isReady = false
+                let creationFailure: String? = "Injected Metal ray-query pipeline creation failure"
+
+                init(descriptor: RenderPipelineDescriptor) {
+                    self.descriptor = descriptor
+                }
+            }
+
             @Test(.enabled(if: GoldenFrame.activeBackend == .saga))
             func rejectedMetalFXFrameUsesPortableReconstruction() async throws {
                 let native = try #require(MTLCreateSystemDefaultDevice())
@@ -81,6 +91,35 @@
                 #expect(image.getPixel(x: 320, y: 440) != image.getPixel(x: 320, y: 20))
             }
 
+            @Test(.enabled(if: GoldenFrame.activeBackend == .saga))
+            func metalPathTracingFallsBackAfterHardwareFailure() async throws {
+                let scene = try await DebugViews.makeScene(pathTracingPresentation: true)
+                guard scene.device.supportsRayQueries else {
+                    return
+                }
+                try scene.configure {
+                    $0.imageBasedLighting = nil
+                    $0.pathTracing = .init(isEnabled: true, samplesPerPixel: 2, maximumBounces: 2, resolutionScale: 0.5)
+                    $0.pathTracing.intersection = .software
+                }
+                let software = try await scene.render(.none, frames: 16)
+                try scene.configure { $0.pathTracing.intersection = .automatic }
+                _ = try await scene.render(.none, frames: 4)
+                let world = try #require(scene.app.getSubworldBuilder(by: .renderWorld))
+                var views = try #require(world.getResource(PathTracing3DViews.self))
+                let pipeline = try #require(views.hardwarePipeline)
+                let rejected = RejectedRayPipeline(descriptor: pipeline.descriptor)
+                views.hardwarePipeline = rejected
+                views.entries[scene.camera.id] = nil
+                world.insertResource(views)
+                let fallback = try await scene.render(.none, frames: 16)
+                let statistics = try #require(world.getResource(Render3DPathTracingStatistics.self))
+                let status = try #require(statistics.snapshots[String(scene.camera.id)])
+                #expect(status.implementation == "portable-shader-bvh")
+                #expect(status.intersectionFallback == rejected.creationFailure)
+                let comparison = GoldenFrame.compare(fallback, software, tolerance: .saga)
+                #expect(comparison.passes(.saga))
+            }
             #endif
 
             #if SAGA_NATIVE || SAGA_METAL_NATIVE_PASS

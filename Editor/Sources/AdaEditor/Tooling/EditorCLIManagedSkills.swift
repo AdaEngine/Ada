@@ -116,6 +116,7 @@ enum EditorCLIManagedSkills {
         guard let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: keys) else {
             throw EditorCLIError.project("Could not read the skill installation.")
         }
+        let prefix = directory.resolvingSymlinksInPath().standardizedFileURL.path + "/"
         var result: [String: String] = [:]
         for case let file as URL in files {
             let values = try file.resourceValues(forKeys: Set(keys))
@@ -123,7 +124,11 @@ enum EditorCLIManagedSkills {
                 throw EditorCLIError.project("Skill assets must be regular files and directories.")
             }
             guard values.isRegularFile == true else { continue }
-            var relative = String(file.path.dropFirst(directory.path.count + 1))
+            let path = file.resolvingSymlinksInPath().standardizedFileURL.path
+            guard path.hasPrefix(prefix) else {
+                throw EditorCLIError.project("Skill files must remain in their installation directory.")
+            }
+            var relative = String(path.dropFirst(prefix.count))
             if relative == receipt { continue }
             if relative == disabledFile { relative = enabledFile }
             let digest = SHA256.hash(data: try Data(contentsOf: file))

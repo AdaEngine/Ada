@@ -71,9 +71,11 @@ def main():
             # The export plugin invokes `swift` itself; keep it on the requested toolchain.
             env['PATH'] = str(Path(compiler).resolve().parent) + os.pathsep + env.get('PATH', '')
         if 'ADAENGINE_YAMS_PACKAGE_PATH' not in env:
+            from ensure_wasi_yams import REVISION as yams_revision
             from ensure_wasi_yams import prepare as prepare_yams
-            # Keep the package identity "yams" so transitive dependencies use the same local override.
-            env['ADAENGINE_YAMS_PACKAGE_PATH'] = str(prepare_yams(args.scratch_path.resolve() / 'wasi-dependencies' / 'Yams'))
+            # Share the local package by identity and keep incompatible cached revisions separate.
+            yams_path = args.scratch_path.resolve() / 'wasi-dependencies' / yams_revision / 'Yams'
+            env['ADAENGINE_YAMS_PACKAGE_PATH'] = str(prepare_yams(yams_path))
         products = [('AdaWebPlayer', ROOT, player)]
         if args.legacy_wasm_editor:
             products.insert(0, ('AdaEditorWeb', ROOT / 'Editor/Web', editor))

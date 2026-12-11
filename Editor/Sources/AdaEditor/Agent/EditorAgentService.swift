@@ -975,7 +975,7 @@ enum EditorAgentPromptContext {
         var entries = listed.map { skill in
             let description = skill.description?.trimmingCharacters(in: .whitespacesAndNewlines)
             let summary = description?.isEmpty == false ? description ?? skill.name : skill.name
-            let boundedSummary = String(summary.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(240))
+            let boundedSummary = String(summary.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(72))
             let location = bundledPaths.contains(skill.localPath) ? "" : " (\(skill.localPath))"
             return "- /\(skill.id): \(boundedSummary)\(location)"
         }

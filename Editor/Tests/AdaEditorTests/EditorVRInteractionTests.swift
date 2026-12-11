@@ -30,8 +30,11 @@ struct EditorVRInteractionTests {
             let id = RID()
             container.onTouchesEvent([TouchEvent(window: .empty, location: point, phase: .began, time: 1, contactID: id)])
             container.onTouchesEvent([TouchEvent(window: .empty, location: point, phase: .ended, time: 1.1, contactID: id)])
-            if item.identifier == "projectSettings" { #expect(editor.requestedSettingsSection == .project) }
-            else { #expect(editor.isRightToolPresented(item)) }
+            if item.identifier == "projectSettings" {
+                #expect(editor.requestedSettingsSection == .project)
+            } else {
+                #expect(editor.isRightToolPresented(item))
+            }
         }
     }
 
@@ -83,11 +86,19 @@ struct EditorVRInteractionTests {
         #expect(!container.uiFindNodes(matching: .accessibilityIdentifier("AdaEditor.Workbench.Pane.primary")).isEmpty)
         #expect(editor.workbench.activeDocumentID == selected)
         #expect(editor.workbench.openDocuments.map(\.id) == documents)
+        for _ in 0..<4 {
+            await Task.yield()
+            container.update(1 / 60)
+            container.layoutIfNeeded()
+        }
         editor.workbench.filesBrowserPanes.insert(.primary)
-        try await Task.sleep(for: .milliseconds(30))
-        container.update(1 / 60)
-        container.layoutIfNeeded()
-        #expect(!container.uiFindNodes(matching: .accessibilityIdentifier("AdaEditor.Files.Browser")).isEmpty)
+        let browser = UINodeSelector.accessibilityIdentifier("AdaEditor.Files.Browser")
+        for _ in 0..<20 where container.uiFindNodes(matching: browser).isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+            container.update(1 / 60)
+            container.layoutIfNeeded()
+        }
+        _ = try container.uiNode(matching: browser)
         #expect(editor.workbench.activeDocumentID == selected)
     }
 
@@ -233,8 +244,11 @@ struct EditorVRInteractionTests {
         try workspace.createStarter(at: root)
         var state = EditorVRImmersionState()
         let container = UIContainerView(rootView: EditorVRProjectPanel(
-            workspace: workspace, openProject: {}, createProject: {},
-            enter: { state.request(allowed: true) }, leave: {},
+            workspace: workspace,
+            openProject: {},
+            createProject: {},
+            enter: { state.request(allowed: true) },
+            leave: {},
             enterMixed: { state.request(.mixed, allowed: true) }
         ).environment(\.theme, .adaEditor))
         container.frame = Rect(x: 0, y: 0, width: 420, height: 500)

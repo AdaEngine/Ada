@@ -123,18 +123,21 @@
                     @vertex fn vs() -> @builtin(position) vec4<f32> { return vec4<f32>(0.0, 0.0, 0.0, 1.0); }
                     @fragment fn fs() -> Out { var out: Out; \(assignments) return out; }
                     """
-                    let compiler = IndependentShaderCompiler()
-                    let vertex: RenderStageArtifact
-                    #if SAGA_METAL_NATIVE_PASS
-                    if let rasterizationLayer {
-                        vertex = try compiler.compileMetalRasterizedVertexStage(.wgsl(source), entryPoint: "vs", layer: rasterizationLayer)
-                    } else {
+                    let (vertex, fragment) = try RenderShaderCompilerStack.run { () -> (RenderStageArtifact, RenderStageArtifact?) in
+                        let compiler = IndependentShaderCompiler()
+                        let vertex: RenderStageArtifact
+                        #if SAGA_METAL_NATIVE_PASS
+                        if let rasterizationLayer {
+                            vertex = try compiler.compileMetalRasterizedVertexStage(.wgsl(source), entryPoint: "vs", layer: rasterizationLayer)
+                        } else {
+                            vertex = try compiler.compileRenderStage(.wgsl(source), entryPoint: "vs", to: output)
+                        }
+                        #else
                         vertex = try compiler.compileRenderStage(.wgsl(source), entryPoint: "vs", to: output)
+                        #endif
+                        let fragment = colors.isEmpty ? nil : try compiler.compileRenderStage(.wgsl(source), entryPoint: "fs", to: output)
+                        return (vertex, fragment)
                     }
-                    #else
-                    vertex = try compiler.compileRenderStage(.wgsl(source), entryPoint: "vs", to: output)
-                    #endif
-                    let fragment = colors.isEmpty ? nil : try compiler.compileRenderStage(.wgsl(source), entryPoint: "fs", to: output)
                     slot.fulfill(
                         try await device.createRenderPipeline(
                             vertex: vertex,

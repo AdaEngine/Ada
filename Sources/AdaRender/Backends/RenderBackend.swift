@@ -5,10 +5,8 @@
 //  Created by v.prusakov on 10/9/21.
 //
 
-import AdaUtils
-import Foundation
 import Math
-#if os(Windows) && SAGA_RENDER && canImport(SAGACompiler)
+#if ((os(Windows) && SAGA_RENDER) || SAGA_METAL) && canImport(SAGACompiler)
 import SAGAShaderIR
 #endif
 
@@ -73,7 +71,7 @@ public protocol RenderDevice: AnyObject, Sendable {
     /// Whether NVIDIA DLSS can run on this device, and why not when it cannot.
     var dlssStatus: DLSSRuntimeStatus { get }
 
-    /// Whether shaders can trace rays against acceleration structures (ray queries) on this device.
+    /// Whether fragment shaders can trace rays against acceleration structures on this device.
     var supportsRayQueries: Bool { get }
 
     /// Creates an acceleration structure, or nil when the device cannot trace rays.
@@ -179,12 +177,9 @@ public protocol Drawable: AnyObject, Sendable {
 package protocol RenderDeviceWithCommandCompletion {}
 
 extension RenderDevice {
-    package var usesWindowsNativeSAGA: Bool {
-        #if os(Windows) && SAGA_RENDER && SAGA_NATIVE && canImport(SAGACompiler)
-        guard let output = (self as? SAGARenderDevice)?.context.shaderOutput else {
-            return false
-        }
-        return output == .spirv || output == .hlsl
+    package var usesSAGAMetal: Bool {
+        #if SAGA_METAL && canImport(SAGACompiler)
+        (self as? SAGARenderDevice)?.context.shaderOutput == .msl
         #else
         false
         #endif
@@ -193,8 +188,13 @@ extension RenderDevice {
     package var supportsStudioShadowCache: Bool {
         #if os(macOS)
         true
+        #elseif os(Windows) && SAGA_RENDER && SAGA_NATIVE && canImport(SAGACompiler)
+        guard let output = (self as? SAGARenderDevice)?.context.shaderOutput else {
+            return false
+        }
+        return output == .spirv || output == .hlsl
         #else
-        usesWindowsNativeSAGA
+        false
         #endif
     }
 
@@ -256,17 +256,5 @@ extension RenderDevice {
     @inline(__always)
     public func createVertexBuffer(length: Int, binding: Int) -> VertexBuffer {
         createVertexBuffer(label: nil, length: length, binding: binding)
-    }
-}
-
-enum DrawListError: String, LocalizedError {
-    case notAGlobalDevice = "RenderDevice isn't a global."
-    case windowNotExists = "Required window doesn't exists."
-    case failedToGetSurfaceTexture = "Failed to get surface texture."
-    case failedToCreateCommandBuffer = "Failed to create command buffer"
-    case failedToGetRenderPass = "Cannot get a render pass descriptor for current draw"
-
-    var errorDescription: String? {
-        return self.rawValue
     }
 }

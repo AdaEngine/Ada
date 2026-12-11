@@ -117,7 +117,8 @@
             let hasCompletionHandlers = !completed.isEmpty || !timing.isEmpty
             let debugErrors = context.debugErrors
             let usesDirect3D12 = context.shaderOutput == .hlsl
-            let measuresVulkan = context.shaderOutput == .spirv && !timing.isEmpty
+            let usesMetal = context.shaderOutput == .msl
+            let measuresGPU = !timing.isEmpty && (context.shaderOutput == .spirv || usesMetal)
             let queue = context.queue
             #if os(Windows)
                 let retireOffQueue = hasCompletionHandlers && !debugErrors
@@ -184,21 +185,20 @@
                         if submission != nil { PerformanceStallProbe.end("SAGA.Submit.\(submissionLabel)", since: submission, count: builders.count) }
                     }
                     let commands = try builders.map { try $0() }
-                    var capture = measuresVulkan ? await SAGAVulkanTiming.prepare(commands, on: device) : nil
-                    let submittedCommands = capture?.commands ?? commands
-                    let ticket: CommandTicket
-                    do {
+                    var capture = measuresGPU ? await SAGAGPUTiming.prepare(commands, on: device, pairsAtEndpoints: usesMetal) : nil
+                    let submit: @Sendable ([BufferCommand]) async throws -> CommandTicket = { commands in
                         #if SAGA_METAL_NATIVE_PASS
                         if !groupableDraws.isEmpty {
-                            ticket = try await MetalIndexedDrawGrouping.$commands.withValue(groupableDraws) {
-                                try await device.submitCommands(submittedCommands)
+                            return try await MetalIndexedDrawGrouping.$commands.withValue(groupableDraws) {
+                                try await device.submitCommands(commands)
                             }
-                        } else {
-                            ticket = try await device.submitCommands(submittedCommands)
                         }
-                        #else
-                        ticket = try await device.submitCommands(submittedCommands)
                         #endif
+                        return try await device.submitCommands(commands)
+                    }
+                    let ticket: CommandTicket
+                    do {
+                        ticket = try await submit(capture?.commands ?? commands)
                         if Self.tracesSubmission {
                             print("ADA-SAGA\t\(Date().timeIntervalSince1970)\t\(ticket.sequence)\t\(submissionLabel)")
                         }
@@ -206,7 +206,7 @@
                         // SAGA rejects invalid command lists before submission. Keep rendering if only profiling is unsupported.
                         await capture?.release(on: device)
                         capture = nil
-                        ticket = try await device.submitCommands(commands)
+                        ticket = try await submit(commands)
                     } catch {
                         await capture?.release(on: device)
                         if debugErrors {

@@ -17,6 +17,7 @@ final class TextFieldAdjustmentViewNode: TextFieldViewNode {
     private var adjustment: TextFieldHorizontalAdjustment
     private var press: Press?
     private var ownsFocus = false
+    private var isEndingEditing = false
     private var hovered = false
     private var lastState = TextFieldHorizontalAdjustment.State.idle
     private weak var scrollingAncestor: ScrollViewNode?
@@ -296,6 +297,12 @@ final class TextFieldAdjustmentViewNode: TextFieldViewNode {
     }
 
     private func endEditing(_ reason: TextFieldHorizontalAdjustment.EditingEnd) {
+        // The completion callback can synchronously reconcile this node with a new revision.
+        guard !isEndingEditing else {
+            return
+        }
+        isEndingEditing = true
+        defer { isEndingEditing = false }
         let result = adjustment.endEditing(text, adjustment.isCurrent() ? reason : .cancelled)
         guard result || reason != .submit else {
             return

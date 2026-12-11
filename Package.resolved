@@ -6,7 +6,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/AdaEngine/SAGA.git",
       "state" : {
-        "revision" : "77a5b9793f9604d2ce28b8ff7ec501502d6e7410"
+        "revision" : "0ec1175bc95feedeb6e77d1b02e94baf4545ae0f"
       }
     },
     {
@@ -122,8 +122,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/SpectralDragon/Yams.git",
       "state" : {
-        "branch" : "fb676da",
-        "revision" : "fb676da5b91f677ab8e8d06b7fcde45b25181531"
+        "revision" : "3709e2865e029167c701fc5a8189560a0d855ddf"
       }
     },
     {

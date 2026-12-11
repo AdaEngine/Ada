@@ -1,5 +1,4 @@
 @_spi(AdaEngine) @testable import AdaEngine
-import AdaInput
 @_spi(Internal) import AdaRender
 @_spi(Internal) @testable import AdaUI
 import Foundation
@@ -97,8 +96,9 @@ struct EditorMeshInspectorTests {
                 let component = try #require(live.components[Mesh2D.self])
                 mesh = component.mesh
                 let material = try #require(component.materials.first as? CustomMaterial<ColorCanvasMaterial>)
-                #expect(material.shaderSource.getSource(for: .vertex) != nil)
-                #expect(material.shaderSource.getSource(for: .fragment) != nil)
+                let module = try material.makeShaderModule(defines: [.define("VERTEX_POSITIONS")])
+                #expect(module.getShader(for: .vertex)?.entryPoint == "mesh_vertex")
+                #expect(module.getShader(for: .fragment)?.entryPoint == "color_canvas_mesh_fragment")
             }
             #expect(mesh.models.first?.parts.first?.meshDescriptor.name == choice)
             #expect(try EditorSceneModel.decode(from: restored).entities.first { $0.id == entity.id }?.components[type]?["mesh"] == .string(choice))

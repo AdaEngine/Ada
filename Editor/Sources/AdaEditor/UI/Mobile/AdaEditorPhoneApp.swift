@@ -22,7 +22,8 @@
                     host: EditorMCPServerAddress.host,
                     port: EditorMCPServerAddress.port,
                     endpoint: EditorMCPServerAddress.endpoint,
-                    serverName: "Ada Studio Mobile"
+                    serverName: "Ada Studio Mobile",
+                    reflectNativeComponents: CommandLine.arguments.contains("--mcp-reflect-native-components")
                 )))
             #endif
         }

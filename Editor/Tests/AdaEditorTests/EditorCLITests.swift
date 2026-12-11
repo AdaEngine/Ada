@@ -89,6 +89,23 @@ struct EditorCLITests {
         let collision = await EditorCLI.execute(restore)
         #expect(!collision.ok)
         #expect(try Data(contentsOf: destination.appendingPathComponent("Assets/data.bin")) == data)
+        #if os(macOS)
+        let storeDestination = try fixture()
+        defer { try? FileManager.default.removeItem(at: storeDestination) }
+        let listing = Data(#"""
+        {"id":"fd12c886-1d2d-4e0c-a317-dff9d098ce2d","title":"Model","authorName":"Creator",
+         "category":"3d","license":"CC0-1.0","assetType":"asset-pack","bytes":64}
+        """#.utf8)
+        let asset = try JSONDecoder().decode(EditorAssetStoreClient.Asset.self, from: listing)
+        try await EditorAssetStoreRouter.install(bundle, asset: asset, into: storeDestination)
+        #expect(try Data(contentsOf: storeDestination.appendingPathComponent("Assets/data.bin")) == data)
+        let existingContents = Data([91, 52])
+        try existingContents.write(to: storeDestination.appendingPathComponent("Assets/data.bin"))
+        await #expect(throws: EditorCLIError.self) {
+            try await EditorAssetStoreRouter.install(bundle, asset: asset, into: storeDestination)
+        }
+        #expect(try Data(contentsOf: storeDestination.appendingPathComponent("Assets/data.bin")) == existingContents)
+        #endif
     }
 
     @Test func managesOnlyUnchangedSkillCopies() throws {
@@ -184,7 +201,7 @@ struct EditorCLITests {
         #expect(try Data(contentsOf: file) == original)
     }
 
-    @Test func projectArchiveOmitsTemplatePlaceholdersAndPortableMetadataIsUnique() throws {
+    @Test func projectArchiveOmitsTemplatePlaceholdersAndPortableMetadataIsUnique() async throws {
         let project = try fixture()
         let parent = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
@@ -196,7 +213,16 @@ struct EditorCLITests {
         let archive = parent.appendingPathComponent("Project.zip")
         let destination = parent.appendingPathComponent("Imported")
         try EditorCLIAssetBundle.exportProject(at: project, to: archive)
+        #if os(macOS)
+        let listing = Data(#"""
+        {"id":"fd12c886-1d2d-4e0c-a317-dff9d098ce2d","title":"Template","authorName":"Creator",
+         "category":"templates","license":"CC0-1.0","assetType":"project-template","bytes":64}
+        """#.utf8)
+        let asset = try JSONDecoder().decode(EditorAssetStoreClient.Asset.self, from: listing)
+        try await EditorAssetStoreRouter.install(archive, asset: asset, into: destination)
+        #else
         try EditorCLIAssetBundle.importProject(archive, to: destination)
+        #endif
         let original = try ProjectSystem.loadProject(at: project)
         let copy = try ProjectSystem.validateProjectLayout(at: destination)
         #expect(copy.project.id != original.project.id)
@@ -280,6 +306,12 @@ struct EditorCLITests {
         #expect(throws: EditorCLIError.self) {
             _ = try EditorCLICloudCommands.pluginVersion(for: asset, requested: "2.0.0")
         }
+        let declaredAddon = Data(#"""
+        {"id":"c09a540e-b9f0-4b89-8b57-636ae035ff46","title":"Fixture","authorName":"Ada",
+         "category":"scripts","license":"MIT","bytes":1234,"version":"2.1.0","assetType":"addon"}
+        """#.utf8)
+        let addon = try JSONDecoder().decode(EditorAssetStoreClient.Asset.self, from: declaredAddon)
+        #expect(try EditorCLICloudCommands.pluginVersion(for: addon, requested: nil) == "2.1.0")
     }
 
     @Test @MainActor func consumerReportOmitsUnexpectedSessionFields() {
