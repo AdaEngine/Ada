@@ -278,9 +278,14 @@ targets:
         com.apple.GameCenter:
           enabled: 1
     entitlements:
-      path: Platforms/AdaEditor.entitlements
+      path: Platforms/AdaEditor-iPadOS.entitlements
       properties:
         com.apple.developer.game-center: true
+        com.apple.developer.associated-domains:
+          - applinks:cloud.adaengine.org
+          - webcredentials:cloud.adaengine.org
+          - applinks:cloud-test.adaengine.org
+          - webcredentials:cloud-test.adaengine.org
     type: application
     platform: iOS
     sources:

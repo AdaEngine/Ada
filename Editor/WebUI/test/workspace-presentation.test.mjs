@@ -130,3 +130,25 @@ test("assistant settings follow the app language throughout the dialog", () => {
     }
   }
 });
+
+test("hosted ChatGPT plan settings depend on Cloud capability and follow locale", () => {
+  const { Settings, studio } = presentation;
+  studio.account = { id: "ada-owner" };
+  studio.config = {};
+  assert.doesNotMatch(
+    renderToString(React.createElement(Settings)),
+    /ChatGPT plan/,
+  );
+  studio.config = { chatGPTPlan: true };
+  studio.billingMode = "chatgpt-plan";
+  language = "en";
+  assert.match(
+    renderToString(React.createElement(Settings)),
+    /Continue with ChatGPT/,
+  );
+  language = "ru";
+  assert.match(
+    renderToString(React.createElement(Settings)),
+    /Продолжить через ChatGPT/,
+  );
+});

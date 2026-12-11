@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChatGPT plan in Ada Studio — design preview</title>
+<style>
+@font-face {
+  font-family: "Studio Mono";
+  src: url("../../Editor/Sources/AdaEditor/Assets/Fonts/JetBrainsMono-Regular.ttf");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Studio Title";
+  src: url("../../Editor/Sources/AdaEditor/Assets/Fonts/CalSans-Regular.ttf");
+  font-display: swap;
+}
+:root { color-scheme: dark; font-family: Inter, "Segoe UI", Arial, sans-serif; background: #101112; color: #e9e9ed; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 62rem; margin: auto; padding: 1.5rem; }
+h1 { margin: 0 0 1rem; font-size: 1.45rem; }
+h2 { margin: 0 0 .75rem; font-size: 1.1rem; }
+h3 { margin: 0; font-size: 1.15rem; }
+p { line-height: 1.5; margin: .55rem 0; overflow-wrap: anywhere; }
+label { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; }
+button, select { font: inherit; color: inherit; }
+select, button { border: 1px solid var(--border, #53565c); background: var(--control, #202123); border-radius: .45rem; padding: .5rem .75rem; min-height: 2.5rem; }
+button { cursor: pointer; }
+button:disabled { opacity: .65; cursor: default; }
+button:hover:not(:disabled) { background: var(--hover, #2c2d32); }
+button:active:not(:disabled) { box-shadow: inset 0 0 0 2px var(--accent, #8b80f9); }
+button:focus-visible, select:focus-visible { outline: 2px solid var(--accent, #8b80f9); outline-offset: 3px; }
+.grid { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 1.25rem; align-items: start; }
+.mobile, .web { padding: 1rem; border: 1px solid var(--border); border-radius: .75rem; }
+.mobile { --border: #42464e; --accent: #3474f0; --control: #18191d; --hover: #34373d; --muted: #9da3ad; --danger: #f05c63; background: #1e1f22; color: #dfe1e5; }
+.mobile h2, .mobile h3 { font-family: "Studio Title", system-ui, sans-serif; font-weight: normal; }
+.mobile .provider { background: #27292e; border: 1px solid var(--border); border-radius: 18px; padding: 1rem; font: .85rem/1.5 "Studio Mono", monospace; }
+.mobile button { min-height: 44px; }
+.mobile .primary { width: 100%; }
+.web { --border: #484850; --accent: #8b80f9; --muted: #a4a6ad; --danger: #f5a1a1; background: #171819; }
+.segments, .actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.segments { margin: 0 0 .9rem; }
+.segments [aria-pressed="true"], .primary { border-color: var(--accent); }
+.segments [aria-pressed="true"] { box-shadow: inset 0 -2px 0 var(--accent); }
+.actions { margin-top: .8rem; }
+.actions a { display: inline-flex; min-height: 44px; align-items: center; padding: 0 .45rem; color: inherit; text-underline-offset: .2em; }
+.status { color: var(--muted); }
+.status[data-error="true"] { color: var(--danger); }
+.account { margin-bottom: .1rem; }
+.composer { border-top: 1px solid var(--border); margin-top: .9rem; padding-top: .7rem; font-size: .85rem; }
+[hidden] { display: none !important; }
+@media (max-width: 44rem) { .grid { grid-template-columns: 1fr; } }
+@media (max-width: 24rem) { main { padding: .75rem; } }
+</style>
+</head>
+<body>
+<main>
+<h1>ChatGPT plan in Ada Studio</h1>
+<label>Preview state
+  <select id="state">
+    <option value="ready">Disconnected</option>
+    <option value="waiting">Waiting for consent</option>
+    <option value="connected">Connected</option>
+    <option value="declined">Plan usage declined</option>
+    <option value="limited">Usage limit reached</option>
+  </select>
+</label>
+<div class="grid">
+  <section class="mobile" aria-labelledby="mobile-heading">
+    <h2 id="mobile-heading">Agent · Providers</h2>
+    <div class="provider" data-provider>
+      <h3>Codex</h3>
+      <div data-body></div>
+    </div>
+  </section>
+  <section class="web" aria-labelledby="web-heading">
+    <h2 id="web-heading">Your assistant</h2>
+    <div class="segments" aria-label="Assistant providers">
+      <button type="button" disabled>Ada AI</button>
+      <button type="button" disabled>Your API key</button>
+      <button type="button" aria-pressed="true">ChatGPT plan</button>
+    </div>
+    <div class="provider" data-provider>
+      <div data-body></div>
+    </div>
+  </section>
+</div>
+</main>
+<script>
+const picker = document.querySelector("#state");
+const states = {
+  ready: {
+    body: "Use your ChatGPT plan for eligible agent requests.",
+    actions: [["Continue with ChatGPT", "waiting", "primary"]]
+  },
+  waiting: {
+    body: "Finish connecting in your browser.",
+    actions: [["Cancel", "ready"]]
+  },
+  connected: {
+    account: "developer@example.com",
+    body: "ChatGPT plan usage is enabled.",
+    actions: [["Manage usage"], ["Disconnect", "ready"]]
+  },
+  declined: {
+    account: "developer@example.com",
+    body: "Plan usage is disabled. Reconnect to grant permission.",
+    error: true,
+    actions: [["Continue with ChatGPT", "waiting", "primary"], ["Disconnect", "ready"]]
+  },
+  limited: {
+    account: "developer@example.com",
+    body: "This app reached a ChatGPT usage limit.",
+    error: true,
+    actions: [["Manage usage"], ["Disconnect", "ready"]]
+  }
+};
+
+function render() {
+  const state = states[picker.value];
+  for (const provider of document.querySelectorAll("[data-provider]")) {
+    const body = provider.querySelector("[data-body]");
+    body.replaceChildren();
+    if (state.account) {
+      const account = document.createElement("p");
+      account.className = "account";
+      account.textContent = state.account;
+      body.append(account);
+    }
+    const status = document.createElement("p");
+    status.className = "status";
+    status.dataset.error = String(Boolean(state.error));
+    status.setAttribute("role", "status");
+    status.textContent = state.body;
+    body.append(status);
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    for (const [label, next, style] of state.actions) {
+      if (label === "Manage usage") {
+        const link = document.createElement("a");
+        link.href = "https://chatgpt.com/settings/usage";
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = label;
+        actions.append(link);
+        continue;
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      if (style) button.className = style;
+      button.addEventListener("click", () => {
+        picker.value = next;
+        render();
+        provider.querySelector("button:not(:disabled)")?.focus();
+      });
+      actions.append(button);
+    }
+    body.append(actions);
+    if (picker.value === "connected" && provider.closest(".web")) {
+      const composer = document.createElement("div");
+      composer.className = "composer";
+      composer.textContent = "Using ChatGPT plan";
+      body.append(composer);
+    }
+  }
+}
+
+picker.addEventListener("change", render);
+render();
+</script>
+</body>
+</html>

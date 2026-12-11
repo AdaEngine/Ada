@@ -142,6 +142,7 @@ final class EditorCloudAccount: NSObject {
         defer { browserAuthentication = nil }
         let callback = try await task.value
         #else
+        guard authentication == nil else { throw CloudError.message("A browser sign-in is already in progress.") }
         defer { authentication = nil }
         let callback = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL, Error>) in
             let session = ASWebAuthenticationSession(url: authorizeURL, callbackURLScheme: "adaeditor") { url, error in
@@ -166,6 +167,76 @@ final class EditorCloudAccount: NSObject {
         throw CloudError.message("Ada Cloud sign-in is currently available on Apple platforms.")
         #endif
     }
+    #if os(iOS) || os(Android)
+    func authorizeChatGPTPlan() async throws {
+        guard accountID != nil else { throw EditorAIError.sessionChanged }
+        let revision = sessionRevision
+        let origin = server
+        #if os(iOS)
+        guard authentication == nil else { throw EditorChatGPTPlanAuthorization.Failure.invalidResponse }
+        let platform: EditorCloudValue = "ios"
+        #else
+        let platform: EditorCloudValue = "android"
+        #endif
+        let endpoint = EditorChatGPTPlanAuthorization.endpoint
+        let response = try await request(endpoint + "/attempts", method: "POST", body: ["platform": platform])
+        guard let id = response["id"].string, let address = response["authorizationURL"].string,
+              let url = URL(string: address)
+        else { throw EditorChatGPTPlanAuthorization.Failure.invalidResponse }
+        let attempt = try EditorChatGPTPlanAuthorization(id: id, authorizationURL: url, origin: origin)
+        do {
+            try Task.checkCancellation()
+            guard sessionRevision == revision else { throw EditorAIError.sessionChanged }
+            #if os(iOS)
+            let callback = try await chatGPTPlanBrowserCallback(attempt)
+            #else
+            let callback = try await AndroidStudioHost.authenticate(attempt.authorizationURL, chatGPTPlan: true)
+            #endif
+            try Task.checkCancellation()
+            guard sessionRevision == revision else { throw EditorAIError.sessionChanged }
+            let code = try attempt.returnCode(from: callback)
+            _ = try await request(attempt.attemptPath + "/redeem", method: "POST", body: ["code": .string(code)])
+        } catch {
+            // Cancel via a new task because the browser operation may have been cancelled.
+            let cleanup = Task { @MainActor in
+                guard sessionRevision == revision else {
+                    return
+                }
+                _ = try? await request(attempt.attemptPath, method: "DELETE")
+            }
+            await cleanup.value
+            throw error
+        }
+    }
+    #endif
+
+    #if os(iOS)
+    private func chatGPTPlanBrowserCallback(_ attempt: EditorChatGPTPlanAuthorization) async throws -> URL {
+        guard authentication == nil else { throw EditorChatGPTPlanAuthorization.Failure.invalidResponse }
+        defer { authentication = nil }
+        return try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL, Error>) in
+                let session = ASWebAuthenticationSession(
+                    url: attempt.authorizationURL,
+                    callback: .https(host: attempt.host, path: EditorChatGPTPlanAuthorization.returnPath)
+                ) { url, error in
+                    if let url {
+                        continuation.resume(returning: url)
+                    } else {
+                        continuation.resume(throwing: error ?? EditorChatGPTPlanAuthorization.Failure.invalidResponse)
+                    }
+                }
+                session.presentationContextProvider = self
+                authentication = session
+                if !session.start() { continuation.resume(throwing: EditorChatGPTPlanAuthorization.Failure.invalidResponse) }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.authentication?.cancel() }
+        }
+    }
+    #endif
+
     func cancelBrowserSignIn() {
         #if os(Android)
         _ = try? AndroidStudioHost.call("auth.cancel")
@@ -694,17 +765,72 @@ final class EditorCloudAccount: NSObject {
         }
     }
 
+    #if os(iOS) || os(Android)
+    private func chatGPTPlanProvider() async throws -> (provider: EditorCloudValue, connectionID: String) {
+        let connection = try await request(EditorChatGPTPlanAuthorization.endpoint)
+        guard connection["status"].string == "connected",
+              let connectionID = connection["connectionID"].string,
+              EditorChatGPTPlanAuthorization.validIdentifier(connectionID) else {
+            throw CloudError.message("Connect your ChatGPT plan before sending a request.")
+        }
+        let providers = try await request("/ai/providers").array
+        guard let provider = providers.first(where: { $0["transport"].string == "chatgpt-plan" && $0["hosted"].bool == true }),
+              let id = provider["id"].string, !id.isEmpty else {
+            throw CloudError.message("ChatGPT plan is unavailable. Try again.")
+        }
+        return (provider, connectionID)
+    }
+
+    private static func planModels(from provider: EditorCloudValue) -> [EditorProviderModel] {
+        provider["models"].array.compactMap { model in
+            guard model["tools"].bool == true, let id = model["id"].string, !id.isEmpty else {
+                return nil
+            }
+            return EditorProviderModel(id: id, title: model["title"].string ?? id)
+        }
+    }
+
+    func chatGPTPlanModels() async throws -> [EditorProviderModel] {
+        Self.planModels(from: try await chatGPTPlanProvider().provider)
+    }
+
+    func chatGPTPlanGenerator(model: String) async throws -> EditorCloudAIConnection {
+        let revision = sessionRevision
+        let (provider, connectionID) = try await chatGPTPlanProvider()
+        guard sessionRevision == revision, let providerID = provider["id"].string,
+              Self.planModels(from: provider).contains(where: { $0.id == model }) else {
+            throw CloudError.message("ChatGPT plan is unavailable. Try again.")
+        }
+        return EditorCloudAIConnection(toolContract: provider["toolContract"].int) { [weak self] input, receive in
+            guard let self else { throw EditorAIError.sessionChanged }
+            var planInput = input
+            planInput["providerID"] = .string(providerID)
+            planInput["model"] = .string(model)
+            planInput["billingMode"] = "chatgpt-plan"
+            planInput["connectionID"] = .string(connectionID)
+            try await self.generateHostedAI(planInput, revision: revision, chatGPTPlan: true, receive: receive)
+        }
+    }
+    #endif
+
     private func generateHostedAI(
         _ input: EditorCloudValue,
         revision: UUID,
+        chatGPTPlan: Bool = false,
         receive: @escaping @Sendable (EditorCloudValue) async throws -> Void
     ) async throws {
         guard sessionRevision == revision else { throw EditorAIError.sessionChanged }
         // Refresh authentication through a read-only call. Never automatically retry a paid submission.
-        _ = try await request("/ai/providers")
+        let admission = try await request(chatGPTPlan ? "/ai/chatgpt-plan" : "/ai/providers")
+        if chatGPTPlan {
+            guard admission["status"].string == "connected", admission["connectionID"].string == input["connectionID"].string else {
+                throw CloudError.message("Connect your ChatGPT plan before sending a request.")
+            }
+        }
+        let path = chatGPTPlan ? "/v1/ai/chatgpt-plan/generate" : "/v1/ai/native/generate"
         guard sessionRevision == revision, let token = credentials["accessToken"].string,
               let base = URL(string: server), Self.isAllowedCloudURL(base),
-              let url = URL(string: server.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/v1/ai/native/generate") else {
+              let url = URL(string: server.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + path) else {
             throw EditorAIError.sessionChanged
         }
         var request = URLRequest(url: url)
@@ -714,11 +840,11 @@ final class EditorCloudAccount: NSObject {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         request.httpBody = try JSONEncoder().encode(input)
-        var parser = EditorCloudAIStream()
+        var parser = EditorCloudAIStream(chatGPTPlan: chatGPTPlan)
         do {
             #if canImport(FoundationNetworking)
             let (data, response) = try await URLSession.shared.data(for: request)
-            try Self.validateAIHTTP(response, data: data)
+            try Self.validateAIHTTP(response, data: data, chatGPTPlan: chatGPTPlan)
             guard let text = String(bytes: data, encoding: .utf8) else { throw EditorAIError.invalidResponse }
             for line in text.components(separatedBy: .newlines) {
                 try Task.checkCancellation()
@@ -727,7 +853,7 @@ final class EditorCloudAccount: NSObject {
             }
             #else
             let (bytes, response) = try await URLSession.shared.bytes(for: request)
-            try Self.validateAIHTTP(response)
+            try Self.validateAIHTTP(response, chatGPTPlan: chatGPTPlan)
             for try await line in bytes.lines {
                 try Task.checkCancellation()
                 guard sessionRevision == revision else { throw EditorAIError.sessionChanged }
@@ -736,16 +862,20 @@ final class EditorCloudAccount: NSObject {
             #endif
             try parser.finish()
         } catch {
-            if sessionRevision == revision { await refreshAICredits(force: true) }
+            if !chatGPTPlan, sessionRevision == revision { await refreshAICredits(force: true) }
             throw error
         }
         guard sessionRevision == revision else { throw EditorAIError.sessionChanged }
-        await refreshAICredits(force: true)
+        if !chatGPTPlan { await refreshAICredits(force: true) }
     }
 
-    private static func validateAIHTTP(_ response: URLResponse, data: Data? = nil) throws {
+    private static func validateAIHTTP(_ response: URLResponse, data: Data? = nil, chatGPTPlan: Bool = false) throws {
         guard let http = response as? HTTPURLResponse else { throw EditorAIError.invalidResponse }
         guard http.statusCode == 200 else {
+            if chatGPTPlan {
+                throw CloudError.http(http.statusCode, http.statusCode == 429
+                    ? "This app reached a ChatGPT usage limit." : "ChatGPT plan is unavailable. Try again.")
+            }
             let message: String
             switch http.statusCode {
             case 401: message = "Sign in to Ada Cloud to use AI credits."

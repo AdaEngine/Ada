@@ -1,6 +1,7 @@
 import { putAttachments, imagePreview } from "./attachments.js";
 import { creationOptions, creationContext } from "./creation.js";
 import { requireHostedAI } from "./ai-credits.js";
+import { providersForMode } from "./provider-settings.js";
 import { t, LocalizedError } from "./localization.js";
 import { stream, decode, bytes } from "./platform.js";
 import {
@@ -70,11 +71,29 @@ export async function runAgent(studio, text, options = {}) {
     ? creationOptions(options.creation || studio.creation)
     : null;
   studio.admitting = true;
+  let planConnection;
   studio.emit();
   try {
     if (studio.billingMode === "ada" && studio.refreshAI) {
       try {
         await requireHostedAI(studio);
+      } catch (error) {
+        studio.settings = true;
+        studio.emit();
+        throw error;
+      }
+    }
+    if (studio.billingMode === "chatgpt-plan") {
+      try {
+        planConnection = await studio.chatGPTPlan.requireConnection();
+        if (
+          studio.billingMode !== "chatgpt-plan" ||
+          !providersForMode(studio, "chatgpt-plan").some(
+            (provider) => provider.id === studio.providerID,
+          )
+        ) {
+          throw new LocalizedError("Choose a model that supports tools");
+        }
       } catch (error) {
         studio.settings = true;
         studio.emit();
@@ -130,6 +149,19 @@ export async function runAgent(studio, text, options = {}) {
     );
   const controller = new AbortController(),
     owner = identity(studio);
+  if (
+    (options.expectedOwner && owner !== options.expectedOwner) ||
+    (planConnection &&
+      (studio.billingMode !== "chatgpt-plan" ||
+        studio.account?.id !== planConnection.accountID ||
+        studio.chatGPTPlan?.connection?.connectionID !==
+          planConnection.connectionID ||
+        !owner))
+  ) {
+    throw new LocalizedError(
+      "Card unavailable: select its original agent and wait for the response to finish.",
+    );
+  }
   const providerID = studio.providerID,
     model = studio.modelID,
     billingMode = studio.billingMode,
@@ -323,6 +355,7 @@ export async function runAgent(studio, text, options = {}) {
           providerID,
           model,
           billingMode,
+          ...planConnection,
           apiKey: billingMode === "byok" ? apiKey : undefined,
           mode: session.mode || "build",
           ...(grouped
@@ -343,15 +376,21 @@ export async function runAgent(studio, text, options = {}) {
             usage.outputTokens += event.outputTokens || 0;
           }
           if (event.type === "complete") complete = true;
-          if (event.type === "error")
-            failure =
-              billingMode === "codex"
-                ? new LocalizedError(
-                    "Local Codex request failed. Check the development server log.",
-                  )
-                : new LocalizedError(
-                    "Generation interrupted. Your saved project is available; check your AI credits before continuing.",
-                  );
+          if (event.type === "error") {
+            if (billingMode === "chatgpt-plan") {
+              failure = new LocalizedError(
+                "ChatGPT plan is unavailable. Try again.",
+              );
+            } else if (billingMode === "codex") {
+              failure = new LocalizedError(
+                "Local Codex request failed. Check the development server log.",
+              );
+            } else {
+              failure = new LocalizedError(
+                "Generation interrupted. Your saved project is available; check your AI credits before continuing.",
+              );
+            }
+          }
           studio.emit();
         },
       );

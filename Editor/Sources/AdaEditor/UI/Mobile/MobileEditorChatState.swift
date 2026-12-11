@@ -12,6 +12,7 @@ struct MobileEditorChatSessionReference: Equatable, Sendable {
 final class MobileEditorChatState {
     private struct Conversation {
         var sessionID = "session-\(UUID().uuidString.lowercased())"
+        var planIdentity: String?
         var previousSession: MobileEditorChatSessionReference?
         var didCheckPreviousSession = false
         var events: [EditorAgentEvent] = []
@@ -29,7 +30,9 @@ final class MobileEditorChatState {
     var events: [EditorAgentEvent] {
         get { activeProjectID.flatMap { conversations[$0]?.events } ?? [] }
         set {
-            guard let id = activeProjectID else { return }
+            guard let id = activeProjectID else {
+                return
+            }
             conversations[id, default: Conversation()].events = newValue
         }
     }
@@ -37,7 +40,10 @@ final class MobileEditorChatState {
     var status: String? {
         get { activeProjectID.flatMap { conversations[$0]?.status } ?? generalStatus }
         set {
-            guard let id = activeProjectID else { generalStatus = newValue; return }
+            guard let id = activeProjectID else {
+                generalStatus = newValue
+                return
+            }
             conversations[id, default: Conversation()].status = newValue
         }
     }
@@ -68,10 +74,11 @@ final class MobileEditorChatState {
     }
 
     @discardableResult
-    func resumePreviousSession(for id: UUID, expectedSessionID: String, events: [EditorAgentEvent]) -> Bool {
+    func resumePreviousSession(for id: UUID, expectedSessionID: String, events: [EditorAgentEvent], planIdentity: String? = nil) -> Bool {
         guard runningProjectID != id, var conversation = conversations[id],
               conversation.sessionID == expectedSessionID, let previous = conversation.previousSession else { return false }
         conversation.sessionID = previous.id
+        conversation.planIdentity = MobileAgentProvider.chatGPTPlan.ownsSession(previous.id) ? planIdentity : nil
         conversation.previousSession = nil
         conversation.events = events
         conversation.status = nil
@@ -81,14 +88,19 @@ final class MobileEditorChatState {
         return true
     }
 
-    func selectProvider(cloud: Bool, for id: UUID) {
-        guard runningProjectID != id else { return }
+    func selectProvider(_ provider: MobileAgentProvider, for id: UUID, planIdentity: String? = nil) {
+        guard runningProjectID != id else {
+            return
+        }
         var conversation = conversations[id] ?? Conversation()
-        guard conversation.sessionID.hasPrefix("cloud-") != cloud else { return }
-        conversation.sessionID = (cloud ? "cloud-" : "session-") + UUID().uuidString.lowercased()
+        guard !provider.ownsSession(conversation.sessionID) || conversation.planIdentity != planIdentity else {
+            return
+        }
+        conversation.planIdentity = planIdentity
+        conversation.sessionID = provider.sessionPrefix + UUID().uuidString.lowercased()
         conversation.events = []
         conversation.previousSession = nil
-        conversation.didCheckPreviousSession = true
+        conversation.didCheckPreviousSession = provider != .chatGPTPlan
         conversations[id] = conversation
     }
 

@@ -2,7 +2,6 @@
 """Build, package and launch a native Swift AdaEngine Android app."""
 from __future__ import annotations
 import argparse
-import json
 import os
 from pathlib import Path
 import re
@@ -128,6 +127,8 @@ def write_manifest(path, args):
         for callback in args.callback_url:
             url=urlsplit(callback)
             link=ET.SubElement(activity,"intent-filter")
+            if url.scheme == "https":
+                link.set(ANDROID+"autoVerify", "true")
             ET.SubElement(link,"action",{ANDROID+"name":"android.intent.action.VIEW"})
             for category in ("DEFAULT","BROWSABLE"):
                 ET.SubElement(link,"category",{ANDROID+"name":"android.intent.category."+category})

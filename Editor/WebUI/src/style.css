@@ -3282,3 +3282,22 @@ button.completion-status:hover {
   margin: 0;
   font-size: 0.85rem;
 }
+
+.chatgpt-plan-settings {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.chatgpt-plan-settings p {
+  margin: 0;
+}
+.chatgpt-plan-settings .fine-print {
+  color: #a4a6ad;
+}
+.chatgpt-plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}

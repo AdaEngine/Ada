@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { providersForMode, setBillingMode } from "../src/provider-settings.js";
+
+const fixtureKey = randomUUID();
 
 function studio() {
   return {
@@ -15,7 +18,7 @@ function studio() {
     billingMode: "byok",
     providerID: "cloud",
     modelID: "api-model",
-    apiKey: "memory-only-key",
+    apiKey: fixtureKey,
     emit() {},
   };
 }
@@ -32,7 +35,7 @@ test("Codex selection uses its own models and preserves ordinary provider modes"
   setBillingMode(s, "ada");
   assert.equal(s.providerID, "cloud");
   assert.equal(s.modelID, "api-model");
-  assert.equal(s.apiKey, "memory-only-key");
+  assert.equal(s.apiKey, fixtureKey);
   setBillingMode(s, "byok");
   assert.equal(s.providerID, "cloud");
 });
@@ -43,7 +46,7 @@ test("a deployment without the local provider cannot silently route Codex to an 
   setBillingMode(s, "codex");
   assert.equal(s.providerID, "");
   assert.equal(s.modelID, "");
-  assert.equal(s.apiKey, "memory-only-key");
+  assert.equal(s.apiKey, fixtureKey);
 });
 
 test("development metadata makes Local Codex selectable before Cloud sign-in without bypassing identity", async () => {
@@ -106,4 +109,24 @@ test("a hosted deployment or disabled local server cannot invent a Codex provide
     Response.json({ development: true, codexEnabled: false, providers: [] }),
   );
   assert.deepEqual(disabled.providers, []);
+});
+
+test("hosted ChatGPT plan models never enter Ada, BYOK, or local Codex modes", () => {
+  const s = studio();
+  s.providers.push({
+    id: "chatgpt-plan",
+    hosted: true,
+    transport: "chatgpt-plan",
+    models: [{ id: "plan-model", tools: true }],
+  });
+  assert.deepEqual(
+    ["ada", "byok", "codex"].map((mode) =>
+      providersForMode(s, mode).map((provider) => provider.id),
+    ),
+    [["cloud"], ["cloud"], ["local-codex"]],
+  );
+  s.config = { chatGPTPlan: true };
+  setBillingMode(s, "chatgpt-plan");
+  assert.equal(s.providerID, "chatgpt-plan");
+  assert.equal(s.modelID, "plan-model");
 });
