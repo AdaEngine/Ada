@@ -7,6 +7,9 @@
 //
 
 @_spi(AdaEngine) import AdaEngine
+#if os(Android)
+import Android
+#endif
 import Foundation
 import Math
 
@@ -53,13 +56,20 @@ enum EditorSessionViewportCamera {
             let forward = blend.length > 0.0001 ? blend.normalized : aim
             model.threeDPosition += (position - model.threeDPosition) * amount
             model.threeDYaw = Math.atan2(forward.x, forward.z)
-            model.threeDPitch = asin(max(-1, min(1, forward.y)))
+            let pitchInput = max(-1, min(1, forward.y))
+            #if os(Android)
+            model.threeDPitch = Android.asinf(pitchInput)
+            #else
+            model.threeDPitch = asin(pitchInput)
+            #endif
         }
         model.applyCamera()
     }
 
     static func rotate(_ vector: Vector3, by rotation: [Float]) -> Vector3 {
-        guard let unit = unitRotation(rotation) else { return vector }
+        guard let unit = unitRotation(rotation) else {
+            return vector
+        }
         let axis = Vector3(unit[0], unit[1], unit[2])
         let twice = axis.cross(vector) * 2
         return vector + twice * unit[3] + axis.cross(twice)
@@ -68,7 +78,12 @@ enum EditorSessionViewportCamera {
     static func smooth(from current: EditorSessionCamera, to target: EditorSessionCamera, deltaTime: Float) -> EditorSessionCamera {
         guard current != target, (current.zoom == nil) == (target.zoom == nil),
               let start = unitRotation(current.rotation), let end = unitRotation(target.rotation) else { return target }
-        let amount: Float = 1 - exp(-18 * max(0, deltaTime))
+        let exponent: Float = -18 * max(0, deltaTime)
+        #if os(Android)
+        let amount: Float = 1 - Android.expf(exponent)
+        #else
+        let amount: Float = 1 - exp(exponent)
+        #endif
         let direction: Float = zip(start, end).reduce(0) { $0 + $1.0 * $1.1 } < 0 ? -1 : 1
         let position = zip(current.position, target.position).map { interpolate($0.0, $0.1, amount) }
         let rotation = zip(start, end).map { interpolate($0.0, direction * $0.1, amount) }
@@ -83,7 +98,9 @@ enum EditorSessionViewportCamera {
     }
 
     private static func unitRotation(_ rotation: [Float]) -> [Float]? {
-        guard rotation.count == 4, let largest = rotation.map({ abs($0) }).max(), largest > 0 else { return nil }
+        guard rotation.count == 4, let largest = rotation.map({ abs($0) }).max(), largest > 0 else {
+            return nil
+        }
         let scaled = rotation.map { $0 / largest }
         let length = scaled.reduce(Float.zero) { $0 + $1 * $1 }.squareRoot()
         return scaled.map { $0 / length }

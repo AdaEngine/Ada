@@ -175,9 +175,13 @@ extension EditorSceneViewportModel {
         guard distance.isFinite else {
             return false
         }
-        let samples = min(128, max(1, Int(ceil(distance / max(0.05, terrainEditing.radius * 0.25)))))
+        let stride = max(0.05, terrainEditing.radius * 0.25)
+        let intervals = (distance / stride).rounded(.up)
+        let samples = Int(min(128, max(1, intervals)))
+        let offset = hit.point - stroke.previousPoint
         for sample in 1...samples {
-            let point = stroke.previousPoint + (hit.point - stroke.previousPoint) * (Float(sample) / Float(samples))
+            let fraction = Float(sample) / Float(samples)
+            let point = stroke.previousPoint + offset * fraction
             EditorTerrainBrush.apply(
                 to: &terrain,
                 at: point,
