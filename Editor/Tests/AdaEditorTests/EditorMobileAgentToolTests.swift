@@ -1,10 +1,10 @@
+import AdaInput
 @_spi(Internal) @testable import AdaRender
 import Foundation
 import MCP
 import Testing
 
 @testable import AdaEditor
-import AdaEngine
 
 @MainActor
 @Suite("Mobile agent tools", .serialized)

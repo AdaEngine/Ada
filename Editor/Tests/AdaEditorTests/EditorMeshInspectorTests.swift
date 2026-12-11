@@ -1,5 +1,4 @@
 @_spi(AdaEngine) @testable import AdaEngine
-import AdaInput
 @_spi(Internal) import AdaRender
 @_spi(Internal) @testable import AdaUI
 import Foundation

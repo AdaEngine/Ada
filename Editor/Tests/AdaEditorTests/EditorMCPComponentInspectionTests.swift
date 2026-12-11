@@ -1,5 +1,8 @@
-import AdaEngine
+import AdaApp
+import AdaECS
+import AdaInput
 import AdaMCPCore
+import AdaPhysics
 import Foundation
 import MCP
 import Testing
