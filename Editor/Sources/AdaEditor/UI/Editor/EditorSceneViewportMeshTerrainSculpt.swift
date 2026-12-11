@@ -78,7 +78,8 @@ extension EditorSceneViewportModel {
             let startHit = meshTerrainSample(at: start, matrix: stroke.hit.matrix, queries: stroke.hit.surface.queries)
             let worldLength = end.flatMap { end in startHit.map { ($0.position - end.position).length } } ?? 0
             let stride = max(0.05, stroke.radiusForSampling * 0.25)
-            let steps = min(budget, max(1, Int(min(64, ceil(max(length / 16, worldLength / stride))))))
+            let intervals = max(length / 16, worldLength / stride).rounded(.up)
+            let steps = min(budget, max(1, Int(min(64, intervals))))
             budget -= steps
             for index in 1...steps {
                 let t = Float(index) / Float(steps)

@@ -7,6 +7,9 @@
 //
 
 @_spi(AdaEngine) import AdaEngine
+#if os(Android)
+import Android
+#endif
 import Foundation
 import Math
 
@@ -53,7 +56,12 @@ enum EditorSessionViewportCamera {
             let forward = blend.length > 0.0001 ? blend.normalized : aim
             model.threeDPosition += (position - model.threeDPosition) * amount
             model.threeDYaw = Math.atan2(forward.x, forward.z)
-            model.threeDPitch = asin(max(-1, min(1, forward.y)))
+            let pitchInput = max(-1, min(1, forward.y))
+            #if os(Android)
+            model.threeDPitch = Android.asinf(pitchInput)
+            #else
+            model.threeDPitch = asin(pitchInput)
+            #endif
         }
         model.applyCamera()
     }
@@ -68,7 +76,12 @@ enum EditorSessionViewportCamera {
     static func smooth(from current: EditorSessionCamera, to target: EditorSessionCamera, deltaTime: Float) -> EditorSessionCamera {
         guard current != target, (current.zoom == nil) == (target.zoom == nil),
               let start = unitRotation(current.rotation), let end = unitRotation(target.rotation) else { return target }
-        let amount: Float = 1 - exp(-18 * max(0, deltaTime))
+        let exponent: Float = -18 * max(0, deltaTime)
+        #if os(Android)
+        let amount: Float = 1 - Android.expf(exponent)
+        #else
+        let amount: Float = 1 - exp(exponent)
+        #endif
         let direction: Float = zip(start, end).reduce(0) { $0 + $1.0 * $1.1 } < 0 ? -1 : 1
         let position = zip(current.position, target.position).map { interpolate($0.0, $0.1, amount) }
         let rotation = zip(start, end).map { interpolate($0.0, direction * $0.1, amount) }

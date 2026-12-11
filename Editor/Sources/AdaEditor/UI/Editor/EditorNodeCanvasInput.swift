@@ -1,4 +1,7 @@
 @_spi(AdaEngine) import AdaEngine
+#if os(Android)
+import Android
+#endif
 import Foundation
 
 /// The representable receives canvas-local events, independent of window and sidebar offsets.
@@ -34,7 +37,12 @@ final class EditorNodeCanvasInputView: UIView {
         defer { setNeedsDisplay() }
         let point = Vector2(event.mousePosition.x, event.mousePosition.y)
         if event.button == .scrollWheel {
-            input.state.zoom(by: pow(1.1, event.scrollDelta.y), around: point)
+            #if os(Android)
+            let scale = Android.powf(1.1, event.scrollDelta.y)
+            #else
+            let scale: Float = pow(1.1, event.scrollDelta.y)
+            #endif
+            input.state.zoom(by: scale, around: point)
             return
         }
         switch event.phase {

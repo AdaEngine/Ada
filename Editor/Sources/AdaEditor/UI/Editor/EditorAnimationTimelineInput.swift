@@ -1,4 +1,7 @@
 @_spi(AdaEngine) import AdaEngine
+#if os(Android)
+import Android
+#endif
 import Foundation
 
 struct EditorAnimationTimelineInput: UIViewRepresentable {
@@ -36,7 +39,12 @@ final class EditorAnimationTimelineInputView: UIView {
         if event.button == .scrollWheel {
             if event.modifierKeys.contains(.control) || event.modifierKeys.contains(.main) {
                 let anchored = model.timeOffset + Double(max(0, point.x - labels) / model.pixelsPerSecond)
-                model.pixelsPerSecond = max(8, min(20_000, model.pixelsPerSecond * pow(1.1, event.scrollDelta.y)))
+                #if os(Android)
+                let scale = Android.powf(1.1, event.scrollDelta.y)
+                #else
+                let scale: Float = pow(1.1, event.scrollDelta.y)
+                #endif
+                model.pixelsPerSecond = max(8, min(20_000, model.pixelsPerSecond * scale))
                 model.timeOffset = max(0, anchored - Double(max(0, point.x - labels) / model.pixelsPerSecond))
             } else if event.modifierKeys.contains(.shift) {
                 model.timeOffset = max(0, model.timeOffset - Double(event.scrollDelta.y * 20 / model.pixelsPerSecond))
