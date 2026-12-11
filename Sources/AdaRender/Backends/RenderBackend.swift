@@ -5,8 +5,6 @@
 //  Created by v.prusakov on 10/9/21.
 //
 
-import AdaUtils
-import Foundation
 import Math
 #if ((os(Windows) && SAGA_RENDER) || SAGA_METAL) && canImport(SAGACompiler)
 import SAGAShaderIR
@@ -187,22 +185,16 @@ extension RenderDevice {
         #endif
     }
 
-    package var usesWindowsNativeSAGA: Bool {
-        #if os(Windows) && SAGA_RENDER && SAGA_NATIVE && canImport(SAGACompiler)
+    package var supportsStudioShadowCache: Bool {
+        #if os(macOS)
+        true
+        #elseif os(Windows) && SAGA_RENDER && SAGA_NATIVE && canImport(SAGACompiler)
         guard let output = (self as? SAGARenderDevice)?.context.shaderOutput else {
             return false
         }
         return output == .spirv || output == .hlsl
         #else
         false
-        #endif
-    }
-
-    package var supportsStudioShadowCache: Bool {
-        #if os(macOS)
-        true
-        #else
-        usesWindowsNativeSAGA
         #endif
     }
 
@@ -264,17 +256,5 @@ extension RenderDevice {
     @inline(__always)
     public func createVertexBuffer(length: Int, binding: Int) -> VertexBuffer {
         createVertexBuffer(label: nil, length: length, binding: binding)
-    }
-}
-
-enum DrawListError: String, LocalizedError {
-    case notAGlobalDevice = "RenderDevice isn't a global."
-    case windowNotExists = "Required window doesn't exists."
-    case failedToGetSurfaceTexture = "Failed to get surface texture."
-    case failedToCreateCommandBuffer = "Failed to create command buffer"
-    case failedToGetRenderPass = "Cannot get a render pass descriptor for current draw"
-
-    var errorDescription: String? {
-        return self.rawValue
     }
 }

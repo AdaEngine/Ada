@@ -12,7 +12,7 @@ package enum ShaderCompilerStack {
         // Debug builds use large parser frames even for valid, moderately nested shaders.
         // The compiler still enforces its own nesting and work limits on the larger stack.
         let stackSize = 8 * 1024 * 1024
-        if pthread_get_stacksize_np(pthread_self()) < stackSize {
+        if Darwin.pthread_get_stacksize_np(Darwin.pthread_self()) < stackSize {
             try Task.checkCancellation()
             let job = CompilationJob<Value>()
             let thread = Thread {
