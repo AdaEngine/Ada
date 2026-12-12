@@ -1,13 +1,13 @@
 # Comparing Horde Survival profiles
 
-Use [Horde Survival](../Benchmarks/HordeSurvival/README.md) to compare the same 2D fight across local engine revisions. The standalone Swift package depends on the checkout at `../..`. Windows with SAGA Vulkan is the initial target. Check the Windows toolchain and graphics prerequisites before running the [launch example](../Benchmarks/HordeSurvival/README.md#play-on-windows).
+Use the [Horde Survival package in AdaExamples](https://github.com/AdaEngine/AdaExamples/tree/main/Examples/Technical/HordeSurvival) to compare the same 2D fight across local engine revisions. It uses its pinned AdaEngine revision by default. To profile a local revision, set `ADAENGINE_PACKAGE_PATH` to the absolute path of your AdaEngine checkout before building. Check the Windows toolchain and SAGA Vulkan prerequisites before profiling on Windows.
 
 ## Collect comparable samples
 
-From the repository root, build Release once and locate the executable. Running the binary directly keeps SwiftPM work out of subsequent captures.
+From the AdaExamples repository root, build Release once and locate the executable. Running the binary directly keeps SwiftPM work out of subsequent captures.
 
 ```powershell
-$package = "Benchmarks/HordeSurvival"
+$package = "Examples/Technical/HordeSurvival"
 swift build --package-path $package -c release
 $bin = swift build --package-path $package -c release --show-bin-path
 $game = Join-Path $bin "HordeSurvival.exe"
