@@ -1,3 +1,7 @@
+# Playable benchmarks
+
+- [Horde Survival](HordeSurvival/README.md) runs a top-down 2D fight with 100,000 or 200,000 live enemies. See [how to compare profiles](../Documentation/HordeSurvival.md).
+
 # AdaECS benchmarks
 
 The suite uses `package-benchmark` on macOS and Linux. It is opt-in so normal

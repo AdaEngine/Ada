@@ -702,9 +702,13 @@
       },
       {
         "kind": "text",
-        "text": "• Building Ada\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Dynamic global illumination\n• Camera Look Presets\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• MetalFX Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• Compile modular WESL shaders",
+        "text": "• AdaEngine 1.1 release guides\n• Building Ada\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Dynamic global illumination\n• Camera Look Presets\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• MetalFX Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• Compile modular WESL shaders",
         "level": 0,
         "links": [
+          {
+            "title": "AdaEngine 1.1 release guides",
+            "destination": "Release110Guides"
+          },
           {
             "title": "Building Ada",
             "destination": "Building"
@@ -10243,6 +10247,470 @@
         "text": "The baker regenerates WGSL and writes the current archive version. The runtime rejects older GLSL-baked archives\nwith a rebake diagnostic. If a project has only GLSL source, port its stages to WESL first.",
         "level": 0,
         "links": []
+      }
+    ]
+  },
+  {
+    "id": "Release110Guides",
+    "title": "AdaEngine 1.1 release guides",
+    "section": "AdaEngine",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Release110Guides.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Find the editor controls, setup instructions, and rendering options introduced with AdaEngine and Ada Studio 1.1.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Terrain authoring",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In a native Studio scene, open **Terrain** from the viewport toolbar. Select Mesh Terrain for mesh-based modelling or Heightfield for a heightfield workflow. Use **Sculpt** to raise, lower, or smooth the surface, and **Materials** to paint layers. Turn on ground collision when the terrain should affect gameplay.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Dynamic global illumination",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In the camera's Environment 3D settings, opt into the dynamic global illumination method. The method uses scene distance fields and a surface cache for indirect diffuse light. It is verified on Windows Vulkan. Linux Vulkan and macOS Metal support is enabled pending hardware verification. Web and mobile retain ordinary lighting.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Ada Playground",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Create a 2D or 3D starter project in Playground, or open a supported repository project from the project menu. Edit the scene and select **Play** to run it in the browser. The browser viewport and Play use AdaWebPlayer on WebGPU.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Animation authoring",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open an animation library for a character and select a clip from the Animator. Use **Timeline** to inspect keyframes, **Curves** for interpolation, and **Animation Graph** to compose playback. On a humanoid rig, set Full Body IK goals such as a hand target and planted feet, then key the rig controls in **Rig Keys**.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "SAGA",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "AdaEngine uses SAGA to render through Metal on supported Apple platforms, Vulkan on Windows, Linux, and Android, and WebGPU in the browser. Use WESL for custom shaders. Test on the backend your project ships on, since optional rendering features depend on the target.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "3D rendering",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Set material roughness, metallic, and normal inputs in the material. Configure sky, clouds, shadows, and camera effects in Environment 3D. Interactive path tracing is opt-in. Hardware ray queries require a supported desktop Vulkan device.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Meshlets",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Meshlets group model triangles for GPU visibility culling. Use prepared model assets and opt into meshlet rendering where supported. The **Meshlets** debug view assigns colors to cluster IDs and shows unsupported surfaces in gray. Use normal shaded output when profiling culling costs.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "LUTs and color curves",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open **Environment 3D → Color Correction** on the camera. Choose **Curves** to adjust Master RGB or an individual channel. Choose **LUT** to apply a horizontal-strip texture. Adjust **Correction Strength** to blend the graded result with the original image.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Faster editing and Play",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use the native scene viewport to adjust entity values and inspect updates in place. In browser projects, use **Play** to verify gameplay. For performance comparisons, keep the same scene, camera, resolution, and render mode and compare frame timing across repeated runs.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Shader Graph",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Create a Shader Graph asset, connect inputs and processing nodes to its output, and assign the resulting material to an object. Preview the material in Studio and test it in Play on the intended graphics backend.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Shader IR and its graph",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use SAGA's `compileDOT` diagnostics to export a shader's validated intermediate representation as Graphviz DOT. The export can show declarations, dependencies, and structured control flow. Use `cfgOnly` when you only need the control-flow graph.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Boolean blocks",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In a 3D scene, choose **Add → CSG Group** in the hierarchy. Start with a solid and add another volume. Use **Union** to combine it with the original solid or **Difference** to cut a doorway or window. Keep the source blocks editable and enable collision on the result when it needs to block gameplay objects.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Tweaks",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open the desktop **Tweaks** tab. Ask the agent to create a project control, or store its binding in a file under `Tweaks/`. A control can target a component field or an exported AdaScript field. The controls are saved with the project and can be used after the agent chat closes.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Movie Maker",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open **Movie Maker** in the desktop toolbar. Choose **Project** for an AdaScript project's startup scene and systems or **Current Scene** for the editor's Scene Play path. Use **Current Scene** with Swift projects. Set the frame rate, resolution, duration, and output path to record a PNG sequence with optional WAV audio.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Agent mode",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Attach a file or annotate the scene to give the Studio agent context. Use the agent's available modes to ask questions, plan work, or apply project changes. On desktop, configure local MCP servers in Studio's agent settings when the project needs extra tools.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Collaboration sessions",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Start a session in desktop Studio or Playground and send the invitation to the intended guests. Guests can review the host's scene and follow another participant's camera. The session uses the Ada Cloud relay and requires supported signed-in clients.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Fab and Kimodo",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use the Fab plugin to browse its catalog and import supported downloads.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Kimodo setup",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Kimodo is a separate motion-generation extension for compatible Windows x64 builds. Install the signed extension and set up WSL 2 with NVIDIA CUDA support. Open an animation workspace in Studio, then use the extension to generate a motion clip for the character.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Ada Asset Store",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open the Asset Store from Studio's **Project** menu. Browse the catalog and its asset details, and check each asset's license and contents before bringing it into a project.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Ada Cloud",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Sign in to Ada Cloud for hosted project and collaboration workflows. For a playable build, prepare the project for its target and use the publication flow to create a shareable link.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "AdaScript",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Organize scripts in modules and write systems and queries using annotations. Bind AdaUI events to AdaScript handlers. Mark tests with `@test` and run them from Studio or the CLI.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Android",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use Studio Mobile on Android to open and play AdaScript projects. To export from desktop Studio, install and configure the required Android SDK and tools. Test the exported build on a device with the required graphics support.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Windows and Linux",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On Windows, use the native standalone editor or its CLI. On Linux, AdaEngine and Studio use X11 or XWayland and SAGA Vulkan. The Linux repository toolchain pin is Swift 6.3.2.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Windows source builds",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Install Swift 6.3.1 and MSVC 14.44 or later. From the repository root, run `python ada_tool.py doctor --profile studio` to check the toolchain. Then run `python ada_tool.py build studio`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Also in 1.1",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Box3D physics",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use the 3D physics plugin to simulate rigid bodies. Give movable objects a dynamic body and give floors and walls static colliders. Use raycasts or overlap queries for interactions such as ground checks and trigger volumes. See the Box3D integration and 3D physics queries.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Box3D integration",
+            "destination": "https://github.com/AdaEngine/Ada/pull/117"
+          },
+          {
+            "title": "3D physics queries",
+            "destination": "https://github.com/AdaEngine/Ada/pull/203"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Recast navigation",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Bake a navigation mesh from scene triangles with `AdaNavigationBaking`. Set the agent radius and walkable slope to match the character. Save the mesh as a `.navmesh` asset and query routes between points with `AdaNavigation` at runtime. See the navigation guide.",
+        "level": 0,
+        "links": [
+          {
+            "title": "navigation guide",
+            "destination": "https://github.com/AdaEngine/Ada/blob/2c8b930e/Sources/AdaNavigation/AdaNavigation.docc/AdaNavigation.md"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "3D decals",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use 3D Decals to place marks, signs, or surface details on opaque 3D geometry. The guide covers the desktop Studio placement tool and the gameplay APIs for moving and deforming receivers.",
+        "level": 0,
+        "links": [
+          {
+            "title": "3D Decals",
+            "destination": "Decals"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Spine 2D preview",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Import a Spine 4.2 skeleton with its atlas and texture pages, then open the skeleton in desktop Studio. Select an animation and skin, play or pause the preview, and toggle the bone overlay. Use **Add to Scene** to place the character. See Spine 2D in Studio.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Spine 2D in Studio",
+            "destination": "https://github.com/AdaEngine/Ada/blob/2c8b930e/Editor/Documentation/Spine2D.md"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Aseprite animation",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Export a sprite sheet from Aseprite as a PNG with JSON Data in **Array** layout. Leave **Trim** and **Rotation** off and keep the PNG and JSON together. In Studio, open a Sprite Animation resource and select **Import from Aseprite**. Frame tags become named clips and frame timings carry over into playback. See the Aseprite import guide.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Aseprite import guide",
+            "destination": "https://github.com/AdaEngine/Ada/blob/2c8b930e/Documentation/SpriteAnimation.md#aseprite"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Particle FX",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In Studio choose **New File → Resources → Particle FX** and open the `.particles` asset. Edit emitters, shape the size and opacity curves over each particle's lifetime, and play the preview before adding the effect to a scene. See the Particle FX guide.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Particle FX guide",
+            "destination": "https://github.com/AdaEngine/Ada/blob/2c8b930e/Documentation/ParticleFX.md"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Pixel-perfect camera",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Enable **Pixel Perfect** on a 2D camera and set the art resolution. Select **Integer** scaling to keep output pixels aligned when the window is large enough. Nearest sampling scales the scene, while AdaUI draws at the output resolution. See the pixel-perfect rendering guide.",
+        "level": 0,
+        "links": [
+          {
+            "title": "pixel-perfect rendering guide",
+            "destination": "https://github.com/AdaEngine/Ada/blob/2c8b930e/Documentation/PixelPerfect.md"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "See Also",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Terrain\n• Dynamic global illumination\n• Authoring skeletal animation\n• Movie Maker\n• Compile modular WESL shaders",
+        "level": 0,
+        "links": [
+          {
+            "title": "Terrain",
+            "destination": "Terrain"
+          },
+          {
+            "title": "Dynamic global illumination",
+            "destination": "DynamicGlobalIllumination"
+          },
+          {
+            "title": "Authoring skeletal animation",
+            "destination": "AnimationAuthoring"
+          },
+          {
+            "title": "Movie Maker",
+            "destination": "MovieMaker"
+          },
+          {
+            "title": "Compile modular WESL shaders",
+            "destination": "WESLShaders"
+          }
+        ]
       }
     ]
   },

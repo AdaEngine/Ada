@@ -110,3 +110,22 @@ and strips padded rows, enabling the same pixel checks as native backends.
 Run `script/validate_gpu.sh` with Swift 6.3.2 for native SAGA pixel checks.
 The browser export links WESL to WGSL with SAGACompiler and ships the SAGA WebGPU
 host. The validation table above records the pre-cutover results.
+
+## Ordered sprite runs
+
+For many already culled, axis-aligned sprites with one texture and depth, append a `SpriteRun` to the render world's `AdditionalExtractedSprites.runs` during extraction. The renderer sorts the entire run as one item. The positions are world-space centers. Each quad supplies dimensions and tint. The following example submits two quads with a shared texture.
+
+```swift
+var run = SpriteRun(texture: texture, layer: 2)
+run.quads.append(.init(x: 0, y: 0, width: 12, height: 12))
+run.quads.append(.init(x: 15, y: 0, width: 12, height: 12, tint: .red))
+additional.wrappedValue.runs.append(run)
+```
+
+Here `texture` is a `Texture2D` and `additional` is a `ResMut<AdditionalExtractedSprites>`. Replace the previous frame's groups during extraction. Reuse array capacity and coordinate ownership with other producers. The renderer shares the prepared list across camera views. Supply the union of visible sprites if several cameras consume that list.
+
+Keep quads in painter order. Split runs at intervening draws and state changes. Use ordinary sprites for rotation, custom anchors, slicing, tiling, material graphs, individual visibility or interleaved sort keys. A run uses the texture's atlas coordinates and sampler. Empty groups and invalid dimensions do not produce quads. Large groups can fill independent sections of instance storage in parallel. Small groups and platforms without Dispatch use serial preparation. The expanded-vertex fallback remains available.
+
+## Profile an interactive workload
+
+[Compare Horde Survival profiles](HordeSurvival.md) to measure an entire 2D fight and check how many enemy quads reached AdaSprite batches in follow and overview modes.

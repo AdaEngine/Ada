@@ -1,0 +1,2 @@
+# Run state
+A seed initializes stable enemy slots. Each holds position, movement variation and health. A lethal hit replaces the occupant at the perimeter and increments kills once. Each shot has a side, position, velocity and bounded life. Player health and recovery are independent of effects. Pause and defeat suspend the encounter. Restart recreates the initial state. Profiling uses an immortal keeper and a separate warmup and sampling clock.

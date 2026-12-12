@@ -137,6 +137,42 @@ struct SpriteRenderSystemTests {
         #expect(items.items.map(\.entity) == [renderID])
     }
 
+    @Test("Runs stay ordered, avoid existing negative IDs and render once per view")
+    func orderedSpriteRuns() async throws {
+        try Self.setupHeadlessRenderEngineIfNeeded()
+        Camera.registerComponent()
+        VisibleEntities.registerComponent()
+        let world = try Self.makeRenderWorld(extractedSprites: [:], items: [])
+        var extra = AdditionalExtractedSprites(sprites: [-1: Self.extractedSprite(id: -1, texture: .whiteTexture)])
+        var run = SpriteRun(texture: .whiteTexture, layer: 3)
+        extra.runs.append(run)
+        run.quads = Array(repeating: .init(x: 1, y: 2, width: 3, height: 4), count: 100)
+        // The ordinary geometry path discards invalid dimensions before batching.
+        run.quads.insert(.init(x: 0, y: 0, width: 0, height: 3), at: 1)
+        run.quads.append(.init(x: 0, y: 0, width: 1, height: .nan))
+        extra.runs.append(run)
+        extra.runs.append(run)
+        world.insertResource(extra)
+        world.insertResource(RenderItems<Transparent2DRenderItem>())
+        world.addSystem(PrepareSpritesSystem.self, on: .preUpdate)
+        for _ in 0..<2 {
+            world.spawn {
+                Camera()
+                VisibleEntities()
+            }
+        }
+        await world.runScheduler(.preUpdate)
+        let items = try #require(world.getResource(RenderItems<Transparent2DRenderItem>.self))
+        #expect(items.items.count == 4)
+        world.insertResource(SortedRenderItems(items: items))
+        await world.runScheduler(.update)
+        let batches = try #require(world.getResource(SpriteBatches.self))
+        #expect(batches.batches.count == 3)
+        #expect(batches.batches[-1]?.range == 0..<2)
+        let ranges = batches.batches.values.map(\.range).sorted { $0.lowerBound < $1.lowerBound }
+        #expect(ranges == [0..<2, 2..<102, 102..<202])
+    }
+
     @Test("Particles share sprite batches without backing ECS entities")
     func particleSpritesShareSpriteBatches() async throws {
         try Self.setupHeadlessRenderEngineIfNeeded()

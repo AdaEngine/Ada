@@ -1,4 +1,3 @@
-import AdaECS
 import AdaRender
 import AdaUtils
 import Math
@@ -21,6 +20,15 @@ struct SpriteInstanceData: Sendable {
     let color: Color
     let bottomUV: Vector4
     let topUV: Vector4
+
+    init(quad: SpriteRun.Quad, layer: Float, bottom: Vector4, top: Vector4) {
+        origin = Vector4(quad.x - quad.width * 0.5, quad.y - quad.height * 0.5, layer, 1)
+        axisX = Vector4(quad.width, 0, 0, 0)
+        axisY = Vector4(0, quad.height, 0, 0)
+        color = quad.tint
+        bottomUV = bottom
+        topUV = top
+    }
 
     init(destination: Rect, source: Rect, textureCoordinates: [Vector2], transform: Transform3D, color: Color) {
         origin = transform * Vector4(destination.minX, destination.minY, 0, 1)
