@@ -1,0 +1,2 @@
+# Command contract
+Default manual play uses 100000 enemies and follow view. Accept --profile, --seed with an unsigned number, --enemies 100000 or 200000, --camera follow or overview, --no-effects and --no-shake. Invalid arguments fail. A completed profile emits a JSON summary with configuration, viewport, timing samples and percentiles, population, shots, effects, overflow, kills, hits and checksum per story 3.

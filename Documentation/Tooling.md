@@ -148,6 +148,9 @@ python ada_tool.py build studio --debug --scratch-path /path/to/isolated-build
 `build engine` compiles the AdaEngine target. `build studio` prepares native
 dependencies and builds the app; it prints the binary directory or macOS `.app`.
 Use `install studio` for a complete runnable distribution on Windows/Linux.
+Source builds prepare the AdaMCP revision pinned by the current Studio checkout,
+including after an update or branch switch. Set `ADA_MCP_LOCAL_PATH` in your
+shell to build with a custom AdaMCP checkout.
 Build logs are saved in the host CLI cache. In an interactive terminal,
 `build engine`, `build studio`, and `install studio` from source show a spinner
 and an elapsed timer while the compiler runs, even during quiet periods. The

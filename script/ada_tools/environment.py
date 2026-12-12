@@ -235,7 +235,9 @@ def native_dependencies(ctx):
     ctx.set("ADAENGINE_PACKAGE_PATH", ctx.root)
     ctx.set("ADAENGINE_GRAVITY_PACKAGE_PATH", ctx.env.get("ADAENGINE_GRAVITY_PACKAGE_PATH", ctx.root / "Sources/gravity-lang"))
     ctx.env.update(ADAENGINE_HEADLESS="0")
-    if not ctx.env.get("ADA_MCP_LOCAL_PATH"):
+    # The saved path can point to an older pin after switching branches or updating Studio.
+    # Only an override from the calling process should skip preparation.
+    if not os.environ.get("ADA_MCP_LOCAL_PATH"):
         ctx.set("ADA_MCP_LOCAL_PATH", ctx.helper("ensure_windows_mcp.py"))
     if ctx.host in ("windows", "linux"):
         helper = "ensure_windows_lore.py" if ctx.host == "windows" else "ensure_linux_lore.py"

@@ -25,6 +25,10 @@ struct SpriteMetalRenderingTests {
         let referenceSprites = try await renderReferenceScene(backend: .saga, tileMapMode: .sprites, spriteMode: .batched)
         #expect(chunks.data == reference.data, "SAGA instancing must match the expanded reference path.")
         #expect(sprites.data == referenceSprites.data)
+        for mode in [SpriteRenderingMode.automatic, .batched] {
+            let grouped = try await renderReferenceScene(backend: .saga, spriteMode: mode, grouped: true)
+            #expect(grouped.data == reference.data, "Ordered sprite groups must preserve atlas UVs, tint and mixed draw order.")
+        }
         // Three RGBA pixels require 12 bytes, whereas GPU copy rows require 256-byte alignment.
         let device = unsafe RenderEngine.shared.renderDevice
         let target = RenderTexture(size: SizeInt(width: 3, height: 2), scaleFactor: 1, format: .bgra8)
@@ -42,7 +46,6 @@ struct SpriteMetalRenderingTests {
         let sampledImage = try #require(try await device.readImage(from: samplingOnly))
         #expect(sampledImage.getPixel(x: 0, y: 0) == .white)
     }
-
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["ADAENGINE_SPRITE_SAGA_SMOKE"] == "1"))
     func rendersTileOcclusionWithSAGA() async throws { try await renderTileOcclusionMask(backend: .saga) }
@@ -128,10 +131,18 @@ struct SpriteMetalRenderingTests {
         let occluders = try #require(render.getResource(ExtractedLighting2D.self)?.occluders)
         #expect(occluders.count == 2)
         var scratch = Lighting2DGPUScratch()
-        scratch.prepareShadowVertices(lights: [ExtractedLight2DInstance(
-            worldPosition: .zero, kind: .directional, color: .white, energy: 1,
-            direction: [1, 0], radius: 64, spotAngle: 0, texture: nil, castsShadows: true
-        )], occluders: occluders)
+        let light = ExtractedLight2DInstance(
+            worldPosition: .zero,
+            kind: .directional,
+            color: .white,
+            energy: 1,
+            direction: [1, 0],
+            radius: 64,
+            spotAngle: 0,
+            texture: nil,
+            castsShadows: true
+        )
+        scratch.prepareShadowVertices(lights: [light], occluders: occluders)
         scratch.shadowVerts.write(to: device)
         let pipelines = Light2DRenderPipelines(device: device)
         let target = RenderTexture(size: [128, 128], scaleFactor: 1, format: .bgra8)
@@ -167,7 +178,11 @@ struct SpriteMetalRenderingTests {
     }
 
     func renderReferenceScene(
-        backend: RenderBackendType, tileMapMode: TileMapRenderMode = .chunks, spriteMode: SpriteRenderingMode = .automatic, graphMode: Bool = false
+        backend: RenderBackendType,
+        tileMapMode: TileMapRenderMode = .chunks,
+        spriteMode: SpriteRenderingMode = .automatic,
+        graphMode: Bool = false,
+        grouped: Bool = false
     ) async throws -> Image {
         unsafe RenderEngine.configurations.preferredBackend = backend
         try RenderEngine.setupRenderEngine()
@@ -200,7 +215,7 @@ struct SpriteMetalRenderingTests {
         let atlas = TextureAtlas(from: image, size: [32, 16])
         let slice = try #require(atlas.textureSlice(in: RectInt(x: 0, y: 0, width: 32, height: 16)))
         let modes: [SpriteImageMode] = [.stretch, .fit, .fill, .sliced(SpriteSliceBorder(4)), .sliced(SpriteSliceBorder(4)), .tiled()]
-        for (index, mode) in modes.enumerated() {
+        for (index, mode) in modes.enumerated() where !grouped || index != 0 {
             mainWorld.spawn {
                 Sprite(texture: slice, flipX: index == 4, size: Size(width: 64, height: 64), imageMode: mode)
                 Transform(position: [Float(index) * 80 - 208, 64, 0])
@@ -273,7 +288,13 @@ struct SpriteMetalRenderingTests {
         let world = World()
         world.insertResource(MainWorld(world: mainWorld))
         world.insertResource(ExtractedSprites())
-        world.insertResource(AdditionalExtractedSprites())
+        var additional = AdditionalExtractedSprites()
+        if grouped {
+            var run = SpriteRun(texture: slice, layer: 0)
+            run.quads.append(.init(x: -208, y: 64, width: 64, height: 64))
+            additional.runs.append(run)
+        }
+        world.insertResource(additional)
         world.insertResource(ExtractedTileMapChunks())
         world.insertResource(TileMapChunkGPUCache())
         world.insertResource(TileMapChunkRenderData())

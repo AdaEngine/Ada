@@ -908,10 +908,16 @@ fn evaluateDirect(
     normal: vec3f, viewDirection: vec3f, lightDirection: vec3f, baseColor: vec3f, metallic: f32, roughness: f32, radiance: vec3f
 ) -> vec3f {
     let nl = max(dot(normal, lightDirection), 0.0);
-    let nv = max(dot(normal, viewDirection), 0.0);
+    let viewCosine = dot(normal, viewDirection);
+    let nv = max(viewCosine, 0.0);
     var base = vec3f(0.0);
-    if nl > 0.0 && nv > 0.0 {
-        let halfway = normalize(viewDirection + lightDirection);
+    // Interpolated normals can cross the horizon on a visible triangle. Extend the isotropic response
+    // near that horizon, then fade it to zero for normals that point substantially away.
+    let grazingWeight = smoothstep(-0.35, -0.20, viewCosine);
+    let extendGrazingResponse = !hasAnisotropy() && !hasSheen() && grazingWeight > 0.0;
+    let halfwaySum = viewDirection + lightDirection;
+    if nl > 0.0 && (nv > 0.0 || extendGrazingResponse) && dot(halfwaySum, halfwaySum) > 0.0 {
+        let halfway = normalize(halfwaySum);
         let f0 = mix(g_Dielectric, baseColor, metallic);
         let fresnel = fresnelSchlick(max(dot(halfway, viewDirection), 0.0), f0);
         var specular: vec3f;
@@ -931,10 +937,14 @@ fn evaluateDirect(
             specular = fresnel * distribution * 0.5 / max(lambdaView + lambdaLight, 0.00001);
         } else {
             let distribution = distributionGGX(normal, halfway, roughness);
-            let geometry = geometrySmith(normal, viewDirection, lightDirection, roughness);
-            specular = distribution * geometry * fresnel / max(4.0 * nv * nl, 0.0001);
+            // The N·V and N·L factors in Smith GGX cancel the BRDF denominator.
+            // Evaluate this form at N·V = 0 so grazing fragments keep their limiting reflectance.
+            let radius = roughness + 1.0;
+            let k = radius * radius / 8.0;
+            let visibility = 0.25 / ((nv * (1.0 - k) + k) * (nl * (1.0 - k) + k));
+            specular = distribution * visibility * fresnel;
         }
-        base = ((vec3f(1.0) - fresnel) * (1.0 - metallic) * baseColor / PI + specular) * max(radiance, vec3f(0.0)) * nl;
+        base = ((vec3f(1.0) - fresnel) * (1.0 - metallic) * baseColor / PI + specular) * max(radiance, vec3f(0.0)) * nl * grazingWeight;
         if hasSheen() {
             let sheen = g_Sheen.rgb * sheenDistribution(g_Sheen.w, max(dot(normal, halfway), 0.0)) * sheenVisibility(nl, nv);
             base = base * sheenTransmission() + sheen * max(radiance, vec3f(0.0)) * nl;

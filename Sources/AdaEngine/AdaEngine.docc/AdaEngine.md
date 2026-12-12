@@ -34,6 +34,7 @@ For more details and guides, check out the tutorials below.
 
 ### Guides
 
+- <doc:Release110Guides>
 - <doc:Building>
 - <doc:Contributing>
 - <doc:AdaUIIdentity>
