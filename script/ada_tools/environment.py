@@ -241,7 +241,9 @@ def native_dependencies(ctx):
         ctx.set(variable, ctx.helper(helper))
         if not ctx.env.get("ADAEDITOR_LORE_PACKAGE_PATH"):
             ctx.set("ADAEDITOR_LORE_PACKAGE_PATH", ctx.helper(helper, "--package"))
-        if not ctx.env.get("ADA_MCP_LOCAL_PATH"):
+        # The saved path can point to an older pin after switching branches or updating Studio.
+        # Only an override from the calling process should skip preparation.
+        if not os.environ.get("ADA_MCP_LOCAL_PATH"):
             ctx.set("ADA_MCP_LOCAL_PATH", ctx.helper("ensure_windows_mcp.py"))
         if ctx.host == "windows":
             ctx.prepend(ctx.env[variable])
