@@ -197,6 +197,13 @@ struct EditorSceneModel: Codable, Equatable, Sendable {
         return model
     }
 
+    /// Compares the authored scene that feeds the viewport, excluding editor-only decoration.
+    func hasSameRuntimeContent(as other: Self) -> Bool {
+        format == other.format && schemaVersion == other.schemaVersion && engineVersion == other.engineVersion
+            && scene == other.scene && animations == other.animations && entities.count == other.entities.count
+            && (entities == other.entities || zip(entities, other.entities).allSatisfy { $0.hasSameRuntimeContent(as: $1) })
+    }
+
     func encodedYAML() throws -> String {
         try YAMLEncoder().encode(self)
     }
@@ -389,7 +396,9 @@ struct EditorSceneModel: Codable, Equatable, Sendable {
         }
         if typeName == EditorBuiltInComponentType.environment3D, field.key == EditorEnvironment3DLookPreset.fieldKey {
             // The look preset row is not stored; it writes the preset's values in this one edit.
-            guard let preset = PostProcessPreset3D(rawValue: value) else { return }
+            guard let preset = PostProcessPreset3D(rawValue: value) else {
+                return
+            }
             EditorEnvironment3DLookPreset.apply(preset, to: &payload)
             entities[entityIndex].components[typeName] = payload
             return
@@ -520,6 +529,20 @@ struct EditorSceneEntity: Codable, Equatable, Identifiable, Sendable {
     var enabled: Bool
     var parent: String?
     var components: [String: EditorComponentPayload]
+    /// Optional editor metadata. Keep unrecognized tokens so saving does not discard them.
+    var hierarchyColor: String?
+
+    func hasSameRuntimeContent(as other: Self) -> Bool {
+        id == other.id && name == other.name && enabled == other.enabled && parent == other.parent && components == other.components
+    }
+
+    var prefabSceneReference: String? {
+        guard case let .string(value)? = components[EditorBuiltInComponentType.sceneInstance]?["scene"] else {
+            return nil
+        }
+        let reference = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return reference.isEmpty ? nil : reference
+    }
 }
 
 struct EditorSceneState: Codable, Equatable, Sendable {

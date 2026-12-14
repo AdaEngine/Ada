@@ -6,7 +6,6 @@
 //
 
 import AdaInput
-import AdaRender
 import AdaText
 import AdaUtils
 import Math
@@ -18,6 +17,13 @@ final class TextEditorViewNode: ViewNode {
         var text: String
         var selectionAnchor: Int
         var selectionHead: Int
+        /// UTF-8 bytes to replace with `text`. A nil range restores an entire external revision.
+        var replacingBytes: Range<Int>?
+
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.selectionAnchor == rhs.selectionAnchor && lhs.selectionHead == rhs.selectionHead
+                && lhs.replacingBytes == rhs.replacingBytes && lhs.text.utf8.elementsEqual(rhs.text.utf8)
+        }
     }
 
     struct TextPosition: Equatable {
@@ -30,14 +36,14 @@ final class TextEditorViewNode: ViewNode {
         var startOffset: Int
         /// Character count of `text`, measured once when the line table is built.
         var length: Int
-        /// Position of the line in the editor text; nil for derived rows such as wrapped fragments.
-        var startIndex: String.Index?
+        /// Byte offsets can be shifted after an edit without retaining indices into an older string.
+        var startByte: Int
 
-        init(text: String, startOffset: Int, startIndex: String.Index? = nil) {
+        init(text: String, startOffset: Int, startByte: Int = 0) {
             self.text = text
             self.startOffset = startOffset
             self.length = text.count
-            self.startIndex = startIndex
+            self.startByte = startByte
         }
     }
 
@@ -95,10 +101,10 @@ final class TextEditorViewNode: ViewNode {
         showsIndentationGuides || showsTabMarkers || showsSpaceMarkers
     }
     var highlightsSelectedIdentifier: Bool
-    /// The line table holds indices into the previous text; drop it before any observer can read it.
+    /// External text replacement invalidates the previous line table.
     var text: String {
         didSet {
-            if oldValue != text {
+            if !oldValue.utf8.elementsEqual(text.utf8) {
                 lineCache = nil
                 invalidateInputComposition()
             }
@@ -183,7 +189,8 @@ final class TextEditorViewNode: ViewNode {
         self.text = Self.normalizeInputText(content.text.wrappedValue)
         super.init(content: content)
         self.updateEnvironment(inputs.environment)
-        self.clampSelectionToBounds()
+        // The initial selection is zero. A focused range clamps itself. During
+        // reconciliation a temporary node may never be laid out or displayed.
         self.applyFocusedRangeIfNeeded()
         applyInlineUndoSeed()
     }
@@ -283,7 +290,7 @@ final class TextEditorViewNode: ViewNode {
 
         let externalText = Self.normalizeInputText(node.textBinding.wrappedValue)
         let hasInlineUndoSeed = sourceInteraction?.inlineEditRevision != nil && applyInlineUndoSeed()
-        if externalText != self.text {
+        if !externalText.utf8.elementsEqual(self.text.utf8) {
             if !hasInlineUndoSeed {
                 if !historyScopeChanged, let previous = oldInteraction?.inlineEditRevision,
                     let current = sourceInteraction?.inlineEditRevision, previous != current {

@@ -126,6 +126,26 @@ struct ContextMenuLayoutTests {
             ContextMenuPresentationCenter.dismissForViewportChange?(window)
             #expect(window.subviews.isEmpty)
 
+            ContextMenuPresentationCenter.present?(.init(
+                sourceWindow: window,
+                location: Point(110, 75),
+                items: presentation.items,
+                isSelectionMenu: true
+            ))
+            func press(_ key: KeyCode) -> Bool {
+                let keyEvent = KeyEvent(window: window.id, keyCode: key, modifiers: [], status: .down, time: 0, isRepeated: false)
+                return ContextMenuPresentationCenter.handleSelectionKey?(keyEvent, window) ?? false
+            }
+            #expect(press(.arrowDown))
+            #expect(press(.arrowRight))
+            #expect(window.subviews.count == 2)
+            #expect(press(.arrowLeft))
+            #expect(window.subviews.count == 1)
+            #expect(press(.enter))
+            #expect(press(.enter))
+            #expect(selectionCount == 21)
+            #expect(window.subviews.isEmpty)
+
             ContextMenuPresentationCenter.present?(presentation)
             window.frame.size = Size(width: 220, height: 190)
             window.layoutSubviews()

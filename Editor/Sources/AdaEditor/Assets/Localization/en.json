@@ -3966,5 +3966,12 @@
   "Set as startup scene": "Set as startup scene",
   "Drop to add to the scene": "Drop to add to the scene",
   "Hide project files": "Hide project files",
-  "Show project files": "Show project files"
+  "Show project files": "Show project files",
+  "Open Prefab Scene": "Open Prefab Scene",
+  "Entity Color": "Entity Color",
+  "Entity color changed": "Entity color changed",
+  "Default": "Default",
+  "Orange": "Orange",
+  "Purple": "Purple",
+  "Could not open prefab {0}. Check that its scene file is readable and inside the project assets.": "Could not open prefab {0}. Check that its scene file is readable and inside the project assets."
 }

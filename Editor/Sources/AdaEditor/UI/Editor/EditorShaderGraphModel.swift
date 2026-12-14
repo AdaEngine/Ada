@@ -29,6 +29,36 @@ final class EditorShaderGraphModel {
     @ObservationIgnored private var transaction: Snapshot?
     private var undoStack: [Snapshot] = []
     private var redoStack: [Snapshot] = []
+    @ObservationIgnored private var cachedCanvas: CanvasContent?
+
+    struct CanvasContent {
+        let revision: UInt64
+        let language: EditorLanguage
+        let expanded: Set<String>
+        let items: [EditorNodeCanvasItem]
+        let wires: [EditorNodeCanvasWire]
+        let decorations: [EditorNodeCanvasDecoration]
+    }
+
+    /// Camera movement and selection do not change the document's cards and connections.
+    var canvasContent: CanvasContent {
+        let language = EditorLocalization.shared.language
+        if let cachedCanvas, cachedCanvas.revision == layoutRevision, cachedCanvas.expanded == expandedPorts,
+           cachedCanvas.language == language {
+            return cachedCanvas
+        }
+        let items = canvasItems
+        let content = CanvasContent(
+            revision: layoutRevision,
+            language: language,
+            expanded: expandedPorts,
+            items: items,
+            wires: canvasWires,
+            decorations: decorations(for: items)
+        )
+        cachedCanvas = content
+        return content
+    }
 
     private struct Snapshot {
         let graph: ShaderGraph
@@ -50,6 +80,7 @@ final class EditorShaderGraphModel {
             issue = EditorShaderGraphFileError.unsavedChanges
             return
         }
+        canvas.setPreviewPositions([:])
         do {
             guard let url else { throw EditorShaderGraphFileError.unavailable }
             let data = try Data(contentsOf: url)
@@ -75,6 +106,7 @@ final class EditorShaderGraphModel {
         } catch {
             issue = error
             graph = nil
+            layoutRevision &+= 1
             isReadOnly = true
             undoStack = []
             redoStack = []
@@ -134,9 +166,29 @@ final class EditorShaderGraphModel {
         transaction = .init(graph: graph, selection: selection, selectedWire: selectedWire)
     }
 
+    func previewCanvasMove(_ positions: [String: Vector2]) {
+        // Save or Undo may have closed this transaction before mouse-up.
+        guard transaction != nil, !isReadOnly, graph != nil else {
+            return
+        }
+        canvas.setPreviewPositions(positions)
+    }
+
     func endTransaction() {
         guard let before = transaction else {
             return
+        }
+        let positions = canvas.previewPositions
+        if !positions.isEmpty {
+            canvas.setPreviewPositions([:])
+            edit(semantic: false) { graph in
+                // A captured card may have been deleted between mouse-down and the first motion.
+                for node in graph.nodes {
+                    if let point = positions[node.id] {
+                        graph.layout[node.id] = .init(x: point.x, y: point.y)
+                    }
+                }
+            }
         }
         transaction = nil
         if graph != before.graph {
@@ -147,6 +199,7 @@ final class EditorShaderGraphModel {
     }
 
     func cancelTransaction() {
+        canvas.setPreviewPositions([:])
         guard let before = transaction else {
             return
         }
@@ -221,8 +274,12 @@ final class EditorShaderGraphModel {
     }
 
     func removeSelection() {
+        if !canvas.previewPositions.isEmpty { cancelTransaction() }
         if let wire = selectedWire {
-            guard canvasWires.contains(wire) else { selectedWire = nil; return }
+            guard canvasWires.contains(wire) else {
+                selectedWire = nil
+                return
+            }
             editNode(wire.target.node) { $0.inputs[wire.target.port] = nil }
             return
         }

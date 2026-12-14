@@ -12,6 +12,65 @@ import Testing
 @MainActor
 @Suite("Text interaction performance", .serialized)
 struct EditorTextInteractionPerformanceTests {
+    @Test func editingUnrelatedSourcesDoesNotPublishBreakpoints() throws {
+        let debugger = EditorDebugger()
+        let project = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: project) }
+        let storage = project.appendingPathComponent("breakpoints.json")
+        debugger.configure(projectURL: project, storageURL: storage)
+        debugger.breakpoints = [.init(path: "other.ada", line: 1)]
+        debugger.sourceContents["source.ada"] = "a\nb"
+        let changed = Mutex(false)
+        withObservationTracking {
+            _ = debugger.breakpoints
+        } onChange: {
+            changed.withLock { $0 = true }
+        }
+        debugger.sourceChanged(path: "source.ada", text: "inserted\na\nb")
+        #expect(!changed.withLock { $0 })
+        #expect(!FileManager.default.fileExists(atPath: storage.path))
+        #expect(debugger.sourceContents["source.ada"] == "inserted\na\nb")
+        debugger.breakpoints.append(.init(path: "source.ada", line: 3))
+        debugger.sourceChanged(path: "source.ada", text: "a\nb")
+        #expect(FileManager.default.fileExists(atPath: storage.path))
+        #expect(debugger.breakpoints.map(\.line) == [1, 2])
+        debugger.isBuilding = true
+        debugger.sourceChanged(path: "source.ada", text: "ax\nb")
+        #expect(debugger.modifiedSources.contains("source.ada"))
+        #expect(debugger.breakpoints.map(\.line) == [1, 2])
+    }
+
+    @Test func creatingAnUnlaidOutTextNodeDoesNotParseTheFile() {
+        prepareRenderer()
+        let primitive = TextEditorPrimitive(
+            placeholder: "",
+            text: .constant(String(repeating: "line\n", count: 10_000)),
+            tokenSpans: [],
+            sourceInteraction: nil,
+            showsLineNumbers: true,
+            wrapsLines: false,
+            foldingStyle: .braces,
+            showsIndentationGuides: true,
+            showsTabMarkers: false,
+            showsSpaceMarkers: false,
+            highlightsSelectedIdentifier: false
+        )
+        let node = TextEditorViewNode(inputs: _ViewInputs(parentNode: nil, environment: EnvironmentValues()), content: primitive)
+        #expect(node.lineCacheBuilds == 0)
+        #expect(node.lines().count == 10_001)
+        #expect(node.lineCacheBuilds == 1)
+    }
+
+    @Test func completionTriggerUsesOnlyTheRequestedLine() {
+        let source = "\n👩🏽‍💻e\u{301}.\n\nz"
+        #expect(EditorViewModel.shouldRequestAutomaticCompletion(in: source, at: .init(line: 1, character: 3)))
+        #expect(!EditorViewModel.shouldRequestAutomaticCompletion(in: source, at: .init(line: 1, character: 4)))
+        #expect(!EditorViewModel.shouldRequestAutomaticCompletion(in: source, at: .init(line: 2, character: 1)))
+        #expect(EditorViewModel.shouldRequestAutomaticCompletion(in: source, at: .init(line: 3, character: 1)))
+        #expect(!EditorViewModel.shouldRequestAutomaticCompletion(in: source, at: .init(line: 4, character: 1)))
+    }
+
     @Test("Selection snapshots stay current without publishing document edits")
     func selectionSnapshots() throws {
         let model = makeModel()

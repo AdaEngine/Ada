@@ -15,23 +15,21 @@ extension TextEditorViewNode {
             return lineCache
         }
 
-        // Split once per text revision. Each line records its character length and string index so
-        // offset conversions do not rescan the whole document on every keystroke or frame.
-        var result: [LineInfo] = []
-        var startOffset = 0
-        var lineStart = self.text.startIndex
-        for line in self.text.split(separator: "\n", omittingEmptySubsequences: false) {
-            let info = LineInfo(text: String(line), startOffset: startOffset, startIndex: lineStart)
-            result.append(info)
-            startOffset += info.length + 1
-            lineStart = line.endIndex < self.text.endIndex ? self.text.index(after: line.endIndex) : self.text.endIndex
-        }
-        if result.isEmpty {
-            result.append(LineInfo(text: "", startOffset: 0, startIndex: self.text.startIndex))
-        }
+        let result = Self.splitLines(text, offset: 0, byte: 0)
         self.lineCache = result
         self.lineCacheBuilds += 1
         return result
+    }
+
+    static func splitLines(_ text: String, offset: Int, byte: Int) -> [LineInfo] {
+        var startOffset = offset
+        var startByte = byte
+        return text.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+            let info = LineInfo(text: String(line), startOffset: startOffset, startByte: startByte)
+            startOffset += info.length + 1
+            startByte += line.utf8.count + 1
+            return info
+        }
     }
 
     /// Character count of the whole text, derived from the cached line table.

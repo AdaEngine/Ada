@@ -45,9 +45,10 @@ struct EditorShaderGraphEditor: View {
                     if showsSource {
                         EditorShaderGraphSourceView(model: model, workbench: workbench)
                     } else {
+                        let content = model.canvasContent
                         EditorNodeCanvas(
-                            items: model.canvasItems,
-                            wires: model.canvasWires,
+                            items: content.items,
+                            wires: content.wires,
                             selection: model.selection,
                             state: canvas,
                             revision: model.layoutRevision &+ model.semanticRevision,
@@ -57,7 +58,7 @@ struct EditorShaderGraphEditor: View {
                             viewportSizeChanged: { size in
                                 model.canvasViewportSize = size
                                 if !didFit, size.width > 0, size.height > 0 {
-                                    canvas.fit(model.canvasItems, in: size)
+                                    canvas.fit(content.items, in: size)
                                     didFit = true
                                 }
                             },

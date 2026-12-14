@@ -17,6 +17,21 @@ enum EditorSceneHierarchyCSGKind: Equatable, Sendable {
     }
 }
 
+enum EditorSceneHierarchyColor: String, CaseIterable, Sendable {
+    case red, orange, yellow, green, blue, purple
+
+    var localizationKey: String {
+        switch self {
+        case .red: "Red"
+        case .orange: "Orange"
+        case .yellow: "Yellow"
+        case .green: "Green"
+        case .blue: "Blue"
+        case .purple: "Purple"
+        }
+    }
+}
+
 struct EditorSceneHierarchyItem: Equatable, Identifiable, Sendable {
     var id: String
     var name: String
@@ -28,6 +43,8 @@ struct EditorSceneHierarchyItem: Equatable, Identifiable, Sendable {
     var csgKind: EditorSceneHierarchyCSGKind?
     var componentNames: [String]
     var resources: [EditorSceneHierarchyResource]
+    var prefabSceneReference: String?
+    var color: EditorSceneHierarchyColor?
 }
 
 struct EditorSceneHierarchyResource: Equatable, Sendable {
@@ -114,7 +131,9 @@ extension EditorSceneHierarchyModel {
                 hasChildren: !children.isEmpty,
                 csgKind: EditorSceneHierarchyCSGKind(entity: entity),
                 componentNames: entity.components.keys.sorted().map(shortComponentName),
-                resources: includesResources ? resources(from: entity) : []
+                resources: includesResources ? resources(from: entity) : [],
+                prefabSceneReference: entity.prefabSceneReference,
+                color: entity.hierarchyColor.flatMap(EditorSceneHierarchyColor.init(rawValue:))
             )
         )
 

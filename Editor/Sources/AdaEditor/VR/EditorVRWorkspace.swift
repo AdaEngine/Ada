@@ -264,6 +264,30 @@ final class EditorVRWorkspace {
         do { try openProject(at: store.resolveProjectURL(for: reference)) } catch { message = error.localizedDescription }
     }
 
+    func openPrefabFromHierarchy(entityID: String) async throws {
+        guard !isManipulating, let document else {
+            return
+        }
+        guard let id = try await workbench.openPrefabScene(
+            documentID: document.id,
+            entityID: entityID,
+            projectRootURL: projectURL,
+            resourceRootURL: resourceRootURL,
+            canActivate: { [weak self] in self?.isManipulating == false && self?.document?.id == document.id }
+        ), sceneDocumentID != id else {
+            return
+        }
+        selectHierarchyScene(id: id)
+    }
+
+    func selectHierarchyScene(id: String) {
+        guard !isManipulating, workbench.sceneDocument(id: id) != nil else {
+            return
+        }
+        sceneDocumentID = id
+        workbench.selectDocument(id: id)
+    }
+
     func openScene(at url: URL) throws {
         guard !isImmersed, document?.isDirty != true else { throw EditorVRWorkspaceError.closeCurrentScene }
         let content = try String(contentsOf: url, encoding: .utf8)

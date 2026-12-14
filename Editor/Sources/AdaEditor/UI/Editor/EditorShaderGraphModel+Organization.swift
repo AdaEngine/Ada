@@ -3,14 +3,37 @@ import Foundation
 
 extension EditorShaderGraphModel {
     var canvasDecorations: [EditorNodeCanvasDecoration] {
-        guard let graph else {
+        let content = canvasContent
+        guard let graph, !graph.groups.isEmpty, !canvas.previewPositions.isEmpty else {
+            return content.decorations
+        }
+        return decorations(for: content.items, preview: canvas.previewPositions)
+    }
+
+    func decorations(for items: [EditorNodeCanvasItem], preview: [String: Vector2] = [:]) -> [EditorNodeCanvasDecoration] {
+        guard let graph, !graph.groups.isEmpty || !graph.notes.isEmpty else {
             return []
         }
-        let items = canvasItems
-        let geometry = EditorNodeCanvasGeometry(nodes: items, pan: .zero, zoom: 1)
+        var boundsByID: [String: Rect] = [:]
+        if !graph.groups.isEmpty {
+            let geometry = EditorNodeCanvasGeometry(nodes: items, pan: .zero, zoom: 1)
+                .withViewport(pan: .zero, zoom: 1, previewPositions: preview)
+            for item in items {
+                let bounds = geometry.bounds(item)
+                boundsByID[item.id] = boundsByID[item.id]?.union(bounds) ?? bounds
+            }
+        }
         let groups = graph.groups.sorted { $0.key < $1.key }.compactMap { id, group -> EditorNodeCanvasDecoration? in
-            let members = items.filter { group.nodes.contains($0.id) }.map { geometry.bounds($0) }
-            guard let left = members.map(\.minX).min(), let top = members.map(\.minY).min(), let right = members.map(\.maxX).max(), let bottom = members.map(\.maxY).max() else {
+            var left = Float.infinity, top = Float.infinity
+            var right = -Float.infinity, bottom = -Float.infinity
+            for member in group.nodes {
+                guard let bounds = boundsByID[member] else { continue }
+                left = min(left, bounds.minX)
+                top = min(top, bounds.minY)
+                right = max(right, bounds.maxX)
+                bottom = max(bottom, bounds.maxY)
+            }
+            guard left.isFinite else {
                 return nil
             }
             return .init(id: id, title: group.title, bounds: Rect(x: left - 16, y: top - 36, width: right - left + 32, height: bottom - top + 52))

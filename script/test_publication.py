@@ -119,6 +119,32 @@ class PublicationTests(RepositoryFixture):
         selected = publication_checks(self.root, [Check("platform-matrix", "platform", status="blocked")], config)
         self.assertEqual(selected[0].status, "deferred")
 
+    @unittest.skipUnless(importlib.util.find_spec("yaml"), "CI metadata validation needs the tooling environment")
+    def test_windows_analyzer_probe_distinguishes_unsupported_logs_from_failures(self):
+        from contribution.publication import publication_checks
+        config = self.policy()
+        rules = config["pre_push"]["ci_checks"]
+        rules["swift-analysis"] = rules["platform-matrix"]
+        checks = [Check("swift-analysis", "analysis"), Check("editor-analysis", "analysis"),
+                  Check("swift-lint", "style")]
+        for status, output, expected in (
+            (0, "Done analyzing! Found 0 violations, 0 serious in 0 files.", "deferred"),
+            (0, "Done analyzing! Found 0 violations, 0 serious in 1 file.", ""),
+            (2, "Done analyzing! Found 0 violations, 0 serious in 0 files.", ""),
+            (0, "", ""),
+        ):
+            compiled = subprocess.CompletedProcess([], 0, stdout="swift-frontend.exe -frontend -c Probe.swift")
+            analyzed = subprocess.CompletedProcess([], status, stdout=output)
+            with self.subTest(output=output, status=status), patch("sys.platform", "win32"), \
+                    patch("contribution.publication.shutil.which", side_effect=lambda name: name), \
+                    patch("subprocess.run", side_effect=[compiled, analyzed]):
+                selected = publication_checks(self.root, checks, config)
+                self.assertEqual(selected[0].status, expected)
+                self.assertFalse(selected[1].status)
+                self.assertFalse(selected[2].status)
+                if expected:
+                    self.assertEqual(selected[0].ci_targets, rules["swift-analysis"]["targets"])
+
     def suite_policy(self, requirement, body="self.assertTrue(True)"):
         config = self.policy()
         (self.root / "test_host.py").write_text(

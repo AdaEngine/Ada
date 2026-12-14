@@ -18,3 +18,22 @@ struct EditorHoverRow<Content: View>: View {
             }
     }
 }
+
+/// Keep the hover dependency in the background. The row's buttons, gestures
+/// and context menu do not change when the pointer crosses the label.
+struct EditorHoverBackground<Content: View>: View {
+    @State private var isHovered = false
+    let content: (Bool) -> Content
+
+    init(@ViewBuilder content: @escaping (Bool) -> Content) {
+        self.content = content
+    }
+
+    func setHovered(_ value: Bool) {
+        if isHovered != value { isHovered = value }
+    }
+
+    var body: some View {
+        content(isHovered)
+    }
+}
