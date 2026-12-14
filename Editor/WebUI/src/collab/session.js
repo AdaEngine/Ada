@@ -3,6 +3,10 @@
 // forwards presence. It never broadcasts, because the relay would also deliver
 // broadcasts to guests who are still waiting for admission.
 import { LocalizedError } from "../localization.js";
+import { readEditLocks, SessionWriteLeases } from "./leases.js";
+import { SessionSceneClient, SessionSceneHost } from "./scene-session.js";
+import { SessionTextClient, SessionTextHost } from "./text-session.js";
+import { decode } from "../platform.js";
 import {
   SnapshotAssembler,
   cleanName,
@@ -26,6 +30,17 @@ const EARLY_CHUNKS = 64;
 /** A file list must fit one relay frame. */
 const HEADER_LIMIT = 150_000;
 
+function namedCarets(path, client, participants) {
+  return (
+    client?.carets(path).flatMap((caret) => {
+      const participant = participants.get(caret.peer);
+      return participant
+        ? [{ ...caret, name: participant.name, color: participant.color }]
+        : [];
+    }) ?? []
+  );
+}
+
 class Session {
   participants = new Map();
   onChange = null;
@@ -35,18 +50,60 @@ class Session {
   nextPresence = null;
   presenceTimer = null;
   lastSent = 0;
+  sceneClient = null;
 
   constructor({
     connection,
     peerID,
     name,
     presenceInterval = PRESENCE_INTERVAL,
+    editing = false,
+    scenes = false,
   }) {
     this.connection = connection;
     this.peerID = peerID;
     this.name = cleanName(name) ?? "?";
     this.presenceInterval = presenceInterval;
+    this.editing = editing;
+    this.scenes = editing && scenes;
   }
+
+  get scenesReady() {
+    return this.scenes;
+  }
+
+  openScene(path) {
+    if (this.scenesReady && this.hasSharedFile(path))
+      this.sceneClient?.open(path);
+  }
+
+  sceneDocument(path) {
+    return this.scenesReady ? this.sceneClient?.document(path) : null;
+  }
+
+  editScene(path, mutate) {
+    return this.scenesReady && this.sceneClient?.edit(path, mutate);
+  }
+
+  resolveScene(path, revision, apply) {
+    return this.scenesReady && this.sceneClient?.resolve(path, revision, apply);
+  }
+
+  sceneHistory(path, undo) {
+    return this.scenesReady && this.sceneClient?.history(path, undo);
+  }
+
+  refreshScene(path, signal) {
+    return this.scenesReady ? this.sceneClient?.refresh(path, signal) : null;
+  }
+
+  submitAgentScene(path, revision, grant, mutate) {
+    return (
+      this.scenesReady &&
+      this.sceneClient?.submitAgent(path, revision, grant, mutate)
+    );
+  }
+
   changed() {
     this.onChange?.();
   }
@@ -108,6 +165,155 @@ export class HostSession extends Session {
   revision = 0;
   publishing = Promise.resolve();
   ended = false;
+  #editingPeers = new Set();
+  #scenePeers = new Set();
+  #publishedPaths = new Set();
+  #sceneHost = null;
+  #writeLeases = null;
+  #textHost = null;
+  #textClient = null;
+  onEditLease = null;
+
+  constructor(options) {
+    super(options);
+    if (!this.editing) return;
+    this.#writeLeases = new SessionWriteLeases({
+      now: options.leaseClock,
+      respond: (peer, result) => {
+        if (peer === this.peerID) this.onEditLease?.(result);
+        else if (this.participants.has(peer))
+          this.connection.send(result, peer);
+      },
+      publish: (state) => {
+        for (const id of this.participants.keys())
+          if (this.#editingPeers.has(id)) this.connection.send(state, id);
+        this.#textClient?.locksChanged();
+        this.sceneClient?.locksChanged();
+        this.changed();
+      },
+    });
+    this.#textHost = new SessionTextHost({
+      read:
+        options.text?.read ??
+        ((path) => {
+          const entry = this.shared?.files.find((file) => file.path === path);
+          return entry ? decode(entry.data) : null;
+        }),
+      commit: options.text?.commit ?? (() => true),
+      allows: (path) => this.hasSharedFile(path),
+      locked: (path) => hasWriteLock(this.editingLocks, path),
+      owns: (peer, request, generation, paths) =>
+        this.ownsEditLease(peer, request, generation, paths),
+      send: (peer, update) => {
+        if (peer === this.peerID)
+          queueMicrotask(() => this.#textClient.receive(update));
+        else if (this.participants.has(peer))
+          this.connection.send(update, peer, {
+            bulk: update.type === "edit.text.chunk",
+          });
+      },
+    });
+    this.#textClient = new SessionTextClient({
+      author: this.peerID,
+      send: (message) =>
+        queueMicrotask(() => {
+          if (!this.ended) this.#textHost.receive(this.peerID, message);
+        }),
+      changed: () => this.changed(),
+      locked: (path) => hasWriteLock(this.editingLocks, path),
+    });
+    this.configureScenes(options.scene);
+  }
+
+  hasSharedFile(path) {
+    return this.#publishedPaths.has(path);
+  }
+
+  get editingLocks() {
+    return this.#writeLeases?.projection ?? null;
+  }
+
+  configureScenes(options) {
+    if (!this.scenes) return;
+    this.#sceneHost = new SessionSceneHost({
+      ...options,
+      allows: (path) => this.hasSharedFile(path),
+      locked: (path) => hasWriteLock(this.editingLocks, path),
+      owns: (peer, request, generation, paths) =>
+        this.ownsEditLease(peer, request, generation, paths),
+      send: (peer, message) => {
+        if (peer === this.peerID)
+          queueMicrotask(() => this.sceneClient?.receive(message));
+        else if (this.#scenePeers.has(peer) && this.participants.has(peer))
+          this.connection.send(message, peer, {
+            bulk: message.type === "edit.scene.chunk",
+          });
+      },
+    });
+    this.sceneClient = new SessionSceneClient({
+      author: this.peerID,
+      commit: () => true,
+      locked: (path) => hasWriteLock(this.editingLocks, path),
+      changed: () => this.changed(),
+      send: (message) =>
+        queueMicrotask(() => this.#sceneHost?.receive(this.peerID, message)),
+    });
+  }
+
+  get pendingText() {
+    return [
+      ...(this.#textClient?.pendingText ?? []),
+      ...(this.sceneClient?.pendingText ?? []),
+    ];
+  }
+
+  openText(path) {
+    if (this.hasSharedFile(path)) this.#textClient?.open(path);
+  }
+
+  setTextCaret(path, range) {
+    this.#textClient?.setCaret(path, range);
+  }
+
+  textCarets(path) {
+    return namedCarets(path, this.#textClient, this.participants);
+  }
+
+  textDocument(path) {
+    return this.#textClient?.document(path) ?? null;
+  }
+
+  editText(path, changes, rendered) {
+    return this.#textClient?.edit(path, changes, rendered) ?? false;
+  }
+
+  textHistory(path, undo) {
+    return this.#textClient?.history(path, undo) ?? false;
+  }
+
+  rememberTextResolution(path, value) {
+    this.#textClient?.rememberResolution(path, value);
+  }
+
+  resolveText(path, revision, value) {
+    return this.#textClient?.resolve(path, revision, value) ?? false;
+  }
+
+  refreshText(path, signal) {
+    return this.#textClient?.refresh(path, signal);
+  }
+
+  submitAgentText(path, revision, text, grant) {
+    return this.#textClient?.submitAgent(path, revision, text, grant);
+  }
+
+  ownsEditLease(peer, request, generation, paths) {
+    return this.#writeLeases?.owns(peer, request, generation, paths) ?? false;
+  }
+
+  editLease(message) {
+    if (!this.ended) this.#writeLeases?.receive(this.peerID, message);
+  }
 
   get pending() {
     return Array.from(this.waiting, ([id, name]) => ({ id, name }));
@@ -128,6 +334,10 @@ export class HostSession extends Session {
         !this.waiting.has(source)
       ) {
         this.waiting.set(source, name);
+        if (this.editing && message.editing === 1) {
+          this.#editingPeers.add(source);
+          if (this.scenes && message.scenes === 1) this.#scenePeers.add(source);
+        }
         this.changed();
       }
       return;
@@ -135,6 +345,14 @@ export class HostSession extends Session {
     if (message.type === "presence") {
       const presence = this.acceptPresence(source, message);
       if (presence) this.forward(source, presence);
+    } else if (
+      this.participants.has(source) &&
+      this.#editingPeers.has(source)
+    ) {
+      this.#writeLeases?.receive(source, message);
+      this.#textHost?.receive(source, message);
+      if (this.#scenePeers.has(source))
+        this.#sceneHost?.receive(source, message);
     }
   }
 
@@ -150,7 +368,12 @@ export class HostSession extends Session {
       color: COLORS.find((color) => !used.has(color)) ?? COLORS[0],
       presence: null,
     });
-    this.connection.send({ type: "admit", id }, id);
+    if (this.#editingPeers.has(id)) {
+      const confirmation = { type: "admit", id, editing: 1 };
+      if (this.#scenePeers.has(id)) confirmation.scenes = 1;
+      this.connection.send(confirmation, id);
+      this.connection.send(this.editingLocks, id);
+    } else this.connection.send({ type: "admit", id }, id);
     this.sendRoster();
     const { title, files, metas } = this.shared;
     this.sendFiles(
@@ -179,6 +402,8 @@ export class HostSession extends Session {
 
   decline(id) {
     if (!this.waiting.delete(id)) return;
+    this.#editingPeers.delete(id);
+    this.#scenePeers.delete(id);
     this.blocked.add(id);
     this.connection.send({ type: "decline" }, id);
     this.changed();
@@ -197,7 +422,13 @@ export class HostSession extends Session {
     const admitted = this.participants.delete(id);
     if (!waited && !admitted) return;
     this.connection.discard?.(id);
+    this.#editingPeers.delete(id);
+    this.#scenePeers.delete(id);
     if (admitted) {
+      this.#writeLeases?.disconnect(id);
+      this.#textHost?.disconnect(id);
+      this.#sceneHost?.disconnect(id);
+      this.#textClient?.pruneCarets(this.participants);
       this.sendRoster();
       this.onPresence?.();
     }
@@ -237,6 +468,12 @@ export class HostSession extends Session {
         return;
       this.revision++;
       this.shared = { title: snapshot.title, files: snapshot.files, metas };
+      this.#publishedPaths = paths;
+      this.#textHost?.forgetUnshared();
+      this.#textClient?.forgetPaths(removed);
+      this.#sceneHost?.forgetUnshared();
+      this.sceneClient?.forgetPaths(removed);
+      this.#writeLeases?.revokePaths(removed);
       const names = new Set(changed.map((m) => m.path));
       const files = snapshot.files.filter((f) => names.has(f.path));
       for (const id of this.participants.keys())
@@ -305,6 +542,13 @@ export class HostSession extends Session {
     }
     this.ended = true;
     this.stopTimers();
+    this.#writeLeases?.close();
+    this.#textClient?.close();
+    this.#textHost = null;
+    this.#sceneHost = null;
+    this.sceneClient?.close();
+    this.#editingPeers.clear();
+    this.#scenePeers.clear();
     this.participants.clear();
     this.waiting.clear();
     this.connection.close();
@@ -326,6 +570,101 @@ export class GuestSession extends Session {
   early = [];
   onSnapshot = null;
   applying = Promise.resolve();
+  editingLocks = null;
+  onEditLease = null;
+  #editingConfirmed = false;
+  #scenesConfirmed = false;
+  #textClient;
+
+  constructor(options) {
+    super(options);
+    this.#textClient = new SessionTextClient({
+      author: this.peerID,
+      send: (message) => this.connection.send(message),
+      changed: () => this.changed(),
+      locked: (path) => hasWriteLock(this.editingLocks, path),
+    });
+    if (this.scenes)
+      this.sceneClient = new SessionSceneClient({
+        author: this.peerID,
+        send: (message) => this.connection.send(message),
+        changed: () => this.changed(),
+        locked: (path) => hasWriteLock(this.editingLocks, path),
+        commit: options.sceneCommit ?? (() => true),
+      });
+  }
+
+  get scenesReady() {
+    return this.editingReady && this.#scenesConfirmed;
+  }
+
+  get pendingText() {
+    return [
+      ...(this.#textClient?.pendingText ?? []),
+      ...(this.sceneClient?.pendingText ?? []),
+    ];
+  }
+
+  hasSharedFile(path) {
+    return this.files.some((entry) => entry.path === path);
+  }
+
+  openText(path) {
+    if (this.editingReady && this.hasSharedFile(path))
+      this.#textClient.open(path);
+  }
+
+  setTextCaret(path, range) {
+    if (this.editingReady) this.#textClient.setCaret(path, range);
+  }
+
+  textCarets(path) {
+    return this.editingReady
+      ? namedCarets(path, this.#textClient, this.participants)
+      : [];
+  }
+
+  textDocument(path) {
+    return this.#textClient.document(path);
+  }
+
+  editText(path, changes, rendered) {
+    return this.editingReady && this.#textClient.edit(path, changes, rendered);
+  }
+
+  textHistory(path, undo) {
+    return this.editingReady && this.#textClient.history(path, undo);
+  }
+
+  rememberTextResolution(path, value) {
+    this.#textClient?.rememberResolution(path, value);
+  }
+
+  resolveText(path, revision, value) {
+    return this.editingReady && this.#textClient.resolve(path, revision, value);
+  }
+
+  refreshText(path, signal) {
+    return this.editingReady ? this.#textClient.refresh(path, signal) : null;
+  }
+
+  submitAgentText(path, revision, text, grant) {
+    return this.editingReady
+      ? this.#textClient.submitAgent(path, revision, text, grant)
+      : false;
+  }
+
+  get editingReady() {
+    return (
+      this.state === "live" &&
+      this.#editingConfirmed &&
+      this.editingLocks !== null
+    );
+  }
+
+  editLease(message) {
+    if (this.editingReady) this.connection.send(message);
+  }
 
   get progress() {
     const assembler = this.assemblers.get(this.revision);
@@ -350,7 +689,10 @@ export class GuestSession extends Session {
     if (kind === "ready") {
       this.host = peerID;
       this.state = "waiting";
-      this.connection.send({ type: "hello", name: this.name });
+      const hello = { type: "hello", name: this.name };
+      if (this.editing) hello.editing = 1;
+      if (this.scenes) hello.scenes = 1;
+      this.connection.send(hello);
       this.changed();
     } else if (
       kind === "ended" ||
@@ -369,6 +711,35 @@ export class GuestSession extends Session {
   }
 
   receive(message) {
+    if (message.type === "edit.locks") {
+      // The projection may overtake admission or the initial project snapshot.
+      if (
+        !this.editing ||
+        (this.editingLocks?.revision ?? -1) >= message.revision
+      )
+        return;
+      const locks = readEditLocks(message);
+      if (locks) {
+        this.editingLocks = locks;
+        this.#textClient.locksChanged();
+        this.sceneClient?.locksChanged();
+        this.changed();
+      }
+      return;
+    }
+    if (message.type === "edit.lease") {
+      if (this.editingReady) this.onEditLease?.(message);
+      return;
+    }
+    if (message.type.startsWith("edit.text.")) {
+      if (this.editingReady) this.#textClient.receive(message);
+      return;
+    }
+    if (message.type.startsWith("edit.scene.")) {
+      if (this.scenesReady) this.sceneClient?.receive(message);
+      return;
+    }
+
     // The relay does not keep order: project data implies admission.
     if (
       this.state === "waiting" &&
@@ -377,6 +748,8 @@ export class GuestSession extends Session {
       this.state = "receiving";
     switch (message.type) {
       case "admit":
+        this.#editingConfirmed = this.editing && message.editing === 1;
+        this.#scenesConfirmed = this.scenes && message.scenes === 1;
         break;
       case "decline":
         this.finish("declined");
@@ -447,6 +820,12 @@ export class GuestSession extends Session {
         if (this.over) return;
         this.assemblers.delete(this.revision);
         this.revision++;
+        const paths = new Set(files.map((entry) => entry.path));
+        const removed = this.files
+          .filter((entry) => !paths.has(entry.path))
+          .map((entry) => entry.path);
+        this.#textClient.forgetPaths(removed);
+        this.sceneClient?.forgetPaths(removed);
         this.files = files;
         this.snapshot = {
           formatVersion: 1,
@@ -482,6 +861,7 @@ export class GuestSession extends Session {
       });
     }
     this.participants = next;
+    this.#textClient.pruneCarets(next);
     const own = list.find((entry) => entry?.id === this.peerID);
     this.own = /^#[0-9a-f]{6}$/.test(own?.color) ? { color: own.color } : null;
     for (const [from, message] of this.unlisted)
@@ -504,6 +884,10 @@ export class GuestSession extends Session {
     this.state = state;
     this.snapshot = null;
     this.files = [];
+    this.editingLocks = null;
+    this.#editingConfirmed = false;
+    this.#textClient.close();
+    this.sceneClient?.close();
     this.assemblers.clear();
     this.early = [];
     this.unlisted.clear();
@@ -518,3 +902,21 @@ export class GuestSession extends Session {
     this.finish("ended");
   }
 }
+
+export function lockedPath(state, path) {
+  const key = path.toLowerCase();
+  return (
+    state?.leases.find(({ paths }) =>
+      paths.some((entry) => {
+        const current = entry.toLowerCase();
+        return (
+          current === key ||
+          key.startsWith(current + "/") ||
+          current.startsWith(key + "/")
+        );
+      }),
+    ) ?? null
+  );
+}
+
+const hasWriteLock = (state, path) => lockedPath(state, path) !== null;

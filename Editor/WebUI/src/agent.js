@@ -175,6 +175,7 @@ export async function runAgent(studio, text, options = {}) {
         })
       : null;
   const contractVersion = grouped ? adaAIToolContract : undefined;
+  const fileReads = new Map();
   const append = (value) => studio.append({ ...value, sessionID: session.id });
   const history = () => sessionMessages(studio.snapshot, session.id);
   studio.agent = controller;
@@ -454,9 +455,17 @@ export async function runAgent(studio, text, options = {}) {
             throw new LocalizedError("A different project is open");
           const beforeEdit = document.snapshot;
           const beforeGeneration = document.contentGeneration;
+          const options = {
+            signal: controller.signal,
+            fileReads,
+            onWaiting: (waiting) => {
+              entry.status = waiting ? "waiting" : "running";
+              studio.emit();
+            },
+          };
           result = action
-            ? await runGroupedAction(studio, action)
-            : await studio.runTool(entry.name, args);
+            ? await runGroupedAction(studio, action, options)
+            : await studio.runTool(entry.name, args, options);
           entry.status = "done";
           if (document.contentGeneration !== beforeGeneration)
             await waitForAgentViewport(
@@ -640,7 +649,7 @@ const legacyHostedUnavailable = new Set([
   "editor_examples_apply",
 ]);
 
-async function runGroupedAction(studio, action) {
+async function runGroupedAction(studio, action, options) {
   const { key, name, args } = action;
   if (key === "editor_files/create" || key === "editor_files/replace") {
     const exists = Boolean(file(studio.snapshot, args.path));
@@ -655,7 +664,7 @@ async function runGroupedAction(studio, action) {
     args.path !== scenePath(studio.snapshot)
   )
     throw new LocalizedError("File not found");
-  const result = await studio.runTool(name, args);
+  const result = await studio.runTool(name, args, options);
   switch (key) {
     case "editor_project/context":
       return {

@@ -5,6 +5,7 @@ import Foundation
 
 struct EditorSessionPanel: View {
     let project: URL?
+    let workbench: EditorWorkbenchViewModel
     let openSignIn: () -> Void
     let close: () -> Void
     @Environment(\.theme) private var theme
@@ -23,7 +24,7 @@ struct EditorSessionPanel: View {
             } else {
                 field(label: "Your name", value: $displayName)
                 HStack(spacing: 6) {
-                    EditorSessionButton("Share session") { session.startHosting(project: project, name: displayName) }
+                    EditorSessionButton("Share session") { session.startHosting(project: project, name: displayName, workbench: workbench) }
                     EditorSessionButton("Join a session") { EditorSessionRouter.open() }
                 }
             }
@@ -70,7 +71,7 @@ struct EditorSessionPanel: View {
             ForEach(session.requests.keys.sorted(by: { $0.uuidString < $1.uuidString }), id: \.self) { guest in
                 VStack(alignment: .leading, spacing: 5) {
                     Text(String(format: L10n.tr("%@ asks to join"), session.requests[guest] ?? ""))
-                    Text(L10n.tr("The guest chose this name. Letting them in shares the project files."))
+                    Text(L10n.tr("The guest chose this name. Letting them in shares the project and allows supported clients to edit."))
                         .font(.system(size: 12)).foregroundColor(theme.editorColors.muted)
                     HStack(spacing: 6) {
                         EditorSessionButton("Let in") { session.admit(guest) }

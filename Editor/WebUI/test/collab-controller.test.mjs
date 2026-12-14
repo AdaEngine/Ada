@@ -333,3 +333,102 @@ test("sharing needs an account even for a project opened signed out", async () =
   await assert.rejects(host.collab.host(), /Sign in to share a session/);
   assert.equal(host.requests.length, 0);
 });
+
+test("accepted shared text reaches the host workspace without enabling guest saves", async (t) => {
+  const host = setup("host");
+  const guest = setup("peer");
+  openProject(host.studio);
+  let hostChanges = 0;
+  host.studio.changed = () => {
+    hostChanges++;
+    host.studio.emit();
+  };
+  await host.collab.host();
+  t.after(() => host.collab.stop());
+  await guest.collab.join("k7qm-4zpx", "Миша");
+
+  const hostWire = host.connection();
+  const guestWire = guest.connection();
+  hostWire.send = (message) =>
+    queueMicrotask(() => guestWire.onMessage("host", structuredClone(message)));
+  guestWire.send = (message) =>
+    queueMicrotask(() => hostWire.onMessage("peer", structuredClone(message)));
+  guestWire.onControl({ kind: "ready", peerID: "host" });
+  await until(() => host.collab.waiting === 1);
+  host.collab.admit("peer");
+  await until(() => guest.studio.document);
+  assert.equal(
+    guest.collab.canEditSharedText,
+    true,
+    "negotiated source editing is available to an admitted guest",
+  );
+
+  const path = "Sources/Game.ada";
+  guest.studio.activeFile = path;
+  guest.collab.openSharedText(path);
+  await until(() => guest.collab.sharedText(path)?.ready);
+  const previous = guest.collab.sharedText(path).text;
+  guest.studio.writeCode("// Team edit\n" + previous, path, [
+    { from: 0, to: 0, insert: "// Team edit\n" },
+  ]);
+  await until(() => hostChanges > 0);
+  const { decode } = await import("../src/platform.js");
+  const written = host.studio.snapshot.files.find(
+    (entry) => entry.path === path,
+  );
+  assert.equal(decode(written.data), "// Team edit\n" + previous);
+  assert.equal(
+    guest.studio.document.readOnly,
+    true,
+    "the guest does not save a separate project",
+  );
+});
+
+test("built-in agent patches arbitrate through the shared file lease", async (t) => {
+  const host = setup("host");
+  const guest = setup("peer");
+  openProject(host.studio);
+  host.studio.changed = () => host.studio.emit();
+  const path = "Sources/Game.ada";
+  host.studio.document.write(path, "value = 1\n");
+  await host.collab.host();
+  t.after(() => host.collab.stop());
+  await guest.collab.join("k7qm-4zpx", "Миша");
+
+  const hostWire = host.connection();
+  const guestWire = guest.connection();
+  hostWire.send = (message) =>
+    queueMicrotask(() => guestWire.onMessage("host", structuredClone(message)));
+  guestWire.send = (message) =>
+    queueMicrotask(() => hostWire.onMessage("peer", structuredClone(message)));
+  guestWire.onControl({ kind: "ready", peerID: "host" });
+  await until(() => host.collab.waiting === 1);
+  host.collab.admit("peer");
+  await until(() => guest.studio.document);
+  const waiting = [];
+  const first = host.studio.runTool("editor_file_patch", {
+    path,
+    oldText: "value = 1",
+    newText: "value = 2",
+  });
+  const second = guest.studio.runTool(
+    "editor_file_patch",
+    { path, oldText: "value = 2", newText: "value = 3" },
+    { onWaiting: (value) => waiting.push(value) },
+  );
+  const results = await Promise.allSettled([first, second]);
+  assert.deepEqual(
+    results.map(({ status }) => status),
+    ["fulfilled", "fulfilled"],
+    "both sanctioned agent writes must run in lease order",
+  );
+  assert.deepEqual(waiting, [true, false]);
+  const { decode } = await import("../src/platform.js");
+  assert.equal(
+    decode(
+      host.studio.snapshot.files.find((entry) => entry.path === path).data,
+    ),
+    "value = 3\n",
+  );
+  assert.equal(host.collab.session.editingLocks.leases.length, 0);
+});

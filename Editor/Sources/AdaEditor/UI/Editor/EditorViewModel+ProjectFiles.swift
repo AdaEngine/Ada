@@ -304,13 +304,28 @@ extension EditorViewModel {
                 }
                 do {
                     let content = try String(contentsOf: changedURL, encoding: .utf8)
+                    let shared = content.utf8.elementsEqual(textDocument.content.utf8)
+                        ? nil : EditorSessionController.shared.replaceHostText(textDocument, in: workbench, with: content)
+                    if shared == false {
+                        workbench.updateTextDocument(id: textDocument.id) { updatedDocument in
+                            updatedDocument.errorMessage = L10n.tr("The shared text changed. Review it again.")
+                        }
+                        continue
+                    }
                     workbench.uiSceneModels[textDocument.id]?.reload(content: content)
                     workbench.updateTextDocument(id: textDocument.id) { updatedDocument in
-                        updatedDocument.content = content
+                        if shared == nil {
+                            updatedDocument.content = content
+                        }
                         updatedDocument.lastSavedContent = content
+                        updatedDocument.isDirty = !updatedDocument.content.utf8.elementsEqual(content.utf8)
                         updatedDocument.isReadOnly = Self.isSymbolicLink(at: changedURL)
                         updatedDocument.errorMessage = nil
-                        updatedDocument.statusMessage = updatedDocument.isReadOnly ? "Read-only: symbolic link" : "Reloaded"
+                        if updatedDocument.isReadOnly {
+                            updatedDocument.statusMessage = "Read-only: symbolic link"
+                        } else {
+                            updatedDocument.statusMessage = updatedDocument.isDirty ? "Edited" : "Reloaded"
+                        }
                     }
                 } catch {
                     workbench.updateTextDocument(id: textDocument.id) { updatedDocument in

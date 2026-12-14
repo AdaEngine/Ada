@@ -4,8 +4,10 @@ import Foundation
 /// Encodes the host side of version 1 without building a relay envelope.
 enum EditorSessionHostWire {
     enum GuestMessage {
-        case hello(String)
+        case hello(String, editing: Bool)
         case presence(EditorSessionPresence)
+        case writeLease(EditorSessionWriteLeaseRequest)
+        case text(EditorSessionTextWire)
     }
 
     private struct Header: Codable {
@@ -21,18 +23,53 @@ enum EditorSessionHostWire {
         var removed: [String]?
         var version: Int?
         var participants: [EditorSessionRosterEntry]?
+        var editing: Int?
+        var request: String?
+        var paths: [String]?
+        var generation: Int?
+        var state: EditorSessionWriteLeaseState?
+        var leases: [EditorSessionEditLockWire]?
     }
 
     static func decodeGuest(_ frame: Data) -> GuestMessage? {
-        guard frame.count <= 4 * 1024,
-              let header = try? JSONDecoder().decode(Header.self, from: frame), header.v == 1 else { return nil }
+        guard frame.count <= EditorSessionTextWire.frameLimit,
+              let header = try? JSONDecoder().decode(Header.self, from: frame), header.v == 1 else {
+            return nil
+        }
+        if header.type.hasPrefix("edit.text.") {
+            return EditorSessionTextWire.decode(frame, fromGuest: true).map(GuestMessage.text)
+        }
+        guard frame.count <= 4 * 1024 else {
+            return nil
+        }
         switch header.type {
         case "hello":
-            guard let name = header.name.flatMap(EditorSessionGuest.cleanName) else { return nil }
-            return .hello(name)
+            guard let name = header.name.flatMap(EditorSessionGuest.cleanName) else {
+                return nil
+            }
+            return .hello(name, editing: header.editing == 1)
         case "presence":
-            guard let presence = try? JSONDecoder().decode(EditorSessionPresence.self, from: frame), presence.isValid else { return nil }
+            guard let presence = try? JSONDecoder().decode(EditorSessionPresence.self, from: frame), presence.isValid else {
+                return nil
+            }
             return .presence(presence)
+        case "edit.acquire":
+            guard let request = header.request.flatMap(UUID.init(uuidString:)), let paths = header.paths else {
+                return nil
+            }
+            return .writeLease(.acquire(request, paths: paths))
+        case "edit.renew":
+            guard let request = header.request.flatMap(UUID.init(uuidString:)), let generation = header.generation,
+                  EditorSessionMessage.validGeneration(generation) else {
+                return nil
+            }
+            return .writeLease(.renew(request, generation: generation))
+        case "edit.release":
+            guard let request = header.request.flatMap(UUID.init(uuidString:)),
+                  header.generation.map(EditorSessionMessage.validGeneration) != false else {
+                return nil
+            }
+            return .writeLease(.release(request, generation: header.generation))
         default:
             return nil
         }
@@ -44,6 +81,25 @@ enum EditorSessionHostWire {
 
     static func control(_ type: String, reason: String? = nil) -> Data {
         encode(Header(type: type, reason: reason))
+    }
+
+    static func admission(editing: Bool) -> Data {
+        encode(Header(type: "admit", editing: editing ? 1 : nil))
+    }
+
+    static func writeLease(_ result: EditorSessionWriteLeaseResult) -> Data {
+        encode(Header(
+            type: "edit.lease",
+            reason: result.reason?.rawValue,
+            request: result.request.uuidString.lowercased(),
+            generation: result.generation,
+            state: result.state
+        ))
+    }
+
+    static func editLocks(_ locks: EditorSessionEditLocks) -> Data {
+        let leases = locks.leases.map { EditorSessionEditLockWire(peer: $0.peer.uuidString.lowercased(), paths: $0.paths) }
+        return encode(Header(type: "edit.locks", revision: locks.revision, leases: leases))
     }
 
     static func validateManifest(_ project: EditorSessionProject) throws {
@@ -65,13 +121,20 @@ enum EditorSessionHostWire {
         let changed = project.files.keys.sorted().filter { project.files[$0] != previous?.files[$0] }
         let removed = previous?.files.keys.filter { project.files[$0] == nil }.sorted() ?? []
         let declared = changed.compactMap { path -> EditorSessionFileMeta? in
-            guard let bytes = project.files[path] else { return nil }
+            guard let bytes = project.files[path] else {
+                return nil
+            }
             let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
             return EditorSessionFileMeta(path: path, size: bytes.count, sha256: digest)
         }
         let header = try checkedFrame(
-            Header(type: previous == nil ? "snapshot.begin" : "files.changed", revision: revision,
-                   title: project.title, files: declared, removed: removed)
+            Header(
+                type: previous == nil ? "snapshot.begin" : "files.changed",
+                revision: revision,
+                title: project.title,
+                files: declared,
+                removed: removed
+            )
         )
         var frames = [header]
         for meta in declared {

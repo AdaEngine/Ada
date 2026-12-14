@@ -117,7 +117,14 @@ function App() {
                 ) : (
                   <span>{t("Your workspace")}</span>
                 )}
-                {guest && <span className="save-state">{t("View only")}</span>}
+                {guest && (
+                  <span className="save-state">
+                    {s.collab?.canEditSharedText ||
+                    s.collab?.canEditSharedScenes
+                      ? t("The host saves shared edits")
+                      : t("View only")}
+                  </span>
+                )}
                 {s.document && !library && !repository && !guest && (
                   <span
                     className={`save-state ${s.status}`}

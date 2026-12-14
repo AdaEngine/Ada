@@ -65,7 +65,7 @@ export function SceneSelect() {
           : t("Open scene: {0}", current)
       }
       className="scene-select"
-      disabled={guest || s.running}
+      disabled={(guest && !s.collab?.canEditSharedScenes) || s.running}
       width={17}
       trigger={
         <>
@@ -97,23 +97,29 @@ export function SceneSelect() {
               </MenuItem>
             ))}
           </div>
-          <hr />
-          <NewScene
-            onCreate={(value) => {
-              s.createScene(value);
-              close();
-            }}
-          />
-          <MenuItem
-            icon="play"
-            disabled={listScenes(s.snapshot).some((e) => e.open && e.startup)}
-            onSelect={() => {
-              close();
-              s.action(() => s.setStartupScene());
-            }}
-          >
-            {t("Set as startup scene")}
-          </MenuItem>
+          {!guest && (
+            <>
+              <hr />
+              <NewScene
+                onCreate={(value) => {
+                  s.createScene(value);
+                  close();
+                }}
+              />
+              <MenuItem
+                icon="play"
+                disabled={listScenes(s.snapshot).some(
+                  (e) => e.open && e.startup,
+                )}
+                onSelect={() => {
+                  close();
+                  s.action(() => s.setStartupScene());
+                }}
+              >
+                {t("Set as startup scene")}
+              </MenuItem>
+            </>
+          )}
         </>
       )}
     </Menu>

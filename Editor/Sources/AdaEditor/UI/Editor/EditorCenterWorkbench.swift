@@ -809,8 +809,12 @@ extension EditorCenterWorkbench {
     }
 
     private func codeFileView(document: EditorTextDocument) -> some View {
-        EditorCodeFileView(
-            document: document,
+        let session = EditorSessionController.shared
+        let sharedFile = session.sharesHostText(path: document.relativePath, workbench: viewModel)
+        let draftPath = document.absolutePath
+        let pendingDrafts = draftPath.flatMap { session.hostTextDrafts[$0] } ?? []
+        return EditorCodeFileView(
+            document: sharedCodeDocument(document, session: session, sharedFile: sharedFile),
             text: viewModel.textDocumentBinding(documentID: document.id),
             fontSize: viewModel.codeFontSize,
             fontFamily: viewModel.codeFontFamily,
@@ -839,8 +843,35 @@ extension EditorCenterWorkbench {
             onDismissFileSearch: { documentID in
                 viewModel.dismissFileSearch(documentID: documentID)
             },
-            debugger: debugger
+            debugger: debugger,
+            sessionEditText: sharedFile ? { base, replacements in
+                session.editHostText(
+                    document,
+                    in: viewModel,
+                    base: base,
+                    changes: replacements.map { .init(from: $0.range.lowerBound, to: $0.range.upperBound, insert: $0.text) }
+                )
+            } : nil,
+            sessionUndoText: sharedFile ? { undo in
+                session.undoHostText(path: document.relativePath, workbench: viewModel, undo: undo) != nil
+            } : nil,
+            sessionDrafts: pendingDrafts,
+            sessionDismissDrafts: {
+                if let draftPath { session.dismissHostTextDrafts(path: draftPath) }
+            }
         )
+    }
+
+    private func sharedCodeDocument(
+        _ document: EditorTextDocument, session: EditorSessionController, sharedFile: Bool
+    ) -> EditorTextDocument {
+        guard sharedFile, session.sharedTextLocked(path: document.relativePath, workbench: viewModel) else {
+            return document
+        }
+        var locked = document
+        locked.isReadOnly = true
+        locked.statusMessage = L10n.tr("An agent is editing this file. You can edit other files.")
+        return locked
     }
 
     private var emptyWorkbench: some View {

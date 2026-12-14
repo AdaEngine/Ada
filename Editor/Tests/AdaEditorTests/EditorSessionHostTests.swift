@@ -25,8 +25,8 @@ struct EditorSessionHostTests {
         return frames
     }
 
-    private func requestJoin(_ peer: UUID, _ label: String, with host: inout EditorSessionHost) -> EditorSessionGuest {
-        var guest = EditorSessionGuest(peerID: peer, name: label)
+    private func requestJoin(_ peer: UUID, _ label: String, editing: Bool = false, with host: inout EditorSessionHost) -> EditorSessionGuest {
+        var guest = EditorSessionGuest(peerID: peer, name: label, editing: editing)
         guest.connected(host: owner)
         for hello in guest.outgoing { host.receive(hello, from: peer, at: 0) }
         guest.outgoing.removeAll()
@@ -37,6 +37,29 @@ struct EditorSessionHostTests {
         for message in frames where message.recipient == guest.peerID {
             guest.receive(from: owner, payload: message.frame)
         }
+    }
+
+    @Test("the host decodes portable lease requests")
+    func decodesLeaseRequests() throws {
+        let request = UUID().uuidString
+        let paths = ["Sources/Main.ada", "Docs/Design.md"]
+        let acquire = try JSONSerialization.data(withJSONObject: [
+            "v": 1, "type": "edit.acquire", "request": request, "paths": paths
+        ])
+        let renew = try JSONSerialization.data(withJSONObject: [
+            "v": 1, "type": "edit.renew", "request": request, "generation": 1
+        ])
+        let cancel = try JSONSerialization.data(withJSONObject: [
+            "v": 1, "type": "edit.release", "request": request
+        ])
+        let release = try JSONSerialization.data(withJSONObject: [
+            "v": 1, "type": "edit.release", "request": request, "generation": 1
+        ])
+
+        #expect(EditorSessionHostWire.decodeGuest(acquire) != nil)
+        #expect(EditorSessionHostWire.decodeGuest(renew) != nil)
+        #expect(EditorSessionHostWire.decodeGuest(cancel) != nil)
+        #expect(EditorSessionHostWire.decodeGuest(release) != nil)
     }
 
     @Test("project sharing begins only after admission")
@@ -88,7 +111,9 @@ struct EditorSessionHostTests {
         host.offer(changed)
         let frames = try drain(&host, at: 2)
         let headers = frames.compactMap { EditorSessionMessage.decode($0.frame) }.compactMap { message -> [String]? in
-            guard case let .files(isFirst, revision, _, files, removed) = message else { return nil }
+            guard case let .files(isFirst, revision, _, files, removed) = message else {
+                return nil
+            }
             #expect(!isFirst)
             #expect(revision == 2)
             #expect(removed == ["README.md"])
@@ -130,6 +155,50 @@ struct EditorSessionHostTests {
         #expect(first.endReason == .removed)
         #expect(second.state == .live)
         #expect(second.participants[anna] == nil)
+    }
+
+    @Test("a recreated file retires its previous guest buffer, holder and waiters")
+    func recreatesSharedFile() throws {
+        let path = "README.md"
+        let paths = [path, "Sources/Main.ada"]
+        var host = try EditorSessionHost(peer: owner, name: "Host", expiresAt: 7_200, project: project("initial", includesDoc: true), editing: true)
+        var guest = requestJoin(anna, "Anna", editing: true, with: &host)
+        host.admit(anna, at: 1)
+        deliver(try drain(&host, at: 1), to: &guest)
+        guest.openText(path: path)
+        for message in guest.outgoing { host.receive(message, from: anna, at: 2) }
+        guest.outgoing.removeAll()
+        deliver(try drain(&host, at: 2), to: &guest)
+        #expect(guest.textDocument(path: path)?.text == "Shared document")
+
+        let held = UUID()
+        let queued = UUID()
+        host.submitWriteLease(.acquire(held, paths: paths), at: 3)
+        let generation = try #require(host.writeLeaseResult(for: held)?.generation)
+        let submitted = guest.submitWriteLease(.acquire(queued, paths: [path]))
+        #expect(submitted)
+        for message in guest.outgoing { host.receive(message, from: anna, at: 3) }
+        guest.outgoing.removeAll()
+        deliver(try drain(&host, at: 3), to: &guest)
+        #expect(guest.writeLeaseResults[queued]?.state == .queued)
+
+        host.offer(project("initial", includesDoc: false))
+        deliver(try drain(&host, at: 4), to: &guest)
+        #expect(guest.textDocument(path: path) == nil)
+        guest.openText(path: path)
+        #expect(guest.outgoing.isEmpty)
+        #expect(host.writeLeaseResult(for: held)?.reason == .canceled)
+        #expect(guest.writeLeaseResults[queued]?.reason == .canceled)
+
+        var recreated = project("initial", includesDoc: false)
+        recreated.files[path] = Data("Replacement document".utf8)
+        host.offer(recreated)
+        deliver(try drain(&host, at: 5), to: &guest)
+        #expect(!host.authorizesWriteLease(paths, from: owner, request: held, generation: generation, at: 5))
+        guest.openText(path: path)
+        for message in guest.outgoing { host.receive(message, from: anna, at: 6) }
+        deliver(try drain(&host, at: 6), to: &guest)
+        #expect(guest.textDocument(path: path)?.text == "Replacement document")
     }
 
     @Test("the host ends the session at expiry")

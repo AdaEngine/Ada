@@ -55,7 +55,7 @@ final class EditorCloudToolHost {
             return try listFiles()
         }
         if ["editor.file.read", "editor.file.write", "editor.file.patch"].contains(name) {
-            return try file(name, args)
+            return try await file(name, args)
         }
         if isMobile {
             let result: EditorMobileAgentToolResult
@@ -118,11 +118,31 @@ final class EditorCloudToolHost {
         guard result.path.hasPrefix(projectURL.path + "/"), !result.pathComponents.contains(".git") else { throw EditorAgentServiceError.pathOutsideProject(path) }
         return result
     }
-    private func file(_ name: String, _ args: [String: Value]) throws -> String {
+    private func file(_ name: String, _ args: [String: Value]) async throws -> String {
         guard let path = args["path"]?.stringValue else { throw EditorAIError.invalidResponse }
         let url = try resolve(path)
         if !isMobile {
             try requireDesktopProject()
+            #if os(Windows) || os(macOS)
+            let session = EditorSessionController.shared
+            if session.sharesAgentText(path: path, project: projectURL) {
+                switch name {
+                case "editor.file.read":
+                    guard let text = session.textForSharedAgent(path: path), text.utf8.count <= 128_000 else {
+                        throw EditorAIError.invalidResponse
+                    }
+                    return text
+                case "editor.file.patch":
+                    guard let before = args["oldText"]?.stringValue, let after = args["newText"]?.stringValue else {
+                        throw EditorAIError.invalidResponse
+                    }
+                    try await session.applySharedAgentPatch(path: path, oldText: before, newText: after)
+                    return "Updated " + path
+                default:
+                    throw EditorAgentServiceError.providerFailure(L10n.tr("Tool not available in a shared session"))
+                }
+            }
+            #endif
             if EditorAgentMCPTools.shared.activeViewModel?.workbench.openDocuments.contains(where: { $0.relativePath == path && $0.isDirty }) == true {
                 throw EditorAgentServiceError.providerFailure("Save the open document before changing it with Ada AI.")
             }

@@ -163,8 +163,10 @@ extension EditorViewModel {
             }
 
             await MainActor.run {
+                let isShared = EditorSessionController.shared.sharesHostText(path: document.relativePath, workbench: self.workbench)
                 self.workbench.updateTextDocument(id: document.id) { updatedDocument in
-                    guard updatedDocument.content == text else {
+                    let currentText = isShared ? EditorSessionSharedText.normalized(updatedDocument.content) : updatedDocument.content
+                    guard currentText.utf16.elementsEqual(text.utf16) else {
                         return
                     }
                     updatedDocument.completionItems = Array(items.prefix(8))
@@ -177,15 +179,27 @@ extension EditorViewModel {
     }
 
     func applyCompletion(_ item: EditorCompletionItem, to document: EditorTextDocument) {
+        let session = EditorSessionController.shared
+        let isShared = session.sharesHostText(path: document.relativePath, workbench: workbench)
+        let text = isShared ? EditorSessionSharedText.normalized(document.content) : document.content
         guard
             let position = document.completionPosition,
-            let edit = Self.applyingCompletion(item, to: document.content, at: position)
+            let edit = Self.applyingCompletion(item, to: text, at: position)
         else {
             return
         }
 
+        if isShared {
+            guard let current = workbench.textDocument(id: document.id),
+                  current.content.utf8.elementsEqual(document.content.utf8),
+                  session.replaceHostText(current, in: workbench, with: edit.text) == true else {
+                return
+            }
+        }
         workbench.updateTextDocument(id: document.id) { updatedDocument in
-            updatedDocument.content = edit.text
+            if !isShared {
+                updatedDocument.content = edit.text
+            }
             updatedDocument.isDirty = true
             updatedDocument.statusMessage = "Edited"
             updatedDocument.errorMessage = nil
@@ -474,8 +488,10 @@ extension EditorViewModel {
             },
             TextEditorContextMenuItem(title: L10n.text("Rename (Unavailable)")),
         ]
+        let isShared = EditorSessionController.shared.sharesHostText(path: document.relativePath, workbench: workbench)
+        let source = isShared ? EditorSessionSharedText.normalized(document.content) : document.content
         let quickFixes = document.language == .ada
-            ? EditorGravityLanguageService.quickFixes(text: document.content, position: position)
+            ? EditorGravityLanguageService.quickFixes(text: source, position: position)
             : []
         if quickFixes.isEmpty {
             items.append(TextEditorContextMenuItem(title: L10n.text("Code Actions (Unavailable)")))
@@ -493,11 +509,26 @@ extension EditorViewModel {
     }
 
     func applySourceQuickFix(_ fix: EditorSourceQuickFix, to document: EditorTextDocument) {
+        guard let current = workbench.textDocument(id: document.id) else {
+            return
+        }
+        let session = EditorSessionController.shared
+        let isShared = session.sharesHostText(path: current.relativePath, workbench: workbench)
+        if isShared && !current.content.utf8.elementsEqual(document.content.utf8) {
+            return
+        }
+        let source = isShared ? EditorSessionSharedText.normalized(current.content) : current.content
+        guard let updatedText = Self.applyingSourceQuickFix(fix, to: source) else {
+            return
+        }
+        let shared = session.replaceHostText(current, in: workbench, with: updatedText)
+        if shared == false {
+            return
+        }
         workbench.updateTextDocument(id: document.id) { updatedDocument in
-            guard let updatedText = Self.applyingSourceQuickFix(fix, to: updatedDocument.content) else {
-                return
+            if shared == nil {
+                updatedDocument.content = updatedText
             }
-            updatedDocument.content = updatedText
             updatedDocument.isDirty = true
             updatedDocument.statusMessage = "Edited"
             updatedDocument.errorMessage = nil
@@ -606,13 +637,17 @@ extension EditorViewModel {
 
     private var referenceBuffers: [EditorSourceBuffer] {
         workbench.openDocuments.compactMap { document in
-            guard case let .text(text) = document, let path = text.absolutePath, text.language.supportsLanguageTooling else { return nil }
+            guard case let .text(text) = document, let path = text.absolutePath, text.language.supportsLanguageTooling else {
+                return nil
+            }
             return EditorSourceBuffer(path: path, content: text.content, isDirty: text.isDirty)
         }
     }
 
     func sourceReferenceViewportChanged(_ document: EditorTextDocument, visibleLines: Range<Int>) {
-        guard document.language != .ada, document.language.supportsLanguageTooling, let path = document.absolutePath else { return }
+        guard document.language != .ada, document.language.supportsLanguageTooling, let path = document.absolutePath else {
+            return
+        }
         if let current = referenceViewports[document.id],
             current.lowerBound <= visibleLines.lowerBound, current.upperBound >= visibleLines.upperBound { return }
         referenceViewports[document.id] = max(0, visibleLines.lowerBound - 18)..<(visibleLines.upperBound + 18)
@@ -631,13 +666,19 @@ extension EditorViewModel {
 
     func sourceReferenceFilesDidChange(_ files: [URL]) {
         let sources = files.filter { ["ada", "gravity", "swift"].contains($0.pathExtension.lowercased()) }
-        guard !sources.isEmpty, let projectURL else { return }
+        guard !sources.isEmpty, let projectURL else {
+            return
+        }
         invalidateReferenceGroups()
         Task { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             await self.workspaceService.configureSourceWorkspace(projectURL: projectURL)
             await self.workspaceService.referenceSourceFilesDidChange(sources, projectURL: projectURL)
-            guard self.projectURL == projectURL else { return }
+            guard self.projectURL == projectURL else {
+                return
+            }
             self.refreshOtherReferenceDocuments()
         }
     }
@@ -652,12 +693,18 @@ extension EditorViewModel {
 
     func refreshSourceReferences(for document: EditorTextDocument, path: String) {
         let id = document.id
-        guard let projectURL, !document.isReadOnly else { return }
+        guard let projectURL, !document.isReadOnly else {
+            return
+        }
         let sourceLines = referenceViewports[id]
-        if document.language != .ada, sourceLines == nil { return }
+        if document.language != .ada, sourceLines == nil {
+            return
+        }
         referenceTasks[id]?.cancel()
         referenceTasks[id] = Task { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             await self.workspaceService.configureSourceWorkspace(projectURL: projectURL)
             let buffers = self.referenceBuffers
             let file = URL(fileURLWithPath: path, isDirectory: false)
@@ -682,7 +729,9 @@ extension EditorViewModel {
 
     func openSourceReference(_ reference: EditorSourceReference) {
         let matchingDocument = workbench.openDocuments.lazy.compactMap { document -> EditorTextDocument? in
-            guard case let .text(text) = document, text.absolutePath == reference.filePath || text.sourceURI == reference.uri else { return nil }
+            guard case let .text(text) = document, text.absolutePath == reference.filePath || text.sourceURI == reference.uri else {
+                return nil
+            }
             return text
         }.first
         let content = matchingDocument?.content ?? (try? String(

@@ -141,8 +141,8 @@ it for usage and the renewal date.
 
 ## Work together
 
-A session lets other people watch your scene with you: everyone sees where the
-others are looking and can fly along. Guests cannot change the project yet.
+A session lets admitted collaborators edit the same source file and follow each
+other's scene cameras. An older client can join in **View only**.
 
 **Share.** Open a project, choose **Session**, then **Share session**, and send
 the code to your guest. When someone asks to join, choose **Let in** or
@@ -150,8 +150,31 @@ the code to your guest. When someone asks to join, choose **Let in** or
 expect this person. A session lasts up to two hours with at most eight people.
 
 **Join.** In the Playground library choose **Join session**, enter the code and
-your name. You need to be signed in. After the host lets you in, the project
-opens as **View only**.
+your name. You need to be signed in. After the host lets you in, open **Code**.
+Pick the same AdaScript file on both clients. Try adding a comment on one line
+while your teammate changes another. Both edits appear in the shared file,
+and Undo applies to your own typing.
+
+**Agent edits.** Ask the built-in Assistant to patch an existing shared
+source file. Its write makes that file temporarily read-only for the other
+editors. Another agent seeking the same file waits until the active agent
+finishes or releases its access. You can keep editing a different file.
+Use the normal **Stop** action to cancel a waiting agent.
+
+**Recover an overlapping edit.** Text typed just as an agent takes over is
+retained. A compatible change is replayed when the file becomes available.
+If the editor asks for review, compare the shared text with your pending
+edit, then choose **Keep shared text** or **Apply resolution**.
+
+Accepted edits enter the host's normal autosave. The guest works in a
+temporary copy and does not create a new saved project.
+
+**Edit a scene.** Open the same scene in two current Playground clients.
+Try renaming an entity on one side while moving it on the other. The
+inspector shows both changes. If you both set the same property from the
+same starting value, the later editor can choose **Use shared value** or
+review and select **Apply mine**. Scene editing requires support on both
+clients.
 
 **Cameras.** Each participant appears in the scene as a small colored camera
 with a name tag and a fading cone that shows where they look. The object they
@@ -162,8 +185,8 @@ look through their camera; moving your own camera stops following.
 and project notes. Your assistant chat with its attached files, provider settings
 and keys are not sent.
 Ada Cloud relays the data and does not store it, and a guest's copy disappears
-when they leave. The project stays yours: a guest cannot save, export or publish
-it through Playground, but treat anyone you let in as having received the files.
+when they leave. The host owns the saved project. A guest receives its portable files and can
+contribute source edits. Export and publishing stay with the host.
 
 The session ends when the host chooses **End session**, opens another project,
 closes the tab or loses the connection. Cameras are visible while the scene

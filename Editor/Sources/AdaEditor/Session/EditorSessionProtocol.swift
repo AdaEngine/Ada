@@ -95,8 +95,16 @@ struct EditorSessionRosterEntry: Codable, Equatable, Sendable {
     var host: Bool?
 }
 
+struct EditorSessionEditLockWire: Codable, Sendable {
+    let peer: String
+    let paths: [String]
+}
+
 enum EditorSessionMessage: Equatable, Sendable {
-    case admit
+    case admit(editing: Bool)
+    case writeLease(EditorSessionWriteLeaseResult)
+    case editLocks(EditorSessionEditLocks)
+    case text(EditorSessionTextWire)
     case decline
     case remove(ended: Bool)
     case roster(version: Int, participants: [EditorSessionRosterEntry])
@@ -113,14 +121,20 @@ enum EditorSessionMessage: Equatable, Sendable {
         revision >= 0 && revision <= maximumRevision
     }
 
+    static func validGeneration(_ generation: Int) -> Bool {
+        generation > 0 && validRevision(generation)
+    }
+
     /// Returns nil for anything that is not a well-formed message from a host.
-    static func decode(_ data: Data) -> EditorSessionMessage? {
+    static func decode(_ data: Data) -> Self? {
         guard let first = data.first, data.count <= limit else {
             return nil
         }
         // A file chunk is binary: 1, header length, JSON header, file bytes.
         if first == 1 {
-            guard data.count >= 5 else { return nil }
+            guard data.count >= 5 else {
+                return nil
+            }
             let length = data.dropFirst().prefix(4).reduce(0) { $0 << 8 | Int($1) }
             let rest = data.dropFirst(5)
             guard length <= rest.count,
@@ -137,9 +151,16 @@ enum EditorSessionMessage: Equatable, Sendable {
         guard let header = try? JSONDecoder().decode(Header.self, from: data), header.v == 1 else {
             return nil
         }
+        if header.type.hasPrefix("edit.text.") {
+            return EditorSessionTextWire.decode(data, fromGuest: false).map(Self.text)
+        }
         switch header.type {
         case "admit":
-            return .admit
+            return .admit(editing: header.editing == 1)
+        case "edit.lease":
+            return decodeWriteLease(header)
+        case "edit.locks":
+            return decodeEditLocks(header)
         case "decline":
             return .decline
         case "remove":
@@ -164,11 +185,46 @@ enum EditorSessionMessage: Equatable, Sendable {
             }
             return .files(isFirst: header.type == "snapshot.begin", revision: revision, title: String(title.prefix(240)), files: files, removed: removed)
         case "snapshot.end":
-            guard let revision = header.revision, validRevision(revision) else { return nil }
+            guard let revision = header.revision, validRevision(revision) else {
+                return nil
+            }
             return .snapshotEnd(revision: revision)
         default:
             return nil
         }
+    }
+
+    private static func decodeWriteLease(_ header: Header) -> Self? {
+        guard let request = header.request.flatMap(UUID.init(uuidString:)), let state = header.state,
+              header.generation.map(validGeneration) != false,
+              state != .granted || header.generation != nil,
+              state != .queued || header.generation == nil else {
+            return nil
+        }
+        return .writeLease(EditorSessionWriteLeaseResult(
+            request: request,
+            state: state,
+            generation: header.generation,
+            reason: header.reason.flatMap(EditorSessionWriteLeaseReason.init(rawValue:))
+        ))
+    }
+
+    private static func decodeEditLocks(_ header: Header) -> Self? {
+        guard let revision = header.revision, validRevision(revision),
+              let entries = header.leases, entries.count <= EditorSessionEditLocks.maximumLeases else {
+            return nil
+        }
+        var leases: [EditorSessionEditLock] = []
+        var allPaths: [String] = []
+        for entry in entries {
+            guard let peer = UUID(uuidString: entry.peer), let keys = EditorSessionWriteLeasePaths.keys(for: entry.paths),
+                  !EditorSessionWriteLeasePaths.overlap(keys, allPaths) else {
+                return nil
+            }
+            allPaths.append(contentsOf: keys)
+            leases.append(EditorSessionEditLock(peer: peer, paths: entry.paths))
+        }
+        return .editLocks(EditorSessionEditLocks(revision: revision, leases: leases))
     }
 
     private struct Header: Decodable {
@@ -184,12 +240,35 @@ enum EditorSessionMessage: Equatable, Sendable {
         var removed: [String]?
         var path: String?
         var index: Int?
+        var editing: Int?
+        var request: String?
+        var generation: Int?
+        var state: EditorSessionWriteLeaseState?
+        var leases: [EditorSessionEditLockWire]?
     }
 
     // MARK: Guest messages
 
-    static func hello(name: String) -> Data {
-        encode(["v": 1, "type": "hello", "name": name])
+    static func hello(name: String, editing: Bool = false) -> Data {
+        var payload: [String: Any] = ["v": 1, "type": "hello", "name": name]
+        if editing { payload["editing"] = 1 }
+        return encode(payload)
+    }
+
+    static func writeLeaseRequest(_ request: EditorSessionWriteLeaseRequest) -> Data {
+        var payload: [String: Any] = ["v": 1, "request": request.id.uuidString.lowercased()]
+        switch request {
+        case let .acquire(_, paths):
+            payload["type"] = "edit.acquire"
+            payload["paths"] = paths
+        case let .renew(_, generation):
+            payload["type"] = "edit.renew"
+            payload["generation"] = generation
+        case let .release(_, generation):
+            payload["type"] = "edit.release"
+            if let generation { payload["generation"] = generation }
+        }
+        return encode(payload)
     }
 
     static func presenceData(_ presence: EditorSessionPresence, from source: UUID? = nil) -> Data {
@@ -245,7 +324,9 @@ enum EditorSessionPath {
         if path == ".ada/project.json" || ["AGENTS.md", "DESIGN.md", "PLAN.md", "PROGRESS.md", "README.md"].contains(path) {
             return true
         }
-        guard let file = components.last, let dot = file.lastIndex(of: ".") else { return false }
+        guard let file = components.last, let dot = file.lastIndex(of: ".") else {
+            return false
+        }
         let ext = file[file.index(after: dot)...]
         switch components.first {
         case ".ada":
@@ -265,12 +346,16 @@ enum EditorSessionPath {
     /// Validates the complete file set, including names that would collide on a case-insensitive volume.
     static func hasDistinctFiles(_ paths: some Collection<String>) -> Bool {
         let folded = Set(paths.map { $0.lowercased() })
-        guard folded.count == paths.count else { return false }
+        guard folded.count == paths.count else {
+            return false
+        }
         for path in folded {
             var prefix = ""
             for component in path.split(separator: "/").dropLast() {
                 prefix += prefix.isEmpty ? String(component) : "/\(component)"
-                if folded.contains(prefix) { return false }
+                if folded.contains(prefix) {
+                    return false
+                }
             }
         }
         return true
