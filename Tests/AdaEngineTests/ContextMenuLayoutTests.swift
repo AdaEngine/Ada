@@ -146,6 +146,30 @@ struct ContextMenuLayoutTests {
             #expect(selectionCount == 21)
             #expect(window.subviews.isEmpty)
 
+            let submenu = [ContextMenuPresentation.Item(id: 5, title: "Child", action: { selectionCount += 10 })]
+            for key in [KeyCode.arrowRight, .enter, .space] {
+                ContextMenuPresentationCenter.present?(.init(
+                    sourceWindow: window,
+                    location: Point(110, 75),
+                    items: [.init(id: 4, title: "Disabled", submenu: submenu, isEnabled: false)],
+                    isSelectionMenu: true
+                ))
+                _ = press(key)
+                #expect(window.subviews.count == 1)
+                _ = ContextMenuPresentationCenter.dismissAll?()
+            }
+            ContextMenuPresentationCenter.present?(.init(
+                sourceWindow: window,
+                location: Point(110, 75),
+                items: presentation.items,
+                isSelectionMenu: true
+            ))
+            sendMouse(at: Point(120, 120), button: .none, phase: .changed)
+            #expect(window.subviews.count == 2)
+            #expect(press(.enter))
+            #expect(selectionCount == 31)
+            #expect(window.subviews.isEmpty)
+
             ContextMenuPresentationCenter.present?(presentation)
             window.frame.size = Size(width: 220, height: 190)
             window.layoutSubviews()

@@ -78,16 +78,19 @@ extension EditorWorkbenchViewModel {
     }
 
     private func focusOpenPrefab(at url: URL) -> String? {
-        guard let existing = openDocuments.first(where: { document in
+        reusableSceneID(at: url).map { focusPrefabTab(id: $0) }
+    }
+
+    /// The VR scene list and the project tree can assign different IDs to the same file.
+    func reusableSceneID(at url: URL) -> String? {
+        let target = url.resolvingSymlinksInPath().standardizedFileURL
+        return openDocuments.first(where: { document in
             guard case let .scene(scene) = document, let path = scene.absolutePath else {
                 return false
             }
             let canReuse = scene.isDirty || (!scene.isLoading && scene.errorMessage == nil && scene.sceneModel != nil)
-            return canReuse && URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL == url
-        }) else {
-            return nil
-        }
-        return focusPrefabTab(id: existing.id)
+            return canReuse && URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL == target
+        })?.id
     }
 
     private func focusPrefabTab(id: String) -> String {

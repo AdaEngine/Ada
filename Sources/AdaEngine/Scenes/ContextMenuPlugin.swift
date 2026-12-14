@@ -182,11 +182,10 @@ private enum ContextMenuPresenter {
         }
         let opensSubmenu = event.keyCode == .arrowRight
         if opensSubmenu || event.keyCode == .enter || event.keyCode == .space,
-           items.indices.contains(selection.index), !items[selection.index].submenu.isEmpty {
+           selection.hasSelection, items.indices.contains(selection.index), !items[selection.index].submenu.isEmpty {
             if !event.isRepeated {
                 let rowOffset = session.rowOffset(at: selection.index, in: level)
                 presentSubmenu(items: items[selection.index].submenu, parentLevel: level, rowOffset: rowOffset, in: session)
-                session.keyboardLevel = level + 1
             }
             return true
         }
@@ -301,7 +300,10 @@ private final class ContextMenuSession {
     func setMenu(_ menu: UIWindowOverlayView, items: [ContextMenuPresentation.Item], at level: Int) {
         menusByLevel[level] = menu
         itemsByLevel[level] = items
-        if usesKeyboardSelection { selections[level] = ContextMenuSelection(items: items) }
+        if usesKeyboardSelection {
+            selections[level] = ContextMenuSelection(items: items)
+            keyboardLevel = level
+        }
     }
 
     func setScrollProxy(_ proxy: ScrollViewProxy, at level: Int) { scrollProxies[level] = proxy }
@@ -363,6 +365,13 @@ final class ContextMenuSelection {
 
     private let selectableIndices: [Int]
     private(set) var index: Int
+    var hasSelection: Bool { !selectableIndices.isEmpty }
+
+    func point(at row: Int) {
+        if row != index, selectableIndices.contains(row) {
+            index = row
+        }
+    }
 
     init(items: [ContextMenuPresentation.Item]) {
         let selectable = items.indices.filter { items[$0].isEnabled && !items[$0].isSeparator && !items[$0].isHeading }
@@ -553,6 +562,7 @@ private struct ContextMenuContent: View {
                 }
 
                 if item.submenu.isEmpty {
+                    session.selection(at: level)?.point(at: index)
                     ContextMenuPresenter.closeSubmenus(from: level + 1, in: session)
                 } else {
                     presentSubmenu(for: item, at: index, scrollProxy: scrollProxy)
@@ -578,6 +588,7 @@ private struct ContextMenuContent: View {
     }
 
     private func presentSubmenu(for item: ContextMenuPresentation.Item, at index: Int, scrollProxy: ScrollViewProxy?) {
+        session.selection(at: level)?.point(at: index)
         let rowInset = scrollProxy == nil ? ContextMenuMetrics.verticalPadding : scrollViewportInset
         let rowOffset = items.prefix(index).reduce(rowInset) { $0 + ContextMenuMetrics.height(for: $1) }
         ContextMenuPresenter.presentSubmenu(

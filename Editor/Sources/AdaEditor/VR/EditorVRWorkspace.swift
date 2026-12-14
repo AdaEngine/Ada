@@ -184,7 +184,9 @@ final class EditorVRWorkspace {
     private(set) var recentProjects: [EditorProjectReference] = []
 
     func openProject(at url: URL) throws {
-        guard !isImmersed, document?.isDirty != true else { throw EditorVRWorkspaceError.closeCurrentScene }
+        guard canChangeProject else {
+            throw EditorVRWorkspaceError.closeCurrentScene
+        }
         #if canImport(Darwin)
         let accessing = url.startAccessingSecurityScopedResource()
         #else
@@ -289,7 +291,13 @@ final class EditorVRWorkspace {
     }
 
     func openScene(at url: URL) throws {
-        guard !isImmersed, document?.isDirty != true else { throw EditorVRWorkspaceError.closeCurrentScene }
+        guard canChangeScene else {
+            throw EditorVRWorkspaceError.closeCurrentScene
+        }
+        if let existing = workbench.reusableSceneID(at: url) {
+            selectHierarchyScene(id: existing)
+            return
+        }
         let content = try String(contentsOf: url, encoding: .utf8)
         let model = try EditorSceneModel.decode(from: content)
         let values = try url.resourceValues(forKeys: [.isSymbolicLinkKey])

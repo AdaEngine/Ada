@@ -37,6 +37,41 @@ struct EditorPrefabHierarchyWorkbenchTests {
         #expect(workbench.activeSceneDocument?.isDirty == true)
     }
 
+    @Test(arguments: [true, false])
+    func vrSceneListReusesInactiveDirtyTab(prefabFirst: Bool) async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let workspace = EditorVRWorkspace(store: EditorProjectStore(storageURL: fixture.project.appendingPathComponent("recent.json")))
+        workspace.projectURL = fixture.project
+        workspace.resourceRootURL = fixture.assets
+        try workspace.openScene(at: fixture.parent)
+        let parentID = try #require(workspace.document?.id)
+        let path = fixture.assets.appendingPathComponent("Prefabs/Player.ascn")
+        if prefabFirst {
+            try await workspace.openPrefabFromHierarchy(entityID: "player")
+        } else {
+            try workspace.openScene(at: path)
+        }
+        let prefabID = try #require(workspace.document?.id)
+        #expect(prefabID != parentID)
+        workspace.workbench.renameSceneEntity(documentID: prefabID, entityID: "entity", name: "Keep this edit")
+        let original = try String(contentsOf: path, encoding: .utf8)
+        try original.replacingOccurrences(of: "name: Prefab", with: "name: External").write(to: path, atomically: true, encoding: .utf8)
+        #expect(!workspace.workbench.saveSceneDocument(id: prefabID))
+        workspace.selectHierarchyScene(id: parentID)
+        #expect(!workspace.canChangeProject)
+        #expect(throws: EditorVRWorkspaceError.self) { try workspace.openProject(at: fixture.project) }
+        try workspace.openScene(at: path)
+        #expect(workspace.document?.id == prefabID)
+        #expect(workspace.document?.isDirty == true)
+        #expect(workspace.document?.sceneModel?.entities.first?.name == "Keep this edit")
+        #expect(workspace.workbench.openDocuments.count == 2)
+        workspace.selectHierarchyScene(id: parentID)
+        try await workspace.openPrefabFromHierarchy(entityID: "player")
+        #expect(workspace.document?.id == prefabID)
+        #expect(workspace.document?.isDirty == true)
+    }
+
     @Test
     func missingAndExternalPrefabKeepTheParentTab() async throws {
         let fixture = try Fixture()

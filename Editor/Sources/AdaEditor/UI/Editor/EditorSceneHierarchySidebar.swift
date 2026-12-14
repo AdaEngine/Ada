@@ -187,6 +187,7 @@ struct EditorSceneHierarchySidebar: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityIdentifier("AdaEditor.SceneHierarchy")
         .onChange(of: document?.id) { previous, _ in
+            cancelRename()
             invalidateDrag(documentID: previous)
             prefabError = nil
             prefabOpenTask?.cancel()

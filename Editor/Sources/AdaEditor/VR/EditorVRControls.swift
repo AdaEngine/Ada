@@ -39,7 +39,10 @@ extension EditorSceneViewportTool {
 }
 
 extension EditorVRWorkspace {
-    var canChangeProject: Bool { !isImmersed && !isOpening && !isDocumentDirty }
+    var canChangeScene: Bool { !isImmersed && !isOpening && !isDocumentDirty }
+    var canChangeProject: Bool {
+        canChangeScene && !workbench.openDocuments.contains { workbench.saveState(for: $0.id).isDirty }
+    }
     var canEdit: Bool { document?.isReadOnly == false && !isManipulating && !isNavigating }
     var canUndo: Bool { canEdit && !(workbench.sceneUndoHistory[document?.id ?? ""] ?? []).isEmpty }
     var canRedo: Bool { canEdit && !(workbench.sceneRedoHistory[document?.id ?? ""] ?? []).isEmpty }
