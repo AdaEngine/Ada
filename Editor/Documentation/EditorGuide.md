@@ -29,6 +29,17 @@ viewport camera during these edits. Adding and deleting objects and applying
 Inspector changes also update the open scene. When a new model needs to load,
 keep working in the viewport and look for the model when its resources are ready.
 
+Use **Open Prefab Scene**, immediately to the left of the eye on a prefab
+instance, to open its source scene. Try it on an instance named **Player** and
+then on one called **Display Mannequin**. Each source opens in its own tab.
+When a source is already open, the action switches to that tab and keeps its edits.
+
+Open the context menu on an entity such as **Playground Floor** and choose
+**Entity Color > Green**. Look for the dot beside the entity icon, then save
+and reopen the scene to check that it stays. Use **Default** to clear it.
+**Undo** and **Redo** apply to color changes. Marking a prefab instance colors
+its row in the parent scene. Game rendering stays the same.
+
 The native scene viewport uses a sun for directional light, a bulb for a point
 light, a spotlight symbol for a spot light, a video camera for a camera, and a
 speaker for an audio source. Open a scene with these entities and look for the

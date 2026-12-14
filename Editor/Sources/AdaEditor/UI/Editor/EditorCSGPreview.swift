@@ -17,18 +17,28 @@ final class EditorCSGPreview {
 
     deinit { rebuild?.cancel() }
 
-    func refresh(_ model: EditorSceneModel?, viewport: EditorSceneViewportModel) {
+    func refresh(_ model: EditorSceneModel?, viewport: EditorSceneViewportModel, changingGroup: String? = nil) {
         guard viewport.world != nil else {
             return
         }
-        let entities = model?.entities.filter { $0.components[EditorCSGScene.groupType] != nil } ?? []
         var snapshot: [String: CSGGroupSource] = [:]
         var statuses: [String: Status] = [:]
-        let localIDs = Set(entities.map(\.id))
-        var targets = viewport.csgTargets.filter { $0.key.contains("/") && !localIDs.contains($0.key) }.mapValues(\.source)
-        for entity in entities {
-            let source = try? model?.csgSource(entity, resourceRootURL: viewport.sceneResourceRootURL)
-            targets.updateValue(source, forKey: entity.id)
+        var targets: [String: CSGGroupSource?]
+        if let changingGroup {
+            guard let group = viewport.indexedEntity(changingGroup), group.components[EditorCSGScene.groupType] != nil else {
+                return
+            }
+            targets = status.mapValues { _ in nil }
+            for (id, source) in sources { targets[id] = source }
+            let source = try? model?.csgSource(group, resourceRootURL: viewport.sceneResourceRootURL)
+            targets.updateValue(source, forKey: changingGroup)
+        } else {
+            targets = viewport.csgTargets.filter { $0.key.contains("/") }.mapValues(\.source)
+            let boxes = Dictionary(grouping: model?.entities.filter { $0.components[EditorCSGScene.boxType] != nil } ?? [], by: \.parent)
+            for entity in model?.entities ?? [] where entity.components[EditorCSGScene.groupType] != nil {
+                let source = try? model?.csgSource(entity, resourceRootURL: viewport.sceneResourceRootURL, children: boxes[entity.id] ?? [])
+                targets.updateValue(source, forKey: entity.id)
+            }
         }
         for (id, source) in targets {
             snapshot[id] = source

@@ -3966,5 +3966,12 @@
   "Set as startup scene": "Сделать стартовой",
   "Drop to add to the scene": "Отпустите, чтобы добавить на сцену",
   "Hide project files": "Скрыть файлы проекта",
-  "Show project files": "Показать файлы проекта"
+  "Show project files": "Показать файлы проекта",
+  "Open Prefab Scene": "Открыть сцену префаба",
+  "Entity Color": "Цвет сущности",
+  "Entity color changed": "Цвет сущности изменён",
+  "Default": "По умолчанию",
+  "Orange": "Оранжевый",
+  "Purple": "Фиолетовый",
+  "Could not open prefab {0}. Check that its scene file is readable and inside the project assets.": "Не удалось открыть префаб {0}. Проверь, что файл сцены доступен и находится в папке ресурсов проекта."
 }

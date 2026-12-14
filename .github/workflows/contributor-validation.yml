@@ -165,7 +165,7 @@ jobs:
       - name: Determine actual changed paths
         id: scope
         run: python script/check_contribution.py ci-files --output .build-tools/contribution/ci-paths.json
-      - name: Determine External Asset Library coverage
+      - name: Determine External Asset Library and iPad coverage
         id: external_assets
         run: |
           python - <<'PY'
@@ -180,7 +180,10 @@ jobs:
           )
           paths = json.loads(Path(".build-tools/contribution/ci-paths.json").read_text(encoding="utf-8"))
           enabled = any(path.startswith(prefixes) for path in paths)
+          shared_ui = ("Sources/AdaUI/", "Sources/AdaEngine/Scenes/ContextMenuPlugin.swift")
+          needs_ipad = enabled or any(path.startswith(shared_ui) for path in paths)
           with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+              print(f"ipad={str(needs_ipad).lower()}", file=output)
               print(f"enabled={str(enabled).lower()}", file=output)
           PY
       - name: Check out the pinned local MCP dependency
@@ -199,7 +202,7 @@ jobs:
         if: steps.scope.outputs.swift == 'true'
         run: brew install swiftlint
       - name: Check out the pinned iPad runtime
-        if: steps.external_assets.outputs.enabled == 'true'
+        if: steps.external_assets.outputs.ipad == 'true'
         working-directory: ${{ github.workspace }}
         run: |
           git init Sloppy
@@ -247,6 +250,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Run the actual applicable profile
         env:
+          IPAD_VALIDATION: ${{ steps.external_assets.outputs.ipad }}
           EXTERNAL_ASSETS: ${{ steps.external_assets.outputs.enabled }}
         run: |
           paths=.build-tools/contribution/ci-paths.json
@@ -265,7 +269,7 @@ jobs:
           ' "$paths" >/dev/null; then
             recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--filter","EditorDistributionTests|EditorAdaScriptLintTests"]')
           fi
-          if [[ "$EXTERNAL_ASSETS" == true ]]; then
+          if [[ "$IPAD_VALIDATION" == true ]]; then
             recipes+=(--platform-command '["env","ADAENGINE_SKIP_SWIFTLINT=1","bash","script/shader_graph_apple_validation.sh","ipad-simulator",".build-tools/contribution/external-assets-ipad"]')
           fi
           python script/check_contribution.py check --delegate-host-suites --files-from "$paths" "${recipes[@]}"

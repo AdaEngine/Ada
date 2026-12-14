@@ -59,9 +59,6 @@ extension EditorSceneViewportModel {
     }
 
     func gizmoWorldMatrix(for editorID: String, respectingTransformGaps: Bool) -> Transform3D? {
-        guard let model = sceneModel else {
-            return nil
-        }
         var currentID: String? = editorID
         var visited: Set<String> = []
         var result = Transform3D.identity
@@ -69,7 +66,7 @@ extension EditorSceneViewportModel {
         while let id = currentID {
             guard
                 visited.insert(id).inserted,
-                let entity = model.entities.first(where: { $0.id == id }), entity.enabled
+                let entity = indexedEntity(id), entity.enabled
             else {
                 return nil
             }

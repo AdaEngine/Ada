@@ -35,6 +35,68 @@ busy time is not display FPS. See the official
 [PresentMon console documentation](https://github.com/GameTechDev/PresentMon/blob/main/README-ConsoleApplication.md)
 for metric definitions.
 
+## Compare large documents
+
+Start each run with the same project copy and window layout. Wait for the
+loading banner to disappear and check that the viewport shows the expected
+content. Run each interaction at least three times. Report the median and
+range, keep the individual CSVs and discard interrupted gestures or captures
+that lost foreground focus. Run CPU captures and memory sampling separately.
+
+### Shader Graph
+
+Make a copy of a working six-card graph. Add two disconnected constants at
+opposite corners, far enough away that Fit reaches the minimum zoom of 0.25.
+Keep the visible cards near the midpoint of the two constants. Save this
+eight-node control. In a second copy, add 500 disconnected pairs of linked
+nodes to the left and right of the viewport, inside the original bounds.
+For example, connect a float constant to both inputs of an Add node. Use unique IDs
+for every card, keep each pair on one side and leave the six original cards
+alone. Repeat with 1,500 pairs, then move the pairs above and below the
+viewport. For a separate grouping test, put the extra nodes in a single group.
+
+1. Use Fit and verify that the same six cards and their wires appear in each
+   copy. Keep the inspector closed. Hold the middle mouse button and pan
+   horizontally in a small arc that keeps all six cards on screen.
+2. Record displayed FPS, p95, p99 and the longest displayed interval. A small
+   graph is the control for this machine. Many cards visible at once or many
+   wires crossing the screen are different workloads.
+3. Measure wheel zoom separately. Alternate one step in and out at a fixed
+   point. Time the change in a card's position, including the cost of the
+   observer. This is a response measurement and does not measure photon latency.
+4. Drag one card by its header. Verify that both sockets and wires stay attached,
+   Escape cancels the gesture and one undo restores a completed movement. Check
+   a connection crossing the canvas with both endpoints outside the view.
+
+### Scenes and source files
+
+Use the same 5,000 objects in a JSON scene and a block YAML scene. Keep the
+camera still and the inspector open. Record idle and hierarchy scrolling in
+separate runs. After loading, alternate between two visible hierarchy rows
+four times, two seconds apart. Verify the last selected entity in the inspector.
+Check the longest displayed interval for each click. Four stalls can be
+invisible at p95. Save and reopen a disposable copy to verify the selection.
+
+Compare source files with 1,000 and 50,000 numbered lines. For a repeatable
+fixture, generate the files in the Sources folder of a disposable project.
+
+```powershell
+foreach ($count in 1000, 50000) {
+    $lines = for ($i = 0; $i -lt $count; $i++) {
+        '// Frame check {0:D6}  abcdefghijklmnopqrstuvwxyz' -f $i
+    }
+    [IO.File]::WriteAllText((Join-Path $PWD "T$count.ada"), ($lines -join "`n") + "`n")
+}
+```
+
+In the first visible lines, alternate insertion and Backspace for ten events,
+waiting for each edit to appear. Watch a small area of text to the right of
+the caret so that blinking alone cannot register an edit. Repeat near the
+middle and end when checking indexing changes. Verify the original content
+after each pair and exercise undo and redo. Report input-to-visible-change
+times with the observation interval. A static text view may skip presentations
+between events, so the gap between frames can include user idle time.
+
 ## Hierarchy scrolling on Vulkan
 
 In a matched Release capture, Skeletal Garden was open on an RTX 4070 at

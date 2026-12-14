@@ -12,7 +12,8 @@ import Math
 
 extension View {
     /// Presents a context menu after a secondary click, or a long press on iOS and Android.
-    /// Set `opensOnPrimaryAction` to also open below the view on a click, tap, Enter, or Space.
+    /// Set `opensOnPrimaryAction` to also open below the view on a click or tap.
+    /// Either activation option allows a focused view to open the menu with Enter or Space.
     public func contextMenu<MenuItems: View>(
         opensOnPrimaryAction: Bool = false,
         keyboardSelection: Bool = false,
@@ -257,11 +258,11 @@ private final class ContextMenuModifierNode<MenuItems: View>: ViewModifierNode, 
         return super.hitTest(point, with: event)
     }
 
-    override var canBecomeFocused: Bool { opensOnPrimaryAction && environment.isEnabled }
+    override var canBecomeFocused: Bool { (opensOnPrimaryAction || keyboardSelection) && environment.isEnabled }
 
     override func onKeyEvent(_ event: KeyEvent) {
         guard
-            opensOnPrimaryAction, environment.isEnabled, event.status == .down, !event.isRepeated,
+            opensOnPrimaryAction || keyboardSelection, environment.isEnabled, event.status == .down, !event.isRepeated,
             event.keyCode == .enter || event.keyCode == .space
         else {
             return

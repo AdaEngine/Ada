@@ -88,6 +88,18 @@
       },
       {
         "kind": "text",
+        "text": "Use **Open Prefab Scene**, immediately to the left of the eye on a prefab\ninstance, to open its source scene. Try it on an instance named **Player** and\nthen on one called **Display Mannequin**. Each source opens in its own tab.\nWhen a source is already open, the action switches to that tab and keeps its edits.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open the context menu on an entity such as **Playground Floor** and choose\n**Entity Color > Green**. Look for the dot beside the entity icon, then save\nand reopen the scene to check that it stays. Use **Default** to clear it.\n**Undo** and **Redo** apply to color changes. Marking a prefab instance colors\nits row in the parent scene. Game rendering stays the same.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
         "text": "The native scene viewport uses a sun for directional light, a bulb for a point\nlight, a spotlight symbol for a spot light, a video camera for a camera, and a\nspeaker for an audio source. Open a scene with these entities and look for the\nsymbols in the viewport. The camera guide shows where the camera points.",
         "level": 0,
         "links": []

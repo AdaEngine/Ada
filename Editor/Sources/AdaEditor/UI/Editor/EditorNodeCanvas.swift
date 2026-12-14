@@ -19,11 +19,15 @@ struct EditorNodeCanvas: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let ordered = items.filter { !selection.contains($0.id) } + items.filter { selection.contains($0.id) }
-            let geometry = EditorNodeCanvasGeometry(nodes: ordered, pan: cullsOffscreenNodes ? state.pan : .zero, zoom: state.zoom)
+            let index = state.index(items: items, wires: wires, selection: selection)
+            let preview = cullsOffscreenNodes ? state.previewPositions : [:]
+            let geometry = index.geometry.withViewport(pan: cullsOffscreenNodes ? state.pan : .zero, zoom: state.zoom, previewPositions: preview)
+            let area = visibleArea(size: proxy.size, geometry: geometry)
+            let visible = cullsOffscreenNodes ? index.visibleCards(in: area, preview: preview) : geometry.nodes
+            let candidates = cullsOffscreenNodes ? index.candidateWires(in: area, preview: preview) : wires
             ZStack(anchor: .topLeading) {
                 RectangleShape().fill(theme.editorColors.background)
-                ForEach(decorations) { item in
+                ForEach(cullsOffscreenNodes ? decorations.filter { $0.bounds.intersects(area) } : decorations) { item in
                     let point = geometry.screen([item.bounds.minX, item.bounds.minY])
                     VStack(alignment: .leading) {
                         Text(verbatim: item.title).font(.system(size: 12, weight: .semibold)).lineLimit(item.isNote ? 5 : 1).foregroundColor(theme.editorColors.text).padding(
@@ -49,9 +53,10 @@ struct EditorNodeCanvas: View {
                     if cullsOffscreenNodes {
                         drawGrid(context: &context, size: size, pan: geometry.pan, zoom: geometry.zoom)
                     }
-                    for wire in wires {
+                    for wire in candidates {
                         if let start = geometry.port(wire.source), let end = geometry.port(wire.target) {
-                            if max(start.y, end.y) >= -20, min(start.y, end.y) <= size.height + 20 {
+                            let bounds = EditorNodeCanvasGeometry.wireBounds(from: start, to: end)
+                            if bounds.maxX >= -20, bounds.minX <= size.width + 20, bounds.maxY >= -20, bounds.minY <= size.height + 20 {
                                 Self.drawWire(
                                     context: &context,
                                     start: start,
@@ -72,20 +77,18 @@ struct EditorNodeCanvas: View {
                     }
                     if let rect = interaction?.marquee { context.drawRect(rect, color: theme.editorColors.blue.opacity(0.18)) }
                 }
-                ForEach(ordered) { item in
+                ForEach(visible) { item in
                     let bounds = geometry.bounds(item)
-                    if !cullsOffscreenNodes || isNearViewport(bounds, size: proxy.size) {
-                        let positionedCard = cardContent(item)
-                            .scaleEffect([geometry.zoom, geometry.zoom], anchor: .topLeading)
-                            .offset(x: bounds.minX, y: bounds.minY)
-                            .allowsHitTesting(false)
-                        if cullsOffscreenNodes {
-                            positionedCard
-                        } else {
-                            positionedCard.drawingOffset {
-                                let rendered = state.currentGeometry(geometry, zoom: geometry.zoom).bounds(item)
-                                return Point(rendered.minX - bounds.minX, rendered.minY - bounds.minY)
-                            }
+                    let positionedCard = cardContent(item)
+                        .scaleEffect([geometry.zoom, geometry.zoom], anchor: .topLeading)
+                        .offset(x: bounds.minX, y: bounds.minY)
+                        .allowsHitTesting(false)
+                    if cullsOffscreenNodes {
+                        positionedCard
+                    } else {
+                        positionedCard.drawingOffset {
+                            let rendered = state.currentGeometry(geometry, zoom: geometry.zoom).bounds(item)
+                            return Point(rendered.minX - bounds.minX, rendered.minY - bounds.minY)
                         }
                     }
                 }
@@ -103,8 +106,9 @@ struct EditorNodeCanvas: View {
         }
     }
 
-    private func isNearViewport(_ bounds: Rect, size: Size) -> Bool {
-        bounds.maxX > -80 && bounds.minX < size.width + 80 && bounds.maxY > -80 && bounds.minY < size.height + 80
+    private func visibleArea(size: Size, geometry: EditorNodeCanvasGeometry) -> Rect {
+        let origin = geometry.world([-80, -80])
+        return Rect(x: origin.x, y: origin.y, width: (size.width + 160) / geometry.zoom, height: (size.height + 160) / geometry.zoom)
     }
 
     @ViewBuilder private func cardContent(_ item: EditorNodeCanvasItem) -> some View {

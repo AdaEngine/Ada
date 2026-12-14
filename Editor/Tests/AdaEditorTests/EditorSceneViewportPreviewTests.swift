@@ -32,7 +32,9 @@ struct EditorSceneViewportPreviewTests {
         var context = UIGraphicsContext()
         fixture.viewport.drawGizmos(in: &context, size: fixture.size, theme: Theme())
         let lines = context.getDrawCommands().compactMap { command -> (Vector3, Vector3)? in
-            if case let .drawLine(start, end, _, _) = command { return (start, end) }
+            if case let .drawLine(start, end, _, _) = command {
+                return (start, end)
+            }
             return nil
         }
         // With camera scale 2 and editor zoom 0.5, its 800x600 viewport occupies 200x150 points.
@@ -56,14 +58,18 @@ struct EditorSceneViewportPreviewTests {
         let context = UIGraphicsContext()
         host.draw(with: context)
         #expect(context.getDrawCommands().contains { command in
-            if case let .drawPath(_, _, .fill(color)) = command { return color == .red }
+            if case let .drawPath(_, _, .fill(color)) = command {
+                return color == .red
+            }
             return false
         })
         var embedded = UIGraphicsContext()
         embedded.translateBy(x: 530, y: -116)
         host.draw(with: embedded)
         let clipTransform = try #require(embedded.getDrawCommands().compactMap { command -> Transform3D? in
-            if case let .pushClipPath(_, transform) = command { return transform }
+            if case let .pushClipPath(_, transform) = command {
+                return transform
+            }
             return nil
         }.first)
         #expect(abs(clipTransform.origin.x - 840) < 0.001)
@@ -104,6 +110,29 @@ struct EditorSceneViewportPreviewTests {
         scene.entities[parent].enabled = false
         _ = fixture.viewport.configure(sceneContent: try scene.encodedYAML(), resourceRootURL: fixture.root, onSelectionChanged: { _ in }, onDocumentContentChanged: { _ in })
         #expect(fixture.viewport.uiPreviews(size: fixture.size).isEmpty)
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["ADAEDITOR_PERF_SCENE_INTERACTIONS"] == "1"))
+    func benchmarkPreview() throws {
+        let fixture = try fixture(sceneEntityCount: 1_000)
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        for expected in [1, 0] {
+            if expected == 0 {
+                fixture.world.removeEntity(fixture.uiID)
+                fixture.world.flush()
+            }
+            try #require(fixture.viewport.uiPreviews(size: fixture.size).count == expected)
+            for run in 0..<3 {
+                var count = 0
+                let elapsed = ContinuousClock().measure {
+                    for _ in 0..<100 {
+                        count += fixture.viewport.uiPreviews(size: fixture.size).count
+                    }
+                }
+                #expect(count == expected * 100)
+                print("SCENE_PERF preview count=\(expected) samples=100 run=\(run) elapsed=\(elapsed)")
+            }
+        }
     }
 
     private struct Fixture {

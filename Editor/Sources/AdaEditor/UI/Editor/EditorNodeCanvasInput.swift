@@ -52,7 +52,7 @@ final class EditorNodeCanvasInputView: UIView {
             }
             start = point
             button = event.button
-            drag(to: point)
+            drag(to: point, beginning: true)
         case .changed:
             if event.button == .none {
                 finish(at: point)
@@ -80,7 +80,7 @@ final class EditorNodeCanvasInputView: UIView {
         switch touch.phase {
         case .began:
             start = point
-            drag(to: point)
+            drag(to: point, beginning: true)
         case .moved: drag(to: point)
         case .ended:
             drag(to: point)
@@ -92,8 +92,14 @@ final class EditorNodeCanvasInputView: UIView {
         }
     }
 
-    private func drag(to point: Vector2) {
+    private func drag(to point: Vector2, beginning: Bool = false) {
         guard let start, let input else {
+            return
+        }
+        // A cancelled drag must not restart on a subsequent move or release.
+        guard beginning || input.interaction?.hasPointerCapture == true else {
+            self.start = nil
+            button = nil
             return
         }
         input.interaction?.drag(

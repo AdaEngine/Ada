@@ -122,6 +122,9 @@ struct EditorNodeCanvasGeometry {
             guard let start = port(wire.source), let end = port(wire.target) else {
                 return false
             }
+            let bounds = Self.wireBounds(from: start, to: end)
+            guard point.x >= bounds.minX - 7, point.x <= bounds.maxX + 7,
+                  point.y >= bounds.minY - 7, point.y <= bounds.maxY + 7 else { return false }
             var previous = start
             for index in 1...24 {
                 let next = Self.wirePoint(from: start, to: end, t: Float(index) / 24)
@@ -137,6 +140,17 @@ struct EditorNodeCanvasGeometry {
         }
     }
 
+    /// The convex hull of all four control points contains the entire curve.
+    static func wireBounds(from start: Vector2, to end: Vector2, minimumBend: Float = 50) -> Rect {
+        let extra = start.x > end.x ? max(minimumBend, (start.x - end.x) * 0.5) : 0
+        return Rect(
+            x: min(start.x, end.x) - extra,
+            y: min(start.y, end.y),
+            width: abs(end.x - start.x) + 2 * extra,
+            height: abs(end.y - start.y)
+        )
+    }
+
     static func wirePoint(from start: Vector2, to end: Vector2, t: Float) -> Vector2 {
         let horizontalSpan = end.x - start.x
         let bend = horizontalSpan >= 0 ? horizontalSpan * 0.5 : max(50, -horizontalSpan * 0.5)
@@ -148,6 +162,18 @@ struct EditorNodeCanvasGeometry {
 }
 
 @Observable @MainActor final class EditorNodeCanvasState {
+    nonisolated static let minimumZoom: Float = 0.25
+    @ObservationIgnored private var cachedIndex: EditorNodeCanvasIndex?
+
+    func index(items: [EditorNodeCanvasItem], wires: [EditorNodeCanvasWire], selection: Set<String>) -> EditorNodeCanvasIndex {
+        if let cachedIndex, cachedIndex.items == items, cachedIndex.wires == wires, cachedIndex.selection == selection {
+            return cachedIndex
+        }
+        let index = EditorNodeCanvasIndex(items: items, wires: wires, selection: selection)
+        cachedIndex = index
+        return index
+    }
+
     private(set) var pan: Vector2 = [24, 24]
     private(set) var zoom: Float = 1
     private(set) var viewportRevision: UInt64 = 0
@@ -182,7 +208,7 @@ struct EditorNodeCanvasGeometry {
             return
         }
         let world = (anchor - pan) / zoom
-        zoom = min(2.5, max(0.25, zoom * factor))
+        zoom = min(2.5, max(Self.minimumZoom, zoom * factor))
         pan = anchor - world * zoom
         viewportRevision &+= 1
     }
@@ -196,7 +222,7 @@ struct EditorNodeCanvasGeometry {
         let top = nodes.map { geometry.origin($0).y }.min() ?? 0
         let right = nodes.map { geometry.origin($0).x + EditorNodeCanvasGeometry.nodeWidth }.max() ?? 0
         let bottom = nodes.map { geometry.origin($0).y + $0.height }.max() ?? 0
-        zoom = min(1.3, max(0.25, min(size.width / max(1, right - left + 80), size.height / max(1, bottom - top + 80))))
+        zoom = min(1.3, max(Self.minimumZoom, min(size.width / max(1, right - left + 80), size.height / max(1, bottom - top + 80))))
         pan = Vector2(size.width, size.height) * 0.5 - Vector2((left + right) * 0.5, (top + bottom) * 0.5) * zoom
         viewportRevision &+= 1
     }

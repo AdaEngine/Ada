@@ -3,6 +3,9 @@
 from dataclasses import replace
 from pathlib import Path
 import shutil
+import subprocess
+import sys
+import tempfile
 
 from .repository import safe_path
 
@@ -41,13 +44,47 @@ def unavailable(check):
     return ""
 
 
+def windows_compiler_log_unsupported():
+    """Probe the native log reader independently of the files being reviewed."""
+    compiler = shutil.which("swiftc")
+    lint = shutil.which("swiftlint")
+    if sys.platform != "win32" or not compiler or not lint:
+        return False
+    try:
+        with tempfile.TemporaryDirectory(prefix="ada-swiftlint-") as directory:
+            source = Path(directory) / "Probe.swift"
+            source.write_text("public func probe(_ value: Int) -> Int { value + 1 }\n", encoding="utf-8")
+            command = [compiler, "-v", "-c", str(source), "-module-name", "Probe", "-o", "Probe.obj"]
+            built = subprocess.run(command, cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                   text=True, encoding="utf-8", timeout=30, check=False)
+            if built.returncode or "swift-frontend" not in built.stdout:
+                return False
+            log = Path(directory) / "build.log"
+            log.write_text(subprocess.list2cmdline(command) + "\n" + built.stdout, encoding="utf-8")
+            result = subprocess.run([lint, "analyze", "--compiler-log-path", str(log),
+                                     "--only-rule", "unused_import", str(source)], cwd=directory,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                    encoding="utf-8", timeout=30, check=False)
+            return result.returncode == 0 and result.stdout.strip().endswith(
+                "Done analyzing! Found 0 violations, 0 serious in 0 files.")
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):
+        # Inconclusive probes leave the normal local check mandatory.
+        return False
+
+
 def publication_checks(root, checks, config):
     rules = config.get("pre_push", {}).get("ci_checks", {})
     selected = []
+    unsupported_log = None
     for check in checks:
         reason = unavailable(check)
         key = check.delegation or check.name
         rule = rules.get(key)
+        if rule and not reason and not check.status and check.name in ("swift-analysis", "editor-analysis"):
+            if unsupported_log is None:
+                unsupported_log = windows_compiler_log_unsupported()
+            if unsupported_log:
+                reason = "SwiftLint analyzed zero files in a standalone Windows compiler-log probe"
         if not reason or not rule:
             selected.append(check)
             continue

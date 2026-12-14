@@ -7,6 +7,10 @@ final class EditorSceneLiveEdits {
     private struct Record: Equatable {
         var entity: EditorSceneEntity
         var clips: [EditorAnimationClip]
+
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.clips == rhs.clips && lhs.entity.hasSameRuntimeContent(as: rhs.entity)
+        }
     }
 
     private struct Revision {

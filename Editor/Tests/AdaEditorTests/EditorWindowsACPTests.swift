@@ -1,8 +1,8 @@
 #if os(Windows)
 import ACPModel
+@testable import AdaEditor
 import Foundation
 import Testing
-@testable import AdaEditor
 
 @Suite("Windows ACP agents", .serialized)
 struct EditorWindowsACPTests {
@@ -47,11 +47,15 @@ struct EditorWindowsACPTests {
         defer { fixture.remove() }
         let service = EditorACPAgentService()
         do {
-            let result = try await service.send(fixture.request, onEvent: { event in
-                if let permission = event.permission, permission.state == .pending {
-                    await service.resolvePermission(requestID: permission.id, optionID: "allow")
-                }
-            }, onProjectFileChanged: { _ in })
+            let result = try await service.send(
+                fixture.request,
+                onEvent: { event in
+                    if let permission = event.permission, permission.state == .pending {
+                        await service.resolvePermission(requestID: permission.id, optionID: "allow")
+                    }
+                },
+                onProjectFileChanged: { _ in }
+            )
             #expect(result.assistantText == "Again")
         } catch { await service.shutdown(); throw error }
         await service.shutdown()
@@ -92,8 +96,14 @@ struct EditorWindowsACPTests {
         defer { fixture.remove() }
         let terminal = TerminalDelegate()
         do {
-            let created = try await terminal.handleTerminalCreate(command: EditorHostTools.executable("python3", windowsName: "python.exe"),
-                sessionId: "owner", args: ["-c", "print('x' * 4096)"], cwd: fixture.root.path, env: nil, outputByteLimit: 128)
+            let created = try await terminal.handleTerminalCreate(
+                command: EditorHostTools.executable("python3", windowsName: "python.exe"),
+                sessionId: "owner",
+                args: ["-c", "print('x' * 4096)"],
+                cwd: fixture.root.path,
+                env: nil,
+                outputByteLimit: 128
+            )
             _ = try await terminal.handleTerminalWaitForExit(terminalId: created.terminalId, sessionId: "owner")
             let output = try await terminal.handleTerminalOutput(terminalId: created.terminalId, sessionId: "owner")
             #expect(output.output.utf8.count <= 128 && output.truncated)
@@ -164,7 +174,7 @@ struct EditorWindowsACPTests {
         found = try #require(await catalog.discover().first { $0.id == "codex-acp" })
         #expect(found.path == old.path)
         let stale = versions.appendingPathComponent("deleted-hash").path
-        let launched = EditorWindowsAgentCommand.environment(["PATH": stale, "LITERAL": "value & %"], inheriting: environment)
+        let launched = EditorWindowsAgentCommand.environment(["PATH": stale, "LITERAL": "value & %"], inheriting: environment, home: fixture.root)
         let paths = EditorAgentDiscovery.searchPaths(environment: launched, home: fixture.root)
         #expect(EditorAgentDiscovery.executable("codex", paths: paths) == old.path)
         #expect(launched["LITERAL"] == "value & %")
@@ -188,8 +198,12 @@ struct EditorWindowsACPTests {
         let arguments = ["Игра & путь", "%PATH%", "a\"b", "", "x^|y"]
         let invocation = try EditorWindowsAgentCommand.resolve(shim.path, arguments: arguments, environment: environment)
         #expect(invocation.executable.path == URL(fileURLWithPath: node).path)
-        let process = try EditorWindowsProcess(executable: invocation.executable, arguments: invocation.arguments,
-            directory: fixture.root, environment: EditorHostTools.mergedEnvironment(["NODE_NO_WARNINGS": "1"]))
+        let process = try EditorWindowsProcess(
+            executable: invocation.executable,
+            arguments: invocation.arguments,
+            directory: fixture.root,
+            environment: EditorHostTools.mergedEnvironment(["NODE_NO_WARNINGS": "1"])
+        )
         try process.input.close()
         let chunks = EditorWindowsACPTransport.chunks(process.output)
         var data = Data()
@@ -282,8 +296,12 @@ struct EditorWindowsACPTests {
         }
         let client = Client()
         do {
-            try await client.launch(agentPath: try #require(entry.target.command), arguments: entry.target.arguments,
-                workingDirectory: fixture.root.path, environment: entry.target.environment)
+            try await client.launch(
+                agentPath: try #require(entry.target.command),
+                arguments: entry.target.arguments,
+                workingDirectory: fixture.root.path,
+                environment: entry.target.environment
+            )
             let initialized = try await client.initialize(capabilities: ClientCapabilities(fs: .init(readTextFile: true, writeTextFile: true), terminal: true))
             #expect(initialized.protocolVersion == 1)
             #expect(initialized.agentInfo?.name.isEmpty == false)
@@ -313,15 +331,29 @@ struct EditorWindowsACPTests {
             var project = ProjectSystem.defaultProject(projectName: "Windows ACP")
             project.ai.agent.enabled = true
             project.ai.agent.permissionMode = .deny
-            project.ai.agent.target = .init(command: EditorHostTools.executable("python3", windowsName: "python.exe"),
-                arguments: ["-u", script.path, mode], environment: ["PYTHONIOENCODING": "utf-8"])
-            request = .init(project: project, projectURL: root, session: EditorAgentSession(), mode: .build, prompt: "Synthetic protocol check",
-                attachments: [], sceneContext: nil, codeSelection: nil, skills: [])
+            project.ai.agent.target = .init(
+                command: EditorHostTools.executable("python3", windowsName: "python.exe"),
+                arguments: ["-u", script.path, mode],
+                environment: ["PYTHONIOENCODING": "utf-8"]
+            )
+            request = .init(
+                project: project,
+                projectURL: root,
+                session: EditorAgentSession(),
+                mode: .build,
+                prompt: "Synthetic protocol check",
+                attachments: [],
+                sceneContext: nil,
+                codeSelection: nil,
+                skills: []
+            )
         }
 
         func waitFor(_ name: String) async throws {
             for _ in 0..<500 {
-                if FileManager.default.fileExists(atPath: root.appendingPathComponent(name).path) { return }
+                if FileManager.default.fileExists(atPath: root.appendingPathComponent(name).path) {
+                    return
+                }
                 try await Task.sleep(for: .milliseconds(10))
             }
             throw ClientError.requestTimeout
