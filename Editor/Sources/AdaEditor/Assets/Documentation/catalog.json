@@ -4608,6 +4608,17 @@
       },
       {
         "kind": "text",
+        "text": "For a focused request, ask the agent to try a mechanic, design a level or quest,\ntrace a rule, check the economy, analyze a playtest, plan regressions or assess a demo.\nFor game feel, describe one action that seems late or unclear and what must stay the same.\nSee Game development workflows for examples in Swift and AdaScript.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Game development workflows",
+            "destination": "AgentGameWorkflows"
+          }
+        ]
+      },
+      {
+        "kind": "text",
         "text": "Three more skills cover the game's own interface: the order of work, the HUD\nelements each genre expects, and tested building blocks (bars, counters,\nminimap, textured buttons, button sounds). See\nGame interface skills for game-building agents.",
         "level": 0,
         "links": [
@@ -4631,6 +4642,189 @@
           {
             "title": "Studio interaction flows",
             "destination": "StudioInteractionFlows"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "AgentGameWorkflows",
+    "title": "Game development workflows in Ada Studio",
+    "section": "Editor",
+    "source": "Editor/Documentation/AgentGameWorkflows.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Open a game project and describe the decision you need help with in agent chat.\nFor example, ask “Can a new player afford the ferry before reaching the dock?”\nInclude the starting state and the destination you care about. Ask for a review\nto get advice in chat, or specify the change you want to make in Build mode.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Studio bundles the workflows below with the game builder.\nYou can ask in ordinary language. The names identify the instructions an agent\ncan load. Selection depends on the agent. No separate installation is needed.",
+        "level": 0,
+        "links": [
+          {
+            "title": "game builder",
+            "destination": "AgentCatalog"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Try a mechanic in AdaScript",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Prototype** (`ada-prototype`). “Design a quick test for a rare fish that\nbites only at dusk. Keep it in chat.” Expect a short playable loop, the question\nit answers, the first minute of play and a way to retry.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To try it, ask “Build that experiment in my AdaScript scene. Use the time of\nthe bite and leave the other fish alone.” Test a cast before dusk that gets\na bite during dusk, a bite after closing and a restart. Inspect eligibility\nseparately from the random catch. A missed catch alone is inconclusive.\nAsk for a vertical slice when you also need representative visuals, sound\nand feedback to judge the experience.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Find out why a jump feels late",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Game feel** (`ada-game-feel`). Ask “My AdaScript jump feels late. Keep the\nsame reach. The game accepted input at 0 ms, upward motion began at 16 ms\nand the pose changed at 96 ms. What should I try first?”",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On a shared clock, the pose trails movement by 80 ms. A useful experiment is\nto change only the first pose or its blend and replay the same jump. Check\nthat the character still reaches the same ledge. Movement may already be\nvisible before the pose changes. A single screenshot can show a hidden ledge,\nbut measuring delay needs a timed sequence.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For a Swift game, try “Make landing feel firmer without camera shake.”\nCompare a more distinct contact pose with the original. Use existing target\ntests to check landing and scoring, then look at playback through the game\ncamera to see whether the next landing spot stays clear.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For a quiet puzzle, ask for a different signal, such as a persistent outline\non the occupied cell. Repeat with sound muted and reduced motion. Check that\nthe player can still act on the next cell. A player can tell you whether\nthe cue felt satisfying.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Connect a quest to a Swift game",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Rules** (`ada-game-systems`). “In my Swift game, let players pay for the\nferry or earn passage through a favor. Map the rules before we change code.”\nExpect a state owner, payment and reset conditions, and checks for exact\npayment and repeated interaction. A later fare change should identify which\nprompts and tests need attention.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Level design** (`ada-level-design`). “Sketch the dock for a player who\narrives broke.” Look for a visible route to the favor on the near bank, a\nreturn path and a way to recover after leaving halfway through.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Narrative** (`ada-narrative`). “Draft the ferryman's dialogue before and\nafter the favor.” Expect conditions, lines, choices and consequences. A player\nwho already earned passage should be able to board without paying again.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Diagnose difficulty and prepare a demo",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Balance** (`ada-balance`). “I start with zero coins. Each catch pays eight.\nThe first upgrade costs sixty. How long will it take?” With no other income\nor expenses, seven catches give 56 and eight give 64. Buying leaves four.\nEstimating minutes needs timing data. If the reward is unknown, the number\nof catches is also unknown.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Playtest** (`ada-playtest`). “Two people tried the dock. One walked past\nthe ferryman twice. What should I test next?” Expect observations separated\nfrom possible explanations and a follow-up session that avoids giving away\nthe solution. Two passes by one player count as one affected player.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Regression checks** (`ada-game-qa`). “Check that the upgrade never charges\ntwice.” Expect cases for insufficient, exact and surplus funds, repeated\ninput and restart. Ask the agent to run available checks and name any it\ncould only plan.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Retry review.** “After a miss, the player waits five seconds. New players\nmiss the safe path and experienced players ignore the harder route. Both\npay the same. What should I test?” Time the wait until control returns and\nthe delay until the next real choice separately. Check the safe path from\nthe player's approach before changing rewards. Compare the routes for time,\nrisk and other benefits. Try one adjustment per run so you can tell what helped.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Demo review** (`ada-game-polish`). “What can I cut and still demonstrate\nthe dusk catch? Review only.” Expect a list of blockers, optional cuts,\ntradeoffs and checks to repeat. The review should preserve your files and\nleave publication to a separate decision.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Read the evidence",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Desktop, mobile and browser sessions have different tools. The workflows can\nuse existing Swift test targets on a supported host, or AdaScript tests and\nruntime inspection where available. Browser sessions cannot build native Swift\ntargets. Check the reported build, destination and starting state. A rule test\ncan prove a balance calculation. Seeing the correct price requires a rendered\nframe. Knowing whether a player understood it requires player feedback.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The instructions are bundled offline. Access to an AI provider still depends\non your agent configuration. See also Build and export\nand game interfaces.",
+        "level": 0,
+        "links": [
+          {
+            "title": "agent configuration",
+            "destination": "AgentCatalog"
+          },
+          {
+            "title": "Build and export",
+            "destination": "BuildExport"
+          },
+          {
+            "title": "game interfaces",
+            "destination": "AgentGameUI"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "The original eight workflows adapt Claude Code Game Studios\nby Donchitos under the MIT license. The game feel and player experience\nguidance draws on ideas from kociden/sakurai-skill,\nan unofficial summary of Masahiro Sakurai on Creating Games.\nThe examples and recommendations here are Ada Studio's own.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Claude Code Game Studios",
+            "destination": "https://github.com/Donchitos/Claude-Code-Game-Studios"
+          },
+          {
+            "title": "kociden/sakurai-skill",
+            "destination": "https://github.com/kociden/sakurai-skill/tree/913dc46b9dedc5e0b12e3834d25d684cf8213f87/skills/sakurai"
+          },
+          {
+            "title": "Masahiro Sakurai on Creating Games",
+            "destination": "https://www.youtube.com/@sora_sakurai_jp"
           }
         ]
       }

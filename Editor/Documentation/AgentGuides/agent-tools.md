@@ -71,6 +71,15 @@ game creation and iteration. It covers playable loops, persistent authoring,
 controls/HUD, and build/simulation/visible Play verification using the host's
 available tools; catalog discovery does not enforce model selection.
 
+The builder and autonomous workflows route focused requests to nine
+[game development workflows](../AgentGameWorkflows.md). `ada-game-feel` covers
+input, action timing, camera, contact and recovery. Keep its conceptual
+reference separate from the eight MIT adaptations. Keep the IDs and
+short descriptions searchable in both the native store and browser export.
+Preserve the desktop greeting budget, individual attribution and shared
+`AgentSkills/NOTICE.md`. The WebUI agent workspace test exercises topic
+search, exact reads, routing and the offline guide through tool dispatch.
+
 The bundled genre library adds 69 `ada-genre-*` skills plus the `ada-genres`
 router (brief matching, camera-token legend, online stand-in levels),
 `ada-genres-mashups` and `ada-genres-art-direction`, adapted from the

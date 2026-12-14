@@ -1,9 +1,14 @@
-# Notice for the bundled genre skills
+# Notice for the bundled genre and game workflow skills
 
 The skills `ada-genres`, `ada-genres-mashups`, `ada-genres-art-direction` and the
-`ada-genre-*` skills are adapted from `.claude/genres/` of
-<https://github.com/Donchitos/Claude-Code-Game-Studios> (revision `abc0de7`),
-licensed under the MIT License:
+`ada-genre-*` skills are adapted from `.claude/genres/`.
+
+`ada-prototype`, `ada-game-systems`, `ada-level-design`, `ada-narrative`,
+`ada-balance`, `ada-playtest`, `ada-game-qa` and `ada-game-polish` adapt
+the workflows named in each skill's footer from `.claude/skills/`.
+
+Both sets use [Donchitos/Claude-Code-Game-Studios](https://github.com/Donchitos/Claude-Code-Game-Studios/tree/abc0de79d6ceb0b5d7aa693945849b3937afbe6a)
+at revision `abc0de79d6ceb0b5d7aa693945849b3937afbe6a` (MIT).
 
 ---
 

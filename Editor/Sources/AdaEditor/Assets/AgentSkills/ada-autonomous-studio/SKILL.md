@@ -6,7 +6,17 @@ allowed-tools: editor.project.context, editor.skills.list, editor.skills.read, e
 
 # Ada Autonomous Studio
 
-This workflow turns "I want a game like this" into a finished, checked, playable result with as little back-and-forth as the brief allows. It wraps `ada-game-builder` (load it with `editor.skills.read` for the playable-loop and verification rules) and the asset workflows. For a single feature, bug or tweak to an existing game, use `ada-game-builder` alone; do not start a design process for small work.
+This workflow turns "I want a game like this" into a finished, checked, playable result with as little back-and-forth as the brief allows. It wraps `ada-game-builder` (load it with `editor.skills.read` for the playable-loop and verification rules) and the asset workflows. For a single feature, bug or tweak to an existing game, use `ada-game-builder` and skip the whole-game process.
+
+Read a companion only when that part of the brief needs it. For a standalone question, design or audit, use the relevant skill in chat and stop before creating notes or editing the project.
+
+- Scope an experiment with `ada-prototype` or map interacting rules with `ada-game-systems`.
+- Lay out a route with `ada-level-design` or connect story choices with `ada-narrative`.
+- Check progression with `ada-balance` or interpret player observations with `ada-playtest`.
+- Plan regressions with `ada-game-qa` or assess a demo with `ada-game-polish`.
+- Use `ada-game-feel` to investigate responsiveness, impact, camera or retry timing.
+
+During a whole-game build, fold results into the same notes and milestones. A companion referring back to the builder resumes the current step.
 
 Three files carry the state between steps and sessions. Keep them in the project's existing notes location, or `Design/` when there is none, and always read them before doing anything else in a returning session:
 
@@ -47,7 +57,7 @@ When the brief names or implies a genre, load `ada-genres` and the matching `ada
 Write `DESIGN.md` with these sections, short and concrete:
 
 1. **Pitch**: one sentence, and the player's fantasy.
-2. **Core loop**: the repeated action, challenge and reward; how a round starts, ends (win, lose) and restarts.
+2. **Core loop**: the first meaningful decision, what the player expects to gain, how success is recognized, the repeated action and challenge, and how a round starts, ends and restarts.
 3. **Controls and camera.**
 4. **Rules and numbers**: speeds, health, scores, timers, difficulty steps.
 5. **Content**: levels, enemies, items, with counts for the first version.
@@ -62,7 +72,7 @@ Write `DESIGN.md` with these sections, short and concrete:
 
 Write `PLAN.md` as milestones, each a vertical slice that ends in something that runs and in a check. Art and sound sit right behind the core, not at the end, so the content and polish milestones are built on the real look and sound.
 
-- **M1, playable core**: input, movement, the main challenge, an outcome and restart, following the file layout from `DESIGN.md`. Primitives and placeholder shapes are fine here, and only here. Exit check: it builds, and the core loop is exercised (simulation or a frame).
+- **M1, playable core**: input, movement, the main challenge, an outcome and restart, following the file layout from `DESIGN.md`. Primitives and placeholder shapes are fine here, and only here. Exit check: it builds, and the core loop is exercised (simulation or a frame). Trace the first decision through to its result and retry. Record what still needs visible or human confirmation.
 - **M2, art and sound** (immediately after M1, before content): choose the palette and style from `DESIGN.md`, generate the minimal asset set and wire it in: the player, the main obstacle or enemy and the ground or backdrop (`editor.sprite.generate`, `editor.model.generate`, `editor.voxel.generate`, tiles via `editor.tileset.create`), the **interface textures and icons** from the interface art direction (panels, buttons, bars, icons), and **3-6 sounds** (`editor.audio.generate`: for example action, success, failure, plus button hover and press sounds and ambience) attached through `AudioSource` entities and played by a system. Exit check: assets validate or are measured (`editor.audio.inspect`, `editor.model.inspect`), the scene references them, and the game builds and runs.
 - **M3, content**: levels, enemies, items, difficulty steps.
 - **M4, interface and polish**: HUD, menus, feedback, game feel, camera, final balancing, the acceptance pass.

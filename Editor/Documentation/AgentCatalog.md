@@ -121,6 +121,11 @@ A bundled genre library backs the workflow: 69 genre skills plus shared
 matching, mashup and art-direction skills, loaded on demand when a brief names
 or implies a genre. See [Genre skills for game-building agents](AgentGenreSkills.md).
 
+For a focused request, ask the agent to try a mechanic, design a level or quest,
+trace a rule, check the economy, analyze a playtest, plan regressions or assess a demo.
+For game feel, describe one action that seems late or unclear and what must stay the same.
+See [Game development workflows](AgentGameWorkflows.md) for examples in Swift and AdaScript.
+
 Three more skills cover the game's own interface: the order of work, the HUD
 elements each genre expects, and tested building blocks (bars, counters,
 minimap, textured buttons, button sounds). See
