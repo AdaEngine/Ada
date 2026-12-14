@@ -1,10 +1,12 @@
 ---
 name: ada-3d-animation
-description: Edit skeletal animation, animation graphs, Full Body IK rigs and chain modifiers, and verify skeletal playback in native Ada Studio.
+description: Skeletal animation graphs, Full Body IK rigs, chain modifiers, playback.
 allowed-tools: editor.model.inspect, editor.model.validate, editor.components.describe, editor.project.context, editor.scene.get, editor.scene.apply, editor.scene.add_humanoid_rig, editor.play.start, editor.docs.read, editor.animation.inspect, editor.animation.create, editor.animation.extract, editor.animation.apply, editor.animation.capture, editor.animation.sample, editor.animation.validate, editor.animation.save, editor.animation.undo, editor.animation.redo, editor.animation.bind, editor.animation.preview, editor.animation.reload, editor.animation.discard, editor.animation.graphInspect, editor.animation.graphApply, editor.animation.graphUndo, editor.animation.graphRedo, editor.animation.graphPreview, editor.animation.graphBind, editor.animation.modifierInspect, editor.animation.modifierCreate, editor.animation.modifierApply, editor.animation.modifierSample, editor.animation.modifierSave, editor.animation.modifierUndo, editor.animation.modifierRedo, editor.animation.modifierPreview, editor.animation.modifierBind, editor.animation.modifierReload, editor.animation.modifierDiscard, editor.animation.rigInspect, editor.animation.rigCreate, editor.animation.rigApply, editor.animation.rigSample, editor.animation.rigSave, editor.animation.rigUndo, editor.animation.rigRedo, editor.animation.rigPreview, editor.animation.rigBind, editor.animation.rigReload, editor.animation.rigDiscard
 ---
 
 # Ada Studio Imported Animation
+
+For gameplay motion, inspect the first response, anticipation, contact and recovery in the actual game camera. Compare the clip with its blended playback. A long blend can hide an immediate response. Keep the contact silhouette readable at play scale and the next input legible during recovery. Use `ada-game-feel` to verify timing before changing a rule, root motion or collider.
 
 The bottom Animator has a common skeletal timeline and a node canvas. Model hierarchy and Inspector share its selection. For graph data, use graphInspect on an open loaded GLB/glTF or animlib workspace, then graphApply with its graph revision and a complete detached graph. Graph Undo/Redo shares canvas history. graphPreview requires a valid draft; graphBind applies it to a compatible scene entity with the current scene revision. Keep graph and library revisions separate. Incomplete graphs show diagnostics; malformed IDs and excessive compilation work are rejected before publication. See the AnimationAuthoring guide for budgets and the complete Tool example.
 
