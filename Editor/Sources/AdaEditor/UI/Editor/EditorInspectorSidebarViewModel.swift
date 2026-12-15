@@ -110,6 +110,11 @@ final class EditorInspectorSidebarViewModel {
     var particleEffectAssets: [TextureAsset] = []
     var spriteAnimationAssets: [TextureAsset] = []
     var modelAssets: [TextureAsset] = []
+    @ObservationIgnored var openShaderSource: ((String) -> Void)?
+    @ObservationIgnored var previewShaderValue: ((String, String, Float) -> Void)?
+    @ObservationIgnored var shaderPreview: [URL: Data] = [:]
+    var shaderPreviewRevision = 0
+    var shaderAssets: [TextureAsset] = []
     var shaderGraphAssets: [TextureAsset] = []
     var spineAssets: [TextureAsset] = []
     var sceneAssets: [SceneAsset] = []
@@ -278,6 +283,7 @@ final class EditorInspectorSidebarViewModel {
         addComponent = nil
         removeComponent = nil
         updateComponentField = nil
+        previewShaderValue = nil
         addScriptableObject = nil
         removeScriptableObject = nil
         updateScriptableObjectField = nil
@@ -561,6 +567,11 @@ final class EditorInspectorSidebarViewModel {
             let componentIndex = selectedEntity?.components.firstIndex(where: { $0.typeName == typeName }),
             let fieldIndex = selectedEntity?.components[componentIndex].fields.firstIndex(where: { $0.field.key == field.key })
         else {
+            return
+        }
+        // A live compile can replace a control while the old control still owns focus.
+        // Never apply a stale draft to a new uniform with the same name.
+        if field.shaderRole != nil, selectedEntity?.components[componentIndex].fields[fieldIndex].field != field {
             return
         }
         selectedEntity?.components[componentIndex].fields[fieldIndex].value = value

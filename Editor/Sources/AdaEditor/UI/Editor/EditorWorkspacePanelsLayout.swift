@@ -16,6 +16,7 @@ final class EditorWorkspaceResizeState {
     private(set) var topologyRevision: UInt64 = 0
     @ObservationIgnored private var leftWidth: Float = AdaEngineStyleLayoutSpec.projectSidebarWidth
     @ObservationIgnored private var rightWidth: Float = AdaEngineStyleLayoutSpec.inspectorWidth
+    @ObservationIgnored private var shaderHeight: Float = 312
     @ObservationIgnored private var bottomHeight: Float = 180
     @ObservationIgnored private var animatorHeight: Float = 380
     @ObservationIgnored private var animatorWasResized = false
@@ -30,7 +31,7 @@ final class EditorWorkspaceResizeState {
             requestedLeftPanelWidth: leftWidth,
             requestedRightPanelWidth: rightWidth,
             requestedBottomPanelHeight: viewModel.toolStrip.activeLeftBottomTool == "animator"
-                ? (animatorWasResized ? animatorHeight : min(animatorHeight, max(0, size.height * 0.46))) : bottomHeight,
+                ? (animatorWasResized ? animatorHeight : min(animatorHeight, max(0, size.height * 0.46))) : (viewModel.activeOutputTab == "Shader Editor" ? shaderHeight : bottomHeight),
             fallbackLeftPanelWidth: AdaEngineStyleLayoutSpec.projectSidebarWidth,
             fallbackRightPanelWidth: AdaEngineStyleLayoutSpec.inspectorWidth
         )
@@ -70,6 +71,8 @@ final class EditorWorkspaceResizeState {
                 viewModel.showBottomPanel = false
                 if viewModel.toolStrip.activeLeftBottomTool == "animator" {
                     animatorHeight = start
+                } else if viewModel.activeOutputTab == "Shader Editor" {
+                    shaderHeight = start
                 } else {
                     bottomHeight = start
                 }
@@ -78,6 +81,8 @@ final class EditorWorkspaceResizeState {
                 let adjusted = EditorWorkspaceLayout.clampedBottomPanelHeight(height, in: size)
                 if viewModel.toolStrip.activeLeftBottomTool == "animator" {
                     animatorHeight = adjusted
+                } else if viewModel.activeOutputTab == "Shader Editor" {
+                    shaderHeight = adjusted
                 } else {
                     bottomHeight = adjusted
                 }

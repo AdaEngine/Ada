@@ -85,13 +85,19 @@ public struct CameraSystem: Sendable {
             }
 
             camera.computedData.targetScaleFactor = renderWindow.scaleFactor
-            if camera.viewport.rect.size != renderWindow.physicalSize {
-                camera.viewport.rect.size = renderWindow.physicalSize
+            let bounds = Rect(origin: .zero, size: renderWindow.physicalSize)
+            let viewport = camera.windowViewport.map { $0.clippedToWindow(bounds) }
+                ?? Rect(origin: camera.viewport.rect.origin, size: bounds.size)
+            let logicalSize = camera.windowViewport == nil
+                ? renderWindow.logicalSize.toSize()
+                : (viewport.size.asVector2 / renderWindow.scaleFactor).asSize
+            if camera.viewport.rect.size != viewport.size || camera.logicalViewport.rect.size != logicalSize {
                 needsUpdateProjection = true
             }
-            if camera.logicalViewport.rect.size.toSizeInt() != renderWindow.logicalSize {
-                camera.logicalViewport.rect.size = renderWindow.logicalSize.toSize()
-                needsUpdateProjection = true
+            camera.viewport.rect = viewport
+            camera.logicalViewport.rect.size = logicalSize
+            guard viewport.width > 0, viewport.height > 0 else {
+                return
             }
 
         case let .texture(textureHandle):
@@ -133,5 +139,17 @@ public struct CameraSystem: Sendable {
 
     private static func updateProjectionMatrix(for camera: Ref<Camera>) {
         camera.computedData.projectionMatrix = camera.projection.makeClipView()
+    }
+}
+
+private extension Rect {
+    func clippedToWindow(_ bounds: Rect) -> Rect {
+        guard minX.isFinite, minY.isFinite, maxX.isFinite, maxY.isFinite else {
+            return .zero
+        }
+        let clipped = intersection(bounds)
+        let x = clipped.minX.rounded()
+        let y = clipped.minY.rounded()
+        return Rect(x: x, y: y, width: clipped.maxX.rounded() - x, height: clipped.maxY.rounded() - y)
     }
 }

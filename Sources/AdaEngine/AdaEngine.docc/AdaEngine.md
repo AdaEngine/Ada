@@ -69,6 +69,7 @@ For more details and guides, check out the tutorials below.
 - <doc:StudioAnimationAuthoring>
 - <doc:StudioSpine2D>
 - <doc:StudioSpriteLayout>
+- <doc:StudioShaderEditor>
 - <doc:StudioShaderGraph>
 - <doc:StudioMovieMaker>
 - <doc:StudioUIScenes>
@@ -161,3 +162,5 @@ For more details and guides, check out the tutorials below.
 - <doc:ProceduralNoise>
 - <doc:VisionOSWindowed>
 - <doc:WESLShaders>
+- <doc:GodotCanvasShaders>
+- <doc:CameraPostEffects>

@@ -17,6 +17,14 @@ extension EditorViewModel {
             return
         }
 
+        #if os(macOS) || os(Windows) || os(Linux)
+            if EditorShaderSession.accepts(item.title), let url = fileURL(for: item), let root = projectAssetsURL, item.assetRoot != nil {
+                projectSidebar.select(item)
+                showShader(url, root: root)
+                return
+            }
+        #endif
+
         if interface.mode == .agent {
             interface.showsArtifact = true
         }
@@ -186,6 +194,7 @@ extension EditorViewModel {
         let assetsURL = Self.assetsDirectoryURL(for: projectURL, fileManager: fileManager)
         do {
             try fileManager.createDirectory(at: assetsURL, withIntermediateDirectories: true)
+            var shader: URL?
             for sourceURL in sourceURLs {
                 let destinationURL: URL
                 if EditorSpineAssetImporter.accepts(sourceURL) {
@@ -196,6 +205,9 @@ extension EditorViewModel {
                     destinationURL = uniqueAssetDestinationURL(for: sourceURL, in: assetsURL)
                     try fileManager.copyItem(at: sourceURL, to: destinationURL)
                 }
+                #if os(macOS) || os(Windows) || os(Linux)
+                    if EditorShaderSession.accepts(destinationURL.lastPathComponent) { shader = destinationURL }
+                #endif
                 appendOutput("Imported asset \(sourceURL.lastPathComponent) -> \(relativeProjectPath(for: destinationURL.path))")
             }
             try ensureAssetResourcesInManifest(projectURL: projectURL)
@@ -203,6 +215,9 @@ extension EditorViewModel {
                 workbench.achievements?.record([.firstImport: 1])
             }
             refreshProjectFiles(logsRefresh: false)
+            #if os(macOS) || os(Windows) || os(Linux)
+                if let shader { showShader(shader, root: assetsURL) }
+            #endif
             refreshSourceControl()
         } catch {
             appendOutput("Asset import failed: \(error.localizedDescription)")

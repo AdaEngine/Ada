@@ -13,6 +13,9 @@ enum EditorAdaScriptProjectBuildOutcome: Sendable {
 @Observable
 @MainActor
 final class EditorViewModel {
+    #if os(macOS) || os(Windows) || os(Linux)
+        let shaderSession = EditorShaderSession()
+    #endif
     let studioTools = EditorStudioToolHost()
     var studioToolTabs: [EditorStudioToolLauncher] = []
     var activeStudioToolTab: EditorStudioToolLauncher?
@@ -325,6 +328,10 @@ final class EditorViewModel {
         self.inspectorSidebar.textureAssets = Self.textureAssets(from: self.projectSidebar.items)
         self.inspectorSidebar.tileMapAssets = Self.tileMapAssets(from: self.projectSidebar.items)
         self.inspectorSidebar.modelAssets = Self.modelAssets(from: self.projectSidebar.items)
+        self.inspectorSidebar.shaderAssets = Self.shaderAssets(from: self.projectSidebar.items)
+        #if os(macOS) || os(Windows) || os(Linux)
+            self.configureShaderEditor()
+        #endif
         self.inspectorSidebar.shaderGraphAssets = Self.shaderGraphAssets(from: self.projectSidebar.items)
         self.inspectorSidebar.sceneAssets = Self.sceneAssets(from: self.projectSidebar.items)
         self.inspectorSidebar.uiSourcePaths = Self.uiSourcePaths(from: self.projectSidebar.items)

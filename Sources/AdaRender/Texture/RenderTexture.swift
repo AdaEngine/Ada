@@ -30,6 +30,9 @@ public final class RenderTexture: Texture2D, @unchecked Sendable {
 
     private var allowsDeferredCompletion = false
 
+    /// A rotating SceneView presentation surface. Ordinary game textures cannot opt in.
+    package var isSceneViewSurface = false
+
     /// Registers a GPU completion notification whose consumer handles readiness separately.
     package func setRenderRetirementHandler(_ handler: @escaping @Sendable (RenderTexture) -> Void) {
         renderCompletedHandler = handler

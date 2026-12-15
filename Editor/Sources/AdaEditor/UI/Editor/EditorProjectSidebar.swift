@@ -303,6 +303,13 @@ struct EditorProjectSidebar: View {
                     .foregroundColor(item.isActive ? theme.editorColors.text : theme.editorColors.muted)
                     .lineLimit(1)
                 Spacer()
+                if let state = item.shaderStatus {
+                    let current = viewModel.importingShader == item.id ? "Importing…" : (viewModel.failedShader == item.id ? "Failed" : state)
+                    Text(L10n.tr(current))
+                        .font(.system(size: 11))
+                        .foregroundColor(current == "Failed" ? theme.editorColors.danger : theme.editorColors.muted)
+                        .lineLimit(1)
+                }
             }
             .padding(.leading, 6 + Float(item.level) * (compact ? 13 : 16))
             .padding(.trailing, 6)

@@ -101,7 +101,12 @@ enum AdaEngineStyleContent {
     static let aiChips = ["Refactor current scene", "Optimize render batches", "Auto-light"]
     static let inspectorScript = "DynamicBouncer.ada"
     static let inspectorScriptDescription = "Object bounces on contact"
-    static let outputTabs = ["Problems", "Build", "Tests", "References", "Output", "Performance"]
+    static let outputTabs = ["Problems", "Build", "Tests", "References", "Output", "Performance"] + shaderTabs
+    #if os(macOS) || os(Windows) || os(Linux)
+        static let shaderTabs = ["Shader Editor"]
+    #else
+        static let shaderTabs: [String] = []
+    #endif
     static let logLines: [String] = []
 }
 

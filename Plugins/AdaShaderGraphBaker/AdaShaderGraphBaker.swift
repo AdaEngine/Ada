@@ -4,6 +4,8 @@ import AdaRender
 import AdaSprite
 import AdaWGSLCompiler
 import Foundation
+import SAGACompiler
+import SAGAShaderIR
 #if os(Windows)
 import CRT
 #elseif canImport(Glibc)
@@ -18,13 +20,150 @@ import Darwin
 struct AdaShaderGraphBaker {
     static func main() {
         do { try bake() } catch {
-            FileHandle.standardError.write(Data("Shader Graph export [WebGPU]: \(error)\n".utf8))
+            let operation: String
+            switch CommandLine.arguments.dropFirst().first {
+            case "--canvas": operation = "Canvas import"
+            case "--camera-effect": operation = "Camera effect"
+            default: operation = "Shader Graph export [WebGPU]"
+            }
+            FileHandle.standardError.write(Data("\(operation): \(error)\n".utf8))
             exit(EXIT_FAILURE)
         }
     }
 
+    // Validate before WESL flattens the module, while statement locations are still available.
+    private static func validateCanvas(_ request: CanvasProgram) throws {
+        let source = """
+        @group(0) @binding(0) var u_Texture: texture_2d<f32>;
+        @group(0) @binding(1) var u_Sampler: sampler;
+        \(request.source)
+        @fragment fn main() -> @location(0) vec4f { return canvas_eval(vec2f(0.5), vec4f(1.0)); }
+        """
+        do {
+            _ = try IndependentShaderCompiler().parseAndValidate(.wgsl(source))
+        } catch ShaderFailure.diagnostics(let diagnostics) {
+            let diagnostic = diagnostics.first { $0.severity == .error } ?? diagnostics.first
+            let offset = diagnostic?.span?.startUTF8 ?? 0
+            let prefix = String(bytes: source.utf8.prefix(max(0, offset)), encoding: .utf8) ?? ""
+            let marker = prefix.split(separator: "\n").last { $0.hasPrefix("// gd ") }
+            let location = marker.map { $0.dropFirst(6).replacingOccurrences(of: " ", with: ":") } ?? "1:1"
+            throw BakeError.message("\(request.file):\(location): \(diagnostic?.message ?? "Invalid fragment")")
+        }
+    }
+
+    private static func bakeCanvas(input: URL, root: URL?, output: URL) throws {
+        let request = try JSONDecoder().decode(CanvasProgram.self, from: Data(contentsOf: input))
+        let program = try request.program()
+        if root == nil {
+            try validateCanvas(request)
+        }
+        var fragments: [ShaderGraphArchive.Fragment] = []
+        for name in ["sprite", "sprite_instanced"] {
+            // The base pipeline already provides the vertex stage for each layout.
+            let stage = """
+            @fragment
+            fn \(name)_fragment(input: SpriteVertex) -> @location(0) vec4f {
+                let color = canvas_eval(input.uv, input.color);
+                if color.a == 0.0 { discard; }
+                return color;
+            }
+            """
+            if let root {
+                let surface = SpriteGraphPipeline.weslPackageRoot.appendingPathComponent("sprite_surface.wgsl")
+                let declarations = try String(contentsOf: surface, encoding: .utf8)
+                let source = request.source + "\n" + declarations + "\n" + stage
+                fragments.append(try compileFragment(
+                    source: source,
+                    file: request.file,
+                    root: root,
+                    entryPoint: "\(name)_fragment",
+                    identity: ShaderGraphArchive.Fragment.identity(template: name, graphSource: request.source)
+                ))
+                continue
+            }
+            let template = """
+            import package::sprite_surface::{SpriteVertex, u_Texture, u_Sampler};
+            // ADA_GRAPH_SOURCE_MARKER
+            \(stage)
+            """
+            fragments.append(try .bake(
+                template: name,
+                templateSource: template,
+                program: program,
+                packageRoot: SpriteGraphPipeline.weslPackageRoot,
+                macros: []
+            ))
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let data = try encoder.encode(CanvasArtifact(program: request, fragments: fragments))
+        _ = try ImportedCanvasMaterial(data: data)
+        try data.write(to: output, options: .atomic)
+    }
+
+    private static func bakeEffect(input: URL, root: URL, output: URL) throws {
+        let program = try JSONDecoder().decode(CanvasProgram.self, from: Data(contentsOf: input))
+        let fragment = try compileFragment(
+            source: program.source,
+            file: program.file,
+            root: root,
+            entryPoint: "ada_camera_fragment",
+            identity: program.source
+        )
+        let artifact = CameraEffectArtifact(program: program, fragment: fragment)
+        _ = try CameraPostEffect(artifact: artifact)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        try encoder.encode(artifact).write(to: output, options: .atomic)
+    }
+
+    private static func compileFragment(
+        source: String, file: String, root: URL, entryPoint: String, identity: String
+    ) throws -> ShaderGraphArchive.Fragment {
+        let compiled: WESLHostCompiler.Artifact
+        do {
+            compiled = try WESLHostCompiler.compile(source: source, packageRoot: root)
+        } catch ShaderFailure.diagnostics(let diagnostics) {
+            let diagnostic = diagnostics.first { $0.severity == .error } ?? diagnostics.first
+            let origin = try WESLHostCompiler.diagnosticPrefix(
+                source: source, file: file, packageRoot: root, offset: diagnostic?.span?.startUTF8 ?? 0
+            )
+            let lines = (origin?.prefix ?? "").split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+            let marker = file.hasSuffix(".gdshader") ? lines.last { $0.hasPrefix("// gd ") } : nil
+            let location = marker.map { $0.dropFirst(6).replacingOccurrences(of: " ", with: ":") }
+                ?? "\(lines.count):\((lines.last?.count ?? 0) + 1)"
+            throw BakeError.message("\(origin?.file ?? file):\(location): \(diagnostic?.message ?? "Invalid shader module")")
+        } catch {
+            throw BakeError.message("\(file): \(error)")
+        }
+        guard compiled.entryPoints.count == 1, let entry = compiled.entryPoints.first,
+              entry.stage == "fragment", entry.name == entryPoint,
+              compiled.wgsl.components(separatedBy: "@ group ").count == 4,
+              compiled.wgsl.components(separatedBy: "@ binding ").count == 4,
+              !compiled.wgsl.contains("texture_storage_"),
+              compiled.wgsl.range(of: #"\bvar\s*<\s*storage\b"#, options: .regularExpression) == nil else {
+            throw BakeError.message("Expected one fragment with the engine-provided resources")
+        }
+        return ShaderGraphArchive.Fragment(
+            source: identity,
+            defines: [:],
+            entryPoint: entry.name,
+            wgsl: compiled.wgsl,
+            reflection: try ShaderModule.weslStageReflection(artifact: compiled, entry: entry, stage: .fragment)
+        )
+    }
+
     private static func bake() throws {
         let args = CommandLine.arguments
+        if args.count == 5, args[1] == "--camera-effect" {
+            try bakeEffect(input: URL(fileURLWithPath: args[2]), root: URL(fileURLWithPath: args[3]), output: URL(fileURLWithPath: args[4]))
+            return
+        }
+        if (4...5).contains(args.count), args[1] == "--canvas" {
+            let root = args.count == 5 ? URL(fileURLWithPath: args[3]) : nil
+            try bakeCanvas(input: URL(fileURLWithPath: args[2]), root: root, output: URL(fileURLWithPath: args[args.count - 1]))
+            return
+        }
         guard args.count == 2 else { throw BakeError.message("Usage: AdaShaderGraphBaker <GameAssets>") }
         let root = URL(fileURLWithPath: args[1]).resolvingSymlinksInPath().standardizedFileURL
         let files = (FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey])?.allObjects as? [URL] ?? [])
@@ -91,8 +230,11 @@ struct AdaShaderGraphBaker {
                 }
                 for template in templates {
                     let fragment = try ShaderGraphArchive.Fragment.bake(
-                        template: template.name, templateSource: template.source, program: program,
-                        packageRoot: template.root, macros: template.macros
+                        template: template.name,
+                        templateSource: template.source,
+                        program: program,
+                        packageRoot: template.root,
+                        macros: template.macros
                     )
                     let identity = fragment.source + "\u{0}" + template.macros.sorted().joined(separator: ",")
                     guard seen.insert(identity).inserted else { continue }
