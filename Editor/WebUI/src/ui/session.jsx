@@ -191,7 +191,7 @@ function SessionPanel() {
                 <b>{t("{0} wants to join", guest.name)}</b>
                 <small className="muted">
                   {t(
-                    "The guest chose this name. They will receive the project's code and assets.",
+                    "The guest chose this name. Letting them in shares the project and allows supported clients to edit.",
                   )}
                 </small>
                 <div>
@@ -353,20 +353,41 @@ const notices = () => ({
 function SessionLayer() {
   const session = collab();
   const notice = session.notice && notices()[session.notice];
+  const drafts = session.interruptedText || [];
   return (
     <>
       {session.panel && <SessionPanel />}
       {session.joinOpen && session.role !== "host" && !session.notice && (
         <JoinDialog />
       )}
-      {notice && (
+      {(notice || drafts.length > 0) && (
         <div className="toast" role="status">
-          <span>{notice}</span>
+          <span>{notice || t("Your pending edit needs review.")}</span>
+          {drafts.length > 0 && (
+            <Button
+              onClick={() =>
+                studio.action(() => {
+                  const text =
+                    drafts.length === 1
+                      ? drafts[0].text
+                      : drafts
+                          .map(({ path, text }) => path + "\n" + text)
+                          .join("\n\n");
+                  return navigator.clipboard.writeText(text);
+                })
+              }
+            >
+              {t("Copy pending text")}
+            </Button>
+          )}
           <Button
             icon="close"
-            label={t("Dismiss message")}
+            label={
+              drafts.length ? t("Dismiss pending edit") : t("Dismiss message")
+            }
             onClick={() => {
               session.joinOpen = false;
+              session.interruptedText = [];
               session.dismissNotice();
             }}
           />

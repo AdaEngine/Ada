@@ -17,14 +17,14 @@ struct EditorCodeFileView: View {
     let colorPalette: EditorCodeColorPalette
     let onSourceHover: ((EditorTextDocument, EditorSourceLocation?) -> Void)?
     let onGoToDefinition: ((EditorTextDocument, EditorSourceLocation) -> Void)?
-    var onOpenSourceReference: ((EditorSourceReference) -> Void)? = nil
-    var onSourceReferenceViewport: ((EditorTextDocument, Range<Int>) -> Void)? = nil
+    var onOpenSourceReference: ((EditorSourceReference) -> Void)?
+    var onSourceReferenceViewport: ((EditorTextDocument, Range<Int>) -> Void)?
     let onCompletionPosition: ((EditorTextDocument, EditorSourceLocation, String) -> Void)?
     let onCompletionRequest: ((EditorTextDocument, EditorSourceLocation, String) -> Void)?
     let onApplyCompletion: ((EditorCompletionItem, EditorTextDocument) -> Void)?
     let onMoveCompletionSelection: ((EditorTextDocument, Int) -> Bool)?
     let onAcceptCompletion: ((EditorTextDocument) -> Bool)?
-    var onAcceptSnippetPlaceholder: ((EditorTextDocument, EditorSourceRange?) -> Bool)? = nil
+    var onAcceptSnippetPlaceholder: ((EditorTextDocument, EditorSourceRange?) -> Bool)?
     let onTextSelection: ((EditorTextDocument, EditorSourceRange?, String?) -> Void)?
     let onChatSelection: ((EditorTextDocument, EditorSourceRange, String) -> Void)?
     let sourceContextMenuItems: ((EditorTextDocument, EditorSourceLocation) -> [TextEditorContextMenuItem])?
@@ -33,6 +33,10 @@ struct EditorCodeFileView: View {
     var onDismissFileSearch: ((String) -> Void)?
     var debugger: EditorDebugger?
     var appearanceSettings: EditorAppearanceSettings = .shared
+    var sessionEditText: ((String, [TextEditorReplacement]) -> Bool?)?
+    var sessionUndoText: ((Bool) -> Bool)?
+    var sessionDrafts: [String] = []
+    var sessionDismissDrafts: (() -> Void)?
 
     @State private var referencePlacements: [TextEditorLineAnnotationPlacement] = []
     @State private var caret = EditorCodeCaretState()
@@ -42,6 +46,23 @@ struct EditorCodeFileView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             codeHeader
+            #if os(macOS) || os(Windows)
+            if !sessionDrafts.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L10n.tr("Your pending edit needs review."))
+                        .font(.system(size: 12))
+                        .foregroundColor(theme.editorColors.muted)
+                    HStack(spacing: 6) {
+                        EditorSessionButton("Copy pending text") { UIClipboard.setString(sessionDrafts.joined(separator: "\n\n")) }
+                        if let sessionDismissDrafts {
+                            EditorSessionButton("Dismiss pending edit", action: sessionDismissDrafts)
+                        }
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+            }
+            #endif
             if let documentation = document.symbolDocumentation, !documentation.isEmpty {
                 symbolDocumentation(documentation)
             }
@@ -380,13 +401,13 @@ extension EditorCodeFileView {
                 return onMoveCompletionSelection?(document, delta) ?? false
             },
             onAcceptCompletion: {
-                guard supportsLanguageTooling else {
+                guard supportsLanguageTooling, !document.isReadOnly else {
                     return false
                 }
                 return onAcceptCompletion?(document) ?? false
             },
             onAcceptPlaceholder: { selection in
-                onAcceptSnippetPlaceholder?(document, selection.map(EditorSourceRange.init(textEditorRange:))) ?? false
+                !document.isReadOnly && (onAcceptSnippetPlaceholder?(document, selection.map(EditorSourceRange.init(textEditorRange:))) ?? false)
             },
             onSelectionChange: { range, text in
                 onTextSelection?(document, range.map { EditorSourceRange(textEditorRange: $0) }, text)
@@ -400,13 +421,15 @@ extension EditorCodeFileView {
                 }
                 return sourceContextMenuItems?(document, EditorSourceLocation(textEditorPosition: position)) ?? []
             },
-            selectionHint: document.isReadOnly ? nil : TextEditorSelectionHint(
+            selectionHint: document.isReadOnly || onChatSelection == nil ? nil : TextEditorSelectionHint(
                 text: "Press CMD + L to chat",
                 foreground: theme.editorColors.text,
                 background: theme.editorColors.surface,
                 border: theme.editorColors.border.opacity(0.65)
             )
         )
+        interaction.onEditText = sessionEditText
+        interaction.onUndoText = sessionUndoText
         if let onSourceReferenceViewport {
             interaction.onVisibleSourceLines = { onSourceReferenceViewport(document, $0) }
         }
@@ -922,7 +945,9 @@ private enum EditorTreeSitterSwiftSyntaxHighlighter {
             return nil
         }
 
-        guard let queriesURL = swiftQueriesDirectoryURL() else { return nil }
+        guard let queriesURL = swiftQueriesDirectoryURL() else {
+            return nil
+        }
         return try? LanguageConfiguration(language, name: "Swift", queriesURL: queriesURL)
     }()
 

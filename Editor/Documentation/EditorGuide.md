@@ -65,7 +65,7 @@ To connect a game button or text field to a script on the same entity, follow [U
 ## Work together
 
 On Windows and macOS, a collaboration session lets people in Studio and
-Playground watch the same AdaScript project. Sign in to Ada Cloud on each client.
+Playground work in the same AdaScript project. Sign in to Ada Cloud on each client.
 Sessions require a server with the multiplayer relay enabled.
 
 1. Open a saved AdaScript project in desktop Studio. In the toolbar, choose
@@ -77,13 +77,21 @@ Sessions require a server with the multiplayer relay enabled.
 3. Check who is asking to join and choose **Let in**. The guest supplied that
    name. The transfer starts after admission, and the guest sees its progress.
 4. Open the same scene to see each other's cameras. Use **Follow** in the
-   participant list or move your camera to stop following. The host can keep
-   editing and save changes while the guest watches.
+   participant list or move your camera to stop following. Open a shared source
+   file to type together. Older clients join in **View only**.
 
-Guests can browse the project and switch scenes in **View only**. Studio keeps
-their temporary copy until they leave or the session ends. The guest cannot
-run project code or use Save, Run, Terminal or Agent in the viewer. To end
-the session for everyone, the host chooses **End session**. To disconnect just
+Try editing different lines of one AdaScript file. Accepted edits appear in
+the host's workbench as unsaved changes until the host chooses **Save**.
+If the host asks Ada AI to patch a shared source file, the file is temporarily
+read-only for other editors while that write runs. Other open files are still
+available. Studio keeps a guest's temporary copy until the guest leaves or
+the session ends.
+
+If a guest's edit needs review, compare **Shared text** with **Your edit**, then
+choose **Keep shared text** or **Apply resolution**. If an edit made by the host
+could not be applied, use **Copy pending text** above the code editor to recover it.
+
+To end the session for everyone, the host chooses **End session**. To disconnect
 one guest, use **Remove** beside their name.
 
 Sessions carry portable project files through Ada Cloud without storing a

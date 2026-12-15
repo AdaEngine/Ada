@@ -140,6 +140,7 @@ final class TextEditorViewNode: ViewNode {
     var selectionHead = 0 { didSet { if oldValue != selectionHead { invalidateInputComposition() } } }
 
     var inputComposition = TextInputComposition()
+    var sharedComposition: TextEditorSharedComposition?
     var nativeInputSession: TextInputEvent.Session?
     var hasNativeInputSession = false
     var isApplyingInputComposition = false
@@ -290,7 +291,7 @@ final class TextEditorViewNode: ViewNode {
 
         let externalText = Self.normalizeInputText(node.textBinding.wrappedValue)
         let hasInlineUndoSeed = sourceInteraction?.inlineEditRevision != nil && applyInlineUndoSeed()
-        if !externalText.utf8.elementsEqual(self.text.utf8) {
+        if sharedComposition == nil, !externalText.utf8.elementsEqual(self.text.utf8) {
             if !hasInlineUndoSeed {
                 if !historyScopeChanged, let previous = oldInteraction?.inlineEditRevision,
                     let current = sourceInteraction?.inlineEditRevision, previous != current {
@@ -412,7 +413,9 @@ final class TextEditorViewNode: ViewNode {
     }
 
     override func onTextInputEvent(_ event: TextInputEvent) {
-        guard self.isFocused, environment.textEditorIsEditable, event.session?.isActive != false else {
+        let finishingSharedComposition = sharedComposition != nil &&
+            (event.action == .commitText || event.action == .finishComposingText)
+        guard self.isFocused, environment.textEditorIsEditable || finishingSharedComposition, event.session?.isActive != false else {
             return
         }
 

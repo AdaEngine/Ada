@@ -17,6 +17,8 @@ import {
 
 // Hand edits use the assistant's validated operations: one action, one Undo.
 async function applyScene(s, operations) {
+  if (s.collab?.sharesScene(scenePath(s.snapshot)))
+    return s.editScene((value) => applyOperations(value, operations));
   s.document.assertEditable();
   await authoringEdit(s, (snapshot) => {
     const value = scene(snapshot);

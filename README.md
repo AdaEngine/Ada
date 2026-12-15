@@ -48,6 +48,7 @@ AdaEngine is a game engine written in Swift for building 2D and 3D games and use
 [Ada Studio](Editor/README.md) is the companion editor for AdaEngine. Create projects, edit code and scenes, and run your games from a desktop or mobile workspace.
 
 See the [editor guide](Editor/Documentation/EditorGuide.md#explore-and-edit) for workspace navigation and panel resizing.
+For collaboration in the browser, see [Work together in Playground](Editor/Documentation/StudioWeb.md#work-together).
 For optional plugins and their Ada AI actions, see [Studio Tools](Editor/Documentation/StudioTools.md)
 and [Ada AI in Studio](Editor/Documentation/CloudAI.md).
 

@@ -167,13 +167,18 @@ function Assistant({ collapsed, onToggle }) {
                       name={
                         a.status === "done"
                           ? "check"
-                          : a.status === "running"
+                          : a.status === "running" || a.status === "waiting"
                             ? "rotate"
                             : "close"
                       }
                       size={12}
                     />
-                    {toolLabel(a.name)}
+                    {a.status === "waiting"
+                      ? t(
+                          "Waiting for write access to {0}",
+                          a.target || t("Shared text"),
+                        )
+                      : toolLabel(a.name)}
                   </span>
                 ))}
               </div>

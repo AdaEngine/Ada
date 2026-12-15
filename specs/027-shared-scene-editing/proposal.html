@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shared scene editing in Ada Studio</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 22px;
+      color: #dfe1e5;
+      background: #18191d;
+      font: 13px/1.45 "Segoe UI", Arial, sans-serif;
+    }
+    main {
+      max-width: 1236px;
+      margin: auto;
+      display: grid;
+      gap: 20px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    h1 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+    h2 { margin: 0; font-size: 13px; font-weight: 600; }
+    p { margin: 0; }
+    .example {
+      min-width: 0;
+      --background: #1e1f22;
+      --panel: #27292e;
+      --field: #18191d;
+      --border: #42464e;
+      --text: #dfe1e5;
+      --muted: #a4a9b2;
+      --accent: #3574f0;
+      --active: #2a3c5a;
+      --error: #f05c63;
+    }
+    .web {
+      --background: #171819;
+      --panel: #202123;
+      --field: #171819;
+      --border: #ffffff28;
+      --text: #e9e9ed;
+      --muted: #9a9da5;
+      --accent: #8b80f9;
+      --active: #2d2841;
+      --error: #f05c63;
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+    }
+    .window, .admission {
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--background);
+      color: var(--text);
+    }
+    .bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+    }
+    .bar p { margin: 1px 0 0; }
+    .hint { color: var(--muted); font-size: 12px; }
+    .tools {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      padding: 7px 10px;
+    }
+    button, input {
+      min-height: 28px;
+      font: inherit;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+    }
+    button { background: var(--panel); padding: 3px 9px; cursor: pointer; }
+    button:hover { background: var(--active); border-color: var(--accent); }
+    button:active { background: var(--field); }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button.primary { background: var(--active); border-color: var(--accent); }
+    button:disabled { opacity: .46; cursor: default; }
+    :is(button:disabled):hover { background: var(--panel); border-color: var(--border); }
+    .scene { display: grid; grid-template-columns: minmax(118px, .7fr) minmax(160px, .9fr) minmax(250px, 1.4fr); min-height: 280px; }
+    .hierarchy, .inspector { padding: 10px; min-width: 0; background: var(--panel); }
+    .hierarchy { border-right: 1px solid var(--border); }
+    .inspector { border-left: 1px solid var(--border); }
+    .selected {
+      padding: 3px 7px;
+      margin-top: 6px;
+      border-radius: 3px;
+      background: var(--active);
+    }
+    .hierarchy .hint { padding: 3px 7px; }
+    .viewport {
+      background: #263445 url("../021-studio-collaboration-sessions/evidence/windows-guest-viewer.png") -173px -112px / 660px auto no-repeat;
+    }
+    .transform { margin: 14px 0 8px; border-top: 1px solid var(--border); padding-top: 9px; }
+    .axis { margin-top: 5px; display: grid; grid-template-columns: 2em minmax(0, 1fr); align-items: center; gap: 4px; }
+    .axis span { text-align: center; font-weight: 600; color: var(--muted); }
+    .axis span.x { color: #ff9a9e; }
+    .axis span.y { color: #a0d486; }
+    .axis span.z { color: #a3bcff; }
+    input { width: 100%; padding: 3px 7px; background: var(--field); caret-color: white; }
+    .problem {
+      margin-top: 9px;
+      border-left: 2px solid var(--error);
+      padding: 0 0 1px 9px;
+    }
+    .problem[hidden] { display: none; }
+    .problem strong { display: block; margin-bottom: 1px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .admission { margin-top: 13px; padding: 10px; }
+    @media (max-width: 1110px) {
+      main { max-width: 720px; grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 600px) {
+      body { padding: 12px; }
+      .scene { grid-template-columns: minmax(100px, 1fr) minmax(0, 2fr); }
+      .viewport { min-height: 118px; background-position: -95px -250px; }
+      .inspector { grid-column: 1 / -1; border-top: 1px solid var(--border); border-left: none; }
+      button, input { min-height: 44px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="example" aria-labelledby="desktop-label">
+      <h1 id="desktop-label">Ada Studio · Editing as a guest</h1>
+      <div class="window">
+        <header class="bar">
+          <div>
+            <h2>Shared scene · Main.ascn</h2>
+            <p class="hint">Changes synced</p>
+          </div>
+          <button type="button">Leave session</button>
+        </header>
+        <div class="tools"><button type="button">Undo</button><button type="button" disabled>Redo</button></div>
+        <div class="scene">
+          <section class="hierarchy" aria-label="Scene hierarchy">
+            <h2>Hierarchy</h2>
+            <p class="selected">Crate</p>
+            <p class="hint">Directional Light</p>
+            <p class="hint">Camera</p>
+          </section>
+          <div class="viewport" aria-label="Scene viewport" role="img"></div>
+          <section class="inspector" aria-label="Crate inspector">
+            <h2>Inspector</h2>
+            <p class="hint">Crate</p>
+            <h2 class="transform">Transform</h2>
+            <p>Position</p>
+            <label class="axis"><span class="x">X</span><input aria-label="Position X" value="4.00"></label>
+            <label class="axis"><span class="y">Y</span><input aria-label="Position Y" value="0.00"></label>
+            <label class="axis"><span class="z">Z</span><input aria-label="Position Z" value="1.00"></label>
+          </section>
+        </div>
+      </div>
+      <aside class="admission" aria-label="Host admission prompt">
+        <h2>Mia wants to join</h2>
+        <p>Admitted participants can edit shared code and scenes, by hand or with an agent.</p>
+        <p class="hint">Mia entered this display name.</p>
+        <div class="actions">
+          <button type="button" class="primary">Let in</button>
+          <button type="button">Decline</button>
+        </div>
+      </aside>
+    </section>
+    <section class="example web" aria-labelledby="browser-label">
+      <h1 id="browser-label">Playground · Same property edited twice</h1>
+      <div class="window">
+        <header class="bar">
+          <div>
+            <h2>Shared scene · Main.ascn</h2>
+            <p class="hint" id="status" role="status">One edit needs your attention</p>
+          </div>
+          <button type="button">Leave session</button>
+        </header>
+        <div class="tools"><button type="button">Undo</button><button type="button" disabled>Redo</button></div>
+        <div class="scene">
+          <section class="hierarchy" aria-label="Scene hierarchy">
+            <h2>Hierarchy</h2>
+            <p class="selected">Crate</p>
+            <p class="hint">Directional Light</p>
+            <p class="hint">Camera</p>
+          </section>
+          <div class="viewport" aria-label="Scene viewport" role="img"></div>
+          <section class="inspector" aria-label="Crate inspector">
+            <h2>Inspector</h2>
+            <p class="hint">Crate</p>
+            <h2 class="transform">Transform</h2>
+            <p>Position</p>
+            <label class="axis">
+              <span class="x">X</span>
+              <input id="position" aria-label="Position X" aria-describedby="conflict" value="6.00">
+            </label>
+            <div class="problem" id="conflict">
+              <strong>Alex changed Position X.</strong>
+              <p>Shared value 4.00 · Your edit <output id="proposed">6.00</output></p>
+              <div class="actions">
+                <button type="button" id="use-shared">Use shared value</button>
+                <button type="button" id="apply-mine" class="primary">Apply mine</button>
+              </div>
+            </div>
+            <label class="axis"><span class="y">Y</span><input aria-label="Position Y" value="0.00"></label>
+            <label class="axis"><span class="z">Z</span><input aria-label="Position Z" value="1.00"></label>
+          </section>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script>
+    const position = document.querySelector("#position");
+    const proposed = document.querySelector("#proposed");
+
+    position.addEventListener("input", () => { proposed.value = position.value; });
+
+    function resolve(value) {
+      position.value = value;
+      position.removeAttribute("aria-describedby");
+      document.querySelector("#conflict").hidden = true;
+      document.querySelector("#status").textContent = "Changes synced";
+      position.focus();
+    }
+
+    document.querySelector("#use-shared").addEventListener("click", () => resolve("4.00"));
+    document.querySelector("#apply-mine").addEventListener("click", () => resolve(position.value));
+  </script>
+</body>
+</html>

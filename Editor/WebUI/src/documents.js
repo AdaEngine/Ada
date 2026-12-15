@@ -445,12 +445,16 @@ export class Document {
     this.contentGeneration = 0;
     /** A session guest's temporary copy: only the host changes it. */
     this.readOnly = false;
+    this.sessionChat = false;
+    this.sharedSceneWrites = false;
   }
   assertEditable() {
     if (this.readOnly) throw new LocalizedError("This session is view only");
   }
   receive(snapshot) {
     const next = clone({ ...snapshot, messages: this.snapshot.messages });
+    const openScene = this.snapshot.openScene;
+    if (openScene && file(next, openScene)) next.openScene = openScene;
     validate(next);
     this.snapshot = next;
     this.generation++;
@@ -460,6 +464,14 @@ export class Document {
     this.assertEditable();
     const next = clone(this.snapshot);
     update(next);
+    if (
+      this.sharedSceneWrites &&
+      this.snapshot.files.some(
+        ({ path, data }) =>
+          /\.ascn$/i.test(path) && file(next, path)?.data !== data,
+      )
+    )
+      throw new LocalizedError("Use shared scene editing for this file.");
     validate(next);
     if (JSON.stringify(next) === JSON.stringify(this.snapshot)) return;
     this.undoStack.push(this.snapshot);
@@ -488,6 +500,61 @@ export class Document {
       else s.files.push(textFile(path, text));
     });
   }
+  applySharedText(path, before, text) {
+    this.assertEditable();
+    const previous = file(this.snapshot, path);
+    if (!previous || decode(previous.data) !== before) return false;
+    const updated = encode(text);
+    if (previous.data === updated) return true;
+    const withText = (snapshot) =>
+      snapshot.files.map((entry) =>
+        entry.path === path ? { ...entry, data: updated } : entry,
+      );
+    const snapshot = { ...this.snapshot, files: withText(this.snapshot) };
+    validate(snapshot);
+    this.snapshot = snapshot;
+    // Keep accepted shared text when undoing an unrelated workspace action.
+    for (const history of [...this.undoStack, ...this.redoStack])
+      history.files = withText(history);
+    this.generation++;
+    this.contentGeneration++;
+    return true;
+  }
+  sharedScene(path) {
+    if (!file(this.snapshot, path)) return null;
+    const value = scene(this.snapshot, path);
+    delete value.editor;
+    return value;
+  }
+  applySharedScene(path, before, value) {
+    const current = file(this.snapshot, path);
+    if (!current) return false;
+    if (
+      before &&
+      stringifySceneValue(this.sharedScene(path)) !==
+        stringifySceneValue(before)
+    )
+      return false;
+    const original = scene(this.snapshot, path);
+    const next = Object.hasOwn(original, "editor")
+      ? { ...value, editor: original.editor }
+      : value;
+    const updated = encode(stringifySceneValue(next, 2));
+    if (current.data === updated) return true;
+    const withScene = (snapshot) =>
+      snapshot.files.map((entry) =>
+        entry.path === path ? { ...entry, data: updated } : entry,
+      );
+    const snapshot = { ...this.snapshot, files: withScene(this.snapshot) };
+    scene(snapshot, path);
+    validate(snapshot);
+    this.snapshot = snapshot;
+    for (const history of [...this.undoStack, ...this.redoStack])
+      history.files = withScene(history);
+    this.generation++;
+    this.contentGeneration++;
+    return true;
+  }
   scene(update) {
     this.edit((s) => {
       const value = scene(s);
@@ -496,7 +563,7 @@ export class Document {
     });
   }
   append(value) {
-    this.assertEditable();
+    if (!this.sessionChat) this.assertEditable();
     const next = clone(this.snapshot);
     next.messages.push({ id: crypto.randomUUID(), ...value });
     validate(next);
@@ -504,7 +571,7 @@ export class Document {
     this.generation++;
   }
   chat(update) {
-    if (this.readOnly) return;
+    if (this.readOnly && !this.sessionChat) return;
     const next = clone(this.snapshot);
     let marker = next.messages.find((m) => m.kind === "studio-state");
     if (!marker) {

@@ -424,10 +424,26 @@ export class Studio {
   }
   get scene() {
     try {
-      return this.snapshot ? scene(this.snapshot) : null;
+      if (!this.snapshot) return null;
+      const path = scenePath(this.snapshot);
+      return (
+        this.collab?.sharedScene(path)?.value ?? scene(this.snapshot, path)
+      );
     } catch {
       return null;
     }
+  }
+
+  get sceneEditable() {
+    if (this.document && !this.collab?.canEditSharedScenes)
+      return !this.document.readOnly;
+    if (!this.document) return false;
+    const path = scenePath(this.snapshot);
+    if (!this.collab?.sharesScene(path)) return !this.document.readOnly;
+    const session = this.collab.sharedScene(path);
+    return (
+      !!session?.ready && !session.conflict && !this.collab.sceneLock(path)
+    );
   }
   get entity() {
     return this.scene?.entities.find((e) => e.id === this.selected);
@@ -820,11 +836,15 @@ export class Studio {
     this.document.assertEditable();
   }
   openScene(path) {
-    this.assertSceneSwitch();
+    if (this.document.readOnly && this.collab?.sharesScene(path)) {
+      if (this.running)
+        throw new LocalizedError("Stop the assistant before switching scenes");
+    } else this.assertSceneSwitch();
     if (!this.document.openScene(path)) return;
     this.selected = null;
     this.cancelAnnotation();
-    // A scene switch saves nothing, so session guests are told directly.
+    this.collab?.openSharedScene(path);
+    // A scene switch saves nothing, so legacy guests are told directly.
     this.collab?.saved();
     this.emit();
   }
@@ -854,11 +874,17 @@ export class Studio {
   }
   openFile(path) {
     const kind = fileKind(path);
-    if (kind === "scene" && !this.document.readOnly) {
+    if (
+      kind === "scene" &&
+      (!this.document.readOnly || this.collab?.sharesScene(path))
+    ) {
       this.openScene(path);
       return this.stop();
     }
-    if (kind === "text" && !this.document.readOnly) {
+    if (
+      kind === "text" &&
+      (!this.document.readOnly || this.collab?.sharesText(path))
+    ) {
       this.activeFile = path;
       return this.navigate("code");
     }
@@ -873,8 +899,15 @@ export class Studio {
     this.emit();
   }
   editScene(update) {
+    const path = scenePath(this.snapshot);
+    if (this.collab?.sharesScene(path)) {
+      if (!this.sceneEditable || !this.collab.editScene(path, update))
+        throw new LocalizedError("The shared scene could not be edited.");
+      return true;
+    }
     this.document.scene(update);
     this.changed();
+    return true;
   }
   select(id) {
     this.selected = id;
@@ -890,7 +923,7 @@ export class Studio {
         tool: this.tool,
         local: this.localAxes,
         snap: this.snapTransforms,
-        readOnly: this.document?.readOnly === true,
+        readOnly: !this.sceneEditable,
         ...options,
       })
       .catch((error) => this.fail(error));
@@ -1042,7 +1075,7 @@ export class Studio {
     if (type === "camera") return this.collab?.cameraMoved(value);
     if (type === "follow-stop") return this.collab?.stopFollowing();
     if (
-      this.document.readOnly &&
+      !this.sceneEditable &&
       (type === "transform" ||
         (type === "shortcut" && !["escape"].includes(value.key)))
     )
@@ -1161,7 +1194,7 @@ export class Studio {
     this.select(ids.get(selected));
   }
   setField(component, field, value) {
-    this.editScene((s) => {
+    return this.editScene((s) => {
       const entity = s.entities.find((e) => e.id === this.selected);
       if (entity) entity.components[component][field] = value;
     });
@@ -1171,7 +1204,8 @@ export class Studio {
   }
   /** Adds a preset object; without one, the project's basic shape. */
   addEntity(preset, asset) {
-    this.document.assertEditable();
+    if (!this.sceneEditable)
+      throw new LocalizedError("The shared scene could not be edited.");
     const basic = this.dimension === 2 ? "sprite" : "cube";
     return createObject(
       this,
@@ -1212,17 +1246,37 @@ export class Studio {
     this.emit();
   }
   undo() {
+    if (this.view === "code" && this.collab?.sharesText(this.activeFile)) {
+      this.collab.session.textHistory(this.activeFile, true);
+      return;
+    }
+    const path = this.document && scenePath(this.snapshot);
+    if (this.view === "editor" && this.collab?.sharesScene(path)) {
+      this.collab.sceneHistory(path, true);
+      return;
+    }
     this.document?.undo();
     if (!this.entity) this.selected = null;
     this.changed();
   }
   redo() {
+    if (this.view === "code" && this.collab?.sharesText(this.activeFile)) {
+      this.collab.session.textHistory(this.activeFile, false);
+      return;
+    }
+    const path = this.document && scenePath(this.snapshot);
+    if (this.view === "editor" && this.collab?.sharesScene(path)) {
+      this.collab.sceneHistory(path, false);
+      return;
+    }
     this.document?.redo();
     if (!this.entity) this.selected = null;
     this.changed();
   }
-  writeCode(text) {
-    this.document.write(this.activeFile, text);
+  writeCode(text, path = this.activeFile, changes, rendered) {
+    if (this.collab?.sharesText(path))
+      return this.collab.writeSharedText(path, text, changes, rendered);
+    this.document.write(path, text);
     this.changed();
   }
   rename(title) {
@@ -1416,15 +1470,47 @@ export class Studio {
   }
   send(text, options) {
     // From the library the composer starts a new project of the user's own.
-    if (!this.projectBrowser) this.document?.assertEditable();
+    if (
+      !this.projectBrowser &&
+      !(this.collab?.canEditSharedText && !options?.newProject)
+    )
+      this.document?.assertEditable();
     if (this.repository.current && !this.projectBrowser)
       throw new LocalizedError("Ada AI is unavailable in repository projects");
     return runAgent(this, text, options);
   }
-  runTool(name, args) {
-    this.document?.assertEditable();
+  runTool(name, args, options) {
     if (this.repository.current && !this.projectBrowser)
       throw new LocalizedError("Ada AI is unavailable in repository projects");
+    const sceneTool = [
+      "editor_scene_get",
+      "editor_scene_apply",
+      "editor_scene_set",
+      "editor_scene_add",
+    ].includes(name);
+    if (this.collab?.canEditSharedScenes && sceneTool)
+      return this.collab.agentScene(name, args, options);
+    const shared = this.collab?.canEditSharedText;
+    const fileTool = [
+      "editor_file_read",
+      "editor_file_write",
+      "editor_file_patch",
+    ].includes(name);
+    if (shared && fileTool && this.collab.sharesText(args?.path))
+      return this.collab.agentFile(name, args, options);
+    if (
+      this.document?.readOnly &&
+      !(
+        shared &&
+        [
+          "editor_project_context",
+          "editor_project_files",
+          "editor_files_search",
+          "editor_selection_get",
+        ].includes(name)
+      )
+    )
+      this.document.assertEditable();
     return runTool(this, name, args);
   }
 }

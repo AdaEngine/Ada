@@ -241,6 +241,7 @@ struct EditorWindowContentView: View {
                     ScrollView(.vertical, showsIndicators: true) {
                         EditorSessionPanel(
                             project: viewModel.projectURL,
+                            workbench: viewModel.workbench,
                             openSignIn: { viewModel.presentSettings(.general) },
                             close: { isSessionPanelPresented = false }
                         )
