@@ -125,6 +125,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.12'
+          cache-dependency-path: Editor/scripts/studio-install/go.sum
       - name: Install the suite prerequisites explicitly
         run: |
           python -m pip install -r Editor/WebUI/scripts/dev-requirements.txt
@@ -134,6 +138,7 @@ jobs:
         run: >-
           python script/check_contribution.py check --suites-only --files Editor/WebUI/scripts/test_dev_cloud.py
           Tools/3DAssets/test_baked_gi.py Tools/3DAssets/test_sdf.py Tools/Windows/test_build_worker.py
+          script/test_studio_release_install.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

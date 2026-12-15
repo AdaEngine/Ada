@@ -208,7 +208,8 @@ struct EditorCLIInvocation: Sendable {
       setup <client>             Configure MCP and install Ada skills for an AI client
       status                     List running Studio workspaces
       command [group] [action]   Discover or call a Studio or project AdaScript command
-      install <latest|tag>       Install an official GitHub release (Windows console launcher)
+      install <latest|tag>       Install a compatible Studio release via the standalone launcher
+                                 [--destination <path>] [--format text|json]
       agent-resources            Export native agent contracts with --output <file>
 
     Common:    --format text|json

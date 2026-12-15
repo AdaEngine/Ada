@@ -6525,9 +6525,14 @@
       },
       {
         "kind": "text",
-        "text": "From a release that lists the installer under **Assets**, download the file\nfor your machine and its adjacent `.sha256` file into a new directory.\nCheck the digest there before running the installer. Stop if the check fails.\nFor Linux ARM64 replace `x86_64` with `aarch64` in both filenames.",
+        "text": "From a release that lists the installer under **Assets**, download the file\nfor your machine and its adjacent `.sha256` file into a new directory.\nCheck the digest there before running the installer. Stop if the check fails.\nFor Linux ARM64 replace `x86_64` with `aarch64` in both filenames.\nThe installer and the Studio archive can come from different releases.\nIf the release you want has a matching Studio archive and checksum, you can\ninstall it by exact tag using a newer installer. If no installer is available\nfor your machine, use the matching archive on the download page.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "download page",
+            "destination": "https://adaengine.org/download/"
+          }
+        ]
       },
       {
         "kind": "code",
@@ -8633,7 +8638,7 @@
       },
       {
         "kind": "text",
-        "text": "Without dynamic global illumination, every surface receives the full environment light: the inside of a\nclosed room is as bright as an open field unless you bake lightmaps or place probes. The `dynamic` method\nworks from distance fields of the scene geometry at runtime:",
+        "text": "Without dynamic global illumination, every surface receives the full environment light: the inside of a\nclosed room is as bright as an open field unless you bake lightmaps or place probes. SOLYARA is AdaEngine's\ndynamic global illumination system. Select `.dynamic` to use it. SOLYARA works from distance fields of the\nscene geometry at runtime:",
         "level": 0,
         "links": []
       },
@@ -8927,7 +8932,13 @@
       },
       {
         "kind": "text",
-        "text": "`cachedVoxels` counts the voxels of the cache bricks refreshed in the last frame, 512 per brick, and `bounces`\nthe refreshes that the cached brick nearest to the camera has received since it took its place, up to 8.\n`sunShadowed` counts the directional lights that the field blocks. `regularProbes` is the number of tiles,\n`extraProbeBudget` the most extra probes a frame may place, and `probeMemoryBytes` the probes' share of\n`memoryBytes`. `excludedMeshes` counts meshes that have no\ndistance field, because it failed or does not fit, and `surfacelessMeshes` those that have one but no colour data. `leftOutReasons` holds\n`overBudget` for lights over the limits, `outOfRange` for lights too far from the cached ranges and `disabled`\nfor lights without intensity. `suppressed` names the other indirect methods the camera skipped:\n`screenSpaceGI` and `dynamicIrradiance`.",
+        "text": "`cachedVoxels` counts the voxels of the cache bricks refreshed in the last frame, 512 per brick.\nEach refresh can carry light one bounce farther by gathering light stored at other surfaces.\nDifferent bricks refresh at different times. The `bounces` statistic counts refreshes of the nearest\noccupied brick since its placement. The counter stops at 8, while SOLYARA continues to propagate light.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`sunShadowed` counts the directional lights that the field blocks. `regularProbes` is the number of tiles,\n`extraProbeBudget` the most extra probes a frame may place, and `probeMemoryBytes` the probes' share of\n`memoryBytes`. `excludedMeshes` counts meshes that have no\ndistance field, because it failed or does not fit, and `surfacelessMeshes` those that have one but no colour data. `leftOutReasons` holds\n`overBudget` for lights over the limits, `outOfRange` for lights too far from the cached ranges and `disabled`\nfor lights without intensity. `suppressed` names the other indirect methods the camera skipped:\n`screenSpaceGI` and `dynamicIrradiance`.",
         "level": 0,
         "links": []
       },

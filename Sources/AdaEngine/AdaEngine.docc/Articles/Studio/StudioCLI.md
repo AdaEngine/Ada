@@ -152,6 +152,10 @@ From a release that lists the installer under **Assets**, download the file
 for your machine and its adjacent `.sha256` file into a new directory.
 Check the digest there before running the installer. Stop if the check fails.
 For Linux ARM64 replace `x86_64` with `aarch64` in both filenames.
+The installer and the Studio archive can come from different releases.
+If the release you want has a matching Studio archive and checksum, you can
+install it by exact tag using a newer installer. If no installer is available
+for your machine, use the matching archive on the [download page](https://adaengine.org/download/).
 
 ```sh
 # Linux x86_64

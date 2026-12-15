@@ -35,6 +35,12 @@ Apple's processing result; check the build in App Store Connect afterward.
 
 - macOS with Xcode 26.2 or newer, its iOS SDK, and command-line tools selected.
 - Ruby 3.3, Bundler 2.6.0, and XcodeGen (`brew install xcodegen`).
+- For standalone macOS releases, install Go (`brew install go`) with toolchain
+  downloads enabled or use the toolchain in `scripts/studio-install/go.mod`.
+  The standalone lane builds and signs a universal installer before signing
+  the application. The website lane also notarizes the command separately.
+  Include `adastudio-macos-universal` and its `.sha256` in the GitHub release
+  alongside the application ZIP and its checksum.
 - The complete AdaEngine checkout, including Git submodules
   (`git submodule update --init --recursive` from the repository root).
 - An Apple Distribution certificate **with its private key** already installed
@@ -135,6 +141,12 @@ signature/channel/entitlements, submits it for notarization, staples and validat
 the ticket, assesses it with Gatekeeper, and creates a versioned ZIP plus SHA-256
 under `build/standalone/`. Publish that ZIP on the website only after this lane
 succeeds. The lane does not upload to the website or to TestFlight.
+
+To attach the app ZIP, universal CLI and their checksums to an existing GitHub
+release, authenticate `gh` on the signing Mac and pass `release_tag:v1.2.0`
+to the same lane with `MARKETING_VERSION=1.2.0`. Start from a clean checkout of
+that exact tag and build the app in the lane. The upload leaves existing assets in place. If an upload is interrupted,
+check the release and attach only the missing files from `build/standalone/`.
 
 `bundle exec fastlane mac standalone` with the same version/build variables exports
 a signed app without notarization; it is an intermediate artifact, not a completed
