@@ -335,6 +335,8 @@ struct PlayerScene {
             names: ["Sprite"],
             makeDefault: { Sprite(texture: Texture2D.whiteTexture) }
         )
+        RuntimeTypeRegistry.registerComponent(AudioSource.self, names: ["AudioSource"], makeDefault: { AudioSource() })
+        ComponentReflectionRegistry.register(AudioSource.componentDescriptor)
         ComponentReflectionRegistry.register(Transform.componentDescriptor)
         ComponentReflectionRegistry.register(Sprite.componentDescriptor)
 

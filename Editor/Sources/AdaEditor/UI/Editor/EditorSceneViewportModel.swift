@@ -131,6 +131,7 @@ final class EditorSceneViewportModel {
     }
     private var markerPositions: [MarkerPosition?] = []
     private(set) var sceneSourceURL: URL?
+    var shaderPreview: [URL: Data] = [:]
     private(set) var sceneResourceRootURL: URL?
     var terrainSourceContext: (application: AppWorlds, assetsRoot: URL)? {
         guard let application = sceneApplication, let root = sceneResourceRootURL ?? sceneSourceURL?.deletingLastPathComponent() else {
@@ -629,14 +630,16 @@ final class EditorSceneViewportModel {
         world.flush()
 
         let result = EditorSessionSceneAssets.$activeRoot.withValue(world.getResource(EditorSessionSceneAssets.self)?.root) {
-            EditorSceneFileLoader.load(
-                model: model,
-                into: world,
-                loadsScriptableObjects: false,
-                loadsPhysicsBodies: isImmersive,
-                sourceURL: sceneSourceURL,
-                resourceRootURL: sceneResourceRootURL
-            )
+            EditorShaderPreview.$active.withValue(shaderPreview) {
+                EditorSceneFileLoader.load(
+                    model: model,
+                    into: world,
+                    loadsScriptableObjects: false,
+                    loadsPhysicsBodies: isImmersive,
+                    sourceURL: sceneSourceURL,
+                    resourceRootURL: sceneResourceRootURL
+                )
+            }
         }
         finishSceneRuntime(result, in: world)
         return result
@@ -659,9 +662,11 @@ final class EditorSceneViewportModel {
         world.flush()
         try Task.checkCancellation()
         let result = try await EditorSessionSceneAssets.$activeRoot.withValue(world.getResource(EditorSessionSceneAssets.self)?.root) {
-            try await EditorSceneFileLoader.loadIncrementally(
-                model: model, into: world, sourceURL: sceneSourceURL, resourceRootURL: sceneResourceRootURL
-            )
+            try await EditorShaderPreview.$active.withValue(shaderPreview) {
+                try await EditorSceneFileLoader.loadIncrementally(
+                    model: model, into: world, sourceURL: sceneSourceURL, resourceRootURL: sceneResourceRootURL
+                )
+            }
         }
         if Task.isCancelled {
             for id in result.entitiesByEditorID.values {
@@ -1656,8 +1661,14 @@ extension EditorSceneViewportModel {
         transform = state.transform
         let sceneCamera = sceneEnvironmentCameraID.flatMap { world?.getEntityByID($0) }
         camera.backgroundColor = sceneCamera?.components[Camera.self]?.backgroundColor ?? Color.fromHex(0x15181D)
+        let effect = smoothPerspectiveBlend == 0 ? sceneCamera?.components[Camera.self]?.postEffect : nil
+        do {
+            try camera.setPostEffect(effect)
+        } catch {
+            try? camera.setPostEffect(nil)
+        }
         cameraEntity.components += CameraRenderGraph(
-            subgraphLabel: state.renderGraphLabel,
+            subgraphLabel: camera.postEffect == nil ? state.renderGraphLabel : .main2D,
             inputSlot: "view"
         )
 
@@ -2101,7 +2112,13 @@ extension EditorSceneViewportModel {
         } else if typeName == EditorBuiltInComponentType.model3DSource {
             graphFields = EditorShaderGraphFields.modelFields(in: payload)
         } else { graphFields = [] }
-        let inspectedFields = (descriptor.fields + graphFields).compactMap { field -> EditorComponentField? in
+        let shaderFields: [EditorComponentField]
+        if typeName == EditorBuiltInComponentType.sprite || typeName == EditorBuiltInComponentType.camera {
+            shaderFields = EditorShaderFields.parameters(in: payload, root: sceneResourceRootURL, camera: typeName == EditorBuiltInComponentType.camera)
+        } else {
+            shaderFields = []
+        }
+        let inspectedFields = (descriptor.fields + graphFields + shaderFields).compactMap { field -> EditorComponentField? in
             if typeName == EditorBuiltInComponentType.sprite {
                 return EditorSpriteLayoutFields.isVisible(field, in: payload) ? field : nil
             }

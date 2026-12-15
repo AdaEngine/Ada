@@ -116,6 +116,9 @@ workflows must say "measured", not "heard".
 Sounds are spatial: distance to the audio listener (placed on active cameras) lowers volume. Music and interface
 sounds are put on the camera entity. A non-spatial mode, buses and a mixer are not part of this decision.
 
+The [Ogg Vorbis and per-source spatial audio improvement](../../specs/031-ogg-spatial-audio/spec.md)
+extends this playback contract with Ogg Vorbis and a per-source spatialization setting.
+
 ### 4. Skills teach the tools, and their examples run
 
 Bundled skills, discovered like the existing ones, describe each generator's API, recipes and checks:

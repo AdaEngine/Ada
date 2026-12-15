@@ -106,7 +106,7 @@ Use the 3D physics plugin to simulate rigid bodies. Give movable objects a dynam
 
 ### Recast navigation
 
-Bake a navigation mesh from scene triangles with `AdaNavigationBaking`. Set the agent radius and walkable slope to match the character. Save the mesh as a `.navmesh` asset and query routes between points with `AdaNavigation` at runtime. See the [navigation guide](https://github.com/AdaEngine/Ada/blob/2c8b930e/Sources/AdaNavigation/AdaNavigation.docc/AdaNavigation.md).
+Bake a navigation mesh from scene triangles with `AdaNavigationBaking`. Set the agent radius and walkable slope to match the character. Save the mesh as a `.navmesh` asset and query routes between points with `AdaNavigation` at runtime. See the [navigation guide](https://docs.adaengine.org/adanavigation/).
 
 ### 3D decals
 
@@ -114,24 +114,24 @@ Use <doc:Decals> to place marks, signs, or surface details on opaque 3D geometry
 
 ### Spine 2D preview
 
-Import a Spine 4.2 skeleton with its atlas and texture pages, then open the skeleton in desktop Studio. Select an animation and skin, play or pause the preview, and toggle the bone overlay. Use **Add to Scene** to place the character. See [Spine 2D in Studio](https://github.com/AdaEngine/Ada/blob/2c8b930e/Editor/Documentation/Spine2D.md).
+Import a Spine 4.2 skeleton with its atlas and texture pages, then open the skeleton in desktop Studio. Select an animation and skin, play or pause the preview, and toggle the bone overlay. Use **Add to Scene** to place the character. See [Spine 2D in Studio](doc:StudioSpine2D).
 
 ### Aseprite animation
 
-Export a sprite sheet from Aseprite as a PNG with JSON Data in **Array** layout. Leave **Trim** and **Rotation** off and keep the PNG and JSON together. In Studio, open a Sprite Animation resource and select **Import from Aseprite**. Frame tags become named clips and frame timings carry over into playback. See the [Aseprite import guide](https://github.com/AdaEngine/Ada/blob/2c8b930e/Documentation/SpriteAnimation.md#aseprite).
+Export a sprite sheet from Aseprite as a PNG with JSON Data in **Array** layout. Leave **Trim** and **Rotation** off and keep the PNG and JSON together. In Studio, open a Sprite Animation resource and select **Import from Aseprite**. Frame tags become named clips and frame timings carry over into playback. See the [Aseprite import guide](doc:EngineSpriteAnimation#Aseprite).
 
 ### Particle FX
 
-In Studio choose **New File → Resources → Particle FX** and open the `.particles` asset. Edit emitters, shape the size and opacity curves over each particle's lifetime, and play the preview before adding the effect to a scene. See the [Particle FX guide](https://github.com/AdaEngine/Ada/blob/2c8b930e/Documentation/ParticleFX.md).
+In Studio choose **New File → Resources → Particle FX** and open the `.particles` asset. Edit emitters, shape the size and opacity curves over each particle's lifetime, and play the preview before adding the effect to a scene. See the [Particle FX guide](doc:EngineParticleFX).
 
 ### Pixel-perfect camera
 
-Enable **Pixel Perfect** on a 2D camera and set the art resolution. Select **Integer** scaling to keep output pixels aligned when the window is large enough. Nearest sampling scales the scene, while AdaUI draws at the output resolution. See the [pixel-perfect rendering guide](https://github.com/AdaEngine/Ada/blob/2c8b930e/Documentation/PixelPerfect.md).
+Enable **Pixel Perfect** on a 2D camera and set the art resolution. Select **Integer** scaling to keep output pixels aligned when the window is large enough. Nearest sampling scales the scene, while AdaUI draws at the output resolution. See the [pixel-perfect rendering guide](doc:EnginePixelPerfect).
 
 ## See Also
 
 - <doc:Terrain>
 - <doc:DynamicGlobalIllumination>
 - <doc:AnimationAuthoring>
-- <doc:MovieMaker>
+- <doc:MovieMakerGuide>
 - <doc:WESLShaders>

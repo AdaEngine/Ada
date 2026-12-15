@@ -185,6 +185,7 @@ enum EditorSourceLanguage: String, Sendable {
         case "comp",
             "frag",
             "geom",
+            "gdshader",
             "glsl",
             "shader",
             "tesc",

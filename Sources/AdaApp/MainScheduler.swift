@@ -41,6 +41,9 @@ package struct MainSchedulerPlugin: Plugin {
             .fixedPostUpdate
         )
 
+        if !app.main.containsScheduler(.updateAudio) {
+            app.main.addSchedulers(.updateAudio)
+        }
         app
             .addSystem(DefaultSchedulerRunner.self, on: .main)
             .addSystem(FixedTimeSchedulerSystem.self, on: .fixed)
@@ -56,6 +59,7 @@ package struct MainSchedulerPlugin: Plugin {
                     .networkSend,
                     .networkInterpolate,
                     .postUpdate,
+                    .updateAudio,
                 ]
             )
         )

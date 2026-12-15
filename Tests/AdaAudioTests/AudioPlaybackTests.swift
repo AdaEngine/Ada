@@ -46,11 +46,90 @@ struct AudioPlaybackTests {
         second.stop()
         #expect(second.state == .stopped)
     }
+    @Test("Vorbis plays from files and copied asset bytes")
+    func vorbisPlayback() throws {
+        let engine = try MiniAudioEngine(headless: true)
+        let url = try #require(Bundle.module.url(forResource: "tone", withExtension: "ogg", subdirectory: "Fixtures"))
+        do {
+            let sound = try engine.makeSound(from: url)
+            sound.start()
+            let pcm = unsafe try render(engine.engine, frames: 4800)
+            #expect(pcm.contains { abs($0) > 0.05 })
+            sound.stop()
+        } catch {
+            Issue.record("Vorbis file playback failed: \(error)")
+        }
+        do {
+            let prototype = try engine.makeSound(from: Data(contentsOf: url))
+            let sound = try prototype.copy()
+            sound.start()
+            let pcm = unsafe try render(engine.engine, frames: 4800)
+            #expect(pcm.contains { abs($0) > 0.05 })
+            sound.stop()
+        } catch {
+            Issue.record("Vorbis memory playback failed: \(error)")
+        }
+    }
+
+    @Test("Vorbis and WAV use the same spatial mixer and preserve mode on individual copies")
+    func spatialDecoders() throws {
+        let ogg = try #require(Bundle.module.url(forResource: "tone", withExtension: "ogg", subdirectory: "Fixtures"))
+        for data in [Self.wav(), try Data(contentsOf: ogg)] {
+            let engine = try MiniAudioEngine(headless: true)
+            let prototype = try engine.makeSound(from: data)
+            let spot = try prototype.copy()
+            let flat = try prototype.copy()
+            spot.position = [-4, 0, -2]
+            flat.position = spot.position
+            spot.spatializationEnabled = true
+            #expect(!flat.spatializationEnabled && !prototype.spatializationEnabled)
+            spot.start()
+            let spatialPCM = unsafe try render(engine.engine, frames: 2048)
+            spot.stop()
+            flat.start()
+            let flatPCM = unsafe try render(engine.engine, frames: 2048)
+            let imbalance = stride(from: 0, to: spatialPCM.count, by: 2).reduce(Float.zero) {
+                $0 + abs(spatialPCM[$1] - spatialPCM[$1 + 1])
+            }
+            #expect(imbalance > 1)
+            #expect(flatPCM.contains { abs($0) > 0.05 })
+            #expect(stride(from: 0, to: flatPCM.count, by: 2).allSatisfy {
+                abs(flatPCM[$0] - flatPCM[$0 + 1]) < 0.001
+            })
+        }
+    }
+
+    @Test("Changing spatial mode preserves the playback cursor")
+    func spatialModePreservesCursor() throws {
+        let baseline = try MiniAudioEngine(headless: true)
+        let reference = try baseline.makeSound(from: Self.wav())
+        reference.start()
+        _ = unsafe try render(baseline.engine, frames: 911)
+        let expected = unsafe try render(baseline.engine, frames: 1024)
+
+        let engine = try MiniAudioEngine(headless: true)
+        let sound = try engine.makeSound(from: Self.wav())
+        sound.position = [-2, 0, -1]
+        sound.spatializationEnabled = true
+        sound.start()
+        _ = unsafe try render(engine.engine, frames: 911)
+        sound.spatializationEnabled = false
+        let actual = unsafe try render(engine.engine, frames: 1024)
+        #expect(zip(expected.suffix(256), actual.suffix(256)).allSatisfy { abs($0 - $1) < 0.001 })
+    }
+
     @Test("Invalid encoded data fails without leaving an initialized sound")
     func invalidData() throws {
         let engine = unsafe try MiniAudioStorage(headless: true)
         #expect(throws: (any Error).self) { unsafe try MiniSound(from: Data([1, 2, 3]), engine: engine) }
         #expect(throws: (any Error).self) { unsafe try MiniSound(from: Data(), engine: engine) }
+        let url = try #require(Bundle.module.url(forResource: "tone", withExtension: "ogg", subdirectory: "Fixtures"))
+        let ogg = try Data(contentsOf: url)
+        let nativeEngine = try MiniAudioEngine(headless: true)
+        #expect(throws: (any Error).self) { try nativeEngine.makeSound(from: ogg.dropLast()) }
+        var damaged = ogg
+        damaged[damaged.count - 1] ^= 1
+        #expect(throws: (any Error).self) { try nativeEngine.makeSound(from: damaged) }
     }
     @Test("Sound owns the native engine until it finishes using it")
     func ownsEngine() throws {
@@ -62,7 +141,7 @@ struct AudioPlaybackTests {
         #expect(sound.state == .stopped)
     }
     @Test("Master volume scales rendered PCM and clamps negative values")
-    func masterVolumeScalesOutput() throws {
+    func globalGainScalesOutput() throws {
         let engine = try MiniAudioEngine(headless: true)
         let sound = try engine.makeSound(from: Self.wav())
         sound.start()

@@ -18,11 +18,15 @@ public final class AudioResource: Asset, @unchecked Sendable {
 
     public required init(from decoder: AssetDecoder) async throws {
         // Decode from the bytes the asset system read, so virtual `@res://` paths and bundles work like files.
-        self.sound = unsafe try AudioServer.shared.engine.makeSound(from: decoder.assetData)
+        let data = decoder.assetData
+        if decoder.assetMeta.filePath.pathExtension.lowercased() == "ogg", !OggContainer.hasSignature(data) {
+            throw AssetDecodingError.decodingProblem("Invalid Ogg container")
+        }
+        self.sound = unsafe try AudioServer.shared.engine.makeSound(from: data)
     }
 
     public static func extensions() -> [String] {
-        ["audiores", "wav", "mp3", "flac"]
+        ["audiores", "wav", "mp3", "flac", "ogg"]
     }
 
     init(sound: Sound) {
@@ -42,7 +46,7 @@ public final class AudioResource: Asset, @unchecked Sendable {
     // MARK: - Public
 
     /// Create a new instance of audio resource from a file.
-    /// - Note: Supports `WAV` format.
+    /// Supports WAV, MP3, FLAC and Ogg Vorbis.
     public static func create(from url: URL) throws -> AudioResource {
         let sound = unsafe try AudioServer.shared.engine.makeSound(from: url)
         return AudioResource(sound: sound)

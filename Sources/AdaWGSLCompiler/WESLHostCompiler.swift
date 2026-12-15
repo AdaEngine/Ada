@@ -60,6 +60,17 @@ public enum WESLHostCompiler {
         return try artifact(wgsl: linked.wgsl, sources: linked.sources)
     }
 
+    /// Reconstructs the original module and source prefix for a linked compiler diagnostic.
+    package static func diagnosticPrefix(
+        source: String, file: String, packageRoot: URL, offset: Int
+    ) throws -> (file: String, prefix: String)? {
+        let entry = "package::ada_generated_entry"
+        var linker = WESLLinker(roots: ["package": packageRoot.resolvingSymlinksInPath().standardizedFileURL], features: [:])
+        linker.sourceOverrides[entry] = source
+        let linked = try linker.link(entry)
+        return try linker.originalPrefix(wgsl: linked.wgsl, offset: offset, entry: entry, file: file)
+    }
+
     private static func artifact(wgsl: String, sources: [String]) throws -> Artifact {
         try ShaderCompilerStack.run {
             let validated = try IndependentShaderCompiler().parseAndValidate(.wgsl(wgsl), capabilities: validationCapabilities)

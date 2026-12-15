@@ -3,6 +3,7 @@
 @_spi(AdaEngine) import AdaEngine
 #endif
 import AdaStudioCore
+@_spi(Internal) import AdaUI
 import Foundation
 import MCP
 
@@ -219,6 +220,9 @@ struct EditorCLIWindowBinding: UIViewRepresentable {
         weak var workspace: EditorViewModel?
         override func viewDidMoveToWindow() {
             workspace?.cliHostWindow = window
+            window?.allowsDocumentClose = { [weak workspace] in
+                workspace?.shaderSession.prepareToLeaveProject() ?? true
+            }
         }
     }
 }

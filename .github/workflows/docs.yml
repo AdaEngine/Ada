@@ -2,115 +2,124 @@ name: Deploy Docs
 
 on:
   push:
-    branches:
-      - 'main'
-    # Publish semver tags as releases.
-    tags: [ 'v*.*.*' ]
-  # It will make it execute on P/Rs to main
+    branches: [main, develop, 'release/**']
+    tags: ['v*.*.*', '[0-9]*.*.*']
   pull_request:
-    branches: [ main ]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Full ref, e.g. refs/tags/v1.1.0 or refs/heads/main'
+        required: true
+        default: refs/heads/main
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-and-deploy-docs:
+  build:
     runs-on: macos-26
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
+    env:
+      DOC_REF: ${{ inputs.ref || github.ref }}
     steps:
-      - name: Setup Xcode version
-        uses: maxim-lobanov/setup-xcode@v1.6.0
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: pipeline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate publication ref
+        if: github.event_name != 'pull_request'
+        working-directory: pipeline
+        run: node --input-type=module -e 'import {edition} from "./scripts/docc-editions.mjs"; edition(process.env.DOC_REF, process.env.GITHUB_SHA)'
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          path: source
+          persist-credentials: false
+      - id: source
+        run: echo "sha=$(git -C source rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: maxim-lobanov/setup-xcode@v1.6.0
         with:
           xcode-version: '26.6'
-      - uses: actions/checkout@v4
-      - name: Verify editor offline documentation
-        run: python3 Editor/scripts/update-offline-documentation.py --check
-      - name: Build Documentation
+      - name: Verify authoring and publication
+        working-directory: pipeline
         run: |
-          swift package \
-            --allow-writing-to-directory ./docs \
-            generate-documentation \
-            --output-path ./docs \
-            --transform-for-static-hosting \
-            --enable-experimental-combined-documentation \
-            --target AdaEngine \
-            --target AdaECS \
-            --target AdaScripting \
-            --target AdaRender \
-            --target AdaUI \
-            --target AdaApp \
-            --target AdaPlatform \
-            --target AdaAssets \
-            --target AdaAudio \
-            --target AdaTransform \
-            --target AdaText \
-            --target AdaInput \
-            --target AdaScene \
-            --target AdaTilemap \
-            --target AdaPhysics \
-            --target AdaSprite \
-            --target AdaUtils \
-            --target Math
-
-      - name: Apply AdaEngine documentation theme
-        run: node scripts/apply-docc-theme.mjs docs
-
-      - name: Prepare documentation for search
-        run: node scripts/prepare-docc-search.mjs docs
-
-      - name: Add custom domain and redirects
+          python3 scripts/check-docc-guides.py
+          python3 Editor/scripts/update-offline-documentation.py --check
+          python3 script/test_docc_guides.py
+          node --test scripts/test-docc-editions.mjs scripts/tests/*docc*.mjs
+      - name: Generate the selected revision with its own package
+        working-directory: source
+        shell: bash
         run: |
-          printf 'docs.adaengine.org\n' > docs/CNAME
-
-          add_redirect() {
-            local path="$1"
-            local target="$2"
-
-            mkdir -p "docs/$path"
-            cat > "docs/$path/index.html" <<EOF
-          <!doctype html>
-          <html lang="en">
-          <head>
-            <meta charset="utf-8">
-            <meta http-equiv="refresh" content="0; url=$target">
-            <link rel="canonical" href="$target">
-            <script>window.location.replace("$target");</script>
-            <title>Redirecting...</title>
-          </head>
-          <body>
-            <p>Redirecting to <a href="$target">$target</a>.</p>
-          </body>
-          </html>
-          EOF
-          }
-
-          add_redirect "." "/documentation/adaengine/"
-          add_redirect "adaengine" "/documentation/adaengine/"
-          add_redirect "adaecs" "/documentation/adaecs/"
-          add_redirect "adascript" "/documentation/adascripting/"
-          add_redirect "adascripting" "/documentation/adascripting/"
-          add_redirect "adarender" "/documentation/adarender/"
-          add_redirect "adaui" "/documentation/adaui/"
-          add_redirect "adaapp" "/documentation/adaapp/"
-          add_redirect "adaplatform" "/documentation/adaplatform/"
-          add_redirect "adaassets" "/documentation/adaassets/"
-          add_redirect "adaaudio" "/documentation/adaaudio/"
-          add_redirect "adatransform" "/documentation/adatransform/"
-          add_redirect "adatext" "/documentation/adatext/"
-          add_redirect "adainput" "/documentation/adainput/"
-          add_redirect "adascene" "/documentation/adascene/"
-          add_redirect "adatilemap" "/documentation/adatilemap/"
-          add_redirect "adaphysics" "/documentation/adaphysics/"
-          add_redirect "adasprite" "/documentation/adasprite/"
-          add_redirect "adautils" "/documentation/adautils/"
-          add_redirect "math" "/documentation/math/"
-
-      - name: Deploy to Github pages
-        if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main'
-        uses: JamesIves/github-pages-deploy-action@v4
+          targets=()
+          for module in AdaEngine AdaECS AdaScripting AdaRender AdaUI AdaApp AdaPlatform AdaAssets AdaAudio \
+                        AdaTransform AdaText AdaInput AdaScene AdaTilemap AdaPhysics AdaSprite AdaUtils Math \
+                        AdaNavigation AdaMultiplayer; do
+            if [[ -d "Sources/$module" ]]; then targets+=(--target "$module"); fi
+          done
+          swift package --allow-writing-to-directory ../archive generate-documentation \
+            --output-path ../archive --transform-for-static-hosting \
+            --enable-experimental-combined-documentation "${targets[@]}"
+          if [[ -f Documentation/DocCTheme/guides.json ]]; then
+            python3 scripts/check-docc-guides.py ../archive
+          fi
+          tar -cf ../archive.tar -C ../archive .
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
-          branch: gh-pages
-          folder: docs
+          name: docc
+          path: archive.tar
+          retention-days: 1
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    env:
+      DOC_REF: ${{ inputs.ref || github.ref }}
+      SOURCE_SHA: ${{ needs.build.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: docc
+      - run: mkdir archive && tar -xf archive.tar -C archive
+      - uses: actions/checkout@v4
+        with:
+          repository: AdaEngine/adaengine-docs
+          ref: gh-pages
           token: ${{ secrets.DOCS_ACCESS_TOKEN }}
-          repository-name: AdaEngine/adaengine-docs
-          single-commit: true
-          force: true
+          path: previous
+      - name: Retain every published edition and push a fast-forward update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git -C previous config user.name "github-actions[bot]"
+          git -C previous config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            site="$RUNNER_TEMP/site-$attempt"
+            node scripts/docc-editions.mjs archive previous "$site" "$DOC_REF" "$SOURCE_SHA"
+            rsync -a --delete --exclude=.git "$site/" previous/
+            git -C previous add -Af .
+            if git -C previous diff --cached --quiet; then exit 0; fi
+            git -C previous commit -m "Documentation for $DOC_REF at $SOURCE_SHA"
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/${DOC_REF#refs/}" --jq .object.sha)
+            if [[ "$DOC_REF" == refs/tags/* && "$latest" != "$SOURCE_SHA" ]]; then
+              latest=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$latest" --jq .object.sha)
+            fi
+            if [[ "$latest" != "$SOURCE_SHA" ]]; then echo "Superseded by $latest"; exit 0; fi
+            if git -C previous push origin HEAD:gh-pages; then exit 0; fi
+            git -C previous fetch origin gh-pages
+            git -C previous reset --hard FETCH_HEAD
+          done
+          exit 1

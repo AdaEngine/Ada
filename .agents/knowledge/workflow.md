@@ -123,8 +123,9 @@ such a report cannot close a task either. Neither can the report of `check --sui
 The complete `run --stage review` profile stays strict, including missing native/advisory adapters.
 
 On Windows, `windows_swift_build_timeout_seconds` in `.agents/validation.json` gives each Swift
-build (engine and Editor) 30 minutes to produce the compiler log. Analysis and test deadlines use
-their regular settings.
+build (engine and Editor) 30 minutes to produce the compiler log. The Editor test phase has
+20 minutes under `windows_editor_test_timeout_seconds`, including SwiftPM setup and the full
+serial suite. Engine test and analysis deadlines use their regular settings.
 
 Full reports/logs are under `.build-tools/contribution/`; stdout contains compact statuses and paths.
 Hooks can be bypassed; use required hosted CI statuses for actual merge blocking. Local validation and

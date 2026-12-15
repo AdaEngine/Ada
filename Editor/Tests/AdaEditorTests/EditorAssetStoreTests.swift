@@ -3,6 +3,7 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import MCP
 import Testing
 
 @Suite struct EditorAssetStoreTests {
@@ -70,6 +71,61 @@ import Testing
     }
 
     #if canImport(FoundationNetworking)
+    @Test func mcpRoleSearchRejectsMalformedHardFilters() async throws {
+        let session = rankedFixtureSession()
+        defer { session.invalidateAndCancel() }
+        let origin = try #require(URL(string: "https://ranked.fixture.invalid"))
+        let client = EditorAssetStoreClient(baseURL: origin, session: session)
+        let malformed: [[String: Value]] = [
+            ["query": "platform", "verifiedTarget": true],
+            ["query": "platform", "format": []],
+            ["query": "platform", "verifiedTargt": "studio-1.0-windows-png"],
+            ["query": "platform", "limit": "3"]
+        ]
+        for arguments in malformed {
+            let response = await EditorAgentStoreTools.handle(name: "editor.store.search_role", arguments: arguments, client: client)
+            #expect(response?.isError == true)
+        }
+    }
+
+    @Test func rankedSearchUsesScopedMetadataAndRoute() async throws {
+        let session = rankedFixtureSession()
+        defer { session.invalidateAndCancel() }
+        let origin = try #require(URL(string: "https://ranked.fixture.invalid"))
+        let client = EditorAssetStoreClient(baseURL: origin, session: session)
+        let page = try await client.rankedSearch(.init(query: "platform", format: "png", limit: 3))
+        #expect(page.semanticParticipated)
+        #expect(!page.legacyFallback)
+        #expect(page.items.first?.searchMetadata?.roles == ["platform"])
+        #expect(page.items.first?.compatibility.evidence?.first?.target == "studio-1.0-windows-png")
+    }
+
+    @Test func legacyRankedSearchDoesNotDropStrictFiltersOrHideOutages() async throws {
+        let session = rankedFixtureSession()
+        defer { session.invalidateAndCancel() }
+        let oldOrigin = try #require(URL(string: "https://legacy.fixture.invalid"))
+        let old = EditorAssetStoreClient(baseURL: oldOrigin, session: session)
+        let page = try await old.rankedSearch(.init(query: "platform"))
+        #expect(page.legacyFallback)
+        #expect(!page.semanticParticipated)
+        #expect(page.items.first?.compatibility.status == "unknown")
+        await #expect(throws: EditorAssetStoreClient.StoreError.self) {
+            try await old.rankedSearch(.init(query: "platform", verifiedTarget: "studio-1.0-windows-png"))
+        }
+
+        let outageOrigin = try #require(URL(string: "https://outage.fixture.invalid"))
+        let outage = EditorAssetStoreClient(baseURL: outageOrigin, session: session)
+        await #expect(throws: EditorAssetStoreClient.StoreError.self) {
+            try await outage.rankedSearch(.init(query: "platform"))
+        }
+    }
+
+    private func rankedFixtureSession() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StoreRankedFixture.self]
+        return URLSession(configuration: configuration)
+    }
+
     @Test func requestsPNGWhenStoreDefaultsToWebP() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StoreArtworkFixture.self]
@@ -86,6 +142,51 @@ import Testing
 }
 
 #if canImport(FoundationNetworking)
+private final class StoreRankedFixture: URLProtocol {
+    static let listing = #"{"id":"fd12c886-1d2d-4e0c-a317-dff9d098ce2d","title":"Platform","authorName":"Ada","category":"2d","license":"CC0-1.0","bytes":42}"#
+
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else {
+            return
+        }
+        let status: Int
+        let payload: String
+        switch (url.host, url.path, request.httpMethod) {
+        case ("ranked.fixture.invalid", "/v1/store/search/v1", "POST"):
+            status = 200
+            let item = Self.listing.dropLast() + """
+                ,"searchMetadata":{"roles":["platform"],"provenance":"publisher-declared"},
+                "compatibility":{"status":"scoped","evidence":[{"target":"studio-1.0-windows-png",
+                "status":"verified","source":"fixture","checkedAt":"2026-12-15"}]}}
+                """
+            payload = "{\"items\":[\(item)],\"semanticParticipated\":true}"
+        case ("legacy.fixture.invalid", "/v1/store/search/v1", "POST"):
+            status = 404
+            payload = "{}"
+        case ("outage.fixture.invalid", "/v1/store/search/v1", "POST"):
+            status = 503
+            payload = "{}"
+        case (_, "/v1/store/assets", "GET"):
+            status = 200
+            payload = "{\"items\":[\(Self.listing)],\"total\":1,\"offset\":0}"
+        default:
+            status = 400
+            payload = "{}"
+        }
+        guard let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else {
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(payload.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
 private final class StoreArtworkFixture: URLProtocol {
     static let pngSignature = Data([137, 80, 78, 71, 13, 10, 26, 10])
 

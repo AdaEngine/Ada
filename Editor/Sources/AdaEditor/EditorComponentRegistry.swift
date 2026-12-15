@@ -95,6 +95,7 @@ struct EditorComponentField: Equatable, Identifiable, Sendable {
     var enumerationLabels: [String: String] = [:]
     var minimumValue: Double?
     var numberRule: EditorInspectorNumberRule?
+    var shaderRole: EditorShaderFields.Role?
     var groupPath: [String] = []
 
     init(key: String, label: String, kind: EditorComponentFieldKind, isEditable: Bool = true, groupPath: [String] = []) {
@@ -106,6 +107,9 @@ struct EditorComponentField: Equatable, Identifiable, Sendable {
     }
 
     func displayValue(in payload: EditorComponentPayload) -> String {
+        if shaderRole != nil {
+            return EditorShaderFields.display(self, in: payload)
+        }
         if coding == .shaderGraphValue {
             return EditorShaderGraphFields.display(self, in: payload)
         }
@@ -143,6 +147,13 @@ struct EditorComponentField: Equatable, Identifiable, Sendable {
 
     func write(_ rawValue: String, to payload: inout EditorComponentPayload) {
         guard isEditable else {
+            return
+        }
+        if shaderRole != nil {
+            EditorShaderFields.write(rawValue, field: self, to: &payload)
+            return
+        }
+        if coding == .shaderGraphPath, !rawValue.isEmpty, EditorShaderFields.reference(payload) != nil {
             return
         }
         if coding == .shaderGraphPath || coding == .shaderGraphValue {
@@ -538,6 +549,7 @@ extension EditorComponentRegistry {
                 pixelHeight,
                 pixelMode,
                 pixelBorder,
+                EditorShaderFields.path(camera: true),
             ]
         }(),
         makeDefaultPayload: {
@@ -596,7 +608,7 @@ extension EditorComponentRegistry {
             EditorComponentField(key: "flipY", label: "Flip Y", kind: .bool),
             EditorComponentField(key: "texture", label: "Texture", kind: .assetReference),
             EditorSpriteLayoutFields.sizeField,
-        ] + EditorSpriteLayoutFields.fields + [EditorShaderGraphFields.path],
+        ] + EditorSpriteLayoutFields.fields + [EditorShaderGraphFields.path, EditorShaderFields.path(camera: false)],
         makeDefaultPayload: {
             [
                 "texture": .null,

@@ -40,6 +40,11 @@ extension EditorViewModel {
     }
 
     func openProjectFromMenu() {
+        #if os(macOS) || os(Windows) || os(Linux)
+        guard shaderSession.prepareToLeaveProject() else {
+            return
+        }
+        #endif
         guard workbench.saveAllDocuments() else {
             return
         }
@@ -96,13 +101,19 @@ extension EditorViewModel {
     }
 
     func refreshPendingSwiftPackageTargets() {
-        guard swiftPackageRefreshPending, workspaceTask == nil else { return }
+        guard swiftPackageRefreshPending, workspaceTask == nil else {
+            return
+        }
         swiftPackageRefreshPending = false
-        guard projectBuildSystem == .swiftpm, let projectURL, EditorDistribution.current.supportsSwiftProjects else { return }
+        guard projectBuildSystem == .swiftpm, let projectURL, EditorDistribution.current.supportsSwiftProjects else {
+            return
+        }
         projectSidebar.swiftTargetsFailed = false
         workspaceTask = Task { [weak self, workspaceService] in
             let result = await workspaceService.execute(.describe, projectURL: projectURL)
-            guard let self, !Task.isCancelled else { return }
+            guard let self, !Task.isCancelled else {
+                return
+            }
             self.workspaceTask = nil
             self.packageModel = result.succeeded ? SwiftPackageModel.parse(from: result.standardOutput) : nil
             self.projectSidebar.swiftTargetsFailed = self.packageModel == nil
@@ -128,6 +139,12 @@ extension EditorViewModel {
     }
 
     func saveActiveDocument() {
+        #if os(macOS) || os(Windows) || os(Linux)
+            if activeOutputTab == "Shader Editor", showBottomPanel, shaderSession.editing {
+                if shaderSession.dirty { shaderSession.save() }
+                return
+            }
+        #endif
         if workbench.saveActiveDocument() {
             refreshSourceControl()
             refreshPreviewForActiveDocument()

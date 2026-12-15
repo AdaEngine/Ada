@@ -48,7 +48,23 @@ struct EditorBottomPanel: View {
                 .padding(.vertical, 6)
             }
 
-            if viewModel.activeOutputTab == "Terminal", EditorDistribution.current == .standalone {
+            #if os(macOS) || os(Windows) || os(Linux)
+                let showsShader = viewModel.activeOutputTab == "Shader Editor"
+                if showsShader || viewModel.shaderSession.document != nil {
+                    GeometryReader { area in
+                        EditorShaderEditor(viewModel: viewModel, width: area.size.width)
+                            .frame(width: area.size.width, height: area.size.height, alignment: .topLeading)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .frame(height: showsShader ? nil : 0)
+                    .disabled(!showsShader)
+                    .opacity(showsShader ? 1 : 0)
+                    .mask(RectangleShape())
+                }
+            #endif
+            if viewModel.activeOutputTab == "Shader Editor" {
+                EmptyView()
+            } else if viewModel.activeOutputTab == "Terminal", EditorDistribution.current == .standalone {
                 EditorTerminalPanel(viewModel: viewModel)
             } else if viewModel.activeOutputTab == "Performance" {
                 EditorPerformancePanel(model: viewModel.performance)
@@ -307,7 +323,7 @@ struct EditorBottomPanel: View {
     }
 
     private func outputTabWidth(_ tab: String) -> Float {
-        Float(L10n.tr(tab).count) * 7 + metrics.outputTabHorizontalPadding * 2
+        Float(L10n.tr(tab).count) * 8 + metrics.outputTabHorizontalPadding * 2
     }
 
     private var showsOutputControls: Bool {

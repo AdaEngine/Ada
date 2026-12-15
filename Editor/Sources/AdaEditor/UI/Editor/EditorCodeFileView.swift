@@ -32,6 +32,9 @@ struct EditorCodeFileView: View {
     var onMoveFileSearchSelection: ((String, Int) -> Void)?
     var onDismissFileSearch: ((String) -> Void)?
     var debugger: EditorDebugger?
+    var showsFileHeader = true
+    var onEditorFocus: (@MainActor (Bool) -> Void)?
+    var onCaretMove: (@MainActor (EditorSourceLocation) -> Void)?
     var appearanceSettings: EditorAppearanceSettings = .shared
     var sessionEditText: ((String, [TextEditorReplacement]) -> Bool?)?
     var sessionUndoText: ((Bool) -> Bool)?
@@ -45,7 +48,7 @@ struct EditorCodeFileView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            codeHeader
+            if showsFileHeader { codeHeader }
             #if os(macOS) || os(Windows)
             if !sessionDrafts.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
@@ -377,7 +380,8 @@ extension EditorCodeFileView {
                 }
                 onGoToDefinition?(document, EditorSourceLocation(textEditorPosition: position))
             },
-            onCaretViewportRectChange: { _, rect in
+            onCaretViewportRectChange: { position, rect in
+                onCaretMove?(EditorSourceLocation(textEditorPosition: position))
                 if caret.rect != rect {
                     caret.rect = rect
                 }
@@ -441,6 +445,7 @@ extension EditorCodeFileView {
                 if referencePlacements != placements { referencePlacements = placements }
             }
         }
+        interaction.onEditorFocus = onEditorFocus
         return interaction
     }
 

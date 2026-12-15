@@ -5130,7 +5130,8 @@ typedef struct
 {
     ma_spatializer_listener_config config;
     ma_atomic_vec3f position;  /* The absolute position of the listener. */
-    ma_atomic_vec3f direction; /* The direction the listener is facing. The world up vector is config.worldUp. */
+    ma_atomic_vec3f direction; /* The direction the listener is facing. */
+    ma_atomic_vec3f worldUp;   /* Updated by the game thread while the mixer runs. */
     ma_atomic_vec3f velocity;
     ma_bool32 isEnabled;
 
@@ -16187,7 +16188,7 @@ static void ma_thread_wait__posix(ma_thread* pThread)
 static ma_result ma_mutex_init__posix(ma_mutex* pMutex)
 {
     int result;
-    
+
     if (pMutex == NULL) {
         return MA_INVALID_ARGS;
     }
@@ -49833,6 +49834,7 @@ MA_API ma_result ma_spatializer_listener_init_preallocated(const ma_spatializer_
     pListener->config    = *pConfig;
     ma_atomic_vec3f_init(&pListener->position,  ma_vec3f_init_3f(0, 0, 0));
     ma_atomic_vec3f_init(&pListener->direction, ma_vec3f_init_3f(0, 0, -1));
+    ma_atomic_vec3f_init(&pListener->worldUp, pConfig->worldUp);
     ma_atomic_vec3f_init(&pListener->velocity,  ma_vec3f_init_3f(0, 0,  0));
     pListener->isEnabled = MA_TRUE;
 
@@ -50014,7 +50016,7 @@ MA_API void ma_spatializer_listener_set_world_up(ma_spatializer_listener* pListe
         return;
     }
 
-    pListener->config.worldUp = ma_vec3f_init_3f(x, y, z);
+    ma_atomic_vec3f_set(&pListener->worldUp, ma_vec3f_init_3f(x, y, z));
 }
 
 MA_API ma_vec3f ma_spatializer_listener_get_world_up(const ma_spatializer_listener* pListener)
@@ -50023,7 +50025,7 @@ MA_API ma_vec3f ma_spatializer_listener_get_world_up(const ma_spatializer_listen
         return ma_vec3f_init_3f(0, 1, 0);
     }
 
-    return pListener->config.worldUp;
+    return ma_atomic_vec3f_get((ma_atomic_vec3f*)&pListener->worldUp);
 }
 
 MA_API void ma_spatializer_listener_set_enabled(ma_spatializer_listener* pListener, ma_bool32 isEnabled)
@@ -50969,7 +50971,7 @@ MA_API void ma_spatializer_get_relative_position_and_direction(const ma_spatiali
         a cross product.
         */
         axisZ = ma_vec3f_normalize(listenerDirection);                                  /* Normalization required here because we can't trust the caller. */
-        axisX = ma_vec3f_normalize(ma_vec3f_cross(axisZ, pListener->config.worldUp));   /* Normalization required here because the world up vector may not be perpendicular with the forward vector. */
+        axisX = ma_vec3f_normalize(ma_vec3f_cross(axisZ, ma_spatializer_listener_get_world_up(pListener)));   /* Normalization required here because the world up vector may not be perpendicular with the forward vector. */
 
         /*
         The calculation of axisX above can result in a zero-length vector if the listener is

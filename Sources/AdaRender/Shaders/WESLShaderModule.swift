@@ -69,7 +69,6 @@ extension ShaderModule {
     }
 }
 
-
 extension ShaderGraphMaterial {
     /// Replaces the fragment stage of `base` using a WESL template.
     /// The graph's WGSL replaces the template's `// ADA_GRAPH_SOURCE_MARKER` line.

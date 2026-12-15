@@ -149,6 +149,8 @@ def build_checks(root, paths, config, paths_file, logs, quick=False, runtime=Non
                 test_timeout = limit
                 if sys.platform == "win32":
                     test_options = ["--skip-build", "--no-parallel"]
+                    if package == "Editor":
+                        test_timeout = config.get("windows_editor_test_timeout_seconds", limit)
                 elif sys.platform == "darwin":
                     test_options = ["--skip-build", "--no-parallel"]
                     if package == ".":
@@ -177,7 +179,11 @@ def build_checks(root, paths, config, paths_file, logs, quick=False, runtime=Non
                                 cwd="Editor/WebUI", tests=True, timeout=timeout))
             checks.append(Check("web-localization", "style", ["node", "scripts/check-localization.mjs"], cwd="Editor/WebUI", timeout=timeout))
     if not quick and "gpu" in profiles:
-        gpu_timeout = config.get("macos_gpu_timeout_seconds", timeout) if sys.platform == "darwin" else timeout
+        gpu_timeout = timeout
+        if sys.platform == "win32":
+            gpu_timeout = config.get("windows_gpu_timeout_seconds", timeout)
+        elif sys.platform == "darwin":
+            gpu_timeout = config.get("macos_gpu_timeout_seconds", timeout)
         checks.append(Check("gpu", "dynamic", ["bash", "script/validate_gpu.sh"], timeout=gpu_timeout,
                             tests=True, env={"ADAENGINE_GPU_TEST_FILTER": ""}, required_output=[
                                 r"Test rendersLayoutsAndPickingWithSAGA\(\).*passed",

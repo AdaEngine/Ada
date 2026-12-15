@@ -1,13 +1,24 @@
 [
   {
     "id": "EditorGuide",
-    "title": "AdaEditor Guide",
+    "title": "Ada Studio guide",
     "section": "Editor",
-    "source": "Editor/Documentation/EditorGuide.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioGuide.md",
     "blocks": [
       {
         "kind": "text",
-        "text": "Native control appearance follows the [Studio control design rules](Design/Controls.md):\nvisible action surfaces and states, themed fields, colored vector-axis badges and overflow indicators.",
+        "text": "Use the Shader Editor to write Godot or WESL shaders below the scene and edit sprite and camera parameters.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Shader Editor",
+            "destination": "ShaderEditor"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "Create a project, edit its scenes and run your game on desktop or in the browser.",
         "level": 0,
         "links": []
       },
@@ -286,9 +297,14 @@
       },
       {
         "kind": "text",
-        "text": "Search the public catalog, choose a category, and sort the results. Select a cover to see\nthe author, license, and other gallery images. Use **Download ZIP** to save the\npackage into a folder you choose. To inspect a model, extract the archive and use\n**Preview local GLB** to open a compatible file. Tools with Studio plugin packages\ncan be added using **Install local plugin ZIP** and the usual project permissions.",
+        "text": "Search the public catalog, choose a category, and sort the results. For a game idea,\nask Ada AI to find assets by role.\nSelect a cover to see\nthe author, license, and other gallery images. Use **Download ZIP** to save the\npackage into a folder you choose. To inspect a model, extract the archive and use\n**Preview local GLB** to open a compatible file. Tools with Studio plugin packages\ncan be added using **Install local plugin ZIP** and the usual project permissions.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Ada AI to find assets by role",
+            "destination": "CloudAI"
+          }
+        ]
       },
       {
         "kind": "text",
@@ -419,11 +435,11 @@
       },
       {
         "kind": "text",
-        "text": "For decoration attached to a terrain asset, see Mesh Instancing in the terrain\nguide.",
+        "text": "For decoration attached to a terrain asset, see mesh instancing.",
         "level": 0,
         "links": [
           {
-            "title": "Mesh Instancing in the terrain\nguide",
+            "title": "mesh instancing",
             "destination": "EditorTerrain"
           }
         ]
@@ -597,15 +613,15 @@
       },
       {
         "kind": "text",
-        "text": "Read Getting Started with AdaScript, then AdaScript Language and AdaScript ECS.",
+        "text": "Read Getting started with AdaScript, then AdaScript language and AdaScript ECS.",
         "level": 0,
         "links": [
           {
-            "title": "Getting Started with AdaScript",
+            "title": "Getting started with AdaScript",
             "destination": "GettingStartedWithAdaScript"
           },
           {
-            "title": "AdaScript Language",
+            "title": "AdaScript language",
             "destination": "AdaScriptLanguage"
           },
           {
@@ -645,6 +661,25 @@
         "text": "Additional Resources",
         "level": 2,
         "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Tutorials\n• Navigation\n• Multiplayer",
+        "level": 0,
+        "links": [
+          {
+            "title": "Tutorials",
+            "destination": "https://docs.adaengine.org/tutorials/adaengine/"
+          },
+          {
+            "title": "Navigation",
+            "destination": "https://docs.adaengine.org/adanavigation/"
+          },
+          {
+            "title": "Multiplayer",
+            "destination": "https://docs.adaengine.org/adamultiplayer/"
+          }
+        ]
       },
       {
         "kind": "text",
@@ -703,18 +738,429 @@
       },
       {
         "kind": "heading",
-        "text": "Tutorials",
+        "text": "Documentation editions",
         "level": 3,
         "links": []
       },
       {
         "kind": "text",
-        "text": "• AdaEngine",
+        "text": "• Choose a documentation version",
         "level": 0,
         "links": [
           {
-            "title": "AdaEngine",
-            "destination": "AdaEngine"
+            "title": "Choose a documentation version",
+            "destination": "https://docs.adaengine.org/adaengine/documentationversions/"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Getting started with Ada Studio",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Ada Studio guide\n• Ada Studio CLI\n• Ada Studio Web\n• Develop Ada Studio for the web\n• Examples in the Studio HUB\n• Large scene loading\n• Git and Lore in Ada Studio\n• Tests and terminal\n• Debugging in AdaEditor\n• Ada Script Language Server\n• Find references from the code editor\n• AdaScript style checks\n• Notifications and Activity\n• Inspector groups and scene hierarchy\n• Edit numeric fields\n• NumberInput for AdaUI and AdaEditor\n• Texture import settings\n• AdaEditor achievements\n• Game Performance panel\n• Studio interaction flows\n• Windows Studio performance\n• Studio tools with .ui panels\n• Tweaks",
+        "level": 0,
+        "links": [
+          {
+            "title": "Ada Studio guide",
+            "destination": "EditorGuide"
+          },
+          {
+            "title": "Ada Studio CLI",
+            "destination": "CLI"
+          },
+          {
+            "title": "Ada Studio Web",
+            "destination": "StudioWeb"
+          },
+          {
+            "title": "Develop Ada Studio for the web",
+            "destination": "https://docs.adaengine.org/adaengine/studiowebdevelopment/"
+          },
+          {
+            "title": "Examples in the Studio HUB",
+            "destination": "https://docs.adaengine.org/adaengine/studioexamples/"
+          },
+          {
+            "title": "Large scene loading",
+            "destination": "https://docs.adaengine.org/adaengine/studiosceneloading/"
+          },
+          {
+            "title": "Git and Lore in Ada Studio",
+            "destination": "https://docs.adaengine.org/adaengine/studiosourcecontrol/"
+          },
+          {
+            "title": "Tests and terminal",
+            "destination": "https://docs.adaengine.org/adaengine/studioworkbenchpanels/"
+          },
+          {
+            "title": "Debugging in AdaEditor",
+            "destination": "https://docs.adaengine.org/adaengine/studiodebugging/"
+          },
+          {
+            "title": "Ada Script Language Server",
+            "destination": "https://docs.adaengine.org/adaengine/studiogravitylanguageserver/"
+          },
+          {
+            "title": "Find references from the code editor",
+            "destination": "CodeReferenceCounts"
+          },
+          {
+            "title": "AdaScript style checks",
+            "destination": "https://docs.adaengine.org/adaengine/studioadascriptlint/"
+          },
+          {
+            "title": "Notifications and Activity",
+            "destination": "https://docs.adaengine.org/adaengine/studionotifications/"
+          },
+          {
+            "title": "Inspector groups and scene hierarchy",
+            "destination": "InspectorGroups"
+          },
+          {
+            "title": "Edit numeric fields",
+            "destination": "NumericFields"
+          },
+          {
+            "title": "NumberInput for AdaUI and AdaEditor",
+            "destination": "https://docs.adaengine.org/adaengine/studionumberinput/"
+          },
+          {
+            "title": "Texture import settings",
+            "destination": "https://docs.adaengine.org/adaengine/studiotexturesettings/"
+          },
+          {
+            "title": "AdaEditor achievements",
+            "destination": "https://docs.adaengine.org/adaengine/studioachievements/"
+          },
+          {
+            "title": "Game Performance panel",
+            "destination": "https://docs.adaengine.org/adaengine/studioperformancepanel/"
+          },
+          {
+            "title": "Studio interaction flows",
+            "destination": "StudioInteractionFlows"
+          },
+          {
+            "title": "Windows Studio performance",
+            "destination": "https://docs.adaengine.org/adaengine/studiowindowsperformance/"
+          },
+          {
+            "title": "Studio tools with .ui panels",
+            "destination": "StudioTools"
+          },
+          {
+            "title": "Tweaks",
+            "destination": "Tweaks"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Scenes, animation and gameplay",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Edit terrain in Ada Studio\n• Build a level with CSG\n• Editing bone animation\n• Spine 2D in Studio\n• Sprite layout and tile orientation\n• Write shaders under the scene\n• Shader Graph\n• Movie Maker in Ada Studio\n• UI scenes\n• Procedural rigs in AdaScript\n• AdaScript gameplay recipes",
+        "level": 0,
+        "links": [
+          {
+            "title": "Edit terrain in Ada Studio",
+            "destination": "EditorTerrain"
+          },
+          {
+            "title": "Build a level with CSG",
+            "destination": "CSG"
+          },
+          {
+            "title": "Editing bone animation",
+            "destination": "EditorAnimationAuthoring"
+          },
+          {
+            "title": "Spine 2D in Studio",
+            "destination": "https://docs.adaengine.org/adaengine/studiospine2d/"
+          },
+          {
+            "title": "Sprite layout and tile orientation",
+            "destination": "https://docs.adaengine.org/adaengine/studiospritelayout/"
+          },
+          {
+            "title": "Write shaders under the scene",
+            "destination": "ShaderEditor"
+          },
+          {
+            "title": "Shader Graph",
+            "destination": "https://docs.adaengine.org/adaengine/studioshadergraph/"
+          },
+          {
+            "title": "Movie Maker in Ada Studio",
+            "destination": "https://docs.adaengine.org/adaengine/studiomoviemaker/"
+          },
+          {
+            "title": "UI scenes",
+            "destination": "UIScenes"
+          },
+          {
+            "title": "Procedural rigs in AdaScript",
+            "destination": "https://docs.adaengine.org/adaengine/studioproceduralrigging/"
+          },
+          {
+            "title": "AdaScript gameplay recipes",
+            "destination": "AdaScriptGameplayRecipes"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Agents and automation",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Agent Interface\n• Agent catalog\n• Genre skills for game-building agents\n• AI-assisted 3D work in Ada Studio\n• Game interfaces built by the Studio agent\n• Game development workflows in Ada Studio\n• AI-assisted pixel art in Ada Studio\n• Mobile agent feedback and reference tools\n• Mobile Studio agent settings\n• Ada AI in Cloud Pro\n• Interactive agent UI",
+        "level": 0,
+        "links": [
+          {
+            "title": "Agent Interface",
+            "destination": "AgentInterface"
+          },
+          {
+            "title": "Agent catalog",
+            "destination": "AgentCatalog"
+          },
+          {
+            "title": "Genre skills for game-building agents",
+            "destination": "https://docs.adaengine.org/adaengine/studioagentgenreskills/"
+          },
+          {
+            "title": "AI-assisted 3D work in Ada Studio",
+            "destination": "Agent3DWorkflow"
+          },
+          {
+            "title": "Game interfaces built by the Studio agent",
+            "destination": "AgentGameUI"
+          },
+          {
+            "title": "Game development workflows in Ada Studio",
+            "destination": "AgentGameWorkflows"
+          },
+          {
+            "title": "AI-assisted pixel art in Ada Studio",
+            "destination": "AgentPixelArt"
+          },
+          {
+            "title": "Mobile agent feedback and reference tools",
+            "destination": "MobileAgentTools"
+          },
+          {
+            "title": "Mobile Studio agent settings",
+            "destination": "https://docs.adaengine.org/adaengine/studiomobileagentharness/"
+          },
+          {
+            "title": "Ada AI in Cloud Pro",
+            "destination": "CloudAI"
+          },
+          {
+            "title": "Interactive agent UI",
+            "destination": "A2UI"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Build and publish",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Build & Export settings\n• Android export and run\n• Ada Studio Mobile for Android\n• Community publishing\n• Ada Studio VR",
+        "level": 0,
+        "links": [
+          {
+            "title": "Build & Export settings",
+            "destination": "BuildExport"
+          },
+          {
+            "title": "Android export and run",
+            "destination": "https://docs.adaengine.org/adaengine/studioandroid/"
+          },
+          {
+            "title": "Ada Studio Mobile for Android",
+            "destination": "https://docs.adaengine.org/adaengine/studioandroidmobile/"
+          },
+          {
+            "title": "Community publishing",
+            "destination": "https://docs.adaengine.org/adaengine/studiocommunitypublishing/"
+          },
+          {
+            "title": "Ada Studio VR",
+            "destination": "https://docs.adaengine.org/adaengine/studiovrstudio/"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "2D, audio and scripting",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• A2UI for AdaUI\n• AdaScript identifiers\n• AdaUI animation transactions and presentation transitions\n• Skeletal animation graphs\n• Audio\n• Play world sounds and music\n• Camera 2D\n• 2D physics\n• Advanced 2D physics and large-world coordinates\n• Spine 2D animation\n• Sprite Animation\n• Particle FX\n• Pixel-perfect rendering\n• Sprite GPU instancing",
+        "level": 0,
+        "links": [
+          {
+            "title": "A2UI for AdaUI",
+            "destination": "https://docs.adaengine.org/adaengine/enginea2ui/"
+          },
+          {
+            "title": "AdaScript identifiers",
+            "destination": "https://docs.adaengine.org/adaengine/engineadascriptidentifiers/"
+          },
+          {
+            "title": "AdaUI animation transactions and presentation transitions",
+            "destination": "https://docs.adaengine.org/adaengine/engineadauianimations/"
+          },
+          {
+            "title": "Skeletal animation graphs",
+            "destination": "https://docs.adaengine.org/adaengine/engineanimationgraphs/"
+          },
+          {
+            "title": "Audio",
+            "destination": "https://docs.adaengine.org/adaengine/engineaudio/"
+          },
+          {
+            "title": "Play world sounds and music",
+            "destination": "AudioPlayback"
+          },
+          {
+            "title": "Camera 2D",
+            "destination": "https://docs.adaengine.org/adaengine/enginecamera2d/"
+          },
+          {
+            "title": "2D physics",
+            "destination": "https://docs.adaengine.org/adaengine/enginephysics2d/"
+          },
+          {
+            "title": "Advanced 2D physics and large-world coordinates",
+            "destination": "https://docs.adaengine.org/adaengine/enginephysics2dadvanced/"
+          },
+          {
+            "title": "Spine 2D animation",
+            "destination": "https://docs.adaengine.org/adaengine/enginespine2d/"
+          },
+          {
+            "title": "Sprite Animation",
+            "destination": "https://docs.adaengine.org/adaengine/enginespriteanimation/"
+          },
+          {
+            "title": "Particle FX",
+            "destination": "https://docs.adaengine.org/adaengine/engineparticlefx/"
+          },
+          {
+            "title": "Pixel-perfect rendering",
+            "destination": "https://docs.adaengine.org/adaengine/enginepixelperfect/"
+          },
+          {
+            "title": "Sprite GPU instancing",
+            "destination": "https://docs.adaengine.org/adaengine/enginespriteinstancing/"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "3D rendering",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Baked diffuse lightmaps and spatial irradiance probes\n• Environment color correction\n• Static world distance fields\n• Dynamic local-light irradiance probes\n• 3D particles: smoke, rain and snow\n• Portable world-space path tracing\n• Diffuse transport, shadows and portable temporal reconstruction\n• Spatial upscaling\n• Voxels",
+        "level": 0,
+        "links": [
+          {
+            "title": "Baked diffuse lightmaps and spatial irradiance probes",
+            "destination": "https://docs.adaengine.org/adaengine/enginebakedgi/"
+          },
+          {
+            "title": "Environment color correction",
+            "destination": "https://docs.adaengine.org/adaengine/enginecolorcorrection/"
+          },
+          {
+            "title": "Static world distance fields",
+            "destination": "https://docs.adaengine.org/adaengine/enginedistancefields3d/"
+          },
+          {
+            "title": "Dynamic local-light irradiance probes",
+            "destination": "https://docs.adaengine.org/adaengine/enginedynamicgi/"
+          },
+          {
+            "title": "3D particles: smoke, rain and snow",
+            "destination": "https://docs.adaengine.org/adaengine/engineparticles3d/"
+          },
+          {
+            "title": "Portable world-space path tracing",
+            "destination": "https://docs.adaengine.org/adaengine/enginepathtracing/"
+          },
+          {
+            "title": "Diffuse transport, shadows and portable temporal reconstruction",
+            "destination": "https://docs.adaengine.org/adaengine/enginerenderingfoundation/"
+          },
+          {
+            "title": "Spatial upscaling",
+            "destination": "https://docs.adaengine.org/adaengine/enginespatialupscaling/"
+          },
+          {
+            "title": "Voxels",
+            "destination": "https://docs.adaengine.org/adaengine/enginevoxels/"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Development and profiling",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Linux development\n• AdaEngine developer CLI\n• Comparing Horde Survival profiles\n• Native Android apps\n• Meshlet preparation v1\n• AdaPlayer preview\n• ECS storage: in-place mutation and component lifetime",
+        "level": 0,
+        "links": [
+          {
+            "title": "Linux development",
+            "destination": "https://docs.adaengine.org/adaengine/enginelinux/"
+          },
+          {
+            "title": "AdaEngine developer CLI",
+            "destination": "https://docs.adaengine.org/adaengine/enginetooling/"
+          },
+          {
+            "title": "Comparing Horde Survival profiles",
+            "destination": "https://docs.adaengine.org/adaengine/enginehordesurvival/"
+          },
+          {
+            "title": "Native Android apps",
+            "destination": "https://docs.adaengine.org/adaengine/androidapps/"
+          },
+          {
+            "title": "Meshlet preparation v1",
+            "destination": "https://docs.adaengine.org/adaengine/meshletpreparation/"
+          },
+          {
+            "title": "AdaPlayer preview",
+            "destination": "https://docs.adaengine.org/adaengine/playerpreview/"
+          },
+          {
+            "title": "ECS storage: in-place mutation and component lifetime",
+            "destination": "https://docs.adaengine.org/adaengine/ecsstoragebenchmark/"
           }
         ]
       },
@@ -726,7 +1172,7 @@
       },
       {
         "kind": "text",
-        "text": "• AdaEngine 1.1 release guides\n• Building Ada\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Dynamic global illumination\n• Camera Look Presets\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• MetalFX Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• Compile modular WESL shaders",
+        "text": "• AdaEngine 1.1 release guides\n• Building Ada\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Dynamic global illumination\n• Camera Look Presets\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• MetalFX Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• Compile modular WESL shaders\n• Import a Godot sprite shader\n• Write a 2D camera post-effect",
         "level": 0,
         "links": [
           {
@@ -820,6 +1266,14 @@
           {
             "title": "Compile modular WESL shaders",
             "destination": "WESLShaders"
+          },
+          {
+            "title": "Import a Godot sprite shader",
+            "destination": "GodotCanvasShaders"
+          },
+          {
+            "title": "Write a 2D camera post-effect",
+            "destination": "CameraPostEffects"
           }
         ]
       }
@@ -1349,12 +1803,16 @@
       },
       {
         "kind": "text",
-        "text": "For the full contributing guide, see:\\n- CONTRIBUTING.md",
+        "text": "For a source build, see Building Ada. For local development commands, see AdaEngine developer CLI.",
         "level": 0,
         "links": [
           {
-            "title": "CONTRIBUTING.md",
-            "destination": "https://github.com/AdaEngine/AdaEngine/blob/main/CONTRIBUTING.md"
+            "title": "Building Ada",
+            "destination": "Building"
+          },
+          {
+            "title": "AdaEngine developer CLI",
+            "destination": "https://docs.adaengine.org/adaengine/enginetooling/"
           }
         ]
       }
@@ -2725,7 +3183,7 @@
     "id": "StudioWeb",
     "title": "Ada Studio Web",
     "section": "Editor",
-    "source": "Editor/Documentation/StudioWeb.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioWeb.md",
     "blocks": [
       {
         "kind": "text",
@@ -3106,9 +3564,14 @@
       },
       {
         "kind": "text",
-        "text": "Use the real Cloud services for project creation and persistence. A static server\ncannot handle `/v1/workspaces` or sign-in. From `Editor/WebUI`, run\n`npm run dev:setup` once, then `npm run dev`. The isolated stack serves Studio at\n`http://localhost:8080/studio/`, normal Cloud sign-in at `/cloud`, and email codes\nat `http://127.0.0.1:28088/`. It keeps PostgreSQL, Redis, Kafka and mirrored S3\nobjects in ignored local state. See [WebUI development](../WebUI/README.md) for\nprerequisites, the separate Player export, ports and restart checks.",
+        "text": "Use the real Cloud services for project creation and persistence. A static server\ncannot handle `/v1/workspaces` or sign-in. From `Editor/WebUI`, run\n`npm run dev:setup` once, then `npm run dev`. The isolated stack serves Studio at\n`http://localhost:8080/studio/`, normal Cloud sign-in at `/cloud`, and email codes\nat `http://127.0.0.1:28088/`. It keeps PostgreSQL, Redis, Kafka and mirrored S3\nobjects in ignored local state. See Develop Ada Studio for the web for\nprerequisites, the separate Player export, ports and restart checks.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Develop Ada Studio for the web",
+            "destination": "https://docs.adaengine.org/adaengine/studiowebdevelopment/"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -3118,7 +3581,7 @@
       },
       {
         "kind": "text",
-        "text": "Use Swift 6.3.2 with its `swift-6.3.2-RELEASE_wasm` SDK on Linux/macOS (WSL on\nWindows), plus the pinned Tint host tool:",
+        "text": "Use Swift 6.3.2 with its `swift-6.3.2-RELEASE_wasm` SDK on Linux/macOS (WSL on\nWindows).",
         "level": 0,
         "links": []
       },
@@ -3130,7 +3593,7 @@
       },
       {
         "kind": "text",
-        "text": "The command copies the DOM build to `studio/` and exports `player/` using the existing\n`export-web` plugin. `--legacy-wasm-editor` additionally builds the older AdaUI shell\ninstead of the DOM frontend. `--prepare-only` installs entrypoints into existing\nexports; `--ui-dist` selects an already built DOM bundle. For frontend-only edits,\nrun `pnpm build` and `python3 script/prepare_studio_frontend.py --output dist/studio-web`\nwithout rebuilding Swift. The helper removes non-runtime debug/name custom sections\nfrom the player and writes `AdaWebPlayer.wasm.gz`; configure the static server to\nserve precompressed gzip files with `Content-Encoding: gzip`. The helper verifies/prepares Tint and propagates the\nselected Swift toolchain to plugin subprocesses. Each allowed Studio origin needs its own\n`--studio-origin`. `ADAENGINE_YAMS_PACKAGE_PATH` can select an already prepared\nWASI dependency; otherwise the helper creates a pinned private Yams copy with the\nWASI binary64 precision constant. It never rewrites shared dependency checkouts.",
+        "text": "The command copies the DOM build to `studio/` and exports `player/` using the existing\n`export-web` plugin. `--legacy-wasm-editor` additionally builds the older AdaUI shell\ninstead of the DOM frontend. `--prepare-only` installs entrypoints into existing\nexports; `--ui-dist` selects an already built DOM bundle. For frontend-only edits,\nrun `pnpm build` and `python3 script/prepare_studio_frontend.py --output dist/studio-web`\nwithout rebuilding Swift. The helper removes non-runtime debug/name custom sections\nfrom the player and writes `AdaWebPlayer.wasm.gz`; configure the static server to\nserve precompressed gzip files with `Content-Encoding: gzip`. The helper propagates the\nselected Swift toolchain to plugin subprocesses. Each allowed Studio origin needs its own\n`--studio-origin`. `ADAENGINE_YAMS_PACKAGE_PATH` can select an already prepared\nWASI dependency; otherwise the helper creates a pinned private Yams copy with the\nWASI binary64 precision constant. It never rewrites shared dependency checkouts.",
         "level": 0,
         "links": []
       },
@@ -3262,19 +3725,13 @@
       },
       {
         "kind": "text",
-        "text": "The second command belongs in the Cloud checkout. Its workspace integration suite\nrequires a disposable PostgreSQL database, Redis and private S3-compatible storage;\nsee the Cloud guide. Run `script/validate_webgpu.sh` with a compatible native\nSwan/Dawn configuration and build native Studio after shared-code changes.",
+        "text": "The second command belongs in the Cloud checkout. Its workspace integration suite\nrequires a disposable PostgreSQL database, Redis and private S3-compatible storage;\nsee the Cloud guide. Run `script/validate_webgpu.sh` with a compatible native\nSAGA configuration and build native Studio after shared-code changes.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
         "text": "The browser release gate also requires real WebGPU frames, keyboard/text input,\n2D/3D scene edits, recovery/conflict handling and an end-to-end publication in the\ntest environment. Compilation or deterministic provider fixtures alone do not\nestablish live-provider, audio or hosted moderation acceptance.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "Local verification results and remaining hosted release gates are recorded in\n[StudioWebValidation.md](StudioWebValidation.md).",
         "level": 0,
         "links": []
       },
@@ -3308,7 +3765,7 @@
     "id": "MobileAgentTools",
     "title": "Mobile agent feedback and reference tools",
     "section": "Editor",
-    "source": "Editor/Documentation/MobileAgentTools.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioMobileAgentTools.md",
     "blocks": [
       {
         "kind": "text",
@@ -3602,7 +4059,7 @@
     "id": "EditorAnimationAuthoring",
     "title": "Editing bone animation",
     "section": "Editor",
-    "source": "Editor/Documentation/AnimationAuthoring.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAnimationAuthoring.md",
     "blocks": [
       {
         "kind": "heading",
@@ -3618,7 +4075,7 @@
       },
       {
         "kind": "text",
-        "text": "An overflowing Inspector or Model hierarchy shows a scroll indicator. Resize the\npanel or scroll to reach the remaining controls. The detailed contributor rules are\nin [Studio control design](Design/Controls.md).",
+        "text": "An overflowing Inspector or Model hierarchy shows a scroll indicator. Resize the\npanel or scroll to reach the remaining controls. The detailed contributor rules are\nin Studio control design.",
         "level": 0,
         "links": []
       },
@@ -4015,7 +4472,7 @@
     "id": "CodeReferenceCounts",
     "title": "Find references from the code editor",
     "section": "Editor",
-    "source": "Editor/Documentation/CodeReferenceCounts.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioCodeReferenceCounts.md",
     "blocks": [
       {
         "kind": "text",
@@ -4089,7 +4546,7 @@
     "id": "UIScenes",
     "title": "UI scenes",
     "section": "Editor",
-    "source": "Editor/Documentation/UIScenes.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioUIScenes.md",
     "blocks": [
       {
         "kind": "text",
@@ -4183,9 +4640,18 @@
       },
       {
         "kind": "text",
-        "text": "See [BoundLabel.ui](../../Documentation/Examples/UIScenes/Assets/BoundLabel.ui)\nand [HUD.ada](../../Documentation/Examples/UIScenes/Scripts/HUD.ada) for a minimal pair.",
+        "text": "See BoundLabel.ui\nand HUD.ada for a minimal pair.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "BoundLabel.ui",
+            "destination": "https://github.com/AdaEngine/Ada/blob/main/Documentation/Examples/UIScenes/Assets/BoundLabel.ui"
+          },
+          {
+            "title": "HUD.ada",
+            "destination": "https://github.com/AdaEngine/Ada/blob/main/Documentation/Examples/UIScenes/Scripts/HUD.ada"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -4315,9 +4781,14 @@
       },
       {
         "kind": "text",
-        "text": "See [the inventory example](../../Documentation/Examples/UIScenes) for Grid,\nForEach, a nested ItemCard.ui and an explicitly exported Swift badge. The example\nis a SwiftPM library that can be opened in the editor or linked into a game.",
+        "text": "See the inventory example for Grid,\nForEach, a nested ItemCard.ui and an explicitly exported Swift badge. The example\nis a SwiftPM library that can be opened in the editor or linked into a game.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "the inventory example",
+            "destination": "https://github.com/AdaEngine/Ada/tree/main/Documentation/Examples/UIScenes"
+          }
+        ]
       }
     ]
   },
@@ -4325,7 +4796,7 @@
     "id": "AgentInterface",
     "title": "Agent Interface",
     "section": "Editor",
-    "source": "Editor/Documentation/AgentInterface.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAgentInterface.md",
     "blocks": [
       {
         "kind": "text",
@@ -4477,7 +4948,7 @@
     "id": "AgentCatalog",
     "title": "Agent catalog",
     "section": "Editor",
-    "source": "Editor/Documentation/AgentCatalog.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAgentCatalog.md",
     "blocks": [
       {
         "kind": "text",
@@ -4485,12 +4956,12 @@
         "level": 0,
         "links": [
           {
-            "title": "official ACP Registry",
-            "destination": "https://agentclientprotocol.com/get-started/registry"
-          },
-          {
             "title": "ACP connection arguments and environment",
             "destination": "AgentCatalog"
+          },
+          {
+            "title": "official ACP Registry",
+            "destination": "https://agentclientprotocol.com/get-started/registry"
           }
         ]
       },
@@ -4638,9 +5109,14 @@
       },
       {
         "kind": "text",
-        "text": "A bundled genre library backs the workflow: 69 genre skills plus shared\nmatching, mashup and art-direction skills, loaded on demand when a brief names\nor implies a genre. See [Genre skills for game-building agents](AgentGenreSkills.md).",
+        "text": "A bundled genre library backs the workflow: 69 genre skills plus shared\nmatching, mashup and art-direction skills, loaded on demand when a brief names\nor implies a genre. See Genre skills for game-building agents.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Genre skills for game-building agents",
+            "destination": "https://docs.adaengine.org/adaengine/studioagentgenreskills/"
+          }
+        ]
       },
       {
         "kind": "text",
@@ -4687,7 +5163,7 @@
     "id": "AgentGameWorkflows",
     "title": "Game development workflows in Ada Studio",
     "section": "Editor",
-    "source": "Editor/Documentation/AgentGameWorkflows.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAgentGameWorkflows.md",
     "blocks": [
       {
         "kind": "text",
@@ -4870,7 +5346,7 @@
     "id": "AgentGameUI",
     "title": "Game interfaces built by the Studio agent",
     "section": "Editor",
-    "source": "Editor/Documentation/AgentGameUI.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAgentGameUI.md",
     "blocks": [
       {
         "kind": "text",
@@ -4975,9 +5451,13 @@
       },
       {
         "kind": "text",
-        "text": "• [Genre skills for game-building agents](AgentGenreSkills.md)\n• Agent catalog",
+        "text": "• Genre skills for game-building agents\n• Agent catalog",
         "level": 0,
         "links": [
+          {
+            "title": "Genre skills for game-building agents",
+            "destination": "https://docs.adaengine.org/adaengine/studioagentgenreskills/"
+          },
           {
             "title": "Agent catalog",
             "destination": "AgentCatalog"
@@ -4990,7 +5470,7 @@
     "id": "Agent3DWorkflow",
     "title": "AI-assisted 3D work in Ada Studio",
     "section": "Editor",
-    "source": "Editor/Documentation/Agent3DWorkflow.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAgent3DWorkflow.md",
     "blocks": [
       {
         "kind": "text",
@@ -5123,7 +5603,7 @@
     "id": "AgentPixelArt",
     "title": "AI-assisted pixel art in Ada Studio",
     "section": "Editor",
-    "source": "Editor/Documentation/AgentPixelArt.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAgentPixelArt.md",
     "blocks": [
       {
         "kind": "text",
@@ -5197,7 +5677,7 @@
     "id": "A2UI",
     "title": "Interactive agent UI",
     "section": "Editor",
-    "source": "Editor/Documentation/A2UI.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioA2UI.md",
     "blocks": [
       {
         "kind": "text",
@@ -5243,9 +5723,14 @@
       },
       {
         "kind": "text",
-        "text": "The catalog supports Text, Row, Column, Button, TextField, Toggle, a single-string\nChoicePicker, and numeric Slider, with absolute JSON Pointer bindings and server\nevent actions. Required/range checks show inline errors and disable invalid\nsubmit buttons. Checks and controls survive the `.ui` authoring handoff.\nIt does not advertise the Basic Catalog, executable code, general/local functions, collection templates, or\narbitrary modifiers. See the engine's `Documentation/A2UI.md` for schema details.",
+        "text": "The catalog supports Text, Row, Column, Button, TextField, Toggle, a single-string\nChoicePicker, and numeric Slider, with absolute JSON Pointer bindings and server\nevent actions. Required/range checks show inline errors and disable invalid\nsubmit buttons. Checks and controls survive the `.ui` authoring handoff.\nIt does not advertise the Basic Catalog, executable code, general/local functions, collection templates, or\narbitrary modifiers. See A2UI for AdaUI for schema details.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "A2UI for AdaUI",
+            "destination": "https://docs.adaengine.org/adaengine/enginea2ui/"
+          }
+        ]
       },
       {
         "kind": "text",
@@ -5397,7 +5882,7 @@
     "id": "AdaScriptGameplayRecipes",
     "title": "AdaScript gameplay recipes",
     "section": "Editor",
-    "source": "Editor/Documentation/AdaScriptGameplayRecipes.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAdaScriptGameplayRecipes.md",
     "blocks": [
       {
         "kind": "text",
@@ -5407,7 +5892,7 @@
       },
       {
         "kind": "text",
-        "text": "The complete game that uses all of them is the bundled example `side-scroller-3d`: a 3D side-scroller in about twenty small files with a scene, a HUD, sounds and tests. Find it with `editor.examples.list` (query \"3D game\", \"side scroller\", \"flappy\" or \"runner\") and read it with `editor.examples.read`. Blocks marked `// recipe` below are compiled by Studio's test suite, so they are safe to copy. Studio's pure AdaScript projects accept `@resource` structs, bound with `@res`; the example nevertheless keeps shared data (round state, intent, cues) in `@component` structs on one \"Game\" entity in the scene, read with `@query`, so the scene can author it and tests can read it. Syntax follows ADR-0001 to ADR-0003 (annotations and modules, ECS queries, components and resources); see AdaScript ECS and AdaScript Language.",
+        "text": "The complete game that uses all of them is the bundled example `side-scroller-3d`: a 3D side-scroller in about twenty small files with a scene, a HUD, sounds and tests. In desktop Studio, find it with `editor.examples.list` (query \"3D game\", \"side scroller\", \"flappy\" or \"runner\") and read it with `editor.examples.read`. In Web Studio, inspect the current project with `editor_project_files`, `editor_file_read` and `editor_scene_get`. Blocks marked `// recipe` below are compiled by Studio's test suite, so they are safe to copy. Studio's pure AdaScript projects accept `@resource` structs, bound with `@res`; the example nevertheless keeps shared data (round state, intent, cues) in `@component` structs on one \"Game\" entity in the scene, read with `@query`, so the scene can author it and tests can read it. Syntax follows ADR-0001 to ADR-0003 (annotations and modules, ECS queries, components and resources); see AdaScript ECS and AdaScript language.",
         "level": 0,
         "links": [
           {
@@ -5415,7 +5900,7 @@
             "destination": "AdaScriptECS"
           },
           {
-            "title": "AdaScript Language",
+            "title": "AdaScript language",
             "destination": "AdaScriptLanguage"
           }
         ]
@@ -5594,7 +6079,7 @@
     "id": "InspectorGroups",
     "title": "Inspector groups and scene hierarchy",
     "section": "Editor",
-    "source": "Editor/Documentation/InspectorGroups.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioInspectorGroups.md",
     "blocks": [
       {
         "kind": "text",
@@ -5662,7 +6147,7 @@
     "id": "NumericFields",
     "title": "Edit numeric fields",
     "section": "Editor",
-    "source": "Editor/Documentation/NumericFields.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioNumericFields.md",
     "blocks": [
       {
         "kind": "text",
@@ -5700,7 +6185,7 @@
     "id": "BuildExport",
     "title": "Build & Export settings",
     "section": "Editor",
-    "source": "Editor/Documentation/BuildExport.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioBuildExport.md",
     "blocks": [
       {
         "kind": "heading",
@@ -5842,9 +6327,14 @@
       },
       {
         "kind": "text",
-        "text": "Android retains the existing `AdaStudio.Android.Tools` preference key. JDK home\naffects Java/signing tools; Gradle is optional because the built-in APK exporter\nuses Android tools directly. See [Android setup](Android.md).",
+        "text": "Android retains the existing `AdaStudio.Android.Tools` preference key. JDK home\naffects Java/signing tools; Gradle is optional because the built-in APK exporter\nuses Android tools directly. See Android setup.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Android setup",
+            "destination": "https://docs.adaengine.org/adaengine/studioandroid/"
+          }
+        ]
       },
       {
         "kind": "text",
@@ -5858,8 +6348,14 @@
     "id": "CLI",
     "title": "Ada Studio CLI",
     "section": "Editor",
-    "source": "Editor/Documentation/CLI.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioCLI.md",
     "blocks": [
+      {
+        "kind": "text",
+        "text": "Install Ada Studio, validate projects, run tests and automate the editor from a terminal.",
+        "level": 0,
+        "links": []
+      },
       {
         "kind": "text",
         "text": "The standalone macOS application includes `Contents/MacOS/adastudio`; the Windows\ndistribution includes a console `adastudio.exe` beside `AdaEditor.exe`. Linux\nincludes an `adastudio` launcher beside `ada-studio`. Each launcher forwards to\nthe installed editor. CLI dispatch happens before `AppRuntime` starts\nand uses the editor's project validator, AdaScript builder and native exporter.\nNo window, recent-project update or agent connection is required. The iOS entry\npoint, embedded runtime and mobile agent tools retain their existing behavior;\nCLI implementation and SDK staging are available on macOS, Linux and Windows.",
@@ -5934,15 +6430,25 @@
       },
       {
         "kind": "text",
-        "text": "• `project inspect`: decode, migrate in memory and validate metadata/layout;\n  return the resolved project without rewriting metadata.\n• `validate`: read saved AdaScript, enforce the project's type-checking mode,\n  check the entry scene and validate runtime bindings through the existing\n  builder. This does not import every asset, execute gameplay or compile Swift.\n  SwiftPM projects receive metadata/layout validation only; the JSON report\n  states `validationScope` explicitly.\n  Style warnings are included by default. Add `--lint strict` to return exit\n  code 3 for style violations in authored sources and tests, or `--lint off` to\n  skip those checks. See [AdaScriptLint.md](AdaScriptLint.md) for the rules.\n• `doctor`: locate the build SDK, Swift, Clang and Python 3. Web builds additionally\n  need a matching installed Swift WebAssembly SDK.\n• `build`: build and package an AdaScript macOS `.app`.\n• `export`: the same native pipeline for macOS or Web.",
+        "text": "• `project inspect`: decode, migrate in memory and validate metadata/layout;\n  return the resolved project without rewriting metadata.\n• `validate`: read saved AdaScript, enforce the project's type-checking mode,\n  check the entry scene and validate runtime bindings through the existing\n  builder. This does not import every asset, execute gameplay or compile Swift.\n  SwiftPM projects receive metadata/layout validation only; the JSON report\n  states `validationScope` explicitly.\n  Style warnings are included by default. Add `--lint strict` to return exit\n  code 3 for style violations in authored sources and tests, or `--lint off` to\n  skip those checks. See AdaScriptLint.md for the rules.\n• `doctor`: locate the build SDK, Swift, Clang and Python 3. Web builds additionally\n  need a matching installed Swift WebAssembly SDK.\n• `build`: build and package an AdaScript macOS `.app`.\n• `export`: package a macOS app on a Mac, or target Web or Android with the\n  corresponding toolchain. Windows uses WSL for Web and Android exports.\n• `run --target android`: install a built APK and check startup on a device or emulator.\n• `test`: run AdaScript tests or the project's SwiftPM tests without opening Studio.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "AdaScriptLint.md",
+            "destination": "https://docs.adaengine.org/adaengine/studioadascriptlint/"
+          }
+        ]
       },
       {
         "kind": "text",
-        "text": "The initial CLI does not implement iOS export, SwiftPM app packaging, preset\nmanagement, project creation or a headless gameplay runner. On iPad/iPhone,\nvalidation and Play continue through the embedded mobile services; producing\na separate signed iOS application requires a future Mac/remote build backend.",
+        "text": "See Build & Export settings for supported project types and target requirements.\nOn iPad and iPhone, validation and Play use the embedded mobile services.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Build & Export settings",
+            "destination": "BuildExport"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -5988,8 +6494,111 @@
       },
       {
         "kind": "heading",
-        "text": "Install a Windows release",
+        "text": "Install a Studio release",
         "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Install the complete desktop application and its bundled engine SDK from\nAdaEngine releases. You can use\na newer installer to get an older release. Keep the installer for future\ndownloads since older bundled CLIs, including v1.1.0 on Linux and macOS,\ndo not have this command. A standalone installer needs no Go, Swift, Python,\nsource checkout or administrator access. The installed app still needs its\nnormal platform runtime dependencies. Check Linux development for Linux packages\nand Build & Export settings for the tools required to build games.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Linux development",
+            "destination": "https://docs.adaengine.org/adaengine/enginelinux/"
+          },
+          {
+            "title": "Build & Export settings",
+            "destination": "BuildExport"
+          },
+          {
+            "title": "AdaEngine releases",
+            "destination": "https://github.com/AdaEngine/Ada/releases"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Linux and macOS",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "From a release that lists the installer under **Assets**, download the file\nfor your machine and its adjacent `.sha256` file into a new directory.\nCheck the digest there before running the installer. Stop if the check fails.\nFor Linux ARM64 replace `x86_64` with `aarch64` in both filenames.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "# Linux x86_64\nsha256sum -c adastudio-linux-x86_64.sha256 &&\n  chmod +x adastudio-linux-x86_64 &&\n  ./adastudio-linux-x86_64 install latest --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "# macOS, Apple silicon or Intel\nshasum -a 256 -c adastudio-macos-universal.sha256 &&\n  chmod +x adastudio-macos-universal &&\n  ./adastudio-macos-universal install latest --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The portable file only installs releases. You can rename it to `adastudio`\nin that directory, or use the full CLI from a release that includes the\ninstaller. For example, on Linux x86_64 or Apple silicon, choose the\ncorresponding command to install an exact tag in a fresh location.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "# Linux\n./adastudio install v1.1.0 --destination \"$HOME/Apps/Ada Studio 1.1\" --format json\nCLI=\"$HOME/Apps/Ada Studio 1.1/adastudio\"\n\n# macOS\n./adastudio install v1.1.0 --destination \"$HOME/Apps/Ada Studio 1.1.app\" --format json\nCLI=\"$HOME/Apps/Ada Studio 1.1.app/Contents/MacOS/adastudio\"",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Run the installed CLI, replacing the project path with your own.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "\"$CLI\" --version --format json\n\"$CLI\" validate --project \"./My Game\" --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Without `--destination`, Linux uses `$XDG_DATA_HOME/ada-studio/releases/<tag>`\n(default data directory `~/.local/share`) and macOS uses\n`~/Applications/Ada Studio <tag>.app`. The destination is the final path,\nrelative to your current directory or absolute. It must be unused and must\nend in `.app` on macOS. You can keep other installations open. PATH is unchanged.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`latest` looks for the newest stable release with a compatible archive and\nSHA-256 file. An exact tag can also name a prerelease. If a tag lacks a\nmatching build, choose another tag or use `latest`. For example, the Mac\nbuild in v1.1.0 requires Apple silicon. The older `editor-v1.0.0-20261013`\nhas a universal editor but an ARM-only AdaScript compiler, so it also requires\nApple silicon. The installer checks the downloaded\narchive, CPU and package contents. macOS also checks signing and notarization.\nA failed integrity check stops installation.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For automation, `--format json` prints one object. The tag identifies the\nrelease independently of the bundled CLI's version.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "{\"ok\":true,\"command\":\"install\",\"tag\":\"v1.1.0\",\"installedPath\":\"/home/ada/Apps/Ada Studio 1.1\"}",
+        "language": "json",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Failures include `ok: false`, `command` and `error`. Exit codes are 0 for\nsuccess, 2 for usage errors, 4 for installation errors and 130 for cancellation.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Windows x64",
+        "level": 3,
         "links": []
       },
       {
@@ -6185,17 +6794,22 @@
       },
       {
         "kind": "text",
-        "text": "Standalone Studio can export AdaScript AOT and Swift AdaEngine App projects to\nAndroid APKs. `export --target android --device <adb serial>` also installs and\nruns; `--emulator <AVD name>` boots an available AVD first. `--product` selects a\nSwift executable product. See [Android export and run](Android.md) for tool setup,\nsigning, supported manifest shapes and the validation boundary.",
+        "text": "Standalone Studio can export AdaScript AOT and Swift AdaEngine App projects to\nAndroid APKs. `export --target android --device <adb serial>` also installs and\nruns; `--emulator <AVD name>` boots an available AVD first. `--product` selects a\nSwift executable product. See Android export and run for tool setup,\nsigning, supported manifest shapes and the validation boundary.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Android export and run",
+            "destination": "https://docs.adaengine.org/adaengine/studioandroid/"
+          }
+        ]
       }
     ]
   },
   {
     "id": "EditorTerrain",
-    "title": "Terrain",
+    "title": "Edit terrain in Ada Studio",
     "section": "Editor",
-    "source": "Editor/Documentation/Terrain.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioTerrain.md",
     "blocks": [
       {
         "kind": "text",
@@ -6389,7 +7003,7 @@
     "id": "CSG",
     "title": "Build a level with CSG",
     "section": "Editor",
-    "source": "Editor/Documentation/CSG.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioCSG.md",
     "blocks": [
       {
         "kind": "text",
@@ -6487,7 +7101,7 @@
     "id": "StudioInteractionFlows",
     "title": "Studio interaction flows",
     "section": "Editor",
-    "source": "Editor/Documentation/StudioInteractionFlows.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioInteractionFlows.md",
     "blocks": [
       {
         "kind": "text",
@@ -6579,8 +7193,14 @@
     "id": "StudioTools",
     "title": "Studio tools with .ui panels",
     "section": "Editor",
-    "source": "Editor/Documentation/StudioTools.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioTools.md",
     "blocks": [
+      {
+        "kind": "text",
+        "text": "Install or create a project plugin with an interactive panel and commands for Ada AI.",
+        "level": 0,
+        "links": []
+      },
       {
         "kind": "heading",
         "text": "Install a packaged plugin",
@@ -6767,23 +7387,31 @@
       },
       {
         "kind": "text",
-        "text": "Copy the [AI Example](Examples/StudioTools/AIExample) folder into the project's `Tools/`\ndirectory, enable the plugin and turn on **Allow Ada AI to use this plugin**.\nWith a compatible Ada AI connection, ask it to run the example status tool. The tool\nreturns a structured object containing a `status` property with value `ready`.\nThe version 1 AdaScript binding is synchronous. It receives a validated JSON string and returns a JSON\nobject string. It runs in a fresh restricted runtime without the editor context.\nSee Ada AI permissions.",
+        "text": "Copy the AI Example folder into the project's `Tools/`\ndirectory, enable the plugin and turn on **Allow Ada AI to use this plugin**.\nWith a compatible Ada AI connection, ask it to run the example status tool. The tool\nreturns a structured object containing a `status` property with value `ready`.\nThe version 1 AdaScript binding is synchronous. It receives a validated JSON string and returns a JSON\nobject string. It runs in a fresh restricted runtime without the editor context.\nSee Ada AI permissions.",
         "level": 0,
         "links": [
           {
             "title": "Ada AI permissions",
             "destination": "CloudAI"
+          },
+          {
+            "title": "AI Example",
+            "destination": "https://github.com/AdaEngine/Ada/tree/main/Editor/Documentation/Examples/StudioTools/AIExample"
           }
         ]
       },
       {
         "kind": "text",
-        "text": "Studio APIs 1 and 2 support project-local AdaScript tools with a `.ui` panel in the\nnative macOS, Windows, or Linux workspace's right sidebar. Declare the desired hosts in `platforms`.\nAPI 2 adds animation authoring jobs through the shared\nAnimator/agent service. API 1 retains its existing document capabilities.\nCopy the complete [Animation Helper](Examples/StudioTools/AnimationHelper) into\n`Tools/AnimationHelper` to inspect/extract/edit/save a clip with the job API.\nOpen **Studio Tools** using the wrench icon,\nreview the access dialog and click **Allow and Enable** before the tool code or\nits `.ui` is activated. The panel contains the tool interface plus reload/settings\nicons. Enablement, versions and access management live in **Settings → Project →\nStudio Tools**. **Revoke Access** immediately retires panels and pending actions.",
+        "text": "Studio APIs 1 and 2 support project-local AdaScript tools with a `.ui` panel in the\nnative macOS, Windows, or Linux workspace's right sidebar. Declare the desired hosts in `platforms`.\nAPI 2 adds animation authoring jobs through the shared\nAnimator/agent service. API 1 retains its existing document capabilities.\nCopy the complete Animation Helper into\n`Tools/AnimationHelper` to inspect/extract/edit/save a clip with the job API.\nOpen **Studio Tools** using the wrench icon,\nreview the access dialog and click **Allow and Enable** before the tool code or\nits `.ui` is activated. The panel contains the tool interface plus reload/settings\nicons. Enablement, versions and access management live in **Settings → Project →\nStudio Tools**. **Revoke Access** immediately retires panels and pending actions.",
         "level": 0,
         "links": [
           {
             "title": "animation authoring jobs",
             "destination": "EditorAnimationAuthoring"
+          },
+          {
+            "title": "Animation Helper",
+            "destination": "https://github.com/AdaEngine/Ada/tree/main/Editor/Documentation/Examples/StudioTools/AnimationHelper"
           }
         ]
       },
@@ -6807,9 +7435,14 @@
       },
       {
         "kind": "text",
-        "text": "Copy [the complete Level Helper example](Examples/StudioTools/LevelHelper) into\nthis location in an existing project, open a scene, approve the tool access, choose the\ncount and click **Generate**. Undo reverses the entire batch; ordinary Save\npersists it. The example creates empty entities with Transform components.",
+        "text": "Copy the complete Level Helper example into\nthis location in an existing project, open a scene, approve the tool access, choose the\ncount and click **Generate**. Undo reverses the entire batch; ordinary Save\npersists it. The example creates empty entities with Transform components.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "the complete Level Helper example",
+            "destination": "https://github.com/AdaEngine/Ada/tree/main/Editor/Documentation/Examples/StudioTools/LevelHelper"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -6920,31 +7553,13 @@
       },
       {
         "kind": "heading",
-        "text": "Verification",
+        "text": "Studio Tools in the editor",
         "level": 2,
         "links": []
       },
       {
         "kind": "text",
-        "text": "The initial macOS slice was checked on 2026-10-10 with 12 passing\n`EditorStudioToolsTests` in the initial slice and clean SwiftLint for the new source/test files.\nThe native Studio window mounted the sample `.ui`, executed Generate to add three\nentities, retained the selected entity and the tool panel, and removed the entire\nbatch through ordinary scene Undo. The tests also cover Redo and Save/reopen.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "![Studio Tools in the native macOS workspace](Images/StudioTools.png)",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "Validation used an isolated SwiftPM scratch directory and a temporary VFS overlay\nfor unrelated existing compilation errors in `EditorAgentAssetTools.swift`,\n`EditorProjectPublisher.swift` and `EditorPublicationTests.swift`; those sources\nwere not edited for this feature. A broader 33-test UI/LSP run reported four\nissues in existing annotation/view diagnostics and Designer Inspector layout\nexpectations. This is focused tool-path evidence, not a passing full Editor suite.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "The explicit consent/settings flow additionally passed 24 tool and settings-tree\ntests on 2026-10-10, including cancellation, stale requests, legacy grants and\nrevocation through the full Project Settings page.",
+        "text": "![Studio Tools in the native macOS workspace](StudioTools.png)",
         "level": 0,
         "links": []
       }
@@ -6954,7 +7569,7 @@
     "id": "CloudAI",
     "title": "Ada AI in Cloud Pro",
     "section": "Editor",
-    "source": "Editor/Documentation/CloudAI.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioCloudAI.md",
     "blocks": [
       {
         "kind": "text",
@@ -7030,7 +7645,37 @@
       },
       {
         "kind": "text",
-        "text": "With a compatible Ada Cloud connection on Windows or macOS, ask Ada AI to find a\npublic Ada Asset Store listing and report its title, author, and license. Open the\n**Ada Asset Store** tab to download a ZIP yourself. For saved Fab or Unity listings,\nenable the External Asset Library and grant it AI access in Studio Tools.",
+        "text": "With a compatible Ada Cloud connection on Windows or macOS, try either prompt:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "> Find platforms, a playable character, a backdrop, and sound for a space\n> platformer. Include the license and any checked Ada Studio compatibility.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "> Найди платформы, героя, фон и звук для космического платформера. Укажи\n> лицензию и проверенную совместимость с Ada Studio.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Ada AI searches the public Ada Asset Store for each role and reports any gaps.\nMention requirements such as GLB format or a particular license to filter results.\nCompatibility evidence names the importer, version and platform it covers. An\nasset can declare a format while its compatibility is still marked unknown.\nWhen semantic search is unavailable, the Store still searches listing text.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Desktop MCP clients can call `editor.store.search_role` once per role and\n`editor.store.asset` for details. For example, search for space platforms\nwith `{\"query\":\"space platforms\",\"limit\":3}`. The reply shows\n`semanticParticipated` and `legacyFallback` where applicable. An older Store\ncan offer text lookup, while unsupported strict filters return an error.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open a listing in **Ada Asset Store** to review its details and download its ZIP.\nFor saved Fab or Unity listings, enable the External Asset Library and grant it\nAI access in Studio Tools.",
         "level": 0,
         "links": []
       },
@@ -7157,7 +7802,7 @@
     "id": "Tweaks",
     "title": "Tweaks",
     "section": "Editor",
-    "source": "Editor/Documentation/Tweaks.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioTweaks.md",
     "blocks": [
       {
         "kind": "text",
@@ -7278,6 +7923,109 @@
         "text": "A project can have 64 groups, each with up to 32 controls, and a control can\nchange up to 1,000 objects. A file that cannot be read is listed with the reason\nand is left unchanged.",
         "level": 0,
         "links": []
+      }
+    ]
+  },
+  {
+    "id": "ShaderEditor",
+    "title": "Write shaders under the scene",
+    "section": "Editor",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioShaderEditor.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "In desktop Ada Studio, open a scene and select **Shader Editor** in the bottom panel. Drag the divider to adjust the height. Open a file in Assets or use **Edit shader** on an assigned material. The scene stays visible above the code. The inspector edits one selected component.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The toolbar shows the file name and a dot for unsaved changes. Use the cross beside the name to close the file. The target menu chooses Sprite or 2D Camera. Hover over each icon to see its action. The eye toggles automatic preview and the lightning bolt compiles once. The last button changes with the file state. Use the down arrow to import, the disk to save edits or the circular arrow to rebuild a saved shader. The bottom bar shows the language and any compiler diagnostic.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Set up the host",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use a trusted engine SDK with the Python tools and a matching AdaShaderGraphBaker. Studio looks for Python 3.9 or newer on PATH. The SDK needs script/ada_tools and the baker in bin or a SwiftPM debug or release build. For a development setup build the AdaShaderGraphBaker product in an engine checkout, then set ADAENGINE_PACKAGE_PATH to the checkout and ADA_CANVAS_BAKER to the absolute executable path before launching Studio. Keep the tools outside the game project. No Godot installation is required.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| Source | Sprite material | 2D camera post-effect |\n| --- | --- | --- |\n| Godot 4 .gdshader | canvas_item fragment with sprite texture | canvas_item with hint_screen_texture |\n| .wesl | sprite(uv, tint) | effect(uv) |",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Godot import handles a limited canvas subset. Start with the unmodified sprite_outline.gdshader or pixelate.gdshader in Examples/CanvasShaders. WESL modules can import local helper files from their package. Stage entry points and bindings belong to the engine.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Make a frost effect",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Open a project, add a textured Sprite in Stretch mode and select it. In the empty Shader Editor choose WESL, Sprite, name the file Frost and click **New Shader**. Alternatively use **Import Assets** to copy frost.wesl into the project.\n2\\. Confirm Sprite as the target and press **Import**. Choose Frost.wesl in the sprite Material field. Clear any existing Shader Graph explicitly before switching.\n3\\. Set Amount to zero to see the original sprite. Set it back to one, then edit the ice colour in the bottom panel. With the eye enabled, edits compile after a short pause. Click the eye to turn off automatic preview and use **Compile** to control when the scene updates.\n4\\. Assign the same material to another sprite. Editing the shared file changes both previews. The inspector keeps separate overrides. **Reset** returns the selected component to the declared defaults.\n5\\. Save the shader and the scene. The shader file and its baked sibling belong together in version control.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "// @param amount float 1\nfn sprite(uv: vec2f, tint: vec4f) -> vec4f {\n    let c = sample_sprite(uv) * tint;\n    let ice = vec3f(0.20, 0.85, 1.0);\n    return vec4f(mix(c.rgb, ice, 0.65 * amount()), c.a);\n}",
+        "language": "wgsl",
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Change the camera picture",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Close the current shader and choose WESL and 2D Camera to create a grayscale effect. Or import pixelate.gdshader and confirm 2D Camera. Assign the result in **Post-effect** on an orthographic window camera with Pixel Perfect disabled. Set pixel size to 4, then 16. The scene changes before the HUD. A second camera can use different values or no effect.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "// @param amount float 1\nfn effect(uv: vec2f) -> vec4f {\n    let c = scene(uv);\n    let gray = dot(c.rgb, vec3f(0.299, 0.587, 0.114));\n    return vec4f(mix(c.rgb, vec3f(gray), clamp(amount(), 0.0, 1.0)), c.a);\n}",
+        "language": "wgsl",
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Recover and export",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A preview stays in the editor. **Save** writes the source and attempts an import. **Reimport** rebuilds the saved source. A syntax error leaves the previous working picture available. Use the diagnostic to locate the error, repair it and save again. When a parameter is removed or changes type, open affected scenes, save outstanding edits and review the field list. **Reset and save scenes** removes incompatible overrides and saves the affected scenes before replacing the material. Cancel keeps the old material. Reimport if a scene changed during confirmation. Keep copies of unsaved text before reopening a file changed externally.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Before Play or export, save the source and scene and verify the import status. The runtime consumes the validated .canvasmaterial or .cameraeffect dependency with the scene overrides. The player does not need the compiler. If a baked file is missing, restore the original source at its project path and reimport it. For node-based materials see Shader Graph.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Shader Graph",
+            "destination": "https://docs.adaengine.org/adaengine/studioshadergraph/"
+          }
+        ]
       }
     ]
   },
@@ -9331,6 +10079,86 @@
     ]
   },
   {
+    "id": "AudioPlayback",
+    "title": "Play world sounds and music",
+    "section": "AdaEngine",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/AudioPlayback.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Use Ogg Vorbis, WAV, MP3 or FLAC audio assets in a scene. An audio source\nhas independent playback settings even when several sources share one asset.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Play a sound in the world",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Place the clip under the project asset directory and reference it by its\n`@res://` path. A source at the left of the active camera is louder in the\nleft speaker on a stereo output. As it moves farther away, its gain drops.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "app.spawn(\"Forest birds\") {\n    AudioSource(source: \"@res://Audio/birds.ogg\", loops: true, autoplay: true)\n    Transform(position: [-6, 0, -3])\n}",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Keep music independent of the camera",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Set `spatializationEnabled` to `false` on music or interface sources. Older\nscene data without the field defaults to spatial playback.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "app.spawn(\"Music\") {\n    AudioSource(source: \"@res://Audio/music.ogg\", loops: true, autoplay: true, spatializationEnabled: false)\n}",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "An AdaScript system with write access to `AudioSource` can change the setting\non a playing source. That source continues from its current playhead.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@access(write: [AudioSource])\n@system(id: \"game.audio-music-mode\", scheduler: \"update\")\nclass MusicMode {\n    @query(AudioSource) var sources;\n    func update(context) {\n        for (var row in sources) {\n            if (row.audioSource.autoplay) {\n                row.audioSource.spatializationEnabled = false;\n            }\n        }\n    }\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "This example turns off spatial processing for every autoplay source. Select the\nmusic entities in your own game if other autoplay sources need world positioning.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Play an exported scene in the browser",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use a Vorbis-encoded `.ogg` under the portable project's asset directory.\nThe Web Player export includes these files. If you author the Web Player\nmanifest directly, list the sound path in `files` so the scene mixer can\nopen it. Start the game with a tap, click or key press to enable browser\noutput. A clip that needs AdaAudio playback must use Vorbis when encoded as Ogg.",
+        "level": 0,
+        "links": []
+      }
+    ]
+  },
+  {
     "id": "AnimationAuthoring",
     "title": "Authoring skeletal animation",
     "section": "AdaEngine",
@@ -9650,6 +10478,148 @@
     ]
   },
   {
+    "id": "CameraPostEffects",
+    "title": "Write a 2D camera post-effect",
+    "section": "AdaEngine",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Developers/CameraPostEffects.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Apply a fragment to the completed scene while keeping the HUD sharp.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In desktop Studio, select **Shader Editor** below the scene. Choose 2D Camera for either WESL or Godot. After import assign the result to Post-effect. Live changes preview in the scene. Save the shader and scene before export. For sprite materials see Compile modular WESL shaders.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Compile modular WESL shaders",
+            "destination": "WESLShaders"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Start with WESL",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A camera effect takes normalized viewport coordinates and returns a straight-alpha RGBA colour. Ada supplies the full-screen triangle, a nearest clamped sampler and the scene at level zero. This module is the entire grayscale effect in `Examples/CanvasShaders/grayscale.wesl`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "// @param amount float 1\nfn effect(uv: vec2f) -> vec4f {\n    let color = scene(uv);\n    let gray = dot(color.rgb, vec3f(0.299, 0.587, 0.114));\n    return vec4f(mix(color.rgb, vec3f(gray), clamp(amount(), 0.0, 1.0)), color.a);\n}",
+        "language": "wgsl",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Build the module from the repository root and run the sample. This path needs only the native WESL source and the resulting camera asset.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "python ada_tool.py camera-effect Examples/CanvasShaders/grayscale.wesl Examples/CanvasShaders/GameAssets/grayscale.cameraeffect\nswift run CanvasDemo --grayscale",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Press **Toggle grayscale** to switch between the original and gray chart. The blue button is drawn afterward. The sample reads its packaged bytes from the GameAssets directory under Bundle.module. For your own game, pass those bytes into the effect before spawning the camera.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "let effect = try CameraPostEffect(data: data)\nvar camera = Camera()\ntry camera.setPostEffect(effect)\nworld.spawn(bundle: Camera2D(camera: camera))\ntry effect.setValue([0.5], for: \"amount\")",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Keep the effect reference to change values on later frames. To create independent controls for another camera, use `try CameraPostEffect(artifact: effect.artifact)`. Call `try camera.setPostEffect(nil)` on the live camera component to clear it. A rejected parameter leaves the previous value intact.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Use the scene and parameters",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The effect sees the lit scene after scaling, in normalized SDR display values. UV starts at the top left. Use `screen_size()` for physical dimensions, `pixel_size_uv()` for the UV step of one pixel, and `floor(uv * screen_size()) + vec2f(0.5)` for local pixel centres. `elapsed()` returns world seconds modulo 3600. Use `camera.windowViewport` to select a physical window rectangle. Empty intersections skip the view.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Declare up to 32 parameters, one per line, using `// @param name type defaults`. Types are `float`, `int`, `bool`, `vec2`, `vec3` and `vec4`. Supply one number per component, separated by spaces. Use 0 or 1 for booleans. A declaration generates a typed zero-argument getter with the parameter name. Place local helper modules beside the source and import them with `package::` as described in Compile modular WESL shaders. Ada owns all bindings and stage entry points. Package the linked .cameraeffect file with your app, including browser builds.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Compile modular WESL shaders",
+            "destination": "WESLShaders"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Import Pixelate instead",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The optional Godot route uses the same camera API. The included CC0 Pixelate reads the screen and therefore needs the camera target.",
+        "level": 0,
+        "links": [
+          {
+            "title": "CC0 Pixelate",
+            "destination": "https://godotlearning.com/shaders/pixelate"
+          }
+        ]
+      },
+      {
+        "kind": "code",
+        "text": "python ada_tool.py camera-effect Examples/CanvasShaders/pixelate.gdshader Examples/CanvasShaders/GameAssets/pixelate.cameraeffect\nswift run CanvasDemo --pixelate",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Change `pixel_size` from 1 to 32, `palette_steps` from 0 to 16 and `dither` between 0 and 1. Zero palette steps retains sampled colours. The default block size is 4. The importer supports one nearest, non-repeating screen input, explicit level-zero sampling and bounded constant array indexing. See Import a Godot sprite shader for sprite-only effects.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Import a Godot sprite shader",
+            "destination": "GodotCanvasShaders"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Recover from errors",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use one effect per window-backed SDR 2D camera. Pixel Perfect, texture output, temporal reconstruction, rate maps, HDR, depth and effect chains are outside this contract. For a build failure, fix the reported input and rerun the command. The CLI replaces the output only on success. A camera cannot load a sprite material. A failed runtime pipeline leaves the scene available for presentation.",
+        "level": 0,
+        "links": []
+      }
+    ]
+  },
+  {
     "id": "CharacterLocomotion3D",
     "title": "Animate a 3D character from movement",
     "section": "AdaEngine",
@@ -9871,6 +10841,148 @@
             "destination": "AnimationIK"
           }
         ]
+      }
+    ]
+  },
+  {
+    "id": "GodotCanvasShaders",
+    "title": "Import a Godot sprite shader",
+    "section": "AdaEngine",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Developers/GodotCanvasShaders.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Use the host CLI to convert a local Godot 4 canvas fragment into a sprite material. The original source stays on the development machine. The game loads a versioned JSON asset with linked WGSL, SAGA reflection and parameter defaults.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For a full-screen effect before the 2D HUD, see Write a 2D camera post-effect.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Write a 2D camera post-effect",
+            "destination": "CameraPostEffects"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "For a native sprite module see Compile modular WESL shaders. Desktop Studio can import either source type from Assets using the bottom Shader Editor.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Compile modular WESL shaders",
+            "destination": "WESLShaders"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Import Sprite Outline",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "From the engine checkout, create an output directory or use the existing Swift build directory. The examples include the CC0 Sprite Outline and an independent time-driven tint.",
+        "level": 0,
+        "links": [
+          {
+            "title": "CC0 Sprite Outline",
+            "destination": "https://godotlearning.com/shaders/sprite-outline"
+          }
+        ]
+      },
+      {
+        "kind": "code",
+        "text": "python ada_tool.py import-canvas Examples/CanvasShaders/sprite_outline.gdshader .build-tools/outline.canvasmaterial\npython ada_tool.py import-canvas Examples/CanvasShaders/tint.gdshader .build-tools/tint.canvasmaterial",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The host needs Python 3.9+ and the native Swift build environment. For repeated runs, build with `swift build --product AdaShaderGraphBaker` and pass `--baker` with that executable's path. Only use trusted local tools and artifacts. Copy the generated files into your packaged GameAssets directory before export. The browser uses the same baked fragments and needs no source importer. Verify exported resources and target backend pixels before shipping.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Run the included desktop game with `swift run CanvasDemo` to see the outside, inside and animated materials side by side. It reads the precompiled files in `Examples/CanvasShaders/GameAssets`. To try changes, use those paths as the import destinations and rebuild the demo.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Draw from Swift",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use a texture with a transparent border at least as wide as the outside stroke. The sprite rectangle clips the result. Inside mode recolours existing pixels and works with tightly cropped art. An atlas slice supplies its own normalized region. Use nearest filtering for pixel art.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "import AdaAssets\nimport AdaRender\nimport AdaSprite\n\nfunc outlinedPair(texture: Texture2D) async throws -> (Sprite, Sprite) {\n    let asset = try await AssetsManager.loadFresh(CanvasMaterialAsset.self, at: \"@res://GameAssets/outline.canvasmaterial\")\n    let outside = try ImportedCanvasMaterial(artifact: asset.artifact)\n    let inside = try ImportedCanvasMaterial(artifact: asset.artifact)\n    try outside.setValue([2], for: \"width\")\n    try outside.setValue([1, 0, 0, 1], for: \"color\")\n    try inside.setValue([1], for: \"inside\")\n    try inside.setValue([2], for: \"pattern\")\n    var first = Sprite(texture: texture)\n    var second = Sprite(texture: texture, flipX: true, flipY: true)\n    try first.setCanvasMaterial(outside)\n    try second.setCanvasMaterial(inside)\n    return (first, second)\n}",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Spawn each sprite with its own transform. Retain the material to update it during play. Width accepts integers 1 through 8. Pattern selects diamond (0), circle (1) or square (2). Boolean values use 0 and 1. Supply linear RGBA components for `source_color` in the same working space as the sprite tint. Numeric defaults pass through unchanged. There is no colour picker conversion.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use stretch mode. Clear an existing graph before attaching a canvas material. To switch back call `try sprite.setCanvasMaterial(nil)`. If you change layout or graph selection later, call `try sprite.validateMaterials()`. Inspect `compilationError` on a failed draw.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Supported source",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Declare `shader_type canvas_item;` and optionally `render_mode unshaded;`. Both use normal sprite alpha blending. Provide one `void fragment()`. An optional vertex function may forward COLOR into one vec4 varying. Fragment COLOR starts as the texture sample multiplied by tint and opacity. Assign COLOR or COLOR.rgb to change it. RGB writes keep alpha.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• UV follows sprite flips. REGION_RECT is the normalized origin and positive extent of the unflipped slice. TEXTURE is the underlying texture and TEXTURE_PIXEL_SIZE is its reciprocal size. The outline explicitly tests slice bounds before sampling.\n• TIME uses elapsed render-world seconds modulo 3600. The clock ignores invalid deltas and jumps over one second.\n• Use int, float, bool or vec2 through vec4, literal uniform defaults, two-argument hint_range, integer hint_enum and vec4 source_color. Use initialized locals, constants, previously declared helpers, constructors, swizzles, arithmetic, comparisons, logical expressions, braced if/else, return, break and continue.\n• Supported calls include abs, all, min, max, floor, mix, sin, cos, clamp, greaterThanEqual and lessThanEqual. Explicit texture reads use level zero. Use `textureLod(TEXTURE, uv, 0.0)`.\n• Each loop must follow `for (int x = -width; x <= width; x++)` with an optional extra condition joined by &&. The integer uniform must be bounded within 0 through 8. Two levels allow at most 17 Ã— 17 iterations per nest. Limits are 32 uniforms, 64 KiB of input and 128 KiB of generated fragment source before linking.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Reimport and diagnose failures",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Run the same command after editing the source. Parser diagnostics point to file, line and column. Fix the first unsupported token, then retry. Includes, arbitrary vertex edits, screen reads, lighting stages and unbounded loops are unsupported. For native shader code see Compile modular WESL shaders. The CLI only replaces the destination after both variants pass the host checks. A failed first import leaves no new material. Reload a successful replacement and recreate the instances.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Compile modular WESL shaders",
+            "destination": "WESLShaders"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "To run the example on a supported desktop GPU, set `ADA_CANVAS_FIXTURES` to the absolute directory holding both generated files, set `ADAENGINE_SAGA_WINDOWLESS=1`, then run `swift test --filter importedCanvasPixels`. The test renders both sprite layouts and writes 512 Ã— 256 BGRA readbacks in that directory.",
+        "level": 0,
+        "links": []
       }
     ]
   },
@@ -10240,6 +11352,74 @@
       },
       {
         "kind": "heading",
+        "text": "Write a sprite material",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open the Shader Editor below a scene in desktop Studio and choose WESL and Sprite. The editor previews code changes after a pause. Save the shader to update its baked material. The CLI accepts the same file.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "python ada_tool.py import-canvas Examples/CanvasShaders/frost.wesl .build-tools/frost.canvasmaterial",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "// @param amount float 1\n\nfn sprite(uv: vec2f, tint: vec4f) -> vec4f {\n    let c = sample_sprite(uv) * tint;\n    let ice = vec3f(0.20, 0.85, 1.0);\n    let strength = 0.65;\n    return vec4f(mix(c.rgb, ice, strength * amount()), c.a);\n}",
+        "language": "wgsl",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The sprite entry receives normalized backing-texture coordinates after atlas mapping and flips. Multiply the sample by tint once to preserve modulation and opacity. Return straight RGBA. The host generates both ordinary and instanced fragment stages. Load the baked bytes using ImportedCanvasMaterial and assign them with setCanvasMaterial as in Import a Godot sprite shader.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Import a Godot sprite shader",
+            "destination": "GodotCanvasShaders"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "Use sample_sprite(uv) for level-zero sampling. Outside the region the result is transparent. Coordinates within the region clamp to texel centres. region_rect() returns normalized origin and extent. texture_pixel_size() gives the inverse backing dimensions. elapsed() follows the shader clock. Declare parameters using the same // @param convention as Write a 2D camera post-effect. Use local helper modules and leave stage declarations and GPU bindings to Ada.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Write a 2D camera post-effect",
+            "destination": "CameraPostEffects"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "For a Godot sprite fragment, follow Import a Godot sprite shader to import the supported canvas subset.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Import a Godot sprite shader",
+            "destination": "GodotCanvasShaders"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "For a full-screen effect before the 2D HUD, see Write a 2D camera post-effect.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Write a 2D camera post-effect",
+            "destination": "CameraPostEffects"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
         "text": "Link two shader files",
         "level": 2,
         "links": []
@@ -10294,7 +11474,7 @@
       },
       {
         "kind": "text",
-        "text": "In Studio, choose **New → Shaders** and select **Vertex Shader**, **Fragment Shader**, or **Compute Shader** to create a `.wesl` file. The vertex and fragment templates match at location 0 for UV coordinates. The compute template clears the storage buffer bound at group 0, binding 0. The Studio code editor opens these files with WGSL highlighting.",
+        "text": "In Studio, choose **New â†’ Shaders** and select **Vertex Shader**, **Fragment Shader**, or **Compute Shader** to create a `.wesl` file. The vertex and fragment templates match at location 0 for UV coordinates. The compute template clears the storage buffer bound at group 0, binding 0. The Studio code editor opens these files with WGSL highlighting.",
         "level": 0,
         "links": []
       },
@@ -10832,7 +12012,7 @@
         "links": [
           {
             "title": "navigation guide",
-            "destination": "https://github.com/AdaEngine/Ada/blob/2c8b930e/Sources/AdaNavigation/AdaNavigation.docc/AdaNavigation.md"
+            "destination": "https://docs.adaengine.org/adanavigation/"
           }
         ]
       },
@@ -10866,7 +12046,7 @@
         "links": [
           {
             "title": "Spine 2D in Studio",
-            "destination": "https://github.com/AdaEngine/Ada/blob/2c8b930e/Editor/Documentation/Spine2D.md"
+            "destination": "https://docs.adaengine.org/adaengine/studiospine2d/"
           }
         ]
       },
@@ -10883,7 +12063,7 @@
         "links": [
           {
             "title": "Aseprite import guide",
-            "destination": "https://github.com/AdaEngine/Ada/blob/2c8b930e/Documentation/SpriteAnimation.md#aseprite"
+            "destination": "https://docs.adaengine.org/adaengine/enginespriteanimation/#Aseprite"
           }
         ]
       },
@@ -10900,7 +12080,7 @@
         "links": [
           {
             "title": "Particle FX guide",
-            "destination": "https://github.com/AdaEngine/Ada/blob/2c8b930e/Documentation/ParticleFX.md"
+            "destination": "https://docs.adaengine.org/adaengine/engineparticlefx/"
           }
         ]
       },
@@ -10917,7 +12097,7 @@
         "links": [
           {
             "title": "pixel-perfect rendering guide",
-            "destination": "https://github.com/AdaEngine/Ada/blob/2c8b930e/Documentation/PixelPerfect.md"
+            "destination": "https://docs.adaengine.org/adaengine/enginepixelperfect/"
           }
         ]
       },
@@ -11040,7 +12220,7 @@
     "id": "MovieMaker",
     "title": "Movie Maker",
     "section": "AdaEngine",
-    "source": "Sources/AdaEngine/AdaEngine.docc/MovieMaker.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/MovieMakerGuide.md",
     "blocks": [
       {
         "kind": "text",
@@ -11987,6 +13167,17 @@
       },
       {
         "kind": "text",
+        "text": "To try the example library,\ncopy its contents into the root of a new GitHub repository. Give the library a unique ID and\nuse that same ID in your imports. Commit the files and tag the release.",
+        "level": 0,
+        "links": [
+          {
+            "title": "example library",
+            "destination": "https://github.com/AdaEngine/Ada/tree/main/Documentation/Examples/AdaScriptLibrary"
+          }
+        ]
+      },
+      {
+        "kind": "text",
         "text": "Place `ada-library.json` in the repository root:",
         "level": 0,
         "links": []
@@ -12047,6 +13238,12 @@
       },
       {
         "kind": "text",
+        "text": "Calling `remainingHealth(100, 25)` returns `75`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
         "text": "Imports inside a library can use relative paths such as `./Shared/Math`, or the same `@id/path`\nform for another library. Extensions are optional in imports. Library paths are exposed as\n`Libraries/<id>/<source-path>` in diagnostics.",
         "level": 0,
         "links": []
@@ -12082,13 +13279,13 @@
       },
       {
         "kind": "code",
-        "text": "\"dependencies\": [\n  {\n    \"id\": \"example.math\",\n    \"source\": {\n      \"provider\": \"github\",\n      \"location\": \"owner/math-library\",\n      \"revision\": \"0123456789abcdef0123456789abcdef01234567\"\n    }\n  }\n]",
+        "text": "\"dependencies\": [\n  {\n    \"id\": \"example.math\",\n    \"source\": {\n      \"provider\": \"github\",\n      \"location\": \"owner/math-library\",\n      \"revision\": \"<full-commit-sha>\"\n    }\n  }\n]",
         "language": "json",
         "links": []
       },
       {
         "kind": "text",
-        "text": "The SHA above illustrates the format; replace it with a commit from the dependency repository.\nUse lowercase `owner/repository` locations in dependencies. Version ranges are not supported.\nCycles, missing libraries, identity mismatches, and conflicting commits fail the complete operation.\nInstallation downloads code without executing it. It activates a complete graph through one atomic lock write.",
+        "text": "Replace `<full-commit-sha>` with the 40 hexadecimal digits of a commit from the dependency repository.\nUse lowercase `owner/repository` locations in dependencies. Version ranges are not supported.\nCycles, missing libraries, identity mismatches, and conflicting commits fail the complete operation.\nInstallation downloads code without executing it. It activates a complete graph through one atomic lock write.",
         "level": 0,
         "links": []
       },

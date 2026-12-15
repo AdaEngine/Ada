@@ -83,7 +83,17 @@ class ProfileTests(unittest.TestCase):
             self.assertIn("--no-parallel", commands[prefix + "-tests"])
             self.assertIn("--skip-build", commands[prefix + "-tests"])
 
-    def test_windows_gives_swift_compilation_thirty_minutes(self):
+    def test_windows_gpu_timeout_keeps_the_full_validation_command(self):
+        for platform, seconds in (("win32", 4500), ("linux", 900), ("darwin", 3600)):
+            with self.subTest(platform=platform), patch.object(sys, "platform", platform):
+                checks = build_checks(REPO, ["Sources/AdaRender/RenderEngine.swift"], CONFIG, REPO / "files.json", REPO)
+                gpu = next(check for check in checks if check.name == "gpu")
+                self.assertEqual(gpu.timeout, seconds)
+                self.assertEqual(gpu.argv, ["bash", "script/validate_gpu.sh"])
+                self.assertEqual(gpu.env["ADAENGINE_GPU_TEST_FILTER"], "")
+                self.assertTrue(gpu.required_output)
+
+    def test_windows_extends_swift_builds_and_editor_tests(self):
         for platform, build_timeout in (("win32", 1800), ("linux", 900)):
             with self.subTest(platform=platform), patch.object(sys, "platform", platform):
                 checks = build_checks(REPO, ["Sources/AdaUI/View.swift"], CONFIG, REPO / "files.json", REPO)
@@ -91,7 +101,8 @@ class ProfileTests(unittest.TestCase):
                 for prefix in ("swift", "editor"):
                     self.assertEqual(timeouts[prefix + "-build"], build_timeout)
                     self.assertEqual(timeouts[prefix + "-analysis"], 900)
-                    self.assertEqual(timeouts[prefix + "-tests"], 900)
+                self.assertEqual(timeouts["swift-tests"], 900)
+                self.assertEqual(timeouts["editor-tests"], 1200 if platform == "win32" else 900)
 
     def test_macos_editor_has_time_to_finish_a_cold_build_and_analysis(self):
         with patch.object(sys, "platform", "darwin"):

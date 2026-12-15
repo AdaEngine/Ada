@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 
 import { existsSync } from 'node:fs'
-import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const origin = 'https://docs.adaengine.org'
 const sitemapLimit = 10_000
@@ -50,24 +51,37 @@ function renderPage(html, url, document) {
     .replace('<div id="app"></div>', `<div id="app">${fallback}</div>`)
 }
 
-async function prepareDoccSearch(outputDirectory) {
+async function prepareDoccSearch(outputDirectory, base = '/') {
   const pages = []
   for await (const htmlPath of htmlPages(outputDirectory)) {
     const route = htmlPath.split(path.sep).slice(0, -1).join('/')
-    if (!route.startsWith('documentation/') && !route.startsWith('tutorials/')) continue
+    if (route !== 'documentation' && !route.startsWith('documentation/') && !route.startsWith('tutorials/')) continue
     const jsonPath = path.join(outputDirectory, 'data', `${route}.json`)
     if (!existsSync(jsonPath)) throw new Error(`Missing DocC data for ${htmlPath}: ${jsonPath}`)
 
     const document = JSON.parse(await readFile(jsonPath, 'utf8'))
-    const url = `${origin}/${route}/`
+    const publicRoute = route === 'documentation' ? 'modules' : route.replace(/^documentation\//, '')
+    const url = `${origin}${base}${publicRoute}/`
     const absoluteHtmlPath = path.join(outputDirectory, htmlPath)
-    const html = await readFile(absoluteHtmlPath, 'utf8')
+    const html = (await readFile(absoluteHtmlPath, 'utf8'))
+      .replace(/(\bbaseUrl\s*=\s*["'])\//, '$1' + base)
+      .replace(/(\b(?:src|href)=["'])\/(?!\/)/g, '$1' + base)
     await writeFile(absoluteHtmlPath, renderPage(html, url, document))
     pages.push(url)
   }
 
   if (pages.length === 0) throw new Error('No DocC documentation pages with matching JSON data were found')
+  // Keep the renderer's data/documentation paths intact. Only the HTML moves.
+  const modules = path.join(outputDirectory, 'documentation')
+  if (existsSync(modules)) {
+    for (const entry of await readdir(modules, { withFileTypes: true })) {
+      if (entry.isDirectory()) await rename(path.join(modules, entry.name), path.join(outputDirectory, entry.name))
+    }
+    // Combined archives include their own landing page at /documentation.
+    if (existsSync(path.join(modules, 'index.html'))) await rename(modules, path.join(outputDirectory, 'modules'))
+  }
   pages.sort()
+  await writeFile(path.join(outputDirectory, 'topics.json'), JSON.stringify(pages.map(url => url.slice(origin.length + base.length))))
   const sitemapNames = []
   for (let start = 0; start < pages.length; start += sitemapLimit) {
     const name = `sitemap-${sitemapNames.length + 1}.xml`
@@ -76,12 +90,12 @@ async function prepareDoccSearch(outputDirectory) {
       .map((url) => `  <url><loc>${escapeHtml(url)}</loc></url>`).join('\n')
     await writeFile(path.join(outputDirectory, name), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`)
   }
-  await writeFile(path.join(outputDirectory, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapNames.map((name) => `  <sitemap><loc>${origin}/${name}</loc></sitemap>`).join('\n')}\n</sitemapindex>\n`)
-  await writeFile(path.join(outputDirectory, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`)
+  await writeFile(path.join(outputDirectory, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapNames.map((name) => `  <sitemap><loc>${origin}${base}${name}</loc></sitemap>`).join('\n')}\n</sitemapindex>\n`)
+  await writeFile(path.join(outputDirectory, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${origin}${base}sitemap.xml\n`)
   return pages.length
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const directory = process.argv[2]
   if (!directory) {
     console.error('Usage: node scripts/prepare-docc-search.mjs <docc-output-directory>')

@@ -199,17 +199,19 @@ final class EditorSceneLiveEdits {
                 }
                 if let prepared = job.assets { assets.mergePrepared(prepared) }
             }
-            let local = EditorSceneFileLoader.loadPreviewEntity(
-                entity,
-                model: desired.model,
-                clips: next.clips,
-                in: world,
-                sourceURL: viewport.liveSceneSourceURL,
-                resourceRootURL: viewport.sceneResourceRootURL,
-                loadsPhysicsBodies: viewport.liveSceneLoadsPhysics,
-                identityNamespace: result.identityNamespace,
-                assets: &assets
-            )
+            let local = EditorShaderPreview.$active.withValue(viewport.shaderPreview) {
+                EditorSceneFileLoader.loadPreviewEntity(
+                    entity,
+                    model: desired.model,
+                    clips: next.clips,
+                    in: world,
+                    sourceURL: viewport.liveSceneSourceURL,
+                    resourceRootURL: viewport.sceneResourceRootURL,
+                    loadsPhysicsBodies: viewport.liveSceneLoadsPhysics,
+                    identityNamespace: result.identityNamespace,
+                    assets: &assets
+                )
+            }
             if let current, let runtime,
                keepPreviousSceneMesh(after: local, for: next, on: runtime, in: world) {
                 _ = applyPendingMetadata(current, next: next, to: runtime, in: world, relink: &relationships)
