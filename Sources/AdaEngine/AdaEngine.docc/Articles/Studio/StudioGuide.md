@@ -1,5 +1,7 @@
 # Ada Studio guide
 
+Use the [Shader Editor](doc:StudioShaderEditor) to write Godot or WESL shaders below the scene and edit sprite and camera parameters.
+
 Create a project, edit its scenes and run your game on desktop or in the browser.
 
 ## Open or create a project

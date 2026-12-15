@@ -4,6 +4,33 @@ Link local shader modules and compile feature variants to WGSL with the AdaEngin
 
 AdaEngine links the modules in Swift and validates the result with the local SAGACompiler. The shader syntax follows the [WESL specification snapshot](https://github.com/webgpu-tools/wesl-spec/tree/37bf3f3a2164781040e7a42fc6529cb34e2c059b).
 
+## Write a sprite material
+
+Open the Shader Editor below a scene in desktop Studio and choose WESL and Sprite. The editor previews code changes after a pause. Save the shader to update its baked material. The CLI accepts the same file.
+
+```sh
+python ada_tool.py import-canvas Examples/CanvasShaders/frost.wesl .build-tools/frost.canvasmaterial
+```
+
+```wgsl
+// @param amount float 1
+
+fn sprite(uv: vec2f, tint: vec4f) -> vec4f {
+    let c = sample_sprite(uv) * tint;
+    let ice = vec3f(0.20, 0.85, 1.0);
+    let strength = 0.65;
+    return vec4f(mix(c.rgb, ice, strength * amount()), c.a);
+}
+```
+
+The sprite entry receives normalized backing-texture coordinates after atlas mapping and flips. Multiply the sample by tint once to preserve modulation and opacity. Return straight RGBA. The host generates both ordinary and instanced fragment stages. Load the baked bytes using ImportedCanvasMaterial and assign them with setCanvasMaterial as in <doc:GodotCanvasShaders>.
+
+Use sample_sprite(uv) for level-zero sampling. Outside the region the result is transparent. Coordinates within the region clamp to texel centres. region_rect() returns normalized origin and extent. texture_pixel_size() gives the inverse backing dimensions. elapsed() follows the shader clock. Declare parameters using the same // @param convention as <doc:CameraPostEffects>. Use local helper modules and leave stage declarations and GPU bindings to Ada.
+
+For a Godot sprite fragment, follow <doc:GodotCanvasShaders> to import the supported canvas subset.
+
+For a full-screen effect before the 2D HUD, see <doc:CameraPostEffects>.
+
 ## Link two shader files
 
 Save a helper as `shaders/common.wesl`.
@@ -41,7 +68,7 @@ The tool writes `compiled/main.wgsl` and `compiled/main.textured.wgsl`. The text
 
 On SAGA and native WebGPU builds with WESL support, `ShaderModule.create(from:)` loads the default variant from a `.wesl` file. Use `ShaderModule.createWESL(from:packageRoot:features:)` to supply a package root or enable features. A shader module can have one entry point per active stage. The browser uses linked WGSL, and SAGA compiles the same linked source to MSL for Metal or SPIR-V for Vulkan. SAGAMetal is the default renderer on macOS, iOS, tvOS, and visionOS.
 
-In Studio, choose **New → Shaders** and select **Vertex Shader**, **Fragment Shader**, or **Compute Shader** to create a `.wesl` file. The vertex and fragment templates match at location 0 for UV coordinates. The compute template clears the storage buffer bound at group 0, binding 0. The Studio code editor opens these files with WGSL highlighting.
+In Studio, choose **New â†’ Shaders** and select **Vertex Shader**, **Fragment Shader**, or **Compute Shader** to create a `.wesl` file. The vertex and fragment templates match at location 0 for UV coordinates. The compute template clears the storage buffer bound at group 0, binding 0. The Studio code editor opens these files with WGSL highlighting.
 
 The native headless renderer also loads built-in WESL modules. The CPU compiler links their feature variants and supplies the same uniform layouts to headless tools and tests. Set `ADAENGINE_HEADLESS=1` when building a native package for a machine without graphics hardware.
 

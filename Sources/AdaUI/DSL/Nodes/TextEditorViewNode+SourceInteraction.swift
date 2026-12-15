@@ -104,7 +104,9 @@ extension TextEditorViewNode {
             return nil
         }
         let row = Int((point.y - content.minY) / lineHeight(for: resolvedFontPointSize()))
-        guard let source = sourceRow(atVisualRow: row, count: displayedLines().count, layout: annotationLayout()) else { return nil }
+        guard let source = sourceRow(atVisualRow: row, count: displayedLines().count, layout: annotationLayout()) else {
+            return nil
+        }
         return sourceLine(atDisplayRow: source)
     }
 
@@ -147,11 +149,13 @@ extension TextEditorViewNode {
         }
 
         self.appliedFocusedRange = focusedRange
+        let shouldFocus = revision != self.appliedFocusRevision && revision != 0 && sourceInteraction?.onEditorFocus != nil
         self.appliedFocusRevision = revision
         guard let focusedRange else {
             return
         }
 
+        if shouldFocus { owner?.requestFocus(for: self) }
         let range = self.rangeOffsets(for: focusedRange)
         self.selectionAnchor = range.lowerBound
         self.selectionHead = range.upperBound

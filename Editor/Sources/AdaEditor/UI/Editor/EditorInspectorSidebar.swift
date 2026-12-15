@@ -231,7 +231,7 @@ struct EditorInspectorSidebar: View {
 
     private func componentFieldRow(_ field: EditorInspectorSidebarViewModel.ComponentField) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            fieldLabel(field.field.label, verbatim: field.field.key.hasPrefix("graphValue:") || field.field.key.hasPrefix("graphTexture:"))
+            fieldLabel(field.field.label, verbatim: field.field.key.hasPrefix("shaderValue:") || field.field.key.hasPrefix("graphValue:") || field.field.key.hasPrefix("graphTexture:"))
             if field.typeName == EditorBuiltInComponentType.environment3D, field.field.key == "postProcess.colorGrading.lut" {
                 Text(L10n.text("Use a horizontal strip LUT (256 × 16 or 1024 × 32). Import as Data / Linear."))
                     .font(.system(size: 10)).foregroundColor(theme.editorColors.muted).lineLimit(3)
@@ -267,8 +267,18 @@ struct EditorInspectorSidebar: View {
             } else if field.typeName == EditorBuiltInComponentType.environment3D, field.field.key == "postProcess.colorGrading.curves" {
                 EditorColorCurvesField(text: viewModel.componentFieldBinding(typeName: field.typeName, field: field.field))
                     .id(viewModel.selectedEntity?.editorID)
+            } else if case let .path(camera)? = field.field.shaderRole {
+                shaderReference(field, camera: camera)
+            } else if field.field.shaderRole == .reset {
+                Button(L10n.text("Reset")) { viewModel.componentFieldBinding(typeName: field.typeName, field: field.field).wrappedValue = "reset" }
+            } else if case let .parameter(_, bounds, _)? = field.field.shaderRole, bounds.count == 2, field.field.kind == .int || field.field.kind == .float {
+                shaderRange(field, bounds: bounds)
             } else if field.field.coding == .shaderGraphPath {
-                shaderGraphReferenceField(field)
+                if shaderFieldValue("shaderPath", type: field.typeName).isEmpty {
+                    shaderGraphReferenceField(field)
+                } else {
+                    Text(L10n.text("Clear Material before assigning a Shader Graph.")).font(.system(size: 11)).foregroundColor(theme.editorColors.muted)
+                }
             } else if field.typeName == EditorBuiltInComponentType.spineSource, ["animation", "skin"].contains(field.field.key) {
                 spineChoiceField(field)
             } else {

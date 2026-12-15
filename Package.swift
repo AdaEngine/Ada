@@ -840,9 +840,32 @@ targets.append(.target(
     dependencies: [.product(name: "SAGACompiler", package: "SAGA")]
 ))
 
+if !isAndroidBuildEnabled {
+    products.append(.executable(name: "CanvasDemo", targets: ["CanvasDemo"]))
+    targets.append(.executableTarget(
+        name: "CanvasDemo",
+        dependencies: ["AdaEngine"],
+        path: "Examples/CanvasShaders",
+        exclude: ["sprite_outline.gdshader", "tint.gdshader", "frost.wesl", "grayscale.wesl", "pixelate.gdshader"],
+        resources: [.copy("GameAssets")],
+        linkerSettings: wasmExecutableLinkerSettings
+    ))
+}
+
+if isWebExportEnabled || !isAndroidBuildEnabled {
+    products.append(.executable(name: "AdaShaderGraphBaker", targets: ["AdaShaderGraphBaker"]))
+    targets.append(.executableTarget(
+        name: "AdaShaderGraphBaker",
+        dependencies: [
+            "AdaAssets", "AdaCorePipelines", "AdaRender", "AdaSprite", "AdaWGSLCompiler",
+            .product(name: "SAGACompiler", package: "SAGA")
+        ],
+        path: "Plugins/AdaShaderGraphBaker"
+    ))
+}
+
 if isWebExportEnabled {
     products.append(.library(name: "AdaWGSLCompiler", targets: ["AdaWGSLCompiler"]))
-    products.append(.executable(name: "AdaShaderGraphBaker", targets: ["AdaShaderGraphBaker"]))
     products.append(
         .plugin(name: "AdaWebExportPlugin", targets: [
             "AdaWebExportPlugin"
@@ -856,12 +879,6 @@ if isWebExportEnabled {
             path: "Plugins/AdaShaderTranspilerTool"
         )
     )
-
-    targets.append(.executableTarget(
-        name: "AdaShaderGraphBaker",
-        dependencies: ["AdaAssets", "AdaCorePipelines", "AdaRender", "AdaSprite", "AdaWGSLCompiler"],
-        path: "Plugins/AdaShaderGraphBaker"
-    ))
 
     targets.append(
         .plugin(

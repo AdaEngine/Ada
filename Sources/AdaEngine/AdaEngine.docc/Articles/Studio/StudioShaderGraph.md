@@ -1,5 +1,7 @@
 # Shader Graph
 
+Use the [Shader Editor](doc:StudioShaderEditor) to write Godot or WESL shaders below the scene and edit sprite and camera parameters.
+
 Shader Graph authors `.shadergraph` materials for Sprites and PBR surfaces in the
 native Studio workbench. Create a graph with New File, choose a template, and
 open it from the project navigator. Sprite, PBR Surface, Dissolve and UV Scroll

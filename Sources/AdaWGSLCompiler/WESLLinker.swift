@@ -37,8 +37,51 @@ struct WESLLinker {
         )
     }
 
+    // Rewrite emits one line per module and one space per token. Rebuild the map only
+    // for a failed compile so successful links do not retain a source map.
+    func originalPrefix(wgsl: String, offset: Int, entry: String, file: String) throws -> (file: String, prefix: String)? {
+        let lines = wgsl.split(separator: "\n", omittingEmptySubsequences: false)
+        let before = String(bytes: wgsl.utf8.prefix(max(0, offset)), encoding: .utf8) ?? ""
+        let line = before.filter { $0 == "\n" }.count
+        let moduleIndex = line - (lines.count - ordered.count)
+        guard ordered.indices.contains(moduleIndex), let module = modules[ordered[moduleIndex]] else {
+            return nil
+        }
+        let column = before.split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
+        var emitted = column.filter { $0 == " " }.count
+        var token = 0
+        while emitted > 0 && token < module.tokens.count {
+            token += 1
+            while token + 1 < module.tokens.count && module.tokens[token] == "::" {
+                token += 2
+            }
+            emitted -= 1
+        }
+        guard module.tokens.indices.contains(token) else {
+            return nil
+        }
+        let source = try sourceOverrides[module.path] ?? String(contentsOf: module.file, encoding: .utf8)
+        var offsets: [Int] = []
+        let raw = try tokenize(source, file: module.file) { offsets.append($0) }
+        var cursor = 0
+        while raw.indices.contains(cursor), ["import", "enable", "requires", "diagnostic"].contains(raw[cursor]),
+              let end = raw[cursor...].firstIndex(of: ";") {
+            cursor = end + 1
+        }
+        for item in module.tokens.prefix(token + 1) {
+            guard let found = raw[cursor...].firstIndex(of: item) else {
+                return nil
+            }
+            cursor = found + 1
+        }
+        let name = module.path == entry ? file : module.file.path
+        return (name, String(source.prefix(offsets[cursor - 1])))
+    }
+
     private mutating func load(_ path: String) throws {
-        if modules[path] != nil { return }
+        if modules[path] != nil {
+            return
+        }
         guard loading.count < 128 else { throw Failure("WESL import nesting limit exceeded at \(path)") }
         guard loading.insert(path).inserted else { throw Failure("Cyclic WESL import: \(path)") }
         defer { loading.remove(path) }
@@ -110,8 +153,7 @@ struct WESLLinker {
             if owner != path { try load(owner) }
             position = reference.end
         }
-        modules[path] = Module(path: path, file: file, tokens: body, globals: globals, items: items,
-                               aliases: moduleAliases, directives: directives)
+        modules[path] = Module(path: path, file: file, tokens: body, globals: globals, items: items, aliases: moduleAliases, directives: directives)
         ordered.append(path)
     }
 
@@ -126,7 +168,9 @@ struct WESLLinker {
             let file = base.appendingPathExtension(ext).resolvingSymlinksInPath().standardizedFileURL
             let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
             guard file.path.hasPrefix(prefix) else { throw Failure("WESL module escapes the package root: \(path)") }
-            if (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true { return file }
+            if (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+                return file
+            }
         }
         throw Failure("WESL module '\(path)' not found under \(root.path)")
     }
@@ -147,7 +191,11 @@ struct WESLLinker {
     }
 
     private func parseImports(
-        _ tokens: [String], cursor: inout Int, prefix: [String], into imports: inout [Import], file: URL,
+        _ tokens: [String],
+        cursor: inout Int,
+        prefix: [String],
+        into imports: inout [Import],
+        file: URL,
         depth: Int = 0
     ) throws {
         guard depth < 128 else { throw Failure("WESL import is too deeply nested in \(file.path)") }
@@ -156,8 +204,7 @@ struct WESLLinker {
             cursor += 1
             while tokens.indices.contains(cursor), tokens[cursor] != "}" {
                 try parseImports(tokens, cursor: &cursor, prefix: prefix, into: &imports, file: file, depth: depth + 1)
-                if tokens.indices.contains(cursor), tokens[cursor] == "," { cursor += 1 }
-                else { break }
+                if tokens.indices.contains(cursor), tokens[cursor] == "," { cursor += 1 } else { break }
             }
             guard tokens.indices.contains(cursor), tokens[cursor] == "}" else {
                 throw Failure("Expected '}' in grouped import in \(file.path)")
@@ -197,7 +244,9 @@ struct WESLLinker {
     }
 
     private func emittedName(_ name: String, in module: String, rootModule: String) -> String {
-        guard module != rootModule else { return name }
+        guard module != rootModule else {
+            return name
+        }
         let path = module.components(separatedBy: "::").map { "\($0.utf8.count)_\($0)" }.joined(separator: "_")
         return "ada_wesl_\(path)_\(name)"
     }
@@ -205,7 +254,7 @@ struct WESLLinker {
     private func rewrite(_ module: Module, names: [String: String], rootModule: String) throws -> String {
         var result: [String] = []
         let tokens = module.tokens
-        let rootGlobals = Set(modules[rootModule]?.globals.values.map { $0 } ?? [])
+        let rootGlobals = Set(modules[rootModule].map { Array($0.globals.values) } ?? [])
         var index = 0
         while index < tokens.count {
             let token = tokens[index]
@@ -310,11 +359,13 @@ struct WESLLinker {
 }
 
 private func isIdentifier(_ text: String) -> Bool {
-    guard let first = text.first, first == "_" || first.isLetter else { return false }
+    guard let first = text.first, first == "_" || first.isLetter else {
+        return false
+    }
     return text.dropFirst().allSatisfy { $0 == "_" || $0.isLetter || $0.isNumber }
 }
 
-private func tokenize(_ source: String, file: URL) throws -> [String] {
+private func tokenize(_ source: String, file: URL, onToken: ((Int) -> Void)? = nil) throws -> [String] {
     let chars = Array(source)
     var index = 0
     var tokens: [String] = []
@@ -334,9 +385,7 @@ private func tokenize(_ source: String, file: URL) throws -> [String] {
             index += 2
             var depth = 1
             while index + 1 < chars.count, depth > 0 {
-                if chars[index] == "/", chars[index + 1] == "*" { depth += 1; index += 2 }
-                else if chars[index] == "*", chars[index + 1] == "/" { depth -= 1; index += 2 }
-                else { index += 1 }
+                if chars[index] == "/", chars[index + 1] == "*" { depth += 1; index += 2 } else if chars[index] == "*", chars[index + 1] == "/" { depth -= 1; index += 2 } else { index += 1 }
             }
             guard depth == 0 else { throw WESLLinker.Failure("Unterminated comment in \(file.path)") }
             continue
@@ -354,12 +403,12 @@ private func tokenize(_ source: String, file: URL) throws -> [String] {
             }
         } else {
             let pair = String([current, next])
-            if ["::", "->", "&&", "||", "==", "!=", "<=", ">=", "<<", ">>", "++", "--",
-                "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^="].contains(pair) {
+            if ["::", "->", "&&", "||", "==", "!=", "<=", ">=", "<<", ">>", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^="].contains(pair) {
                 index += 1
                 if (pair == "<<" || pair == ">>"), index < chars.count, chars[index] == "=" { index += 1 }
             }
         }
+        onToken?(start)
         tokens.append(String(chars[start..<index]))
     }
     return tokens

@@ -147,6 +147,10 @@
   "Editor/Documentation/SpriteLayout.md": {
     "topic": "StudioSpriteLayout"
   },
+  "Editor/Documentation/ShaderEditor.md": {
+    "topic": "StudioShaderEditor",
+    "offline": "ShaderEditor"
+  },
   "Editor/Documentation/ShaderGraph.md": {
     "topic": "StudioShaderGraph"
   },

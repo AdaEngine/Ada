@@ -39,6 +39,8 @@ public struct ShaderGraphMaterialSource: Codable, Hashable, Sendable {
 /// are replaced rather than overwritten, preserving values used by in-flight commands.
 public final class ShaderGraphMaterial: Codable, @unchecked Sendable {
     public let program: ShaderGraphProgram
+    /// Prelinked sprite variants for an imported canvas material.
+    package private(set) var canvasFragments: [ShaderGraphArchive.Fragment] = []
     /// The authored graph is also used by the legacy renderer's template path.
     let graph: ShaderGraph
     let pipelineStorage = ShaderGraphPipelineStorage()
@@ -139,6 +141,18 @@ public final class ShaderGraphMaterial: Codable, @unchecked Sendable {
         }
     }
 
+    convenience init(canvas: ShaderGraphProgram, fragments: [ShaderGraphArchive.Fragment]) {
+        self.init(
+            program: canvas,
+            graph: .init(target: .sprite, output: "", nodes: []),
+            source: .init(),
+            textures: [:],
+            resourceBasePath: nil,
+            resourceRootPath: nil
+        )
+        canvasFragments = fragments
+    }
+
     public convenience init(from decoder: any Decoder) throws {
         try self.init(source: ShaderGraphMaterialSource(from: decoder))
     }
@@ -149,6 +163,7 @@ public final class ShaderGraphMaterial: Codable, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         let instance = ShaderGraphMaterial(program: program, graph: graph, source: source, textures: loadedTextures, resourceBasePath: resourceBasePath, resourceRootPath: resourceRootPath)
+        instance.canvasFragments = canvasFragments
         instance.time = time
         instance.automaticTime = automaticTime
         return instance
@@ -206,7 +221,9 @@ public final class ShaderGraphMaterial: Codable, @unchecked Sendable {
     /// Renderer extraction advances animated graphs once per world frame. Manual
     /// `setTime` takes ownership of the clock, as used by editor preview transport.
     package func updateAutomaticTime(_ seconds: Float) {
-        guard program.usesTime, seconds.isFinite else { return }
+        guard program.usesTime, seconds.isFinite else {
+            return
+        }
         lock.lock()
         defer { lock.unlock() }
         if automaticTime, time != seconds { time = seconds; revision &+= 1 }

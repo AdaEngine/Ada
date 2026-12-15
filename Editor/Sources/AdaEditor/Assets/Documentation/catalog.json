@@ -7,6 +7,17 @@
     "blocks": [
       {
         "kind": "text",
+        "text": "Use the Shader Editor to write Godot or WESL shaders below the scene and edit sprite and camera parameters.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Shader Editor",
+            "destination": "ShaderEditor"
+          }
+        ]
+      },
+      {
+        "kind": "text",
         "text": "Create a project, edit its scenes and run your game on desktop or in the browser.",
         "level": 0,
         "links": []
@@ -855,7 +866,7 @@
       },
       {
         "kind": "text",
-        "text": "• Edit terrain in Ada Studio\n• Build a level with CSG\n• Editing bone animation\n• Spine 2D in Studio\n• Sprite layout and tile orientation\n• Shader Graph\n• Movie Maker in Ada Studio\n• UI scenes\n• Procedural rigs in AdaScript\n• AdaScript gameplay recipes",
+        "text": "• Edit terrain in Ada Studio\n• Build a level with CSG\n• Editing bone animation\n• Spine 2D in Studio\n• Sprite layout and tile orientation\n• Write shaders under the scene\n• Shader Graph\n• Movie Maker in Ada Studio\n• UI scenes\n• Procedural rigs in AdaScript\n• AdaScript gameplay recipes",
         "level": 0,
         "links": [
           {
@@ -877,6 +888,10 @@
           {
             "title": "Sprite layout and tile orientation",
             "destination": "https://docs.adaengine.org/adaengine/studiospritelayout/"
+          },
+          {
+            "title": "Write shaders under the scene",
+            "destination": "ShaderEditor"
           },
           {
             "title": "Shader Graph",
@@ -1157,7 +1172,7 @@
       },
       {
         "kind": "text",
-        "text": "• AdaEngine 1.1 release guides\n• Building Ada\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Dynamic global illumination\n• Camera Look Presets\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• MetalFX Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• Compile modular WESL shaders",
+        "text": "• AdaEngine 1.1 release guides\n• Building Ada\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Dynamic global illumination\n• Camera Look Presets\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• MetalFX Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• Compile modular WESL shaders\n• Import a Godot sprite shader\n• Write a 2D camera post-effect",
         "level": 0,
         "links": [
           {
@@ -1251,6 +1266,14 @@
           {
             "title": "Compile modular WESL shaders",
             "destination": "WESLShaders"
+          },
+          {
+            "title": "Import a Godot sprite shader",
+            "destination": "GodotCanvasShaders"
+          },
+          {
+            "title": "Write a 2D camera post-effect",
+            "destination": "CameraPostEffects"
           }
         ]
       }
@@ -7904,6 +7927,109 @@
     ]
   },
   {
+    "id": "ShaderEditor",
+    "title": "Write shaders under the scene",
+    "section": "Editor",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioShaderEditor.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "In desktop Ada Studio, open a scene and select **Shader Editor** in the bottom panel. Drag the divider to adjust the height. Open a file in Assets or use **Edit shader** on an assigned material. The scene stays visible above the code. The inspector edits one selected component.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The toolbar shows the file name and a dot for unsaved changes. Use the cross beside the name to close the file. The target menu chooses Sprite or 2D Camera. Hover over each icon to see its action. The eye toggles automatic preview and the lightning bolt compiles once. The last button changes with the file state. Use the down arrow to import, the disk to save edits or the circular arrow to rebuild a saved shader. The bottom bar shows the language and any compiler diagnostic.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Set up the host",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use a trusted engine SDK with the Python tools and a matching AdaShaderGraphBaker. Studio looks for Python 3.9 or newer on PATH. The SDK needs script/ada_tools and the baker in bin or a SwiftPM debug or release build. For a development setup build the AdaShaderGraphBaker product in an engine checkout, then set ADAENGINE_PACKAGE_PATH to the checkout and ADA_CANVAS_BAKER to the absolute executable path before launching Studio. Keep the tools outside the game project. No Godot installation is required.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| Source | Sprite material | 2D camera post-effect |\n| --- | --- | --- |\n| Godot 4 .gdshader | canvas_item fragment with sprite texture | canvas_item with hint_screen_texture |\n| .wesl | sprite(uv, tint) | effect(uv) |",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Godot import handles a limited canvas subset. Start with the unmodified sprite_outline.gdshader or pixelate.gdshader in Examples/CanvasShaders. WESL modules can import local helper files from their package. Stage entry points and bindings belong to the engine.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Make a frost effect",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Open a project, add a textured Sprite in Stretch mode and select it. In the empty Shader Editor choose WESL, Sprite, name the file Frost and click **New Shader**. Alternatively use **Import Assets** to copy frost.wesl into the project.\n2\\. Confirm Sprite as the target and press **Import**. Choose Frost.wesl in the sprite Material field. Clear any existing Shader Graph explicitly before switching.\n3\\. Set Amount to zero to see the original sprite. Set it back to one, then edit the ice colour in the bottom panel. With the eye enabled, edits compile after a short pause. Click the eye to turn off automatic preview and use **Compile** to control when the scene updates.\n4\\. Assign the same material to another sprite. Editing the shared file changes both previews. The inspector keeps separate overrides. **Reset** returns the selected component to the declared defaults.\n5\\. Save the shader and the scene. The shader file and its baked sibling belong together in version control.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "// @param amount float 1\nfn sprite(uv: vec2f, tint: vec4f) -> vec4f {\n    let c = sample_sprite(uv) * tint;\n    let ice = vec3f(0.20, 0.85, 1.0);\n    return vec4f(mix(c.rgb, ice, 0.65 * amount()), c.a);\n}",
+        "language": "wgsl",
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Change the camera picture",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Close the current shader and choose WESL and 2D Camera to create a grayscale effect. Or import pixelate.gdshader and confirm 2D Camera. Assign the result in **Post-effect** on an orthographic window camera with Pixel Perfect disabled. Set pixel size to 4, then 16. The scene changes before the HUD. A second camera can use different values or no effect.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "// @param amount float 1\nfn effect(uv: vec2f) -> vec4f {\n    let c = scene(uv);\n    let gray = dot(c.rgb, vec3f(0.299, 0.587, 0.114));\n    return vec4f(mix(c.rgb, vec3f(gray), clamp(amount(), 0.0, 1.0)), c.a);\n}",
+        "language": "wgsl",
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Recover and export",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A preview stays in the editor. **Save** writes the source and attempts an import. **Reimport** rebuilds the saved source. A syntax error leaves the previous working picture available. Use the diagnostic to locate the error, repair it and save again. When a parameter is removed or changes type, open affected scenes, save outstanding edits and review the field list. **Reset and save scenes** removes incompatible overrides and saves the affected scenes before replacing the material. Cancel keeps the old material. Reimport if a scene changed during confirmation. Keep copies of unsaved text before reopening a file changed externally.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Before Play or export, save the source and scene and verify the import status. The runtime consumes the validated .canvasmaterial or .cameraeffect dependency with the scene overrides. The player does not need the compiler. If a baked file is missing, restore the original source at its project path and reimport it. For node-based materials see Shader Graph.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Shader Graph",
+            "destination": "https://docs.adaengine.org/adaengine/studioshadergraph/"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "id": "Atmosphere",
     "title": "Atmosphere",
     "section": "AdaEngine",
@@ -10352,6 +10478,148 @@
     ]
   },
   {
+    "id": "CameraPostEffects",
+    "title": "Write a 2D camera post-effect",
+    "section": "AdaEngine",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Developers/CameraPostEffects.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Apply a fragment to the completed scene while keeping the HUD sharp.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In desktop Studio, select **Shader Editor** below the scene. Choose 2D Camera for either WESL or Godot. After import assign the result to Post-effect. Live changes preview in the scene. Save the shader and scene before export. For sprite materials see Compile modular WESL shaders.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Compile modular WESL shaders",
+            "destination": "WESLShaders"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Start with WESL",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A camera effect takes normalized viewport coordinates and returns a straight-alpha RGBA colour. Ada supplies the full-screen triangle, a nearest clamped sampler and the scene at level zero. This module is the entire grayscale effect in `Examples/CanvasShaders/grayscale.wesl`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "// @param amount float 1\nfn effect(uv: vec2f) -> vec4f {\n    let color = scene(uv);\n    let gray = dot(color.rgb, vec3f(0.299, 0.587, 0.114));\n    return vec4f(mix(color.rgb, vec3f(gray), clamp(amount(), 0.0, 1.0)), color.a);\n}",
+        "language": "wgsl",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Build the module from the repository root and run the sample. This path needs only the native WESL source and the resulting camera asset.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "python ada_tool.py camera-effect Examples/CanvasShaders/grayscale.wesl Examples/CanvasShaders/GameAssets/grayscale.cameraeffect\nswift run CanvasDemo --grayscale",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Press **Toggle grayscale** to switch between the original and gray chart. The blue button is drawn afterward. The sample reads its packaged bytes from the GameAssets directory under Bundle.module. For your own game, pass those bytes into the effect before spawning the camera.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "let effect = try CameraPostEffect(data: data)\nvar camera = Camera()\ntry camera.setPostEffect(effect)\nworld.spawn(bundle: Camera2D(camera: camera))\ntry effect.setValue([0.5], for: \"amount\")",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Keep the effect reference to change values on later frames. To create independent controls for another camera, use `try CameraPostEffect(artifact: effect.artifact)`. Call `try camera.setPostEffect(nil)` on the live camera component to clear it. A rejected parameter leaves the previous value intact.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Use the scene and parameters",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The effect sees the lit scene after scaling, in normalized SDR display values. UV starts at the top left. Use `screen_size()` for physical dimensions, `pixel_size_uv()` for the UV step of one pixel, and `floor(uv * screen_size()) + vec2f(0.5)` for local pixel centres. `elapsed()` returns world seconds modulo 3600. Use `camera.windowViewport` to select a physical window rectangle. Empty intersections skip the view.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Declare up to 32 parameters, one per line, using `// @param name type defaults`. Types are `float`, `int`, `bool`, `vec2`, `vec3` and `vec4`. Supply one number per component, separated by spaces. Use 0 or 1 for booleans. A declaration generates a typed zero-argument getter with the parameter name. Place local helper modules beside the source and import them with `package::` as described in Compile modular WESL shaders. Ada owns all bindings and stage entry points. Package the linked .cameraeffect file with your app, including browser builds.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Compile modular WESL shaders",
+            "destination": "WESLShaders"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Import Pixelate instead",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The optional Godot route uses the same camera API. The included CC0 Pixelate reads the screen and therefore needs the camera target.",
+        "level": 0,
+        "links": [
+          {
+            "title": "CC0 Pixelate",
+            "destination": "https://godotlearning.com/shaders/pixelate"
+          }
+        ]
+      },
+      {
+        "kind": "code",
+        "text": "python ada_tool.py camera-effect Examples/CanvasShaders/pixelate.gdshader Examples/CanvasShaders/GameAssets/pixelate.cameraeffect\nswift run CanvasDemo --pixelate",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Change `pixel_size` from 1 to 32, `palette_steps` from 0 to 16 and `dither` between 0 and 1. Zero palette steps retains sampled colours. The default block size is 4. The importer supports one nearest, non-repeating screen input, explicit level-zero sampling and bounded constant array indexing. See Import a Godot sprite shader for sprite-only effects.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Import a Godot sprite shader",
+            "destination": "GodotCanvasShaders"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Recover from errors",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use one effect per window-backed SDR 2D camera. Pixel Perfect, texture output, temporal reconstruction, rate maps, HDR, depth and effect chains are outside this contract. For a build failure, fix the reported input and rerun the command. The CLI replaces the output only on success. A camera cannot load a sprite material. A failed runtime pipeline leaves the scene available for presentation.",
+        "level": 0,
+        "links": []
+      }
+    ]
+  },
+  {
     "id": "CharacterLocomotion3D",
     "title": "Animate a 3D character from movement",
     "section": "AdaEngine",
@@ -10573,6 +10841,148 @@
             "destination": "AnimationIK"
           }
         ]
+      }
+    ]
+  },
+  {
+    "id": "GodotCanvasShaders",
+    "title": "Import a Godot sprite shader",
+    "section": "AdaEngine",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Developers/GodotCanvasShaders.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Use the host CLI to convert a local Godot 4 canvas fragment into a sprite material. The original source stays on the development machine. The game loads a versioned JSON asset with linked WGSL, SAGA reflection and parameter defaults.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For a full-screen effect before the 2D HUD, see Write a 2D camera post-effect.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Write a 2D camera post-effect",
+            "destination": "CameraPostEffects"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "For a native sprite module see Compile modular WESL shaders. Desktop Studio can import either source type from Assets using the bottom Shader Editor.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Compile modular WESL shaders",
+            "destination": "WESLShaders"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Import Sprite Outline",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "From the engine checkout, create an output directory or use the existing Swift build directory. The examples include the CC0 Sprite Outline and an independent time-driven tint.",
+        "level": 0,
+        "links": [
+          {
+            "title": "CC0 Sprite Outline",
+            "destination": "https://godotlearning.com/shaders/sprite-outline"
+          }
+        ]
+      },
+      {
+        "kind": "code",
+        "text": "python ada_tool.py import-canvas Examples/CanvasShaders/sprite_outline.gdshader .build-tools/outline.canvasmaterial\npython ada_tool.py import-canvas Examples/CanvasShaders/tint.gdshader .build-tools/tint.canvasmaterial",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The host needs Python 3.9+ and the native Swift build environment. For repeated runs, build with `swift build --product AdaShaderGraphBaker` and pass `--baker` with that executable's path. Only use trusted local tools and artifacts. Copy the generated files into your packaged GameAssets directory before export. The browser uses the same baked fragments and needs no source importer. Verify exported resources and target backend pixels before shipping.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Run the included desktop game with `swift run CanvasDemo` to see the outside, inside and animated materials side by side. It reads the precompiled files in `Examples/CanvasShaders/GameAssets`. To try changes, use those paths as the import destinations and rebuild the demo.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Draw from Swift",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use a texture with a transparent border at least as wide as the outside stroke. The sprite rectangle clips the result. Inside mode recolours existing pixels and works with tightly cropped art. An atlas slice supplies its own normalized region. Use nearest filtering for pixel art.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "import AdaAssets\nimport AdaRender\nimport AdaSprite\n\nfunc outlinedPair(texture: Texture2D) async throws -> (Sprite, Sprite) {\n    let asset = try await AssetsManager.loadFresh(CanvasMaterialAsset.self, at: \"@res://GameAssets/outline.canvasmaterial\")\n    let outside = try ImportedCanvasMaterial(artifact: asset.artifact)\n    let inside = try ImportedCanvasMaterial(artifact: asset.artifact)\n    try outside.setValue([2], for: \"width\")\n    try outside.setValue([1, 0, 0, 1], for: \"color\")\n    try inside.setValue([1], for: \"inside\")\n    try inside.setValue([2], for: \"pattern\")\n    var first = Sprite(texture: texture)\n    var second = Sprite(texture: texture, flipX: true, flipY: true)\n    try first.setCanvasMaterial(outside)\n    try second.setCanvasMaterial(inside)\n    return (first, second)\n}",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Spawn each sprite with its own transform. Retain the material to update it during play. Width accepts integers 1 through 8. Pattern selects diamond (0), circle (1) or square (2). Boolean values use 0 and 1. Supply linear RGBA components for `source_color` in the same working space as the sprite tint. Numeric defaults pass through unchanged. There is no colour picker conversion.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use stretch mode. Clear an existing graph before attaching a canvas material. To switch back call `try sprite.setCanvasMaterial(nil)`. If you change layout or graph selection later, call `try sprite.validateMaterials()`. Inspect `compilationError` on a failed draw.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Supported source",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Declare `shader_type canvas_item;` and optionally `render_mode unshaded;`. Both use normal sprite alpha blending. Provide one `void fragment()`. An optional vertex function may forward COLOR into one vec4 varying. Fragment COLOR starts as the texture sample multiplied by tint and opacity. Assign COLOR or COLOR.rgb to change it. RGB writes keep alpha.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• UV follows sprite flips. REGION_RECT is the normalized origin and positive extent of the unflipped slice. TEXTURE is the underlying texture and TEXTURE_PIXEL_SIZE is its reciprocal size. The outline explicitly tests slice bounds before sampling.\n• TIME uses elapsed render-world seconds modulo 3600. The clock ignores invalid deltas and jumps over one second.\n• Use int, float, bool or vec2 through vec4, literal uniform defaults, two-argument hint_range, integer hint_enum and vec4 source_color. Use initialized locals, constants, previously declared helpers, constructors, swizzles, arithmetic, comparisons, logical expressions, braced if/else, return, break and continue.\n• Supported calls include abs, all, min, max, floor, mix, sin, cos, clamp, greaterThanEqual and lessThanEqual. Explicit texture reads use level zero. Use `textureLod(TEXTURE, uv, 0.0)`.\n• Each loop must follow `for (int x = -width; x <= width; x++)` with an optional extra condition joined by &&. The integer uniform must be bounded within 0 through 8. Two levels allow at most 17 Ã— 17 iterations per nest. Limits are 32 uniforms, 64 KiB of input and 128 KiB of generated fragment source before linking.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Reimport and diagnose failures",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Run the same command after editing the source. Parser diagnostics point to file, line and column. Fix the first unsupported token, then retry. Includes, arbitrary vertex edits, screen reads, lighting stages and unbounded loops are unsupported. For native shader code see Compile modular WESL shaders. The CLI only replaces the destination after both variants pass the host checks. A failed first import leaves no new material. Reload a successful replacement and recreate the instances.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Compile modular WESL shaders",
+            "destination": "WESLShaders"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "To run the example on a supported desktop GPU, set `ADA_CANVAS_FIXTURES` to the absolute directory holding both generated files, set `ADAENGINE_SAGA_WINDOWLESS=1`, then run `swift test --filter importedCanvasPixels`. The test renders both sprite layouts and writes 512 Ã— 256 BGRA readbacks in that directory.",
+        "level": 0,
+        "links": []
       }
     ]
   },
@@ -10942,6 +11352,74 @@
       },
       {
         "kind": "heading",
+        "text": "Write a sprite material",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open the Shader Editor below a scene in desktop Studio and choose WESL and Sprite. The editor previews code changes after a pause. Save the shader to update its baked material. The CLI accepts the same file.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "python ada_tool.py import-canvas Examples/CanvasShaders/frost.wesl .build-tools/frost.canvasmaterial",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "// @param amount float 1\n\nfn sprite(uv: vec2f, tint: vec4f) -> vec4f {\n    let c = sample_sprite(uv) * tint;\n    let ice = vec3f(0.20, 0.85, 1.0);\n    let strength = 0.65;\n    return vec4f(mix(c.rgb, ice, strength * amount()), c.a);\n}",
+        "language": "wgsl",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The sprite entry receives normalized backing-texture coordinates after atlas mapping and flips. Multiply the sample by tint once to preserve modulation and opacity. Return straight RGBA. The host generates both ordinary and instanced fragment stages. Load the baked bytes using ImportedCanvasMaterial and assign them with setCanvasMaterial as in Import a Godot sprite shader.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Import a Godot sprite shader",
+            "destination": "GodotCanvasShaders"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "Use sample_sprite(uv) for level-zero sampling. Outside the region the result is transparent. Coordinates within the region clamp to texel centres. region_rect() returns normalized origin and extent. texture_pixel_size() gives the inverse backing dimensions. elapsed() follows the shader clock. Declare parameters using the same // @param convention as Write a 2D camera post-effect. Use local helper modules and leave stage declarations and GPU bindings to Ada.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Write a 2D camera post-effect",
+            "destination": "CameraPostEffects"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "For a Godot sprite fragment, follow Import a Godot sprite shader to import the supported canvas subset.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Import a Godot sprite shader",
+            "destination": "GodotCanvasShaders"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "For a full-screen effect before the 2D HUD, see Write a 2D camera post-effect.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Write a 2D camera post-effect",
+            "destination": "CameraPostEffects"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
         "text": "Link two shader files",
         "level": 2,
         "links": []
@@ -10996,7 +11474,7 @@
       },
       {
         "kind": "text",
-        "text": "In Studio, choose **New → Shaders** and select **Vertex Shader**, **Fragment Shader**, or **Compute Shader** to create a `.wesl` file. The vertex and fragment templates match at location 0 for UV coordinates. The compute template clears the storage buffer bound at group 0, binding 0. The Studio code editor opens these files with WGSL highlighting.",
+        "text": "In Studio, choose **New â†’ Shaders** and select **Vertex Shader**, **Fragment Shader**, or **Compute Shader** to create a `.wesl` file. The vertex and fragment templates match at location 0 for UV coordinates. The compute template clears the storage buffer bound at group 0, binding 0. The Studio code editor opens these files with WGSL highlighting.",
         "level": 0,
         "links": []
       },

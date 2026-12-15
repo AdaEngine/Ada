@@ -74,11 +74,11 @@ public struct UIPlugin: Plugin, DeferredRenderSnapshotPlugin {
             try renderGraph.wrappedValue.updateSubgraph(by: .main2D) { graph in
                 graph.addNode(UIRenderNode())
 
-                // After Main2D, UIRenderNode draws UI; before each render item that contains glass
+                // After lighting and camera effects, UIRenderNode draws UI; before each render item that contains glass
                 // it ends the pass, blits the main target → GlassBackgroundTexture on the same
                 // command buffer, then resumes (so blur samples ECS plus any UI drawn underneath).
-                graph.removeNodeEdge(from: Main2DRenderNode.name, to: RenderNodeLabel.Main2D.endPass)
-                graph.addNodeEdge(from: Main2DRenderNode.self, to: UIRenderNode.self)
+                graph.removeNodeEdge(from: RenderNodeLabel.Main2D.postEffect, to: RenderNodeLabel.Main2D.endPass)
+                graph.addNodeEdge(from: RenderNodeLabel.Main2D.postEffect, to: UIRenderNode.name)
                 graph.addNodeEdge(from: UIRenderNode.name, to: RenderNodeLabel.Main2D.endPass)
             }
 

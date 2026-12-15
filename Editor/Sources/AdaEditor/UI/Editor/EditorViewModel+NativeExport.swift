@@ -4,7 +4,10 @@ extension EditorViewModel {
     func exportAdaScriptNativeGame(web: Bool, launch: Bool = false) {
         #if (os(macOS) || os(Windows) || os(Linux)) && canImport(GravityAOT)
         #if !os(macOS)
-        guard web else { appendOutput("macOS application packaging requires a macOS host."); return }
+        guard web else {
+            appendOutput("macOS application packaging requires a macOS host.")
+            return
+        }
         #endif
         guard workspaceTask == nil, let projectURL else {
             return
@@ -13,6 +16,7 @@ extension EditorViewModel {
             appendOutput("Export blocked: project documents could not be saved.")
             return
         }
+        warnAboutShaderPreview()
         let title = web ? "Export AdaScript to Web" : "Export AdaScript to macOS"
         let activity = beginWorkspaceActivity(title: title, source: .build)
         workspaceStatus = .running(title)
@@ -93,10 +97,14 @@ extension EditorViewModel {
         let command = EditorProcessCommand(
             executablePath: EditorHostTools.executable("python3", windowsName: "python.exe"),
             arguments: [engine.appendingPathComponent("Tools/Windows/serve_web.py").path, "--directory", directory.path],
-            workingDirectory: directory, environment: [:])
+            workingDirectory: directory,
+            environment: [:]
+        )
         let result = await runner.run(command) { [weak self] event in
             await MainActor.run {
-                guard let self else { return }
+                guard let self else {
+                    return
+                }
                 self.appendOutputBlock(event.text)
                 for line in event.text.split(whereSeparator: \.isNewline) where line.hasPrefix("ADA_WEB_READY ") {
                     let data = Data(line.dropFirst("ADA_WEB_READY ".count).utf8)

@@ -635,6 +635,9 @@ extension EditorViewModel {
             return
         }
 
+        #if os(macOS) || os(Windows) || os(Linux)
+        warnAboutShaderPreview()
+        #endif
         guard model.requiresCSGPreparation else {
             startScenePlay(document, tracking: run)
             return

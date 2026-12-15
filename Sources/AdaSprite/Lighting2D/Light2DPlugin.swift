@@ -40,11 +40,11 @@ public struct Light2DPlugin: Plugin, DeferredRenderSnapshotPlugin {
             try world.getRefResource(RenderGraph.self).wrappedValue
                 .updateSubgraph(by: .main2D) { graph in
                     _ = graph.removeNodeEdge(from: Main2DRenderNode.name, to: Light2DCompositeRenderNode.name)
-                    _ = graph.removeNodeEdge(from: Light2DCompositeRenderNode.name, to: RenderNodeLabel.Main2D.endPass)
-                    _ = graph.removeNodeEdge(from: Main2DRenderNode.name, to: RenderNodeLabel.Main2D.endPass)
+                    _ = graph.removeNodeEdge(from: Light2DCompositeRenderNode.name, to: RenderNodeLabel.Main2D.postEffect)
+                    _ = graph.removeNodeEdge(from: Main2DRenderNode.name, to: RenderNodeLabel.Main2D.postEffect)
                     graph.addNode(Light2DCompositeRenderNode())
                     graph.addNodeEdge(from: Main2DRenderNode.name, to: Light2DCompositeRenderNode.name)
-                    graph.addNodeEdge(from: Light2DCompositeRenderNode.name, to: RenderNodeLabel.Main2D.endPass)
+                    graph.addNodeEdge(from: Light2DCompositeRenderNode.name, to: RenderNodeLabel.Main2D.postEffect)
                 }
         } catch {
             assertionFailure("Light2DPlugin: failed to patch main2D subgraph: \(error)")

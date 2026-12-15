@@ -9,14 +9,18 @@ struct EditorSessionSceneAssets: Resource {
     @TaskLocal static var activeRoot: URL?
 
     static func permits(_ url: URL) -> Bool {
-        guard let activeRoot else { return true }
+        guard let activeRoot else {
+            return true
+        }
         let scope = activeRoot.resolvingSymlinksInPath().standardizedFileURL.pathComponents
         let path = url.resolvingSymlinksInPath().standardizedFileURL.pathComponents
         return path.count > scope.count && path.starts(with: scope)
     }
 
     static func assetPath(_ path: String) throws -> String {
-        guard let activeRoot, !path.hasPrefix("@res://") else { return path }
+        guard let activeRoot, !path.hasPrefix("@res://") else {
+            return path
+        }
         let pieces = path.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
         guard let file = pieces.first, !file.isEmpty else { throw EditorSessionError.invalidData }
         let url = URL(fileURLWithPath: String(file)).resolvingSymlinksInPath().standardizedFileURL
@@ -516,7 +520,12 @@ enum EditorSceneFileLoader {
                             reportsMissingFields: false
                         ).map { "\(sceneEntity.name): \($0.description)" }
                     }
-                    if let component = try EditorComponentRegistry.decode(typeName: componentName, payload: resolvedPayload) {
+                    if var component = try EditorComponentRegistry.decode(typeName: componentName, payload: resolvedPayload) {
+                        do {
+                            component = try EditorShaderFields.apply(component, payload: resolvedPayload, root: resourceRootURL, preview: !loadsPhysicsBodies)
+                        } catch {
+                            warnings.append("\(sceneEntity.name): \(L10n.text("Could not apply shader. Check the target and reimport.")) \(error.localizedDescription)")
+                        }
                         if let ui = (component as? UIComponent) ?? (component as? CompanionPanel)?.ui {
                             let runtime = world.getResource(UIComponentRuntimeResource.self)?.runtime
                             if let source = ui.source {
@@ -856,7 +865,9 @@ enum EditorSceneFileLoader {
             return nil
         }
         let standardizedURL = resolvedURL.resolvingSymlinksInPath().standardizedFileURL
-        guard EditorSessionSceneAssets.permits(standardizedURL) else { return nil }
+        guard EditorSessionSceneAssets.permits(standardizedURL) else {
+            return nil
+        }
         if trimmed.hasPrefix("@res://"), let resourceRootURL {
             let root = resourceRootURL.resolvingSymlinksInPath().standardizedFileURL.path
             guard standardizedURL.path == root || standardizedURL.path.hasPrefix("\(root)/") else {

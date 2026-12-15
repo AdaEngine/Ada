@@ -27,6 +27,7 @@ extension TextEditorViewNode {
         self.inputComposition = TextInputComposition()
         self.hasNativeInputSession = false
         self.isFocused = isFocused
+        sourceInteraction?.onEditorFocus?(isFocused)
         if !isFocused {
             showsTouchSelectionHandles = false
             self.isSelectingWithMouse = false

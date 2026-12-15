@@ -152,10 +152,14 @@ final class EditorProjectSidebarViewModel {
         var isSymbolicLink: Bool = false
         var kind: EditorProjectFileKind
         var assetRoot: String?
+        var shaderStatus: String?
         var targetPath: String?
 
         var navigationPath: String { targetPath ?? relativePath }
     }
+
+    var importingShader: String?
+    var failedShader: String?
 
     // Tree topology and row selection have separate observation lifetimes.
     // A tab change updates two rows without rebuilding the tree's disclosure
@@ -327,7 +331,9 @@ final class EditorProjectSidebarViewModel {
     }
 
     private func refreshSwiftTargetRows() {
-        guard swiftPackage != nil || !swiftTargetRows.isEmpty else { return }
+        guard swiftPackage != nil || !swiftTargetRows.isEmpty else {
+            return
+        }
         let oldFolders = Set(swiftTargetRows.lazy.filter(\.isFolder).map(\.id))
         let expandedPaths = Set(expansionPreferenceKey.flatMap { defaults.stringArray(forKey: $0) } ?? [])
         swiftTargetRows = makeSwiftTargetRows()
@@ -341,11 +347,15 @@ final class EditorProjectSidebarViewModel {
     }
 
     private func makeSwiftTargetRows() -> [Item] {
-        guard let swiftPackage else { return [] }
+        guard let swiftPackage else {
+            return []
+        }
         let byPath = Dictionary(items.map { ($0.relativePath, $0) }, uniquingKeysWith: { first, _ in first })
         let targets = swiftPackage.targets.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         return targets.flatMap { target -> [Item] in
-            guard let root = target.path?.replacingOccurrences(of: "\\", with: "/") else { return [] }
+            guard let root = target.path?.replacingOccurrences(of: "\\", with: "/") else {
+                return []
+            }
             let prefix = root == "." ? "" : root + "/"
             let group = "swiftpm:\(target.name)"
             var members: [String: Item] = [:]
@@ -361,11 +371,25 @@ final class EditorProjectSidebarViewModel {
                     if let folder = byPath[prefix + directory] { members[directory] = folder }
                 }
             }
-            guard !members.isEmpty else { return [] }
-            let heading = Item(id: group, disclosure: "", icon: "", title: target.name, relativePath: root,
-                               level: 0, isActive: false, isFolder: true, kind: .folder, targetPath: group)
+            guard !members.isEmpty else {
+                return []
+            }
+            let heading = Item(
+                id: group,
+                disclosure: "",
+                icon: "",
+                title: target.name,
+                relativePath: root,
+                level: 0,
+                isActive: false,
+                isFolder: true,
+                kind: .folder,
+                targetPath: group
+            )
             let children = members.keys.sorted().compactMap { path -> Item? in
-                guard var row = members[path] else { return nil }
+                guard var row = members[path] else {
+                    return nil
+                }
                 row.targetPath = group + "/" + path
                 row.level = path.split(separator: "/").count
                 if row.isFolder { row.id = row.navigationPath }
@@ -385,13 +409,17 @@ final class EditorProjectSidebarViewModel {
                 changed = true
             }
         }
-        guard changed else { return }
+        guard changed else {
+            return
+        }
         storedItems = updated
         synchronizeRowSelections()
     }
 
     func rowSelection(for item: Item) -> EditorProjectTreeRowSelection {
-        if let selection = rowSelections[item.id] { return selection }
+        if let selection = rowSelections[item.id] {
+            return selection
+        }
         let selection = EditorProjectTreeRowSelection(isActive: storedItems.first { $0.id == item.id }?.isActive ?? false)
         rowSelections[item.id] = selection
         return selection
@@ -422,7 +450,9 @@ final class EditorProjectSidebarViewModel {
 
     @discardableResult
     func revealFile(relativePath: String) -> Bool {
-        guard let item = items.first(where: { $0.relativePath == relativePath && !$0.isFolder }) else { return false }
+        guard let item = items.first(where: { $0.relativePath == relativePath && !$0.isFolder }) else {
+            return false
+        }
         if !displayedItems.contains(where: { $0.id == item.id }) { displayMode = .files }
         let rows = displayedItems
         let path = rows.first(where: { $0.id == item.id })?.navigationPath ?? item.relativePath
@@ -478,7 +508,9 @@ final class EditorProjectSidebarViewModel {
     }
 
     private func persistExpandedFolders() {
-        guard let expansionPreferenceKey else { return }
+        guard let expansionPreferenceKey else {
+            return
+        }
         let expandedPaths = (items + swiftTargetRows).filter { $0.isFolder && !collapsedFolderIDs.contains($0.id) }.map(\.navigationPath).sorted()
         let writeSpan = AdaTrace.startSpan("AdaEditor.FolderPreferences.set")
         defaults.set(expandedPaths, forKey: expansionPreferenceKey)
@@ -497,7 +529,9 @@ final class EditorProjectSidebarViewModel {
         var ancestor = item.navigationPath[...]
         while let slash = ancestor.lastIndex(of: "/") {
             ancestor = ancestor[..<slash]
-            if collapsedPaths.contains(String(ancestor)) { return true }
+            if collapsedPaths.contains(String(ancestor)) {
+                return true
+            }
         }
         return false
     }
