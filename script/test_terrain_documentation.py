@@ -13,8 +13,8 @@ class TerrainDocumentationTests(unittest.TestCase):
     def test_both_terrain_guides_have_distinct_stable_ids(self):
         articles = GENERATOR.articles()
         by_source = {article["source"]: article for article in articles}
-        self.assertIn("Editor/Documentation/Terrain.md", by_source)
-        self.assertEqual(by_source["Editor/Documentation/Terrain.md"]["id"], "EditorTerrain")
+        self.assertIn("Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioTerrain.md", by_source)
+        self.assertEqual(by_source["Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioTerrain.md"]["id"], "EditorTerrain")
         self.assertEqual(by_source["Sources/AdaEngine/AdaEngine.docc/Articles/3D/Terrain.md"]["id"], "Terrain")
         self.assertEqual(len({article["id"] for article in articles}), len(articles))
 

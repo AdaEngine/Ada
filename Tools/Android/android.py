@@ -76,7 +76,7 @@ def swift_sdk_root(args):
         bundle = root/f"{args.swift_sdk}.artifactbundle"/"swift-android"
         if bundle.is_dir():
             return root, bundle
-    raise AndroidError(f"Swift SDK {args.swift_sdk} is not installed. See Tools/Android/README.md or pass --swift-sdks.")
+    raise AndroidError(f"Swift SDK {args.swift_sdk} is not installed. See https://docs.adaengine.org/adaengine/androidapps/ or pass --swift-sdks.")
 
 def ndk_path(args):
     value=args.ndk or os.environ.get("ANDROID_NDK_HOME") or os.environ.get("ANDROID_NDK_ROOT")

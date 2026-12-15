@@ -16,7 +16,7 @@ struct EditorTweakGuideTests {
         EditorComponentRegistry.registerBuiltIns()
     }
 
-    @Test(arguments: ["Documentation/Tweaks.md", "Sources/AdaEditor/Assets/AgentSkills/ada-tweaks/SKILL.md"])
+    @Test(arguments: ["../Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioTweaks.md", "Sources/AdaEditor/Assets/AgentSkills/ada-tweaks/SKILL.md"])
     func theYAMLExampleBindsToAPointLight(document: String) throws {
         let editor = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let text = try String(contentsOf: editor.appendingPathComponent(document), encoding: .utf8).replacingOccurrences(of: "\r\n", with: "\n")

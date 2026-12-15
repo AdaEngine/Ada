@@ -10,7 +10,10 @@ Only an internal-only improvement may record a reviewed inapplicability explanat
 Specify the article's audience, authored source path, navigation entry, example, and acceptance checks.
 Choose the relevant module's `Sources/<Module>/<Module>.docc` catalog and existing writing conventions.
 The root `docs/` directory contains generated website output and is not an authoring destination.
-Use the existing editor guide sources for editor behavior and human contributor guides for development tooling.
+Author public Studio guides in `Sources/AdaEngine/AdaEngine.docc/Articles/Studio/` and general
+guides in the appropriate module catalog. Add the topic to its module's Topics list. The legacy
+Markdown paths are pointers. Link readers to `https://docs.adaengine.org/adaengine/<topic>/`.
+See [publishing and version selection](../../Documentation/DocCTheme/README.md).
 
 Declare article and navigation paths with the runner's `documentation` command before implementation.
 They become task-owned paths. New features cannot declare documentation inapplicable.
@@ -36,9 +39,10 @@ verifies the Studio snapshot where applicable. Run the existing generator when t
 ```text
 python Editor/scripts/update-offline-documentation.py
 python Editor/scripts/update-offline-documentation.py --check
+python scripts/check-docc-guides.py
 ```
 
-The generator's maintained input list determines which guides belong to the offline snapshot.
+The `offline` entries in `Documentation/DocCTheme/guides.json` preserve Studio article identifiers.
 Do not edit its generated catalog by hand. Respect the nearest AGENTS instructions before changing editor files.
 
 The independent reviewer checks accuracy, completeness, navigation, working examples, limitations,

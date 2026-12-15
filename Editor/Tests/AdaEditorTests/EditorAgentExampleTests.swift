@@ -154,7 +154,7 @@ struct EditorAgentExampleTests {
 
     @Test("Every recipe block in the gameplay recipes article compiles and its tests pass")
     func recipeBlocksRun() throws {
-        let article = try String(contentsOf: Self.editorRoot.appendingPathComponent("Documentation/AdaScriptGameplayRecipes.md"), encoding: .utf8)
+        let article = try String(contentsOf: Self.editorRoot.appendingPathComponent("../Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAdaScriptGameplayRecipes.md"), encoding: .utf8)
         let recipes = fencedBlocks(article).filter { $0.hasPrefix("// recipe") }
         #expect(recipes.count >= 6)
         var tests = 0

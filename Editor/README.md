@@ -2,9 +2,9 @@
 
 AdaEditor is a standalone SwiftPM package for the AdaEngine editor. It contains the `AdaEditor` executable target, UI resources, and tests for editor logic.
 
-The [Asset Store guide](Documentation/EditorGuide.md#asset-store) explains searching
+The [Asset Store guide](https://docs.adaengine.org/adaengine/studioguide/#Asset-Store) explains searching
 the in-editor catalog and adding bundles directly to an open project.
-The [image generation guide](Documentation/MobileAgentTools.md#images-and-game-resources)
+The [image generation guide](https://docs.adaengine.org/adaengine/studiomobileagenttools/#Images-and-game-resources)
 explains selecting Codex or an OpenAI API key for generated assets.
 
 ## Structure
@@ -37,7 +37,7 @@ They also accept an existing Windows release directory or macOS `.app` bundle.
 ### Linux
 
 Studio Standalone can be built for X11/XWayland, including WSLg, with Swift 6.3.2
-and SAGA Vulkan. See [Linux setup and validation](../Documentation/Linux.md) for the
+and SAGA Vulkan. See [Linux setup and validation](https://docs.adaengine.org/adaengine/enginelinux/) for the
 driver and bundled compiler setup, then run
 `bash script/run_studio_linux.sh` from the engine root. It builds and stages the
 editor, resources, Swift runtime and source BuildSDK before launching. File
@@ -46,7 +46,7 @@ does not establish parity for every desktop service or export target.
 
 ### Windows
 
-Inspector fields support [explicit subgroups](Documentation/InspectorGroups.md)
+Inspector fields support [explicit subgroups](https://docs.adaengine.org/adaengine/studioinspectorgroups/)
 with up to four levels through `@export(group: "Camera/Auto Exposure")` in AdaScript
 or `@Export(group: "Camera/Auto Exposure")` in Swift components. Scene hierarchy
 includes name search, empty parent groups and a resizable, remembered width.
@@ -95,7 +95,7 @@ manual `host:port` connection is available when discovery is unavailable.
 
 Windows Studio follows the Vulkan FIFO display cadence using a high-resolution
 frame clock. Release FPS and frame-interval measurements, hardware details and
-PresentMon reproduction commands are in [Windows performance](Documentation/WindowsPerformance.md).
+PresentMon reproduction commands are in [Windows performance](https://docs.adaengine.org/adaengine/studiowindowsperformance/).
 
 Windows Agent Chat supports local ACP agents. Open **Settings → Agents**, choose
 **Refresh**, then connect a discovered adapter or use **Install & Connect** from
@@ -140,7 +140,7 @@ the matching Swift SDKs and Android SDK/NDK with:
 The setup also accepts `-WebOnly` or `-AndroidOnly`. It installs tools in the WSL
 user's `~/.local/share/AdaStudio/BuildTools`; native Windows adb/emulator are
 used for device discovery, installation and launch. See
-[Android setup](Documentation/Android.md). Web Run serves the export with
+[Android setup](https://docs.adaengine.org/adaengine/studioandroid/). Web Run serves the export with
 WebGPU isolation headers and opens it in the browser. Build logs stay in the
 worker's build cache and compiler errors are repeated at the end of failures.
 
@@ -173,8 +173,12 @@ the repository root. The same output directory is used by
 
 ## Command Line
 
+To install Studio and its engine SDK from a release on Linux, macOS or
+Windows, see [Install a Studio release](https://docs.adaengine.org/adaengine/studiocli/#Install-a-Studio-release).
+The portable installer can download a compatible release before Studio is installed.
+
 The standalone macOS bundle also includes the `adastudio` command-line entry for
-project inspection, validation and AdaScript app builds. The [CLI guide](Documentation/CLI.md)
+project inspection, validation and AdaScript app builds. The [CLI guide](https://docs.adaengine.org/adaengine/studiocli/)
 covers project commands written in AdaScript, SDK prerequisites and the JSON
 contract. iOS uses its existing embedded validation and Play services.
 
@@ -188,9 +192,9 @@ private environment variables. No credentials belong in the public repository.
 ## Offline Documentation
 
 For explicit joints, vertex weights and animation authored by an interpreted
-AdaScript model recipe, see [Procedural rigging](Documentation/ProceduralRigging.md).
+AdaScript model recipe, see [Procedural rigging](https://docs.adaengine.org/adaengine/studioproceduralrigging/).
 
-The [terrain guide](Documentation/Terrain.md) covers Mesh Terrain joins, moving
+The [terrain guide](https://docs.adaengine.org/adaengine/studioterrain/) covers Mesh Terrain joins, moving
 joined sources, Wireframe, heightfield sculpting, collision, and Undo/Redo.
 
 Open **Help > AdaEngine Documentation**, or use the **Documentation** button on the welcome screen or editor toolbar. The native SwiftUI reader includes full-text guide search, section navigation, Back/Forward history, and copyable code examples. On macOS it opens a reusable window; on iPadOS it opens an in-app reader with a Done button.
@@ -210,19 +214,19 @@ The snapshot lives in `Sources/AdaEditor/Assets/Documentation/catalog.json` and 
 
 Standalone macOS and Windows Studio support **Build → Export to Android…** and Android
 Run Destinations with connected devices and AVDs. Swift and AdaScript projects
-use the native Swift/WebGPU Android host. Configure **Settings → Build & Export → Android** and
-see [Android export and run](Documentation/Android.md).
+use the native Swift/SAGA Vulkan Android host. Configure **Settings → Build & Export → Android** and
+see [Android export and run](https://docs.adaengine.org/adaengine/studioandroid/).
 
 Build & Export also groups iOS, Web, Windows, Linux, macOS and VR / XR tool paths.
-See [build tool settings and platform availability](Documentation/BuildExport.md).
+See [build tool settings and platform availability](https://docs.adaengine.org/adaengine/studiobuildexport/).
 
 Official games and feature examples are available from the HUB Samples section.
-See [Examples.md](Documentation/Examples.md) for downloading editable projects and local catalog development.
+See [Examples.md](https://docs.adaengine.org/adaengine/studioexamples/) for downloading editable projects and local catalog development.
 
 Desktop projects can use **Git** or **Lore**, selected during project creation
-and in the Source Control panel. See [Source control](Documentation/SourceControl.md)
+and in the Source Control panel. See [Source control](https://docs.adaengine.org/adaengine/studiosourcecontrol/)
 for supported platforms, repository behavior and Windows build preparation.
 
 ## Studio interaction flows
 
-Run workbench gestures and assertions from one YAML file through [the Studio flow CLI or AdaMCP](Documentation/StudioInteractionFlows.md).
+Run workbench gestures and assertions from one YAML file through [the Studio flow CLI or AdaMCP](https://docs.adaengine.org/adaengine/studiointeractionflows/).
