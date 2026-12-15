@@ -45,7 +45,7 @@ extension EditorShaderGraphModel {
         interaction.begin = { [weak self] in self?.beginTransaction() }
         interaction.commit = { [weak self] in self?.endTransaction() }
         interaction.cancel = { [weak self] in self?.cancelTransaction() }
-        interaction.move = { [weak self] positions in self?.edit(semantic: false) { graph in for (id, value) in positions { graph.layout[id] = .init(x: value.x, y: value.y) } } }
+        interaction.move = { [weak self] positions in self?.previewCanvasMove(positions) }
         interaction.connect = { [weak self, weak interaction] source, target in
             guard let self, self.canConnect(.init(source.node, port: source.port), to: target.node, port: target.port) else {
                 return

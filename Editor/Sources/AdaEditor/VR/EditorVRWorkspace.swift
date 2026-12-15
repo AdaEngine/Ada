@@ -184,7 +184,9 @@ final class EditorVRWorkspace {
     private(set) var recentProjects: [EditorProjectReference] = []
 
     func openProject(at url: URL) throws {
-        guard !isImmersed, document?.isDirty != true else { throw EditorVRWorkspaceError.closeCurrentScene }
+        guard canChangeProject else {
+            throw EditorVRWorkspaceError.closeCurrentScene
+        }
         #if canImport(Darwin)
         let accessing = url.startAccessingSecurityScopedResource()
         #else
@@ -264,8 +266,38 @@ final class EditorVRWorkspace {
         do { try openProject(at: store.resolveProjectURL(for: reference)) } catch { message = error.localizedDescription }
     }
 
+    func openPrefabFromHierarchy(entityID: String) async throws {
+        guard !isManipulating, let document else {
+            return
+        }
+        guard let id = try await workbench.openPrefabScene(
+            documentID: document.id,
+            entityID: entityID,
+            projectRootURL: projectURL,
+            resourceRootURL: resourceRootURL,
+            canActivate: { [weak self] in self?.isManipulating == false && self?.document?.id == document.id }
+        ), sceneDocumentID != id else {
+            return
+        }
+        selectHierarchyScene(id: id)
+    }
+
+    func selectHierarchyScene(id: String) {
+        guard !isManipulating, workbench.sceneDocument(id: id) != nil else {
+            return
+        }
+        sceneDocumentID = id
+        workbench.selectDocument(id: id)
+    }
+
     func openScene(at url: URL) throws {
-        guard !isImmersed, document?.isDirty != true else { throw EditorVRWorkspaceError.closeCurrentScene }
+        guard canChangeScene else {
+            throw EditorVRWorkspaceError.closeCurrentScene
+        }
+        if let existing = workbench.reusableSceneID(at: url) {
+            selectHierarchyScene(id: existing)
+            return
+        }
         let content = try String(contentsOf: url, encoding: .utf8)
         let model = try EditorSceneModel.decode(from: content)
         let values = try url.resourceValues(forKeys: [.isSymbolicLinkKey])

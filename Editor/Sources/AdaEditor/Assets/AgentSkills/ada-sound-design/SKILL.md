@@ -1,6 +1,6 @@
 ---
 name: ada-sound-design
-description: Synthesize sound effects and short music loops as WAV files from an AdaScript program in Ada Studio, check them with measurements, and play them in a game with the AudioSource component.
+description: AdaScript WAV sound effects, music loops and AudioSource.
 allowed-tools: editor.project.context, editor.audio.generate, editor.audio.inspect, editor.components.describe, editor.scene.get, editor.scene.apply, editor.docs.read, editor.examples.read, editor.build.start, editor.play.start, editor.task.status
 ---
 
@@ -83,6 +83,8 @@ func build(sound) {            // laser: falling saw with a little echo
 A loop for music is a melody written with `sound.pitch` and `sound.at` in a `while` loop, over a bass voice; keep it to 4-16 seconds and make the last note end before the final second so it can loop. Compose from a scale (for example minor pentatonic: 0, 3, 5, 7, 10 semitones above the root) so any order sounds right.
 
 ## Verify
+
+Pick the cue the player needs most when sounds overlap. Compare its onset to the confirmed event and its tail to the fastest repeat. Try shortening a competing tail or thinning repeated decoration before increasing volume. Check an isolated event and a busy sequence. Preserve a visible cue with sound muted. File measurements cannot confirm that a player heard the intended cue in the mix.
 
 `editor.audio.generate` and `editor.audio.inspect` return `durationSeconds`, `peak`, `rmsDBFS`, `clippedSamples`, `dcOffset`, `leadingSilenceSeconds`, `trailingSilenceSeconds`, `dominantFrequencyHz`, `spectralCentroidHz` and `loudnessEnvelopeDBFS` (ten slices from start to end).
 

@@ -890,6 +890,7 @@ extension EditorCenterWorkbench {
             document: document,
             workbench: viewModel,
             resourceRootURL: sceneResourceRootURL,
+            projectRootURL: editor?.projectURL,
             uiCatalog: viewModel.uiCatalog,
             inspectorViewModel: inspectorViewModel,
             playModeState: playModeState,

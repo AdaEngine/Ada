@@ -244,11 +244,11 @@ extension EditorSceneModel {
         entities.filter { $0.parent == groupID && $0.components[EditorCSGScene.boxType] != nil }
     }
 
-    func csgSource(_ entity: EditorSceneEntity, resourceRootURL: URL? = nil) throws -> CSGGroupSource {
+    func csgSource(_ entity: EditorSceneEntity, resourceRootURL: URL? = nil, children: [EditorSceneEntity]? = nil) throws -> CSGGroupSource {
         guard let payload = entity.components[EditorCSGScene.groupType], let settings = EditorCSGScene.groupSettings(payload) else {
             throw EditorCSGScene.Failure.invalidGroup(entity.name)
         }
-        let boxes = csgBoxes(in: entity.id).filter(\.enabled)
+        let boxes = (children ?? csgBoxes(in: entity.id)).filter(\.enabled)
         guard boxes.count <= CSGGroupSource.maximumBoxes else { throw TriangleGeometryError.budgetExceeded }
         let operands = try boxes.map { box -> CSGBoxOperand in
             guard let transform = box.components[EditorBuiltInComponentType.transform],

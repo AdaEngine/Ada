@@ -1,6 +1,6 @@
 ---
 name: ada-game-ui
-description: "Build a game's HUD, menus, pause and outcome screens in its own art style. Load for any in-game interface; chat forms use ada-ui-forms."
+description: "In-game interface, HUD, menus, pause and outcome screens."
 ---
 
 # Ada Game UI
@@ -64,6 +64,8 @@ There is no default palette, skin or screen layout. Two of your games must not e
 - Long values and translated text must not overflow or push other elements into the play area: give text a fixed width and a line limit.
 
 ## Respond to the player
+
+At the busiest moment, check which signal wins attention. Keep the next actionable object distinct from scenery and the HUD. A reward flourish must leave a simultaneous hazard or placement target readable. Compare at play scale with sound muted and motion reduced. Pair color changes with a shape, icon or value. Preserve the game's art direction.
 
 - Buttons have normal, hover, pressed, focused and disabled appearances where the state applies, with a short sound for pointer entry and another for activation. The current texture button style shows one image for both hover and keyboard focus.
 - On touch there is no hover: press feedback alone must be complete, and nothing essential may depend on hover.

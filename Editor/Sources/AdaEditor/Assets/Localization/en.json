@@ -3997,5 +3997,12 @@
   "The shared scene changed. Review it again.": "The shared scene changed. Review it again.",
   "Choose a JPEG, PNG or WebP picture.": "Choose a JPEG, PNG or WebP picture.",
   "Remove photo": "Remove photo",
-  "Upload photo": "Upload photo"
+  "Upload photo": "Upload photo",
+  "Open Prefab Scene": "Open Prefab Scene",
+  "Entity Color": "Entity Color",
+  "Entity color changed": "Entity color changed",
+  "Default": "Default",
+  "Orange": "Orange",
+  "Purple": "Purple",
+  "Could not open prefab {0}. Check that its scene file is readable and inside the project assets.": "Could not open prefab {0}. Check that its scene file is readable and inside the project assets."
 }

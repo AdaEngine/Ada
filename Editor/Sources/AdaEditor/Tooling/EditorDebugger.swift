@@ -133,7 +133,17 @@ final class EditorDebugger {
         if isActive {
             modifiedSources.insert(path)
         }
-        breakpoints = DebugSourceEdits.relocate(breakpoints, path: path, old: old, new: text)
+        // The debugger keeps one-based line anchors. No anchor can move on a
+        // same-line-count replacement, or when this file has no breakpoints.
+        guard breakpoints.contains(where: { $0.path == path }),
+              old.utf8.count(where: { $0 == 10 }) != text.utf8.count(where: { $0 == 10 }) else {
+            return
+        }
+        let relocated = DebugSourceEdits.relocate(breakpoints, path: path, old: old, new: text)
+        guard relocated != breakpoints else {
+            return
+        }
+        breakpoints = relocated
         // The running binary still uses the saved source snapshot.
         if isActive {
             save()

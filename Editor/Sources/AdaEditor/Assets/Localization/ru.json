@@ -3997,5 +3997,12 @@
   "The shared scene changed. Review it again.": "Общая сцена изменилась. Проверьте правку ещё раз.",
   "Choose a JPEG, PNG or WebP picture.": "Выберите изображение в формате JPEG, PNG или WebP.",
   "Remove photo": "Удалить фото",
-  "Upload photo": "Загрузить фото"
+  "Upload photo": "Загрузить фото",
+  "Open Prefab Scene": "Открыть сцену префаба",
+  "Entity Color": "Цвет сущности",
+  "Entity color changed": "Цвет сущности изменён",
+  "Default": "По умолчанию",
+  "Orange": "Оранжевый",
+  "Purple": "Фиолетовый",
+  "Could not open prefab {0}. Check that its scene file is readable and inside the project assets.": "Не удалось открыть префаб {0}. Проверь, что файл сцены доступен и находится в папке ресурсов проекта."
 }

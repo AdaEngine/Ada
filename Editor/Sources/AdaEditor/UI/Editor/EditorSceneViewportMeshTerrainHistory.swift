@@ -24,9 +24,7 @@ extension EditorSceneViewportModel {
             guard let self else {
                 return false
             }
-            var current = self.sceneModel, expected = next
-            current?.editor = nil; expected.editor = nil
-            return self.terrainEditing.sourceGeneration == generation && current == expected
+            return self.terrainEditing.sourceGeneration == generation && self.sceneModel?.hasSameRuntimeContent(as: next) == true
         }
         terrainEditing.sourceTask = terrainEditing.meshHistoryQueue.submit(.init(
             apply: { [weak self] in

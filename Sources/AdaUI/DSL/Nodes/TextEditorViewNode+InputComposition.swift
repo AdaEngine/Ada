@@ -81,12 +81,15 @@ extension TextEditorViewNode {
     }
 
     private func restoreSharedCompositionBase(_ base: Snapshot) {
+        let wasApplyingInputComposition = isApplyingInputComposition
+        isApplyingInputComposition = true
+        defer { isApplyingInputComposition = wasApplyingInputComposition }
         let observed = Self.normalizeInputText(textBinding.wrappedValue)
         applySnapshot(.init(text: observed, selectionAnchor: base.selectionAnchor, selectionHead: base.selectionHead))
     }
 
     private func applyCompositionEdit(_ edit: TextInputComposition.Edit) -> Bool {
-        let changed = text != edit.text || selectionAnchor != edit.anchor || selectionHead != edit.head
+        let changed = !text.utf8.elementsEqual(edit.text.utf8) || selectionAnchor != edit.anchor || selectionHead != edit.head
         text = edit.text
         invalidateTextCaches()
         selectionAnchor = edit.anchor

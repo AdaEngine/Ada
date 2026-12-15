@@ -27,8 +27,7 @@ final class EditorAnimationGraphModel {
                 numericPreview = nil
             }
             if oldValue != graph, !restoring, transaction == nil {
-                undoStack.append(.init(graph: oldValue, positions: positions))
-                if undoStack.count > 100 { undoStack.removeFirst() }
+                rememberCanvasState(.init(graph: oldValue, positions: positions))
                 redoStack.removeAll()
             }
             if oldValue != graph { selectedWire = nil }
@@ -55,9 +54,46 @@ final class EditorAnimationGraphModel {
     var restoring = false
     @ObservationIgnored var onInspect: (() -> Void)?
 
+    @ObservationIgnored private var cachedCanvas: CanvasContent?
+
+    struct CanvasContent {
+        let revision: String
+        let positions: [String: Vector2]
+        let labels: [String: String]
+        let errorNode: String?
+        let language: EditorLanguage
+        let items: [EditorNodeCanvasItem]
+        let wires: [EditorNodeCanvasWire]
+    }
+
+    var canvasContent: CanvasContent {
+        let language = EditorLocalization.shared.language
+        let errorNode = validationMessage == nil ? nil : selectedNodeID
+        if let cachedCanvas, cachedCanvas.revision == revision, cachedCanvas.positions == positions,
+           cachedCanvas.labels == clipLabels, cachedCanvas.errorNode == errorNode, cachedCanvas.language == language {
+            return cachedCanvas
+        }
+        let content = CanvasContent(
+            revision: revision,
+            positions: positions,
+            labels: clipLabels,
+            errorNode: errorNode,
+            language: language,
+            items: canvasItems,
+            wires: canvasWires
+        )
+        cachedCanvas = content
+        return content
+    }
+
     struct CanvasSnapshot {
         var graph: AnimationGraph
         var positions: [String: Vector2]
+    }
+
+    func rememberCanvasState(_ snapshot: CanvasSnapshot) {
+        undoStack.append(snapshot)
+        if undoStack.count > 100 { undoStack.removeFirst(undoStack.count - 100) }
     }
 
     func configure(asset: ModelAsset3D, graph: AnimationGraph? = nil, authoredClips: [SkeletalAnimationClip] = [], clipLabels: [String: String] = [:]) {

@@ -185,6 +185,66 @@ test("web resources export all native workflows, docs and the native A2UI contra
     ],
   );
 });
+test("game workflows resolve by topic and link to readable bundled guidance", async () => {
+  const s = harness();
+  const topics = {
+    "vertical slice": "ada-prototype",
+    "game rules": "ada-game-systems",
+    "level design": "ada-level-design",
+    dialogue: "ada-narrative",
+    economy: "ada-balance",
+    "playtest notes": "ada-playtest",
+    regression: "ada-game-qa",
+    "demo polish": "ada-game-polish",
+    "game feel": "ada-game-feel",
+    responsiveness: "ada-game-feel",
+  };
+  const read = (id) => runTool(s, "editor_skills_read", { id });
+  const builder = await read("ada-game-builder");
+  const autonomous = await read("ada-autonomous-studio");
+  const companionTopics = {
+    "music loops": "ada-sound-design",
+    "chain modifiers": "ada-3d-animation",
+    "in-game interface": "ada-game-ui",
+  };
+  for (const [query, id] of Object.entries({ ...topics, ...companionTopics })) {
+    const { skills } = await runTool(s, "editor_skills_list", { query });
+    const matches = skills.filter((skill) => skill.id === id);
+    assert.equal(
+      matches.length,
+      1,
+      `Missing unique workflow ${id} for ${query}`,
+    );
+    assert.ok(matches[0].description?.trim());
+  }
+  const workflows = new Set(Object.values(topics));
+  for (const id of workflows) {
+    const skill = await read(id);
+    assert.equal(skill.authority, "Bundled Studio workflow");
+    if (id === "ada-game-feel") {
+      assert.match(skill.content, /kociden\/sakurai-skill/);
+    } else {
+      assert.match(skill.content, /Donchitos\/Claude-Code-Game-Studios/);
+      assert.match(skill.content, /MIT/);
+    }
+    for (const entry of [builder, autonomous]) {
+      assert.ok(
+        entry.content.includes(id),
+        `${entry.id} should route to ${id}`,
+      );
+    }
+  }
+  const guide = await runTool(s, "editor_docs_read", {
+    id: "AgentGameWorkflows",
+  });
+  for (const id of workflows) assert.ok(guide.content.includes(id));
+  const index = catalog.docs.find((doc) => doc.id === "AgentCatalog");
+  assert.ok(
+    index.blocks.some((block) =>
+      block.links.some((link) => link.destination === guide.articleID),
+    ),
+  );
+});
 test("shared knowledge tools and project workflows are readable through production dispatch", async () => {
   const s = harness();
   await runTool(s, "editor_file_write", {

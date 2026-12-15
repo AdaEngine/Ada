@@ -356,6 +356,116 @@ import Testing
         #expect(geometry.hitPort([303, 146], outputsOnly: false) == visible)
     }
 
+    @Test func editableCanvasOmitsHiddenWiresButRetainsCrossings() {
+        var left = node
+        left.id = "left"
+        left.position = [-700, 80]
+        var right = node
+        right.id = "right"
+        right.position = [1_500, 80]
+        var distant = node
+        distant.id = "distant"
+        distant.position = [2_000, 80]
+        func wire(_ from: String, _ to: String) -> EditorNodeCanvasWire {
+            .init(
+                source: .init(node: from, port: "value", isOutput: true),
+                target: .init(node: to, port: "a", isOutput: false),
+                type: "float"
+            )
+        }
+        let canvas = EditorNodeCanvas(
+            items: [left, right, distant],
+            wires: [wire("left", "right"), wire("right", "distant")],
+            selection: [],
+            state: EditorNodeCanvasState(),
+            cullsOffscreenNodes: true
+        )
+        let root = UIContainerView(rootView: canvas)
+        root.frame = Rect(x: 0, y: 0, width: 800, height: 600)
+        root.bounds.size = root.frame.size
+        root.layoutIfNeeded()
+        let context = UIGraphicsContext()
+        root.viewTree.rootNode.draw(with: context)
+        let segments = context.getDrawCommands().filter { command in
+            if case let .drawLine(_, _, _, color) = command {
+                return color == EditorNodeCanvas.portColor("float")
+            }
+            return false
+        }
+        #expect(segments.count == 24)
+    }
+
+    @Test func escapeCancelsUntilNextMouseDown() {
+        let state = EditorNodeCanvasState()
+        let interaction = EditorNodeCanvasInteraction()
+        let view = EditorNodeCanvasInputView(frame: Rect(x: 0, y: 0, width: 600, height: 300))
+        let geometry = EditorNodeCanvasGeometry(nodes: [node], pan: state.pan, zoom: state.zoom)
+        view.input = .init(geometry: geometry, wires: [], selection: [], state: state, interaction: interaction)
+        var commits = 0
+        var cancellations = 0
+        interaction.commit = { commits += 1 }
+        interaction.cancel = { cancellations += 1 }
+        let start = geometry.bounds(node).origin + Point(30, 12)
+        mouse(view, start, .left, .began)
+        mouse(view, start + Point(40, 0), .left, .changed)
+        interaction.abort()
+        mouse(view, start + Point(60, 0), .left, .changed)
+        mouse(view, start + Point(60, 0), .left, .ended)
+        #expect(cancellations == 1)
+        #expect(commits == 0)
+        mouse(view, start, .left, .began)
+        mouse(view, start + Point(60, 0), .left, .ended)
+        #expect(commits == 1)
+    }
+
+    @Test func animationDragReusesDocumentLayoutUntilRelease() throws {
+        let model = EditorAnimationGraphModel()
+        model.graph = EditorAnimationGraphModel.defaultGraph(clip: "Walk")
+        let pointer = model.canvasInteraction()
+        let geometry = EditorNodeCanvasGeometry(nodes: model.canvasItems, pan: .zero, zoom: 1)
+        let revision = model.layoutRevision
+        let history = model.undoStack.count
+        let start = Vector2(32, 12)
+        let output = EditorNodeCanvasEndpoint(node: "Clip1", port: "pose", isOutput: true)
+        let socket = try #require(geometry.port(output))
+        for offset in [Float(60), 120, 180] {
+            pointer.drag(from: start, to: start + [offset, 0], geometry: geometry, wires: model.canvasWires, selection: [], state: model.canvas)
+        }
+        #expect(model.layoutRevision == revision)
+        #expect(model.canvas.currentGeometry(geometry).port(output) == model.canvas.pan + socket + [180, 0])
+        pointer.abort()
+        #expect(model.canvas.previewPositions.isEmpty)
+        #expect(model.positions.isEmpty)
+        #expect(model.undoStack.count == history)
+        pointer.drag(from: start, to: start + [70, 0], geometry: geometry, wires: model.canvasWires, selection: [], state: model.canvas)
+        pointer.end(at: start + [70, 0], geometry: geometry)
+        #expect(model.positions["Clip1"] == [70, 0])
+        #expect(model.canvas.previewPositions.isEmpty)
+        #expect(model.undoStack.count == history + 1)
+        model.undoCanvas()
+        #expect(model.positions.isEmpty)
+    }
+
+    @Test func animationCanvasBoundsGestureHistory() {
+        let model = EditorAnimationGraphModel()
+        model.graph = EditorAnimationGraphModel.defaultGraph(clip: "Walk")
+        model.undoStack.removeAll()
+        for step in 1...105 {
+            model.beginCanvasTransaction()
+            model.positions["Clip1"] = [Float(step), 0]
+            model.endCanvasTransaction()
+        }
+        #expect(model.undoStack.count == 100)
+        model.beginCanvasTransaction()
+        model.positions["Clip1"] = .zero
+        model.cancelCanvasTransaction()
+        #expect(model.positions["Clip1"] == Vector2(105, 0))
+        model.undoCanvas()
+        #expect(model.positions["Clip1"] == Vector2(104, 0))
+        model.redoCanvas()
+        #expect(model.positions["Clip1"] == Vector2(105, 0))
+    }
+
     private var node: EditorNodeCanvasItem {
         .init(
             id: "node",

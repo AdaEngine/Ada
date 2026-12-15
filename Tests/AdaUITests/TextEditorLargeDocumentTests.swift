@@ -3,7 +3,6 @@ import AdaInput
 import AdaText
 @_spi(Internal) @testable import AdaUI
 import AdaUtils
-import Foundation
 import Math
 import Testing
 
@@ -90,7 +89,7 @@ struct TextEditorLargeDocumentTests {
     }
 
     @Test
-    func typingInLargeDocumentSplitsLinesOncePerEdit() throws {
+    func typingInLargeDocumentReusesUnchangedLines() throws {
         var text = (0..<5_000).map { "    let value\($0) = \($0)" }.joined(separator: "\n")
         let tester = ViewTester {
             TextEditor(text: Binding(get: { text }, set: { text = $0 }))
@@ -110,12 +109,121 @@ struct TextEditorLargeDocumentTests {
         tester.sendTextInput("x")
         _ = tester.performLayout()
         root.draw(with: UIGraphicsContext())
-        #expect(node.lineCacheBuilds == builds + 1)
+        #expect(node.lineCacheBuilds == builds)
+        #expect(node.undoStack.last?.text.isEmpty == true)
         #expect(node.lines()[2_500].text == "    xlet value2500 = 2500")
         #expect(node.caretOffset == target + 1)
 
         tester.sendDeleteBackward()
+        #expect(node.lineCacheBuilds == builds)
+        #expect(node.undoStack.last?.text == "x")
         #expect(node.lines()[2_500].text == "    let value2500 = 2500")
         #expect(text == (0..<5_000).map { "    let value\($0) = \($0)" }.joined(separator: "\n"))
+    }
+
+    @Test
+    func plainTypingOnEmptyLineRetainsBraceParse() throws {
+        let tester = ViewTester {
+            TextEditor(text: .constant("{\n\n}\n"), foldingStyle: .braces)
+                .frame(width: 500, height: 200)
+        }.setSize(Size(width: 500, height: 200)).performLayout()
+        let node = try #require(tester.sendMouseEvent(at: Point(100, 28), phase: .began) as? TextEditorViewNode)
+        tester.sendMouseEvent(at: Point(100, 28), phase: .ended)
+        let folds = node.foldRanges()
+        #expect(folds[0] == 1..<2)
+        _ = node.replaceBytes(2..<2, with: "x")
+        #expect(node.foldRangesCache == folds)
+        _ = node.replaceBytes(2..<3, with: "/*")
+        #expect(node.foldRanges().isEmpty)
+        _ = node.replaceBytes(2..<4, with: "")
+        #expect(node.foldRanges() == folds)
+    }
+
+    @Test func compositionChangingOnlyUTF8KeepsHistoryConsistent() throws {
+        var text = ""
+        let tester = ViewTester {
+            TextEditor(text: Binding(get: { text }, set: { text = $0 })).frame(width: 500, height: 200)
+        }.setSize(Size(width: 500, height: 200)).performLayout()
+        let node = try #require(tester.sendMouseEvent(at: Point(100, 28), phase: .began) as? TextEditorViewNode)
+        tester.sendMouseEvent(at: Point(100, 28), phase: .ended)
+        node.insertText("e\u{301}")
+        node.applyInputComposition(.init(window: .empty, text: "", action: .setComposingRegion, time: 0, cursorOffset: 1, rangeStart: -2, rangeEnd: 0))
+        node.applyInputComposition(.init(window: .empty, text: "é", action: .commitText, time: 0, cursorOffset: 1))
+        try #require(node.undoStack.count == 2)
+        #expect(Array(text.utf8) == Array("é".utf8))
+        node.undo()
+        #expect(Array(text.utf8) == Array("e\u{301}".utf8))
+        node.undo()
+        #expect(text.isEmpty)
+        node.redo()
+        node.redo()
+        #expect(Array(text.utf8) == Array("é".utf8))
+    }
+
+    @Test func editsAcrossFiftyThousandLinesReuseTheLineTable() throws {
+        let original = String(repeating: "abc\n", count: 50_000)
+        var text = original
+        let tester = ViewTester {
+            TextEditor(text: Binding(get: { text }, set: { text = $0 })).frame(width: 500, height: 200)
+        }.setSize(Size(width: 500, height: 200)).performLayout()
+        let node = try #require(tester.sendMouseEvent(at: Point(100, 28), phase: .began) as? TextEditorViewNode)
+        tester.sendMouseEvent(at: Point(100, 28), phase: .ended)
+        let builds = node.lineCacheBuilds
+        for offset in [0, 100_000, 200_000] {
+            node.setSelection(to: offset)
+            node.insertText("語")
+            #expect(node.caretOffset == offset + 1)
+            #expect(node.lines()[offset / 4].text.first == "語")
+            node.deleteBackward()
+            #expect(text == original)
+        }
+        #expect(node.lineCacheBuilds == builds)
+    }
+
+    @Test
+    func localEditsAndHistoryPreserveExactUnicodeAndOffsets() throws {
+        var text = "aB\n🍎\ne\u{301}\n👩🏽‍💻\n"
+        let tester = ViewTester {
+            TextEditor(text: Binding(get: { text }, set: { text = $0 }))
+                .frame(width: 500, height: 200)
+        }.setSize(Size(width: 500, height: 200)).performLayout()
+        let node = try #require(tester.sendMouseEvent(at: Point(100, 28), phase: .began) as? TextEditorViewNode)
+        tester.sendMouseEvent(at: Point(100, 28), phase: .ended)
+        func check(_ expected: String) {
+            #expect(Array(text.utf8) == Array(expected.utf8))
+            #expect(node.lines().map(\.text) == expected.split(separator: "\n", omittingEmptySubsequences: false).map(String.init))
+            #expect(node.textCharacterCount == expected.count)
+            for offset in 0...expected.count {
+                #expect(node.index(forOffset: offset) == expected.index(expected.startIndex, offsetBy: offset))
+            }
+        }
+        node.setSelection(to: 1)
+        let original = text
+        node.insertText("\u{301}")
+        check("a\u{301}B\n🍎\ne\u{301}\n👩🏽‍💻\n")
+        #expect(node.caretOffset == 1)
+        let accent = text
+        node.replaceSelection(with: "語\n\n🧩", in: 1..<5)
+        let changed = String(accent.prefix(1)) + "語\n\n🧩" + String(accent.dropFirst(5))
+        check(changed)
+        node.setSelection(to: node.textCharacterCount)
+        node.insertText("tail\r\n")
+        check(changed + "tail\n")
+        node.undo()
+        check(changed)
+        node.undo()
+        check(accent)
+        node.undo()
+        check(original)
+        #expect(node.caretOffset == 1)
+        node.redo()
+        node.redo()
+        node.redo()
+        check(changed + "tail\n")
+        for _ in 0..<140 { node.insertText("x") }
+        #expect(node.undoStack.count == 128)
+        #expect(node.undoStack.allSatisfy { $0.text.isEmpty })
+        for _ in 0..<128 { node.undo() }
+        check(changed + "tail\n" + String(repeating: "x", count: 12))
     }
 }

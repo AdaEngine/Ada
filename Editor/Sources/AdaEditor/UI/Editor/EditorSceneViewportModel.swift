@@ -63,27 +63,73 @@ final class EditorSceneViewportModel {
     var entitiesByEditorID: [String: Entity.ID] = [:]
     private var editorIDsByEntityID: [Entity.ID: String] = [:]
     var sceneContent = ""
+    private var storedScene: EditorSceneModel?
+    private var entityIndices: [String: Int] = [:]
+    private(set) var previewMatrices: [String: Transform3D] = [:]
+    private var childrenByParent: [String: [String]] = [:]
     var sceneModel: EditorSceneModel? {
-        didSet {
-            markerPositions = sceneModel?.entities.compactMap { entity in
-                guard let payload = entity.components[EditorBuiltInComponentType.transform],
-                      let position = Self.markerPosition(from: payload) else {
-                    return nil
-                }
-                return MarkerPosition(id: entity.id, position: position)
-            } ?? []
+        get { storedScene }
+        set {
+            let changed = storedScene?.entities != newValue?.entities
+            storedScene = newValue
             decalEditing.sync(ownerID: selectedEditorID, model: sceneModel)
-            if oldValue?.entities != sceneModel?.entities {
-                meshEditing.sync(sceneModel)
+            guard changed else {
+                return
             }
+            entityIndices.removeAll(keepingCapacity: true)
+            childrenByParent.removeAll(keepingCapacity: true)
+            previewMatrices.removeAll(keepingCapacity: true)
+            markerPositions = newValue?.entities.enumerated().map { index, entity in
+                if entityIndices[entity.id] == nil { entityIndices[entity.id] = index }
+                if let parent = entity.parent { childrenByParent[parent, default: []].append(entity.id) }
+                return Self.marker(for: entity)
+            } ?? []
+            meshEditing.sync(sceneModel)
             csgPreview.refresh(sceneModel, viewport: self)
         }
+    }
+
+    func indexedEntity(_ id: String) -> EditorSceneEntity? {
+        guard let index = entityIndices[id] else {
+            return nil
+        }
+        return storedScene?.entities[index]
+    }
+
+    func previewMatrix(for id: String) -> Transform3D? {
+        if let matrix = previewMatrices[id] {
+            return matrix
+        }
+        let matrix = gizmoWorldMatrix(for: id)
+        previewMatrices[id] = matrix
+        return matrix
+    }
+
+    private func invalidatePreviewMatrices(under root: String) {
+        guard !previewMatrices.isEmpty else {
+            return
+        }
+        var pending = [root]
+        var visited = Set<String>()
+        while let id = pending.popLast() {
+            guard visited.insert(id).inserted else { continue }
+            if previewMatrices[id] != nil { previewMatrices[id] = nil }
+            if let children = childrenByParent[id] { pending.append(contentsOf: children) }
+        }
+    }
+
+    private static func marker(for entity: EditorSceneEntity) -> MarkerPosition? {
+        guard let payload = entity.components[EditorBuiltInComponentType.transform],
+              let position = markerPosition(from: payload) else {
+            return nil
+        }
+        return MarkerPosition(id: entity.id, position: position)
     }
     private struct MarkerPosition {
         let id: String
         let position: Vector3
     }
-    private var markerPositions: [MarkerPosition] = []
+    private var markerPositions: [MarkerPosition?] = []
     private(set) var sceneSourceURL: URL?
     private(set) var sceneResourceRootURL: URL?
     var terrainSourceContext: (application: AppWorlds, assetsRoot: URL)? {
@@ -222,12 +268,12 @@ final class EditorSceneViewportModel {
         guard contentChanged || contextChanged else {
             return nil
         }
-        var previousModel = sceneModel
+        let previousModel = sceneModel
         let incomingModel = preparedModel ?? EditorSceneFileLoader.model(from: sceneContent)
-        previousModel?.editor = nil
-        var runtimeModel = incomingModel
-        runtimeModel?.editor = nil
-        let runtimeChanged = previousModel != runtimeModel || contextChanged
+        let runtimeMatches = previousModel.map { previous in
+            incomingModel.map { previous.hasSameRuntimeContent(as: $0) } ?? false
+        } ?? (incomingModel == nil)
+        let runtimeChanged = !runtimeMatches || contextChanged
         let supersedingHistory = isHistoryChange && !contextChanged && terrainEditing.meshHistoryQueue.isRunning
         // Cancel against the previous document; rollback must never overwrite incoming fields.
         if runtimeChanged {
@@ -802,7 +848,7 @@ final class EditorSceneViewportModel {
         if showsEntityMarkers {
             let selectedPoint = selectedEditorID.flatMap { gizmoWorldMatrix(for: $0) }
                 .flatMap { project($0.origin, viewProjection: viewProjection, size: size) }
-            for marker in markerPositions {
+            for case let marker? in markerPositions {
                 let isSelected = marker.id == selectedEditorID
                 guard
                     let point = isSelected ? selectedPoint : project(marker.position, viewProjection: viewProjection, size: size)
@@ -1211,14 +1257,22 @@ extension EditorSceneViewportModel {
     }
 
     private func applyTransformPayload(_ payload: EditorComponentPayload, editorID: String) {
-        guard
-            var model = sceneModel, let index = model.entities.firstIndex(where: { $0.id == editorID }),
-            model.entities[index].components[EditorBuiltInComponentType.transform] != payload
-        else {
+        // A transform sample cannot change entity order, parenting or placement payloads.
+        // Update the backing model in place so the rest of the scene stays shared.
+        guard let index = entityIndices[editorID],
+              storedScene?.entities[index].components[EditorBuiltInComponentType.transform] != payload else {
+                  return
+              }
+        storedScene?.entities[index].components[EditorBuiltInComponentType.transform] = payload
+        guard let entity = storedScene?.entities[index] else {
             return
         }
-        model.entities[index].components[EditorBuiltInComponentType.transform] = payload
-        sceneModel = model
+        markerPositions[index] = Self.marker(for: entity)
+        invalidatePreviewMatrices(under: editorID)
+        if editorID == selectedEditorID { decalEditing.sync(ownerID: selectedEditorID, model: sceneModel) }
+        if entity.components[EditorCSGScene.boxType] != nil, let parent = entity.parent {
+            csgPreview.refresh(sceneModel, viewport: self, changingGroup: parent)
+        }
         syncRuntimeTransform(editorID: editorID, payload: payload)
         onTransformChanged?(editorID, payload)
         scheduleTransformInspectorUpdate(editorID: editorID)

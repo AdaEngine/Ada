@@ -622,10 +622,10 @@ class AdapterTests(RepositoryFixture):
         )
         logs = self.root / "logs"
         logs.mkdir()
-        toolchain = self.root / "Swift Test.xctoolchain"
-        compiler = toolchain / "usr/bin/swiftc"
+        toolchain = "/Applications/Swift Test.xctoolchain"
+        compiler = f"{toolchain}/usr/bin/swiftc"
         (logs / "swift-build.log").write_text(
-            f'"{compiler}" -c "{self.root / changed}" "{self.root / caller}"\n'
+            f'"{compiler}" -c "{(self.root / changed).as_posix()}" "{(self.root / caller).as_posix()}"\n'
         )
         calls = []
 
@@ -649,16 +649,17 @@ class AdapterTests(RepositoryFixture):
 
         self.assertEqual(len(calls), 2)
         for _, options in calls:
-            self.assertEqual(options["env"]["XCODE_DEFAULT_TOOLCHAIN_OVERRIDE"], str(toolchain))
+            self.assertEqual(options["env"]["XCODE_DEFAULT_TOOLCHAIN_OVERRIDE"], toolchain)
         local, _ = calls[0]
         self.assertIn("unused_import", local)
         self.assertIn("capture_variable", local)
         self.assertNotIn("unused_declaration", local)
         declarations, _ = calls[1]
-        configuration = Path(declarations[declarations.index("--config") + 1]).read_text()
-        self.assertIn(str(self.root / changed), configuration)
-        self.assertIn(str(self.root / caller), configuration)
-        self.assertNotIn(str(self.root / inactive), configuration)
+        configuration = Path(declarations[declarations.index("--config") + 1]).read_text(encoding="utf-8")
+        included = json.loads(configuration.split("included: ", 1)[1].splitlines()[0])
+        self.assertIn(str((self.root / changed).resolve()), included)
+        self.assertIn(str((self.root / caller).resolve()), included)
+        self.assertNotIn(str((self.root / inactive).resolve()), included)
 
     def test_swiftlint_does_not_accept_same_basename_as_compiler_evidence(self):
         changed = "Sources/Inactive/Changed.swift"

@@ -1,5 +1,5 @@
-@_spi(AdaEngine) import AdaEngine
 @testable import AdaEditor
+@_spi(AdaEngine) import AdaEngine
 import Foundation
 import Testing
 
@@ -16,6 +16,70 @@ struct EditorShaderGraphModelTests {
         ])
         try JSONEncoder().encode(graph).write(to: url)
         return (url, EditorShaderGraphModel(url: url))
+    }
+
+    @Test func deletingPressedNodeBeforeFirstMotionDoesNotWriteLayout() throws {
+        let (url, model) = try fixture()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let pointer = model.canvasInteraction()
+        let geometry = EditorNodeCanvasGeometry(nodes: model.canvasItems, pan: .zero, zoom: 1)
+        let start = Vector2(30, 12)
+        pointer.drag(from: start, to: start, geometry: geometry, wires: model.canvasWires, selection: [], state: model.canvas)
+        model.removeSelection()
+        pointer.drag(from: start, to: start + [40, 0], geometry: geometry, wires: model.canvasWires, selection: [], state: model.canvas)
+        pointer.end(at: start + [40, 0], geometry: geometry)
+        #expect(model.graph?.nodes.contains { $0.id == "a" } == false)
+        #expect(model.graph?.layout["a"] == nil)
+        model.undo()
+        #expect(model.graph?.nodes.contains { $0.id == "a" } == true)
+        #expect(!model.canUndo)
+    }
+
+    @Test func deletingDraggedNodeCannotResurrectItsLayout() throws {
+        let (url, model) = try fixture()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let pointer = model.canvasInteraction()
+        model.selection = ["a"]
+        pointer.begin()
+        pointer.move(["a": [20, 10]])
+        model.removeSelection()
+        pointer.move(["a": [40, 10]])
+        pointer.commit()
+        #expect(model.graph?.nodes.contains { $0.id == "a" } == false)
+        #expect(model.graph?.layout["a"] == nil)
+        #expect(model.canvas.previewPositions.isEmpty)
+        model.undo()
+        #expect(model.graph?.nodes.contains { $0.id == "a" } == true)
+        #expect(model.graph?.layout["a"] == nil)
+        #expect(!model.canUndo)
+    }
+
+    @Test func midDragSaveDoesNotLeaveAnOrphanPreview() throws {
+        let (url, model) = try fixture()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let pointer = model.canvasInteraction()
+        pointer.begin()
+        pointer.move(["a": [20, 10]])
+        try #require(model.save())
+        pointer.move(["a": [30, 10]])
+        pointer.commit()
+        #expect(model.canvas.previewPositions.isEmpty)
+        #expect(model.graph?.layout["a"] == .init(x: 20, y: 10))
+        #expect(!model.isDirty)
+        model.undo()
+        #expect(model.graph?.layout["a"] == nil)
+    }
+
+    @Test func groupBoundsIncludeDuplicateDraftCards() throws {
+        let (url, model) = try fixture()
+        defer { try? FileManager.default.removeItem(at: url) }
+        model.edit { $0.groups["pair"] = .init(title: "Draft", nodes: ["a"]) }
+        let first = try #require(model.canvasItems.first)
+        var duplicate = first
+        duplicate.position.x += 260
+        let bounds = try #require(model.decorations(for: [first, duplicate]).first?.bounds)
+        #expect(bounds.minX == first.position.x - 16)
+        #expect(bounds.maxX > duplicate.position.x)
     }
 
     @Test func dragCommitsOneUndoAndNeverChangesShaderRevision() throws {

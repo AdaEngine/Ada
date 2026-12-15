@@ -7,6 +7,7 @@ struct EditorSceneDocumentEditor: View {
     let document: EditorSceneDocument
     let workbench: EditorWorkbenchViewModel
     let resourceRootURL: URL?
+    var projectRootURL: URL?
     let uiCatalog: UICatalog
     let inspectorViewModel: EditorInspectorSidebarViewModel
     let playModeState: EditorPlayModeState
@@ -126,6 +127,17 @@ struct EditorSceneDocumentEditor: View {
             },
             onSetEntityEnabled: { entityID, isEnabled in
                 workbench.setSceneEntityEnabled(documentID: document.id, entityID: entityID, isEnabled: isEnabled)
+            },
+            onOpenPrefab: projectRootURL == nil ? nil : { entityID in
+                try await workbench.openPrefabScene(
+                    documentID: document.id,
+                    entityID: entityID,
+                    projectRootURL: projectRootURL,
+                    resourceRootURL: resourceRootURL
+                )
+            },
+            onSetEntityColor: { entityID, color in
+                workbench.setSceneEntityColor(documentID: document.id, entityID: entityID, color: color)
             },
             onRenameEntity: { entityID, name in
                 workbench.renameSceneEntity(documentID: document.id, entityID: entityID, name: name)

@@ -97,17 +97,24 @@ extension EditorViewModel {
     }
 
     nonisolated static func shouldRequestAutomaticCompletion(in text: String, at position: EditorSourceLocation) -> Bool {
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-        guard position.line >= 0, position.line < lines.count, position.character > 0 else {
+        guard position.line >= 0, position.character > 0 else {
             return false
         }
-
-        let line = lines[position.line]
-        guard position.character <= line.count else {
+        // Source positions use graphemes, but looking for line feeds in the
+        // normalized editor buffer doesn't require constructing every line.
+        let bytes = text.utf8
+        var start = bytes.startIndex
+        for _ in 0..<position.line {
+            guard let newline = bytes[start...].firstIndex(of: 10) else {
+                return false
+            }
+            start = bytes.index(after: newline)
+        }
+        let end = bytes[start...].firstIndex(of: 10) ?? bytes.endIndex
+        let line = text[start..<end]
+        guard let triggerIndex = line.index(start, offsetBy: position.character - 1, limitedBy: end), triggerIndex < end else {
             return false
         }
-
-        let triggerIndex = line.index(line.startIndex, offsetBy: position.character - 1)
         let trigger = line[triggerIndex]
         return trigger == "." || trigger == "_" || trigger.isLetter || trigger.isNumber
     }

@@ -114,6 +114,9 @@ struct TextEditorTests {
         var undo: [Bool] = []
         var interaction = TextEditorSourceInteraction()
         interaction.onEditText = { base, replacements in
+            guard base.utf8.elementsEqual(text.utf8) else {
+                return false
+            }
             changes.append(contentsOf: replacements)
             var units = Array(base.utf16)
             for replacement in replacements.reversed() {
@@ -148,6 +151,14 @@ struct TextEditorTests {
         #expect(changes.last?.range == 3..<3)
         #expect(changes.last?.text == "漢")
         #expect(text == "😀a漢")
+
+        tester.containerView.onTextInputEvent(.init(window: .empty, text: "仮文字", action: .setComposingText, time: 0.5))
+        #expect(node.text == "😀a漢仮文字")
+        tester.containerView.onTextInputEvent(.init(window: .empty, text: "!", action: .insert, time: 0.6))
+        #expect(changes.count == 3)
+        #expect(changes.last?.range == 4..<4)
+        #expect(text == "😀a漢!")
+        #expect(node.text == text)
     }
 
     @Test

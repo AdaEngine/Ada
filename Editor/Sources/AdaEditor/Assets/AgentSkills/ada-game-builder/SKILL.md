@@ -5,7 +5,17 @@ description: Create or iterate on a playable 2D or 3D AdaEngine game in Ada Stud
 
 # Ada Game Builder
 
-Turn the user's request into a playable game using the current Ada project, supported engine APIs, and Studio's authoring tools. Keep the scope requested by the user. For an existing game, extend its design and conventions; do not replace it with a new template. For a whole game from a brief, an autonomous run, or a request for a design document and plans, load `ada-autonomous-studio` first; it wraps this workflow with a design document, acceptance criteria and an iterate-until-accepted loop.
+Use the current Ada project, supported engine APIs and Studio's authoring tools. Extend an existing game's design and conventions. For a whole game build from a brief or an autonomous run, load `ada-autonomous-studio` first. It wraps this workflow with a design document, acceptance criteria and an iterate-until-accepted loop.
+
+## Match the request
+
+For advice, a design, a playtest report or a review, answer in chat unless the creator asks for files. Keep a small change local. Read only the relevant companion through `editor.skills.read` or the host equivalent. When returning here from a companion, continue with the project steps below.
+
+- Use `ada-prototype` for a mechanic experiment or vertical slice and `ada-game-systems` for rules and dependencies.
+- Use `ada-level-design` for routes and encounters and `ada-narrative` for branching dialogue and quests.
+- Use `ada-balance` for economy and progression and `ada-playtest` for session plans and player feedback.
+- Use `ada-game-qa` for smoke and regression checks and `ada-game-polish` for demo readiness and proposed cuts.
+- Use `ada-game-feel` when controls feel late, an action lacks weight, the camera hides a target or retry feels slow. For a review, isolate one interaction and propose a comparison before considering edits.
 
 Before writing code, look for a working reference instead of searching engine sources: `editor.examples.list` with genre words ("3D game", "side scroller", "flappy", "runner") and `editor.docs.search` for "AdaScript gameplay recipes" (input, movement, spawning and despawning, collisions, score, restart, `AudioSource`). The example `side-scroller-3d` is a complete multi-file 3D game. Lay code out as `ada-coding` requires (one responsibility per file, layers, constants in `Config`); never put a whole game in one file.
 
