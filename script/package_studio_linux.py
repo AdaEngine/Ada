@@ -16,6 +16,61 @@ from ensure_linux_lore import ensure as ensure_lore
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def write_checksum(asset):
+    with asset.open("rb") as stream:
+        digest = hashlib.sha256()
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    asset.with_name(asset.name + ".sha256").write_text(
+        digest.hexdigest() + "  " + asset.name + "\n", encoding="utf-8",
+    )
+
+
+def stage_launchers(directory, architecture):
+    # The portable launcher must work before the Swift runtime is installed.
+    subprocess.run(
+        ["go", "build", "-mod=readonly", "-buildvcs=false", "-trimpath", "-o", str(directory.resolve() / "adastudio-install"), "."],
+        cwd=ROOT / "Editor/scripts/studio-install", check=True,
+        env=os.environ | {"CGO_ENABLED": "0", "GOOS": "linux",
+                          "GOARCH": {"x86_64": "amd64", "aarch64": "arm64"}[architecture]},
+    )
+    (directory / "ada-studio").write_text('''#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+if [[ "${1:-}" == --ada-studio-cli && "${2:-}" == install ]]; then
+  shift
+  if [[ -f "$root/adastudio-install" && -x "$root/adastudio-install" ]]; then
+    exec "$root/adastudio-install" "$@"
+  fi
+  while (( $# > 1 )); do
+    if [[ "$1" == --format && "$2" == json ]]; then
+      echo '{"ok":false,"command":"install","error":"Cannot run adastudio-install. Use the portable release installer."}'
+      exit 4
+    fi
+    shift
+  done
+  echo "Cannot run adastudio-install. Use the portable release installer." >&2
+  exit 4
+fi
+export LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export ADA_STUDIO_SDK="$root/BuildSDK"
+export ADAENGINE_PACKAGE_PATH="$root/BuildSDK/AdaEngine"
+export ADAENGINE_GRAVITY_PACKAGE_PATH="$root/BuildSDK/AdaScript"
+if [[ -z "${ADAENGINE_SAGA_PACKAGE_PATH:-}" && -f "$root/BuildSDK/SAGA/Package.swift" ]]; then
+  export ADAENGINE_SAGA_PACKAGE_PATH="$root/BuildSDK/SAGA"
+fi
+export ADAENGINE_SKIP_SWIFTLINT=1
+exec "$root/AdaEditor" "$@"
+''', encoding="utf-8")
+    (directory / "ada-studio").chmod(0o755)
+    (directory / "adastudio").write_text('''#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+exec "$root/ada-studio" --ada-studio-cli "$@"
+''', encoding="utf-8")
+    (directory / "adastudio").chmod(0o755)
+
+
 def package(binary_directory, compiler, output, version):
     if not version or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_" for c in version):
         raise ValueError("Version must be a filename component")
@@ -55,26 +110,7 @@ def package(binary_directory, compiler, output, version):
         sdk = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(sdk)
         sdk.stage(ROOT, compiler, directory / "BuildSDK")
-        (directory / "ada-studio").write_text('''#!/usr/bin/env bash
-set -euo pipefail
-root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-export LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-export ADA_STUDIO_SDK="$root/BuildSDK"
-export ADAENGINE_PACKAGE_PATH="$root/BuildSDK/AdaEngine"
-export ADAENGINE_GRAVITY_PACKAGE_PATH="$root/BuildSDK/AdaScript"
-if [[ -z "${ADAENGINE_SAGA_PACKAGE_PATH:-}" && -f "$root/BuildSDK/SAGA/Package.swift" ]]; then
-  export ADAENGINE_SAGA_PACKAGE_PATH="$root/BuildSDK/SAGA"
-fi
-export ADAENGINE_SKIP_SWIFTLINT=1
-exec "$root/AdaEditor" "$@"
-''', encoding="utf-8")
-        (directory / "ada-studio").chmod(0o755)
-        (directory / "adastudio").write_text('''#!/usr/bin/env bash
-set -euo pipefail
-root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-exec "$root/ada-studio" --ada-studio-cli "$@"
-''', encoding="utf-8")
-        (directory / "adastudio").chmod(0o755)
+        stage_launchers(directory, triple.split("-")[0])
         (directory / "release.json").write_text(json.dumps({
             "version": version,
             "distribution": "standalone",
@@ -106,12 +142,10 @@ exec "$root/ada-studio" --ada-studio-cli "$@"
         shutil.move(str(directory), destination)
     with tarfile.open(archive, "w:gz") as bundle:
         bundle.add(destination, arcname=name)
-    digest = hashlib.sha256()
-    with archive.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    checksum = digest.hexdigest()
-    archive.with_suffix(archive.suffix + ".sha256").write_text(checksum + "  " + archive.name + "\n", encoding="utf-8")
+    write_checksum(archive)
+    portable = output / ("adastudio-linux-" + triple.split("-")[0])
+    shutil.copy2(destination / "adastudio-install", portable)
+    write_checksum(portable)
     return destination
 
 

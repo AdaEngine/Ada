@@ -1,0 +1,3 @@
+# Native verification
+
+Use a fresh user home and launchers produced by release packaging. Check the launcher checksum. Rename it to adastudio and make it executable. Run ./adastudio install latest --format json and repeat with v1.1.0 and a fresh --destination (end the Mac path with .app). Run the resulting adastudio --version and validate --project Editor/Samples/MeshTerrainWorkshop from the repo. For the new supporting package, repeat the install through its bundled CLI. Confirm occupied destinations fail and --help for ordinary project commands is unchanged except for install support. Verify launchers and the app with native signing tools on macOS.

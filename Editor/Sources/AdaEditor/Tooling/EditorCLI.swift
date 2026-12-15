@@ -180,7 +180,7 @@ enum EditorCLI {
             case .status, .command:
                 try await EditorCLIWorkspace.execute(invocation, report: &report)
             case .install:
-                throw EditorCLIError.environment("Release installation is provided by the portable Windows adastudio.exe launcher.")
+                throw EditorCLIError.environment("Use the adastudio launcher from a standalone Studio release to install another version.")
             case .auth:
                 try await EditorCLIResources.account(invocation.operands, report: &report)
             case .analytics:

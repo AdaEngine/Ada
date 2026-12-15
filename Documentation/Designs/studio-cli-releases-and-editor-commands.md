@@ -36,7 +36,17 @@ development setup.
 
 The public CLI resolves the official asset for the platform and architecture, downloads
 it into staging, and verifies its published SHA-256 before extraction and installation.
-The first supported distribution is the Windows x64 release ZIP. An optional
+Distributions include Windows x64 ZIPs, Linux x86_64 and aarch64 tarballs,
+and notarized Mac ZIPs for Apple silicon, Intel or both. Publish a checksummed
+portable installer per Linux CPU and one signed, notarized universal Mac installer.
+The same executable handles installation from the corresponding bundled launcher.
+For Linux and macOS, search stable releases across pages, prefer the native
+archive, check the payload CPU and skip incompatible legacy universal candidates
+for `latest`. Never fall back after a verification error. An exact tag can
+select a published prerelease. See [the approved contract](../../specs/028-install-studio-releases/spec.md).
+Publish from private staging with an exclusive rename to the tag directory
+under Linux's XDG data home or a versioned app under `~/Applications`.
+An optional
 `--destination <directory>` selects another user path and applies the same destination
 validation and recovery rules. A missing asset, missing checksum, or failed verification
 returns a nonzero exit without writing destination files. An interrupted install leaves any

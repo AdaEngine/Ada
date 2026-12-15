@@ -118,7 +118,7 @@ def system_dependencies(ctx):
         ctx.run([*prefix, "apt-get", "install", "-y", "build-essential", "clang", "lld", "cmake", "ninja-build", "pkg-config", "git",
                  "curl", "unzip", "zip", "gnupg2", "ca-certificates", "libx11-dev", "libxi-dev", "libasound2-dev", "libpulse0", "libvulkan-dev",
                  "mesa-vulkan-drivers", "vulkan-tools", "libcurl4-openssl-dev", "libicu-dev", "libxml2-dev", "libsqlite3-dev",
-                 "libncurses-dev", "libedit-dev", "libblocksruntime-dev", "libpython3-dev", "zenity"])
+                 "libncurses-dev", "libedit-dev", "libblocksruntime-dev", "libpython3-dev", "zenity", "golang-go"])
 
 
 def prepare_swift(ctx, skip_system=False):
@@ -345,7 +345,7 @@ def doctor(ctx, args):
             add("Xcode", ok, output, "Install Xcode and select it with xcode-select")
             add("XcodeGen", ctx.which("xcodegen"), ctx.which("xcodegen") or "missing", "brew install xcodegen")
         else:
-            for tool in ("clang", "pkg-config", "zenity"):
+            for tool in ("clang", "pkg-config", "zenity", "go"):
                 add(tool, ctx.which(tool), ctx.which(tool) or "missing", "python ada_tool.py prepare studio")
             ok, output = ctx.probe(["pkg-config", "--modversion", "x11", "alsa"])
             add("X11/ALSA development libraries", ok, output, "python ada_tool.py prepare studio")

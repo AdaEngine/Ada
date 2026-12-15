@@ -1,0 +1,139 @@
+name: Studio release installer
+
+on:
+  pull_request:
+    paths:
+      - 'Editor/scripts/studio-install/**'
+      - 'Editor/scripts/adastudio-launcher.c'
+      - 'Editor/fastlane/Fastfile'
+      - 'script/package_studio_linux.py'
+      - 'script/test_studio_release_install.py'
+      - '.github/workflows/studio-release-installer.yml'
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    if: github.event_name != 'release'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.12'
+          cache-dependency-path: Editor/scripts/studio-install/go.sum
+      - name: Test release selection, validation and publication
+        working-directory: Editor/scripts/studio-install
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
+          CGO_ENABLED=0 go build -mod=readonly -trimpath -o "$RUNNER_TEMP/adastudio-install" .
+          "$RUNNER_TEMP/adastudio-install" --help
+      - name: Check packaged Linux entry points
+        if: runner.os == 'Linux'
+        run: python3 script/test_studio_release_install.py
+      - name: Check macOS entry points
+        if: runner.os == 'macOS'
+        run: |
+          ruby -c Editor/fastlane/Fastfile
+          clang -Wall -Werror '-DADA_STUDIO_EXECUTABLE="Ada Studio"' \
+            Editor/scripts/adastudio-launcher.c -o "$RUNNER_TEMP/adastudio"
+          for marker in "" "--ada-studio-cli"; do
+            status=0
+            "$RUNNER_TEMP/adastudio" $marker install ../bad --format json > "$RUNNER_TEMP/result.json" || status=$?
+            test "$status" = 2
+            python3 -c 'import json,sys; assert json.load(sys.stdin)["ok"] is False' < "$RUNNER_TEMP/result.json"
+          done
+      - name: Verify the error when the bundled installer is missing
+        run: |
+          mkdir "$RUNNER_TEMP/incomplete"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            cp "$RUNNER_TEMP/adastudio" "$RUNNER_TEMP/incomplete/"
+          else
+            PYTHONPATH=script python3 -c 'from package_studio_linux import stage_launchers, Path; import sys; stage_launchers(Path(sys.argv[1]), "x86_64")' "$RUNNER_TEMP/incomplete"
+            mv "$RUNNER_TEMP/incomplete/adastudio-install" "$RUNNER_TEMP/held-installer"
+          fi
+          status=0
+          "$RUNNER_TEMP/incomplete/adastudio" install latest --format json > "$RUNNER_TEMP/result.json" || status=$?
+          test "$status" = 4
+          python3 -c 'import json,sys; assert json.load(sys.stdin)["ok"] is False' < "$RUNNER_TEMP/result.json"
+      - name: Install official release and validate a sample
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          destination="$RUNNER_TEMP/Release 1.1"
+          launcher="$RUNNER_TEMP/adastudio-install"
+          cmd=adastudio
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            destination="$destination.app"
+            launcher="$RUNNER_TEMP/adastudio"
+            cmd=Contents/MacOS/adastudio
+          fi
+          "$launcher" install v1.1.0 --destination "$destination" --format json
+          "$destination/$cmd" --version --format json
+          "$destination/$cmd" validate --project Editor/Samples/MeshTerrainWorkshop --format json
+
+  linux-assets:
+    name: Build Linux CLI release assets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.12'
+          cache-dependency-path: Editor/scripts/studio-install/go.sum
+      - name: Build Linux x86_64 and aarch64 installers
+        working-directory: Editor/scripts/studio-install
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+        run: |
+          mkdir -p "$RUNNER_TEMP/cli"
+          GOARCH=amd64 go build -mod=readonly -buildvcs=false -trimpath -o "$RUNNER_TEMP/cli/adastudio-linux-x86_64" .
+          GOARCH=arm64 go build -mod=readonly -buildvcs=false -trimpath -o "$RUNNER_TEMP/cli/adastudio-linux-aarch64" .
+          cd "$RUNNER_TEMP/cli"
+          ./adastudio-linux-x86_64 --help
+          for asset in adastudio-linux-x86_64 adastudio-linux-aarch64; do
+            sha256sum "$asset" > "$asset.sha256"
+            sha256sum -c "$asset.sha256"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: adastudio-linux-installers
+          path: ${{ runner.temp }}/cli/
+          if-no-files-found: error
+
+  publish-linux:
+    name: Attach Linux CLI assets to the GitHub release
+    if: github.event_name == 'release'
+    needs: linux-assets
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: adastudio-linux-installers
+          path: dist
+      - name: Verify and upload release assets
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          sha256sum -c adastudio-linux-x86_64.sha256 adastudio-linux-aarch64.sha256
+          gh release upload -- "$RELEASE_TAG" \
+            adastudio-linux-x86_64 adastudio-linux-x86_64.sha256 \
+            adastudio-linux-aarch64 adastudio-linux-aarch64.sha256

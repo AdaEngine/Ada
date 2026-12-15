@@ -4,6 +4,7 @@ require "open3"
 require "digest"
 require "fileutils"
 require "json"
+require "tmpdir"
 require_relative "update_feed"
 require_relative "standalone_signing"
 
@@ -244,6 +245,20 @@ platform :mac do
     )
     app = File.join(output, "Ada Studio.app")
     UI.user_error!("Exported Ada Studio.app is missing") unless File.directory?(app)
+    # A universal installer can also select an earlier Intel-compatible Studio.
+    helper = File.join(app, "Contents/MacOS/adastudio-install")
+    Dir.mktmpdir("ada-installer") do |dir|
+      slices = %w[arm64 amd64].map do |arch|
+        binary = File.join(dir, arch)
+        sh("/usr/bin/env", "GOOS=darwin", "GOARCH=#{arch}", "CGO_ENABLED=0",
+           "go", "-C", File.join(EDITOR_ROOT, "scripts/studio-install"), "build",
+           "-mod=readonly", "-buildvcs=false", "-trimpath", "-o", binary, ".")
+        binary
+      end
+      sh("/usr/bin/lipo", "-create", *slices, "-output", helper)
+    end
+    sh("/usr/bin/codesign", "--force", "--timestamp", "--options", "runtime",
+       "--identifier", "org.adaengine.editor.install", "--sign", "Developer ID Application", helper)
     EditorStandaloneSigning.sign(app: app, identity: "Developer ID Application", runner: ->(*arguments) { sh(*arguments) })
     sh("/usr/bin/codesign", "--verify", "--deep", "--strict", "--verbose=2", app)
     verify_macos_distribution(app, "standalone")
@@ -258,6 +273,22 @@ platform :mac do
   desc "Build, notarize, staple, and package the macOS website release"
   lane :website do |options|
     update_config = EditorUpdateFeed.publishing_configuration(ENV)
+    release_tag = options[:release_tag]
+    if release_tag
+      version = Regexp.escape(required_setting("MARKETING_VERSION"))
+      unless release_tag.match?(/\Av?#{version}(?:-[a-zA-Z0-9][a-zA-Z0-9.-]*)?\z/)
+        UI.user_error!("The GitHub release tag must match MARKETING_VERSION")
+      end
+      UI.user_error!("Build from the release checkout when uploading to GitHub") if options[:skip_build]
+      sh("gh", "release", "view", release_tag, "--repo", "AdaEngine/Ada")
+      release_ref = "repos/AdaEngine/Ada/commits/refs/tags/#{release_tag}"
+      release_sha = sh("gh", "api", release_ref, "--jq", ".sha").strip
+      checkout_sha = sh("git", "-C", EDITOR_ROOT, "rev-parse", "HEAD").strip
+      checkout_status = sh("git", "-C", EDITOR_ROOT, "status", "--porcelain").strip
+      unless checkout_sha == release_sha && checkout_status.empty?
+        UI.user_error!("Check out the exact GitHub release tag with a clean working tree before uploading")
+      end
+    end
     # A named Keychain profile keeps notarization credentials out of the repository and logs.
     profile = required_setting("NOTARYTOOL_PROFILE")
     app = options[:skip_build] ? File.join(EDITOR_ROOT, "build", "standalone", "Ada Studio.app") : standalone
@@ -269,6 +300,8 @@ platform :mac do
       UI.user_error!("Prepared app version/build does not match this release")
     end
     output = File.dirname(app)
+    helper = File.join(app, "Contents/MacOS/adastudio-install")
+    UI.user_error!("Rebuild the standalone app with its release installer") unless File.executable?(helper)
     zip = File.join(output, "AdaEngine-#{ENV.fetch('MARKETING_VERSION')}-#{ENV.fetch('BUILD_NUMBER')}-macOS.zip")
     FileUtils.rm_f(zip)
     sh("/usr/bin/ditto", "-c", "-k", "--keepParent", app, zip)
@@ -280,11 +313,30 @@ platform :mac do
     FileUtils.rm_f(zip)
     sh("/usr/bin/ditto", "-c", "-k", "--keepParent", app, zip)
     File.write("#{zip}.sha256", "#{Digest::SHA256.file(zip).hexdigest}  #{File.basename(zip)}\n")
+    # A downloaded command-line tool must also pass Gatekeeper on its own.
+    portable = File.join(output, "adastudio-macos-universal")
+    Dir.mktmpdir("ada-installer") do |dir|
+      submission = File.join(dir, "installer.zip")
+      sh("/usr/bin/ditto", "-c", "-k", "--keepParent", helper, submission)
+      ticket = JSON.parse(sh("/usr/bin/xcrun", "notarytool", "submit", submission,
+                             "--keychain-profile", profile, "--output-format", "json", "--wait"))
+      UI.user_error!("Installer notarization failed: #{ticket['id']}") unless ticket["status"] == "Accepted"
+    end
+    FileUtils.cp(helper, portable, preserve: true)
+    sh("/usr/bin/codesign", "--verify", "--strict", "--verbose=2", portable)
+    sh(portable, "--help")
+    File.write("#{portable}.sha256", "#{Digest::SHA256.file(portable).hexdigest}  #{File.basename(portable)}\n")
     feed = EditorUpdateFeed.generate(
       zip: zip, build: ENV.fetch("BUILD_NUMBER"), config: update_config,
       runner: ->(*arguments) { sh(*arguments) },
       previous_feed: ENV["SPARKLE_PREVIOUS_APPCAST"], release_notes: ENV["SPARKLE_RELEASE_NOTES"]
     )
+    if release_tag
+      current_release_sha = sh("gh", "api", release_ref, "--jq", ".sha").strip
+      UI.user_error!("The GitHub release tag moved during the build") unless current_release_sha == checkout_sha
+      sh("gh", "release", "upload", release_tag, zip, "#{zip}.sha256", portable, "#{portable}.sha256",
+         "--repo", "AdaEngine/Ada")
+    end
     UI.success("Website release ready: #{zip}; update feed: #{feed}")
     zip
   end

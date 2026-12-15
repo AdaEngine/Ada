@@ -135,6 +135,10 @@
     "script/test_install_studio_windows.py": {
       "platforms": ["win32"]
     },
+    "script/test_studio_release_install.py": {
+      "platforms": ["linux"],
+      "commands": ["go"]
+    },
     "script/test_prepare_meshlet_lod.py": {
       "executables": [".build-tools/meshlet-builder/MeshletLOD"]
     },
@@ -352,6 +356,15 @@
           }
         ],
         "reason": "Unavailable local validation remains mandatory on the configured CI host; its result is not assumed successful"
+      },
+      "script/test_studio_release_install.py": {
+        "targets": [
+          {
+            "workflow": ".github/workflows/contributor-validation.yml",
+            "job": "linux-suites"
+          }
+        ],
+        "reason": "The release installer packaging test requires Linux and Go. The Linux suite runs the staged launchers."
       },
       "Editor/WebUI/scripts/test_dev_cloud.py": {
         "targets": [
