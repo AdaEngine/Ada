@@ -83,6 +83,16 @@ class ProfileTests(unittest.TestCase):
             self.assertIn("--no-parallel", commands[prefix + "-tests"])
             self.assertIn("--skip-build", commands[prefix + "-tests"])
 
+    def test_windows_gpu_timeout_keeps_the_full_validation_command(self):
+        for platform, seconds in (("win32", 4500), ("linux", 900), ("darwin", 3600)):
+            with self.subTest(platform=platform), patch.object(sys, "platform", platform):
+                checks = build_checks(REPO, ["Sources/AdaRender/RenderEngine.swift"], CONFIG, REPO / "files.json", REPO)
+                gpu = next(check for check in checks if check.name == "gpu")
+                self.assertEqual(gpu.timeout, seconds)
+                self.assertEqual(gpu.argv, ["bash", "script/validate_gpu.sh"])
+                self.assertEqual(gpu.env["ADAENGINE_GPU_TEST_FILTER"], "")
+                self.assertTrue(gpu.required_output)
+
     def test_windows_gives_swift_compilation_thirty_minutes(self):
         for platform, build_timeout in (("win32", 1800), ("linux", 900)):
             with self.subTest(platform=platform), patch.object(sys, "platform", platform):
