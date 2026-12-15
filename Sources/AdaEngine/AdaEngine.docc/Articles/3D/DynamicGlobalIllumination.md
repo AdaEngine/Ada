@@ -6,8 +6,9 @@ without ray tracing hardware.
 ## Overview
 
 Without dynamic global illumination, every surface receives the full environment light: the inside of a
-closed room is as bright as an open field unless you bake lightmaps or place probes. The `dynamic` method
-works from distance fields of the scene geometry at runtime:
+closed room is as bright as an open field unless you bake lightmaps or place probes. SOLYARA is AdaEngine's
+dynamic global illumination system. Select `.dynamic` to use it. SOLYARA works from distance fields of the
+scene geometry at runtime:
 
 - it traces the sky visibility of each visible surface and attenuates the environment's diffuse light and
   the flat ambient light;
@@ -222,8 +223,11 @@ if let status = statistics?.snapshots["\(camera.id)"] {
 }
 ```
 
-`cachedVoxels` counts the voxels of the cache bricks refreshed in the last frame, 512 per brick, and `bounces`
-the refreshes that the cached brick nearest to the camera has received since it took its place, up to 8.
+`cachedVoxels` counts the voxels of the cache bricks refreshed in the last frame, 512 per brick.
+Each refresh can carry light one bounce farther by gathering light stored at other surfaces.
+Different bricks refresh at different times. The `bounces` statistic counts refreshes of the nearest
+occupied brick since its placement. The counter stops at 8, while SOLYARA continues to propagate light.
+
 `sunShadowed` counts the directional lights that the field blocks. `regularProbes` is the number of tiles,
 `extraProbeBudget` the most extra probes a frame may place, and `probeMemoryBytes` the probes' share of
 `memoryBytes`. `excludedMeshes` counts meshes that have no

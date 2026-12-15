@@ -116,6 +116,18 @@ final class EditorAgentWorkspaceMCPTools {
         guard name == "editor.play.capture" || name == "editor.play.run_scenario" else { return nil }
         do {
             let payload: String
+            #if os(Windows)
+                if let player = try requireViewModel().windowsPlayer,
+                   name == "editor.play.capture" || arguments["target"]?.stringValue == "play" {
+                    let result = try await player.request(
+                        name == "editor.play.capture" ? .capture : .scenario, body: JSONEncoder().encode(arguments)
+                    )
+                    guard let text = String(data: result, encoding: .utf8) else {
+                        throw CocoaError(.fileReadInapplicableStringEncoding)
+                    }
+                    return .init(content: [.text(text: text, annotations: nil, _meta: nil)], isError: false)
+                }
+            #endif
             if name == "editor.play.capture" {
                 let viewModel = try requireViewModel()
                 guard let projectURL = viewModel.projectURL else { throw EditorWorkspaceMCPError.noOpenProject }
@@ -199,6 +211,11 @@ final class EditorAgentWorkspaceMCPTools {
 
     private func startPlay(mode: String?) throws -> String {
         let viewModel = try requireViewModel()
+        #if os(Windows)
+            guard viewModel.windowsPlayer == nil, !viewModel.playModeState.isPlaying else {
+                throw EditorWorkspaceMCPError.taskAlreadyRunning
+            }
+        #endif
         guard viewModel.workspaceTask == nil else { throw EditorWorkspaceMCPError.taskAlreadyRunning }
         try saveDocumentsBeforeTask(viewModel)
         let selectedMode = mode ?? (viewModel.workbench.activeSceneDocument == nil ? "product" : "scene")
@@ -255,13 +272,21 @@ final class EditorAgentWorkspaceMCPTools {
     }
     #endif
 
+    private func hasWindowPlayer(_ model: EditorViewModel) -> Bool {
+        #if os(Windows)
+            model.windowsPlayer != nil
+        #else
+            false
+        #endif
+    }
+
     private func stopTask() throws -> String {
         let viewModel = try requireViewModel()
         guard
             viewModel.workspaceTask != nil
                 || viewModel.playModeState.isPlaying
                 || viewModel.debugger.isActive
-                || viewModel.isAdaPlayerActive
+                || viewModel.isAdaPlayerActive || hasWindowPlayer(viewModel)
         else {
             throw EditorWorkspaceMCPError.noTaskToStop
         }
@@ -284,14 +309,22 @@ final class EditorAgentWorkspaceMCPTools {
 
     private func taskStatus() throws -> String {
         let viewModel = try requireViewModel()
-        return try json([
+        var status: [String: Any] = [
             "status": viewModel.workspaceStatus.title,
             "isWorkspaceTaskRunning": viewModel.workspaceTask != nil,
             "playMode": String(describing: viewModel.playModeState),
             "activeDocument": viewModel.workbench.activeDocument.map { $0.relativePath } ?? "",
             "adaScriptTests": Self.testSummaryPayload(viewModel.adaScriptTestSummary),
             "buildStep": viewModel.buildActivity?.currentStep.map { ["title": $0.title, "detail": $0.detail ?? ""] } ?? [:]
-        ])
+        ]
+        #if os(Windows)
+            if let player = viewModel.windowsPlayer {
+                status["playerPID"] = player.pid
+                status["playerReady"] = player.ready
+                status["isWorkspaceTaskRunning"] = true
+            }
+        #endif
+        return try json(status)
     }
 
     private func readOutput(source: String?, afterID: String?, limit: Int?) throws -> String {

@@ -45,7 +45,13 @@ struct SceneDistanceFieldResources3D: Resource {
     struct Volumes {
         let levels: [Texture2D]
         /// The distance to the geometry that lights its neighbours without blocking light, composed with ``levels``.
-        let lightOnly: [Texture2D]
+        var lightOnly: [Texture2D]
+        var hasLightOnlyStorage: Bool { lightOnly[0].width > 1 }
+        var needsLightOnlyClear = false
+        var distanceBytes: Int {
+            let full = SceneDistanceFieldResources3D.bytesPerView
+            return hasLightOnlyStorage ? full : full / 2 + MemoryLayout<Float>.stride
+        }
         /// `rgba8` colour of the surface voxels of each level, alpha one where there is a surface.
         let albedo: [Texture2D]
         /// `rgba8` emitted colour with the strength, in units of ``MeshSurfaceData/emissionScale``, in alpha.
@@ -99,27 +105,38 @@ struct SceneDistanceFieldResources3D: Resource {
         return materialPipeline.isReady
     }
 
-    mutating func volumes(view: Entity.ID) -> Volumes {
-        if let existing = volumes[view] {
-            return existing
+    mutating func volumes(view: Entity.ID, needsLightOnly: Bool = false) -> Volumes {
+        func texture(_ format: PixelFormat, _ label: String, size: Int) -> Texture2D {
+            var descriptor = TextureDescriptor(
+                width: size,
+                height: size,
+                pixelFormat: format,
+                textureUsage: [.read, .storage],
+                textureType: .texture3D
+            )
+            descriptor.depth = size
+            descriptor.debugLabel = label
+            return Texture2D(descriptor: descriptor)
         }
         func volume(_ format: PixelFormat, _ label: String) -> [Texture2D] {
             (0..<SceneDistanceField3D.levelCount).map { level in
-                var descriptor = TextureDescriptor(
-                    width: SceneDistanceField3D.resolution,
-                    height: SceneDistanceField3D.resolution,
-                    pixelFormat: format,
-                    textureUsage: [.read, .storage],
-                    textureType: .texture3D
-                )
-                descriptor.depth = SceneDistanceField3D.resolution
-                descriptor.debugLabel = "\(label) level \(level)"
-                return Texture2D(descriptor: descriptor)
+                texture(format, "\(label) level \(level)", size: SceneDistanceField3D.resolution)
             }
+        }
+        // Keep the extra channel once allocated. Intermittent visibility must not
+        // repeatedly allocate 32 MiB or invalidate bricks in the blocking field.
+        if var existing = volumes[view] {
+            if needsLightOnly && !existing.hasLightOnlyStorage {
+                existing.lightOnly = volume(.r32f, "Scene distance field light-only")
+                existing.needsLightOnlyClear = true
+                volumes[view] = existing
+            }
+            return existing
         }
         let created = Volumes(
             levels: volume(.r32f, "Scene distance field"),
-            lightOnly: volume(.r32f, "Scene distance field light-only"),
+            lightOnly: needsLightOnly ? volume(.r32f, "Scene distance field light-only")
+                : Array(repeating: texture(.r32f, "Unused light-only binding", size: 1), count: SceneDistanceField3D.levelCount),
             albedo: volume(.rgba8, "Surface cache albedo"),
             emission: volume(.rgba8, "Surface cache emission")
         )
@@ -146,11 +163,12 @@ struct SceneDistanceFieldResources3D: Resource {
         command: any CommandBuffer,
         device: RenderDevice
     ) -> Bool {
-        var target = volumes(view: view)
-        if target.isCleared {
+        let needsLightOnly = update.instances.contains { $0.contributesLight && !$0.occludes }
+        var target = volumes(view: view, needsLightOnly: needsLightOnly)
+        if target.isCleared && !target.needsLightOnlyClear {
             publish(target, update: update, view: view)
         }
-        guard !update.bricks.isEmpty || !target.isCleared, let pipeline = composePipeline(device: device),
+        guard !update.bricks.isEmpty || !target.isCleared || target.needsLightOnlyClear, let pipeline = composePipeline(device: device),
             let pass = command.beginComputePass(ComputePassDescriptor(label: "Scene distance field"))
         else {
             return false
@@ -169,12 +187,14 @@ struct SceneDistanceFieldResources3D: Resource {
                 brickInstances.append(contentsOf: brick.instances.map { UInt32($0) })
             }
             let clears = !target.isCleared
-            guard clears || !bricks.isEmpty else {
+            guard clears || target.needsLightOnlyClear || !bricks.isEmpty else {
                 continue
             }
             let brickBuffer = Self.buffer(bricks, label: "Scene distance field bricks", device: device)
             let listBuffer = Self.buffer(brickInstances, label: "Scene distance field lists", device: device)
-            materialJobs.append((level, brickBuffer, listBuffer, bricks.count, clears))
+            if clears || !bricks.isEmpty {
+                materialJobs.append((level, brickBuffer, listBuffer, bricks.count, clears))
+            }
             let shared: [ComputeResourceSet.Binding] = [
                 .init(binding: 0, resource: .storageTexture(target.levels[level], mipLevel: 0)),
                 .init(binding: 1, resource: .buffer(brickBuffer)),
@@ -184,14 +204,16 @@ struct SceneDistanceFieldResources3D: Resource {
                 .init(binding: 6, resource: .storageTexture(target.lightOnly[level], mipLevel: 0))
             ]
             func dispatch(clear: Bool, threadgroups: SIMD3<Int>) {
-                let constants = uniforms.write(Vector4(voxel, far, clear ? 1 : 0, 0), view: view, pass: level * 2 + (clear ? 1 : 0), device: device)
+                let clearMode: Float = clear ? (clears ? 1 : 2) : 0
+                let values = Vector4(voxel, far, clearMode, target.hasLightOnlyStorage ? 1 : 0)
+                let constants = uniforms.write(values, view: view, pass: level * 2 + (clear ? 1 : 0), device: device)
                 guard let buffer = constants.buffer else {
                     return
                 }
                 pass.setResourceSet(ComputeResourceSet(bindings: shared + [.init(binding: 5, resource: .buffer(buffer))]), index: 0)
                 pass.dispatch(threadgroups: threadgroups)
             }
-            if clears {
+            if clears || target.needsLightOnlyClear {
                 let groups = SceneDistanceField3D.resolution / 4
                 dispatch(clear: true, threadgroups: SIMD3(groups, groups, groups))
             }
@@ -212,6 +234,7 @@ struct SceneDistanceFieldResources3D: Resource {
             device: device
         )
         target.isCleared = true
+        target.needsLightOnlyClear = false
         volumes[view] = target
         publish(target, update: update, view: view)
         return true
@@ -237,6 +260,7 @@ struct SceneDistanceFieldResources3D: Resource {
         defer { pass.endComputePass() }
         pass.setComputePipelineState(materialPipeline)
         for job in jobs {
+            let lighting = target.hasLightOnlyStorage ? target.lightOnly : target.levels
             let shared: [ComputeResourceSet.Binding] = [
                 .init(binding: 0, resource: .storageTexture(target.albedo[job.level], mipLevel: 0)),
                 .init(binding: 1, resource: .storageTexture(target.emission[job.level], mipLevel: 0)),
@@ -246,7 +270,8 @@ struct SceneDistanceFieldResources3D: Resource {
                 .init(binding: 5, resource: .buffer(meshData)),
                 .init(binding: 6, resource: .buffer(surfaceData)),
                 .init(binding: 8, resource: .sampledTexture(target.levels[job.level], mipLevel: nil)),
-                .init(binding: 9, resource: .sampledTexture(target.lightOnly[job.level], mipLevel: nil))
+                // min(blocking, blocking) is the same distance when no light-only surfaces exist.
+                .init(binding: 9, resource: .sampledTexture(lighting[job.level], mipLevel: nil))
             ]
             func dispatch(clear: Bool, threadgroups: SIMD3<Int>) {
                 let voxel = SceneDistanceField3D.voxelSize(level: job.level)

@@ -33,7 +33,7 @@ struct ProbeGrid {
 @group(0) @binding(51) var filteredAtlas: texture_2d<f32>;
 @group(0) @binding(55) var historyOutput: texture_storage_2d<rgba16float, write>;
 
-var<workgroup> projected: array<array<vec4f, 4>, 64>;
+var<workgroup> projected: array<mat4x4f, 64>;
 
 fn tileOf(probe: u32, record: ProbeRecord) -> vec2i {
     let tileCount = grid.tiles.x * grid.tiles.y;
@@ -113,20 +113,20 @@ fn screen_probe_history(
     let reach = length(folded);
     let solidAngle = 4.0 / f32(PROBE_DIRECTIONS * PROBE_DIRECTIONS) / (reach * reach * reach);
     let basis = vec4f(0.282095, 0.488603 * direction) * solidAngle;
-    projected[lane] = array<vec4f, 4>(basis * light.r, basis * light.g, basis * light.b, basis * light.a);
+    projected[lane] = mat4x4f(basis * light.r, basis * light.g, basis * light.b, basis * light.a);
     workgroupBarrier();
-    if active && lane == 0u {
-        var sum = array<vec4f, 4>(vec4f(0.0), vec4f(0.0), vec4f(0.0), vec4f(0.0));
-        for (var i = 0; i < 64; i += 1) {
-            for (var channel = 0; channel < 4; channel += 1) {
-                sum[channel] += projected[i][channel];
-            }
+
+    // Reduce all 64 directions in six rounds. Empty probes still reach each barrier.
+    for (var stride = 32u; stride > 0u; stride = stride >> 1u) {
+        if lane < stride {
+            projected[lane] += projected[lane + stride];
         }
+        workgroupBarrier();
+    }
+    if active && lane < 4u {
         let origin = vec2i(i32((probe % PROBE_ATLAS_ROW) * 4u), i32(probe / PROBE_ATLAS_ROW));
-        for (var channel = 0; channel < 4; channel += 1) {
-            textureStore(harmonicsAtlas, origin + vec2i(channel, 0), sum[channel]);
-        }
-        if rejected {
+        textureStore(harmonicsAtlas, origin + vec2i(i32(lane), 0), projected[0][lane]);
+        if lane == 0u && rejected {
             atomicAdd(&counters[1], 1u);
         }
     }

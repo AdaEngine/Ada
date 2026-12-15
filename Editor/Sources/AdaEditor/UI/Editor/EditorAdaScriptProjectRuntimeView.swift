@@ -74,6 +74,9 @@ struct EditorAdaScriptProjectRuntimeView: View {
                     onFrameRendered: { texture in previewCapture?.capture(texture) }
                 )
                 .frameCaptureLabel(EditorGameFrameCapture.gameLabel)
+                #if os(Windows)
+                .maximumPendingFrames(2)
+                #endif
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
 
                 if let entryView {

@@ -73,6 +73,18 @@ struct Render3DMaterialExtensionConstantTests {
         #expect(plain.bitPatterns != value.bitPatterns && value.bitPatterns != wild.bitPatterns)
     }
 
+    @Test func onlyAtmosphereNeedsFragmentDepth() {
+        let atmosphere = AtmosphereMaterial()
+        let material = PBRMaterial()
+        for layer in [false, true] {
+            atmosphere.clearcoatFactor = layer ? 1 : 0
+            material.clearcoatFactor = atmosphere.clearcoatFactor
+            #expect(atmosphere.shaderFeatures.enablingMacros.contains("ADA_ATMOSPHERE"))
+            #expect(!material.shaderFeatures.enablingMacros.contains("ADA_ATMOSPHERE"))
+            #expect(atmosphere.shaderFeatures != material.shaderFeatures)
+        }
+    }
+
     @Test func shaderFeaturesFollowTheLayersInUse() {
         let material = PBRMaterial()
         #expect(material.shaderFeatures.isEmpty && material.shaderFeatures.enablingMacros.isEmpty)

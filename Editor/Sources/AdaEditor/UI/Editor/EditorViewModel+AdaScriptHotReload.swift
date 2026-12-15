@@ -3,9 +3,23 @@ import Foundation
 
 extension EditorViewModel {
     func scheduleAdaScriptHotReload() {
-        guard adaScriptRuntimeControls != nil else {
-            return
-        }
+        #if os(Windows)
+            if buildingWindowPlayer {
+                reloadAfterPlayerBuild = true
+                return
+            }
+            guard adaScriptRuntimeControls != nil || windowsPlayer != nil else {
+                return
+            }
+            if let windowsPlayer, !windowsPlayer.ready {
+                windowsPlayer.reloadWhenReady = true
+                return
+            }
+        #else
+            guard adaScriptRuntimeControls != nil else {
+                return
+            }
+        #endif
         adaScriptHotReloadRevision += 1
         let revision = adaScriptHotReloadRevision
         adaScriptHotReloadTask?.cancel()
@@ -13,8 +27,7 @@ extension EditorViewModel {
             do {
                 try await Task.sleep(for: .milliseconds(250))
                 guard let self, revision == self.adaScriptHotReloadRevision,
-                    let projectURL = self.projectURL,
-                    let controls = self.adaScriptRuntimeControls
+                    let projectURL = self.projectURL
                 else {
                     return
                 }
@@ -33,6 +46,19 @@ extension EditorViewModel {
                         return (text.relativePath, text.content)
                     }
                 )
+                #if os(Windows)
+                    if let player = self.windowsPlayer {
+                        let data = try await player.request(.reload, body: JSONEncoder().encode(overrides))
+                        let count = try JSONDecoder().decode(Int.self, from: data)
+                        if count > 0, self.windowsPlayer === player, revision == self.adaScriptHotReloadRevision {
+                            self.appendOutput("AdaScript hot reload applied: \(count) source(s).")
+                        }
+                        return
+                    }
+                #endif
+                guard let controls = self.adaScriptRuntimeControls else {
+                    return
+                }
                 let artifact = try EditorAdaScriptProjectBuilder().prepare(
                     project: project,
                     at: projectURL,

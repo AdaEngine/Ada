@@ -338,9 +338,26 @@ final class EditorCLIWorkspaceServer {
             }
             return .init(result: #"{"closed":true}"#)
         case ("editor.playmode", "status"):
+            #if os(Windows)
+                if let player = workspace.windowsPlayer {
+                    return .init(result: #"{"playing":true,"playerPID":\#(player.pid),"playerReady":\#(player.ready)}"#)
+                }
+            #endif
             let result = workspace.playModeState.isPlaying ? #"{"playing":true}"# : #"{"playing":false}"#
             return .init(result: result)
         case ("editor.playmode", "stop"):
+            #if os(Windows)
+                if workspace.buildingWindowPlayer { workspace.cancelWorkspaceCommand() }
+                if let player = workspace.windowsPlayer {
+                    player.stop()
+                    for _ in 0..<120 where workspace.windowsPlayer === player {
+                        try? await Task.sleep(for: .milliseconds(50))
+                    }
+                    if workspace.windowsPlayer === player {
+                        return .init(error: "The game is still stopping.")
+                    }
+                }
+            #endif
             if workspace.playModeState.isPlaying { workspace.stopPlayMode() }
             return .init(result: #"{"playing":false}"#)
         case ("editor.playmode", "start"):

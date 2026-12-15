@@ -157,14 +157,12 @@ struct SurfaceCacheResources3D: Resource {
             return nil
         }
         var target = volumes(view: view)
-        var cache = caches[view] ?? SurfaceCache3D()
         if let previous = previousLights[view] {
             let change = lights.uniform.changes(since: previous)
-            cache.markChanged(everywhere: change.everywhere, regions: change.regions)
+            caches[view, default: SurfaceCache3D()].markChanged(everywhere: change.everywhere, regions: change.regions)
         }
         previousLights[view] = lights.uniform
-        let plan = cache.plan(composed: update.bricks, camera: camera)
-        caches[view] = cache
+        let plan = caches[view, default: SurfaceCache3D()].plan(composed: update.bricks, camera: camera)
         let needsClear = !target.isCleared
         guard needsClear || !plan.bricks.isEmpty || !plan.cleared.isEmpty else {
             return SurfaceCacheReport(occupiedBricks: plan.occupied, bounces: plan.bounces)

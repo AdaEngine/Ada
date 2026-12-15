@@ -7,6 +7,7 @@ import ucrt
 /// Console-free process ownership for background tools. Handles are immutable and synchronized by the
 /// Windows kernel. The suspended child joins its job before it can spawn children.
 final class EditorWindowsProcess: Sendable {
+    let processIdentifier: Int32
     let input: FileHandle
     let output: FileHandle
     let error: FileHandle
@@ -19,7 +20,7 @@ final class EditorWindowsProcess: Sendable {
         return GetExitCodeProcess(HANDLE(bitPattern: address), &code) && code == STILL_ACTIVE
     }
 
-    init(executable: URL, arguments: [String], directory: URL?, environment: [String: String], superviseTree: Bool = true) throws {
+    init(executable: URL, arguments: [String], directory: URL?, environment: [String: String], superviseTree: Bool = true, showsWindow: Bool = false) throws {
         guard !arguments.contains(where: { $0.contains("\0") }),
             !environment.contains(where: { $0.key.contains("\0") || $0.value.contains("\0") }) else {
             throw EditorWindowsProcessError(message: "Tool arguments and environment cannot contain null characters.")
@@ -47,7 +48,7 @@ final class EditorWindowsProcess: Sendable {
         guard handlesConfigured else { throw Self.failure("restrict inherited handles") }
         startup.StartupInfo.cb = DWORD(MemoryLayout<STARTUPINFOEXW>.size)
         startup.StartupInfo.dwFlags = DWORD(STARTF_USESTDHANDLES) | DWORD(STARTF_USESHOWWINDOW)
-        startup.StartupInfo.wShowWindow = WORD(SW_HIDE)
+        startup.StartupInfo.wShowWindow = WORD(showsWindow ? SW_SHOWNORMAL : SW_HIDE)
         startup.StartupInfo.hStdInput = inherited[0]
         startup.StartupInfo.hStdOutput = inherited[1]
         startup.StartupInfo.hStdError = inherited[2]
@@ -75,6 +76,7 @@ final class EditorWindowsProcess: Sendable {
             CloseHandle(handle)
             throw Self.failure("resume background process")
         }
+        processIdentifier = Int32(bitPattern: processInfo.dwProcessId)
         address = UInt(bitPattern: handle)
         let completion = AsyncStream<Int32>.makeStream()
         exit = completion.stream

@@ -155,7 +155,11 @@ struct EditorSceneViewportView: View {
                             )
                         },
                         updateContent: { world, deltaTime in
-                            world.getResource(EditorSkeleton3DOverlay.self)?.isEnabled = showsBones && displayMode == .threeD
+                            let bonesEnabled = showsBones && displayMode == .threeD
+                            if let overlay = world.getResource(EditorSkeleton3DOverlay.self), overlay.isEnabled != bonesEnabled {
+                                overlay.isEnabled = bonesEnabled
+                                viewportModel.invalidatePreviewFrame()
+                            }
                             var didChangeViewport = false
                             #if os(Windows)
                                 var needsCameraSnapshot = false
@@ -197,6 +201,7 @@ struct EditorSceneViewportView: View {
                     )
                     .activatesOnKeyboardFocus(!isAssetPreview)
                     .onPrepareFramePresentation {
+                        viewportModel.preparePreviewFrame()
                         let publish = viewportPresentation.prepareFrame(viewportModel: viewportModel, theme: viewportPresentation.annotationTheme)
                         let finishLoading = viewportModel.prepareLoadedScenePresentation()
                         #if os(Windows)
@@ -448,6 +453,17 @@ struct EditorSceneViewportView: View {
         let core3D = Core3DPlugin(includes2D: true)
         let cacheEditShadows = !isPlayingThisDocument && !isAssetPreview
         app.addPlugin(cacheEditShadows ? core3D.cachingStudioEditShadows() : core3D)
+        #if os(Windows)
+            if cacheEditShadows && sessionViewer == nil {
+                app.main.insertResource(SceneViewFrameReuse { [weak model = viewportModel, weak presentation = viewportPresentation] in
+                    guard let model, model.canReusePlayPreview, let presentation,
+                          let annotations = presentation.presentedAnnotations else { return false }
+                    return annotations.revision == presentation.revision
+                        && annotations.theme == presentation.annotationTheme
+                        && annotations.brushRevision == model.terrainEditing.brushRevision
+                })
+            }
+        #endif
         app.addPlugin(Light2DPlugin())
         app.addPlugin(UpscalePlugin())
         return true

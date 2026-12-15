@@ -176,10 +176,16 @@ public struct RenderSystem {
 struct RenderWorldExctractor: FrameDeferringWorldExtractor {
     @MainActor
     func needsUpdate(from main: World, to subworld: AppWorlds) -> Bool {
+        if main.getResource(OffscreenRenderWorld.self)?.isWaitingForTarget == true {
+            // The previous pipelined frame has joined. Preserve its camera caches
+            // but advance material time together with the simulation.
+            Self.advanceClock(from: main, to: subworld.main)
+            return false
+        }
         #if os(macOS) && SAGA_METAL && canImport(SAGACompiler)
-        OnDemandRenderWorld.needsUpdate(from: main, to: subworld)
+        return OnDemandRenderWorld.needsUpdate(from: main, to: subworld)
         #else
-        true
+        return true
         #endif
     }
 
@@ -311,6 +317,8 @@ public struct RenderWindowScope: Resource {
 /// Insert before building plugins to render only into textures, without presenting windows.
 @_spi(Internal)
 public struct OffscreenRenderWorld: Resource {
+    package var isWaitingForTarget = false
+
     public init() {}
 }
 

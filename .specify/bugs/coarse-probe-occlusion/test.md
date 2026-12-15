@@ -1,0 +1,5 @@
+# Verification — coarse probe occlusion
+
+The Windows Release Vulkan test uses a real open 15.34 m wall, a 26 cm mesh cell size and a 10 cm near scene voxel. Its center reported zero sky visibility before the correction. The regression requires visibility above 0.6. A closed room and the underside of a ball resting on a thin floor verify that the fix does not simply skip occlusion. All three passed in the green and refactor runs. See the task-local TDD logs for the three phases. The focused runner linked the relevant SwiftPM Release objects with a selected Swift Testing bundle.
+
+On an RTX 4070 the 1920 × 1080 daylight Atrio entrance shows the previously black band illuminated. In a 960 × 540 capture the left column region x 42..<79, y 140..<367 went from 318 pixels below 10 on the 0–255 luma scale to 44. During the 34 second orbit the shared probe variant averaged 65.67 displayed FPS with a minimum rolling second of 53 and 13.922 ms average GPU busy time. The fix addresses persistent bands. The timing target and the origin of intermittent flashes remain open.

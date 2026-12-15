@@ -22,13 +22,24 @@ extension Render3DGPUTests {
                 scene.app.main.removeEntity(entity)
             }
             try scene.configure {
-                $0.fog = .init(isEnabled: true, color: .black, density: 0, skyInfluence: 1,
-                    volumetric: .init(isEnabled: true, intensity: 2, anisotropy: 0, steps: 48, maxDistance: 8))
+                $0.fog = .init(
+                    isEnabled: true,
+                    color: .black,
+                    density: 0,
+                    skyInfluence: 1,
+                    volumetric: .init(isEnabled: true, intensity: 2, anisotropy: 0, steps: 48, maxDistance: 8)
+                )
                 $0.fog.localVolumes = [.init(minimum: [-3,-2,-2], maximum: [3,4,4], density: 0.3)]
             }
             let lamp = scene.app.main.spawn("Fog flashlight") {
-                SpotLightComponent(radiance: [1,0.05,0.01], intensity: 20, castShadows: true,
-                    range: 8, innerConeAngle: 12, outerConeAngle: 25)
+                SpotLightComponent(
+                    radiance: [1, 0.05, 0.01],
+                    intensity: 20,
+                    castShadows: true,
+                    range: 8,
+                    innerConeAngle: 12,
+                    outerConeAngle: 25
+                )
                 Transform(position: [-0.5,0.5,-2.5])
             }
             let forward = try await scene.render(.none, frames: 4)
@@ -36,7 +47,7 @@ extension Render3DGPUTests {
             let turned = try await scene.render(.none, frames: 4)
             var delta: Float = 0
             for y in 100..<380 { for x in 100..<540 {
-                delta = max(delta, forward.getPixel(x:x,y:y).red-turned.getPixel(x:x,y:y).red)
+                delta = max(delta, forward.getPixel(x: x, y: y).red - turned.getPixel(x: x, y: y).red)
             } }
             #expect(delta > 0.04, "The cone must follow the real spotlight even with zero global density and no sun.")
             lamp.components[Transform.self] = Transform(position: [-0.5,0.5,-2.5])
@@ -52,7 +63,7 @@ extension Render3DGPUTests {
             let unshadowed = try await scene.render(.none, frames: 3)
             var shadowDelta: Float = 0
             for y in 80..<400 { for x in 80..<560 {
-                shadowDelta = max(shadowDelta, unshadowed.getPixel(x:x,y:y).red-shadowed.getPixel(x:x,y:y).red)
+                shadowDelta = max(shadowDelta, unshadowed.getPixel(x: x, y: y).red - shadowed.getPixel(x: x, y: y).red)
             } }
             #expect(shadowDelta > 0.01, "The local shadow atlas must occlude scattering behind the blocker: \(shadowDelta)")
             scene.app.main.removeEntity(blocker)
@@ -83,9 +94,9 @@ extension Render3DGPUTests {
             var difference: Float = 0
             for y in stride(from: 0, to: 480, by: 4) { for x in stride(from: 0, to: 640, by: 4) {
                 let a = moved.getPixel(x:x,y:y), b = native.getPixel(x:x,y:y)
-                difference += abs(a.red-b.red)+abs(a.green-b.green)+abs(a.blue-b.blue)
+                difference += abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue)
             } }
-            #expect(difference / (160*120*3) < 0.04)
+            #expect(difference / (160 * 120 * 3) < 0.04)
             camera.temporalUpscaling = .init(renderScale: 0.67, method: .portable)
             scene.camera.components[Camera.self] = camera
             _ = try await scene.render(.none, frames: 6)
@@ -96,6 +107,66 @@ extension Render3DGPUTests {
             _ = try await scene.render(.none, frames: 2)
             #expect(try #require(statistics.snapshots[key]).historyResets > resets)
             try moved.writePNG(to: GoldenFrame.outputDirectory.appendingPathComponent("taa-moving.png"))
+        }
+
+        @Test(.enabled(if: GoldenFrame.activeBackend == .saga))
+        func onlyOpaqueContactDepthCanRejectHiddenFragments() async throws {
+            let scene = try await DebugViews.makeScene()
+            func replaceCaster(with material: PBRMaterial) {
+                for entity in scene.app.main.getEntities() where entity.id != scene.camera.id && entity.id != scene.sun.id {
+                    scene.app.main.removeEntity(entity)
+                }
+                scene.app.main.spawn("Contact caster") {
+                    Mesh3DComponent(
+                        mesh: Mesh.generateCube(size: [1, 1, 1], renderDevice: scene.device),
+                        materials: [material]
+                    )
+                    Transform(position: [0, 0.5, 0])
+                }
+            }
+
+            let material = PBRMaterial()
+            replaceCaster(with: material)
+            try scene.configure { $0.contactShadows.isEnabled = true }
+
+            func centerDepth() async throws -> Float {
+                _ = try await scene.render(.none, frames: 4)
+                let world = try #require(scene.app.getSubworldBuilder(by: .renderWorld))
+                let targets = try #require(world.getResource(SurfaceLighting3DViews.self))
+                let texture = try #require(targets.textures[scene.camera.id]?.color)
+                let buffer = scene.device.createBuffer(label: "Contact depth readback", length: 256, options: .storageShared)
+                let command = scene.device.createCommandQueue().makeCommandBuffer()
+                let blit = command.beginBlitPass(.init())
+                blit.copyTextureToBuffer(
+                    source: texture,
+                    sourceOrigin: .init(x: texture.size.width / 2, y: texture.size.height / 2),
+                    sourceMipLevel: 0,
+                    sourceSlice: 0,
+                    sourceSize: .init(width: 1, height: 1),
+                    destination: buffer,
+                    destinationOffset: 0,
+                    destinationBytesPerRow: 256,
+                    destinationBytesPerImage: 256
+                )
+                blit.endBlitPass()
+                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                    command.addCompletedHandler { continuation.resume() }
+                    command.commit()
+                }
+                let data = try await buffer.readData()
+                return data.withUnsafeBytes { bytes in unsafe bytes.loadUnaligned(as: Float.self) }
+            }
+
+            let opaque = try await centerDepth()
+            try #require(abs(opaque) > 0 && abs(opaque) < 1)
+            #expect(opaque < 0, "Opaque contact depth must identify a reliable occluder")
+            material.alphaMode = .mask
+            let masked = try await centerDepth()
+            #expect(masked > 0 && masked < 1, "A masked caster must only participate in contact shadows")
+            #expect(abs(abs(opaque) - masked) < 0.00001)
+            replaceCaster(with: AtmosphereMaterial())
+            let shell = try await centerDepth()
+            #expect(shell > 0 && shell < 1, "An atmosphere shell must not occlude the planet")
         }
 
         @Test(.enabled(if: GoldenFrame.activeBackend != nil))
@@ -109,14 +180,14 @@ extension Render3DGPUTests {
             let contact = try await scene.render(.none, frames: 3)
             var contactDelta: Float = 0
             for y in 200..<460 { for x in 80..<560 {
-                contactDelta = max(contactDelta, baseline.getPixel(x:x,y:y).red-contact.getPixel(x:x,y:y).red)
+                contactDelta = max(contactDelta, baseline.getPixel(x: x, y: y).red - contact.getPixel(x: x, y: y).red)
             } }
             #expect(contactDelta > 0.005, "Contact rays must shadow direct light beyond the coarse map: \(contactDelta)")
             try scene.configure { $0.shadows.filter = .pcss; $0.shadows.lightAngularRadius = 3 }
             let changed = try await scene.render(.none, frames: 4)
             var delta: Float = 0
             for y in 200..<460 { for x in 80..<560 {
-                delta = max(delta, abs(changed.getPixel(x:x,y:y).red-baseline.getPixel(x:x,y:y).red))
+                delta = max(delta, abs(changed.getPixel(x: x, y: y).red - baseline.getPixel(x: x, y: y).red))
             } }
             #expect(delta > 0.02, "Source visibility and variable penumbra must affect pixels.")
             try scene.configure { $0.contactShadows.isEnabled = false; $0.shadows.filter = .pcf }
@@ -159,13 +230,13 @@ extension Render3DGPUTests {
             var redBounce: Float = 0
             for y in 310..<460 { for x in 160..<480 {
                 let a = baseline.getPixel(x: x, y: y), b = bounced.getPixel(x: x, y: y)
-                redBounce = max(redBounce, (b.red-a.red) - (b.green-a.green))
+                redBounce = max(redBounce, (b.red - a.red) - (b.green - a.green))
             } }
             #expect(redBounce > 0.03, "Visible red radiance must illuminate the diffuse floor: \(redBounce)")
             red.emissiveStrength = 0
             let dark = try await scene.render(.none)
             var remaining: Float = 0
-            for y in 310..<460 { for x in 160..<480 { remaining = max(remaining, dark.getPixel(x: x,y: y).red-baseline.getPixel(x: x,y: y).red) } }
+            for y in 310..<460 { for x in 160..<480 { remaining = max(remaining, dark.getPixel(x: x, y: y).red - baseline.getPixel(x: x, y: y).red) } }
             #expect(remaining < redBounce * 0.5, "Changing the source must change GI without an offline rebake.")
             red.emissiveStrength = 4
             source.components[Transform.self] = Transform(position: [0,1,2])
@@ -186,8 +257,15 @@ extension Render3DGPUTests {
     @Test func olderSettingsDecodeDisabledAndUnsafeValuesAreBounded() throws {
         let settings = try JSONDecoder().decode(ScreenSpaceGI3D.self, from: Data("{}".utf8))
         #expect(!settings.isEnabled)
-        let bounded = ScreenSpaceGI3D(isEnabled: true, intensity: .nan, maxDistance: -.infinity,
-            thickness: -5, bias: .infinity, rayCount: 999, stepCount: -8).sanitized
+        let bounded = ScreenSpaceGI3D(
+            isEnabled: true,
+            intensity: .nan,
+            maxDistance: -.infinity,
+            thickness: -5,
+            bias: .infinity,
+            rayCount: 999,
+            stepCount: -8
+        ).sanitized
         #expect(bounded.intensity == 1 && bounded.maxDistance == 5)
         #expect(bounded.rayCount == 16 && bounded.stepCount == 4 && bounded.thickness > 0)
         let environment = try JSONDecoder().decode(Environment3D.self, from: Data("{}".utf8))

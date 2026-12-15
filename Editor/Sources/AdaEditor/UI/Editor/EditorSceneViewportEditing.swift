@@ -13,6 +13,7 @@ extension EditorSceneViewportView {
         let viewportPresentation = viewportPresentation
         viewportPresentation.annotationTheme = theme
         viewportPresentation.invalidateAnnotations()
+        viewportModel.invalidatePreviewFrame()
 
         let loadResult = viewportModel.configure(
             sceneContent: document.content,
@@ -203,6 +204,7 @@ extension EditorSceneViewportView {
     }
 
     func redrawViewport() {
+        viewportModel.invalidatePreviewFrame()
         // Annotations are captured for the next scene frame. Only changed ruler
         // or status values notify their layers; 3D rotation leaves the host intact.
         viewportPresentation.refresh(viewportModel: viewportModel)

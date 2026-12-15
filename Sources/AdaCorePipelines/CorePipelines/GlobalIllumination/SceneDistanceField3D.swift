@@ -135,7 +135,8 @@ struct SceneDistanceField3D: Sendable {
         known = current
         for bounds in changed {
             for level in levels.indices {
-                forEachBrick(touching: bounds, level: level) { storage in
+                guard let (from, to) = brickRange(touching: bounds, level: level) else { continue }
+                Self.forEachBrick(from: from, to: to) { storage in
                     levels[level].dirty.insert(storage)
                 }
             }
@@ -176,25 +177,39 @@ struct SceneDistanceField3D: Sendable {
         guard !bricks.isEmpty else {
             return
         }
-        var selected = Array(repeating: [Int: Int](), count: Self.levelCount)
+        // Most frames only recompose a few bricks. Large meshes (walls and floors) can
+        // overlap a whole level. Visit the smaller of the affected volume and the selection.
+        var selected = Array(repeating: [Int](), count: Self.levelCount)
+        var lookup = Array(repeating: -1, count: Self.levelCount * Self.bricksPerLevel)
         for (index, brick) in bricks.enumerated() {
-            selected[brick.level][Self.storageIndex(brick.coordinate)] = index
+            selected[brick.level].append(index)
+            lookup[brick.level * Self.bricksPerLevel + Self.storageIndex(brick.coordinate)] = index
         }
         for (instanceIndex, instance) in instances.enumerated() {
             for level in selected.indices where !selected[level].isEmpty {
-                forEachBrick(touching: instance.bounds, level: level) { storage in
-                    if let brick = selected[level][storage] {
-                        bricks[brick].instances.append(instanceIndex)
+                guard let (from, to) = brickRange(touching: instance.bounds, level: level) else { continue }
+                let span = (to &- from) &+ SIMD3(repeating: 1)
+                if span.x * span.y * span.z <= selected[level].count {
+                    Self.forEachBrick(from: from, to: to) { storage in
+                        let index = lookup[level * Self.bricksPerLevel + storage]
+                        if index >= 0 { bricks[index].instances.append(instanceIndex) }
+                    }
+                } else {
+                    for index in selected[level] {
+                        let p = bricks[index].coordinate
+                        if p.x >= from.x, p.x <= to.x, p.y >= from.y, p.y <= to.y, p.z >= from.z, p.z <= to.z {
+                            bricks[index].instances.append(instanceIndex)
+                        }
                     }
                 }
             }
         }
     }
 
-    /// Visits the storage indices of the window bricks that the bounds can influence.
-    private func forEachBrick(touching bounds: AABB, level: Int, _ body: (Int) -> Void) {
+    /// The inclusive window bounds influenced by a placement, shared by invalidation and assignment.
+    private func brickRange(touching bounds: AABB, level: Int) -> (SIMD3<Int>, SIMD3<Int>)? {
         guard let origin = levels[level].origin else {
-            return
+            return nil
         }
         let size = Self.brickSize(level: level)
         let reach = Self.voxelSize(level: level) * Self.influenceVoxels
@@ -206,8 +221,12 @@ struct SceneDistanceField3D: Sendable {
         let from = SIMD3(max(first.x, origin.x), max(first.y, origin.y), max(first.z, origin.z))
         let to = SIMD3(min(end.x, last.x), min(end.y, last.y), min(end.z, last.z))
         guard from.x <= to.x, from.y <= to.y, from.z <= to.z else {
-            return
+            return nil
         }
+        return (from, to)
+    }
+
+    private static func forEachBrick(from: SIMD3<Int>, to: SIMD3<Int>, _ body: (Int) -> Void) {
         for z in from.z...to.z {
             for y in from.y...to.y {
                 for x in from.x...to.x {
@@ -270,11 +289,9 @@ final class SceneDistanceField3DViews: Resource, Sendable {
 
     func update(view: Entity.ID, camera: Vector3, instances: [SceneDistanceFieldInstance3D], screenSize: SizeInt) -> Update {
         views.withLock { views in
-            var state = views[view] ?? View()
-            let resized = state.screenSize != screenSize
-            state.screenSize = screenSize
-            let field = state.field.update(camera: camera, instances: instances)
-            views[view] = state
+            let resized = views[view]?.screenSize != screenSize
+            views[view, default: View()].screenSize = screenSize
+            let field = views[view, default: View()].field.update(camera: camera, instances: instances)
             return Update(field: field, reallocatesScreenResources: resized)
         }
     }

@@ -140,6 +140,20 @@ struct SurfaceCache3DTests {
         #expect(SurfaceCache3D.bytesPerView == voxels * (4 + 4 + 8) + SurfaceCache3D.resultsBytes)
     }
 
+    @Test @MainActor
+    func emptyLightOnlyChannelUsesPlaceholderStorage() {
+        let world = World()
+        if unsafe RenderEngine.shared == nil {
+            unsafe RenderEngine.configurations.preferredBackend = .headless
+            RenderWorldPlugin().setup(in: AppWorlds(main: world))
+        }
+        var resources = SceneDistanceFieldResources3D()
+        let view = world.spawn().id
+        let empty = resources.volumes(view: view)
+        #expect(empty.levels.allSatisfy { $0.width == SceneDistanceField3D.resolution })
+        #expect(empty.lightOnly.allSatisfy { $0.width == 1 })
+    }
+
     // MARK: Lights
 
     @Test
@@ -244,6 +258,46 @@ extension SurfaceCache3DTests {
 
     private func centre(_ x: Int, _ y: Int, _ z: Int) -> Vector3 {
         (Vector3(Float(x), Float(y), Float(z)) + Vector3(0.5, 0.5, 0.5)) * SceneDistanceField3D.brickSize(level: 0)
+    }
+
+    @Test("The nearest priority prefix is stable across equal-distance bricks, even with a small share")
+    func stablePriorityPrefix() {
+        var cache = settledCache(count: 4096)
+        let camera: Vector3 = [6.4, 6.4, 6.4]
+        cache.markChanged(regions: [.init(centre: camera, radius: 32)])
+        let fresh = (0..<84).map { brick($0 % 16, $0 / 16, 0) }
+        let plan = cache.plan(composed: fresh, camera: camera)
+        let candidates = (84..<4096).map { index in
+            let point = centre(index % 16, index / 16 % 16, index / 256)
+            return (distance: (point - camera).squaredLength, index: index)
+        }
+        let nearest = candidates.sorted { ($0.distance, $0.index) < ($1.distance, $1.index) }
+        let selected = plan.bricks.dropFirst(fresh.count).map { $0.storage.x + 16 * ($0.storage.y + 16 * $0.storage.z) }
+        #expect(plan.fresh == fresh.count)
+        #expect(selected == nearest.prefix(SurfaceCache3D.brickBudget - fresh.count).map(\.index))
+        #expect(Set(plan.bricks).count == plan.bricks.count)
+    }
+
+    @Test("Moving emitters in a populated view stay within the scheduler CPU budget",
+          .enabled(if: ProcessInfo.processInfo.environment["ADAENGINE_PERF"] == "1"))
+    func populatedCacheSchedulingCost() {
+        #if !DEBUG
+        var cache = settledCache(count: 4096)
+        let upper = (0..<2800).map { brick(level: 1, $0 % 16, $0 / 16 % 16, $0 / 256) }
+        _ = cache.plan(composed: upper, camera: .zero)
+        for _ in 0..<32 { _ = cache.plan(composed: [], camera: .zero) }
+        var samples = [Duration]()
+        for frame in 0..<100 {
+            let moving = (0..<84).map { index in
+                brick(4 + index % 4 + frame % 2, 4 + index / 4 % 7, 4 + index / 28)
+            }
+            let start = ContinuousClock.now
+            let plan = cache.plan(composed: moving, camera: [Float(frame) * 0.02, 1, 0])
+            samples.append(start.duration(to: .now))
+            #expect(plan.fresh == moving.count)
+        }
+        #expect(samples.sorted()[50] < .milliseconds(2))
+        #endif
     }
 
     @Test("A changed region is refreshed before the round robin, with the faster weight, for a few refreshes")

@@ -249,6 +249,12 @@ extension EditorViewModel {
     }
 
     func runSelectedTarget() {
+        #if os(Windows)
+            guard windowsPlayer == nil, !playModeState.isPlaying, workspaceTask == nil else {
+                appendOutput("Stop the running game before launching again.")
+                return
+            }
+        #endif
         guard !movieMaker.isBusy else {
             return
         }
@@ -284,11 +290,32 @@ extension EditorViewModel {
             settings.build.system == .adaScript,
             selectedRunDestination == .macOS || selectedRunDestination == .windows || selectedRunDestination == .linux || selectedRunDestination == .visionOS {
             let projectName = settings.project.displayName ?? settings.project.name ?? project?.name ?? "AdaScript Project"
+            #if os(Windows)
+                buildingWindowPlayer = destination == .windows
+                reloadAfterPlayerBuild = false
+            #endif
             buildAdaScriptProject(
                 settings,
                 at: projectURL,
                 statusTitle: "Build AdaScript Project"
             ) { [weak self] artifact in
+                #if os(Windows)
+                    if destination == .windows, let self {
+                        do {
+                            let player = try WindowsPlaySession(editor: self, project: projectURL)
+                            player.reloadWhenReady = self.reloadAfterPlayerBuild
+                            self.windowsPlayer = player
+                            self.inspectorSidebar.isInspectingPlayMode = true
+                            self.inspectorSidebar.runtimeSelection = nil
+                            self.workspaceStatus = .running("Run \(projectName)")
+                            self.footer.setWorkspaceFooterTitle(self.workspaceStatus.title)
+                            self.appendOutput("Starting \(projectName) in a separate process (PID \(player.pid)).")
+                        } catch {
+                            self.finishAdaScriptProjectBuildFailure(message: error.localizedDescription)
+                        }
+                        return
+                    }
+                #endif
                 self?.launchAdaScriptProject(
                     artifact,
                     projectName: projectName,
@@ -401,6 +428,9 @@ extension EditorViewModel {
                 return
             }
             self.workspaceTask = nil
+            #if os(Windows)
+                self.buildingWindowPlayer = false
+            #endif
             switch outcome {
             case .success(let artifact):
                 self.finishWorkspaceActivity(notificationRunID, succeeded: true)
@@ -572,6 +602,11 @@ extension EditorViewModel {
     }
 
     var isProjectRunning: Bool {
+        #if os(Windows)
+            if windowsPlayer != nil {
+                return true
+            }
+        #endif
         if movieMaker.isBusy {
             return true
         }
@@ -612,6 +647,12 @@ extension EditorViewModel {
     }
 
     func runActiveSceneInEditor(tracking run: EditorTrackedScenePlay?) {
+        #if os(Windows)
+            guard windowsPlayer == nil, !buildingWindowPlayer else {
+                appendOutput("Stop the running game before starting Scene Play.")
+                return
+            }
+        #endif
         guard csgPlayPreparation == nil else {
             return
         }
@@ -769,6 +810,25 @@ extension EditorViewModel {
     }
 
     func cancelWorkspaceCommand() {
+        #if os(Windows)
+            if buildingWindowPlayer {
+                buildingWindowPlayer = false
+                if let id = notificationWorkspaceRunID {
+                    EditorNotificationCenter.shared.activities.finish(id, state: .cancelled)
+                    notificationWorkspaceRunID = nil
+                }
+                workspaceTask?.cancel()
+                workspaceTask = nil
+                buildActivity?.finish(succeeded: false)
+                workspaceStatus = .cancelled
+                footer.setWorkspaceFooterTitle(workspaceStatus.title)
+                return
+            }
+            if let windowsPlayer {
+                windowsPlayer.stop()
+                return
+            }
+        #endif
         if androidRunningSession != nil {
             stopAndroidRun()
             return

@@ -181,9 +181,6 @@ struct Flat3DVertex {
 
 fn skinTransform(jointIndices: vec4f, jointWeights: vec4f, shadowFlags: vec4f) -> mat4x4f {
     let jointBase = i32(max(0.0, -shadowFlags.y));
-    if jointIndices.x < 0.0 {
-        return mat4x4f(vec4f(1.0, 0.0, 0.0, 0.0), vec4f(0.0, 1.0, 0.0, 0.0), vec4f(0.0, 0.0, 1.0, 0.0), vec4f(0.0, 0.0, 0.0, 1.0));
-    }
     return skinning.u_JointMatrices[jointBase + i32(jointIndices.x)] * jointWeights.x
         + skinning.u_JointMatrices[jointBase + i32(jointIndices.y)] * jointWeights.y
         + skinning.u_JointMatrices[jointBase + i32(jointIndices.z)] * jointWeights.z
@@ -237,7 +234,10 @@ fn flat3d_vertex(
         localNormal = morphed.normal;
         localTangent = morphed.tangent;
     }
-    let model = mat4x4f(aModel0, aModel1, aModel2, aModel3) * skinTransform(aJointIndices, aJointWeights, aShadowFlags);
+    var model = mat4x4f(aModel0, aModel1, aModel2, aModel3);
+    if aJointIndices.x >= 0.0 {
+        model = model * skinTransform(aJointIndices, aJointWeights, aShadowFlags);
+    }
     let basis = upperLeft(model);
     let basisDeterminant = determinant(basis);
     let orientation = select(1.0, -1.0, basisDeterminant < 0.0);
@@ -299,7 +299,8 @@ struct Flat3DOutput {
     @if(ADA_HYBRID_REFLECTION) @location(4) reflectionResponse: vec4f,
     @if(ADA_DIFFUSE_SURFACE && ADA_HYBRID_REFLECTION) @location(5) diffuseSurface: vec4f,
     @if(ADA_DIFFUSE_SURFACE && !ADA_HYBRID_REFLECTION) @location(4) diffuseSurface: vec4f,
-    @builtin(frag_depth) depth: f32,
+    // Let the rasterizer reject occluded fragments before shading ordinary geometry.
+    @if(ADA_ATMOSPHERE) @builtin(frag_depth) depth: f32,
 }
 
 const PI: f32 = 3.14159265359;
@@ -426,7 +427,7 @@ fn contactVisibility(normal: vec3f, direction: vec3f, lightDistance: f32) -> f32
         if any(uv <= vec2f(0.0)) || any(uv >= vec2f(1.0)) {
             break;
         }
-        let depth = textureLoad(u_ContactSceneDepth, vec2i(uv * vec2f(size)), 0).r;
+        let depth = abs(textureLoad(u_ContactSceneDepth, vec2i(uv * vec2f(size)), 0).r);
         if depth >= 1.0 {
             continue;
         }
@@ -1557,6 +1558,7 @@ fn flat3d_fragment(input: Flat3DVertex, @builtin(front_facing) frontFacing: bool
     @if(ADA_DECALS) let decalDy = dpdy(input.decalBarycentrics);
 
     var out: Flat3DOutput;
+    @if(ADA_ATMOSPHERE) { out.depth = input.position.z; }
     if pbr.u_SurfaceFlags.z > 0.5 {
         g_ParallaxDelta = parallaxDelta();
     }
@@ -1568,10 +1570,22 @@ fn flat3d_fragment(input: Flat3DVertex, @builtin(front_facing) frontFacing: bool
             discard;
         }
     }
+    @if(ADA_SKY_VISIBILITY && !ADA_WIREFRAME && !ADA_ATMOSPHERE) {
+        // The contact pass uses the full target. A cropped or scaled viewport cannot index it
+        // at fragment coordinates. Leave close depth ties to the hardware depth test.
+        let viewport = lightTiles.u_TileViewport;
+        let fullTarget = all(viewport.xy == vec2f(0.0))
+            && all(viewport.zw == vec2f(textureDimensions(u_ContactSceneDepth, 0)));
+        if surfaceLighting.u_Contact.x > 0.5 && fullTarget {
+            let contactDepth = textureLoad(u_ContactSceneDepth, vec2i(input.position.xy), 0).x;
+            if contactDepth < 0.0 && input.position.z > -contactDepth + 0.000002 {
+                discard;
+            }
+        }
+    }
     @if(ADA_DECALS) let surface = applySurfaceDecals(ada_material_surface(), decalDx, decalDy);
     @if(!ADA_DECALS) let surface = ada_material_surface();
     @if(ADA_WIREFRAME) {
-        out.depth = input.position.z;
         out.color = vec4f(0.88, 0.93, 1.0, 1.0);
         out.normalRoughness = vec4f(surface.normal, surface.roughness);
         out.viewPositionMetallic = vec4f(Input.viewPosition, surface.metallic);
@@ -1656,9 +1670,8 @@ fn flat3d_fragment(input: Flat3DVertex, @builtin(front_facing) frontFacing: bool
     }
     let viewDirection = normalize(-Input.viewPosition);
     let lightDirection = normalize(directional.u_LightDirectionIntensity.xyz);
-    out.depth = input.position.z;
 
-    if Input.shadowFlags.y > 0.0 {
+    @if(ADA_ATMOSPHERE) if Input.shadowFlags.y > 0.0 {
         // The atmosphere is drawn before the planet. Keep its haze in the color target without preventing the opaque
         // planet from drawing.
         out.depth = 1.0;
@@ -1693,7 +1706,13 @@ fn flat3d_fragment(input: Flat3DVertex, @builtin(front_facing) frontFacing: bool
     var shadowVisibility = mapVisibility;
     // Contact and mesh distance field shadows, which apply under either rule below.
     var otherVisibility = 1.0;
-    if surfaceLighting.u_ContactQuality.z > 0.5 {
+    // A fully shadowed receiver only needs a contact trace if the field can replace
+    // part of the cascade result. The clearcoat can receive light on its own.
+    var canReceiveSun = mapVisibility > 0.0;
+    @if(ADA_SKY_VISIBILITY) {
+        canReceiveSun = canReceiveSun || g_CascadeCoverage < 1.0;
+    }
+    if surfaceLighting.u_ContactQuality.z > 0.5 && (normalLight > 0.0 || coatLit) && canReceiveSun {
         otherVisibility = contactVisibility(normal, lightDirection, surfaceLighting.u_Contact.y);
         shadowVisibility *= otherVisibility;
     }

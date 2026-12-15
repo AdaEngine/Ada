@@ -270,8 +270,17 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
             let pipelines = world.getRefResource(RenderPipelines<GlobalIlluminationDepthNormal3DPipeline>.self)
             pipeline = pipelines.wrappedValue.pipeline(for: Shadow3DConfiguration(vertex: part.vertexDescriptor, morph: morphed), device: renderDevice)
         } else if isContact {
-            let pipelines = world.getRefResource(RenderPipelines<ContactDepth3DPipeline>.self)
-            pipeline = pipelines.wrappedValue.pipeline(for: Shadow3DConfiguration(vertex: part.vertexDescriptor, morph: morphed), device: renderDevice)
+            let layout = Shadow3DConfiguration(vertex: part.vertexDescriptor, morph: morphed)
+            // The prepass draws source indices and the entire batch. Only trust depth when
+            // the main draw uses the same geometry, instances and standard depth output.
+            if let pbrMaterial, pbrMaterial.graphMaterial == nil, !(pbrMaterial is AtmosphereMaterial),
+               item.meshletOverride == nil, item.indirectArgumentOffset == nil, item.decals == nil {
+                let pipelines = world.getRefResource(RenderPipelines<ContactDepth3DPipeline>.self)
+                pipeline = pipelines.wrappedValue.pipeline(for: layout, device: renderDevice)
+            } else {
+                let pass = world.getRefResource(ActiveContactDepth3DPass.self)
+                pipeline = pass.wrappedValue.shadowOnly.pipeline(for: layout, device: renderDevice)
+            }
         } else if isMotion {
             let pipelines = world.getRefResource(RenderPipelines<Motion3DPipeline>.self)
             pipeline = pipelines.wrappedValue.pipeline(for: configuration, device: renderDevice)

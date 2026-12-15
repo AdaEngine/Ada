@@ -112,8 +112,25 @@ final class EditorGameWindowControls {
         return true
     }
 
+    #if os(Windows)
+        @ObservationIgnored private var sendSelection: ((EditorPlayInspectionModel.Snapshot?) -> Void)?
+        @ObservationIgnored private var lastSelection: EditorPlayInspectionModel.Snapshot?
+
+        func attachPlayerWindow(_ window: UIWindow, selection: @escaping (EditorPlayInspectionModel.Snapshot?) -> Void) {
+            self.window = window
+            sendSelection = selection
+            applySize()
+        }
+    #endif
+
     func refresh() {
         inspection.refresh()
+        #if os(Windows)
+            if let sendSelection, lastSelection != inspection.selection {
+                lastSelection = inspection.selection
+                sendSelection(lastSelection)
+            }
+        #endif
         if let inspector, inspector.runtimeSelection != inspection.selection {
             inspector.runtimeSelection = inspection.selection
         }

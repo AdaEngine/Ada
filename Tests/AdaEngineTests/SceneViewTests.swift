@@ -1,5 +1,5 @@
-@testable import AdaEngine
-@_spi(Internal) import AdaRender
+@_spi(AdaEngine) @testable import AdaEngine
+@_spi(Internal) @testable import AdaRender
 import Testing
 
 @MainActor
@@ -142,7 +142,11 @@ struct SceneViewTests {
         unsafe RenderEngine.configurations.preferredBackend = .headless
 
         let coordinator = SceneViewCoordinator(
-            make: { _ in },
+            make: { app in
+                let render = AppWorlds(main: World(name: "Render"))
+                MainSchedulerPlugin().setup(in: render)
+                app.addSubworld(render, by: .renderWorld)
+            },
             updateContent: { _, _ in },
             maximumPendingFrames: maximumPendingFrames
         )
@@ -182,6 +186,18 @@ struct SceneViewTests {
         for _ in 0..<5000 where coordinator.standaloneTickInFlight { await Task.yield() }
         let exhaustedCamera = try #require(sceneViewCamera(in: appWorlds.main))
         #expect(!exhaustedCamera.isActive)
+        let render = try #require(appWorlds.getSubworldBuilder(by: .renderWorld))
+        // Extraction waits for a display target. Simulation and material time
+        // continue even if several host updates pass before the GPU completes.
+        let extractor = RenderWorldExctractor()
+        appWorlds.main.insertResource(DeltaTime(deltaTime: 0.125))
+        let start = render.main.getResource(ShaderGraphClock.self)?.elapsed ?? 0
+        for _ in 0..<2 {
+            #expect(!extractor.needsUpdate(from: appWorlds.main, to: render))
+        }
+        #expect(render.main.getResource(ShaderGraphClock.self)?.elapsed == start + 0.25)
+        #expect(!render.isHostedUpdateSuspended)
+        #expect(!appWorlds.isHostedUpdateSuspended)
 
         if maximumPendingFrames != nil {
             try #require(oldestTarget).notifyRenderCompleted()
@@ -190,6 +206,8 @@ struct SceneViewTests {
             for _ in 0..<5000 where coordinator.standaloneTickInFlight { await Task.yield() }
             let resumedCamera = try #require(sceneViewCamera(in: appWorlds.main))
             #expect(resumedCamera.isActive)
+            #expect(extractor.needsUpdate(from: appWorlds.main, to: render))
+            #expect(!render.isHostedUpdateSuspended)
             #expect(coordinator.completedFrameTexture === oldestTarget)
         }
     }
@@ -332,6 +350,53 @@ struct SceneViewTests {
         coordinator.updateSize(SizeInt(width: 800, height: 600), scaleFactor: 2)
         #expect(sceneViewCamera(in: appWorlds.main) != nil)
         coordinator.shutdown()
+    }
+
+    @Test
+    func idlePreviewReusesOnlyCompletedFramesAndKeepsUpdating() async throws {
+        var idle = true
+        var updates = 0
+        var now = ContinuousClock.now
+        let coordinator = SceneViewCoordinator(
+            make: { app in
+                app.main.insertResource(SceneViewFrameReuse { idle })
+            },
+            updateContent: { _, _ in updates += 1 },
+            resizeClock: { now }
+        )
+        coordinator.bootstrapIfNeeded()
+        defer { coordinator.shutdown() }
+        for _ in 0..<5000 where coordinator.appWorlds == nil { await Task.yield() }
+        let world = try #require(coordinator.appWorlds?.main)
+        func tick() async {
+            coordinator.tick(0.016)
+            for _ in 0..<5000 where coordinator.standaloneTickInFlight { await Task.yield() }
+        }
+        coordinator.updateSize([16, 16], scaleFactor: 1)
+        await tick()
+        let camera = try #require(sceneViewCamera(in: world))
+        #expect(camera.isActive)
+        guard case let .texture(handle) = camera.renderTarget else {
+            Issue.record("A new viewport needs its first frame.")
+            return
+        }
+        let target = try #require(handle.asset)
+        target.notifyRenderCompleted()
+        for _ in 0..<50 { await Task.yield() }
+        await tick()
+        await tick()
+        #expect(coordinator.completedFrameTexture === target)
+        #expect(sceneViewCamera(in: world)?.isActive == false)
+        #expect(updates == 3)
+        idle = false
+        await tick()
+        #expect(sceneViewCamera(in: world)?.isActive == true)
+        idle = true
+        coordinator.updateSize([24, 16], scaleFactor: 1)
+        now = now.advanced(by: .seconds(1))
+        await tick()
+        #expect(sceneViewCamera(in: world)?.isActive == true)
+        #expect(coordinator.completedFrameTexture == nil)
     }
 
     private func sceneViewCamera(in world: World) -> Camera? {

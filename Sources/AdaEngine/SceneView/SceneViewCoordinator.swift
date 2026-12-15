@@ -18,6 +18,16 @@ import AdaUtils
 import Foundation
 import Math
 
+/// An editing viewport may reuse its last image while its simulation and input keep updating.
+@_spi(AdaEngine)
+public struct SceneViewFrameReuse: Resource {
+    let canReuse: @MainActor @Sendable () -> Bool
+
+    public init(_ canReuse: @escaping @MainActor @Sendable () -> Bool) {
+        self.canReuse = canReuse
+    }
+}
+
 @MainActor
 final class SceneViewCoordinator: OffscreenViewportDelegate {
     nonisolated private static let tracesInput = ProcessInfo.processInfo.environment["ADAENGINE_VIEWPORT_LATENCY_TRACE"] == "1"
@@ -622,6 +632,11 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     }
 
     private func prepareNextRenderTarget() {
+        if !useSceneCameras, frontRenderTexture != nil,
+            appWorlds?.main.getResource(SceneViewFrameReuse.self)?.canReuse() == true {
+            suspendCameraRendering()
+            return
+        }
         if let maximumPendingFrames, pendingDisplayTargets.count >= maximumPendingFrames {
             suspendCameraRendering()
             return
@@ -644,6 +659,9 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     }
 
     private func suspendCameraRendering() {
+        // No target this tick. Extracting an empty view list would discard GI,
+        // shadows and temporal history. The simulation still runs and handles input.
+        appWorlds?.main.getRefResource(OffscreenRenderWorld.self).isWaitingForTarget = true
         if useSceneCameras, let app = appWorlds {
             // The embedded world's primary window has no surface. Preserve authored
             // activation while skipping frames until an offscreen target is available.
@@ -655,7 +673,8 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
             }
             return
         }
-        guard let cameraEntity, var camera: Camera = cameraEntity.components[Camera.self] else {
+        // Idle previews can stay here for many ticks. Avoid writing the same component every time.
+        guard let cameraEntity, var camera: Camera = cameraEntity.components[Camera.self], camera.isActive else {
             return
         }
 
@@ -664,6 +683,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     }
 
     private func scheduleForDisplay(_ texture: RenderTexture) {
+        appWorlds?.main.getRefResource(OffscreenRenderWorld.self).isWaitingForTarget = false
         // Authored cameras may appear during the first startup scheduler. Do not leave
         // an unrendered target at the head of the presentation queue before they exist.
         if useSceneCameras,

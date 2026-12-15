@@ -54,9 +54,6 @@ struct SkinningUniform {
 @group(0) @binding(14) var<uniform> skinning: SkinningUniform;
 
 fn skinTransform(input: ShadowInput) -> mat4x4f {
-    if input.joints.x < 0.0 {
-        return mat4x4f(vec4f(1, 0, 0, 0), vec4f(0, 1, 0, 0), vec4f(0, 0, 1, 0), vec4f(0, 0, 0, 1));
-    }
     let jointBase = i32(max(0.0, -input.flags.y));
     return skinning.matrices[jointBase + i32(input.joints.x)] * input.weights.x
         + skinning.matrices[jointBase + i32(input.joints.y)] * input.weights.y
@@ -68,8 +65,11 @@ fn skinTransform(input: ShadowInput) -> mat4x4f {
 fn directional_shadow_3d_vertex(input: ShadowInput) -> ShadowVertex {
     var localPosition = input.position;
     @if(ADA_MORPH) localPosition = morphPosition(localPosition, input.vertexIndex, false);
-    let model = mat4x4f(input.model0, input.model1, input.model2, input.model3) * skinTransform(input);
-    let position = shadowView.viewProjection * model * vec4f(localPosition, 1.0);
+    var model = mat4x4f(input.model0, input.model1, input.model2, input.model3);
+    if input.joints.x >= 0.0 {
+        model = model * skinTransform(input);
+    }
+    let position = shadowView.viewProjection * (model * vec4f(localPosition, 1.0));
     // Field by field, so that the optional normal of the depth-normal variant does not change the constructor.
     var out: ShadowVertex;
     out.position = position;
@@ -127,6 +127,13 @@ fn directional_shadow_3d_fragment(input: ShadowVertex, @builtin(front_facing) fr
     }
     var out: ShadowOutput;
     out.depth = vec4f(input.position.z);
+    @if(ADA_CONTACT_DEPTH && !ADA_SHADER_GRAPH) {
+        // Only standard opaque coverage can reject later fragments. Masked UVs can differ
+        // in the material pass, e.g. after parallax. Keep that depth for shadow rays only.
+        if mode < 0.5 {
+            out.depth.x = -input.position.z;
+        }
+    }
     @if(ADA_DEPTH_NORMAL) {
         // The back of a two-sided surface faces the other way.
         let front = select(frontFacing, !frontFacing, input.orientation < 0.0);
