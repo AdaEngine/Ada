@@ -149,6 +149,8 @@ def build_checks(root, paths, config, paths_file, logs, quick=False, runtime=Non
                 test_timeout = limit
                 if sys.platform == "win32":
                     test_options = ["--skip-build", "--no-parallel"]
+                    if package == "Editor":
+                        test_timeout = config.get("windows_editor_test_timeout_seconds", limit)
                 elif sys.platform == "darwin":
                     test_options = ["--skip-build", "--no-parallel"]
                     if package == ".":
