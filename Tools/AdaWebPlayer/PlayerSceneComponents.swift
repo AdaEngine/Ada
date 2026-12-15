@@ -100,8 +100,16 @@ import Foundation
                 case "AdaPhysics.PhysicsBody2DComponent": components.append(try decode(PhysicsBody2DComponent.self, payload))
                 case "AdaAudio.AudioSource":
                     guard let source = payload["source"].string else { throw invalid("Audio source is required") }
-                    _ = try resource(source, project: project, directory: directory)
-                    components.append(AudioSource(source: source, volume: Float(payload["volume"].number ?? 1), loops: payload["loops"] == .bool(true), autoplay: !PlayerBrowserSession.editMode && payload["autoplay"] == .bool(true)))
+                    if !source.isEmpty {
+                        _ = try resource(source, project: project, directory: directory, requireRegularFile: false)
+                    }
+                    components.append(AudioSource(
+                        source: source,
+                        volume: Float(payload["volume"].number ?? 1),
+                        loops: payload["loops"] == .bool(true),
+                        autoplay: !PlayerBrowserSession.editMode && payload["autoplay"] == .bool(true),
+                        spatializationEnabled: payload["spatializationEnabled"] != .bool(false)
+                    ))
                 default:
                     guard let component = try script.decodeSceneComponent(named: name, data: data) else { throw invalid("Unsupported Web Player component '\(name)' on '\(item.name)'") }
                     components.append(component)
@@ -112,9 +120,14 @@ import Foundation
         return result
     }
 
-    private static func resource(_ source: String, project: AdaWebPlayerProject, directory: URL) throws -> URL {
+    private static func resource(
+        _ source: String,
+        project: AdaWebPlayerProject,
+        directory: URL,
+        requireRegularFile: Bool = true
+    ) throws -> URL {
         let path = source.hasPrefix("@res://") ? "Assets/" + source.dropFirst(7) : source
-        return try project.resourceURL(String(path), at: directory)
+        return try project.resourceURL(String(path), at: directory, requireRegularFile: requireRegularFile)
     }
     private static func decode<T: Decodable>(_ type: T.Type, _ value: StudioValue) throws -> T { try JSONDecoder().decode(type, from: value.encoded()) }
     private static func invalid(_ text: String) -> AdaWebPlayerProjectError { .invalid(text) }

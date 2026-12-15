@@ -42,12 +42,16 @@ extension SchedulerName {
     /// The post-update scheduler.
     public static let postUpdate = SchedulerName(rawValue: "postUpdate")
 
+    /// Updates audio poses and playback after gameplay and transform systems.
+    public static let updateAudio = SchedulerName(rawValue: "updateAudio")
+
     /// The default scheduler order.
     public static var `default`: [SchedulerName] {
         return [
             .preUpdate,
             .update,
             .postUpdate,
+            .updateAudio,
         ]
     }
 }
@@ -226,7 +230,7 @@ public struct ElapsedTime: Resource {
 public struct DefaultSchedulerOrder: Resource {
     public let order: [SchedulerName]
 
-    public init(order: [SchedulerName] = [.preUpdate, .update, .postUpdate]) {
+    public init(order: [SchedulerName] = SchedulerName.default) {
         self.order = order
     }
 }

@@ -104,6 +104,7 @@ For more details and guides, check out the tutorials below.
 - <doc:EngineAdaUIAnimations>
 - <doc:EngineAnimationGraphs>
 - <doc:EngineAudio>
+- <doc:AudioPlayback>
 - <doc:EngineCamera2D>
 - <doc:EnginePhysics2D>
 - <doc:EnginePhysics2DAdvanced>

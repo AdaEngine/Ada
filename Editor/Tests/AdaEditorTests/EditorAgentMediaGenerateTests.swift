@@ -131,9 +131,19 @@ struct EditorAgentMediaGenerateTests {
         let defaults = EditorComponentRegistry.descriptor(named: typeName)?.makeDefaultPayload()
         #expect(defaults?["volume"]?.doubleValue == 1)
         let decoded = try #require(
-            try EditorComponentRegistry.decode(typeName: typeName, payload: ["source": .string("@res://Audio/jump.wav"), "volume": .double(3), "loops": .bool(true), "autoplay": .bool(true)]) as? AudioSource
+            try EditorComponentRegistry.decode(typeName: typeName, payload: [
+                "source": .string("@res://Audio/jump.wav"),
+                "volume": .double(3),
+                "loops": .bool(true),
+                "autoplay": .bool(true)
+            ]) as? AudioSource
         )
         #expect(decoded == AudioSource(source: "@res://Audio/jump.wav", volume: 1, loops: true, autoplay: true))
+        let music = try #require(try EditorComponentRegistry.decode(typeName: typeName, payload: [
+            "source": .string("@res://Audio/music.ogg"),
+            "spatializationEnabled": .bool(false)
+        ]) as? AudioSource)
+        #expect(!music.spatializationEnabled)
     }
 
     private func fixture() throws -> URL {

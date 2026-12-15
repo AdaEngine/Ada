@@ -45,8 +45,23 @@ struct MiniAudioEngine: AudioEngine, @unchecked Sendable {
         nonmutating set { unsafe _ = ma_engine_set_volume(engine.enginePtr, max(0, newValue)) }
     }
 
-    func makeSound(from url: URL) throws -> Sound { unsafe try MiniSound(from: url, engine: engine) }
-    func makeSound(from data: Data) throws -> Sound { unsafe try MiniSound(from: data, engine: engine) }
+    func makeSound(from url: URL) throws -> Sound {
+        if url.pathExtension.lowercased() == "ogg" {
+            let data = try Data(contentsOf: url)
+            guard OggContainer.hasSignature(data) else {
+                throw MAError.failed("Invalid Ogg container", MA_INVALID_FILE)
+            }
+            return try makeSound(from: data)
+        }
+        return unsafe try MiniSound(from: url, engine: engine)
+    }
+
+    func makeSound(from data: Data) throws -> Sound {
+        if OggContainer.hasSignature(data) && !OggContainer.isComplete(data) {
+            throw MAError.failed("Invalid or incomplete Ogg container", MA_INVALID_FILE)
+        }
+        return unsafe try MiniSound(from: data, engine: engine)
+    }
 
     func makeMicrophoneCapture(configuration: AudioCaptureConfiguration) throws -> AudioCaptureSession {
         #if WASM
@@ -193,8 +208,13 @@ final class MiniSound: Sound {
     init(from data: Data, engine: MiniAudioStorage) throws {
         let source = try MiniAudioMemorySource(data: data)
         let pointer = UnsafeMutablePointer<ma_sound>.allocate(capacity: 1)
-        let result = ma_sound_init_from_data_source(engine.enginePtr, UnsafeMutableRawPointer(source.decoder),
-            UInt32(MA_SOUND_FLAG_NO_SPATIALIZATION.rawValue), nil, pointer)
+        let result = ma_sound_init_from_data_source(
+            engine.enginePtr,
+            UnsafeMutableRawPointer(source.decoder),
+            UInt32(MA_SOUND_FLAG_NO_SPATIALIZATION.rawValue),
+            nil,
+            pointer
+        )
         guard result == MA_SUCCESS else {
             pointer.deallocate(); throw MAError.failed("Sound initialization failed", result)
         }
@@ -203,7 +223,8 @@ final class MiniSound: Sound {
 
     private init(prototype: MiniSound) throws {
         let pointer = UnsafeMutablePointer<ma_sound>.allocate(capacity: 1)
-        let result = ma_sound_init_copy(prototype.engineOwner.enginePtr, prototype.sound, 0, nil, pointer)
+        let flags = prototype.spatializationEnabled ? 0 : UInt32(MA_SOUND_FLAG_NO_SPATIALIZATION.rawValue)
+        let result = ma_sound_init_copy(prototype.engineOwner.enginePtr, prototype.sound, flags, nil, pointer)
         guard result == MA_SUCCESS else { pointer.deallocate(); throw MAError.failed("Sound copy failed", result) }
         sound = pointer; engineOwner = prototype.engineOwner; memorySource = nil
     }
@@ -211,7 +232,11 @@ final class MiniSound: Sound {
     deinit { ma_sound_uninit(sound); sound.deallocate() }
 
     func copy() throws -> Sound {
-        if let memorySource { return unsafe try MiniSound(from: memorySource.encodedData, engine: engineOwner) }
+        if let memorySource {
+            let copy = unsafe try MiniSound(from: memorySource.encodedData, engine: engineOwner)
+            unsafe copy.spatializationEnabled = spatializationEnabled
+            return copy
+        }
         return unsafe try MiniSound(prototype: self)
     }
 
@@ -246,6 +271,11 @@ final class MiniSound: Sound {
         set {
             unsafe ma_sound_set_position(sound, newValue.x, newValue.y, newValue.z)
         }
+    }
+
+    var spatializationEnabled: Bool {
+        get { unsafe ma_sound_is_spatialization_enabled(sound) == MA_TRUE }
+        set { unsafe ma_sound_set_spatialization_enabled(sound, newValue ? 1 : 0) }
     }
 
     var isLooping: Bool {

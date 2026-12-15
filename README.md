@@ -110,6 +110,7 @@ Override the destination with `-InstallDirectory` (the app folder) on Windows or
 * **Building & Contributing Guides:** [Building](https://docs.adaengine.org/adaengine/building/), [Contributing](https://docs.adaengine.org/adaengine/contributing/)
 * **[Rendering Foundation](https://docs.adaengine.org/adaengine/enginerenderingfoundation/)** covers 3D lighting, ambient occlusion, and other rendering features.
 * **[Spatial Upscaling](https://docs.adaengine.org/adaengine/enginespatialupscaling/)** covers rendering at a reduced resolution and presenting at native size.
+* **[Audio](https://docs.adaengine.org/adaengine/engineaudio/)** covers loading sound assets, spatial playback and music.
 * **[Architecture Decision Records](Documentation/ArchitectureDecisions/README.md):** Accepted architectural decisions and their implementation status.
 * **[Playground Mascot](Documentation/Brand/PlaygroundMascot.md):** Character guide, turnaround views and detailed generation prompts.
 

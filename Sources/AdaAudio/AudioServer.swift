@@ -38,7 +38,9 @@ public final class AudioServer: Resource {
     @_spi(AdaEngine)
     @MainActor
     public static func initialize() throws {
-        if offlineServer != nil { return }
+        if offlineServer != nil {
+            return
+        }
         unsafe self.shared = AudioServer(engine: try makeEngine())
     }
 
@@ -83,8 +85,12 @@ public final class AudioServer: Resource {
     /// Create an ``AudioPlaybackController`` instance which can be play in any time.
     /// - Note: You managed audio playback controller by yourself and be careful about memory leaks.
     public func prepareAudio(_ resource: AudioResource) -> AudioPlaybackController {
+        prepareAudio(resource, startAfterPoseUpdate: false)
+    }
+
+    func prepareAudio(_ resource: AudioResource, startAfterPoseUpdate: Bool) -> AudioPlaybackController {
         do {
-            return try AudioPlaybackController(resource: resource)
+            return try AudioPlaybackController(resource: resource, startAfterPoseUpdate: startAfterPoseUpdate)
         } catch {
             fatalError("[AudioServer] Can't create sound from resource \(error)")
         }
