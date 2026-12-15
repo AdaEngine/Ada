@@ -112,7 +112,7 @@ def system_dependencies(ctx):
             ctx.run(["brew", "install", *packages])
     else:
         if not ctx.which("apt-get") and not ctx.dry:
-            raise ToolError("Automatic system setup supports Debian/Ubuntu; install the packages in Documentation/Linux.md, then use --skip-system")
+            raise ToolError("Automatic system setup supports Debian/Ubuntu; install the packages in https://docs.adaengine.org/adaengine/enginelinux/, then use --skip-system")
         prefix = [] if hasattr(os, "geteuid") and os.geteuid() == 0 else ["sudo"]
         ctx.run([*prefix, "apt-get", "update"])
         ctx.run([*prefix, "apt-get", "install", "-y", "build-essential", "clang", "lld", "cmake", "ninja-build", "pkg-config", "git",

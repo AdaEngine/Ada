@@ -771,7 +771,7 @@ Native Studio's separate Mesh Instancing toolbar button opens its terrain dock. 
 before the feature is complete.
 
 For placements on the scene grid or ordinary static surfaces, use the native
-**Meshes** tool. The [Ada Studio guide](../../../../../Editor/Documentation/EditorGuide.md#place-meshes-and-add-collision)
+**Meshes** tool. The [Ada Studio guide](doc:StudioGuide#Place-meshes-and-add-collision)
 covers scene-owned instance groups and static model collision.
 
 ## Runtime mesh brushes

@@ -1,0 +1,291 @@
+{
+  "Documentation/Examples/AdaScriptLibrary/README.md": {
+    "module": "AdaScripting",
+    "topic": "AdaScriptLibraries"
+  },
+  "Editor/WebUI/README.md": {
+    "topic": "StudioWebDevelopment"
+  },
+  "Editor/Documentation/EditorGuide.md": {
+    "topic": "StudioGuide",
+    "offline": "EditorGuide"
+  },
+  "Editor/Documentation/StudioWeb.md": {
+    "topic": "StudioWeb",
+    "offline": "StudioWeb"
+  },
+  "Editor/Documentation/MobileAgentTools.md": {
+    "topic": "StudioMobileAgentTools",
+    "offline": "MobileAgentTools"
+  },
+  "Editor/Documentation/AnimationAuthoring.md": {
+    "topic": "StudioAnimationAuthoring",
+    "offline": "EditorAnimationAuthoring"
+  },
+  "Editor/Documentation/CodeReferenceCounts.md": {
+    "topic": "StudioCodeReferenceCounts",
+    "offline": "CodeReferenceCounts"
+  },
+  "Editor/Documentation/UIScenes.md": {
+    "topic": "StudioUIScenes",
+    "offline": "UIScenes"
+  },
+  "Editor/Documentation/AgentInterface.md": {
+    "topic": "StudioAgentInterface",
+    "offline": "AgentInterface"
+  },
+  "Editor/Documentation/AgentCatalog.md": {
+    "topic": "StudioAgentCatalog",
+    "offline": "AgentCatalog"
+  },
+  "Editor/Documentation/AgentGameWorkflows.md": {
+    "topic": "StudioAgentGameWorkflows",
+    "offline": "AgentGameWorkflows"
+  },
+  "Editor/Documentation/AgentGameUI.md": {
+    "topic": "StudioAgentGameUI",
+    "offline": "AgentGameUI"
+  },
+  "Editor/Documentation/Agent3DWorkflow.md": {
+    "topic": "StudioAgent3DWorkflow",
+    "offline": "Agent3DWorkflow"
+  },
+  "Editor/Documentation/AgentPixelArt.md": {
+    "topic": "StudioAgentPixelArt",
+    "offline": "AgentPixelArt"
+  },
+  "Editor/Documentation/A2UI.md": {
+    "topic": "StudioA2UI",
+    "offline": "A2UI"
+  },
+  "Editor/Documentation/AdaScriptGameplayRecipes.md": {
+    "topic": "StudioAdaScriptGameplayRecipes",
+    "offline": "AdaScriptGameplayRecipes"
+  },
+  "Editor/Documentation/InspectorGroups.md": {
+    "topic": "StudioInspectorGroups",
+    "offline": "InspectorGroups"
+  },
+  "Editor/Documentation/NumericFields.md": {
+    "topic": "StudioNumericFields",
+    "offline": "NumericFields"
+  },
+  "Editor/Documentation/BuildExport.md": {
+    "topic": "StudioBuildExport",
+    "offline": "BuildExport"
+  },
+  "Editor/Documentation/CLI.md": {
+    "topic": "StudioCLI",
+    "offline": "CLI"
+  },
+  "Editor/Documentation/Terrain.md": {
+    "topic": "StudioTerrain",
+    "offline": "EditorTerrain"
+  },
+  "Editor/Documentation/CSG.md": {
+    "topic": "StudioCSG",
+    "offline": "CSG"
+  },
+  "Editor/Documentation/StudioInteractionFlows.md": {
+    "topic": "StudioInteractionFlows",
+    "offline": "StudioInteractionFlows"
+  },
+  "Editor/Documentation/StudioTools.md": {
+    "topic": "StudioTools",
+    "offline": "StudioTools"
+  },
+  "Editor/Documentation/CloudAI.md": {
+    "topic": "StudioCloudAI",
+    "offline": "CloudAI"
+  },
+  "Editor/Documentation/Tweaks.md": {
+    "topic": "StudioTweaks",
+    "offline": "Tweaks"
+  },
+  "Editor/Documentation/Examples.md": {
+    "topic": "StudioExamples"
+  },
+  "Editor/Documentation/SceneLoading.md": {
+    "topic": "StudioSceneLoading"
+  },
+  "Editor/Documentation/SourceControl.md": {
+    "topic": "StudioSourceControl"
+  },
+  "Editor/Documentation/WorkbenchPanels.md": {
+    "topic": "StudioWorkbenchPanels"
+  },
+  "Editor/Documentation/Debugging.md": {
+    "topic": "StudioDebugging"
+  },
+  "Editor/Documentation/GravityLanguageServer.md": {
+    "topic": "StudioGravityLanguageServer"
+  },
+  "Editor/Documentation/AdaScriptLint.md": {
+    "topic": "StudioAdaScriptLint"
+  },
+  "Editor/Documentation/Notifications.md": {
+    "topic": "StudioNotifications"
+  },
+  "Editor/Documentation/NumberInput.md": {
+    "topic": "StudioNumberInput"
+  },
+  "Editor/Documentation/TextureSettings.md": {
+    "topic": "StudioTextureSettings"
+  },
+  "Editor/Documentation/Achievements.md": {
+    "topic": "StudioAchievements"
+  },
+  "Editor/Documentation/PerformancePanel.md": {
+    "topic": "StudioPerformancePanel"
+  },
+  "Editor/Documentation/WindowsPerformance.md": {
+    "topic": "StudioWindowsPerformance"
+  },
+  "Editor/Documentation/Spine2D.md": {
+    "topic": "StudioSpine2D"
+  },
+  "Editor/Documentation/SpriteLayout.md": {
+    "topic": "StudioSpriteLayout"
+  },
+  "Editor/Documentation/ShaderGraph.md": {
+    "topic": "StudioShaderGraph"
+  },
+  "Editor/Documentation/MovieMaker.md": {
+    "topic": "StudioMovieMaker"
+  },
+  "Editor/Documentation/ProceduralRigging.md": {
+    "topic": "StudioProceduralRigging"
+  },
+  "Editor/Documentation/AgentGenreSkills.md": {
+    "topic": "StudioAgentGenreSkills"
+  },
+  "Editor/Documentation/MobileAgentHarness.md": {
+    "topic": "StudioMobileAgentHarness"
+  },
+  "Editor/Documentation/Android.md": {
+    "topic": "StudioAndroid"
+  },
+  "Editor/Documentation/AndroidMobile.md": {
+    "topic": "StudioAndroidMobile"
+  },
+  "Editor/Documentation/CommunityPublishing.md": {
+    "topic": "StudioCommunityPublishing"
+  },
+  "Editor/Documentation/VRStudio.md": {
+    "topic": "StudioVRStudio"
+  },
+  "Documentation/A2UI.md": {
+    "topic": "EngineA2UI"
+  },
+  "Documentation/AdaScriptIdentifiers.md": {
+    "topic": "EngineAdaScriptIdentifiers"
+  },
+  "Documentation/AdaUIAnimations.md": {
+    "topic": "EngineAdaUIAnimations"
+  },
+  "Documentation/AnimationGraphs.md": {
+    "topic": "EngineAnimationGraphs"
+  },
+  "Documentation/Audio.md": {
+    "topic": "EngineAudio"
+  },
+  "Documentation/Camera2D.md": {
+    "topic": "EngineCamera2D"
+  },
+  "Documentation/Physics2D.md": {
+    "topic": "EnginePhysics2D"
+  },
+  "Documentation/Physics2DAdvanced.md": {
+    "topic": "EnginePhysics2DAdvanced"
+  },
+  "Documentation/Spine2D.md": {
+    "topic": "EngineSpine2D"
+  },
+  "Documentation/SpriteAnimation.md": {
+    "topic": "EngineSpriteAnimation"
+  },
+  "Documentation/ParticleFX.md": {
+    "topic": "EngineParticleFX"
+  },
+  "Documentation/PixelPerfect.md": {
+    "topic": "EnginePixelPerfect"
+  },
+  "Documentation/SpriteInstancing.md": {
+    "topic": "EngineSpriteInstancing"
+  },
+  "Documentation/BakedGI.md": {
+    "topic": "EngineBakedGI"
+  },
+  "Documentation/ColorCorrection.md": {
+    "topic": "EngineColorCorrection"
+  },
+  "Documentation/DistanceFields3D.md": {
+    "topic": "EngineDistanceFields3D"
+  },
+  "Documentation/DynamicGI.md": {
+    "topic": "EngineDynamicGI"
+  },
+  "Documentation/Particles3D.md": {
+    "topic": "EngineParticles3D"
+  },
+  "Documentation/PathTracing.md": {
+    "topic": "EnginePathTracing"
+  },
+  "Documentation/RenderingFoundation.md": {
+    "topic": "EngineRenderingFoundation"
+  },
+  "Documentation/SpatialUpscaling.md": {
+    "topic": "EngineSpatialUpscaling"
+  },
+  "Documentation/Voxels.md": {
+    "topic": "EngineVoxels"
+  },
+  "Documentation/Linux.md": {
+    "topic": "EngineLinux"
+  },
+  "Documentation/Tooling.md": {
+    "topic": "EngineTooling"
+  },
+  "Documentation/HordeSurvival.md": {
+    "topic": "EngineHordeSurvival"
+  },
+  "Tools/Android/README.md": {
+    "topic": "AndroidApps"
+  },
+  "Tools/Meshlets/README.md": {
+    "topic": "MeshletPreparation"
+  },
+  "Editor/PlayerConnect/README.md": {
+    "topic": "PlayerPreview"
+  },
+  "Documentation/Performance/ECSStorageInPlace.md": {
+    "topic": "ECSStorageBenchmark"
+  },
+  "Documentation/ContributorValidation.md": {
+    "internal": "Contributor validation operations"
+  },
+  "Documentation/DLSS.md": {
+    "topic": "DLSSUpscaling"
+  },
+  "Documentation/EngineAudit-2026-09-05.md": {
+    "internal": "Historical audit"
+  },
+  "Documentation/SpecKit.md": {
+    "internal": "Project contribution process"
+  },
+  "Editor/Documentation/AgentAutonomy.md": {
+    "internal": "Acceptance requirements"
+  },
+  "Editor/Documentation/ShaderGraphHandoff.md": {
+    "internal": "Internal handoff"
+  },
+  "Editor/Documentation/ShadowFoldPlan.md": {
+    "internal": "Prototype plan"
+  },
+  "Editor/Documentation/StudioWebValidation.md": {
+    "internal": "Dated validation report"
+  },
+  "Editor/Documentation/ViewportPerformance.md": {
+    "internal": "Internal benchmark report"
+  }
+}

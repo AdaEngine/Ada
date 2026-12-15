@@ -35,4 +35,4 @@ swiftlint --config .swiftlint.yml
 
 ## More details
 
-For the full contributing guide, see:\n- [CONTRIBUTING.md](https://github.com/AdaEngine/AdaEngine/blob/main/CONTRIBUTING.md)
+For a source build, see <doc:Building>. For local development commands, see <doc:EngineTooling>.

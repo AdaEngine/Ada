@@ -1,13 +1,13 @@
 [
   {
     "id": "EditorGuide",
-    "title": "AdaEditor Guide",
+    "title": "Ada Studio guide",
     "section": "Editor",
-    "source": "Editor/Documentation/EditorGuide.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioGuide.md",
     "blocks": [
       {
         "kind": "text",
-        "text": "Native control appearance follows the [Studio control design rules](Design/Controls.md):\nvisible action surfaces and states, themed fields, colored vector-axis badges and overflow indicators.",
+        "text": "Create a project, edit its scenes and run your game on desktop or in the browser.",
         "level": 0,
         "links": []
       },
@@ -419,11 +419,11 @@
       },
       {
         "kind": "text",
-        "text": "For decoration attached to a terrain asset, see Mesh Instancing in the terrain\nguide.",
+        "text": "For decoration attached to a terrain asset, see mesh instancing.",
         "level": 0,
         "links": [
           {
-            "title": "Mesh Instancing in the terrain\nguide",
+            "title": "mesh instancing",
             "destination": "EditorTerrain"
           }
         ]
@@ -597,15 +597,15 @@
       },
       {
         "kind": "text",
-        "text": "Read Getting Started with AdaScript, then AdaScript Language and AdaScript ECS.",
+        "text": "Read Getting started with AdaScript, then AdaScript language and AdaScript ECS.",
         "level": 0,
         "links": [
           {
-            "title": "Getting Started with AdaScript",
+            "title": "Getting started with AdaScript",
             "destination": "GettingStartedWithAdaScript"
           },
           {
-            "title": "AdaScript Language",
+            "title": "AdaScript language",
             "destination": "AdaScriptLanguage"
           },
           {
@@ -645,6 +645,25 @@
         "text": "Additional Resources",
         "level": 2,
         "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Tutorials\n• Navigation\n• Multiplayer",
+        "level": 0,
+        "links": [
+          {
+            "title": "Tutorials",
+            "destination": "https://docs.adaengine.org/tutorials/adaengine/"
+          },
+          {
+            "title": "Navigation",
+            "destination": "https://docs.adaengine.org/adanavigation/"
+          },
+          {
+            "title": "Multiplayer",
+            "destination": "https://docs.adaengine.org/adamultiplayer/"
+          }
+        ]
       },
       {
         "kind": "text",
@@ -703,18 +722,421 @@
       },
       {
         "kind": "heading",
-        "text": "Tutorials",
+        "text": "Documentation editions",
         "level": 3,
         "links": []
       },
       {
         "kind": "text",
-        "text": "• AdaEngine",
+        "text": "• Choose a documentation version",
         "level": 0,
         "links": [
           {
-            "title": "AdaEngine",
-            "destination": "AdaEngine"
+            "title": "Choose a documentation version",
+            "destination": "https://docs.adaengine.org/adaengine/documentationversions/"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Getting started with Ada Studio",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Ada Studio guide\n• Ada Studio CLI\n• Ada Studio Web\n• Develop Ada Studio for the web\n• Examples in the Studio HUB\n• Large scene loading\n• Git and Lore in Ada Studio\n• Tests and terminal\n• Debugging in AdaEditor\n• Ada Script Language Server\n• Find references from the code editor\n• AdaScript style checks\n• Notifications and Activity\n• Inspector groups and scene hierarchy\n• Edit numeric fields\n• NumberInput for AdaUI and AdaEditor\n• Texture import settings\n• AdaEditor achievements\n• Game Performance panel\n• Studio interaction flows\n• Windows Studio performance\n• Studio tools with .ui panels\n• Tweaks",
+        "level": 0,
+        "links": [
+          {
+            "title": "Ada Studio guide",
+            "destination": "EditorGuide"
+          },
+          {
+            "title": "Ada Studio CLI",
+            "destination": "CLI"
+          },
+          {
+            "title": "Ada Studio Web",
+            "destination": "StudioWeb"
+          },
+          {
+            "title": "Develop Ada Studio for the web",
+            "destination": "https://docs.adaengine.org/adaengine/studiowebdevelopment/"
+          },
+          {
+            "title": "Examples in the Studio HUB",
+            "destination": "https://docs.adaengine.org/adaengine/studioexamples/"
+          },
+          {
+            "title": "Large scene loading",
+            "destination": "https://docs.adaengine.org/adaengine/studiosceneloading/"
+          },
+          {
+            "title": "Git and Lore in Ada Studio",
+            "destination": "https://docs.adaengine.org/adaengine/studiosourcecontrol/"
+          },
+          {
+            "title": "Tests and terminal",
+            "destination": "https://docs.adaengine.org/adaengine/studioworkbenchpanels/"
+          },
+          {
+            "title": "Debugging in AdaEditor",
+            "destination": "https://docs.adaengine.org/adaengine/studiodebugging/"
+          },
+          {
+            "title": "Ada Script Language Server",
+            "destination": "https://docs.adaengine.org/adaengine/studiogravitylanguageserver/"
+          },
+          {
+            "title": "Find references from the code editor",
+            "destination": "CodeReferenceCounts"
+          },
+          {
+            "title": "AdaScript style checks",
+            "destination": "https://docs.adaengine.org/adaengine/studioadascriptlint/"
+          },
+          {
+            "title": "Notifications and Activity",
+            "destination": "https://docs.adaengine.org/adaengine/studionotifications/"
+          },
+          {
+            "title": "Inspector groups and scene hierarchy",
+            "destination": "InspectorGroups"
+          },
+          {
+            "title": "Edit numeric fields",
+            "destination": "NumericFields"
+          },
+          {
+            "title": "NumberInput for AdaUI and AdaEditor",
+            "destination": "https://docs.adaengine.org/adaengine/studionumberinput/"
+          },
+          {
+            "title": "Texture import settings",
+            "destination": "https://docs.adaengine.org/adaengine/studiotexturesettings/"
+          },
+          {
+            "title": "AdaEditor achievements",
+            "destination": "https://docs.adaengine.org/adaengine/studioachievements/"
+          },
+          {
+            "title": "Game Performance panel",
+            "destination": "https://docs.adaengine.org/adaengine/studioperformancepanel/"
+          },
+          {
+            "title": "Studio interaction flows",
+            "destination": "StudioInteractionFlows"
+          },
+          {
+            "title": "Windows Studio performance",
+            "destination": "https://docs.adaengine.org/adaengine/studiowindowsperformance/"
+          },
+          {
+            "title": "Studio tools with .ui panels",
+            "destination": "StudioTools"
+          },
+          {
+            "title": "Tweaks",
+            "destination": "Tweaks"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Scenes, animation and gameplay",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Edit terrain in Ada Studio\n• Build a level with CSG\n• Editing bone animation\n• Spine 2D in Studio\n• Sprite layout and tile orientation\n• Shader Graph\n• Movie Maker in Ada Studio\n• UI scenes\n• Procedural rigs in AdaScript\n• AdaScript gameplay recipes",
+        "level": 0,
+        "links": [
+          {
+            "title": "Edit terrain in Ada Studio",
+            "destination": "EditorTerrain"
+          },
+          {
+            "title": "Build a level with CSG",
+            "destination": "CSG"
+          },
+          {
+            "title": "Editing bone animation",
+            "destination": "EditorAnimationAuthoring"
+          },
+          {
+            "title": "Spine 2D in Studio",
+            "destination": "https://docs.adaengine.org/adaengine/studiospine2d/"
+          },
+          {
+            "title": "Sprite layout and tile orientation",
+            "destination": "https://docs.adaengine.org/adaengine/studiospritelayout/"
+          },
+          {
+            "title": "Shader Graph",
+            "destination": "https://docs.adaengine.org/adaengine/studioshadergraph/"
+          },
+          {
+            "title": "Movie Maker in Ada Studio",
+            "destination": "https://docs.adaengine.org/adaengine/studiomoviemaker/"
+          },
+          {
+            "title": "UI scenes",
+            "destination": "UIScenes"
+          },
+          {
+            "title": "Procedural rigs in AdaScript",
+            "destination": "https://docs.adaengine.org/adaengine/studioproceduralrigging/"
+          },
+          {
+            "title": "AdaScript gameplay recipes",
+            "destination": "AdaScriptGameplayRecipes"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Agents and automation",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Agent Interface\n• Agent catalog\n• Genre skills for game-building agents\n• AI-assisted 3D work in Ada Studio\n• Game interfaces built by the Studio agent\n• Game development workflows in Ada Studio\n• AI-assisted pixel art in Ada Studio\n• Mobile agent feedback and reference tools\n• Mobile Studio agent settings\n• Ada AI in Cloud Pro\n• Interactive agent UI",
+        "level": 0,
+        "links": [
+          {
+            "title": "Agent Interface",
+            "destination": "AgentInterface"
+          },
+          {
+            "title": "Agent catalog",
+            "destination": "AgentCatalog"
+          },
+          {
+            "title": "Genre skills for game-building agents",
+            "destination": "https://docs.adaengine.org/adaengine/studioagentgenreskills/"
+          },
+          {
+            "title": "AI-assisted 3D work in Ada Studio",
+            "destination": "Agent3DWorkflow"
+          },
+          {
+            "title": "Game interfaces built by the Studio agent",
+            "destination": "AgentGameUI"
+          },
+          {
+            "title": "Game development workflows in Ada Studio",
+            "destination": "AgentGameWorkflows"
+          },
+          {
+            "title": "AI-assisted pixel art in Ada Studio",
+            "destination": "AgentPixelArt"
+          },
+          {
+            "title": "Mobile agent feedback and reference tools",
+            "destination": "MobileAgentTools"
+          },
+          {
+            "title": "Mobile Studio agent settings",
+            "destination": "https://docs.adaengine.org/adaengine/studiomobileagentharness/"
+          },
+          {
+            "title": "Ada AI in Cloud Pro",
+            "destination": "CloudAI"
+          },
+          {
+            "title": "Interactive agent UI",
+            "destination": "A2UI"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Build and publish",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Build & Export settings\n• Android export and run\n• Ada Studio Mobile for Android\n• Community publishing\n• Ada Studio VR",
+        "level": 0,
+        "links": [
+          {
+            "title": "Build & Export settings",
+            "destination": "BuildExport"
+          },
+          {
+            "title": "Android export and run",
+            "destination": "https://docs.adaengine.org/adaengine/studioandroid/"
+          },
+          {
+            "title": "Ada Studio Mobile for Android",
+            "destination": "https://docs.adaengine.org/adaengine/studioandroidmobile/"
+          },
+          {
+            "title": "Community publishing",
+            "destination": "https://docs.adaengine.org/adaengine/studiocommunitypublishing/"
+          },
+          {
+            "title": "Ada Studio VR",
+            "destination": "https://docs.adaengine.org/adaengine/studiovrstudio/"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "2D, audio and scripting",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• A2UI for AdaUI\n• AdaScript identifiers\n• AdaUI animation transactions and presentation transitions\n• Skeletal animation graphs\n• Audio\n• Camera 2D\n• 2D physics\n• Advanced 2D physics and large-world coordinates\n• Spine 2D animation\n• Sprite Animation\n• Particle FX\n• Pixel-perfect rendering\n• Sprite GPU instancing",
+        "level": 0,
+        "links": [
+          {
+            "title": "A2UI for AdaUI",
+            "destination": "https://docs.adaengine.org/adaengine/enginea2ui/"
+          },
+          {
+            "title": "AdaScript identifiers",
+            "destination": "https://docs.adaengine.org/adaengine/engineadascriptidentifiers/"
+          },
+          {
+            "title": "AdaUI animation transactions and presentation transitions",
+            "destination": "https://docs.adaengine.org/adaengine/engineadauianimations/"
+          },
+          {
+            "title": "Skeletal animation graphs",
+            "destination": "https://docs.adaengine.org/adaengine/engineanimationgraphs/"
+          },
+          {
+            "title": "Audio",
+            "destination": "https://docs.adaengine.org/adaengine/engineaudio/"
+          },
+          {
+            "title": "Camera 2D",
+            "destination": "https://docs.adaengine.org/adaengine/enginecamera2d/"
+          },
+          {
+            "title": "2D physics",
+            "destination": "https://docs.adaengine.org/adaengine/enginephysics2d/"
+          },
+          {
+            "title": "Advanced 2D physics and large-world coordinates",
+            "destination": "https://docs.adaengine.org/adaengine/enginephysics2dadvanced/"
+          },
+          {
+            "title": "Spine 2D animation",
+            "destination": "https://docs.adaengine.org/adaengine/enginespine2d/"
+          },
+          {
+            "title": "Sprite Animation",
+            "destination": "https://docs.adaengine.org/adaengine/enginespriteanimation/"
+          },
+          {
+            "title": "Particle FX",
+            "destination": "https://docs.adaengine.org/adaengine/engineparticlefx/"
+          },
+          {
+            "title": "Pixel-perfect rendering",
+            "destination": "https://docs.adaengine.org/adaengine/enginepixelperfect/"
+          },
+          {
+            "title": "Sprite GPU instancing",
+            "destination": "https://docs.adaengine.org/adaengine/enginespriteinstancing/"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "3D rendering",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Baked diffuse lightmaps and spatial irradiance probes\n• Environment color correction\n• Static world distance fields\n• Dynamic local-light irradiance probes\n• 3D particles: smoke, rain and snow\n• Portable world-space path tracing\n• Diffuse transport, shadows and portable temporal reconstruction\n• Spatial upscaling\n• Voxels",
+        "level": 0,
+        "links": [
+          {
+            "title": "Baked diffuse lightmaps and spatial irradiance probes",
+            "destination": "https://docs.adaengine.org/adaengine/enginebakedgi/"
+          },
+          {
+            "title": "Environment color correction",
+            "destination": "https://docs.adaengine.org/adaengine/enginecolorcorrection/"
+          },
+          {
+            "title": "Static world distance fields",
+            "destination": "https://docs.adaengine.org/adaengine/enginedistancefields3d/"
+          },
+          {
+            "title": "Dynamic local-light irradiance probes",
+            "destination": "https://docs.adaengine.org/adaengine/enginedynamicgi/"
+          },
+          {
+            "title": "3D particles: smoke, rain and snow",
+            "destination": "https://docs.adaengine.org/adaengine/engineparticles3d/"
+          },
+          {
+            "title": "Portable world-space path tracing",
+            "destination": "https://docs.adaengine.org/adaengine/enginepathtracing/"
+          },
+          {
+            "title": "Diffuse transport, shadows and portable temporal reconstruction",
+            "destination": "https://docs.adaengine.org/adaengine/enginerenderingfoundation/"
+          },
+          {
+            "title": "Spatial upscaling",
+            "destination": "https://docs.adaengine.org/adaengine/enginespatialupscaling/"
+          },
+          {
+            "title": "Voxels",
+            "destination": "https://docs.adaengine.org/adaengine/enginevoxels/"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Development and profiling",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Linux development\n• AdaEngine developer CLI\n• Comparing Horde Survival profiles\n• Native Android apps\n• Meshlet preparation v1\n• AdaPlayer preview\n• ECS storage: in-place mutation and component lifetime",
+        "level": 0,
+        "links": [
+          {
+            "title": "Linux development",
+            "destination": "https://docs.adaengine.org/adaengine/enginelinux/"
+          },
+          {
+            "title": "AdaEngine developer CLI",
+            "destination": "https://docs.adaengine.org/adaengine/enginetooling/"
+          },
+          {
+            "title": "Comparing Horde Survival profiles",
+            "destination": "https://docs.adaengine.org/adaengine/enginehordesurvival/"
+          },
+          {
+            "title": "Native Android apps",
+            "destination": "https://docs.adaengine.org/adaengine/androidapps/"
+          },
+          {
+            "title": "Meshlet preparation v1",
+            "destination": "https://docs.adaengine.org/adaengine/meshletpreparation/"
+          },
+          {
+            "title": "AdaPlayer preview",
+            "destination": "https://docs.adaengine.org/adaengine/playerpreview/"
+          },
+          {
+            "title": "ECS storage: in-place mutation and component lifetime",
+            "destination": "https://docs.adaengine.org/adaengine/ecsstoragebenchmark/"
           }
         ]
       },
@@ -1349,12 +1771,16 @@
       },
       {
         "kind": "text",
-        "text": "For the full contributing guide, see:\\n- CONTRIBUTING.md",
+        "text": "For a source build, see Building Ada. For local development commands, see AdaEngine developer CLI.",
         "level": 0,
         "links": [
           {
-            "title": "CONTRIBUTING.md",
-            "destination": "https://github.com/AdaEngine/AdaEngine/blob/main/CONTRIBUTING.md"
+            "title": "Building Ada",
+            "destination": "Building"
+          },
+          {
+            "title": "AdaEngine developer CLI",
+            "destination": "https://docs.adaengine.org/adaengine/enginetooling/"
           }
         ]
       }
@@ -2725,7 +3151,7 @@
     "id": "StudioWeb",
     "title": "Ada Studio Web",
     "section": "Editor",
-    "source": "Editor/Documentation/StudioWeb.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioWeb.md",
     "blocks": [
       {
         "kind": "text",
@@ -3106,9 +3532,14 @@
       },
       {
         "kind": "text",
-        "text": "Use the real Cloud services for project creation and persistence. A static server\ncannot handle `/v1/workspaces` or sign-in. From `Editor/WebUI`, run\n`npm run dev:setup` once, then `npm run dev`. The isolated stack serves Studio at\n`http://localhost:8080/studio/`, normal Cloud sign-in at `/cloud`, and email codes\nat `http://127.0.0.1:28088/`. It keeps PostgreSQL, Redis, Kafka and mirrored S3\nobjects in ignored local state. See [WebUI development](../WebUI/README.md) for\nprerequisites, the separate Player export, ports and restart checks.",
+        "text": "Use the real Cloud services for project creation and persistence. A static server\ncannot handle `/v1/workspaces` or sign-in. From `Editor/WebUI`, run\n`npm run dev:setup` once, then `npm run dev`. The isolated stack serves Studio at\n`http://localhost:8080/studio/`, normal Cloud sign-in at `/cloud`, and email codes\nat `http://127.0.0.1:28088/`. It keeps PostgreSQL, Redis, Kafka and mirrored S3\nobjects in ignored local state. See Develop Ada Studio for the web for\nprerequisites, the separate Player export, ports and restart checks.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Develop Ada Studio for the web",
+            "destination": "https://docs.adaengine.org/adaengine/studiowebdevelopment/"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -3118,7 +3549,7 @@
       },
       {
         "kind": "text",
-        "text": "Use Swift 6.3.2 with its `swift-6.3.2-RELEASE_wasm` SDK on Linux/macOS (WSL on\nWindows), plus the pinned Tint host tool:",
+        "text": "Use Swift 6.3.2 with its `swift-6.3.2-RELEASE_wasm` SDK on Linux/macOS (WSL on\nWindows).",
         "level": 0,
         "links": []
       },
@@ -3130,7 +3561,7 @@
       },
       {
         "kind": "text",
-        "text": "The command copies the DOM build to `studio/` and exports `player/` using the existing\n`export-web` plugin. `--legacy-wasm-editor` additionally builds the older AdaUI shell\ninstead of the DOM frontend. `--prepare-only` installs entrypoints into existing\nexports; `--ui-dist` selects an already built DOM bundle. For frontend-only edits,\nrun `pnpm build` and `python3 script/prepare_studio_frontend.py --output dist/studio-web`\nwithout rebuilding Swift. The helper removes non-runtime debug/name custom sections\nfrom the player and writes `AdaWebPlayer.wasm.gz`; configure the static server to\nserve precompressed gzip files with `Content-Encoding: gzip`. The helper verifies/prepares Tint and propagates the\nselected Swift toolchain to plugin subprocesses. Each allowed Studio origin needs its own\n`--studio-origin`. `ADAENGINE_YAMS_PACKAGE_PATH` can select an already prepared\nWASI dependency; otherwise the helper creates a pinned private Yams copy with the\nWASI binary64 precision constant. It never rewrites shared dependency checkouts.",
+        "text": "The command copies the DOM build to `studio/` and exports `player/` using the existing\n`export-web` plugin. `--legacy-wasm-editor` additionally builds the older AdaUI shell\ninstead of the DOM frontend. `--prepare-only` installs entrypoints into existing\nexports; `--ui-dist` selects an already built DOM bundle. For frontend-only edits,\nrun `pnpm build` and `python3 script/prepare_studio_frontend.py --output dist/studio-web`\nwithout rebuilding Swift. The helper removes non-runtime debug/name custom sections\nfrom the player and writes `AdaWebPlayer.wasm.gz`; configure the static server to\nserve precompressed gzip files with `Content-Encoding: gzip`. The helper propagates the\nselected Swift toolchain to plugin subprocesses. Each allowed Studio origin needs its own\n`--studio-origin`. `ADAENGINE_YAMS_PACKAGE_PATH` can select an already prepared\nWASI dependency; otherwise the helper creates a pinned private Yams copy with the\nWASI binary64 precision constant. It never rewrites shared dependency checkouts.",
         "level": 0,
         "links": []
       },
@@ -3262,19 +3693,13 @@
       },
       {
         "kind": "text",
-        "text": "The second command belongs in the Cloud checkout. Its workspace integration suite\nrequires a disposable PostgreSQL database, Redis and private S3-compatible storage;\nsee the Cloud guide. Run `script/validate_webgpu.sh` with a compatible native\nSwan/Dawn configuration and build native Studio after shared-code changes.",
+        "text": "The second command belongs in the Cloud checkout. Its workspace integration suite\nrequires a disposable PostgreSQL database, Redis and private S3-compatible storage;\nsee the Cloud guide. Run `script/validate_webgpu.sh` with a compatible native\nSAGA configuration and build native Studio after shared-code changes.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
         "text": "The browser release gate also requires real WebGPU frames, keyboard/text input,\n2D/3D scene edits, recovery/conflict handling and an end-to-end publication in the\ntest environment. Compilation or deterministic provider fixtures alone do not\nestablish live-provider, audio or hosted moderation acceptance.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "Local verification results and remaining hosted release gates are recorded in\n[StudioWebValidation.md](StudioWebValidation.md).",
         "level": 0,
         "links": []
       },
@@ -3308,7 +3733,7 @@
     "id": "MobileAgentTools",
     "title": "Mobile agent feedback and reference tools",
     "section": "Editor",
-    "source": "Editor/Documentation/MobileAgentTools.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioMobileAgentTools.md",
     "blocks": [
       {
         "kind": "text",
@@ -3602,7 +4027,7 @@
     "id": "EditorAnimationAuthoring",
     "title": "Editing bone animation",
     "section": "Editor",
-    "source": "Editor/Documentation/AnimationAuthoring.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAnimationAuthoring.md",
     "blocks": [
       {
         "kind": "heading",
@@ -3618,7 +4043,7 @@
       },
       {
         "kind": "text",
-        "text": "An overflowing Inspector or Model hierarchy shows a scroll indicator. Resize the\npanel or scroll to reach the remaining controls. The detailed contributor rules are\nin [Studio control design](Design/Controls.md).",
+        "text": "An overflowing Inspector or Model hierarchy shows a scroll indicator. Resize the\npanel or scroll to reach the remaining controls. The detailed contributor rules are\nin Studio control design.",
         "level": 0,
         "links": []
       },
@@ -4015,7 +4440,7 @@
     "id": "CodeReferenceCounts",
     "title": "Find references from the code editor",
     "section": "Editor",
-    "source": "Editor/Documentation/CodeReferenceCounts.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioCodeReferenceCounts.md",
     "blocks": [
       {
         "kind": "text",
@@ -4089,7 +4514,7 @@
     "id": "UIScenes",
     "title": "UI scenes",
     "section": "Editor",
-    "source": "Editor/Documentation/UIScenes.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioUIScenes.md",
     "blocks": [
       {
         "kind": "text",
@@ -4183,9 +4608,18 @@
       },
       {
         "kind": "text",
-        "text": "See [BoundLabel.ui](../../Documentation/Examples/UIScenes/Assets/BoundLabel.ui)\nand [HUD.ada](../../Documentation/Examples/UIScenes/Scripts/HUD.ada) for a minimal pair.",
+        "text": "See BoundLabel.ui\nand HUD.ada for a minimal pair.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "BoundLabel.ui",
+            "destination": "https://github.com/AdaEngine/Ada/blob/main/Documentation/Examples/UIScenes/Assets/BoundLabel.ui"
+          },
+          {
+            "title": "HUD.ada",
+            "destination": "https://github.com/AdaEngine/Ada/blob/main/Documentation/Examples/UIScenes/Scripts/HUD.ada"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -4315,9 +4749,14 @@
       },
       {
         "kind": "text",
-        "text": "See [the inventory example](../../Documentation/Examples/UIScenes) for Grid,\nForEach, a nested ItemCard.ui and an explicitly exported Swift badge. The example\nis a SwiftPM library that can be opened in the editor or linked into a game.",
+        "text": "See the inventory example for Grid,\nForEach, a nested ItemCard.ui and an explicitly exported Swift badge. The example\nis a SwiftPM library that can be opened in the editor or linked into a game.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "the inventory example",
+            "destination": "https://github.com/AdaEngine/Ada/tree/main/Documentation/Examples/UIScenes"
+          }
+        ]
       }
     ]
   },
@@ -4325,7 +4764,7 @@
     "id": "AgentInterface",
     "title": "Agent Interface",
     "section": "Editor",
-    "source": "Editor/Documentation/AgentInterface.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAgentInterface.md",
     "blocks": [
       {
         "kind": "text",
@@ -4477,7 +4916,7 @@
     "id": "AgentCatalog",
     "title": "Agent catalog",
     "section": "Editor",
-    "source": "Editor/Documentation/AgentCatalog.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAgentCatalog.md",
     "blocks": [
       {
         "kind": "text",
@@ -4485,12 +4924,12 @@
         "level": 0,
         "links": [
           {
-            "title": "official ACP Registry",
-            "destination": "https://agentclientprotocol.com/get-started/registry"
-          },
-          {
             "title": "ACP connection arguments and environment",
             "destination": "AgentCatalog"
+          },
+          {
+            "title": "official ACP Registry",
+            "destination": "https://agentclientprotocol.com/get-started/registry"
           }
         ]
       },
@@ -4638,9 +5077,14 @@
       },
       {
         "kind": "text",
-        "text": "A bundled genre library backs the workflow: 69 genre skills plus shared\nmatching, mashup and art-direction skills, loaded on demand when a brief names\nor implies a genre. See [Genre skills for game-building agents](AgentGenreSkills.md).",
+        "text": "A bundled genre library backs the workflow: 69 genre skills plus shared\nmatching, mashup and art-direction skills, loaded on demand when a brief names\nor implies a genre. See Genre skills for game-building agents.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Genre skills for game-building agents",
+            "destination": "https://docs.adaengine.org/adaengine/studioagentgenreskills/"
+          }
+        ]
       },
       {
         "kind": "text",
@@ -4687,7 +5131,7 @@
     "id": "AgentGameWorkflows",
     "title": "Game development workflows in Ada Studio",
     "section": "Editor",
-    "source": "Editor/Documentation/AgentGameWorkflows.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAgentGameWorkflows.md",
     "blocks": [
       {
         "kind": "text",
@@ -4870,7 +5314,7 @@
     "id": "AgentGameUI",
     "title": "Game interfaces built by the Studio agent",
     "section": "Editor",
-    "source": "Editor/Documentation/AgentGameUI.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAgentGameUI.md",
     "blocks": [
       {
         "kind": "text",
@@ -4975,9 +5419,13 @@
       },
       {
         "kind": "text",
-        "text": "• [Genre skills for game-building agents](AgentGenreSkills.md)\n• Agent catalog",
+        "text": "• Genre skills for game-building agents\n• Agent catalog",
         "level": 0,
         "links": [
+          {
+            "title": "Genre skills for game-building agents",
+            "destination": "https://docs.adaengine.org/adaengine/studioagentgenreskills/"
+          },
           {
             "title": "Agent catalog",
             "destination": "AgentCatalog"
@@ -4990,7 +5438,7 @@
     "id": "Agent3DWorkflow",
     "title": "AI-assisted 3D work in Ada Studio",
     "section": "Editor",
-    "source": "Editor/Documentation/Agent3DWorkflow.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAgent3DWorkflow.md",
     "blocks": [
       {
         "kind": "text",
@@ -5123,7 +5571,7 @@
     "id": "AgentPixelArt",
     "title": "AI-assisted pixel art in Ada Studio",
     "section": "Editor",
-    "source": "Editor/Documentation/AgentPixelArt.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAgentPixelArt.md",
     "blocks": [
       {
         "kind": "text",
@@ -5197,7 +5645,7 @@
     "id": "A2UI",
     "title": "Interactive agent UI",
     "section": "Editor",
-    "source": "Editor/Documentation/A2UI.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioA2UI.md",
     "blocks": [
       {
         "kind": "text",
@@ -5243,9 +5691,14 @@
       },
       {
         "kind": "text",
-        "text": "The catalog supports Text, Row, Column, Button, TextField, Toggle, a single-string\nChoicePicker, and numeric Slider, with absolute JSON Pointer bindings and server\nevent actions. Required/range checks show inline errors and disable invalid\nsubmit buttons. Checks and controls survive the `.ui` authoring handoff.\nIt does not advertise the Basic Catalog, executable code, general/local functions, collection templates, or\narbitrary modifiers. See the engine's `Documentation/A2UI.md` for schema details.",
+        "text": "The catalog supports Text, Row, Column, Button, TextField, Toggle, a single-string\nChoicePicker, and numeric Slider, with absolute JSON Pointer bindings and server\nevent actions. Required/range checks show inline errors and disable invalid\nsubmit buttons. Checks and controls survive the `.ui` authoring handoff.\nIt does not advertise the Basic Catalog, executable code, general/local functions, collection templates, or\narbitrary modifiers. See A2UI for AdaUI for schema details.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "A2UI for AdaUI",
+            "destination": "https://docs.adaengine.org/adaengine/enginea2ui/"
+          }
+        ]
       },
       {
         "kind": "text",
@@ -5397,7 +5850,7 @@
     "id": "AdaScriptGameplayRecipes",
     "title": "AdaScript gameplay recipes",
     "section": "Editor",
-    "source": "Editor/Documentation/AdaScriptGameplayRecipes.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAdaScriptGameplayRecipes.md",
     "blocks": [
       {
         "kind": "text",
@@ -5407,7 +5860,7 @@
       },
       {
         "kind": "text",
-        "text": "The complete game that uses all of them is the bundled example `side-scroller-3d`: a 3D side-scroller in about twenty small files with a scene, a HUD, sounds and tests. Find it with `editor.examples.list` (query \"3D game\", \"side scroller\", \"flappy\" or \"runner\") and read it with `editor.examples.read`. Blocks marked `// recipe` below are compiled by Studio's test suite, so they are safe to copy. Studio's pure AdaScript projects accept `@resource` structs, bound with `@res`; the example nevertheless keeps shared data (round state, intent, cues) in `@component` structs on one \"Game\" entity in the scene, read with `@query`, so the scene can author it and tests can read it. Syntax follows ADR-0001 to ADR-0003 (annotations and modules, ECS queries, components and resources); see AdaScript ECS and AdaScript Language.",
+        "text": "The complete game that uses all of them is the bundled example `side-scroller-3d`: a 3D side-scroller in about twenty small files with a scene, a HUD, sounds and tests. In desktop Studio, find it with `editor.examples.list` (query \"3D game\", \"side scroller\", \"flappy\" or \"runner\") and read it with `editor.examples.read`. In Web Studio, inspect the current project with `editor_project_files`, `editor_file_read` and `editor_scene_get`. Blocks marked `// recipe` below are compiled by Studio's test suite, so they are safe to copy. Studio's pure AdaScript projects accept `@resource` structs, bound with `@res`; the example nevertheless keeps shared data (round state, intent, cues) in `@component` structs on one \"Game\" entity in the scene, read with `@query`, so the scene can author it and tests can read it. Syntax follows ADR-0001 to ADR-0003 (annotations and modules, ECS queries, components and resources); see AdaScript ECS and AdaScript language.",
         "level": 0,
         "links": [
           {
@@ -5415,7 +5868,7 @@
             "destination": "AdaScriptECS"
           },
           {
-            "title": "AdaScript Language",
+            "title": "AdaScript language",
             "destination": "AdaScriptLanguage"
           }
         ]
@@ -5594,7 +6047,7 @@
     "id": "InspectorGroups",
     "title": "Inspector groups and scene hierarchy",
     "section": "Editor",
-    "source": "Editor/Documentation/InspectorGroups.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioInspectorGroups.md",
     "blocks": [
       {
         "kind": "text",
@@ -5662,7 +6115,7 @@
     "id": "NumericFields",
     "title": "Edit numeric fields",
     "section": "Editor",
-    "source": "Editor/Documentation/NumericFields.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioNumericFields.md",
     "blocks": [
       {
         "kind": "text",
@@ -5700,7 +6153,7 @@
     "id": "BuildExport",
     "title": "Build & Export settings",
     "section": "Editor",
-    "source": "Editor/Documentation/BuildExport.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioBuildExport.md",
     "blocks": [
       {
         "kind": "heading",
@@ -5842,9 +6295,14 @@
       },
       {
         "kind": "text",
-        "text": "Android retains the existing `AdaStudio.Android.Tools` preference key. JDK home\naffects Java/signing tools; Gradle is optional because the built-in APK exporter\nuses Android tools directly. See [Android setup](Android.md).",
+        "text": "Android retains the existing `AdaStudio.Android.Tools` preference key. JDK home\naffects Java/signing tools; Gradle is optional because the built-in APK exporter\nuses Android tools directly. See Android setup.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Android setup",
+            "destination": "https://docs.adaengine.org/adaengine/studioandroid/"
+          }
+        ]
       },
       {
         "kind": "text",
@@ -5858,8 +6316,14 @@
     "id": "CLI",
     "title": "Ada Studio CLI",
     "section": "Editor",
-    "source": "Editor/Documentation/CLI.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioCLI.md",
     "blocks": [
+      {
+        "kind": "text",
+        "text": "Install Ada Studio, validate projects, run tests and automate the editor from a terminal.",
+        "level": 0,
+        "links": []
+      },
       {
         "kind": "text",
         "text": "The standalone macOS application includes `Contents/MacOS/adastudio`; the Windows\ndistribution includes a console `adastudio.exe` beside `AdaEditor.exe`. Linux\nincludes an `adastudio` launcher beside `ada-studio`. Each launcher forwards to\nthe installed editor. CLI dispatch happens before `AppRuntime` starts\nand uses the editor's project validator, AdaScript builder and native exporter.\nNo window, recent-project update or agent connection is required. The iOS entry\npoint, embedded runtime and mobile agent tools retain their existing behavior;\nCLI implementation and SDK staging are available on macOS, Linux and Windows.",
@@ -5934,15 +6398,25 @@
       },
       {
         "kind": "text",
-        "text": "• `project inspect`: decode, migrate in memory and validate metadata/layout;\n  return the resolved project without rewriting metadata.\n• `validate`: read saved AdaScript, enforce the project's type-checking mode,\n  check the entry scene and validate runtime bindings through the existing\n  builder. This does not import every asset, execute gameplay or compile Swift.\n  SwiftPM projects receive metadata/layout validation only; the JSON report\n  states `validationScope` explicitly.\n  Style warnings are included by default. Add `--lint strict` to return exit\n  code 3 for style violations in authored sources and tests, or `--lint off` to\n  skip those checks. See [AdaScriptLint.md](AdaScriptLint.md) for the rules.\n• `doctor`: locate the build SDK, Swift, Clang and Python 3. Web builds additionally\n  need a matching installed Swift WebAssembly SDK.\n• `build`: build and package an AdaScript macOS `.app`.\n• `export`: the same native pipeline for macOS or Web.",
+        "text": "• `project inspect`: decode, migrate in memory and validate metadata/layout;\n  return the resolved project without rewriting metadata.\n• `validate`: read saved AdaScript, enforce the project's type-checking mode,\n  check the entry scene and validate runtime bindings through the existing\n  builder. This does not import every asset, execute gameplay or compile Swift.\n  SwiftPM projects receive metadata/layout validation only; the JSON report\n  states `validationScope` explicitly.\n  Style warnings are included by default. Add `--lint strict` to return exit\n  code 3 for style violations in authored sources and tests, or `--lint off` to\n  skip those checks. See AdaScriptLint.md for the rules.\n• `doctor`: locate the build SDK, Swift, Clang and Python 3. Web builds additionally\n  need a matching installed Swift WebAssembly SDK.\n• `build`: build and package an AdaScript macOS `.app`.\n• `export`: package a macOS app on a Mac, or target Web or Android with the\n  corresponding toolchain. Windows uses WSL for Web and Android exports.\n• `run --target android`: install a built APK and check startup on a device or emulator.\n• `test`: run AdaScript tests or the project's SwiftPM tests without opening Studio.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "AdaScriptLint.md",
+            "destination": "https://docs.adaengine.org/adaengine/studioadascriptlint/"
+          }
+        ]
       },
       {
         "kind": "text",
-        "text": "The initial CLI does not implement iOS export, SwiftPM app packaging, preset\nmanagement, project creation or a headless gameplay runner. On iPad/iPhone,\nvalidation and Play continue through the embedded mobile services; producing\na separate signed iOS application requires a future Mac/remote build backend.",
+        "text": "See Build & Export settings for supported project types and target requirements.\nOn iPad and iPhone, validation and Play use the embedded mobile services.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Build & Export settings",
+            "destination": "BuildExport"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -5988,8 +6462,111 @@
       },
       {
         "kind": "heading",
-        "text": "Install a Windows release",
+        "text": "Install a Studio release",
         "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Install the complete desktop application and its bundled engine SDK from\nAdaEngine releases. You can use\na newer installer to get an older release. Keep the installer for future\ndownloads since older bundled CLIs, including v1.1.0 on Linux and macOS,\ndo not have this command. A standalone installer needs no Go, Swift, Python,\nsource checkout or administrator access. The installed app still needs its\nnormal platform runtime dependencies. Check Linux development for Linux packages\nand Build & Export settings for the tools required to build games.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Linux development",
+            "destination": "https://docs.adaengine.org/adaengine/enginelinux/"
+          },
+          {
+            "title": "Build & Export settings",
+            "destination": "BuildExport"
+          },
+          {
+            "title": "AdaEngine releases",
+            "destination": "https://github.com/AdaEngine/Ada/releases"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Linux and macOS",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "From a release that lists the installer under **Assets**, download the file\nfor your machine and its adjacent `.sha256` file into a new directory.\nCheck the digest there before running the installer. Stop if the check fails.\nFor Linux ARM64 replace `x86_64` with `aarch64` in both filenames.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "# Linux x86_64\nsha256sum -c adastudio-linux-x86_64.sha256 &&\n  chmod +x adastudio-linux-x86_64 &&\n  ./adastudio-linux-x86_64 install latest --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "# macOS, Apple silicon or Intel\nshasum -a 256 -c adastudio-macos-universal.sha256 &&\n  chmod +x adastudio-macos-universal &&\n  ./adastudio-macos-universal install latest --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The portable file only installs releases. You can rename it to `adastudio`\nin that directory, or use the full CLI from a release that includes the\ninstaller. For example, on Linux x86_64 or Apple silicon, choose the\ncorresponding command to install an exact tag in a fresh location.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "# Linux\n./adastudio install v1.1.0 --destination \"$HOME/Apps/Ada Studio 1.1\" --format json\nCLI=\"$HOME/Apps/Ada Studio 1.1/adastudio\"\n\n# macOS\n./adastudio install v1.1.0 --destination \"$HOME/Apps/Ada Studio 1.1.app\" --format json\nCLI=\"$HOME/Apps/Ada Studio 1.1.app/Contents/MacOS/adastudio\"",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Run the installed CLI, replacing the project path with your own.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "\"$CLI\" --version --format json\n\"$CLI\" validate --project \"./My Game\" --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Without `--destination`, Linux uses `$XDG_DATA_HOME/ada-studio/releases/<tag>`\n(default data directory `~/.local/share`) and macOS uses\n`~/Applications/Ada Studio <tag>.app`. The destination is the final path,\nrelative to your current directory or absolute. It must be unused and must\nend in `.app` on macOS. You can keep other installations open. PATH is unchanged.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`latest` looks for the newest stable release with a compatible archive and\nSHA-256 file. An exact tag can also name a prerelease. If a tag lacks a\nmatching build, choose another tag or use `latest`. For example, the Mac\nbuild in v1.1.0 requires Apple silicon. The older `editor-v1.0.0-20261013`\nhas a universal editor but an ARM-only AdaScript compiler, so it also requires\nApple silicon. The installer checks the downloaded\narchive, CPU and package contents. macOS also checks signing and notarization.\nA failed integrity check stops installation.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For automation, `--format json` prints one object. The tag identifies the\nrelease independently of the bundled CLI's version.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "{\"ok\":true,\"command\":\"install\",\"tag\":\"v1.1.0\",\"installedPath\":\"/home/ada/Apps/Ada Studio 1.1\"}",
+        "language": "json",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Failures include `ok: false`, `command` and `error`. Exit codes are 0 for\nsuccess, 2 for usage errors, 4 for installation errors and 130 for cancellation.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Windows x64",
+        "level": 3,
         "links": []
       },
       {
@@ -6185,17 +6762,22 @@
       },
       {
         "kind": "text",
-        "text": "Standalone Studio can export AdaScript AOT and Swift AdaEngine App projects to\nAndroid APKs. `export --target android --device <adb serial>` also installs and\nruns; `--emulator <AVD name>` boots an available AVD first. `--product` selects a\nSwift executable product. See [Android export and run](Android.md) for tool setup,\nsigning, supported manifest shapes and the validation boundary.",
+        "text": "Standalone Studio can export AdaScript AOT and Swift AdaEngine App projects to\nAndroid APKs. `export --target android --device <adb serial>` also installs and\nruns; `--emulator <AVD name>` boots an available AVD first. `--product` selects a\nSwift executable product. See Android export and run for tool setup,\nsigning, supported manifest shapes and the validation boundary.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Android export and run",
+            "destination": "https://docs.adaengine.org/adaengine/studioandroid/"
+          }
+        ]
       }
     ]
   },
   {
     "id": "EditorTerrain",
-    "title": "Terrain",
+    "title": "Edit terrain in Ada Studio",
     "section": "Editor",
-    "source": "Editor/Documentation/Terrain.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioTerrain.md",
     "blocks": [
       {
         "kind": "text",
@@ -6389,7 +6971,7 @@
     "id": "CSG",
     "title": "Build a level with CSG",
     "section": "Editor",
-    "source": "Editor/Documentation/CSG.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioCSG.md",
     "blocks": [
       {
         "kind": "text",
@@ -6487,7 +7069,7 @@
     "id": "StudioInteractionFlows",
     "title": "Studio interaction flows",
     "section": "Editor",
-    "source": "Editor/Documentation/StudioInteractionFlows.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioInteractionFlows.md",
     "blocks": [
       {
         "kind": "text",
@@ -6579,8 +7161,14 @@
     "id": "StudioTools",
     "title": "Studio tools with .ui panels",
     "section": "Editor",
-    "source": "Editor/Documentation/StudioTools.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioTools.md",
     "blocks": [
+      {
+        "kind": "text",
+        "text": "Install or create a project plugin with an interactive panel and commands for Ada AI.",
+        "level": 0,
+        "links": []
+      },
       {
         "kind": "heading",
         "text": "Install a packaged plugin",
@@ -6767,23 +7355,31 @@
       },
       {
         "kind": "text",
-        "text": "Copy the [AI Example](Examples/StudioTools/AIExample) folder into the project's `Tools/`\ndirectory, enable the plugin and turn on **Allow Ada AI to use this plugin**.\nWith a compatible Ada AI connection, ask it to run the example status tool. The tool\nreturns a structured object containing a `status` property with value `ready`.\nThe version 1 AdaScript binding is synchronous. It receives a validated JSON string and returns a JSON\nobject string. It runs in a fresh restricted runtime without the editor context.\nSee Ada AI permissions.",
+        "text": "Copy the AI Example folder into the project's `Tools/`\ndirectory, enable the plugin and turn on **Allow Ada AI to use this plugin**.\nWith a compatible Ada AI connection, ask it to run the example status tool. The tool\nreturns a structured object containing a `status` property with value `ready`.\nThe version 1 AdaScript binding is synchronous. It receives a validated JSON string and returns a JSON\nobject string. It runs in a fresh restricted runtime without the editor context.\nSee Ada AI permissions.",
         "level": 0,
         "links": [
           {
             "title": "Ada AI permissions",
             "destination": "CloudAI"
+          },
+          {
+            "title": "AI Example",
+            "destination": "https://github.com/AdaEngine/Ada/tree/main/Editor/Documentation/Examples/StudioTools/AIExample"
           }
         ]
       },
       {
         "kind": "text",
-        "text": "Studio APIs 1 and 2 support project-local AdaScript tools with a `.ui` panel in the\nnative macOS, Windows, or Linux workspace's right sidebar. Declare the desired hosts in `platforms`.\nAPI 2 adds animation authoring jobs through the shared\nAnimator/agent service. API 1 retains its existing document capabilities.\nCopy the complete [Animation Helper](Examples/StudioTools/AnimationHelper) into\n`Tools/AnimationHelper` to inspect/extract/edit/save a clip with the job API.\nOpen **Studio Tools** using the wrench icon,\nreview the access dialog and click **Allow and Enable** before the tool code or\nits `.ui` is activated. The panel contains the tool interface plus reload/settings\nicons. Enablement, versions and access management live in **Settings → Project →\nStudio Tools**. **Revoke Access** immediately retires panels and pending actions.",
+        "text": "Studio APIs 1 and 2 support project-local AdaScript tools with a `.ui` panel in the\nnative macOS, Windows, or Linux workspace's right sidebar. Declare the desired hosts in `platforms`.\nAPI 2 adds animation authoring jobs through the shared\nAnimator/agent service. API 1 retains its existing document capabilities.\nCopy the complete Animation Helper into\n`Tools/AnimationHelper` to inspect/extract/edit/save a clip with the job API.\nOpen **Studio Tools** using the wrench icon,\nreview the access dialog and click **Allow and Enable** before the tool code or\nits `.ui` is activated. The panel contains the tool interface plus reload/settings\nicons. Enablement, versions and access management live in **Settings → Project →\nStudio Tools**. **Revoke Access** immediately retires panels and pending actions.",
         "level": 0,
         "links": [
           {
             "title": "animation authoring jobs",
             "destination": "EditorAnimationAuthoring"
+          },
+          {
+            "title": "Animation Helper",
+            "destination": "https://github.com/AdaEngine/Ada/tree/main/Editor/Documentation/Examples/StudioTools/AnimationHelper"
           }
         ]
       },
@@ -6807,9 +7403,14 @@
       },
       {
         "kind": "text",
-        "text": "Copy [the complete Level Helper example](Examples/StudioTools/LevelHelper) into\nthis location in an existing project, open a scene, approve the tool access, choose the\ncount and click **Generate**. Undo reverses the entire batch; ordinary Save\npersists it. The example creates empty entities with Transform components.",
+        "text": "Copy the complete Level Helper example into\nthis location in an existing project, open a scene, approve the tool access, choose the\ncount and click **Generate**. Undo reverses the entire batch; ordinary Save\npersists it. The example creates empty entities with Transform components.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "the complete Level Helper example",
+            "destination": "https://github.com/AdaEngine/Ada/tree/main/Editor/Documentation/Examples/StudioTools/LevelHelper"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -6920,31 +7521,13 @@
       },
       {
         "kind": "heading",
-        "text": "Verification",
+        "text": "Studio Tools in the editor",
         "level": 2,
         "links": []
       },
       {
         "kind": "text",
-        "text": "The initial macOS slice was checked on 2026-10-10 with 12 passing\n`EditorStudioToolsTests` in the initial slice and clean SwiftLint for the new source/test files.\nThe native Studio window mounted the sample `.ui`, executed Generate to add three\nentities, retained the selected entity and the tool panel, and removed the entire\nbatch through ordinary scene Undo. The tests also cover Redo and Save/reopen.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "![Studio Tools in the native macOS workspace](Images/StudioTools.png)",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "Validation used an isolated SwiftPM scratch directory and a temporary VFS overlay\nfor unrelated existing compilation errors in `EditorAgentAssetTools.swift`,\n`EditorProjectPublisher.swift` and `EditorPublicationTests.swift`; those sources\nwere not edited for this feature. A broader 33-test UI/LSP run reported four\nissues in existing annotation/view diagnostics and Designer Inspector layout\nexpectations. This is focused tool-path evidence, not a passing full Editor suite.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "The explicit consent/settings flow additionally passed 24 tool and settings-tree\ntests on 2026-10-10, including cancellation, stale requests, legacy grants and\nrevocation through the full Project Settings page.",
+        "text": "![Studio Tools in the native macOS workspace](StudioTools.png)",
         "level": 0,
         "links": []
       }
@@ -6954,7 +7537,7 @@
     "id": "CloudAI",
     "title": "Ada AI in Cloud Pro",
     "section": "Editor",
-    "source": "Editor/Documentation/CloudAI.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioCloudAI.md",
     "blocks": [
       {
         "kind": "text",
@@ -7157,7 +7740,7 @@
     "id": "Tweaks",
     "title": "Tweaks",
     "section": "Editor",
-    "source": "Editor/Documentation/Tweaks.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioTweaks.md",
     "blocks": [
       {
         "kind": "text",
@@ -10832,7 +11415,7 @@
         "links": [
           {
             "title": "navigation guide",
-            "destination": "https://github.com/AdaEngine/Ada/blob/2c8b930e/Sources/AdaNavigation/AdaNavigation.docc/AdaNavigation.md"
+            "destination": "https://docs.adaengine.org/adanavigation/"
           }
         ]
       },
@@ -10866,7 +11449,7 @@
         "links": [
           {
             "title": "Spine 2D in Studio",
-            "destination": "https://github.com/AdaEngine/Ada/blob/2c8b930e/Editor/Documentation/Spine2D.md"
+            "destination": "https://docs.adaengine.org/adaengine/studiospine2d/"
           }
         ]
       },
@@ -10883,7 +11466,7 @@
         "links": [
           {
             "title": "Aseprite import guide",
-            "destination": "https://github.com/AdaEngine/Ada/blob/2c8b930e/Documentation/SpriteAnimation.md#aseprite"
+            "destination": "https://docs.adaengine.org/adaengine/enginespriteanimation/#Aseprite"
           }
         ]
       },
@@ -10900,7 +11483,7 @@
         "links": [
           {
             "title": "Particle FX guide",
-            "destination": "https://github.com/AdaEngine/Ada/blob/2c8b930e/Documentation/ParticleFX.md"
+            "destination": "https://docs.adaengine.org/adaengine/engineparticlefx/"
           }
         ]
       },
@@ -10917,7 +11500,7 @@
         "links": [
           {
             "title": "pixel-perfect rendering guide",
-            "destination": "https://github.com/AdaEngine/Ada/blob/2c8b930e/Documentation/PixelPerfect.md"
+            "destination": "https://docs.adaengine.org/adaengine/enginepixelperfect/"
           }
         ]
       },
@@ -11040,7 +11623,7 @@
     "id": "MovieMaker",
     "title": "Movie Maker",
     "section": "AdaEngine",
-    "source": "Sources/AdaEngine/AdaEngine.docc/MovieMaker.md",
+    "source": "Sources/AdaEngine/AdaEngine.docc/MovieMakerGuide.md",
     "blocks": [
       {
         "kind": "text",
@@ -11987,6 +12570,17 @@
       },
       {
         "kind": "text",
+        "text": "To try the example library,\ncopy its contents into the root of a new GitHub repository. Give the library a unique ID and\nuse that same ID in your imports. Commit the files and tag the release.",
+        "level": 0,
+        "links": [
+          {
+            "title": "example library",
+            "destination": "https://github.com/AdaEngine/Ada/tree/main/Documentation/Examples/AdaScriptLibrary"
+          }
+        ]
+      },
+      {
+        "kind": "text",
         "text": "Place `ada-library.json` in the repository root:",
         "level": 0,
         "links": []
@@ -12047,6 +12641,12 @@
       },
       {
         "kind": "text",
+        "text": "Calling `remainingHealth(100, 25)` returns `75`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
         "text": "Imports inside a library can use relative paths such as `./Shared/Math`, or the same `@id/path`\nform for another library. Extensions are optional in imports. Library paths are exposed as\n`Libraries/<id>/<source-path>` in diagnostics.",
         "level": 0,
         "links": []
@@ -12082,13 +12682,13 @@
       },
       {
         "kind": "code",
-        "text": "\"dependencies\": [\n  {\n    \"id\": \"example.math\",\n    \"source\": {\n      \"provider\": \"github\",\n      \"location\": \"owner/math-library\",\n      \"revision\": \"0123456789abcdef0123456789abcdef01234567\"\n    }\n  }\n]",
+        "text": "\"dependencies\": [\n  {\n    \"id\": \"example.math\",\n    \"source\": {\n      \"provider\": \"github\",\n      \"location\": \"owner/math-library\",\n      \"revision\": \"<full-commit-sha>\"\n    }\n  }\n]",
         "language": "json",
         "links": []
       },
       {
         "kind": "text",
-        "text": "The SHA above illustrates the format; replace it with a commit from the dependency repository.\nUse lowercase `owner/repository` locations in dependencies. Version ranges are not supported.\nCycles, missing libraries, identity mismatches, and conflicting commits fail the complete operation.\nInstallation downloads code without executing it. It activates a complete graph through one atomic lock write.",
+        "text": "Replace `<full-commit-sha>` with the 40 hexadecimal digits of a commit from the dependency repository.\nUse lowercase `owner/repository` locations in dependencies. Version ranges are not supported.\nCycles, missing libraries, identity mismatches, and conflicting commits fail the complete operation.\nInstallation downloads code without executing it. It activates a complete graph through one atomic lock write.",
         "level": 0,
         "links": []
       },

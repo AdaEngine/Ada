@@ -18,7 +18,7 @@ editing is a disposable draft until Save. Legacy projects gain no targets until
 the user saves the editor. AdaScript project-source membership applies to the
 builder and scriptable-object/export catalog; dependencies stay included. Desktop
 native exports use per-target output subdirectories. Browser/phone target editing
-is not exposed. See [BuildExport.md](../../Documentation/BuildExport.md) and
+is not exposed. See [BuildExport.md](https://docs.adaengine.org/adaengine/studiobuildexport/) and
 `EditorBuildTargetsTests`.
 
 Standalone desktop **Project Settings → Project → Build System** changes
@@ -34,7 +34,7 @@ PNG/WAV writer, prepares scene assets before frame zero, reports progress and su
 Stop/cancellation without replacing existing takes. Project recording uses the AdaScript
 Play configuration; Swift projects can record Current Scene through Scene Play, rather
 than their external executable. `UIComponent` overlays are included; an AdaScript `@view` entry is not.
-Guide: [MovieMaker.md](../../Documentation/MovieMaker.md). Entry points:
+Guide: [MovieMaker.md](https://docs.adaengine.org/adaengine/studiomoviemaker/). Entry points:
 `EditorMovieMakerModel`, `EditorMovieMakerRuntime`, `EditorMovieMakerDialog` and
 `EditorViewModel+MovieMaker`. Coverage: `EditorMovieMakerTests`, the mounted dialog
 test in `EditorLocalizationTests`, and opt-in `EditorMovieMakerGPUTests`.
@@ -55,7 +55,7 @@ toolchain requirements and component support; check the selected path explicitly
 Android export/run also supports Swift AdaEngine App projects, ADB device discovery,
 AVD boot, per-project debug signing and toolbar Run/Stop. Physical devices require
 authorized USB debugging; host-side export remains standalone macOS only. See
-[Android.md](../../Documentation/Android.md) for setup and verification scope.
+[Android.md](https://docs.adaengine.org/adaengine/studioandroid/) for setup and verification scope.
 Build & Export settings group Android, iOS, Web, Windows, Linux, macOS and VR / XR
 tool paths, with file browsing, path checks and host-local persistence. Android JDK,
 SDK/NDK and optional Gradle settings retain the existing preference key. SwiftPM,
@@ -63,6 +63,10 @@ Web and macOS AdaScript exports consume the selected tools; iOS/XR game export a
 cross-platform Windows/Linux packaging from macOS remain unavailable.
 Android startup is generated from a top-level, nongeneric `@main App` in the
 export copy; private types and explicit target source lists are supported.
+
+Use the [release installer](https://docs.adaengine.org/adaengine/studiocli/#Install-a-Studio-release) for a prebuilt
+desktop SDK and Studio. After `adastudio install latest --format json`, use
+the CLI under `installedPath`. Older versions can require a newer installer.
 
 Standalone macOS Studio includes `Contents/MacOS/adastudio`; Windows distributions
 include a console `adastudio.exe` beside `AdaEditor.exe` and an adjacent source
@@ -77,7 +81,7 @@ stable exit codes. CLI/SDK staging is excluded from iOS and App Store wrappers.
 Windows inspect/validate run without external compilers; Web/Android export uses
 the configured WSL worker. Native Windows game packaging is not a CLI target yet.
 Host Swift/Xcode tools and Python 3 remain required for macOS builds; validation scope and current
-export limitations are documented in [CLI.md](../../Documentation/CLI.md).
+export limitations are documented in [CLI.md](https://docs.adaengine.org/adaengine/studiocli/).
 
 Runtime scene replacement decodes JSON scenes directly and prepares referenced
 models, LODs and Spine skeletons asynchronously before main-actor installation.
