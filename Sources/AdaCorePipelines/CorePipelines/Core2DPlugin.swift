@@ -44,6 +44,7 @@ public struct Core2DPlugin: Plugin, DeferredRenderSnapshotPlugin {
 
         graph.addNode(EmptyNode(), by: .Main2D.beginPass)
         graph.addNode(Main2DRenderNode())
+        graph.addNode(CameraEffectNode(), by: .Main2D.postEffect)
         graph.addNode(EmptyNode(), by: .Main2D.endPass)
         graph.addNode(UpscaleNode())
 
@@ -55,7 +56,8 @@ public struct Core2DPlugin: Plugin, DeferredRenderSnapshotPlugin {
         )
 
         graph.addNodeEdge(from: RenderNodeLabel.Main2D.beginPass, to: Main2DRenderNode.name)
-        graph.addNodeEdge(from: Main2DRenderNode.name, to: RenderNodeLabel.Main2D.endPass)
+        graph.addNodeEdge(from: Main2DRenderNode.name, to: RenderNodeLabel.Main2D.postEffect)
+        graph.addNodeEdge(from: RenderNodeLabel.Main2D.postEffect, to: RenderNodeLabel.Main2D.endPass)
         graph.addNodeEdge(from: RenderNodeLabel.Main2D.endPass, to: UpscaleNode.name)
 
         app
@@ -67,12 +69,13 @@ public struct Core2DPlugin: Plugin, DeferredRenderSnapshotPlugin {
 
 extension RenderGraph.Label {
     /// Render graph name.
-    public static let main2D: RenderGraph.Label = "Scene 2D Render Graph"
+    public static let main2D: RenderGraph.Label = .camera2D
 }
 
 extension RenderNodeLabel {
     public enum Main2D {
         public static let beginPass: RenderNodeLabel = "Main2D.BeginPass"
+        package static let postEffect: RenderNodeLabel = "Main2D.PostEffect"
         public static let endPass: RenderNodeLabel = "Main2D.EndPass"
     }
 }

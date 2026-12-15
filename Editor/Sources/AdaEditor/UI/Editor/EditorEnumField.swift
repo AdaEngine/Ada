@@ -7,12 +7,16 @@ struct EditorEnumField: View {
     var labels: [String: String] = [:]
     var localizesValues = true
     var compact = false
+    var leadingSymbol: String?
     @Environment(\.theme) private var theme
 
     var body: some View {
         DropDown(selection: selection, options: cases.map { .init(label: label($0), value: $0) }, identifier: accessibilityID) {
             HStack(spacing: compact ? 2 : 6) {
                 let value = selection.wrappedValue
+                if let leadingSymbol {
+                    Text(verbatim: leadingSymbol).environment(\.font, AdaEditorMaterialSymbolFont.font(size: 16))
+                }
                 Text(label(value)).font(.system(size: 12)).lineLimit(1)
                 Spacer(minLength: 0)
                 Text("\u{E5CF}").environment(\.font, AdaEditorMaterialSymbolFont.font(size: 16))

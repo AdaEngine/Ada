@@ -1,4 +1,4 @@
-#if os(macOS) && canImport(SAGAMetal)
+#if (os(macOS) && canImport(SAGAMetal)) || os(Windows)
     import AdaCorePipelines
     @_spi(AdaEngine) import AdaEngine
     @_spi(Internal) @testable import AdaRender
@@ -19,7 +19,8 @@
             // The snapshot suite runs in its own process. Pin localization without writing preferences to disk.
             let defaults = UserDefaults.standard
             var arguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
-            arguments[EditorLocalization.preferenceKey] = EditorLanguage.english.rawValue
+            let russian = ProcessInfo.processInfo.environment["ADA_SHADER_SNAPSHOT_LANGUAGE"] == "ru"
+            arguments[EditorLocalization.preferenceKey] = russian ? EditorLanguage.russian.rawValue : EditorLanguage.english.rawValue
             defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
             unsafe RenderEngine.configurations.preferredBackend = .saga
             try RenderEngine.setupRenderEngine()
@@ -77,6 +78,125 @@
                 command.commit()
             }
             return try #require(try await device.readImage(from: target))
+        }
+    }
+
+    /// Run in a separate process so the snapshot renderer owns the graphics device.
+    @MainActor
+    @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["ADA_SHADER_SNAPSHOTS"] != nil))
+    struct ShaderPanelSnapshotTests {
+        private func checkNameField(_ model: EditorViewModel, renderer: EditorUISnapshotRenderer, output: URL) async throws {
+            let panel = EditorBottomPanel(viewModel: model).theme(.adaEditor)
+            let container = UIContainerView(rootView: AnyView(panel))
+            container.frame = Rect(x: 0, y: 0, width: 720, height: 144)
+            container.bounds.size = container.frame.size
+            func field(in node: ViewNode) -> ViewNode? {
+                if node is TextFieldViewNode {
+                    return node
+                }
+                for child in node.transientEnvironmentChildren {
+                    if let input = field(in: child) {
+                        return input
+                    }
+                }
+                return nil
+            }
+            for state in ["idle", "focused", "empty"] {
+                if state == "focused" {
+                    let input = try #require(field(in: container.viewTree.rootNode))
+                    container.focusManager.focus(input)
+                } else if state == "empty" {
+                    container.focusManager.focus(nil)
+                    model.shaderSession.newName = ""
+                }
+                for _ in 0..<8 {
+                    await Task.yield()
+                    container.layoutIfNeeded()
+                    container.update(1 / 60)
+                }
+                let input = try #require(field(in: container.viewTree.rootNode))
+                let frame = input.absoluteFrame()
+                let bounds = try #require(container.viewTree.rootNode.findNodyByAccessibilityIdentifier("AdaEditor.Shader.Name")).absoluteFrame()
+                let image = try await renderer.render(container)
+                try image.writePNG(to: output.appendingPathComponent("name-\(state).png"))
+                let x = Int(frame.maxX) - 12
+                let y = Int(frame.midY)
+                try #require(x >= 0 && x < image.width && y >= 0 && y < image.height)
+                let left = max(0, Int(bounds.minX))
+                let right = min(image.width, Int(bounds.maxX))
+                let top = max(0, Int(bounds.minY))
+                let bottom = min(image.height, Int(bounds.maxY))
+                var hasText = false
+                var hasBlueBorder = false
+                for row in top..<bottom {
+                    for column in left..<right {
+                        let pixel = image.getPixel(x: column, y: row)
+                        if abs(row - y) < 7 && min(pixel.red, pixel.green, pixel.blue) > 0.35 {
+                            hasText = true
+                        }
+                        if pixel.blue > 0.60 && pixel.blue - pixel.red > 0.35 {
+                            hasBlueBorder = true
+                        }
+                    }
+                }
+                #expect(hasText)
+                #expect(hasBlueBorder == (state == "focused"))
+                let fill = image.getPixel(x: x, y: y)
+                #expect(max(fill.red, fill.green, fill.blue) < 0.25, "Dark shader name input in \(state)")
+            }
+            model.shaderSession.newName = "Frost"
+        }
+
+        @Test func panel() async throws {
+            let glyphs: Set<UInt32> = [0xE53B, 0xE3A5, 0xE5CD, 0xEA0B, 0xE161, 0xE5D5, 0xE2C4, 0xE000, 0xE88E, 0xE8F4, 0xE8F5]
+            #expect(glyphs.isSubset(of: Set(AdaEditorMaterialSymbolFont.codepoints)))
+            let path = try #require(ProcessInfo.processInfo.environment["ADA_SHADER_SNAPSHOTS"])
+            let output = URL(fileURLWithPath: path, isDirectory: true)
+            try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+            let renderer = try EditorUISnapshotRenderer()
+            let model = EditorViewModel(workbench: EditorWorkbenchViewModel(codeFontSize: 14))
+            let shader = model.shaderSession
+            let directory = output.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            shader.newName = "Frost"
+            defer { try? FileManager.default.removeItem(at: directory) }
+            model.selectOutputTab("Shader Editor")
+            try await checkNameField(model, renderer: renderer, output: output)
+            shader.create(in: directory)
+            try #require(shader.document != nil)
+            for width in [Float(1024), 480] {
+                if width < 500 {
+                    shader.setLive(false)
+                    shader.edit("fn sprite(uv: vec2f, tint: vec4f) -> vec4f {\n    return invalid;\n}")
+                    shader.report("Frost.wesl:2:12: Unknown identifier 'invalid'")
+                }
+                let panel = EditorBottomPanel(viewModel: model).theme(.adaEditor)
+                let container = UIContainerView(rootView: AnyView(panel))
+                container.frame = Rect(x: 0, y: 0, width: width, height: 312)
+                container.bounds.size = container.frame.size
+                for _ in 0..<8 {
+                    await Task.yield()
+                    container.layoutIfNeeded()
+                    container.update(1 / 60)
+                }
+                let root = container.viewTree.rootNode
+                let actions = ["Close", "Live", "Compile", width < 500 ? "Save" : "Import"]
+                let frames = try actions.map { action in
+                    let node = try #require(root.findNodyByAccessibilityIdentifier("AdaEditor.Shader." + action))
+                    return node.absoluteFrame()
+                }
+                let first = try #require(frames.first)
+                for frame in frames {
+                    #expect(abs(frame.midY - first.midY) <= 1)
+                    #expect(frame.minX >= 0 && frame.maxX <= width)
+                    #expect(frame.width >= 24 && frame.height >= 24)
+                }
+                for (left, right) in zip(frames, frames.dropFirst()) {
+                    #expect(left.maxX <= right.minX)
+                }
+                let image = try await renderer.render(container)
+                try #require(Set(image.data.enumerated().filter { $0.offset.isMultiple(of: 4) }.map(\.element)).count > 8)
+                try image.writePNG(to: output.appendingPathComponent("shader-\(Int(width)).png"))
+            }
         }
     }
 

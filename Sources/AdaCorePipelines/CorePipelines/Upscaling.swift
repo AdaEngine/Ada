@@ -34,6 +34,7 @@ public struct UpscalePlugin: Plugin, DeferredRenderSnapshotPlugin {
 public struct UpscalePipeline: Resource {
     public let renderPipeline: RenderPipeline
     public let sampler: Sampler
+    let cameraDescriptor: RenderPipelineDescriptor
 
     public init(device: RenderDevice) {
         let spriteShader = CorePipelineShaders.loadRequiredBuiltin("FullScreenShader")
@@ -54,5 +55,7 @@ public struct UpscalePipeline: Resource {
 
         self.renderPipeline = device.createRenderPipeline(from: descriptor)
         self.sampler = device.createSampler(from: SamplerDescriptor())
+        descriptor.colorAttachments = [RenderPipelineColorAttachmentDescriptor(format: .bgra8)]
+        cameraDescriptor = descriptor
     }
 }

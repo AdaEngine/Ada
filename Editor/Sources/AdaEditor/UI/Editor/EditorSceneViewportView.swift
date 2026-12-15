@@ -69,6 +69,17 @@ struct EditorSceneViewportView: View {
         .onChange(of: has3DGeometry) { _, hasModels in
             if hasModels { selectViewportMode(.threeD) }
         }
+        .onChange(of: inspectorViewModel.shaderPreviewRevision) { _, _ in
+            viewportModel.shaderPreview = inspectorViewModel.shaderPreview
+            if !isPlayingThisDocument {
+                _ = viewportModel.reloadSceneRuntimeIfReady()
+                if isDocumentActive, let model = viewportModel.sceneModel, let selected = viewportModel.selectedEditorID,
+                   let entity = model.entities.first(where: { $0.id == selected }),
+                   entity.components.values.contains(where: { EditorShaderFields.reference($0) != nil }) {
+                    inspectorViewModel.selectEntity(viewportModel.selectedEntityViewModel(editorID: selected, model: model))
+                }
+            }
+        }
         .onChange(of: sessionViewer?.assetRevision) { _, revision in
             if revision != nil { _ = viewportModel.reloadSceneRuntimeIfReady(refreshesResources: true) }
         }
@@ -94,6 +105,7 @@ struct EditorSceneViewportView: View {
     }
 
     private func configureReadyViewport() {
+        viewportModel.shaderPreview = inspectorViewModel.shaderPreview
         viewportModel.setPresentationActive(isDocumentActive)
         guard isDocumentActive else {
             return
@@ -418,7 +430,9 @@ struct EditorSceneViewportView: View {
         app.addPlugin(EventsPlugin())
         app.addPlugin(CameraPlugin())
         if let sessionViewer {
-            guard let directories = sessionViewer.directories else { return false }
+            guard let directories = sessionViewer.directories else {
+                return false
+            }
             app.main.insertResource(EditorSessionSceneAssets(root: directories.assetsDirectory))
             app.addPlugin(AssetsPlugin(directories: directories))
         } else if let resourceRootURL {
@@ -767,7 +781,9 @@ struct EditorSceneViewportView: View {
             sessionViewer.updateView(viewportModel, scene: document.relativePath, selected: viewportModel.selectedEditorID, deltaTime: deltaTime)
             return follows
         }
-        guard let sessionHost else { return false }
+        guard let sessionHost else {
+            return false
+        }
         let follows = sessionHost.following != nil && !playing
         sessionHost.updateView(
             model: viewportModel,
@@ -945,6 +961,11 @@ struct EditorSceneViewportView: View {
         displayCamera.backgroundColor = authoredCamera.backgroundColor
         displayCamera.clearFlags = authoredCamera.clearFlags
         displayCamera.renderOrder = authoredCamera.renderOrder
+        do {
+            try displayCamera.setPostEffect(authoredCamera.postEffect)
+        } catch {
+            try? displayCamera.setPostEffect(nil)
+        }
         displayCameraEntity.components += displayCamera
         displayCameraEntity.components += authoredTransform
 

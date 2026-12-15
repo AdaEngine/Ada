@@ -14,6 +14,33 @@ python ada_tool.py install studio
 python ada_tool.py install studio --debug --launch
 ```
 
+## Build a camera post-effect
+
+Run either command in an existing checkout. The first accepts a native WESL module.
+
+~~~sh
+python ada_tool.py camera-effect Examples/CanvasShaders/grayscale.wesl Examples/CanvasShaders/GameAssets/grayscale.cameraeffect
+python ada_tool.py camera-effect Examples/CanvasShaders/pixelate.gdshader Examples/CanvasShaders/GameAssets/pixelate.cameraeffect
+~~~
+
+Use an existing output directory. Pass --baker to reuse a trusted local AdaShaderGraphBaker.
+The --dry-run option checks input metadata and skips compilation. See the [camera effect guide](doc:CameraPostEffects)
+for Swift controls, packaging and limits.
+
+## Import a Godot or WESL sprite shader
+
+Run from the root with a native Swift toolchain and Python 3.9 or later.
+
+~~~sh
+python ada_tool.py import-canvas Examples/CanvasShaders/frost.wesl .build-tools/frost.canvasmaterial
+python ada_tool.py import-canvas Examples/CanvasShaders/sprite_outline.gdshader .build-tools/outline.canvasmaterial
+~~~
+
+Use an existing output directory. The command builds and runs AdaShaderGraphBaker with SwiftPM.
+For repeat imports, pass --baker with the path to a trusted local build of that executable.
+Use --dry-run for parser checks only. See the [sprite material guide](doc:GodotCanvasShaders)
+for Swift usage and limits.
+
 ## Local SAGA checkout
 
 Apple builds with SAGAMetal, native Vulkan builds and browser exports resolve pinned

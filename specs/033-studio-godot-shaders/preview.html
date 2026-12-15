@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Ada Studio · Godot shader proposal</title>
+<style>
+@font-face{font-family:Studio;src:url(../../Editor/Sources/AdaEditor/Assets/Fonts/GoogleSans-Medium.ttf)}
+@font-face{font-family:Icons;src:url(../../Editor/Sources/AdaEditor/Assets/Fonts/MaterialSymbolsRounded-Regular.ttf)}
+*{box-sizing:border-box}body{margin:0;background:#1e1f22;color:#dfe1e5;font:14px Studio;color-scheme:dark}main{display:grid;grid-template-columns:repeat(3,minmax(280px,1fr));gap:10px;padding:12px;max-width:1220px;margin:auto}section{border:1px solid #42464e;background:#18191d;border-radius:9px;min-width:0;padding:14px}h2,h3{font-size:15px;margin:0 0 14px}h3{margin:14px 0 6px;font-size:14px}small{font-size:12px;display:block;color:#b8bec9;line-height:1.55}header,footer{display:flex;align-items:center;gap:12px;padding:12px 16px;flex-wrap:wrap}header{border-bottom:1px solid #42464e}header small{margin-left:auto}footer{padding-top:0}i{font:18px Icons;vertical-align:middle;font-style:normal}hr{border:none;border-top:1px solid #42464e;margin:14px 0}
+button,select,input{font:inherit;min-width:0;max-width:100%;background:#27292e;border:1px solid #42464e;color:inherit;border-radius:5px;height:32px;padding:0 8px;caret-color:white}button,select{cursor:pointer}select{width:100%}button:hover,select:hover,input:hover{border-color:#8b919b}button:active{background:#42464e}button:disabled{opacity:.55;cursor:default}:focus-visible{outline:2px solid #669aff;outline-offset:2px}button.primary{background:#3574f0;border-color:#528aff;color:white}button.primary:hover{background:#2863d6}button.primary:active{background:#214fa9}
+.file{display:block;width:100%;text-align:left;background:transparent;border-color:transparent;margin-top:3px}.file[aria-pressed=true]{background:#223557;border-color:#375281}.file:hover{background:#303845}.file i{color:#bf93ff;margin-right:6px}.row,label{display:flex;align-items:center;gap:8px;justify-content:space-between;margin:10px 0}label>*{width:56%}input[type=checkbox]{appearance:none;width:34px;height:19px;border-radius:15px;position:relative;cursor:pointer;background:#42464e}input[type=checkbox]:checked{background:#3574f0}input[type=checkbox]:before{content:'';position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:100%;background:#fff}input:checked:before{left:17px}input[type=color]{padding:3px}input[type=range]{accent-color:#3574f0;padding:0;flex:1}span.pair{display:flex;align-items:center;gap:6px}.pair input[type=number]{width:50px}p{font-size:13px;line-height:1.5;margin:8px 0}.bad{color:#ff979c}canvas{display:block;width:100%;height:118px;border-radius:5px;background:#27292e;image-rendering:pixelated}.tag{color:#8cb5ff}.space{flex:1} [hidden]{display:none!important}@media(max-width:870px){main{grid-template-columns:1fr}}@media(pointer:coarse){button,select,input{min-height:44px}input[type=checkbox]{min-height:19px}label{min-height:44px}}
+</style>
+<header><strong>Ada Studio</strong> <span>Forest · Main.ascn</span><small>Interactive design preview · three separate inspector states</small></header>
+<main>
+<section><h2>Project</h2><h3><i>&#xe5cf;</i> <i>&#xe2c8;</i> Assets / Effects</h3>
+<button class="file" aria-pressed="true" id="a"><i>&#xe86f;</i>sprite_outline.gdshader</button>
+<button class="file" aria-pressed="false" id="b"><i>&#xe86f;</i>pixelate.gdshader</button>
+<hr><h2>Inspector</h2><small class="tag">GODOT SHADER</small><h3 id="filename">sprite_outline.gdshader</h3>
+<label>Target<select id="target"><option>Sprite</option><option>2D Camera</option></select></label>
+<div class="row"><button id="test">Simulate error</button><button class="primary" id="run">Reimport</button></div>
+<div aria-live="polite" id="msg"><p class="bad">Line 12, column 5 · Unsupported function</p><small>Preview uses the last successful import. Fix the source and reimport.</small></div>
+</section>
+<section><h2>Inspector</h2><small class="tag">PLAYER</small><h3><i>&#xe5cf;</i> Sprite</h3>
+<canvas id="sprite" width="300" height="118" aria-label="Sample outlined character"></canvas>
+<label>Material<select id="material"><option>sprite_outline</option><option>None</option></select></label>
+<hr><div class="row">Shader parameters<button id="rs">Reset</button></div>
+<label>Width<span class="pair"><input aria-label="Outline width" type="range" min="1" max="8" value="2" id="widthS"><input aria-label="Width value" id="num" min="1" max="8" value="2" type="number"></span></label>
+<label>Color<input type="color" value="#ffb553" id="tint"></label>
+<label>Inside<input type="checkbox" id="inside" role="switch"></label>
+<label>Pattern<select id="shape"><option>Diamond</option><option>Circle</option><option>Square</option></select></label>
+</section>
+<section><h2>Inspector</h2><small class="tag">MAIN CAMERA</small><h3><i>&#xe5cf;</i> Camera 2D</h3>
+<canvas id="screen" width="300" height="118" aria-label="Pixelated scenery and sharp HUD"></canvas>
+<label>Post-effect<select id="effect"><option>pixelate</option><option>None</option></select></label>
+<hr><div class="row">Shader parameters<button id="rc">Reset</button></div>
+<label>Pixel size<span class="pair"><input aria-label="Pixel size" id="size" type="range" min="1" max="32" value="6"><input aria-label="Pixel size value" id="px" min="1" max="32" value="6" type="number"></span></label>
+<label>Palette steps<input id="steps" type="number" min="0" max="16" value="4"></label>
+<label>Dither<input type="checkbox" id="dither" role="switch" checked></label>
+<small>Applies to the scene before the HUD.</small></section></main>
+<footer><small>Prototype only. Try selecting a source, reimporting, editing values or clearing a material. The illustrations simulate the effects.</small></footer>
+<script>
+const $=id=>document.getElementById(id);
+let file=0;
+function choose(n){file=n;$('a').ariaPressed=String(!n);$('b').ariaPressed=String(!!n);$('filename').textContent=$(n?'b':'a').lastChild.textContent;$('target').selectedIndex=n;$('msg').textContent='Ready to reimport.'}
+$('a').onclick=()=>choose(0);$('b').onclick=()=>choose(1);
+$('run').onclick=()=>{$('msg').textContent=file===$('target').selectedIndex?'Imported. Preview updated.':'Incompatible target. Choose '+(file?'2D Camera':'Sprite')+'. Previous import retained.'}
+const failure=$('msg').innerHTML;$('test').onclick=()=>{$('msg').innerHTML=failure};
+function sync(a,b){$(a).oninput=()=>{$(b).value=$(a).value};$(b).onchange=()=>{$(a).value=$(b).value;$(b).value=$(a).value;draw()}}
+sync('widthS','num');sync('size','px');
+$('rs').onclick=()=>{$('widthS').value=$('num').value=1;$('inside').checked=false;$('tint').value='#ffffff';$('shape').selectedIndex=0;draw()};
+$('rc').onclick=()=>{$('size').value=$('px').value=4;$('steps').value=0;$('dither').checked=false;draw()};
+function draw(){
+let c=$('sprite').getContext('2d');c.clearRect(0,0,300,118);
+for(let x=0;x<300;x+=12)for(let y=0;y<118;y+=12){c.fillStyle=((x+y)/12)%2?'#292d34':'#31363f';c.fillRect(x,y,12,12)}
+let w=+$('widthS').value,inner=$('inside').checked,p=$('shape').selectedIndex;
+function solid(x,y){return Math.abs(x)<10&&y<9&&y> -8&&(Math.abs(x)+Math.abs(y)<16||y<0)||Math.abs(x)>4&&Math.abs(x)<10&&y>=-11&&y<-7&&Math.abs(x)+y>=-3}
+for(let x=-20;x<=20;x++)for(let y=-20;y<=20;y++){
+let s=solid(x,y),edge=false;
+if(!$('material').selectedIndex&&s===inner)for(let i=-w;i<=w;i++)for(let j=-w;j<=w;j++)if((p===2||(p===1?i*i+j*j<=w*w+w:Math.abs(i)+Math.abs(j)<=w))&&solid(x+i,y+j)!==s)edge=true;
+if(!s&&!edge)continue;c.fillStyle=edge?$('tint').value:((Math.abs(x)===4||Math.abs(x)===5)&&y>=-2&&y<=1)||(!x&&y===2)?'#172238':y>4?'#71bdb7':'#aff2de';c.fillRect(150+3*x,60+3*y,3,3)}
+c=$('screen').getContext('2d');let n=$('effect').selectedIndex?1:+$('size').value,l=$('effect').selectedIndex?0:+$('steps').value;
+for(let x=0;x<300;x+=n)for(let y=0;y<118;y+=n){let t=y/118,rgb=[60+180*t,110+85*t,206-74*t];if((x-209)**2+(y-38)**2<400)rgb=[255,225,164];if(y>76+13*Math.sin(x/27)+8*Math.cos(x/13))rgb=[68,83,145];if(y>93+13*Math.cos(x/43))rgb=[23,51,80];if(l>1)rgb=rgb.map(v=>255*Math.floor(v/255*(l-1)+($('dither').checked?([.12,.62,.87,.37][x/n%2+2*(y/n%2)]):.5))/(l-1));c.fillStyle='rgb('+rgb.join(',')+')';c.fillRect(x,y,n,n)}
+c.fillStyle='#18191d';c.fillRect(10,10,87,14);c.fillStyle='#60e2af';c.fillRect(13,13,65,8);
+for(let sec of ['material','effect'])for(let input of $(sec).closest('section').querySelectorAll('input,button,select'))if(input!==$(sec))input.disabled=!!$(sec).selectedIndex}
+document.oninput=draw;draw();
+</script></html>

@@ -168,8 +168,27 @@ public func ExtractSprite(
             anchor: sprite.anchor,
             imageMode: sprite.imageMode
         )
-        sprite.graphMaterial?.updateAutomaticTime(world.getResource(ShaderGraphClock.self)?.elapsed ?? 0)
-        extractedSprite.graphMaterial = sprite.graphMaterial
+        if let canvas = sprite.canvasMaterial {
+            do {
+                try sprite.validateMaterials()
+                var region: [Float] = [0, 0, 1, 1]
+                if let coords = extractedSprite.texture?.textureCoordinates, coords.count == 4 {
+                    let first = coords[0]
+                    let last = coords[2]
+                    region = [
+                        min(first.x, last.x), min(first.y, last.y),
+                        abs(last.x - first.x), abs(last.y - first.y)
+                    ]
+                }
+                let seconds = world.getResource(ShaderGraphClock.self)?.elapsed ?? 0
+                extractedSprite.graphMaterial = try canvas.prepare(region: region, seconds: seconds)
+            } catch {
+                canvas.binding.reportCompilationError(error)
+            }
+        } else {
+            sprite.graphMaterial?.updateAutomaticTime(world.getResource(ShaderGraphClock.self)?.elapsed ?? 0)
+            extractedSprite.graphMaterial = sprite.graphMaterial
+        }
         extracted[entity.id] = extractedSprite
     }
     swap(&extracted, &extractedSprites.wrappedValue.sprites)

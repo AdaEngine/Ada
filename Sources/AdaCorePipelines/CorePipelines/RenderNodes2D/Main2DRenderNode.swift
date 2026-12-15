@@ -49,7 +49,11 @@ public struct Main2DRenderNode: RenderNode {
                 return
             }
 
-            let clearColor = camera.clearFlags.contains(.solid) ? camera.backgroundColor : .surfaceClearColor
+            var clearColor = camera.clearFlags.contains(.solid) ? camera.backgroundColor : .surfaceClearColor
+            if camera.postEffect != nil {
+                // Source-over blending accumulates associated colour in the scene texture.
+                clearColor = Color(clearColor.red * clearColor.alpha, clearColor.green * clearColor.alpha, clearColor.blue * clearColor.alpha, clearColor.alpha)
+            }
             let commandBuffer = renderContext.commandQueue.makeCommandBuffer()
             commandBuffer.label = "Main 2d Render Pass"
             guard let mainTex = target.mainTexture else {

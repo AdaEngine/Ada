@@ -1,12 +1,12 @@
 """Argument parsing and command dispatch for ada_tool.py."""
 import argparse
-from pathlib import Path
 import subprocess
 import sys
 import urllib.error
+from pathlib import Path
 
-from .context import Context, ToolError
 from . import environment, ngx, studio, web
+from .context import Context, ToolError
 
 
 def positive(value):
@@ -31,6 +31,14 @@ def parser():
     common.add_argument("--jobs", type=positive, default=argparse.SUPPRESS, help="Build jobs (default: 2)")
     root = argparse.ArgumentParser(description="AdaEngine toolchains, standalone Studio and web builds (Python 3.9+).", parents=[common])
     commands = root.add_subparsers(dest="command", required=True)
+    canvas = commands.add_parser("import-canvas", parents=[common], help="Import a local Godot or WESL sprite shader")
+    canvas.add_argument("source", type=Path)
+    canvas.add_argument("output", type=Path)
+    canvas.add_argument("--baker", type=Path, help="Use an already built AdaShaderGraphBaker executable")
+    effect = commands.add_parser("camera-effect", parents=[common], help="Build a 2D camera effect from WESL or Godot")
+    effect.add_argument("source", type=Path)
+    effect.add_argument("output", type=Path)
+    effect.add_argument("--baker", type=Path, help="Use an already built AdaShaderGraphBaker")
     doctor = commands.add_parser("doctor", parents=[common], help="Check dependencies without installing or downloading anything")
     doctor.add_argument("--profile", choices=("all", "studio", "wasm", "playground"), default="all")
     doctor.add_argument("--json", action="store_true", help="Machine-readable report; exit 1 when required dependencies are missing")
@@ -90,6 +98,14 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         ctx = Context(args)
+        if args.command == "camera-effect":
+            from . import camera_effect
+            camera_effect.run(ctx, args)
+            return 0
+        if args.command == "import-canvas":
+            from . import canvas
+            canvas.run(ctx, args)
+            return 0
         if args.command == "doctor":
             return environment.doctor(ctx, args)
         if args.command == "prepare":

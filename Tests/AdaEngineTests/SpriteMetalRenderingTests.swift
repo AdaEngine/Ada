@@ -182,6 +182,8 @@ struct SpriteMetalRenderingTests {
         tileMapMode: TileMapRenderMode = .chunks,
         spriteMode: SpriteRenderingMode = .automatic,
         graphMode: Bool = false,
+        canvas: [ImportedCanvasMaterial] = [],
+        plainAtlas: Bool = false,
         grouped: Bool = false
     ) async throws -> Image {
         unsafe RenderEngine.configurations.preferredBackend = backend
@@ -267,6 +269,35 @@ struct SpriteMetalRenderingTests {
             mapComponent
             Transform(position: [-224, -64, 0])
         }
+        var atlasCandidates: [Entity] = []
+        if !canvas.isEmpty || plainAtlas {
+            var padded = Image(width: 32, height: 16, color: .green)
+            padded.samplerDescription.magFilter = .nearest
+            padded.samplerDescription.minFilter = .nearest
+            for y in 0..<16 {
+                for x in 0..<16 {
+                    let solid = (4..<10).contains(x) && (4..<10).contains(y)
+                    padded.setPixel(in: [Float(x), Float(y)], color: solid ? .white : .clear)
+                }
+            }
+            let frames = TextureAtlas(from: padded, size: [16, 16])
+            let frame = try #require(frames.textureSlice(in: RectInt(x: 0, y: 0, width: 16, height: 16)))
+            for index in 0..<(plainAtlas ? 3 : canvas.count) {
+                var sprite = Sprite(
+                    texture: frame,
+                    tintColor: index == 2 ? Color(1, 0.5, 1, 0.5) : .white,
+                    flipX: index == 1,
+                    flipY: index == 1,
+                    size: Size(width: 32, height: 32)
+                )
+                if !plainAtlas { try sprite.setCanvasMaterial(canvas[index]) }
+                let candidate = mainWorld.spawn {
+                    sprite
+                    Transform(position: [Float(136 + index * 40), 0, 0])
+                }
+                atlasCandidates.append(candidate)
+            }
+        }
         var graphMaterials: [ShaderGraphMaterial] = []
         if graphMode {
             var graph = ShaderGraph(target: .sprite, output: "output", nodes: [
@@ -323,6 +354,10 @@ struct SpriteMetalRenderingTests {
         await world.runScheduler(.batching)
         await world.runScheduler(.update)
 
+        if !canvas.isEmpty {
+            let batches = try #require(world.getResource(SpriteBatches.self))
+            #expect(batches.batches.values.filter { $0.graphMaterial?.hasPreparedPipeline == true }.count == canvas.count)
+        }
         for material in graphMaterials {
             try #require(material.compilationError == nil, Comment(rawValue: material.compilationError ?? "Expected the sprite graph to compile"))
             try #require(material.hasPreparedPipeline)
@@ -371,6 +406,15 @@ struct SpriteMetalRenderingTests {
         }
         #expect(SpritePicker.pick(at: [48, 128], camera: pickingCamera, candidates: candidates).first?.entityID == back.id)
         #expect(SpritePicker.pick(at: [64, 128], camera: pickingCamera, candidates: candidates).first?.entityID == front.id)
+        if let entity = atlasCandidates.first {
+            let item = SpritePickingCandidate(
+                entityID: entity.id,
+                sprite: try #require(entity.components[Sprite.self]),
+                worldTransform: try #require(entity.components[GlobalTransform.self]).matrix
+            )
+            #expect(SpritePicker.pick(at: [376, 122], camera: pickingCamera, candidates: [item]).isEmpty)
+            #expect(SpritePicker.pick(at: [386, 122], camera: pickingCamera, candidates: [item]).first?.entityID == entity.id)
+        }
         // Every orientation, including reflections, reaches the real draw pass.
         for orientation in TileOrientation.allCases {
             #expect(result.getPixel(x: 32 + orientation.rawValue * 48, y: 192) != .black)
@@ -386,7 +430,264 @@ struct SpriteMetalRenderingTests {
 }
 #if os(macOS) || os(Windows) || os(Linux)
 extension Render3DGPUTests {
+    @MainActor @Suite("2D camera post-effects") struct PostCameraEffects {
+        @Test(.enabled(if: ProcessInfo.processInfo.environment["ADA_CAMERA_FIXTURES"] != nil))
+        func cameraPixels() async throws {
+            let root = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["ADA_CAMERA_FIXTURES"]))
+            unsafe RenderEngine.configurations.preferredBackend = .saga
+            try RenderEngine.setupRenderEngine()
+            let device = unsafe RenderEngine.shared.renderDevice
+            let world = World()
+            world.insertResource(UpscalePipeline(device: device))
+            let context = RenderContext(device: device, commandQueue: device.createCommandQueue())
+            var chart = Image(width: 67, height: 35, color: .white)
+            for y in 0..<chart.height {
+                for x in 0..<chart.width {
+                    let blue = Float((x + 3 * y) % 17) / 16
+                    chart.setPixel(in: [Float(x), Float(y)], color: Color(Float(x) / 66, Float(y) / 34, blue, 1))
+                }
+            }
+            try chart.data.write(to: root.appendingPathComponent("source.rgba"))
+            let source = Texture2D(image: chart)
+            let output = RenderTexture(size: source.size, scaleFactor: 1, format: .bgra8)
+            func render(_ effect: CameraPostEffect, _ name: String) async throws -> Image {
+                try CameraEffectPass.encode(effect: effect, source: source, destination: output, world: world, renderContext: context)
+                let frame = try #require(try await device.readImage(from: output))
+                try frame.data.write(to: root.appendingPathComponent(name + ".bgra"))
+                return frame
+            }
+            let native = try CameraPostEffect(data: Data(contentsOf: root.appendingPathComponent("grayscale.cameraeffect")))
+            try await checkViews(native, device: device)
+            let gray = try await render(native, "gray")
+            let sample = gray.getPixel(x: 45, y: 7)
+            #expect(sample.red == sample.green && sample.green == sample.blue && sample.red > 0)
+            try native.setValue([0], for: "amount")
+            let identity = try await render(native, "identity")
+            #expect(identity.getPixel(x: 23, y: 10) == chart.getPixel(x: 23, y: 10))
+            var translucent = Image(width: 67, height: 35, color: .clear)
+            translucent.setPixel(in: [2, 1], color: Color(0.5, 0, 0, 0.5))
+            let alphaSource = Texture2D(image: translucent)
+            try CameraEffectPass.encode(effect: native, source: alphaSource, destination: output, world: world, renderContext: context)
+            let alphaFrame = try #require(try await device.readImage(from: output))
+            #expect(alphaFrame.getPixel(x: 2, y: 1) == translucent.getPixel(x: 2, y: 1))
+            #expect(alphaFrame.getPixel(x: 0, y: 0) == .clear)
+            let pixel = try CameraPostEffect(data: Data(contentsOf: root.appendingPathComponent("pixelate.cameraeffect")))
+            if ProcessInfo.processInfo.environment["ADA_CAMERA_PROFILE"] == "1" {
+                try await measure(pixel, world: world, context: context, root: root)
+            }
+            for block in [1, 3, 4, 32] {
+                try pixel.setValue([Float(block)], for: "pixel_size")
+                for steps in [0, 1, 4, 16] {
+                    try pixel.setValue([Float(steps)], for: "palette_steps")
+                    for dither in [0, 1] {
+                        try pixel.setValue([Float(dither)], for: "dither")
+                        let frame = try await render(pixel, "pixel-\(block)-\(steps)-\(dither)")
+                        try checkFrame(frame, chart: chart, block: block, steps: steps, dither: dither == 1)
+                    }
+                }
+            }
+        }
+
+        private func checkViews(_ effect: CameraPostEffect, device: RenderDevice) async throws {
+            Camera.registerComponent()
+            CameraRenderGraph.registerComponent()
+            RenderViewTarget.registerComponent()
+            for width in [24, 37] {
+                let world = World()
+                world.insertResource(UpscalePipeline(device: device))
+                let size = SizeInt(width: width, height: 15)
+                let output = RenderTexture(size: SizeInt(width: width * 2, height: 15), scaleFactor: 1, format: .bgra8)
+                for index in 0..<2 {
+                    let scene = RenderTexture(size: size, scaleFactor: 1, format: .bgra8)
+                    let commands = device.createCommandQueue().makeCommandBuffer()
+                    let pass = commands.beginRenderPass(RenderPassDescriptor(colorAttachments: [
+                        .init(texture: scene, operation: OperationDescriptor(loadAction: .clear, storeAction: .store), clearColor: .red)
+                    ]))
+                    pass.endRenderPass()
+                    commands.commit()
+                    var camera = Camera()
+                    var target = RenderViewTarget()
+                    target.mainTexture = scene
+                    target.outputTexture = output
+                    target.presentationViewport = Rect(x: Float(index * width), y: 0, width: Float(width), height: 15)
+                    if index == 1 {
+                        try camera.setPostEffect(effect)
+                        target.postEffectOutput = RenderTexture(size: size, scaleFactor: 1, format: .bgra8)
+                    }
+                    let view = camera
+                    let attachment = target
+                    world.spawn {
+                        view
+                        attachment
+                        CameraRenderGraph(subgraphLabel: .main2D, inputSlot: "view")
+                    }
+                }
+                var graph = RenderGraph()
+                var subgraph = RenderGraph()
+                let entry = subgraph.addEntryNode(inputs: [.init(name: "view", kind: .entity)])
+                subgraph.addNode(CameraEffectNode(), by: .Main2D.postEffect)
+                subgraph.addNode(UpscaleNode())
+                subgraph.addNodeEdge(from: entry, to: RenderNodeLabel.Main2D.postEffect)
+                subgraph.addNodeEdge(from: RenderNodeLabel.Main2D.postEffect, to: UpscaleNode.name)
+                graph.addSubgraph(subgraph, name: .main2D)
+                graph.addNode(CameraRenderNode())
+                graph.update(from: world)
+                try await RenderGraphExecutor().execute(graph, renderDevice: device, in: world)
+                let result = try #require(try await device.readImage(from: output))
+                #expect(result.getPixel(x: width - 1, y: 7) == .red)
+                let gray = result.getPixel(x: width, y: 7)
+                #expect(abs(gray.red - 0.299) < 0.01 && gray.red == gray.green && gray.green == gray.blue)
+            }
+        }
+
+        private func measure(_ effect: CameraPostEffect, world: World, context: RenderContext, root: URL) async throws {
+            for size in [SizeInt(width: 1280, height: 720), SizeInt(width: 1920, height: 1080)] {
+                let source = Texture2D(image: Image(width: size.width, height: size.height, color: .green))
+                let target = RenderTexture(size: size, scaleFactor: 1, format: .bgra8)
+                let screen = RenderTexture(size: size, scaleFactor: 1, format: .bgra8)
+                let pipeline = try #require(world.getResource(UpscalePipeline.self))
+                for enabled in [false, true] {
+                    var samples: [Double] = []
+                    for frame in 0..<13 {
+                        var elapsed: Double? = enabled ? nil : 0
+                        if enabled {
+                            let stream = AsyncStream<Double>.makeStream()
+                            try CameraEffectPass.encode(effect: effect, source: source, destination: target, world: world, renderContext: context) { seconds in
+                                if let seconds { stream.continuation.yield(seconds * 1000) }
+                                stream.continuation.finish()
+                            }
+                            for await milliseconds in stream.stream { elapsed = milliseconds }
+                        }
+                        let commands = context.commandQueue.makeCommandBuffer()
+                        let pass = commands.beginRenderPass(RenderPassDescriptor(colorAttachments: [
+                            .init(texture: screen, operation: OperationDescriptor(loadAction: .clear, storeAction: .store), clearColor: .black)
+                        ]))
+                        pass.setRenderPipelineState(pipeline.renderPipeline)
+                        pass.setResourceSet(RenderResourceSet(bindings: [
+                            .init(binding: 0, shaderStages: .fragment, resource: .texture(enabled ? target : source)),
+                            .init(binding: 1, shaderStages: .fragment, resource: .sampler(pipeline.sampler))
+                        ]), index: 0)
+                        pass.draw(type: .triangle, vertexStart: 0, vertexCount: 3, instanceCount: 1)
+                        pass.endRenderPass()
+                        let timing = AsyncStream<Double>.makeStream()
+                        commands.addCompletedTimingHandler { seconds in
+                            if let seconds { timing.continuation.yield(seconds * 1000) }
+                            timing.continuation.finish()
+                        }
+                        commands.commit()
+                        for await milliseconds in timing.stream where frame > 2 {
+                            if let elapsed { samples.append(elapsed + milliseconds) }
+                        }
+                    }
+                    let image = try #require(try await context.device.readImage(from: screen))
+                    #expect(image.getPixel(x: 101, y: 201) == .green)
+                    try image.data.write(to: root.appendingPathComponent("present-\(size.width)-\(enabled).bgra"))
+                    let median = samples.isEmpty ? "unavailable" : String(samples.sorted()[samples.count / 2])
+                    print("Camera presentation \(size.width) enabled \(enabled) GPU ms \(median), samples \(samples.count)")
+                }
+                var samples: [Double] = []
+                for frame in 0..<13 {
+                    let stream = AsyncStream<Double>.makeStream()
+                    try CameraEffectPass.encode(effect: effect, source: source, destination: target, world: world, renderContext: context) { seconds in
+                        if let seconds { stream.continuation.yield(seconds * 1000) }
+                        stream.continuation.finish()
+                    }
+                    for await milliseconds in stream.stream where frame > 2 {
+                        samples.append(milliseconds)
+                    }
+                }
+                let median = samples.isEmpty ? "unavailable" : String(samples.sorted()[samples.count / 2])
+                print("Camera Pixelate \(size.width)x\(size.height) GPU ms \(median), samples \(samples.count), extra bytes \(size.width * size.height * 4)")
+            }
+        }
+
+        private func checkFrame(_ frame: Image, chart: Image, block: Int, steps: Int, dither: Bool) throws {
+            let bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+            for y in 0..<chart.height {
+                for x in 0..<chart.width {
+                    let col = x / block
+                    let row = y / block
+                    let input = chart.getPixel(x: min(col * block + block / 2, 66), y: min(row * block + block / 2, 34))
+                    let output = frame.getPixel(x: x, y: y)
+                    let threshold = dither ? (Float(bayer[row % 4 * 4 + col % 4]) + 0.5) / 16 : 0.5
+                    func quantize(_ value: Float) -> Float {
+                        let count = Float(max(2, steps) - 1)
+                        return steps == 0 ? value : floor(value * count + threshold) / count
+                    }
+                    guard abs(quantize(input.red) - output.red) <= 2 / Float(255),
+                        abs(quantize(input.green) - output.green) <= 2 / Float(255),
+                        abs(quantize(input.blue) - output.blue) <= 2 / Float(255), output.alpha == 1 else {
+                        Issue.record("Pixelate mismatch at \(x),\(y) for \(block), \(steps), \(dither): \(input) → \(output)")
+                        return
+                    }
+                }
+            }
+        }
+    }
+
     @MainActor @Suite("Sprite Shader Graph pixels") struct SpriteGraphs {
+        @Test(.enabled(if: ProcessInfo.processInfo.environment["ADA_WESL_SPRITE_FIXTURES"] != nil))
+        func weslSpritePixels() async throws {
+            let root = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["ADA_WESL_SPRITE_FIXTURES"]))
+            let frost = try ImportedCanvasMaterial(data: Data(contentsOf: root.appendingPathComponent("frost.canvasmaterial")))
+            let unchanged = try ImportedCanvasMaterial(artifact: frost.artifact)
+            let faded = try ImportedCanvasMaterial(artifact: frost.artifact)
+            try unchanged.setValue([0], for: "amount")
+            let harness = SpriteMetalRenderingTests()
+            for mode in [SpriteRenderingMode.batched, .automatic] {
+                let plain = try await harness.renderReferenceScene(backend: .saga, spriteMode: mode, plainAtlas: true)
+                let frame = try await harness.renderReferenceScene(backend: .saga, spriteMode: mode, canvas: [unchanged, frost, faded])
+                for index in 0..<3 {
+                    let opacity: Float = index == 2 ? 0.5 : 1
+                    let strength: Float = index == 0 ? 0 : 0.65
+                    let start = 376 + index * 40
+                    var maxError: Float = 0
+                    for y in 112..<144 {
+                        for x in start..<(start + 32) {
+                            let input = plain.getPixel(x: x, y: y)
+                            let actual = frame.getPixel(x: x, y: y)
+                            let mix = input == .black ? 0 : strength
+                            func error(_ original: Float, _ ice: Float, _ channel: Float) -> Float {
+                                abs(original * (1 - mix) + ice * mix * opacity - channel)
+                            }
+                            maxError = max(maxError, error(input.red, 0.2, actual.red), error(input.green, 0.85, actual.green), error(input.blue, 1, actual.blue))
+                        }
+                    }
+                    #expect(maxError <= 2.0 / 255)
+                }
+            }
+        }
+
+        @Test(.enabled(if: ProcessInfo.processInfo.environment["ADA_CANVAS_FIXTURES"] != nil))
+        func importedCanvasPixels() async throws {
+            let root = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["ADA_CANVAS_FIXTURES"]))
+            let outline = try ImportedCanvasMaterial(data: Data(contentsOf: root.appendingPathComponent("outline.canvasmaterial")))
+            let inside = try ImportedCanvasMaterial(artifact: outline.artifact)
+            let tint = try ImportedCanvasMaterial(data: Data(contentsOf: root.appendingPathComponent("tint.canvasmaterial")))
+            try outline.setValue([1, 0, 0, 1], for: "color")
+            try outline.setValue([2], for: "width")
+            try inside.setValue([0, 0, 1, 1], for: "color")
+            try inside.setValue([1], for: "inside")
+            try inside.setValue([2], for: "pattern")
+            let harness = SpriteMetalRenderingTests()
+            for mode in [SpriteRenderingMode.batched, .automatic] {
+                let frame = try await harness.renderReferenceScene(backend: .saga, spriteMode: mode, canvas: [outline, inside, tint])
+                try frame.data.write(to: root.appendingPathComponent("canvas-\(mode).bgra"))
+                // First sprite begins at (376, 112), two screen pixels per texel.
+                #expect(frame.getPixel(x: 384, y: 122) == .white)
+                #expect(frame.getPixel(x: 380, y: 122) == .red)
+                #expect(frame.getPixel(x: 378, y: 122) == .black)
+                #expect(frame.getPixel(x: 380, y: 118) == .black)
+                #expect(frame.getPixel(x: 406, y: 128) == .black)
+                #expect(frame.getPixel(x: 428, y: 122) == .black)
+                #expect(frame.getPixel(x: 428, y: 124) == .blue)
+                #expect(frame.getPixel(x: 430, y: 126) == .white)
+                let faded = frame.getPixel(x: 466, y: 124)
+                #expect(abs(faded.red - 0.375) <= 2.0 / 255)
+                #expect(abs(faded.green - 0.09375) <= 2.0 / 255)
+            }
+        }
+
         @Test(.enabled(if: GoldenFrame.activeBackend != nil), arguments: [SpriteRenderingMode.batched, .automatic])
         func identityGraphPreservesAtlasLayoutAlphaAndPainterOrder(mode: SpriteRenderingMode) async throws {
             let backend: RenderBackendType = .saga

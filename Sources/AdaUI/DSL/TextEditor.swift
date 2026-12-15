@@ -178,6 +178,7 @@ public struct TextEditorSourceInteraction {
     public var hoveredRange: TextEditorSourceRange?
     public var focusedRange: TextEditorSourceRange?
     /// A new revision reapplies the range even when its coordinates are unchanged.
+    public var onEditorFocus: (@MainActor (Bool) -> Void)?
     public var focusRevision: UInt64
     public var onHover: ((TextEditorSourcePosition?) -> Void)?
     public var onPrimaryClick: ((TextEditorSourcePosition) -> Void)?

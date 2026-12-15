@@ -12,6 +12,7 @@ enum EditorProjectFileAppearance: Equatable {
 
         // Resource formats can also be classified as text or generic assets.
         switch URL(fileURLWithPath: item.title).pathExtension.lowercased() {
+        case "gdshader", "wesl": return .shader
         case "shadergraph": return .shaderGraph
         case "tileset": return .tileSet
         case "tilemap": return .tileMap
