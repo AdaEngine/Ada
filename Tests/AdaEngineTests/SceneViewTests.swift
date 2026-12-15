@@ -12,6 +12,28 @@ struct SceneViewTests {
     }
 
     @Test
+    func navigationResolutionKeepsCameraCutsSharpAndRestoresAfterMotion() {
+        var navigation = SceneViewNavigationResolution()
+        let start = ContinuousClock.now
+        let full = SizeInt(width: 2568, height: 1863)
+        navigation.recordMovement(at: start)
+        #expect(navigation.target(for: full, at: start) == full)
+        let next = start.advanced(by: .seconds(1))
+        navigation.recordMovement(at: next)
+        #expect(navigation.target(for: full, at: next) == full)
+
+        let moving = next.advanced(by: .milliseconds(50))
+        navigation.recordMovement(at: moving)
+        let preview = navigation.target(for: full, at: moving)
+        #expect(preview.width * preview.height < 1_605_000)
+        #expect(abs(preview.width * full.height - preview.height * full.width) < full.width)
+        #expect(navigation.target(for: [1280, 720], at: moving) == [1280, 720])
+        #expect(navigation.target(for: full, at: moving.advanced(by: .milliseconds(400))) == preview)
+        #expect(navigation.target(for: full, at: moving.advanced(by: .milliseconds(450))) == full)
+        #expect(!navigation.reduced)
+    }
+
+    @Test
     func initializersCompile() {
         let sceneView = SceneView(
             make: { _ in },
