@@ -443,6 +443,43 @@ extension Render3DGPUTests {
             #expect(Self.largestStep(row) <= 0.03)
         }
 
+        @Test("An open wall with a coarse mesh field does not occlude its own sky")
+        func coarseOpenReceiver() async throws {
+            let room = try await Self.room()
+            for entity in room.shell {
+                entity.components[Transform.self] = Transform(position: [0, 80, 0])
+            }
+            // The open mesh has 26 cm cells, while the near clipmap samples every 10 cm.
+            // Its two central distance samples straddle the wall and both encode zero.
+            var wall = MeshDescriptor(name: "Open wall")
+            wall[MeshDescriptor.positions] = MeshBuffer<Vector3>([
+                [-7.67, -2, 0], [7.67, -2, 0], [-7.67, 2, 0], [7.67, 2, 0]
+            ])
+            wall[MeshDescriptor.normals] = MeshBuffer<Vector3>(Array(repeating: [0, 0, -1], count: 4))
+            wall[MeshDescriptor.textureCoordinates] = MeshBuffer<Vector2>([[0, 1], [1, 1], [0, 0], [1, 0]])
+            wall.indicies = [0, 2, 1, 2, 3, 1]
+            let mesh = Mesh.generate(from: [wall], renderDevice: room.scene.device)
+            room.scene.app.main.spawn("Open wall") {
+                Mesh3DComponent(mesh: mesh, materials: [room.material])
+                Transform(position: [0, 0, 2])
+            }
+            // The sky debug view is also bright where the prepass drew nothing.
+            // Verify that the entire measurement lies on the front of the wall.
+            let normals = try await room.scene.render(.normals, frames: 2)
+            for y in (Self.wallPixel.y - 4)...(Self.wallPixel.y + 4) {
+                for x in (Self.wallPixel.x - 4)...(Self.wallPixel.x + 4) {
+                    let sample = normals.getPixel(x: x, y: y)
+                    try #require(sample.green > 0.3 && sample.blue < 0.1)
+                }
+            }
+            try room.setMethod(.dynamic)
+            _ = try await room.settle()
+            try room.scene.configure { $0.globalIlluminationDebugView = .skyVisibility }
+            let view = try await room.render(frames: 4)
+            let visibility = Self.average(view, x: Self.wallPixel.x, y: Self.wallPixel.y)
+            #expect(visibility > 0.6, "Open wall self-occlusion, sky visibility \(visibility)")
+        }
+
         @Test("The underside of a ball on a thin floor does not see the sky")
         func ballOnThinFloor() async throws {
             // A wide ground slab, 0.2 m thick, as the yard of a level: its mesh field is coarse, and the trace

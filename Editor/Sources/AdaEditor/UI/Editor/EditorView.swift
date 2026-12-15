@@ -436,6 +436,9 @@ struct EditorWindowContentView: View {
                 if let project = viewModel.projectURL {
                     EditorSessionController.shared.endHosting(project: project)
                 }
+                #if os(Windows)
+                    if viewModel.buildingWindowPlayer || viewModel.windowsPlayer != nil { viewModel.cancelWorkspaceCommand() }
+                #endif
                 viewModel.terminals.stop()
                 viewModel.tests.stopDiscovery()
                 EditorAgentMCPTools.shared.deactivate(viewModel)

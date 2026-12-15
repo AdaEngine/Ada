@@ -55,12 +55,13 @@ struct ProbeGrid {
 @if(!ADA_PROBE_EVALUATE) var<workgroup> rayOrdinal: array<u32, 64>;
 @if(!ADA_PROBE_EVALUATE) var<workgroup> rayLight: array<vec4f, 64>;
 @if(!ADA_PROBE_EVALUATE) var<workgroup> rayDistance: array<f32, 64>;
-// Guided rays: 1 when the probe has a history to follow, the texels of dim 2x2 blocks that share one ray, each
-// texel's place by weight among those that trace their own rays, and the rays left after one per texel and block.
+// A probe's directions all start at the same point. A negative voxel size marks
+// an enclosed origin, where all rays use one cached radiance lookup.
+@if(!ADA_PROBE_EVALUATE) var<workgroup> probeStart: vec4f;
+@if(!ADA_PROBE_EVALUATE) var<workgroup> probeBlockedLight: vec3f;
+// When the probe has history, each dim 2x2 block shares the ray of its first upper texel.
 @if(!ADA_PROBE_EVALUATE) var<workgroup> probeGuided: u32;
-@if(!ADA_PROBE_EVALUATE) var<workgroup> texelDim: array<u32, 64>;
-@if(!ADA_PROBE_EVALUATE) var<workgroup> texelRank: array<u32, 64>;
-@if(!ADA_PROBE_EVALUATE) var<workgroup> spareRays: u32;
+@if(!ADA_PROBE_EVALUATE) var<workgroup> rayOwner: array<u32, 64>;
 
 // Marks a ray that covers a dim 2x2 block of texels rather than one texel.
 const PROBE_BLOCK_RAY: u32 = 0x100u;
@@ -127,113 +128,111 @@ fn shareRays() {
     }
 }
 
-// research.md R5, first step: the weight of each texel above the plane is the luminance of its history times its
-// cosine-weighted solid angle, plus 10% of the mean so that no direction starves. Bounced light and sky are each
-// measured against their mean over the probe, so that neither hides the other. A 2x2 block whose texels all weigh
-// less than a quarter of the mean traces one ray for the block; the rays it frees, and those that remain after one
-// per texel, go to the brightest texels.
+// Reduce one value per direction. All lanes participate, even for empty tiles.
 @if(!ADA_PROBE_EVALUATE)
-fn weighRays() {
-    var upper = 0.0;
-    var bounceSum = 0.0;
-    var skySum = 0.0;
-    for (var i = 0u; i < 64u; i += 1u) {
-        if texelDim[i] == 2u {
-            upper += 1.0;
-            bounceSum += dot(rayLight[i].rgb, vec3f(0.2126, 0.7152, 0.0722));
-            skySum += rayLight[i].a;
+var<workgroup> probeSums: array<vec4f, 64>;
+
+@if(!ADA_PROBE_EVALUATE)
+fn sumProbe(lane: u32, value: vec4f) -> vec4f {
+    probeSums[lane] = value;
+    workgroupBarrier();
+    for (var stride = 32u; stride > 0u; stride = stride >> 1u) {
+        if lane < stride {
+            probeSums[lane] += probeSums[lane + stride];
         }
+        workgroupBarrier();
     }
-    let bounceMean = bounceSum / max(upper, 1.0);
-    let skyMean = skySum / max(upper, 1.0);
-    var total = 0.0;
-    for (var i = 0u; i < 64u; i += 1u) {
-        if texelDim[i] == 2u {
-            var importance = 0.0;
-            if bounceMean > 1.0e-5 {
-                importance += dot(rayLight[i].rgb, vec3f(0.2126, 0.7152, 0.0722)) / bounceMean;
-            }
-            if skyMean > 1.0e-5 {
-                importance += rayLight[i].a / skyMean;
-            }
-            if bounceMean <= 1.0e-5 && skyMean <= 1.0e-5 {
-                importance = 1.0;
-            }
-            texelWeight[i] *= importance;
-            total += texelWeight[i];
-        }
-    }
-    let floorWeight = 0.1 * total / max(upper, 1.0);
-    for (var i = 0u; i < 64u; i += 1u) {
-        if texelDim[i] == 2u {
-            texelWeight[i] += floorWeight;
-        }
-    }
-    let dimBelow = 0.25 * (total / max(upper, 1.0) + floorWeight);
-    var used = 0u;
-    for (var block = 0u; block < 16u; block += 1u) {
-        let first = (block / 4u) * 16u + (block % 4u) * 2u;
-        let members = array<u32, 4>(first, first + 1u, first + 8u, first + 9u);
-        var count = 0u;
-        var dim = true;
-        for (var m = 0u; m < 4u; m += 1u) {
-            if texelDim[members[m]] == 2u {
-                count += 1u;
-                dim = dim && texelWeight[members[m]] < dimBelow;
-            }
-        }
-        dim = dim && count >= 2u;
-        for (var m = 0u; m < 4u; m += 1u) {
-            if texelDim[members[m]] == 2u {
-                texelDim[members[m]] = select(0u, 1u, dim);
-            }
-        }
-        used += select(count, 1u, dim);
-    }
-    spareRays = 64u - min(used, 64u);
+    let result = probeSums[0];
+    workgroupBarrier();
+    return result;
 }
 
-// research.md R5, second step: one ray for each dim block, one for every other texel above the plane, and the spare
-// rays to the brightest of those as 2x2 sub-rays, three more each; what is left after them goes to the next one.
+// Guided allocation (research.md R5). The relative brightness of bounced light and sky
+// separately guides the cosine weights. Keep the 10% floor for rarely lit directions.
 @if(!ADA_PROBE_EVALUATE)
-fn shareGuidedRays() {
-    let refined = spareRays / 3u;
-    let remainder = spareRays % 3u;
-    var blockRay = array<u32, 16>(64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u, 64u);
-    var next = 0u;
-    for (var i = 0u; i < 64u; i += 1u) {
-        texelFirst[i] = next;
-        texelRays[i] = 0u;
-        if texelDim[i] == 1u {
-            let block = (i / 16u) * 4u + (i % 8u) / 2u;
-            if blockRay[block] == 64u && next < 64u {
-                blockRay[block] = next;
-                rayTexel[next] = i;
-                rayOrdinal[next] = PROBE_BLOCK_RAY;
-                next += 1u;
+fn distributeRays(lane: u32, upper: bool, history: vec4f) {
+    let luminance = vec2f(dot(history.rgb, vec3f(0.2126, 0.7152, 0.0722)), history.a);
+    let sums = sumProbe(lane, select(vec4f(0.0), vec4f(luminance, 1.0, 0.0), upper));
+    let divisor = max(sums.z, 1.0);
+    let mean = sums.xy / divisor;
+    let relative = select(vec2f(0.0), luminance / max(mean, vec2f(1.0e-5)), mean > vec2f(1.0e-5));
+    let importance = select(1.0, relative.x + relative.y, any(mean > vec2f(1.0e-5)));
+    let weight = texelWeight[lane] * importance;
+    let average = sumProbe(lane, vec4f(weight, 0.0, 0.0, 0.0)).x / divisor;
+    let floorWeight = average * 0.1;
+    let dimBelow = (average + floorWeight) * 0.25;
+    if probeGuided == 1u && upper {
+        texelWeight[lane] = weight + floorWeight;
+    }
+    workgroupBarrier();
+
+    // Each 2x2 block has one writer. A dim block's first upper texel owns the shared ray.
+    // The sentinel 64 denotes an independent direction, including the lower hemisphere.
+    if probeGuided == 1u && lane < 16u {
+        let start = (lane / 4u) * 16u + (lane % 4u) * 2u;
+        var count = 0u;
+        var owner = 64u;
+        var dim = true;
+        for (var m = 0u; m < 4u; m += 1u) {
+            let member = start + (m >> 1u) * 8u + (m & 1u);
+            if rayOwner[member] == 2u {
+                count += 1u;
+                owner = min(owner, member);
+                dim = dim && texelWeight[member] < dimBelow;
             }
-            texelFirst[i] = blockRay[block];
-            texelRays[i] = select(0u, 1u, blockRay[block] < 64u);
-        } else if texelWeight[i] > 0.0 {
-            var count = 1u;
-            if texelRank[i] < refined {
-                count = 4u;
-            } else if texelRank[i] == refined {
-                count = 1u + remainder;
-            }
-            count = min(count, 64u - next);
-            texelRays[i] = count;
-            for (var k = 0u; k < count; k += 1u) {
-                rayTexel[next + k] = i;
-                rayOrdinal[next + k] = k;
-            }
-            next += count;
+        }
+        for (var m = 0u; m < 4u; m += 1u) {
+            let member = start + (m >> 1u) * 8u + (m & 1u);
+            rayOwner[member] = select(64u, owner, dim && count >= 2u && rayOwner[member] == 2u);
         }
     }
-    for (var k = next; k < 64u; k += 1u) {
-        rayTexel[k] = 64u;
-        rayOrdinal[k] = 0u;
+    workgroupBarrier();
+
+    // Count base rays and rank independent texels. Lower indices win equal weights.
+    if probeGuided == 1u {
+        let own = rayOwner[lane];
+        let mine = texelWeight[lane];
+        var used = 0u;
+        var rank = 0u;
+        for (var i = 0u; i < 64u; i += 1u) {
+            let w = texelWeight[i];
+            let independent = rayOwner[i] == 64u && w > 0.0;
+            used += select(0u, 1u, independent || rayOwner[i] == i);
+            rank += select(0u, 1u, independent && (w > mine || (w == mine && i < lane)));
+        }
+        // Allocate up to three extra samples per direction, brightest first.
+        let spare = 64u - used;
+        var count = select(0u, 1u, own == lane);
+        if own == 64u && mine > 0.0 {
+            count = 1u + min(3u, spare - min(spare, 3u * rank));
+        }
+        texelRays[lane] = count;
+        rayTexel[lane] = 64u;
+        rayOrdinal[lane] = 0u;
+    } else if lane == 0u {
+        shareRays();
     }
+    workgroupBarrier();
+
+    if probeGuided == 1u {
+        let own = rayOwner[lane];
+        // Shared directions use their owner's prefix. Only the owner writes the ray.
+        let stop = min(own, lane);
+        var first = 0u;
+        for (var i = 0u; i < stop; i += 1u) {
+            first += texelRays[i];
+        }
+        texelFirst[lane] = first;
+        for (var k = 0u; k < texelRays[lane]; k += 1u) {
+            rayTexel[first + k] = lane;
+            rayOrdinal[first + k] = select(k, PROBE_BLOCK_RAY, own == lane);
+        }
+    }
+    workgroupBarrier();
+    if probeGuided == 1u && rayOwner[lane] < 64u {
+        texelRays[lane] = 1u;
+    }
+    workgroupBarrier();
 }
 
 @if(!ADA_PROBE_EVALUATE)
@@ -257,64 +256,47 @@ fn screen_probe_trace(
     let facing = dot(direction, normal);
     let upper = active && facing > 0.0;
     texelWeight[lane] = select(0.0, max(facing, 0.01) * texelSolidAngle(local.xy), upper);
-    // texelDim holds 2 for the texels above the plane until weighRays decides which blocks are dim.
-    texelDim[lane] = select(0u, 2u, upper);
+    // Before block classification, 2 marks directions above the plane.
+    rayOwner[lane] = select(0u, 2u, upper);
     var previous = ProbeHistory(vec4f(0.0), 0.0);
     if active && grid.history.x == 1u && grid.history.z == 1u {
         previous = probePreviousLight(record.position.xyz, normal, probeTolerance(record.position.w), vec2i(local.xy), grid.tiles.xy);
     }
     let followsHistory = previous.weight > 1.0e-4;
-    rayLight[lane] = select(vec4f(0.0), previous.light / max(previous.weight, 1.0e-4), followsHistory);
+    let history = select(vec4f(0.0), previous.light / max(previous.weight, 1.0e-4), followsHistory);
     if lane == 0u {
         // Every texel of a probe finds the same previous probes, so the first decides for all.
         probeGuided = select(0u, 1u, followsHistory);
-    }
-    workgroupBarrier();
-    if lane == 0u {
-        if probeGuided == 1u {
-            weighRays();
-        } else {
-            shareRays();
-        }
-    }
-    workgroupBarrier();
-    // The place of each texel that traces its own rays among the others by weight; ties go to the lower index.
-    var rank = 64u;
-    if probeGuided == 1u && texelDim[lane] == 0u && texelWeight[lane] > 0.0 {
-        rank = 0u;
-        for (var j = 0u; j < 64u; j += 1u) {
-            let heavier = texelWeight[j] > texelWeight[lane] || (texelWeight[j] == texelWeight[lane] && j < lane);
-            if j != lane && texelDim[j] == 0u && texelWeight[j] > 0.0 && heavier {
-                rank += 1u;
+        if active {
+            let position = record.position.xyz;
+            let level = max(levelAt(position), 0);
+            let voxel = sky.levels[level].w;
+            var origin = position + normal * (2.0 * voxel);
+            var blocked = false;
+            if facesNearSurface(level, position, normal) {
+                origin = position + normal * voxel;
+                blocked = sceneDistance(level, origin) < 0.5 * voxel;
+            } else {
+                origin = leaveNeighbours(level, origin, normal);
             }
+            if blocked {
+                probeBlockedLight = cachedRadiance(level, origin);
+            }
+            probeStart = vec4f(origin, select(voxel, -voxel, blocked));
         }
     }
-    texelRank[lane] = rank;
     workgroupBarrier();
-    if lane == 0u && probeGuided == 1u {
-        shareGuidedRays();
-    }
-    workgroupBarrier();
+    distributeRays(lane, upper, history);
 
     // One ray per invocation.
     var light = vec4f(0.0);
     var distance = 0.0;
     let texelIndex = rayTexel[lane];
     if active && texelIndex < 64u {
-        let position = record.position.xyz;
-        let level = max(levelAt(position), 0);
-        let voxel = sky.levels[level].w;
-        // Leave the surface as the Milestone 2 trace did, including the case of a surface right in front.
-        var origin = position + normal * (2.0 * voxel);
-        var blocked = false;
-        if facesNearSurface(level, position, normal) {
-            origin = position + normal * voxel;
-            blocked = sceneDistance(level, origin) < 0.5 * voxel;
-        } else {
-            origin = leaveNeighbours(level, origin, normal);
-        }
-        if blocked {
-            light = vec4f(cachedRadiance(level, origin), 0.0);
+        let origin = probeStart.xyz;
+        let voxel = abs(probeStart.w);
+        if probeStart.w < 0.0 {
+            light = vec4f(probeBlockedLight, 0.0);
             distance = voxel;
         } else {
             let texel = vec2u(texelIndex % PROBE_DIRECTIONS, texelIndex / PROBE_DIRECTIONS);

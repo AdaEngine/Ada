@@ -1,0 +1,191 @@
+#if os(Windows)
+@_spi(AdaEngine) import AdaEngine
+import Foundation
+import MCP
+
+/// A game-only entry point. The editor owns build selection, UI and process lifetime.
+@MainActor
+struct WindowsPlayApp: App {
+    private let runtime: EditorAdaScriptProjectRuntimeView
+    private let player: WindowsPlayHost
+    private let title: String
+    private let resizable: Bool
+
+    static func failureMessage(_ error: any Error) -> String {
+        (error as? ProjectSystemError)?.message ?? error.localizedDescription
+    }
+
+    static func run(arguments: [String]) async throws {
+        guard arguments.count == 4, let id = UUID(uuidString: arguments[2]) else {
+            throw EditorWindowsProcessError(message: "Invalid Window Play session.")
+        }
+        let url = URL(fileURLWithPath: arguments[3], isDirectory: true)
+        RuntimeLogStore.shared.setEnabled(true)
+        EditorComponentRegistry.registerBuiltIns()
+        let settings = try ProjectSystem.loadProject(at: url, fileManager: .default)
+        try ProjectSystem.validateRunCompatibility(of: settings, at: url, destination: .windows, fileManager: .default)
+        var artifact = try EditorAdaScriptProjectBuilder().prepare(project: settings, at: url)
+        if let model = artifact.sceneModel, model.requiresCSGPreparation {
+            artifact.csgProducts = try await EditorCSGScene.prepare(
+                model, sourceURL: artifact.sceneSourceURL, resourceRootURL: artifact.assetsDirectory
+            )
+        }
+        let player = WindowsPlayHost(id: id, project: url, settings: settings, window: artifact.window)
+        let app = try Self(player: player, artifact: artifact)
+        unsafe RenderEngine.presentationMode = .synchronizedLatest
+        try await AppRuntime.run(app)
+    }
+
+    private init(player: WindowsPlayHost, artifact: EditorAdaScriptProjectBuildArtifact) throws {
+        self.player = player
+        runtime = try EditorAdaScriptProjectRuntimeView(
+            artifact: artifact, controls: player.controls, diagnosticsOverlay: player.settings.run.diagnosticsOverlay
+        )
+        title = artifact.window.title.flatMap { $0.isEmpty ? nil : $0 }
+            ?? player.settings.project.displayName ?? player.settings.project.name ?? player.project.lastPathComponent
+        resizable = artifact.window.isResizable
+    }
+
+    var body: some AppScene {
+        WindowGroup {
+            runtime.onAppear { player.attach() }
+        }
+        .windowTitle(title)
+        .windowMode(.windowed)
+        .windowResizable(resizable)
+        .minimumSize(
+            width: min(640, player.controls.projectSize.width),
+            height: min(420, player.controls.projectSize.height) + EditorGameWindowToolbar.height
+        )
+    }
+}
+
+@MainActor
+private final class WindowsPlayHost {
+    let controls: EditorGameWindowControls
+    let project: URL
+    let settings: AdaProject
+    private let channel: WindowsPlayChannel
+    private weak var window: UIWindow?
+    private var runningScenario = false
+    private var reloadTask: Task<Void, Never>?
+
+    init(id: UUID, project: URL, settings: AdaProject, window: AdaProjectRuntimeWindow) {
+        self.channel = WindowsPlayChannel(session: id, output: .standardOutput)
+        self.project = project
+        self.settings = settings
+        controls = EditorGameWindowControls(projectSize: Size(width: Float(window.size.width), height: Float(window.size.height)))
+    }
+
+    func attach() {
+        guard window == nil, let manager = UIWindowManager.shared,
+              let window = manager.activeWindow ?? manager.windows.values.first?.value else { return }
+        self.window = window
+        controls.attachPlayerWindow(window) { [weak self] selection in
+            guard let body = try? JSONEncoder().encode(selection) else {
+                return
+            }
+            self?.send(.init(kind: .selection, body: body))
+        }
+        channel.read(.standardInput) { [weak self] message in
+            guard let self else {
+                return
+            }
+            switch message.kind {
+            case .stop:
+                self.window?.close()
+            case .reload:
+                // Wait for any VM swap before comparing the next source generation.
+                let previous = self.reloadTask
+                self.reloadTask = Task {
+                    await previous?.value
+                    await self.handle(message)
+                }
+            default:
+                Task { await self.handle(message) }
+            }
+        } log: { _ in } closed: { [weak self] _ in self?.window?.close() }
+        Task { [weak self] in
+            // A minimized game can stop producing frames. Only live games should
+            // suspend animation in the editor's idle 3D preview.
+            var lastFrame = 0
+            var cursor = 0
+            while let self, self.window != nil {
+                let frame = SceneViewFrameRegistry.latest(label: EditorGameFrameCapture.gameLabel)?.frameSequence ?? 0
+                if frame > lastFrame {
+                    lastFrame = frame
+                    send(.init(kind: .ready))
+                }
+                let batch = RuntimeLogStore.shared.read(after: cursor, limit: 500)
+                cursor = batch.nextCursor
+                if !batch.entries.isEmpty {
+                    var lines = batch.entries.map { "\($0.level.uppercased()) [\($0.label)] \($0.message)" }
+                    if batch.dropped > 0 { lines.insert("Dropped \(batch.dropped) game log entries.", at: 0) }
+                    if let data = try? JSONEncoder().encode(lines) { send(.init(kind: .logs, body: data)) }
+                }
+                try? await Task.sleep(for: .milliseconds(lastFrame == 0 ? 50 : 250))
+            }
+        }
+    }
+
+    private func send(_ message: WindowsPlayMessage) {
+        channel.send(message) { error in
+            try? FileHandle.standardError.write(contentsOf: Data((error + "\n").utf8))
+        }
+    }
+
+    private func handle(_ message: WindowsPlayMessage) async {
+        guard let id = message.id, let body = message.body else {
+            return
+        }
+        do {
+            let result: Data
+            switch message.kind {
+            case .reload:
+                let overrides = try JSONDecoder().decode([String: String].self, from: body)
+                let updated = try ProjectSystem.loadProject(at: project, fileManager: .default)
+                let artifact = try EditorAdaScriptProjectBuilder().prepare(
+                    project: updated, at: project, sourceOverrides: overrides, validatesRuntime: false
+                )
+                let changed = try await controls.reloadAdaScript(artifact)
+                result = try JSONEncoder().encode(changed ? artifact.report.sourceCount : 0)
+            case .capture:
+                let args = try JSONDecoder().decode([String: Value].self, from: body)
+                let frame = try await EditorGameFrameCapture.captureTool(
+                    projectURL: project, cameraName: args["cameraName"]?.stringValue, maxDimension: args["maxDimension"]?.intValue
+                )
+                result = try JSONSerialization.data(withJSONObject: frame)
+            case .screenshot:
+                let args = try JSONDecoder().decode([String: String].self, from: body)
+                guard let source = SceneViewFrameRegistry.latest(label: EditorGameFrameCapture.gameLabel) else {
+                    throw EditorAdaScriptRuntimeError.runtimeNotReady
+                }
+                let frame = try await EditorGameFrameCapture.captureForMCP(
+                    source: source, cameraEntityID: args["id"].flatMap(Int.init), cameraName: args["name"]
+                )
+                result = try JSONEncoder().encode(frame)
+            case .scenario:
+                guard !runningScenario else { throw EditorWindowsProcessError(message: "A Play scenario is already running.") }
+                runningScenario = true
+                defer { runningScenario = false }
+                let args = try JSONDecoder().decode([String: Value].self, from: body)
+                let scenario = try EditorPlayScenario.parse(args)
+                guard scenario.target == .play else { throw EditorAdaScriptRuntimeError.runtimeNotReady }
+                let host = try EditorSceneViewScenarioHost.attachToPlay()
+                let directory = EditorGameFrameCapture.capturesDirectory(projectURL: project)
+                let runner = EditorPlayScenarioRunner(host: host) { image, label in
+                    try EditorGameFrameCapture.write(image, to: directory, name: "scenario-\(label)").path
+                }
+                let report = await runner.run(scenario)
+                await host.stopAndWait()
+                result = try JSONSerialization.data(withJSONObject: report)
+            default:
+                throw EditorWindowsProcessError(message: "Unsupported game command.")
+            }
+            send(.init(kind: .result, id: id, body: result))
+        } catch {
+            send(.init(kind: .failure, id: id, detail: WindowsPlayApp.failureMessage(error)))
+        }
+    }
+}
+#endif

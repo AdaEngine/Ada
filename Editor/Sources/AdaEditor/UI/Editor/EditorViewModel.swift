@@ -149,6 +149,11 @@ final class EditorViewModel {
     var previewTask: Task<Void, Never>?
     @ObservationIgnored
     var previewBuildGeneration = 0
+    #if os(Windows)
+        var windowsPlayer: WindowsPlaySession?
+        @ObservationIgnored var buildingWindowPlayer = false
+        @ObservationIgnored var reloadAfterPlayerBuild = false
+    #endif
     @ObservationIgnored
     var adaScriptRuntimeWindow: UIWindow?
     @ObservationIgnored

@@ -38,6 +38,26 @@ private final class ManualBuilds: Sendable {
 @MainActor
 @Suite("Scene distance field", .serialized)
 struct SceneDistanceField3DTests {
+    @Test("Adding light-only geometry preserves the blocking field and keeps other views independent")
+    func lightOnlyStoragePromotion() async throws {
+        let (app, _) = try await makeApp()
+        let world = app.main
+        let view = world.spawn().id
+        var resources = SceneDistanceFieldResources3D()
+        let empty = resources.volumes(view: view)
+        let full = resources.volumes(view: view, needsLightOnly: true)
+        #expect(full.needsLightOnlyClear)
+        #expect(full.levels[0] === empty.levels[0])
+        #expect(full.albedo[0] === empty.albedo[0])
+        #expect(full.lightOnly.allSatisfy { $0.width == SceneDistanceField3D.resolution })
+        #expect(full.distanceBytes == SceneDistanceFieldResources3D.bytesPerView)
+        #expect(full.distanceBytes - empty.distanceBytes == 32 * 1024 * 1024 - MemoryLayout<Float>.stride)
+        let retained = resources.volumes(view: view)
+        #expect(retained.lightOnly[0] === full.lightOnly[0])
+        let other = resources.volumes(view: world.spawn().id)
+        #expect(!other.hasLightOnlyStorage)
+    }
+
     // MARK: - Geometry selection
 
     @Test("Opaque and alpha-tested triangle parts occlude; blended and non-triangle parts do not")
@@ -166,6 +186,14 @@ struct SceneDistanceField3DTests {
         #expect(Set(near.map(\.id.entity)) == [nearby.id, scattered.id])
         #expect(!near.contains { $0.id.entity == distant.id })
         #expect(near.filter { $0.id.entity == scattered.id }.compactMap(\.id.instance).sorted() == [0, 1])
+
+        // A large source list takes the parallel bounds path where supported. The same
+        // survivors, including instances, must reach the cache in exactly the original order.
+        let far = try #require(extracted.first { $0.entity == distant.id })
+        let padding = Array(repeating: far, count: 8192)
+        let padded = padding + extracted + padding + extracted
+        let ordered = OccluderPlacement3D.collect(from: padded, around: [.zero], radius: 64)
+        #expect(ordered.map(\.id) == (near + near).map(\.id))
 
         // Another view brings its own surroundings into the set.
         let both = OccluderPlacement3D.collect(from: extracted, around: [.zero, [500, 0, 0]], radius: 64)
@@ -588,11 +616,33 @@ struct SceneDistanceField3DTests {
         return Mesh.generate(from: [descriptor], renderDevice: unsafe RenderEngine.shared.renderDevice)
     }
 
-    private func instance(_ entity: Entity.ID, at position: Vector3) -> SceneDistanceFieldInstance3D {
+    @Test("Sparse and dense updates keep instance order across the wrapping volume")
+    func assignmentMatchesBounds() {
+        var field = SceneDistanceField3D()
+        let camera: Vector3 = [-12.77, -0.07, 0.13]
+        var instances = [
+            instance(1, at: [-12.91, -0.03, 0.11], halfExtent: 30),
+            instance(2, at: [-13.03, 0.01, 0.03]),
+            instance(3, at: [-12.41, 0.04, 0.22])
+        ]
+        let first = field.update(camera: camera, instances: instances)
+        _ = drain(&field, camera: camera, instances: instances)
+        instances[2] = instance(3, at: [-13.24, -0.03, 0.22])
+        let sparse = field.update(camera: camera, instances: instances)
+        #expect(!sparse.bricks.isEmpty && sparse.bricks.count < first.bricks.count)
+        for update in [first, sparse] {
+            for brick in update.bricks {
+                let expected = update.instances.indices.filter { touches(brick, update.instances[$0]) }
+                #expect(brick.instances == expected)
+            }
+        }
+    }
+
+    private func instance(_ entity: Entity.ID, at position: Vector3, halfExtent: Float = 0.5) -> SceneDistanceFieldInstance3D {
         SceneDistanceFieldInstance3D(
             id: OccluderPlacement3D.ID(entity: entity, part: 0, instance: nil),
             transform: Transform3D(translation: position),
-            bounds: AABB(center: position, halfExtents: [0.5, 0.5, 0.5]),
+            bounds: AABB(center: position, halfExtents: [halfExtent, halfExtent, halfExtent]),
             field: MeshDistanceFieldSlot3D(
                 key: MeshDistanceFieldKey(high: 1, low: 1),
                 dataOffset: 0,

@@ -2,6 +2,9 @@ import AdaAssets
 import AdaECS
 @_spi(Internal) import AdaRender
 import AdaUtils
+#if canImport(Dispatch) && !os(WASI)
+import Dispatch
+#endif
 import Foundation
 import Math
 import Synchronization
@@ -45,16 +48,18 @@ struct OccluderPlacement3D {
         materials: SurfaceMaterialCache3D? = nil
     ) -> [Self] {
         var placements: [Self] = []
-        let keptEntities = Set(kept.map(\.entity))
+        var keptEntities: Set<Entity.ID>?
         let outer = radius + keepMargin(radius: radius)
-        for index in sources.indices {
-            // The bounds of a whole source rule out far scenery without looking at the rest of it. They are read in
-            // place, because copying a source costs more than the test.
-            // Far sources fail the first test alone; only one between the radius and the margin looks up whether it
-            // was kept before.
-            if let cameras, let bounds = sources[index].bounds, !isNear(bounds, cameras: cameras, radius: outer)
-                || !isNear(bounds, cameras: cameras, radius: radius) && !keptEntities.contains(sources[index].entity) {
-                continue
+        let candidates = candidateIndices(in: sources, cameras: cameras, outer: outer)
+        for offset in 0..<(candidates?.count ?? sources.count) {
+            let index = candidates?[offset] ?? offset
+            if let cameras, let bounds = sources[index].bounds {
+                if candidates == nil && !isNear(bounds, cameras: cameras, radius: outer) { continue }
+                if !isNear(bounds, cameras: cameras, radius: radius) {
+                    // Only sources in the hysteresis band require an entity lookup.
+                    if keptEntities == nil { keptEntities = Set(kept.map(\.entity)) }
+                    guard keptEntities?.contains(sources[index].entity) == true else { continue }
+                }
             }
             let source = sources[index]
             guard source.occludes || source.contributesLight, source.skinningBuffer == nil, source.morphBuffers.isEmpty, !source.mesh.hasMorphTargets else {
@@ -99,6 +104,36 @@ struct OccluderPlacement3D {
             }
         }
         return placements
+    }
+
+    /// Scan large source arrays in contiguous ranges. Only bounds are read in parallel.
+    /// Joining in source order keeps mesh and material resolution deterministic on the caller.
+    /// Small scenes use the original in-place loop with no temporary index array.
+    private static func candidateIndices(
+        in sources: [Mesh3DRenderSource], cameras: [Vector3]?, outer: Float
+    ) -> [Int]? {
+        #if canImport(Dispatch) && !os(WASI)
+        let partitions = min(8, sources.count / 8192)
+        guard partitions > 1, let cameras, outer.isFinite else {
+            return nil
+        }
+        let ranges = Mutex(Array(repeating: [Int](), count: partitions))
+        DispatchQueue.concurrentPerform(iterations: partitions) { part in
+            var selected: [Int] = []
+            let start = sources.count * part / partitions
+            let end = sources.count * (part + 1) / partitions
+            for index in start..<end {
+                if let bounds = sources[index].bounds, !isNear(bounds, cameras: cameras, radius: outer) {
+                    continue
+                }
+                selected.append(index)
+            }
+            ranges.withLock { $0[part] = selected }
+        }
+        return ranges.withLock { $0.flatMap { $0 } }
+        #else
+        return nil
+        #endif
     }
 
     /// Whether the box lies within `radius` of any of the cameras.

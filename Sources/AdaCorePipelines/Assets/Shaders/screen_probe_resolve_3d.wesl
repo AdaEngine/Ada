@@ -20,7 +20,7 @@ const PIXEL_CLAMP_MARGIN: f32 = 0.2;
 // Dark surfaces need an absolute tolerance in harmonic coefficients so small changes do not repeatedly clip history.
 const SKY_HISTORY_MARGIN: f32 = 0.015;
 const SKY_STABLE_FRAME_WEIGHT: f32 = 0.06;
-const FALLBACK_FRAME_WEIGHT: f32 = 0.06;
+const SPARSE_FRAME_WEIGHT: f32 = 0.06;
 
 struct ProbeGrid {
     // x, y: tile columns and rows; z: extra probe budget; w: frame.
@@ -90,8 +90,11 @@ fn screen_probe_resolve(@builtin(global_invocation_id) id: vec3u) {
                 result[channel] = probeCoefficients(u32(weights.fallback), channel);
             }
         }
-        if found && grid.history.w == 1u {
-            result = blendHistory(size, position, prepassNormal, normal, result, low, high, hasSurfaceProbes);
+        if grid.history.w == 1u {
+            // At a viewport edge clamping can repeat the same tile in the bilinear footprint.
+            let hasRange = hasSurfaceProbes && weights.count > 1u
+                && weights.weightedProbes[0] != weights.weightedProbes[weights.count - 1u];
+            result = blendHistory(size, position, prepassNormal, normal, result, low, high, hasRange, &found);
         }
     }
     let hasProbeLight = select(0.0, 1.0, found);
@@ -111,7 +114,8 @@ fn blendHistory(
     current: array<vec4f, 4>,
     low: array<vec4f, 4>,
     high: array<vec4f, 4>,
-    hasSurfaceProbes: bool
+    hasRange: bool,
+    found: ptr<function, bool>
 ) -> array<vec4f, 4> {
     var result = current;
     let clip = sky.previousDrawViewProjection * vec4f(position, 1.0);
@@ -138,7 +142,7 @@ fn blendHistory(
             continue;
         }
         // Even a matching surface can carry the default sky if no probe contributed in the previous frame.
-        if !hasSurfaceProbes && stored.w < 0.5 {
+        if !hasRange && stored.w < 0.5 {
             continue;
         }
         let weight = abs(1.0 - f32(offset.x) - t.x) * abs(1.0 - f32(offset.y) - t.y) + 1.0e-3;
@@ -148,12 +152,14 @@ fn blendHistory(
         total += weight;
     }
     if total > 0.0 {
+        // Preserve validity through gaps in coverage only while reprojection matches the surface.
+        *found = true;
         for (var channel = 0; channel < 4; channel += 1) {
             let reprojected = history[channel] / total;
-            if !hasSurfaceProbes {
-                // A fallback probe may belong to another surface. A single borrowed value cannot bound
-                // the history that still matches this receiver's depth and normal.
-                result[channel] = mix(reprojected, current[channel], FALLBACK_FRAME_WEIGHT);
+            if !hasRange {
+                // One sample cannot bound the light on a thin receiver. When even the fallback is
+                // missing, ease towards the sky instead of flashing to it for a frame.
+                result[channel] = mix(reprojected, current[channel], SPARSE_FRAME_WEIGHT);
                 continue;
             }
             // The probes move with the screen and share their jitter, so the range is widened by a share of the light,

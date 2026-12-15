@@ -255,9 +255,16 @@ fn facesNearSurface(level: i32, position: vec3f, normal: vec3f) -> bool {
         if distance >= 0.5 * voxel {
             continue;
         }
-        // The receiver's own surface is at least half a voxel away here, so this lies in another one.
+        // An open mesh is thickened in both the mesh grid and the scene grid. A coarse
+        // receiver can still have negative distance here. Check whether the field is
+        // opening along the normal before treating that negative sample as a blocker.
         if distance < -0.25 * voxel {
-            return true;
+            let advance = normal * (0.5 * voxel);
+            let behind = sceneDistance(level, point - advance);
+            let ahead = sceneDistance(level, point + advance);
+            if distance <= behind || ahead <= distance {
+                return true;
+            }
         }
         let gradient = vec3f(
             sceneDistance(level, point + x) - sceneDistance(level, point - x),

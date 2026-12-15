@@ -181,8 +181,8 @@ public struct Flat3DPipeline: RenderPipelineConfigurator {
     /// A pipeline whose fragment shader only contains the shading layers in `features`.
     public func configurate(with configuration: VertexDescriptor, features: PBRMaterial.ShaderFeatures) -> RenderPipelineDescriptor {
         #if SAGA_WEBGPU
-            // The web exporter prelinks the terrain and wireframe variants.
-            let shaderFeatures = features.intersection([.terrain, .wireframe])
+            // Keep these in sync with the web exporter's prelinked variants.
+            let shaderFeatures = features.intersection([.terrain, .wireframe, .atmosphere])
         #else
             let shaderFeatures = features
         #endif
@@ -268,7 +268,7 @@ final class PBR3DShaderVariants: @unchecked Sendable {
             // Morph changes the vertex contract too. These defines remain mandatory even when a layer fails.
             let required = features.intersection([
                 .hybridReflection, .morph, .diffuseSurface, .lightmap, .irradianceGrid, .terrain, .wireframe, .pathTracingSurface, .decals,
-                .skyVisibility,
+                .skyVisibility, .atmosphere,
             ])
             if required.isEmpty {
                 variant = fallback

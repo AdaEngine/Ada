@@ -200,6 +200,8 @@ public class PBRMaterial: Material, @unchecked Sendable {
         package static let skyVisibility = Self(rawValue: 1 << 20)
         /// The half-resolution prepass of dynamic global illumination also writes the surface normal.
         package static let depthNormal = Self(rawValue: 1 << 21)
+        /// A Fresnel shell writes far depth so it cannot hide the opaque planet.
+        package static let atmosphere = Self(rawValue: 1 << 22)
 
         /// Every layer, without textures.
         public static let all: ShaderFeatures = [.clearcoat, .sheen, .anisotropy]
@@ -221,6 +223,7 @@ public class PBRMaterial: Material, @unchecked Sendable {
             if contains(.decals) { macros.append("ADA_DECALS") }
             if contains(.skyVisibility) { macros.append("ADA_SKY_VISIBILITY") }
             if contains(.depthNormal) { macros.append("ADA_DEPTH_NORMAL") }
+            if contains(.atmosphere) { macros.append("ADA_ATMOSPHERE") }
             for texture in PBRLayerTexture.allCases where contains(texture.feature) {
                 macros.append(texture.macro)
             }
@@ -231,6 +234,7 @@ public class PBRMaterial: Material, @unchecked Sendable {
     /// The layers and textures this material currently uses, from its factor values and textures.
     public var shaderFeatures: ShaderFeatures {
         var features: ShaderFeatures = []
+        if self is AtmosphereMaterial { features.insert(.atmosphere) }
         if lightmapTexture != nil { features.insert(.lightmap) }
         if terrainBindings != nil { features.insert(.terrain) }
         if clearcoatFactor > 0 { features.insert(.clearcoat) }

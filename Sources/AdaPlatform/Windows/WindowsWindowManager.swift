@@ -47,6 +47,7 @@
         private var windowHandles: [UIWindow.ID: HWND] = unsafe [:]
         private var textInputDecoderStates: [UIWindow.ID: WindowsUTF16TextInputDecoder.State] = [:]
         private var windowsSynchronizingFromSystem: Set<UIWindow.ID> = []
+        private var drawingSuspendedByMinimize: Set<UIWindow.ID> = []
         private var cursorShape: Input.CursorShape = .arrow
 
         /// Whether a visible FIFO surface can provide display-paced updates.
@@ -289,6 +290,7 @@
             unsafe windowMinimumSizes.removeValue(forKey: window.id)
             self.removeWindow(window, setActiveAnotherIfNeeded: true)
             unsafe windowHandles.removeValue(forKey: window.id)
+            drawingSuspendedByMinimize.remove(window.id)
 
             // The window procedure still uses an unretained UIWindow until DestroyWindow returns.
             let destroy: @MainActor @Sendable () -> Void = { [uiThread, window] in
@@ -439,6 +441,20 @@
             }
 
             return scalar
+        }
+
+        // A minimized swapchain needs no UI extraction. Only resume windows we suspended.
+        func updateMinimized(_ minimized: Bool, for window: UIWindow) {
+            if minimized {
+                guard window.canDraw else {
+                    return
+                }
+                drawingSuspendedByMinimize.insert(window.id)
+                window.canDraw = false
+            } else if drawingSuspendedByMinimize.remove(window.id) != nil {
+                window.canDraw = true
+                window.setNeedsDisplay()
+            }
         }
 
         func resetTextInputDecoderState(for windowId: UIWindow.ID) {
@@ -859,6 +875,9 @@
 
         case UInt32(WM_SIZE):
             guard wParam != WPARAM(SIZE_MINIMIZED) else {
+                Task { @MainActor in
+                    (window.windowManager as? WindowsWindowManager)?.updateMinimized(true, for: window)
+                }
                 return 0
             }
 
@@ -877,6 +896,7 @@
 
             Task { @MainActor in
                 let windowManager = window.windowManager as? WindowsWindowManager
+                windowManager?.updateMinimized(false, for: window)
                 windowManager?
                     .synchronizeRenderMetrics(
                         for: window,

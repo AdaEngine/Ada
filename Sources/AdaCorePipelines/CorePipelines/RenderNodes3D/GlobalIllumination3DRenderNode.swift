@@ -180,7 +180,8 @@ public struct GlobalIllumination3DRenderNode: RenderNode {
             snapshot.droppedInstances = update.field.droppedInstances
             let cacheBytes = SurfaceCache3D.materialBytesPerView
                 + (cache.radiance(view: source.entityId) == nil ? 0 : SurfaceCache3D.radianceBytesPerView)
-            snapshot.memoryBytes = SceneDistanceFieldResources3D.bytesPerView + resolution.memoryBytes + SkyVisibility3DViews.bytes(for: size)
+            let distanceBytes = resources.volumes[source.entityId]?.distanceBytes ?? 0
+            snapshot.memoryBytes = distanceBytes + resolution.memoryBytes + SkyVisibility3DViews.bytes(for: size)
                 + cacheBytes + resolution.surfaceMemoryBytes
             snapshot.cacheMemoryBytes = cacheBytes
             snapshot.updatedBricks = update.field.bricks.count

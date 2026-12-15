@@ -4,6 +4,9 @@ import AdaRender
 import Synchronization
 
 /// The dynamic global illumination method a camera asks for.
+///
+/// Choose `.dynamic` to request SOLYARA. Its surface cache propagates diffuse light
+/// between surfaces over successive updates. Screen probes gather that light for the camera.
 public enum GlobalIlluminationMethod3D: String, Codable, Sendable, CaseIterable {
     case projectDefault, off, dynamic
 
@@ -111,7 +114,8 @@ public final class Render3DGlobalIlluminationStatistics: Resource, Sendable {
         public var leftOutLights = 0
         /// Why lights were left out of the cache.
         public var leftOutReasons: [String] = []
-        /// Refreshes accumulated for the nearest brick, capped at the display value 8.
+        /// SOLYARA reports up to eight refreshes of the nearest occupied cache brick.
+        /// Light continues to propagate after the counter reaches eight.
         public var bounces = 0
         /// Indirect methods that the cache replaced on this camera, such as screen-space GI and dynamic probes.
         public var suppressed: [String] = []

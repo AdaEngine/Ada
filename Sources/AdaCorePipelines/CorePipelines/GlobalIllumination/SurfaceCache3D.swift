@@ -200,190 +200,199 @@ struct SurfaceCache3D: Sendable {
         var cleared: [Brick] = []
     }
 
-    /// Occupied bricks by storage place, each with the refreshes it received since it took its world place.
-    private var occupied: [Brick: Int] = [:]
-    /// Storage bricks whose next refresh replaces whatever they stored.
-    private var resetting: Set<Brick> = []
-    /// Bricks of changed regions, with the boosted refreshes they have left.
-    private var boosted: [Brick: Int] = [:]
-    /// Boosted bricks of a changed region, which take the share of ``boostedBudget`` before the round robin.
-    private var prioritized: Set<Brick> = []
-    /// The frame a region last boosted each brick in.
-    private var regionArmedAt: [Brick: Int] = [:]
-    /// Refreshes of each brick since it was last boosted, until they reach ``rearmRefreshes``.
-    private var refreshesSinceArm: [Brick: Int] = [:]
-    /// Bricks that changed again while they could not be boosted, and whether the change was a region.
-    private var deferred: [Brick: Bool] = [:]
+    // The volume is fixed size. Use its linear address for the CPU state too, so checking a
+    // cooldown, a tie or a duplicate doesn't hash a brick or allocate a temporary set.
+    private struct Slot: Sendable {
+        var coordinate = SIMD3<Int>.zero
+        var refreshes = -1
+        var occupied: Bool { refreshes >= 0 }
+        var remaining = 0
+        var prioritized = false
+        var regionFrame = -SurfaceCache3D.rearmFrames
+        var sinceArm = SurfaceCache3D.rearmRefreshes
+        var deferred: Bool?
+        var chosen = false
+
+        func canBoost(region: Bool, frame: Int) -> Bool {
+            region ? frame - regionFrame >= SurfaceCache3D.rearmFrames : sinceArm >= SurfaceCache3D.rearmRefreshes
+        }
+
+        mutating func boost(region: Bool, frame: Int) {
+            guard canBoost(region: region, frame: frame) else {
+                if region || deferred == nil { deferred = region }
+                return
+            }
+            remaining = SurfaceCache3D.boostedRefreshes
+            sinceArm = 0
+            if region {
+                regionFrame = frame
+                prioritized = true
+            }
+        }
+    }
+
+    private static let side = SceneDistanceField3D.bricksPerAxis
+    private static let volume = side * side * side
+    private var slots = Array(repeating: Slot(), count: volume * SceneDistanceField3D.levelCount)
     private var frame = 0
-    /// Bricks that took a new place and still hold the light of the old one.
+    private var resetting: Set<Brick> = []
     private var awaitingClear: Set<Brick> = []
-    private var order: [Brick] = []
-    private var orderIsStale = false
+    private var order: [Int] = []
     private var pending: [Brick] = []
     private var cursor = 0
 
-    var occupiedCount: Int { occupied.count }
+    var occupiedCount: Int { order.count }
+
+    private static func index(_ brick: Brick) -> Int {
+        brick.level * volume + brick.storage.x + side * (brick.storage.y + side * brick.storage.z)
+    }
+
+    private func brick(at index: Int) -> Brick {
+        let side = Self.side
+        let storage = SIMD3(index % side, index / side % side, index / (side * side) % side)
+        return Brick(level: index / Self.volume, storage: storage, coordinate: slots[index].coordinate)
+    }
 
     mutating func plan(composed bricks: [SceneDistanceField3D.BrickUpdate], camera: Vector3) -> Plan {
         frame += 1
-        for (brick, region) in deferred where canArm(brick, region: region) {
-            deferred.removeValue(forKey: brick)
-            arm(brick, prioritized: region)
+        for index in order {
+            if let region = slots[index].deferred, slots[index].canBoost(region: region, frame: frame) {
+                slots[index].deferred = nil
+                slots[index].boost(region: region, frame: frame)
+            }
+        }
+        applyComposition(bricks)
+        pending.sort { Self.distance($0, camera) < Self.distance($1, camera) }
+        var plan = Plan(occupied: order.count)
+        plan.bricks = Array(pending.prefix(Self.brickBudget))
+        plan.fresh = plan.bricks.count
+        pending.removeFirst(plan.fresh)
+        for brick in plan.bricks { slots[Self.index(brick)].chosen = true }
+
+        let nearest = selectPriority(camera: camera, plan: &plan)
+        var examined = 0
+        while plan.bricks.count < Self.brickBudget, examined < order.count {
+            cursor = (cursor + 1) % order.count
+            examined += 1
+            let index = order[cursor]
+            if !slots[index].chosen {
+                plan.bricks.append(brick(at: index))
+            }
+        }
+        for brick in plan.bricks {
+            let index = Self.index(brick)
+            slots[index].chosen = false
+            if slots[index].occupied { slots[index].refreshes += 1 }
+            if slots[index].sinceArm < Self.rearmRefreshes { slots[index].sinceArm += 1 }
+            if resetting.remove(brick) != nil {
+                plan.resetting.insert(brick)
+            } else if slots[index].remaining > 0 {
+                plan.boosted.insert(brick)
+                slots[index].remaining -= 1
+                if slots[index].remaining == 0 { slots[index].prioritized = false }
+            }
+        }
+        awaitingClear.subtract(plan.bricks)
+        plan.cleared = Array(awaitingClear)
+        awaitingClear.removeAll()
+        if let nearest { plan.bounces = min(slots[nearest].refreshes, 8) }
+        return plan
+    }
+
+    private mutating func applyComposition(_ bricks: [SceneDistanceField3D.BrickUpdate]) {
+        guard !bricks.isEmpty else {
+            return
         }
         var changed: [SurfaceCacheRegion3D] = []
+        var orderIsStale = false
         for update in bricks {
             let brick = Brick(level: update.level, storage: update.storage, coordinate: update.coordinate)
+            let index = Self.index(brick)
+            let was = slots[index].occupied
             let holdsSurfaces = !update.instances.isEmpty
-            let index = occupied.index(forKey: brick)
-            let was = index != nil
-            if holdsSurfaces {
-                // Equality ignores the world place, so a storage brick that wrapped to a new place is replaced
-                // explicitly: a dictionary update would keep the old key and with it the old coordinate.
-                if let index, occupied.keys[index].coordinate == brick.coordinate {
-                    // Composed again in the same place: its content changed, and with it the light it sent out.
-                    changed.append(SurfaceCacheRegion3D(centre: Self.centre(brick), radius: Self.changeReach))
-                } else {
-                    if let index {
-                        occupied.remove(at: index)
-                    }
-                    occupied[brick] = 0
-                    forgetBoost(brick)
-                    resetting.remove(brick)
-                    resetting.insert(brick)
-                    awaitingClear.remove(brick)
-                    awaitingClear.insert(brick)
-                    orderIsStale = true
-                }
-            } else if was {
-                let stayed = occupied.index(forKey: brick).map { occupied.keys[$0].coordinate == brick.coordinate } ?? false
-                if stayed {
-                    // The surfaces left this place; the light they sent out goes with them.
-                    changed.append(SurfaceCacheRegion3D(centre: Self.centre(brick), radius: Self.changeReach))
-                }
-                occupied.removeValue(forKey: brick)
-                forgetBoost(brick)
+            guard holdsSurfaces || was else { continue }
+            let stayed = was && slots[index].coordinate == brick.coordinate
+            if stayed {
+                // Both recomposition and removal change the light reaching neighbouring surfaces.
+                changed.append(SurfaceCacheRegion3D(centre: Self.centre(brick), radius: Self.changeReach))
+            }
+            pending.removeAll { $0 == brick }
+            if !stayed || !holdsSurfaces {
+                slots[index] = Slot()
                 resetting.remove(brick)
                 awaitingClear.remove(brick)
-                orderIsStale = true
-                if !stayed {
-                    // It wrapped to a place without surfaces: the light of the old place is cleared in this frame,
-                    // and nothing is left to refresh.
-                    pending.removeAll { $0 == brick }
+                if was != holdsSurfaces { orderIsStale = true }
+                if holdsSurfaces {
+                    slots[index].coordinate = brick.coordinate
+                    slots[index].refreshes = 0
+                    resetting.insert(brick)
+                    awaitingClear.insert(brick)
+                } else if !stayed {
+                    // A wrap into empty space clears the old light immediately, with no refresh.
                     awaitingClear.insert(brick)
                     continue
                 }
             }
-            // A brick that just lost its surfaces is refreshed once more, so that its old light is cleared.
-            if holdsSurfaces || was {
-                pending.removeAll { $0 == brick }
-                pending.append(brick)
-            }
+            pending.append(brick)
+        }
+        if orderIsStale {
+            order.removeAll(keepingCapacity: true)
+            for index in slots.indices where slots[index].occupied { order.append(index) }
         }
         markChanged(regions: changed)
-        pending.sort { Self.distance($0, camera) < Self.distance($1, camera) }
-        var plan = Plan(occupied: occupied.count)
-        plan.bricks = Array(pending.prefix(Self.brickBudget))
-        plan.fresh = plan.bricks.count
-        pending.removeFirst(plan.bricks.count)
-        var chosen = Set(plan.bricks)
-        if plan.bricks.count < Self.brickBudget, !prioritized.isEmpty {
-            let share = min(Self.boostedBudget, Self.brickBudget - plan.bricks.count)
-            let nearest = prioritized.filter { !chosen.contains($0) }.sorted { Self.distance($0, camera) < Self.distance($1, camera) }
-            for brick in nearest.prefix(share) {
-                plan.bricks.append(brick)
-                chosen.insert(brick)
-            }
-        }
-        if plan.bricks.count < Self.brickBudget, !occupied.isEmpty {
-            if orderIsStale {
-                order = occupied.keys.sorted { ($0.level, $0.storage.z, $0.storage.y, $0.storage.x) < ($1.level, $1.storage.z, $1.storage.y, $1.storage.x) }
-                orderIsStale = false
-            }
-            var examined = 0
-            while plan.bricks.count < Self.brickBudget, examined < order.count {
-                cursor = (cursor + 1) % order.count
-                examined += 1
-                let brick = order[cursor]
-                if !chosen.contains(brick) {
-                    plan.bricks.append(brick)
-                }
-            }
-        }
-        for brick in plan.bricks {
-            if let index = occupied.index(forKey: brick) {
-                occupied.values[index] += 1
-            }
-            if let count = refreshesSinceArm[brick] {
-                refreshesSinceArm[brick] = count + 1 < Self.rearmRefreshes ? count + 1 : nil
-            }
-            if resetting.contains(brick) {
-                plan.resetting.insert(brick)
-            } else if let left = boosted[brick] {
-                plan.boosted.insert(brick)
-                if left > 1 {
-                    boosted[brick] = left - 1
-                } else {
-                    boosted.removeValue(forKey: brick)
-                    prioritized.remove(brick)
-                }
-            }
-        }
-        resetting.subtract(plan.resetting)
-        awaitingClear.subtract(plan.bricks)
-        plan.cleared = Array(awaitingClear)
-        awaitingClear.removeAll()
-        if let nearest = occupied.min(by: { Self.distance($0.key, camera) < Self.distance($1.key, camera) }) {
-            plan.bounces = min(nearest.value, 8)
-        }
-        return plan
     }
 
-    /// Marks the occupied bricks that a change of the light reaches, or all of them. A brick that a region reaches is
-    /// prioritized even when every brick changed as well.
+    /// Keep only the nearest share. Traversing storage order and inserting after equal distances
+    /// makes ties deterministic. The nearest occupied slot also supplies the bounce diagnostic.
+    private mutating func selectPriority(camera: Vector3, plan: inout Plan) -> Int? {
+        let share = min(Self.boostedBudget, Self.brickBudget - plan.bricks.count)
+        var best: [(distance: Float, index: Int)] = []
+        best.reserveCapacity(share)
+        var nearest: Int?
+        var minimum = Float.infinity
+        for index in order {
+            let distance = Self.distance(brick(at: index), camera)
+            if distance < minimum {
+                minimum = distance
+                nearest = index
+            }
+            guard share > 0, slots[index].prioritized, !slots[index].chosen else { continue }
+            if best.count == share {
+                if distance >= best[share - 1].distance { continue }
+                best.removeLast()
+            }
+            var lower = 0
+            var upper = best.count
+            while lower < upper {
+                let mid = (lower + upper) / 2
+                if distance < best[mid].distance { upper = mid } else { lower = mid + 1 }
+            }
+            best.insert((distance, index), at: lower)
+        }
+        for candidate in best {
+            plan.bricks.append(brick(at: candidate.index))
+            slots[candidate.index].chosen = true
+        }
+        return nearest
+    }
+
+    /// A local change takes priority even when every brick changed as well.
     mutating func markChanged(everywhere: Bool = false, regions: [SurfaceCacheRegion3D] = []) {
         guard everywhere || !regions.isEmpty else {
             return
         }
-        for brick in occupied.keys {
-            let region = regions.contains { Self.reaches($0, brick) }
-            guard region || everywhere else {
-                continue
+        for index in order {
+            let brick = brick(at: index)
+            let centre = Self.centre(brick)
+            let padding = SceneDistanceField3D.brickSize(level: brick.level) * 0.866
+            let region = regions.contains {
+                let reach = $0.radius + padding
+                return (centre - $0.centre).squaredLength <= reach * reach
             }
-            if canArm(brick, region: region) {
-                arm(brick, prioritized: region)
-            } else if region || deferred[brick] == nil {
-                deferred[brick] = region
+            if region || everywhere {
+                slots[index].boost(region: region, frame: frame)
             }
         }
-    }
-
-    /// Whether a change can boost the brick now: a region once ``rearmFrames`` passed since a region last boosted it,
-    /// a change of every brick once it was refreshed ``rearmRefreshes`` times since it was last boosted.
-    private func canArm(_ brick: Brick, region: Bool) -> Bool {
-        if region {
-            return regionArmedAt[brick].map { frame - $0 >= Self.rearmFrames } ?? true
-        }
-        return refreshesSinceArm[brick] == nil
-    }
-
-    private mutating func arm(_ brick: Brick, prioritized region: Bool) {
-        guard occupied[brick] != nil else {
-            return
-        }
-        boosted[brick] = Self.boostedRefreshes
-        refreshesSinceArm[brick] = 0
-        if region {
-            regionArmedAt[brick] = frame
-            prioritized.insert(brick)
-        }
-    }
-
-    private mutating func forgetBoost(_ brick: Brick) {
-        boosted.removeValue(forKey: brick)
-        prioritized.remove(brick)
-        regionArmedAt.removeValue(forKey: brick)
-        refreshesSinceArm.removeValue(forKey: brick)
-        deferred.removeValue(forKey: brick)
     }
 
     mutating func reset() {
@@ -397,11 +406,5 @@ struct SurfaceCache3D: Sendable {
 
     private static func distance(_ brick: Brick, _ camera: Vector3) -> Float {
         (centre(brick) - camera).squaredLength
-    }
-
-    /// Whether the region touches the brick: its centre lies within the radius and half the brick's diagonal.
-    private static func reaches(_ region: SurfaceCacheRegion3D, _ brick: Brick) -> Bool {
-        let reach = region.radius + SceneDistanceField3D.brickSize(level: brick.level) * 0.866
-        return (centre(brick) - region.centre).squaredLength <= reach * reach
     }
 }

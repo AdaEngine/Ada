@@ -10,12 +10,12 @@ final class EditorPlayInspectionModel {
         let name: String
     }
 
-    struct ComponentValue: Equatable {
+    struct ComponentValue: Equatable, Codable, Sendable {
         let name: String
         let value: String
     }
 
-    struct Snapshot: Equatable {
+    struct Snapshot: Equatable, Codable, Sendable {
         let id: Entity.ID
         let name: String
         let components: [ComponentValue]

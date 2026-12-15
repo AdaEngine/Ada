@@ -1,10 +1,27 @@
 import AdaCorePipelines
+@testable import AdaRender
 @testable import AdaUI
 import Math
 import Testing
 
 @MainActor
 struct GlassBackgroundCaptureTests {
+    @Test
+    func alternatingGlassWindowsReuseTheirCaptureTextures() throws {
+        if unsafe RenderEngine.shared == nil {
+            unsafe RenderEngine.configurations.preferredBackend = .headless
+            try RenderEngine.setupRenderEngine()
+        }
+        let background = GlassBackgroundTexture()
+        let editor = background.captureTarget(size: [64, 48], scaleFactor: 1)
+        let game = background.captureTarget(size: [96, 54], scaleFactor: 1)
+        #expect(editor !== game)
+        #expect(background.captureTarget(size: [64, 48], scaleFactor: 1) === editor)
+        #expect(background.texture === editor)
+        #expect(background.captureTarget(size: [96, 54], scaleFactor: 1) === game)
+        #expect(background.captureTarget(size: [96, 54], scaleFactor: 2) !== game)
+    }
+
     @Test
     func captureIncludesBlurAndRefractionWithoutCopyingTheWholeTarget() {
         let vertices = UITessellator().tessellateGlassQuad(

@@ -198,6 +198,46 @@ final class EditorSceneViewportModel {
     private var presentationPauseTask: Task<Void, Never>?
     private var isPresentationActive = true
     private var sceneLoadGeneration = 0
+    private var previewActiveUntil: ContinuousClock.Instant?
+    private weak var observedGame: SceneViewFrameSource?
+    private var observedGameFrame = 0
+    private var lastGameProgress = ContinuousClock.now
+
+    func invalidatePreviewFrame() {
+        previewActiveUntil = nil
+    }
+
+    func preparePreviewFrame() {
+        // Start the temporal settling interval only when a new render target
+        // has been scheduled. A hidden tab may stay suspended for much longer.
+        if previewActiveUntil == nil {
+            previewActiveUntil = ContinuousClock.now.advanced(by: .milliseconds(500))
+        }
+    }
+
+    var canReusePlayPreview: Bool {
+        guard displayMode == .threeD, sceneLoadTask == nil, loadedSceneAwaitingPresentation == nil,
+              cameraEntityID != nil, transformDrag == nil, spatialEdit == nil,
+              !isCameraOrbiting, !isPerspectiveTransitionActive, pressedKeys.isEmpty,
+              let previewActiveUntil, ContinuousClock.now >= previewActiveUntil,
+              world?.getResource(EditorSkeleton3DOverlay.self)?.isEnabled != true else { return false }
+        #if os(Windows)
+            if EditorAgentMCPTools.shared.activeViewModel?.windowsPlayer?.rendering == true {
+                return true
+            }
+        #endif
+        guard let game = SceneViewFrameRegistry.latest(label: EditorGameFrameCapture.gameLabel),
+              game.frameSequence > 0 else { return false }
+        let now = ContinuousClock.now
+        if observedGame !== game || observedGameFrame != game.frameSequence {
+            observedGame = game
+            observedGameFrame = game.frameSequence
+            lastGameProgress = now
+        }
+        // A minimized player can stay registered without producing any frames.
+        return now < lastGameProgress.advanced(by: .seconds(1))
+    }
+
     private var waitsForLoadedSceneFrame = false
     private var loadedSceneAwaitingPresentation: Int?
     private var onSceneLoadingChanged: ((Bool) -> Void)?
@@ -539,6 +579,7 @@ final class EditorSceneViewportModel {
             return
         }
         isPresentationActive = active
+        invalidatePreviewFrame()
         if !active {
             endTerrainStroke(cancelled: true)
             endTransformDrag(cancelled: true)
@@ -666,6 +707,7 @@ final class EditorSceneViewportModel {
     }
 
     private func publishRuntimeMappings(_ result: EditorSceneRuntimeLoadResult, in world: World, refreshCamera: Bool = true) {
+        invalidatePreviewFrame()
         entitiesByEditorID = result.entitiesByEditorID
         editorIDsByEntityID = result.editorIDsByEntityID
         csgTargets = result.csgTargets
@@ -1348,6 +1390,7 @@ extension EditorSceneViewportModel {
     }
 
     func syncRuntimeTransform(editorID: String, payload: EditorComponentPayload) {
+        invalidatePreviewFrame()
         if terrainEditing.meshGroupDrag?.editorID == editorID {
             return
         }
@@ -1388,6 +1431,7 @@ extension EditorSceneViewportModel {
         }
         if let transform = try? EditorComponentPayloadDecoder.decode(Transform.self, payload: payload) as? Transform {
             // Leave the installed authored record and document history at the committed value.
+            invalidatePreviewFrame()
             entity.components += transform
         }
     }
@@ -1597,6 +1641,7 @@ extension EditorSceneViewportModel {
     }
 
     func applyCamera() {
+        invalidatePreviewFrame()
         guard !isImmersive else {
             return
         }

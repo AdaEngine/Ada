@@ -18,6 +18,46 @@ import AdaUtils
 import Foundation
 import Math
 
+/// An editing viewport may reuse its last image while its simulation and input keep updating.
+@_spi(AdaEngine)
+public struct SceneViewFrameReuse: Resource {
+    let canReuse: @MainActor @Sendable () -> Bool
+
+    public init(_ canReuse: @escaping @MainActor @Sendable () -> Bool) {
+        self.canReuse = canReuse
+    }
+}
+
+/// Resolution hysteresis for editable 3D previews. Ignore a single camera cut.
+/// Keep the full layout size separate so picking and overlay coordinates stay stable.
+struct SceneViewNavigationResolution {
+    private var lastMovement: ContinuousClock.Instant?
+    private(set) var reduced = false
+
+    mutating func recordMovement(at now: ContinuousClock.Instant) {
+        if let lastMovement, now - lastMovement < .milliseconds(250) {
+            reduced = true
+        }
+        lastMovement = now
+    }
+
+    mutating func target(for size: SizeInt, at now: ContinuousClock.Instant) -> SizeInt {
+        guard reduced, let lastMovement, now - lastMovement < .milliseconds(450) else {
+            reduced = false
+            return size
+        }
+        let pixels = Double(size.width) * Double(size.height)
+        let budget = 1_600_000.0
+        // Avoid reallocating the texture pool for a marginal saving.
+        guard pixels > budget * 1.25 else { return size }
+        let ratio = (budget / pixels).squareRoot()
+        return SizeInt(
+            width: max(1, Int((Double(size.width) * ratio).rounded())),
+            height: max(1, Int((Double(size.height) * ratio).rounded()))
+        )
+    }
+}
+
 @MainActor
 final class SceneViewCoordinator: OffscreenViewportDelegate {
     nonisolated private static let tracesInput = ProcessInfo.processInfo.environment["ADAENGINE_VIEWPORT_LATENCY_TRACE"] == "1"
@@ -61,6 +101,8 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     private let maximumPendingFrames: Int?
     private let maximumRenderSize: SizeInt?
     private let queuesCompletedFrames: Bool
+    private var navigation = SceneViewNavigationResolution()
+    private var layoutSize: SizeInt = .zero
     private var currentSize: SizeInt = .zero
     private var scaleFactor: Float = 1
     private var pendingResize: (size: SizeInt, scaleFactor: Float, readyAt: ContinuousClock.Instant)?
@@ -221,6 +263,8 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
         isHostedSubworld = false
         hostWorlds = nil
         standaloneTickInFlight = false
+        navigation = .init()
+        layoutSize = .zero
         currentSize = .zero
         scaleFactor = 1
         pendingResize = nil
@@ -239,7 +283,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
         else {
             return
         }
-        guard size != currentSize || scaleFactor != self.scaleFactor else {
+        guard size != layoutSize || scaleFactor != self.scaleFactor else {
             pendingResize = nil
             return
         }
@@ -277,6 +321,10 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
             return
         }
         applyPendingSizeIfReady()
+        if navigation.reduced, pendingResize == nil {
+            let target = navigation.target(for: layoutSize, at: resizeClock())
+            if target != currentSize { applyRenderSize(target) }
+        }
         // GPU completion may arrive between UI extraction and submission. Only
         // swap the displayed texture and its companion UI at the next UI tick.
         publishRenderTextureIfReady()
@@ -349,6 +397,11 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
         if let cameraEntity, cameraEntity.components[RelationshipComponent.self]?.parent == nil,
             let transform = cameraEntity.components[Transform.self], transform != previousPose {
             cameraEntity.components += GlobalTransform(matrix: transform.matrix)
+            // Studio opts in via its edit-preview resource. Never resize Play or authored cameras.
+            if !useSceneCameras, world.getResource(SceneViewFrameReuse.self) != nil,
+               cameraEntity.components[CameraRenderGraph.self]?.subgraphLabel == .main3D {
+                navigation.recordMovement(at: resizeClock())
+            }
         }
         // Target eligibility is decided before simulation. Capture companion UI only
         // after this frame's input has updated the scene and its camera.
@@ -419,9 +472,13 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     }
 
     private func applySize(_ size: SizeInt, scaleFactor: Float) {
-        currentSize = size
+        layoutSize = size
         self.scaleFactor = scaleFactor
+        applyRenderSize(navigation.target(for: size, at: resizeClock()))
+    }
 
+    private func applyRenderSize(_ size: SizeInt) {
+        currentSize = size
         rebuildRenderTexturePool(size: size, scaleFactor: scaleFactor)
 
         if let entity = cameraEntity, let app = appWorlds {
@@ -443,8 +500,8 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
         }
 
         let logicalSize = Size(
-            width: Float(currentSize.width) / scaleFactor,
-            height: Float(currentSize.height) / scaleFactor
+            width: Float(layoutSize.width) / scaleFactor,
+            height: Float(layoutSize.height) / scaleFactor
         )
         let physicalSize = Size(
             width: Float(currentSize.width),
@@ -470,8 +527,8 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
 
     private func updateCameraTarget(app _: AppWorlds, entity: Entity, texture: RenderTexture) {
         let logicalSize = Size(
-            width: Float(currentSize.width) / scaleFactor,
-            height: Float(currentSize.height) / scaleFactor
+            width: Float(layoutSize.width) / scaleFactor,
+            height: Float(layoutSize.height) / scaleFactor
         )
         let physicalSize = Size(
             width: Float(currentSize.width),
@@ -623,6 +680,11 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     }
 
     private func prepareNextRenderTarget() {
+        if !useSceneCameras, frontRenderTexture != nil,
+            appWorlds?.main.getResource(SceneViewFrameReuse.self)?.canReuse() == true {
+            suspendCameraRendering()
+            return
+        }
         if let maximumPendingFrames, pendingDisplayTargets.count >= maximumPendingFrames {
             suspendCameraRendering()
             return
@@ -645,6 +707,9 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     }
 
     private func suspendCameraRendering() {
+        // No target this tick. Extracting an empty view list would discard GI,
+        // shadows and temporal history. The simulation still runs and handles input.
+        appWorlds?.main.getRefResource(OffscreenRenderWorld.self).isWaitingForTarget = true
         if useSceneCameras, let app = appWorlds {
             // The embedded world's primary window has no surface. Preserve authored
             // activation while skipping frames until an offscreen target is available.
@@ -656,7 +721,8 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
             }
             return
         }
-        guard let cameraEntity, var camera: Camera = cameraEntity.components[Camera.self] else {
+        // Idle previews can stay here for many ticks. Avoid writing the same component every time.
+        guard let cameraEntity, var camera: Camera = cameraEntity.components[Camera.self], camera.isActive else {
             return
         }
 
@@ -665,6 +731,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     }
 
     private func scheduleForDisplay(_ texture: RenderTexture) {
+        appWorlds?.main.getRefResource(OffscreenRenderWorld.self).isWaitingForTarget = false
         // Authored cameras may appear during the first startup scheduler. Do not leave
         // an unrendered target at the head of the presentation queue before they exist.
         if useSceneCameras,

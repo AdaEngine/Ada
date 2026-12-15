@@ -4,7 +4,8 @@
 // lights its neighbours without blocking light.
 
 struct Compose {
-    // x: voxel size of the level, y: distance meaning "no geometry nearby", z: 1 to clear the volume.
+    // x: voxel size, y: far distance, z: clear all (1) or only the additional channel (2),
+    // w: the additional light-only volume has storage.
     level: vec4f,
 }
 
@@ -78,8 +79,12 @@ fn scene_distance_field(
     let voxel = compose.level.x;
     let far = compose.level.y;
     if compose.level.z > 0.5 {
-        textureStore(volume, vec3i(group * 4u + local), vec4f(far, 0.0, 0.0, 0.0));
-        textureStore(lightOnlyVolume, vec3i(group * 4u + local), vec4f(far, 0.0, 0.0, 0.0));
+        if compose.level.z < 1.5 {
+            textureStore(volume, vec3i(group * 4u + local), vec4f(far, 0.0, 0.0, 0.0));
+        }
+        if compose.level.w > 0.5 {
+            textureStore(lightOnlyVolume, vec3i(group * 4u + local), vec4f(far, 0.0, 0.0, 0.0));
+        }
         return;
     }
     // group.x selects one of the eight 4x4x4 parts of a brick, group.y the brick.
@@ -104,5 +109,7 @@ fn scene_distance_field(
     }
     let texel = vec3i(brick.storage.xyz * 8 + vec3i(cell));
     textureStore(volume, texel, vec4f(blocking, 0.0, 0.0, 0.0));
-    textureStore(lightOnlyVolume, texel, vec4f(lighting, 0.0, 0.0, 0.0));
+    if compose.level.w > 0.5 {
+        textureStore(lightOnlyVolume, texel, vec4f(lighting, 0.0, 0.0, 0.0));
+    }
 }

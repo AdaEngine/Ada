@@ -87,6 +87,58 @@ extension Render3DGPUTests.ScreenProbes {
         }
     }
 
+    @Test("Thin slats keep stable light where screen probe coverage is intermittent")
+    func thinSlatsKeepStableLight() async throws {
+        let room = try await Self.halls(yaw: 0, pitch: 0, position: [-4, 1.6, 4])
+        for index in 0..<13 {
+            let width = 0.006 + Float(index) * 0.002
+            let x = -4.0 + Float(index - 6) * 0.14
+            room.scene.app.main.spawn("Slat") {
+                Mesh3DComponent(
+                    mesh: Mesh.generateCube(size: [width, 1.4, 0.16], renderDevice: room.scene.device),
+                    materials: [room.material]
+                )
+                Transform(position: [x, 1.6, 5.4])
+            }
+        }
+        try room.scene.setSunIntensity(0)
+        let target = RenderTexture(size: SizeInt(width: 1280, height: 720), scaleFactor: 1, format: .bgra8)
+        var camera = try #require(room.scene.camera.components[Camera.self])
+        camera.renderTarget = Camera(renderTarget: target).renderTarget
+        room.scene.camera.components[Camera.self] = camera
+        try room.scene.configure {
+            $0.globalIllumination = .dynamic
+            $0.ambientOcclusion.isEnabled = false
+        }
+        for _ in 0..<100 {
+            try await room.scene.app.update()
+        }
+        try #require(room.snapshot?.active == .dynamic)
+
+        var frames: [Image] = []
+        for _ in 0..<20 {
+            try await room.scene.app.update()
+            frames.append(try #require(try await room.scene.device.readImage(from: target)))
+        }
+        let strip = (600..<680).map { frames[0].getPixel(x: $0, y: 360).green }
+        try #require((strip.max() ?? 0) - (strip.min() ?? 0) > 0.1, "The central slat must be visible")
+
+        var largest: Float = 0
+        for y in 60..<660 {
+            for x in 80..<1200 {
+                var darkest: Float = 1
+                var brightest: Float = 0
+                for frame in frames {
+                    let light = frame.getPixel(x: x, y: y).green
+                    darkest = min(darkest, light)
+                    brightest = max(brightest, light)
+                }
+                largest = max(largest, 255 * (brightest - darkest))
+            }
+        }
+        #expect(largest <= 20, "Thin slat flicker reached \(largest) levels at a fixed camera")
+    }
+
     @Test("The door and roof edges have stable screen-probe lighting at a still camera")
     func openingEdgesKeepStableLight() async throws {
         let room = try await Self.halls(yaw: 3.525002, pitch: -0.4649998, position: [-2.424317, 1.5439193, 5.8900294])

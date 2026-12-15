@@ -128,26 +128,6 @@ public struct UIRenderNode: RenderNode {
                 pixelPerfectPresent = (layout, settings, pictures, pipelines)
             }
 
-            let texWidth = texture.width
-            let texHeight = texture.height
-
-            // Snapshot main target for glass (must complete before glass fragments sample it).
-            if (!isWindowOverlay || viewportCamera != nil) && (glassBackground.texture == nil
-                || glassBackground.texture?.width != texWidth
-                || glassBackground.texture?.height != texHeight) {
-                glassBackground.texture = RenderTexture(
-                    size: SizeInt(width: texWidth, height: texHeight),
-                    scaleFactor: texture.scaleFactor,
-                    format: .bgra8,
-                    debugLabel: "GlassBackground",
-                    samplerDescription: SamplerDescriptor(
-                        minFilter: .linear,
-                        magFilter: .linear,
-                        mipFilter: .notMipmapped
-                    )
-                )
-            }
-
             let commandBuffer = renderContext.commandQueue.makeCommandBuffer()
             commandBuffer.label = "UI Render + Glass Capture"
 
@@ -209,14 +189,14 @@ public struct UIRenderNode: RenderNode {
             )
 
             func blitMainTargetToGlassBackground(drawData: UIDrawData) {
-                guard let glassTex = glassBackground.texture else {
-                    return
-                }
+                // Only glass batches need a snapshot. An ordinary window must not evict another view's capture.
+                let size = SizeInt(width: texture.width, height: texture.height)
+                let glassTex = glassBackground.captureTarget(size: size, scaleFactor: texture.scaleFactor)
                 let region = GlassBackgroundCapture.region(
                     vertices: drawData.glassVertexBuffer.elements,
                     viewport: uiViewport,
                     scaleFactor: effectiveScaleFactor,
-                    textureSize: SizeInt(width: texWidth, height: texHeight)
+                    textureSize: size
                 )
                 let origin = Origin3D(x: Int(region.minX), y: Int(region.minY), z: 0)
                 let blitEncoder = commandBuffer.beginBlitPass(
