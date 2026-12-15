@@ -48,6 +48,7 @@ For more details and guides, check out the tutorials below.
 - <doc:CameraLook>
 - <doc:GameDiagnosticsOverlay>
 - <doc:MovieMaker>
+- <doc:AudioPlayback>
 - <doc:PipelinedRendering>
 - <doc:DLSSUpscaling>
 - <doc:MetalFXUpscaling>

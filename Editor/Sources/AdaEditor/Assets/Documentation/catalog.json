@@ -714,7 +714,7 @@
       },
       {
         "kind": "text",
-        "text": "• AdaEngine 1.1 release guides\n• Building Ada\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Dynamic global illumination\n• Camera Look Presets\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• MetalFX Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• Compile modular WESL shaders",
+        "text": "• AdaEngine 1.1 release guides\n• Building Ada\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Dynamic global illumination\n• Camera Look Presets\n• Game diagnostics overlay\n• Movie Maker\n• Play world sounds and music\n• Pipelined Rendering\n• DLSS Upscaling\n• MetalFX Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• Compile modular WESL shaders",
         "level": 0,
         "links": [
           {
@@ -772,6 +772,10 @@
           {
             "title": "Movie Maker",
             "destination": "MovieMaker"
+          },
+          {
+            "title": "Play world sounds and music",
+            "destination": "AudioPlayback"
           },
           {
             "title": "Pipelined Rendering",
@@ -9289,6 +9293,86 @@
       {
         "kind": "text",
         "text": "The tile data and headless runtime tests exercise CPU geometry and real physics\nqueries. They do not establish Metal/WebGPU pixel agreement or native mobile,\nbrowser-shell and VR authoring parity; those need separate backend/runtime checks.",
+        "level": 0,
+        "links": []
+      }
+    ]
+  },
+  {
+    "id": "AudioPlayback",
+    "title": "Play world sounds and music",
+    "section": "AdaEngine",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/AudioPlayback.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Use Ogg Vorbis, WAV, MP3 or FLAC audio assets in a scene. An audio source\nhas independent playback settings even when several sources share one asset.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Play a sound in the world",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Place the clip under the project asset directory and reference it by its\n`@res://` path. A source at the left of the active camera is louder in the\nleft speaker on a stereo output. As it moves farther away, its gain drops.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "app.spawn(\"Forest birds\") {\n    AudioSource(source: \"@res://Audio/birds.ogg\", loops: true, autoplay: true)\n    Transform(position: [-6, 0, -3])\n}",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Keep music independent of the camera",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Set `spatializationEnabled` to `false` on music or interface sources. Older\nscene data without the field defaults to spatial playback.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "app.spawn(\"Music\") {\n    AudioSource(source: \"@res://Audio/music.ogg\", loops: true, autoplay: true, spatializationEnabled: false)\n}",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "An AdaScript system with write access to `AudioSource` can change the setting\non a playing source. That source continues from its current playhead.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@access(write: [AudioSource])\n@system(id: \"game.audio-music-mode\", scheduler: \"update\")\nclass MusicMode {\n    @query(AudioSource) var sources;\n    func update(context) {\n        for (var row in sources) {\n            if (row.audioSource.autoplay) {\n                row.audioSource.spatializationEnabled = false;\n            }\n        }\n    }\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "This example turns off spatial processing for every autoplay source. Select the\nmusic entities in your own game if other autoplay sources need world positioning.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Play an exported scene in the browser",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use a Vorbis-encoded `.ogg` under the portable project's asset directory.\nThe Web Player export includes these files. If you author the Web Player\nmanifest directly, list the sound path in `files` so the scene mixer can\nopen it. Start the game with a tap, click or key press to enable browser\noutput. A clip that needs AdaAudio playback must use Vorbis when encoded as Ogg.",
         "level": 0,
         "links": []
       }

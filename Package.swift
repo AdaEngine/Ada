@@ -1319,7 +1319,8 @@ targets += [
             "AdaAudio",
             "AdaAssets",
             "AdaECS",
-        ]
+        ],
+        resources: [.copy("Fixtures")]
     ),
     .testTarget(
         name: "AdaTextTests",

@@ -28,6 +28,8 @@ protocol Sound: AnyObject {
 
     var isLooping: Bool { get set }
 
+    var spatializationEnabled: Bool { get set }
+
     func start()
 
     func stop()

@@ -5,17 +5,16 @@
 
 import AdaAssets
 import AdaECS
-import AdaTransform
 import Foundation
 
 /// A serializable sound on an entity: scene files, the Studio inspector and scripts all use it.
 ///
-/// ``AudioSourceSystem`` loads ``source`` through the asset system and plays it from the entity's position,
-/// so give music and interface sounds to the camera entity to hear them at full volume. A script triggers a
-/// sound by setting ``play`` to `true` (the system restarts the sound and clears the flag) and ends it with ``stop``.
+/// ``AudioSourceSystem`` loads ``source`` through the asset system and plays it from the entity's position.
+/// Disable ``spatializationEnabled`` on music or interface sounds. A script triggers a sound by setting
+/// ``play`` to `true` (the system restarts the sound and clears the flag) and ends it with ``stop``.
 @Component
 public struct AudioSource: Codable, Equatable, Sendable {
-    /// Project-relative `@res://` path to a WAV, MP3 or FLAC file.
+    /// Project-relative `@res://` path to a WAV, MP3, FLAC or Ogg Vorbis file.
     public var source: String
     /// Linear gain in `0...1`.
     public var volume: Float
@@ -27,13 +26,49 @@ public struct AudioSource: Codable, Equatable, Sendable {
     /// Request: stop the sound. The system resets it to `false`.
     public var stop: Bool
 
-    public init(source: String = "", volume: Float = 1, loops: Bool = false, autoplay: Bool = false, play: Bool = false, stop: Bool = false) {
+    /// Apply position-based attenuation and panning. Defaults to true in new and older scenes.
+    public var spatializationEnabled: Bool
+
+    public init(
+        source: String = "",
+        volume: Float = 1,
+        loops: Bool = false,
+        autoplay: Bool = false,
+        play: Bool = false,
+        stop: Bool = false,
+        spatializationEnabled: Bool = true
+    ) {
         self.source = source
         self.volume = volume
         self.loops = loops
         self.autoplay = autoplay
         self.play = play
         self.stop = stop
+        self.spatializationEnabled = spatializationEnabled
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            source: try values.decodeIfPresent(String.self, forKey: .source) ?? "",
+            volume: try values.decodeIfPresent(Float.self, forKey: .volume) ?? 1,
+            loops: try values.decodeIfPresent(Bool.self, forKey: .loops) ?? false,
+            autoplay: try values.decodeIfPresent(Bool.self, forKey: .autoplay) ?? false,
+            play: try values.decodeIfPresent(Bool.self, forKey: .play) ?? false,
+            stop: try values.decodeIfPresent(Bool.self, forKey: .stop) ?? false,
+            spatializationEnabled: try values.decodeIfPresent(Bool.self, forKey: .spatializationEnabled) ?? true
+        )
+    }
+
+    func apply(to controller: AudioPlaybackController, on entity: Entity) {
+        controller.volume = max(0, min(volume, 1))
+        controller.setLoop(loops)
+        if let position = entity.audioWorldPosition {
+            controller.sound.position = position
+        }
+        if controller.spatializationEnabled != spatializationEnabled {
+            controller.spatializationEnabled = spatializationEnabled
+        }
     }
 }
 
@@ -53,7 +88,7 @@ public struct AudioSourceState: Component {
 }
 
 /// Loads changed ``AudioSource`` paths and applies volume, looping and play/stop requests every update.
-@PlainSystem
+@PlainSystem(dependencies: [.after(AudioSystem.self)])
 public struct AudioSourceSystem {
     @Query<Entity, AudioSource> private var sources
     @Query<Entity, AudioSourceState> private var states
@@ -62,23 +97,27 @@ public struct AudioSourceSystem {
     public init(world _: World) {}
 
     public func update(context _: UpdateContext) async {
-        guard unsafe AudioServer.shared != nil else { return }
+        guard unsafe AudioServer.shared != nil else {
+            return
+        }
         states.forEach { entity, state in
-            guard entity.components[AudioSource.self] == nil else { return }
+            guard entity.components[AudioSource.self] == nil else {
+                return
+            }
             state.controller?.stop()
             let id = entity.id
             commands.queue.push { world in world.getEntityByID(id)?.components[AudioSourceState.self] = nil }
         }
-        var loads: [(Entity.ID, AudioSource)] = []
+        var loads: [(Entity.ID, String)] = []
         sources.forEach { entity, source in
             guard let state = entity.components[AudioSourceState.self], state.path == source.source else {
-                if !source.source.isEmpty { loads.append((entity.id, source)) }
+                if !source.source.isEmpty { loads.append((entity.id, source.source)) }
                 return
             }
-            guard let controller = state.controller else { return }
-            controller.volume = max(0, min(source.volume, 1))
-            controller.setLoop(source.loops)
-            if let position = entity.components[Transform.self]?.position { controller.sound.position = position }
+            guard let controller = state.controller else {
+                return
+            }
+            source.apply(to: controller, on: entity)
             if source.stop { controller.stop() }
             if source.play {
                 controller.stop()
@@ -87,33 +126,43 @@ public struct AudioSourceSystem {
             if source.play || source.stop {
                 let id = entity.id
                 commands.queue.push { world in
-                    guard var current = world.getEntityByID(id)?.components[AudioSource.self] else { return }
+                    guard var current = world.getEntityByID(id)?.components[AudioSource.self] else {
+                        return
+                    }
                     current.play = false
                     current.stop = false
                     world.getEntityByID(id)?.components[AudioSource.self] = current
                 }
             }
         }
-        for (id, source) in loads {
+        for (id, path) in loads {
             let result: Result<AudioResource, AssetError>
             do {
-                result = .success(try await AssetsManager.load(AudioResource.self, at: source.source).asset)
+                result = .success(try await AssetsManager.load(AudioResource.self, at: path).asset)
             } catch {
                 result = .failure(.message(error.localizedDescription))
             }
             commands.queue.push { world in
-                guard let owner = world.getEntityByID(id), owner.components[AudioSource.self]?.source == source.source else { return }
+                guard let owner = world.getEntityByID(id),
+                      var source = owner.components[AudioSource.self], source.source == path else {
+                    return
+                }
                 owner.components[AudioSourceState.self]?.controller?.stop()
-                switch result {
-                case .success(let resource):
-                    guard unsafe AudioServer.shared != nil else { return }
-                    let controller = unsafe AudioServer.shared.prepareAudio(resource)
-                    controller.volume = max(0, min(source.volume, 1))
-                    controller.setLoop(source.loops)
-                    if source.autoplay { controller.play() }
-                    owner.components[AudioSourceState.self] = AudioSourceState(path: source.source, controller: controller)
-                case .failure(let error):
-                    owner.components[AudioSourceState.self] = AudioSourceState(path: source.source, error: error.localizedDescription)
+                do {
+                    let resource = try result.get()
+                    let controller = try AudioPlaybackController(resource: resource)
+                    source.apply(to: controller, on: owner)
+                    if source.play || (source.autoplay && !source.stop) {
+                        controller.play()
+                    }
+                    if source.play || source.stop {
+                        source.play = false
+                        source.stop = false
+                        owner.components[AudioSource.self] = source
+                    }
+                    owner.components[AudioSourceState.self] = AudioSourceState(path: path, controller: controller)
+                } catch {
+                    owner.components[AudioSourceState.self] = AudioSourceState(path: path, error: error.localizedDescription)
                 }
             }
         }

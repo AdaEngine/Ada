@@ -10,7 +10,7 @@ extension EditorComponentRegistry {
             typeName: EditorBuiltInComponentType.audioSource,
             displayName: "Audio Source",
             category: "Audio",
-            description: "Plays a WAV, MP3 or FLAC sound from the entity's position. Scripts set play or stop to trigger it.",
+            description: "Plays a WAV, MP3, FLAC or Ogg Vorbis sound. Scripts set play or stop to trigger it.",
             requiredComponentTypeNames: [EditorBuiltInComponentType.transform],
             fields: [
                 EditorComponentField(key: "source", label: "Sound", kind: .assetReference),
@@ -26,7 +26,8 @@ extension EditorComponentRegistry {
                     loops: payload["loops"]?.boolValue ?? false,
                     autoplay: payload["autoplay"]?.boolValue ?? false,
                     play: payload["play"]?.boolValue ?? false,
-                    stop: payload["stop"]?.boolValue ?? false
+                    stop: payload["stop"]?.boolValue ?? false,
+                    spatializationEnabled: payload["spatializationEnabled"]?.boolValue ?? true
                 )
             }
         )

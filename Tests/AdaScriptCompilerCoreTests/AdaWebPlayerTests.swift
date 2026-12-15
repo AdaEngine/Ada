@@ -235,18 +235,27 @@ struct AdaWebPlayerTests {
             .init(id: "picture", kind: .texture, path: "Assets/My #picture.png"),
             .init(id: "font", kind: .font, path: "Assets/Font.ttf"),
             .init(id: "shader", kind: .shader, path: "Assets/Effect.wgsl"),
-            .init(id: "music", kind: .audio, path: "Assets/Music.wav")
+            .init(id: "music", kind: .audio, path: "Assets/Music.ogg")
         ]
         project.materials = [.init(id: "effect", shader: "shader", texture: "picture")]
         try FileManager.default.createDirectory(at: projectRoot.appendingPathComponent("Assets"), withIntermediateDirectories: true)
         for asset in project.assets ?? [] {
             try Data(asset.id.utf8).write(to: projectRoot.appendingPathComponent(asset.path))
         }
+        let cuePath = "Assets/Audio/Ogg cue.ogg"
+        let cue = projectRoot.appendingPathComponent(cuePath)
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("AdaAudioTests/Fixtures/tone.ogg")
+        try FileManager.default.createDirectory(at: cue.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: fixture, to: cue)
+        project.files?.append(cuePath)
         try JSONEncoder().encode(project).write(to: projectRoot.appendingPathComponent("project.json"))
         let output = root.appendingPathComponent("out")
         try AdaWebPlayerBundle.assemble(template: template, project: projectRoot, output: output)
         let entries = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: output.appendingPathComponent("ada-resource-manifest.json")))
-        #expect(!entries.contains { $0.path.hasSuffix("Music.wav") })
+        #expect(!entries.contains { $0.path.hasSuffix("Music.ogg") })
+        #expect(entries.contains(Entry(path: "game/" + cuePath, url: "game/Assets/Audio/Ogg%20cue.ogg")))
+        #expect(try Data(contentsOf: output.appendingPathComponent("game/" + cuePath)) == Data(contentsOf: fixture))
         #expect(entries.contains { $0.url == "game/Assets/My%20%23picture.png" })
         for asset in project.assets ?? [] {
             #expect(try Data(contentsOf: output.appendingPathComponent("game/" + asset.path)) == Data(asset.id.utf8))
@@ -264,6 +273,22 @@ struct AdaWebPlayerTests {
         project.materials = []
         project.assets = [.init(id: "picture", kind: .texture, path: "../Outside.png")]
         #expect(throws: AdaWebPlayerProjectError.self) { try project.validate() }
+    }
+
+    @Test("Scene audio may report missing resources at runtime while path validation stays active")
+    func deferredSoundResource() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let project = AdaWebPlayerProject(title: "Game", entryView: "Game", sources: ["Main.ada"])
+        #expect(throws: AdaWebPlayerProjectError.self) {
+            try project.resourceURL("Audio/missing.ogg", at: root)
+        }
+        let sound = try project.resourceURL("Audio/missing.ogg", at: root, requireRegularFile: false)
+        #expect(sound.lastPathComponent == "missing.ogg")
+        #expect(throws: AdaWebPlayerProjectError.self) {
+            try project.resourceURL("../outside.ogg", at: root, requireRegularFile: false)
+        }
     }
 
     @Test("Rejects a resource symlink escaping the game directory")

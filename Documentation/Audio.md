@@ -1,6 +1,6 @@
 # Audio
 
-AdaEngine plays WAV, MP3 and FLAC files through `AudioResource`. The design of the sound and asset tooling is in
+AdaEngine plays WAV, MP3, FLAC and Ogg Vorbis files through `AudioResource`. The design of the sound and asset tooling is in
 [ADR-0026](ArchitectureDecisions/0026-scripted-asset-generation-and-autonomous-studio.md).
 
 ## Playing a sound from a scene
@@ -9,8 +9,9 @@ AdaEngine plays WAV, MP3 and FLAC files through `AudioResource`. The design of t
 
 | Field | Meaning |
 | --- | --- |
-| `source` | `@res://` path to a WAV, MP3 or FLAC file. |
+| `source` | `@res://` path to a WAV, MP3, FLAC or Ogg Vorbis file. |
 | `volume` | Linear gain, 0 to 1. |
+| `spatializationEnabled` | Apply distance attenuation and listener-relative stereo panning. Defaults to `true`. |
 | `loops` | Repeat the sound until stopped. |
 | `autoplay` | Play once as soon as the sound has loaded. |
 | `play` | Request: start or restart the sound. The engine clears it. |
@@ -38,11 +39,32 @@ func update() {
 }
 ```
 
-Sound is spatial: the distance to the audio listener, which sits on the active camera, lowers the volume. Put
-music and interface sounds on the camera entity. A second `play` restarts the same sound, so use one
-`AudioSource` entity per sound that may overlap itself.
+Sound is spatial by default, including in older scenes that omit `spatializationEnabled`. The usual listener is
+the active camera. Moving away from the listener lowers the source's volume. Moving to either side or turning
+the listener changes the left/right balance on stereo outputs.
 
-For Swift code that needs direct control, `Entity.playAudio(_:)` and `AudioPlaybackController` remain available.
+Set `spatializationEnabled: false` in scene data, Swift, or AdaScript for music or interface sounds. The track
+keeps its original channel balance and plays at the configured gain regardless of camera movement. You can change `entity.audioSource.spatializationEnabled`
+in an AdaScript system with write access to `AudioSource`. The change applies while playback continues.
+
+```swift
+app.spawn("Music") {
+    AudioSource(source: "@res://Audio/music.ogg", loops: true, autoplay: true, spatializationEnabled: false)
+}
+```
+
+A second `play` restarts the same sound. Use one `AudioSource` entity per sound that may overlap itself. Use an Ogg
+Vorbis encoder for `.ogg` project assets. An Ogg container can carry other codecs, such as Opus, which AdaAudio does
+not decode.
+
+For a scene exported from a portable AdaScript project, keep the audio file under the project's asset directory.
+The packager includes it with the scene and the browser plays it through the same AdaAudio mixer after a pointer
+or keyboard gesture unlocks audio. For a hand-authored Web Player manifest, list scene sound files in `files`. The
+manifest's `assets` entries of kind `audio` are for the separate browser music action.
+
+Swift callers can also use `Entity.playAudio(_:)` and `AudioPlaybackController`. Spatial playback on an entity
+starts in the `updateAudio` phase after camera and transform updates. Include that phase in a custom
+main scheduler order to update positional sounds and the mixer.
 
 ## Generated sounds
 
