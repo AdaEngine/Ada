@@ -59,6 +59,11 @@ removes a group by patching it to `controls: []` (the server contract has no
 desktop delete). The bundled `ada-tweaks` skill covers both routes. Coverage:
 `EditorAgentTweakToolsTests`.
 
+Desktop Store tools support ranked per-role search and scoped compatibility through
+hosted contract v6 and local MCP. Keep compound searches to five roles, report
+missing roles and scope claims to current package evidence. See [the Cloud AI
+walkthrough](https://docs.adaengine.org/adaengine/studiocloudai/#Find-assets-in-Ada-Studio).
+
 Ada AI on desktop can connect user-configured local MCP stdio executables from
 **Settings → Agents → Local MCP servers**. Studio keeps launch settings and tool
 selections on the desktop. Discover and describe in Ask, Plan or Build, and use

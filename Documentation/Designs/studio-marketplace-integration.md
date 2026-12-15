@@ -75,6 +75,14 @@ in Studio. [Unity package downloads](https://docs.unity.com/en-us/asset-store/do
   families that supported clients offer. Keep legacy clients on the present compatibility path.
   Verify with a hosted test deployment before enabling the new capabilities in production.
 
+### Role search and compatibility evidence
+
+The [Ada AI hybrid search specification](../../specs/031-store-hybrid-search/spec.md)
+extends the public Store and hosted tool contracts. AssetStore owns ranking, scoped
+compatibility evidence and transactional public visibility. The hosted and MCP
+tools share role search with an explicit text fallback. The marketplace browse
+path retains its own sort and pagination contract.
+
 ## Acceptance and documentation
 
 Exercise the live Store in Studio on Windows and macOS, at normal and narrow widths, in

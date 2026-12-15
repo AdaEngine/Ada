@@ -297,9 +297,14 @@
       },
       {
         "kind": "text",
-        "text": "Search the public catalog, choose a category, and sort the results. Select a cover to see\nthe author, license, and other gallery images. Use **Download ZIP** to save the\npackage into a folder you choose. To inspect a model, extract the archive and use\n**Preview local GLB** to open a compatible file. Tools with Studio plugin packages\ncan be added using **Install local plugin ZIP** and the usual project permissions.",
+        "text": "Search the public catalog, choose a category, and sort the results. For a game idea,\nask Ada AI to find assets by role.\nSelect a cover to see\nthe author, license, and other gallery images. Use **Download ZIP** to save the\npackage into a folder you choose. To inspect a model, extract the archive and use\n**Preview local GLB** to open a compatible file. Tools with Studio plugin packages\ncan be added using **Install local plugin ZIP** and the usual project permissions.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Ada AI to find assets by role",
+            "destination": "CloudAI"
+          }
+        ]
       },
       {
         "kind": "text",
@@ -7640,7 +7645,37 @@
       },
       {
         "kind": "text",
-        "text": "With a compatible Ada Cloud connection on Windows or macOS, ask Ada AI to find a\npublic Ada Asset Store listing and report its title, author, and license. Open the\n**Ada Asset Store** tab to download a ZIP yourself. For saved Fab or Unity listings,\nenable the External Asset Library and grant it AI access in Studio Tools.",
+        "text": "With a compatible Ada Cloud connection on Windows or macOS, try either prompt:",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "> Find platforms, a playable character, a backdrop, and sound for a space\n> platformer. Include the license and any checked Ada Studio compatibility.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "> Найди платформы, героя, фон и звук для космического платформера. Укажи\n> лицензию и проверенную совместимость с Ada Studio.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Ada AI searches the public Ada Asset Store for each role and reports any gaps.\nMention requirements such as GLB format or a particular license to filter results.\nCompatibility evidence names the importer, version and platform it covers. An\nasset can declare a format while its compatibility is still marked unknown.\nWhen semantic search is unavailable, the Store still searches listing text.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Desktop MCP clients can call `editor.store.search_role` once per role and\n`editor.store.asset` for details. For example, search for space platforms\nwith `{\"query\":\"space platforms\",\"limit\":3}`. The reply shows\n`semanticParticipated` and `legacyFallback` where applicable. An older Store\ncan offer text lookup, while unsupported strict filters return an error.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open a listing in **Ada Asset Store** to review its details and download its ZIP.\nFor saved Fab or Unity listings, enable the External Asset Library and grant it\nAI access in Studio Tools.",
         "level": 0,
         "links": []
       },

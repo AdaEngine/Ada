@@ -1,0 +1,7 @@
+# Research
+
+- **Lexical search.** The current browse query uses literal ILIKE on public records. A second versioned route preserves browse clients and avoids changing sorting or counters. Store-local SQL can use RU, EN and simple configurations, with optional trigram matching. A projection triggered by the authoritative records table can follow writes through moderation, deletion and Identity cleanup without an additional dual-write contract.
+- **Vector storage.** Exact cosine search is sufficient for the observed 26-card snapshot. Keep optional vector tables separate from lexical and queue schema. Check the installed extension independently of available extension files. The production database capability is unverified. Qualify against both stock and pinned vector-capable PostgreSQL 17 in disposable environments.
+- **Compatibility.** A Store-controlled evidence row keyed by immutable package identity avoids claims made by publisher-supplied JSON. A mismatch after package replacement naturally yields unknown. Package keys remain server-side.
+- **Hosted contract.** The canonical tool definition is bundled in AdaEngine and embedded into AICommerce. Negotiate the new version without changing old capabilities. Local MCP can use the typed HTTP path without a hosted contract.
+- **Private inference.** Use a bounded CPU E5 runner, local model artifacts, no text egress, and Store-only networking. Inference and optional extension errors degrade to lexical retrieval.

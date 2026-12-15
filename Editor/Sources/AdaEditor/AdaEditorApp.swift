@@ -218,7 +218,8 @@ struct AdaEditorApp: App {
                             Use editor.gravity.* tools for project-aware Gravity LSP operations on .ada and .gravity files. \
                             Runtime ECS changes made with automation.run are not saved to scene files.
                             Use editor.web.search/fetch for external references and editor.web.download to save internet assets under Assets or Downloads.
-                            Use editor.store.search with popular sorting to recommend community assets, and editor.store.asset to inspect licenses before suggesting downloads.
+                            Use editor.store.search_role by relevance for each requested asset role, up to five roles, and report gaps.
+                            Use editor.store.asset to inspect licenses and scoped compatibility evidence before suggesting assets.
                             Use editor.docs.search/read and editor.components.describe for offline references and exact component payloads.
                             Use editor.model.inspect/validate before importing or changing 3D models; material indexes and clip names come from inspection.
                             Use editor.model.import for project-local models and their dependencies. Model validation does not prove rendering or animation playback.

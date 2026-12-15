@@ -55,10 +55,29 @@ assets. The external agent and Web BYOK catalogs use their own contracts.
 
 ## Find assets in Ada Studio
 
-With a compatible Ada Cloud connection on Windows or macOS, ask Ada AI to find a
-public Ada Asset Store listing and report its title, author, and license. Open the
-**Ada Asset Store** tab to download a ZIP yourself. For saved Fab or Unity listings,
-enable the External Asset Library and grant it AI access in Studio Tools.
+With a compatible Ada Cloud connection on Windows or macOS, try either prompt:
+
+> Find platforms, a playable character, a backdrop, and sound for a space
+> platformer. Include the license and any checked Ada Studio compatibility.
+
+> Найди платформы, героя, фон и звук для космического платформера. Укажи
+> лицензию и проверенную совместимость с Ada Studio.
+
+Ada AI searches the public Ada Asset Store for each role and reports any gaps.
+Mention requirements such as GLB format or a particular license to filter results.
+Compatibility evidence names the importer, version and platform it covers. An
+asset can declare a format while its compatibility is still marked unknown.
+When semantic search is unavailable, the Store still searches listing text.
+
+Desktop MCP clients can call `editor.store.search_role` once per role and
+`editor.store.asset` for details. For example, search for space platforms
+with `{"query":"space platforms","limit":3}`. The reply shows
+`semanticParticipated` and `legacyFallback` where applicable. An older Store
+can offer text lookup, while unsupported strict filters return an error.
+
+Open a listing in **Ada Asset Store** to review its details and download its ZIP.
+For saved Fab or Unity listings, enable the External Asset Library and grant it
+AI access in Studio Tools.
 
 ## Connect a local MCP server
 
