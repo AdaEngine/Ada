@@ -108,10 +108,14 @@ actor EditorCloudAgentService: EditorAgentServicing {
         let externalVersion = EditorCloudToolCatalog.externalVersion
         let pluginVersion = EditorCloudToolCatalog.pluginVersion
         let storeVersion = EditorCloudToolCatalog.storeVersion
+        let rankedStoreVersion = EditorCloudToolCatalog.rankedStoreVersion
         let hasStudioPluginTools = host == .desktop && availableTools.contains { $0.name.hasPrefix("editor_plugins_") }
         let hasAssetStoreTools = host == .desktop && availableTools.contains { $0.name == "editor_store_search" }
         let version: Int?
-        if hasAssetStoreTools, connection.supportsAssetStoreTools || connection.toolContract == Int64(storeVersion) {
+        if host == .desktop, availableTools.contains(where: { $0.name == "editor_store_role_search" }),
+           connection.supportsRankedAssetStore || connection.toolContract == Int64(rankedStoreVersion) {
+            version = rankedStoreVersion
+        } else if hasAssetStoreTools, connection.supportsAssetStoreTools || connection.toolContract == Int64(storeVersion) {
             version = storeVersion
         } else if host == .desktop, connection.toolContract == Int64(pluginVersion) || (hasStudioPluginTools && connection.supportsStudioPluginTools) {
             version = pluginVersion
@@ -132,7 +136,7 @@ actor EditorCloudAgentService: EditorAgentServicing {
                 return (version ?? 0) >= pluginVersion && hasStudioPluginTools
             }
             if $0.name.hasPrefix("editor_store_") {
-                return version == storeVersion
+                return version == storeVersion || version == rankedStoreVersion
             }
             if selection != nil {
                 return true

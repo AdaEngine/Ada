@@ -5,6 +5,7 @@ struct EditorCloudToolCatalog: Decodable, Sendable {
     static let externalVersion = 3
     static let pluginVersion = 4
     static let storeVersion = 5
+    static let rankedStoreVersion = 6
 
     enum Host: String, Sendable {
         case desktop, mobile
@@ -201,13 +202,16 @@ struct EditorCloudToolCatalog: Decodable, Sendable {
 
     static func load(version: Int = currentVersion, hasExternalTools: Bool = false, hasStudioPluginTools: Bool = false) throws -> Self {
         let base = try read("AdaAIToolContract", version: currentVersion)
-        guard [externalVersion, pluginVersion, storeVersion].contains(version) else {
+        guard [externalVersion, pluginVersion, storeVersion, rankedStoreVersion].contains(version) else {
             return base
         }
         var families = base.families
         if hasExternalTools { families += try read("AdaAIExternalToolContract", version: externalVersion).families }
         if version >= pluginVersion, hasStudioPluginTools { families += try read("AdaAIStudioPluginContract", version: pluginVersion).families }
         if version == storeVersion { families += try read("AdaAIAssetStoreContract", version: storeVersion).families }
+        if version == rankedStoreVersion {
+            families += try read("AdaAIAssetStoreSearchContract", version: rankedStoreVersion).families
+        }
         return Self(version: version, families: families)
     }
 

@@ -127,7 +127,9 @@ search and selection. Use the tab's close button or **File → Close Editor Tab*
 while the Store is selected to return to the previous document. Select the menu
 item again whenever you want to open the Store.
 
-Search the public catalog, choose a category, and sort the results. Select a cover to see
+Search the public catalog, choose a category, and sort the results. For a game idea,
+ask [Ada AI to find assets by role](doc:StudioCloudAI#Find-assets-in-Ada-Studio).
+Select a cover to see
 the author, license, and other gallery images. Use **Download ZIP** to save the
 package into a folder you choose. To inspect a model, extract the archive and use
 **Preview local GLB** to open a compatible file. Tools with Studio plugin packages

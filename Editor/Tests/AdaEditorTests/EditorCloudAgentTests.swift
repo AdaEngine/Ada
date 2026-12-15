@@ -242,13 +242,20 @@ struct EditorCloudAgentTests {
         #expect(try edit.legacyArguments()["material"].int == 0)
     }
 
-    @Test func storeCatalogOnlyExposesReadOnlyDesktopActions() throws {
-        let version = EditorCloudToolCatalog.storeVersion
+    @Test(arguments: [EditorCloudToolCatalog.storeVersion, EditorCloudToolCatalog.rankedStoreVersion])
+    func storeCatalogOnlyExposesReadOnlyDesktopActions(_ version: Int) throws {
         let catalog = try EditorCloudToolCatalog.load(version: version, hasStudioPluginTools: true)
         let selection = catalog.selection(host: .desktop, planning: true)
         let query: EditorCloudValue = ["action": "search", "arguments": ["query": "bench", "category": "3d"]]
         let search = try selection.resolve(name: "editor_store", input: query)
-        #expect(search.legacyName == "editor_store_search")
+        let ranked = version == EditorCloudToolCatalog.rankedStoreVersion
+        #expect(search.legacyName == (ranked ? "editor_store_role_search" : "editor_store_search"))
+        if ranked {
+            let filtered = try selection.resolve(name: "editor_store", input: [
+                "action": "search", "arguments": ["query": "bench", "verifiedTarget": "studio-1.0-windows-gltf"]
+            ])
+            #expect(filtered.arguments["verifiedTarget"] == "studio-1.0-windows-gltf")
+        }
         #expect(!search.approval)
         #expect(selection.families.contains { $0.name == "editor_plugins" })
         #expect(!catalog.selection(host: .mobile, planning: true).families.contains { $0.name == "editor_store" })
