@@ -45,13 +45,14 @@ AdaEngine is a game engine written in Swift for building 2D and 3D games and use
 
 ## Ada Studio
 
-[Ada Studio](Editor/README.md) is the companion editor for AdaEngine. Create projects, edit code and scenes, and run your games from a desktop or mobile workspace.
+[Ada Studio](https://docs.adaengine.org/adaengine/studioguide/) is the companion editor for AdaEngine. Create projects, edit code and scenes, and run your games from a desktop or mobile workspace.
 
-See the [editor guide](Editor/Documentation/EditorGuide.md#explore-and-edit) for workspace navigation and panel resizing.
-For optional plugins and their Ada AI actions, see [Studio Tools](Editor/Documentation/StudioTools.md)
-and [Ada AI in Studio](Editor/Documentation/CloudAI.md).
+See the [editor guide](https://docs.adaengine.org/adaengine/studioguide/#Explore-and-edit) for workspace navigation and panel resizing.
+For collaboration in the browser, see [Work together in Playground](https://docs.adaengine.org/adaengine/studioweb/#Work-together).
+For optional plugins and their Ada AI actions, see [Studio Tools](https://docs.adaengine.org/adaengine/studiotools/)
+and [Ada AI in Studio](https://docs.adaengine.org/adaengine/studiocloudai/).
 
-See [Studio build targets and launch settings](Editor/Documentation/BuildExport.md) to configure local runs and exports.
+See [Studio build targets and launch settings](https://docs.adaengine.org/adaengine/studiobuildexport/) to configure local runs and exports.
 
 <table>
   <tr>
@@ -84,7 +85,7 @@ Build and install Ada Studio from the repository root:
 bash script/install_studio_macos.sh
 ```
 
-Windows uses the [Studio build prerequisites](Editor/README.md#windows).
+Windows uses the [Studio build prerequisites](https://docs.adaengine.org/adaengine/studiocli/#Windows-x64).
 macOS requires Xcode, XcodeGen and the editor's build dependencies. Both scripts
 build Release and install the complete standalone application. Close Studio before
 updating. Add `-Launch` (Windows) or `--launch` (macOS) to open it after installation.
@@ -104,12 +105,12 @@ Override the destination with `-InstallDirectory` (the app folder) on Windows or
 
 ## 📕 Docs
 
-* **[API Docs](https://docs.adaengine.org/documentation/adaengine/):** Ada's API docs, which are automatically generated from the doc comments in this repo.
+* **[API Docs](https://docs.adaengine.org/adaengine/):** Ada's API docs, which are automatically generated from the doc comments in this repo.
 * **[Tutorials](https://docs.adaengine.org/tutorials/adaengine/)**: Ada's official tutorials with how to start your first project.
-* **Building & Contributing Guides:** [Building](Sources/AdaEngine/AdaEngine.docc/Building.md), [Contributing](Sources/AdaEngine/AdaEngine.docc/Contributing.md)
-* **[Rendering Foundation](Documentation/RenderingFoundation.md)** covers 3D lighting, ambient occlusion, and other rendering features.
-* **[Spatial Upscaling](Documentation/SpatialUpscaling.md)** covers rendering at a reduced resolution and presenting at native size.
-* **[Audio](Documentation/Audio.md)** covers loading sound assets, spatial playback and music.
+* **Building & Contributing Guides:** [Building](https://docs.adaengine.org/adaengine/building/), [Contributing](https://docs.adaengine.org/adaengine/contributing/)
+* **[Rendering Foundation](https://docs.adaengine.org/adaengine/enginerenderingfoundation/)** covers 3D lighting, ambient occlusion, and other rendering features.
+* **[Spatial Upscaling](https://docs.adaengine.org/adaengine/enginespatialupscaling/)** covers rendering at a reduced resolution and presenting at native size.
+* **[Audio](https://docs.adaengine.org/adaengine/engineaudio/)** covers loading sound assets, spatial playback and music.
 * **[Architecture Decision Records](Documentation/ArchitectureDecisions/README.md):** Accepted architectural decisions and their implementation status.
 * **[Playground Mascot](Documentation/Brand/PlaygroundMascot.md):** Character guide, turnaround views and detailed generation prompts.
 
@@ -154,7 +155,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
 ## 🛠️ How to build
 
-See the [Building guide](Sources/AdaEngine/AdaEngine.docc/Building.md) for development and integration steps.
+See the [Building guide](https://docs.adaengine.org/adaengine/building/) for development and integration steps.
 
 Quick start: open `Package.swift` in Xcode 26.3 or build from the command line with `swift build`.
 
@@ -168,8 +169,9 @@ python ada_tool.py install studio --debug  # Debug alongside Release
 ```
 
 Requires Python 3.9+ (`python3` on macOS/Linux if needed). See the
-[CLI guide](Documentation/Tooling.md) for build, WASM, playground and preview commands.
-See the [Studio game CLI guide](Editor/Documentation/CLI.md) for project commands,
+[CLI guide](https://docs.adaengine.org/adaengine/enginetooling/) for build, WASM, playground and preview commands.
+For prebuilt desktop versions, see [Install a Studio release](https://docs.adaengine.org/adaengine/studiocli/#Install-a-Studio-release).
+See the [Studio game CLI guide](https://docs.adaengine.org/adaengine/studiocli/) for project commands,
 device deployment, tests, and editor and agent integration.
 
-For editor interaction testing, see [Studio interaction flows](Editor/Documentation/StudioInteractionFlows.md).
+For editor interaction testing, see [Studio interaction flows](https://docs.adaengine.org/adaengine/studiointeractionflows/).

@@ -170,8 +170,10 @@ extension EditorViewModel {
             }
 
             await MainActor.run {
+                let isShared = EditorSessionController.shared.sharesHostText(path: document.relativePath, workbench: self.workbench)
                 self.workbench.updateTextDocument(id: document.id) { updatedDocument in
-                    guard updatedDocument.content == text else {
+                    let currentText = isShared ? EditorSessionSharedText.normalized(updatedDocument.content) : updatedDocument.content
+                    guard currentText.utf16.elementsEqual(text.utf16) else {
                         return
                     }
                     updatedDocument.completionItems = Array(items.prefix(8))
@@ -184,15 +186,27 @@ extension EditorViewModel {
     }
 
     func applyCompletion(_ item: EditorCompletionItem, to document: EditorTextDocument) {
+        let session = EditorSessionController.shared
+        let isShared = session.sharesHostText(path: document.relativePath, workbench: workbench)
+        let text = isShared ? EditorSessionSharedText.normalized(document.content) : document.content
         guard
             let position = document.completionPosition,
-            let edit = Self.applyingCompletion(item, to: document.content, at: position)
+            let edit = Self.applyingCompletion(item, to: text, at: position)
         else {
             return
         }
 
+        if isShared {
+            guard let current = workbench.textDocument(id: document.id),
+                  current.content.utf8.elementsEqual(document.content.utf8),
+                  session.replaceHostText(current, in: workbench, with: edit.text) == true else {
+                return
+            }
+        }
         workbench.updateTextDocument(id: document.id) { updatedDocument in
-            updatedDocument.content = edit.text
+            if !isShared {
+                updatedDocument.content = edit.text
+            }
             updatedDocument.isDirty = true
             updatedDocument.statusMessage = "Edited"
             updatedDocument.errorMessage = nil
@@ -481,8 +495,10 @@ extension EditorViewModel {
             },
             TextEditorContextMenuItem(title: L10n.text("Rename (Unavailable)")),
         ]
+        let isShared = EditorSessionController.shared.sharesHostText(path: document.relativePath, workbench: workbench)
+        let source = isShared ? EditorSessionSharedText.normalized(document.content) : document.content
         let quickFixes = document.language == .ada
-            ? EditorGravityLanguageService.quickFixes(text: document.content, position: position)
+            ? EditorGravityLanguageService.quickFixes(text: source, position: position)
             : []
         if quickFixes.isEmpty {
             items.append(TextEditorContextMenuItem(title: L10n.text("Code Actions (Unavailable)")))
@@ -500,11 +516,26 @@ extension EditorViewModel {
     }
 
     func applySourceQuickFix(_ fix: EditorSourceQuickFix, to document: EditorTextDocument) {
+        guard let current = workbench.textDocument(id: document.id) else {
+            return
+        }
+        let session = EditorSessionController.shared
+        let isShared = session.sharesHostText(path: current.relativePath, workbench: workbench)
+        if isShared && !current.content.utf8.elementsEqual(document.content.utf8) {
+            return
+        }
+        let source = isShared ? EditorSessionSharedText.normalized(current.content) : current.content
+        guard let updatedText = Self.applyingSourceQuickFix(fix, to: source) else {
+            return
+        }
+        let shared = session.replaceHostText(current, in: workbench, with: updatedText)
+        if shared == false {
+            return
+        }
         workbench.updateTextDocument(id: document.id) { updatedDocument in
-            guard let updatedText = Self.applyingSourceQuickFix(fix, to: updatedDocument.content) else {
-                return
+            if shared == nil {
+                updatedDocument.content = updatedText
             }
-            updatedDocument.content = updatedText
             updatedDocument.isDirty = true
             updatedDocument.statusMessage = "Edited"
             updatedDocument.errorMessage = nil

@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shared editing · Ada Studio and Playground</title>
+  <style>
+    @font-face {
+      font-family: Fira Code;
+      src: url("../../Editor/Sources/AdaEditor/Assets/Fonts/FiraCode-Regular.ttf") format("truetype");
+      font-display: swap;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 22px;
+      color: #dfe1e5;
+      background: #18191d;
+      font: 13px/1.45 "Segoe UI", Arial, sans-serif;
+    }
+    main {
+      max-width: 1236px;
+      margin: auto;
+      display: grid;
+      gap: 20px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    h1 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+    h2 { margin: 0; font-size: 13px; font-weight: 600; }
+    p { margin: 0; }
+    .example {
+      min-width: 0;
+      --background: #1e1f22;
+      --panel: #27292e;
+      --field: #18191d;
+      --border: #42464e;
+      --text: #dfe1e5;
+      --muted: #a4a9b2;
+      --accent: #3574f0;
+      --active: #2a3c5a;
+      --keyword: #b6a1e7;
+      --number: #afcc94;
+      --peer: #4fc3a1;
+    }
+    .web {
+      --background: #171819;
+      --panel: #202123;
+      --field: #171819;
+      --border: #ffffff28;
+      --text: #e9e9ed;
+      --muted: #9a9da5;
+      --accent: #8b80f9;
+      --active: #2d2841;
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+    }
+    .recovery { grid-column: 1 / -1; }
+    .window {
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--background);
+      color: var(--text);
+    }
+    .titlebar, .tabs, .notice, .agent {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+    }
+    .titlebar { justify-content: space-between; }
+    .tabs { gap: 5px; background: var(--background); }
+    .notice { align-items: flex-start; background: var(--active); }
+    .notice > div { flex: 1; }
+    .notice .hint { color: var(--text); }
+    .agent { margin-top: 0; border-top: 1px solid var(--border); border-bottom: 0; justify-content: space-between; }
+    .hint { color: var(--muted); font-size: 12px; }
+    button, textarea {
+      min-height: 28px;
+      font: inherit;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+    }
+    button { background: var(--panel); padding: 3px 9px; cursor: pointer; }
+    button:hover { background: var(--active); border-color: var(--accent); }
+    button:active { background: var(--field); }
+    button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button.primary, button[aria-pressed="true"] { background: var(--active); border-color: var(--accent); }
+    .editor { min-height: 164px; padding: 13px 10px 14px; }
+    pre, textarea {
+      margin: 0;
+      tab-size: 4;
+      font: 12px/1.8 "Fira Code", ui-monospace, monospace;
+    }
+    pre { overflow-x: auto; }
+    .num {
+      display: inline-block;
+      width: 2.4em;
+      padding-right: .9em;
+      color: var(--muted);
+      user-select: none;
+      text-align: right;
+    }
+    .kw { color: var(--keyword); }
+    .lit { color: var(--number); }
+    .local {
+      border-left: 1px solid white;
+      margin-left: 1px;
+    }
+    .remote {
+      border-left: 2px solid var(--peer);
+      margin-left: 2px;
+      padding-left: 4px;
+    }
+    .remote-name {
+      padding: 1px 5px;
+      border-radius: 3px;
+      color: #18191d;
+      background: var(--peer);
+      font: 600 11px/1.3 "Segoe UI", Arial, sans-serif;
+    }
+    .resolution { padding: 10px; }
+    .resolution > .hint { margin-bottom: 9px; }
+    .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .sample label { display: block; margin-bottom: 4px; font-weight: 600; }
+    .sample pre, textarea { width: 100%; padding: 5px 8px; background: var(--field); border: 1px solid var(--border); border-radius: 4px; }
+    textarea { display: block; height: 34px; min-height: 34px; resize: vertical; caret-color: white; }
+    .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+    [hidden] { display: none !important; }
+    @media (max-width: 890px) {
+      main { max-width: 680px; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    }
+    @media (max-width: 500px) {
+      body { padding: 12px; }
+      button { min-height: 44px; }
+      .compare { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="example" aria-labelledby="typing-title">
+      <h1 id="typing-title">Ada Studio · Two people editing</h1>
+      <div class="window">
+        <header class="titlebar">
+          <h2>Forest Runner</h2>
+          <button type="button" aria-pressed="true">Session · 2</button>
+        </header>
+        <div class="tabs" aria-label="Open documents">
+          <button type="button" aria-pressed="true">Player.ada</button>
+          <button type="button" aria-pressed="false">Level.ada</button>
+        </div>
+        <div class="editor" aria-label="Player.ada with local and remote carets">
+<pre><span class="num">1</span><span class="kw">class</span> Player {
+<span class="num">2</span>    <span class="kw">var</span> speed = <span class="lit">6.0</span><span class="remote"><span class="remote-name">Mia</span></span>
+<span class="num">3</span>    <span class="kw">var</span> jumpHeight = <span class="lit">2.5</span><span class="local"></span>
+<span class="num">4</span>}</pre>
+        </div>
+      </div>
+    </section>
+    <section class="example web" aria-labelledby="locked-title">
+      <h1 id="locked-title">Playground · Agent writing to Player.ada</h1>
+      <div class="window">
+        <header class="titlebar">
+          <h2>Forest Runner</h2>
+          <button type="button" aria-pressed="true">Session · 2</button>
+        </header>
+        <div class="tabs" aria-label="Open documents">
+          <button type="button" aria-pressed="true" id="player-tab">Player.ada</button>
+          <button type="button" aria-pressed="false" id="level-tab">Level.ada</button>
+        </div>
+        <div id="player-pane">
+          <div class="notice" role="status">
+            <div>
+              <strong>Mia’s agent is editing this file</strong>
+              <p class="hint">Read only until the agent finishes. Other files are editable.</p>
+            </div>
+          </div>
+          <div class="editor" aria-label="Read-only Player.ada">
+<pre><span class="num">1</span><span class="kw">class</span> Player {
+<span class="num">2</span>    <span class="kw">var</span> speed = <span class="lit">6.0</span>
+<span class="num">3</span>    <span class="kw">var</span> jumpHeight = <span class="lit">2.5</span>
+<span class="num">4</span>}</pre>
+          </div>
+        </div>
+        <div class="editor" id="level-pane" hidden>
+          <label for="level-code">Level.ada</label>
+          <textarea id="level-code">class Level { }</textarea>
+        </div>
+        <section class="agent" aria-label="Agent request">
+          <div>
+            <h2>Agent</h2>
+            <p class="hint" id="agent-status" role="status">Waiting for Mia’s agent to finish editing Player.ada.</p>
+          </div>
+          <button type="button" id="cancel">Cancel request</button>
+        </section>
+      </div>
+    </section>
+    <section class="example recovery" aria-labelledby="recovery-title">
+      <h1 id="recovery-title">Ada Studio · An edit needs review</h1>
+      <div class="window">
+        <header class="titlebar">
+          <h2>Player.ada</h2>
+        </header>
+        <div class="resolution">
+          <p class="hint" id="resolution-status" role="status">Your edit and the agent’s edit changed the same line.</p>
+          <div class="compare" id="comparison">
+            <div class="sample">
+              <label for="shared">Shared text</label>
+              <pre id="shared">var speed = 8.0</pre>
+            </div>
+            <div class="sample">
+              <label for="mine">Your edit · adjust to resolve</label>
+              <textarea id="mine">var speed = 7.0</textarea>
+            </div>
+          </div>
+          <div class="actions" id="recovery-actions">
+            <button type="button" id="keep">Keep shared text</button>
+            <button type="button" id="apply" class="primary">Apply resolution</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script>
+    const playerTab = document.querySelector("#player-tab");
+    const levelTab = document.querySelector("#level-tab");
+    const playerPane = document.querySelector("#player-pane");
+    const levelPane = document.querySelector("#level-pane");
+
+    function selectLevel(levelSelected) {
+      playerTab.setAttribute("aria-pressed", String(!levelSelected));
+      levelTab.setAttribute("aria-pressed", String(levelSelected));
+      playerPane.hidden = levelSelected;
+      levelPane.hidden = !levelSelected;
+    }
+
+    playerTab.addEventListener("click", () => selectLevel(false));
+    levelTab.addEventListener("click", () => selectLevel(true));
+
+    const cancel = document.querySelector("#cancel");
+    cancel.addEventListener("click", () => {
+      cancel.disabled = true;
+      document.querySelector("#agent-status").textContent = "Your agent request was canceled.";
+    });
+
+    function resolve(message) {
+      const status = document.querySelector("#resolution-status");
+      status.textContent = message;
+      status.tabIndex = -1;
+      status.focus();
+      document.querySelector("#comparison").hidden = true;
+      document.querySelector("#recovery-actions").hidden = true;
+    }
+
+    document.querySelector("#keep").addEventListener("click", () => resolve("Shared text kept."));
+    document.querySelector("#apply").addEventListener("click", () => resolve("Your resolution was applied."));
+  </script>
+</body>
+</html>

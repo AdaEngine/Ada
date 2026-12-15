@@ -54,9 +54,19 @@ struct EditorSessionGuest: Sendable {
     private(set) var endReason: EditorSessionEndReason?
     private(set) var participants: [UUID: EditorSessionParticipant] = [:]
     private(set) var ownColor: String?
+    private(set) var editLocks: EditorSessionEditLocks?
+    private(set) var writeLeaseResults: [UUID: EditorSessionWriteLeaseResult] = [:]
+    private var interruptedText: [String: String] = [:]
+
+    var pendingText: [String: String] { interruptedText.merging(textClient.pendingText, uniquingKeysWith: Self.joinDrafts) }
+
     /// Messages to send to the host, in order. The owner drains them.
     var outgoing: [Data] = []
 
+    private let offersEditing: Bool
+    private var editingConfirmed = false
+    private var trackedWriteRequests: Set<UUID> = []
+    private var textClient: EditorSessionTextClient
     private var host: UUID?
     private var nextRevision: Int?
     private var assemblers: [Int: EditorSessionAssembler] = [:]
@@ -65,9 +75,111 @@ struct EditorSessionGuest: Sendable {
     private var unlisted: [UUID: EditorSessionPresence] = [:]
     private var sequence = 0
 
-    init(peerID: UUID, name: String) {
+    init(peerID: UUID, name: String, editing: Bool = false) {
         self.peerID = peerID
         self.name = name
+        self.offersEditing = editing
+        self.textClient = EditorSessionTextClient(author: peerID)
+    }
+
+    var canRequestWriteLease: Bool {
+        state == .live && editingConfirmed && editLocks != nil
+    }
+
+    var canEditSharedText: Bool { canRequestWriteLease }
+
+    mutating func openText(path: String) {
+        guard canEditSharedText, project?.files[path] != nil, let message = textClient.open(path) else {
+            return
+        }
+        queueText(message)
+    }
+
+    func textDocument(path: String) -> EditorSessionTextDocumentView? {
+        textClient.document(path: path)
+    }
+
+    func textLock(path: String) -> EditorSessionEditLock? {
+        Self.textLock(path: path, locks: editLocks)
+    }
+
+    mutating func editText(path: String, changes: [EditorSessionSharedText.Change]) -> Bool {
+        guard canEditSharedText else {
+            return false
+        }
+        let locked = textLock(path: path) != nil
+        let result = textClient.edit(path, changes: changes, locked: locked)
+        queueText(result.message)
+        return result.accepted
+    }
+
+    mutating func deferTextEdit(path: String, base: String, changes: [EditorSessionSharedText.Change]) -> Bool {
+        guard canEditSharedText else {
+            return false
+        }
+        let locked = textLock(path: path) != nil
+        let result = textClient.deferEdit(path, base: base, changes: changes, locked: locked)
+        queueText(result.message)
+        return result.accepted
+    }
+
+    mutating func undoText(path: String, undo: Bool) -> Bool {
+        guard canEditSharedText else {
+            return false
+        }
+        let locked = textLock(path: path) != nil
+        let result = textClient.history(path, undo: undo, locked: locked)
+        queueText(result.message)
+        return result.accepted
+    }
+
+    mutating func rememberTextResolution(path: String, text: String) {
+        textClient.rememberResolution(path, text: text)
+    }
+
+    mutating func resolveTextConflict(path: String, revision: Int, resolution: String?) -> Bool {
+        guard canEditSharedText else {
+            return false
+        }
+        let locked = textLock(path: path) != nil
+        let result = textClient.resolve(path, revision: revision, resolution: resolution, locked: locked)
+        queueText(result.message)
+        return result.accepted
+    }
+
+    private static func textLock(path: String, locks: EditorSessionEditLocks?) -> EditorSessionEditLock? {
+        let pathKey = path.lowercased()
+        return locks?.leases.first {
+            EditorSessionWriteLeasePaths.overlap([pathKey], $0.paths.map { $0.lowercased() })
+        }
+    }
+
+    private mutating func queueText(_ message: EditorSessionTextWire?) {
+        guard let message, let encoded = EditorSessionTextWire.encode(message),
+              encoded.count <= EditorSessionTextWire.frameLimit else {
+            return
+        }
+        outgoing.append(encoded)
+    }
+
+    mutating func submitWriteLease(_ request: EditorSessionWriteLeaseRequest) -> Bool {
+        guard canRequestWriteLease else {
+            return false
+        }
+        switch request {
+        case let .acquire(id, paths):
+            guard EditorSessionWriteLeasePaths.keys(for: paths) != nil,
+                  trackedWriteRequests.contains(id) || trackedWriteRequests.count < EditorSessionWriteLeases.maximumKnownPerPeer else {
+                return false
+            }
+            trackedWriteRequests.insert(id)
+        case .renew, .release:
+            guard trackedWriteRequests.contains(request.id) else {
+                return false
+            }
+        }
+        outgoing.append(EditorSessionMessage.writeLeaseRequest(request))
+        return true
     }
 
     var progress: (received: Int, total: Int)? {
@@ -83,7 +195,7 @@ struct EditorSessionGuest: Sendable {
         }
         self.host = host
         state = .waiting
-        outgoing.append(EditorSessionMessage.hello(name: name))
+        outgoing.append(EditorSessionMessage.hello(name: name, editing: offersEditing))
     }
 
     mutating func disconnected(peer: UUID) {
@@ -102,7 +214,9 @@ struct EditorSessionGuest: Sendable {
     }
 
     mutating func receive(from source: UUID, payload: Data) {
-        guard !state.isOver, source == host else { return }
+        guard !state.isOver, source == host else {
+            return
+        }
         guard let message = EditorSessionMessage.decode(payload) else {
             finish(.failed, reason: .invalidData)
             return
@@ -141,8 +255,24 @@ struct EditorSessionGuest: Sendable {
             }
         }
         switch message {
-        case .admit, .decline, .remove, .snapshotEnd:
+        case let .admit(editing):
+            if offersEditing, editing { editingConfirmed = true }
+        case .decline, .remove, .snapshotEnd:
             break
+        case let .writeLease(result):
+            acceptWriteLease(result)
+        case let .editLocks(locks):
+            if offersEditing, locks.revision > (editLocks?.revision ?? -1) {
+                editLocks = locks
+                let outgoing = textClient.locksChanged { Self.textLock(path: $0, locks: locks) != nil }
+                for message in outgoing { queueText(message) }
+            }
+        case let .text(message):
+            if canEditSharedText {
+                let locked = textLock(path: message.path) != nil
+                let response = textClient.receive(message, locked: locked)
+                queueText(response)
+            }
         case let .roster(version, entries):
             updateRoster(version: version, entries: entries)
         case let .presence(from, presence):
@@ -183,11 +313,25 @@ struct EditorSessionGuest: Sendable {
         try applyCompletedRevisions()
     }
 
+    private mutating func acceptWriteLease(_ result: EditorSessionWriteLeaseResult) {
+        guard editingConfirmed, trackedWriteRequests.contains(result.request) else {
+            return
+        }
+        if let prior = writeLeaseResults[result.request] {
+            guard !prior.state.isTerminal, prior.state != .granted || result.state != .queued else {
+                return
+            }
+        }
+        writeLeaseResults[result.request] = result
+    }
+
     private mutating func applyCompletedRevisions() throws {
         while let revision = nextRevision, let assembler = assemblers[revision], assembler.isComplete {
             let files = try assembler.finish(over: project?.files ?? [:])
             assemblers[revision] = nil
             nextRevision = revision + 1
+            let removed = project?.files.keys.filter { files[$0] == nil } ?? []
+            interruptedText.merge(textClient.discard(paths: removed), uniquingKeysWith: Self.joinDrafts)
             project = EditorSessionProject(title: assembler.title, files: files)
             state = .live
         }
@@ -238,11 +382,20 @@ struct EditorSessionGuest: Sendable {
         state = result
         endReason = reason
         project = nil
+        editLocks = nil
+        interruptedText.merge(textClient.pendingText, uniquingKeysWith: Self.joinDrafts)
+        textClient = EditorSessionTextClient(author: peerID)
+        writeLeaseResults.removeAll()
+        trackedWriteRequests.removeAll()
         outgoing.removeAll()
         assemblers = [:]
         early = []
         unlisted = [:]
         participants = [:]
+    }
+
+    private static func joinDrafts(_ previous: String, _ latest: String) -> String {
+        previous.utf8.elementsEqual(latest.utf8) ? previous : previous + "\n\n" + latest
     }
 
     static func cleanName(_ name: String) -> String? {

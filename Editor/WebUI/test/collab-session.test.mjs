@@ -359,3 +359,184 @@ test("bulk frames are paced below the relay bandwidth limit", async (context) =>
   }
   connection.close();
 });
+
+test("admitted editing peers take turns on overlapping agent write leases", async () => {
+  const relay = new FakeRelay();
+  const host = new HostSession({
+    connection: relay.connection("host", "host"),
+    peerID: "host",
+    name: "Host",
+    editing: true,
+  });
+  relay.host = host;
+  await host.publish(sharedSnapshot(template(3)));
+  const join = async (id, editing = true) => {
+    const guest = new GuestSession({
+      connection: relay.connection(id, "peer"),
+      peerID: id,
+      name: id,
+      editing,
+    });
+    relay.peers.set(id, guest);
+    guest.control({ kind: "ready", peerID: "host" });
+    await settle();
+    host.admit(id);
+    await until(() => guest.state === "live");
+    return guest;
+  };
+  const editor = await join("editor");
+  const waiting = await join("waiting");
+  const another = await join("another");
+  await join("legacy", false);
+  const id = () => crypto.randomUUID();
+  const a = "Sources/Player.ada";
+  const b = "Sources/Level.ada";
+  const c = "Sources/Camera.ada";
+  const first = id(),
+    second = id(),
+    third = id(),
+    independent = id();
+  const response = (request, state) =>
+    relay.log.find(
+      (entry) =>
+        entry.from === "host" &&
+        entry.message.type === "edit.lease" &&
+        entry.message.request === request &&
+        entry.message.state === state,
+    )?.message;
+  const acquire = (peer, request, paths) =>
+    peer.connection.send({ type: "edit.acquire", request, paths });
+
+  acquire(editor, first, [a]);
+  acquire(waiting, second, ["Sources/player.ada", b]);
+  acquire(another, third, [b]);
+  acquire(another, independent, [c]);
+  await settle();
+  assert.ok(
+    response(first, "granted"),
+    "the first admitted agent gets the file lease",
+  );
+  assert.ok(response(second, "queued"), "the intersecting request waits");
+  assert.ok(
+    response(third, "queued"),
+    "a later request cannot overtake the larger write set",
+  );
+  assert.ok(
+    response(independent, "granted"),
+    "a disjoint request makes progress",
+  );
+  assert.equal(response(second, "granted"), undefined);
+  assert.equal(editor.editingLocks.leases.length, 2);
+  assert.equal(
+    relay.log.some(
+      (entry) =>
+        entry.to === "legacy" && entry.message.type.startsWith("edit."),
+    ),
+    false,
+  );
+
+  waiting.connection.send({ type: "edit.release", request: second });
+  await settle();
+  assert.ok(response(second, "released"), "a waiter can cancel its request");
+  assert.ok(
+    response(third, "granted"),
+    "the next intersecting request can proceed",
+  );
+  another.connection.send({
+    type: "edit.release",
+    request: first,
+    generation: response(first, "granted").generation,
+  });
+  await settle();
+  assert.equal(
+    editor.editingLocks.leases.some((lease) => lease.peer === "editor"),
+    true,
+    "one peer cannot release another peer's grant",
+  );
+  editor.connection.close();
+  await settle();
+  assert.equal(
+    another.editingLocks.leases.some((lease) => lease.peer === "editor"),
+    false,
+    "disconnect releases every grant owned by that peer",
+  );
+  host.end();
+});
+
+test("lease expiry and reordered cancellation cannot leave an agent holding the file", async () => {
+  const relay = new FakeRelay();
+  let time = 0;
+  const host = new HostSession({
+    connection: relay.connection("host", "host"),
+    peerID: "host",
+    name: "Host",
+    editing: true,
+    leaseClock: () => time,
+  });
+  relay.host = host;
+  await host.publish(sharedSnapshot(template(3)));
+  const guest = new GuestSession({
+    connection: relay.connection("peer", "peer"),
+    peerID: "peer",
+    name: "Guest",
+    editing: true,
+  });
+  relay.peers.set("peer", guest);
+  guest.control({ kind: "ready", peerID: "host" });
+  await settle();
+  const request = crypto.randomUUID();
+  const path = "Sources/Player.ada";
+  const send = (type, id, fields = {}) =>
+    guest.connection.send({ type: "edit." + type, request: id, ...fields });
+  const result = (id, state) =>
+    relay.log.findLast(
+      (entry) =>
+        entry.from === "host" &&
+        entry.message.type === "edit.lease" &&
+        entry.message.request === id &&
+        entry.message.state === state,
+    )?.message;
+
+  send("acquire", request, { paths: [path] });
+  await settle();
+  assert.equal(
+    result(request, "granted"),
+    undefined,
+    "unadmitted guests cannot acquire leases",
+  );
+  host.admit("peer");
+  await until(() => guest.state === "live");
+  send("release", request);
+  send("acquire", request, { paths: [path] });
+  await settle();
+  assert.ok(
+    result(request, "released"),
+    "cancellation is recorded even if it arrives first",
+  );
+  assert.equal(
+    result(request, "granted"),
+    undefined,
+    "a delayed duplicate must not obtain a grant",
+  );
+
+  const next = crypto.randomUUID();
+  send("acquire", next, { paths: [path] });
+  await settle();
+  const grant = result(next, "granted");
+  assert.ok(grant, "a new request can acquire the file");
+  assert.equal(
+    host.ownsEditLease("peer", next, grant.generation, [path]),
+    true,
+  );
+  time = 300_000;
+  assert.equal(
+    host.ownsEditLease("peer", next, grant.generation, [path]),
+    false,
+    "an expired grant cannot authorize a write even before the expiry timer fires",
+  );
+  send("renew", next, { generation: grant.generation });
+  await settle();
+  assert.ok(result(next, "released"), "an expired grant cannot be renewed");
+  assert.equal(guest.editingLocks.leases.length, 0);
+  host.end();
+});

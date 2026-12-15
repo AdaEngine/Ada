@@ -3,7 +3,7 @@ import { studio } from "./state.js";
 import { useRef, useEffect, useId, useState } from "react";
 import { Icon, Mark, Button, act, entityIcon } from "./controls.jsx";
 import { Assistant } from "./assistant.jsx";
-import { Inspector } from "./inspector.jsx";
+import { Inspector, SceneConflict } from "./inspector.jsx";
 import { Code, Assets } from "./code-assets.jsx";
 import { Dock } from "./dock.jsx";
 import { AddObjectMenu } from "./authoring-menus.jsx";
@@ -14,7 +14,7 @@ import { ViewportInput } from "./viewport-input.jsx";
 import { FollowBanner } from "./session.jsx";
 import { ScenePanelGrip } from "./scene-panel-grip.jsx";
 import { DrawingSurface, DrawingBar } from "./drawing-overlay.jsx";
-import { metadata } from "../documents.js";
+import { metadata, scenePath } from "../documents.js";
 import { t } from "../localization.js";
 import "../agent-stage.css";
 
@@ -43,6 +43,15 @@ function Workspace({ hidden = false }) {
   const docked = viewport && s.dock.open && !s.viewportExpanded;
   const dockTab = (tab) => s.dock.open && s.dock.tab === tab;
   const guest = s.document.readOnly === true;
+  const openScene = s.collab?.canEditSharedScenes
+    ? scenePath(s.snapshot)
+    : null;
+  const sharedScene = s.collab?.sharedScene(openScene);
+  const needsSharedScene = openScene && !sharedScene;
+  const sceneLock = s.collab?.sceneLock(openScene);
+  const sceneEditable = s.sceneEditable ?? !guest;
+  const showConflict =
+    !!sharedScene?.conflict && viewport && !s.viewportExpanded;
   const showFrameRate =
     s.preview.debugFrameRate && s.playing && s.runtime === "ready";
   const starterControls = s.view === "preview" && s.isThirdPersonStarter;
@@ -51,6 +60,10 @@ function Workspace({ hidden = false }) {
     metadata(s.snapshot).inputActions?.some(
       (action) => action.name === "Sprint",
     );
+  useEffect(() => {
+    if (needsSharedScene && viewport && !hidden)
+      s.collab.openSharedScene(openScene);
+  }, [needsSharedScene, openScene, viewport, hidden]);
   useEffect(() => {
     s.preview.host = host.current;
     return () => {
@@ -71,16 +84,19 @@ function Workspace({ hidden = false }) {
     return () => clearTimeout(timer);
   }, [s.document, s.document.contentGeneration, s.view, s.playing, hidden]);
   useEffect(() => {
+    if (viewport && !hidden && !s.playing) s.editorCommand();
+  }, [sceneEditable, viewport, hidden, s.document]);
+  useEffect(() => {
     if (s.composerFocus) setAssistantCollapsed(false);
   }, [s.composerFocus]);
   const showAssistant =
-    !guest &&
+    (!guest || (s.collab?.canEditSharedText && s.view === "assistant")) &&
     !s.repository.current &&
     ((!s.viewportExpanded && s.assistant && s.view === "editor") ||
       s.view === "assistant");
   const showObjects = !s.viewportExpanded && viewport && s.panel === "objects";
   const showInspector =
-    !guest &&
+    (!guest || s.collab?.canEditSharedScenes) &&
     !s.viewportExpanded &&
     s.inspector &&
     s.selected &&
@@ -278,7 +294,7 @@ function Workspace({ hidden = false }) {
                     s.emit();
                   }}
                 />
-                {!s.playing && !guest && (
+                {!s.playing && sceneEditable && (
                   <>
                     {[
                       ["hand", "camera", t("Camera / pan (Q)")],
@@ -334,7 +350,7 @@ function Workspace({ hidden = false }) {
                     <span className="divider" />
                   </>
                 )}
-                {guest && !s.playing && (
+                {!sceneEditable && !s.playing && (
                   <>
                     <Button
                       icon="focus"
@@ -349,18 +365,24 @@ function Workspace({ hidden = false }) {
                     />
                   </>
                 )}
-                {!guest && (
+                {(!guest || sharedScene) && (
                   <>
                     <Button
                       icon="undo"
                       label={t("Undo edit")}
-                      disabled={!s.document.undoStack.length}
+                      disabled={
+                        !sceneEditable ||
+                        !(sharedScene?.undo ?? s.document.undoStack.length)
+                      }
                       onClick={() => s.undo()}
                     />
                     <Button
                       icon="redo"
                       label={t("Redo edit")}
-                      disabled={!s.document.redoStack.length}
+                      disabled={
+                        !sceneEditable ||
+                        !(sharedScene?.redo ?? s.document.redoStack.length)
+                      }
                       onClick={() => s.redo()}
                     />
                   </>
@@ -434,7 +456,7 @@ function Workspace({ hidden = false }) {
       {!viewport && <div className="section-cover" aria-hidden="true" />}
       {(showObjects || showInspector) && (
         <aside
-          className={`scene-sidebar ${showInspector ? "has-inspector" : ""}`}
+          className={`scene-sidebar ${showInspector || showConflict ? "has-inspector" : ""}`}
           aria-label={t("Scene panels")}
         >
           {showObjects && (
@@ -443,7 +465,31 @@ function Workspace({ hidden = false }) {
               hasInspector={!!showInspector}
             />
           )}
-          {showInspector && <Inspector />}
+          {sceneLock && (
+            <p className="shared-text-notice" role="status">
+              {sceneLock.name
+                ? t(
+                    "{0}’s agent is editing this file. You can edit other files.",
+                    sceneLock.name,
+                  )
+                : t("An agent is editing this file. You can edit other files.")}
+            </p>
+          )}
+          {sharedScene && !sharedScene.ready && !sceneLock && (
+            <p className="shared-text-notice" role="status">
+              {sharedScene.unavailable
+                ? t("The shared scene could not be edited.")
+                : t("Syncing shared file…")}
+            </p>
+          )}
+          {showConflict && (
+            <SceneConflict
+              path={openScene}
+              shared={sharedScene}
+              locked={!!sceneLock}
+            />
+          )}
+          {showInspector && <Inspector readOnly={!sceneEditable} />}
         </aside>
       )}
       {showAssistant && (
@@ -492,7 +538,7 @@ function Objects({ heightPreference, hasInspector }) {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            {!s.document.readOnly && <AddObjectMenu />}
+            {(s.sceneEditable ?? !s.document.readOnly) && <AddObjectMenu />}
           </div>
           <div className="tree-heading">
             <Icon name="down" size={11} /> {t("Objects")}{" "}
@@ -522,7 +568,9 @@ function Objects({ heightPreference, hasInspector }) {
           <div className="panel-footnote">
             <Icon name={s.repository.current ? "file" : "cloud"} size={13} />{" "}
             {s.document.readOnly
-              ? t("This session is view only")
+              ? s.collab?.canEditSharedScenes || s.collab?.canEditSharedText
+                ? t("The host saves shared edits")
+                : t("This session is view only")
               : s.repository.current
                 ? t("Changes are saved in this browser")
                 : t("Changes are saved automatically")}

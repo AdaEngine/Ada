@@ -159,3 +159,46 @@
   border-radius: 50%;
   background: var(--peer);
 }
+
+.shared-text-notice,
+.shared-text-review {
+  padding: 0.62rem 0.92rem;
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-strong);
+}
+.shared-text-compare,
+.shared-text-actions {
+  display: flex;
+  gap: 0.55rem;
+  margin-top: 0.48rem;
+}
+.shared-text-compare label {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.shared-text-compare textarea {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.4rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  color: inherit;
+  caret-color: white;
+  font: inherit;
+  font-family: var(--font-mono);
+  resize: vertical;
+}
+.shared-text-compare textarea:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.shared-text-actions {
+  flex-wrap: wrap;
+}
+@media (max-width: 32rem) {
+  .shared-text-compare {
+    flex-direction: column;
+  }
+}

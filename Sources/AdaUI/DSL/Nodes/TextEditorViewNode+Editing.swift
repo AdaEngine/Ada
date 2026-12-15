@@ -158,7 +158,7 @@ extension TextEditorViewNode {
 
     func insertText(_ rawText: String) {
         let inserted = Self.normalizeInputText(plainInlineText(rawText))
-        guard !inserted.isEmpty else {
+        guard !inserted.isEmpty, prepareToEditText() else {
             return
         }
 
@@ -196,6 +196,9 @@ extension TextEditorViewNode {
     }
 
     func insertNewlineWithIndentation() {
+        guard prepareToEditText() else {
+            return
+        }
         let insertionOffset = self.selectionRange.lowerBound
         let lines = self.lines()
         let position = self.position(forOffset: insertionOffset, lines: lines)
@@ -221,15 +224,18 @@ extension TextEditorViewNode {
     }
 
     func replaceSelection(with insertedText: String, in requestedRange: Range<Int>? = nil) {
-        guard environment.textEditorIsEditable else {
+        let hadSharedComposition = sharedComposition != nil
+        guard prepareToEditText() else {
             return
         }
-        let range = requestedRange ?? selectionRange
+        let range = hadSharedComposition ? selectionRange : (requestedRange ?? selectionRange)
         guard !range.isEmpty || !insertedText.isEmpty else {
             return
         }
         let start = index(forOffset: range.lowerBound)
         let end = index(forOffset: range.upperBound)
+        let onEditText = sourceInteraction?.onEditText
+        let sharedBase = onEditText.map { _ in text }
         let lower = text.utf8.distance(from: text.startIndex, to: start)
         let upper = text.utf8.distance(from: text.startIndex, to: end)
         let previous = Snapshot(
@@ -241,10 +247,17 @@ extension TextEditorViewNode {
         let caret = replaceBytes(lower..<upper, with: insertedText)
         selectionAnchor = caret
         selectionHead = caret
-        finishEdit(previous)
+        let accepted = sharedBase.flatMap { base in
+            let change = TextEditorReplacement(range: start.utf16Offset(in: base)..<end.utf16Offset(in: base), text: insertedText)
+            return onEditText?(base, [change])
+        }
+        finishEdit(previous, accepted: accepted)
     }
 
     func deleteBackward() {
+        guard prepareToEditText() else {
+            return
+        }
         if self.hasSelection {
             self.replaceSelection(with: "")
             return
@@ -261,6 +274,9 @@ extension TextEditorViewNode {
     }
 
     func deleteForward() {
+        guard prepareToEditText() else {
+            return
+        }
         if self.hasSelection {
             self.replaceSelection(with: "")
             return
@@ -291,7 +307,7 @@ extension TextEditorViewNode {
     }
 
     func cutSelection() {
-        guard environment.textEditorIsEditable, self.hasSelection else {
+        guard prepareToEditText(), self.hasSelection else {
             return
         }
         self.copySelection()
@@ -299,7 +315,7 @@ extension TextEditorViewNode {
     }
 
     func pasteText() {
-        guard environment.textEditorIsEditable else {
+        guard prepareToEditText() else {
             return
         }
         if environment.textEditorPasteHandler?() == true {
@@ -312,7 +328,10 @@ extension TextEditorViewNode {
     }
 
     func undo() {
-        guard environment.textEditorIsEditable else {
+        guard prepareToEditText() else {
+            return
+        }
+        if sourceInteraction?.onUndoText?(true) == true {
             return
         }
         guard let previous = self.undoStack.popLast() else {
@@ -325,7 +344,10 @@ extension TextEditorViewNode {
     }
 
     func redo() {
-        guard environment.textEditorIsEditable else {
+        guard prepareToEditText() else {
+            return
+        }
+        if sourceInteraction?.onUndoText?(false) == true {
             return
         }
         guard let next = self.redoStack.popLast() else {
@@ -337,7 +359,20 @@ extension TextEditorViewNode {
         self.restore(next)
     }
 
-    func performEdit(_ block: () -> Bool) {
+    private func prepareToEditText() -> Bool {
+        guard environment.textEditorIsEditable else {
+            return false
+        }
+        // A byte edit must start in the shared buffer. Restarting during the
+        // splice could restore the buffer and invalidate the splice's offsets.
+        if sharedComposition != nil {
+            restartInputComposition()
+            requestDisplay()
+        }
+        return true
+    }
+
+    func performEdit(changes: [TextEditorReplacement], _ block: () -> Bool) {
         guard environment.textEditorIsEditable else {
             return
         }
@@ -346,16 +381,23 @@ extension TextEditorViewNode {
             return
         }
 
-        finishEdit(previous)
+        let accepted = changes.isEmpty ? nil : sourceInteraction?.onEditText?(previous.text, changes)
+        finishEdit(previous, accepted: accepted)
     }
 
-    private func finishEdit(_ previous: Snapshot) {
-        rememberUndoSnapshot(previous)
-        self.redoStack.removeAll(keepingCapacity: true)
+    private func finishEdit(_ previous: Snapshot, accepted: Bool?) {
+        if accepted == nil {
+            rememberUndoSnapshot(previous)
+            self.redoStack.removeAll(keepingCapacity: true)
+        } else if accepted == false {
+            applySnapshot(previous)
+        }
 
         self.preferredColumn = nil
         self.clampSelectionToBounds()
-        self.syncBinding()
+        if accepted == nil {
+            self.syncBinding()
+        }
         self.ensureCaretVisibleIfNeeded()
         self.requestDisplay()
     }
@@ -385,6 +427,13 @@ extension TextEditorViewNode {
     }
 
     func restore(_ snapshot: Snapshot) {
+        self.applySnapshot(snapshot)
+        self.syncBinding()
+        self.ensureCaretVisibleIfNeeded()
+        self.requestDisplay()
+    }
+
+    func applySnapshot(_ snapshot: Snapshot) {
         if let range = snapshot.replacingBytes {
             _ = replaceBytes(range, with: snapshot.text)
         } else {
@@ -395,9 +444,6 @@ extension TextEditorViewNode {
         self.selectionHead = snapshot.selectionHead
         self.preferredColumn = nil
         self.clampSelectionToBounds()
-        self.syncBinding()
-        self.ensureCaretVisibleIfNeeded()
-        self.requestDisplay()
     }
 
     func snapshot() -> Snapshot {
