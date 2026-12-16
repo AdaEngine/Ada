@@ -8,8 +8,9 @@ This inventory was originally recorded on **2026-10-04** and subsequently mainta
 
 - Inspector subgroups use explicit export metadata (`group: "Camera/Auto Exposure"`,
   at most four levels) or descriptor `groupPath`; never infer groups from names.
-  Scene hierarchy supports ancestor-preserving name search, empty parent groups,
-  and persisted divider width. Its vertical scroll indicator appears when rows
+  The native scene hierarchy searches entity names and attached component types.
+  Its Components picker filters by exact type and preserves ancestors in search results.
+  The hierarchy also supports empty parent groups and persisted divider width. Its vertical scroll indicator appears when rows
   overflow the viewport. Keep related authored entities under meaningful
   parent groups and account for inherited transforms. See
   [InspectorGroups.md](../../Documentation/InspectorGroups.md).

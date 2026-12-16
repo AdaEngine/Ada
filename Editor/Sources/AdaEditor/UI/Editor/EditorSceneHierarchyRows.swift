@@ -16,6 +16,9 @@ struct EditorSceneHierarchyRowKey: Equatable {
     var isRoot: Bool
     var isRenaming: Bool
     var isDropTarget: Bool
+    var isFiltering: Bool
+    var height: Float
+    var stacksMatchLabel: Bool
     var chrome: Chrome
 }
 

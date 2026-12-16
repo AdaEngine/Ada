@@ -45,6 +45,8 @@ struct EditorSceneHierarchyItem: Equatable, Identifiable, Sendable {
     var resources: [EditorSceneHierarchyResource]
     var prefabSceneReference: String?
     var color: EditorSceneHierarchyColor?
+    var matchedComponentLabel: String?
+    var isSearchContext: Bool
 }
 
 struct EditorSceneHierarchyResource: Equatable, Sendable {
@@ -53,27 +55,73 @@ struct EditorSceneHierarchyResource: Equatable, Sendable {
     var value: String
 }
 
+struct EditorSceneHierarchyComponent: Identifiable {
+    let id: String
+    let label: String
+    let shortName: String
+    let searchNames: [String]
+
+    init(typeName: String, aliases: [String] = [], localize: (String) -> String) {
+        id = typeName
+        shortName = EditorSceneHierarchyModel.shortComponentName(typeName)
+        let isDecal = typeName == String(reflecting: Decal3DSource.self)
+        let displayName = isDecal ? "Decals" : EditorComponentRegistry.descriptor(named: typeName)?.displayName
+        label = displayName.map(localize) ?? shortName
+        searchNames = [typeName, shortName, displayName ?? shortName, label] + aliases + (isDecal ? ["Decal", localize("Decal")] : [])
+    }
+
+    func matches(_ text: String) -> Bool {
+        text.isEmpty || searchNames.contains { $0.localizedStandardContains(text) }
+    }
+}
+
 enum EditorSceneHierarchyModel {
+    private struct SearchMatch {
+        var componentLabel: String?
+    }
+
     /// Label-only panels can omit resource discovery, which walks arbitrary component payloads.
-    static func visibleItems(for model: EditorSceneModel, query: String = "", includesResources: Bool = true) -> [EditorSceneHierarchyItem] {
+    static func visibleItems(
+        for model: EditorSceneModel,
+        query: String = "",
+        componentType: String? = nil,
+        includesResources: Bool = true,
+        localize: (String) -> String = { $0 }
+    ) -> [EditorSceneHierarchyItem] {
         let span = AdaTrace.startSpan("AdaEditor.SceneHierarchy.rows")
         defer { span.end() }
         let entitiesByID = Dictionary(uniqueKeysWithValues: model.entities.map { ($0.id, $0) })
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isFiltering = !search.isEmpty || componentType != nil
         var includedIDs = Set<String>()
-        if !search.isEmpty {
-            for entity in model.entities where entity.name.localizedStandardContains(search) {
+        var directMatches: [String: SearchMatch] = [:]
+        if isFiltering {
+            let identities = componentIdentities(for: model)
+            let requiredType = componentType.flatMap { identities[$0] } ?? componentType
+            let matchingComponents = search.isEmpty ? [:] : Dictionary(
+                uniqueKeysWithValues: componentChoices(identities: identities, localize: localize)
+                    .filter { $0.matches(search) }.map { ($0.id, $0.label) }
+            )
+            for entity in model.entities {
+                let entityTypes = entity.components.keys.lazy.compactMap { identities[$0] }
+                if let requiredType, !entityTypes.contains(requiredType) { continue }
+                if search.isEmpty || entity.name.localizedStandardContains(search) {
+                    directMatches[entity.id] = SearchMatch()
+                } else if let type = entityTypes.filter({ matchingComponents[$0] != nil }).min(),
+                          let label = matchingComponents[type] {
+                    directMatches[entity.id] = SearchMatch(componentLabel: label)
+                } else {
+                    continue
+                }
                 var current: EditorSceneEntity? = entity
-                var ancestors = Set<String>()
-                while let value = current, ancestors.insert(value.id).inserted {
-                    includedIDs.insert(value.id)
+                while let value = current, includedIDs.insert(value.id).inserted {
                     current = value.parent.flatMap { entitiesByID[$0] }
                 }
             }
         }
-        let expandedEntityIDs = search.isEmpty ? Set(model.editor?.expandedEntities ?? []) : includedIDs
+        let expandedEntityIDs = isFiltering ? includedIDs : Set(model.editor?.expandedEntities ?? [])
         let selectedEntityID = model.editor?.selectedEntity
-        let entities = search.isEmpty ? model.entities : model.entities.filter { includedIDs.contains($0.id) }
+        let entities = isFiltering ? model.entities.filter { includedIDs.contains($0.id) } : model.entities
         let childrenByParentID = Dictionary(grouping: entities) { entity in
             entity.parent.flatMap { entitiesByID[$0] == nil ? nil : $0 }
         }
@@ -89,6 +137,7 @@ enum EditorSceneHierarchyModel {
                 expandedEntityIDs: expandedEntityIDs,
                 selectedEntityID: selectedEntityID,
                 includesResources: includesResources,
+                matches: isFiltering ? directMatches : nil,
                 visited: &visited,
                 items: &items
             )
@@ -97,8 +146,32 @@ enum EditorSceneHierarchyModel {
         return items
     }
 
+    static func componentChoices(for model: EditorSceneModel, localize: (String) -> String = { $0 }) -> [EditorSceneHierarchyComponent] {
+        componentChoices(identities: componentIdentities(for: model), localize: localize).sorted {
+            let order = $0.label.localizedStandardCompare($1.label)
+            return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+        }
+    }
+
     static func shortComponentName(_ componentName: String) -> String {
         componentName.components(separatedBy: ".").last ?? componentName
+    }
+
+    private static func componentIdentities(for model: EditorSceneModel) -> [String: String] {
+        let typeNames = model.entities.reduce(into: Set<String>()) { $0.formUnion($1.components.keys) }
+        return Dictionary(uniqueKeysWithValues: typeNames.map { key in
+            let canonicalName = RuntimeTypeRegistry.componentType(named: key).map { String(reflecting: $0) } ?? key
+            return (key, canonicalName)
+        })
+    }
+
+    private static func componentChoices(
+        identities: [String: String],
+        localize: (String) -> String
+    ) -> [EditorSceneHierarchyComponent] {
+        Dictionary(grouping: identities, by: \.value).map { typeName, keys in
+            EditorSceneHierarchyComponent(typeName: typeName, aliases: keys.map(\.key), localize: localize)
+        }
     }
 }
 
@@ -110,6 +183,7 @@ extension EditorSceneHierarchyModel {
         expandedEntityIDs: Set<String>,
         selectedEntityID: String?,
         includesResources: Bool,
+        matches: [String: SearchMatch]?,
         visited: inout Set<String>,
         items: inout [EditorSceneHierarchyItem]
     ) {
@@ -120,6 +194,7 @@ extension EditorSceneHierarchyModel {
         visited.insert(entity.id)
         let children = childrenByParentID[entity.id] ?? []
         let isExpanded = expandedEntityIDs.contains(entity.id)
+        let match = matches?[entity.id]
         items.append(
             EditorSceneHierarchyItem(
                 id: entity.id,
@@ -133,7 +208,9 @@ extension EditorSceneHierarchyModel {
                 componentNames: entity.components.keys.sorted().map(shortComponentName),
                 resources: includesResources ? resources(from: entity) : [],
                 prefabSceneReference: entity.prefabSceneReference,
-                color: entity.hierarchyColor.flatMap(EditorSceneHierarchyColor.init(rawValue:))
+                color: entity.hierarchyColor.flatMap(EditorSceneHierarchyColor.init(rawValue:)),
+                matchedComponentLabel: match?.componentLabel,
+                isSearchContext: matches != nil && match == nil
             )
         )
 
@@ -149,6 +226,7 @@ extension EditorSceneHierarchyModel {
                 expandedEntityIDs: expandedEntityIDs,
                 selectedEntityID: selectedEntityID,
                 includesResources: includesResources,
+                matches: matches,
                 visited: &visited,
                 items: &items
             )
