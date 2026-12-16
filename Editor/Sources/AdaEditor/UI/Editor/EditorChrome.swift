@@ -347,6 +347,7 @@ enum AdaEditorMaterialSymbolFont {
         0xEB82,
         0xEB8E,
         0xEF42,
+        0xEF4F,
         0xEFC9,
         0xF0D3,
         0xF1C4,

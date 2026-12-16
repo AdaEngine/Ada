@@ -10,6 +10,7 @@ struct MobileEditorSceneEditor: View {
 
     @State private var workbench: EditorWorkbenchViewModel
     @State private var inspectorViewModel = EditorInspectorSidebarViewModel()
+    @State private var hierarchySearchActive = false
 
     init(document: EditorSceneDocument, projectRootURL: URL) {
         self.document = document
@@ -29,7 +30,9 @@ struct MobileEditorSceneEditor: View {
         let assets = EditorViewModel.assetsDirectoryURL(for: projectRootURL, fileManager: .default)
         GeometryReader { geometry in
             let usableHeight = max(0, geometry.size.height)
-            let viewportHeight = min(max(220, usableHeight * 0.65), max(0, usableHeight - 144))
+            let tabsHeight: Float = 44
+            let minimumHierarchyHeight: Float = hierarchySearchActive ? 256 : 124
+            let viewportHeight = min(max(220, usableHeight * 0.65), max(0, usableHeight - tabsHeight - minimumHierarchyHeight))
 
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
@@ -38,7 +41,7 @@ struct MobileEditorSceneEditor: View {
                     historyButton(redo: false, documentID: active.id)
                     historyButton(redo: true, documentID: active.id)
                 }
-                .frame(height: 44)
+                .frame(height: tabsHeight)
                 EditorSceneViewportView(
                     document: active,
                     resourceRootURL: assets,
@@ -74,9 +77,10 @@ struct MobileEditorSceneEditor: View {
                     onDuplicateEntity: { workbench.duplicateSceneEntity(documentID: active.id, entityID: $0) },
                     onCopyEntity: { workbench.copySceneEntity(documentID: active.id, entityID: $0) },
                     onPasteEntity: { workbench.pasteSceneEntity(documentID: active.id, parentID: $0) },
-                    onReparentEntity: { workbench.reparentSceneEntity(documentID: active.id, entityID: $0, parentID: $1) }
+                    onReparentEntity: { workbench.reparentSceneEntity(documentID: active.id, entityID: $0, parentID: $1) },
+                    onFilterActiveChange: { hierarchySearchActive = $0 }
                 )
-                .frame(height: max(0, usableHeight - viewportHeight - 44))
+                .frame(height: max(0, usableHeight - viewportHeight - tabsHeight))
                 .accessibilityIdentifier("AdaEditor.Mobile.Scene.Hierarchy")
             }
             .frame(width: geometry.size.width, height: usableHeight, alignment: .top)

@@ -34,9 +34,28 @@ Native editor descriptors set `EditorComponentField.groupPath` explicitly.
 Environment 3D uses authored sections for Auto Exposure, Bloom, Depth of Field,
 Skybox/Starfield and other related settings.
 
-The hierarchy search matches entity names without case sensitivity and includes
-their ancestors, even when those branches were collapsed. Clearing the search
-restores the saved expansion state; searching does not modify the scene.
+## Find objects by their components
+
+Use the search field in the native scene hierarchy to look for part of an
+object name or a component type. For example, type **sprite** to find an
+object called **Flags** with a Sprite component. When a component accounts
+for the match, its name appears on the row. Select **Flags** to open its
+Inspector.
+
+Open **Components** beside the search field to browse the types in the
+current scene. Choose **Sprite** to show objects with that specific type.
+Use the field in the picker to narrow the list, or use the arrow keys and
+Enter to select. Escape closes the picker. The regular search stays
+available for narrowing the results further.
+
+To find decals, type **decal** or choose **Decals**. Select the owner of the
+decals, such as **South Wall**, and open the Decals section in its Inspector.
+Hierarchy search uses components attached to objects in the scene document,
+including disabled objects. Individual decals appear in the Inspector.
+
+Matching objects appear with their ancestors, even when the branches were
+collapsed. Clear the component selection and the search text independently.
+Clearing both restores the saved expansion state.
 
 Use the folder button or **Add Group** in the hierarchy background context menu
 to create an empty parent. **Add Child Group** creates one inside the selected

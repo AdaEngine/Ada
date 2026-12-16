@@ -6124,8 +6124,32 @@
         "links": []
       },
       {
+        "kind": "heading",
+        "text": "Find objects by their components",
+        "level": 2,
+        "links": []
+      },
+      {
         "kind": "text",
-        "text": "The hierarchy search matches entity names without case sensitivity and includes\ntheir ancestors, even when those branches were collapsed. Clearing the search\nrestores the saved expansion state; searching does not modify the scene.",
+        "text": "Use the search field in the native scene hierarchy to look for part of an\nobject name or a component type. For example, type **sprite** to find an\nobject called **Flags** with a Sprite component. When a component accounts\nfor the match, its name appears on the row. Select **Flags** to open its\nInspector.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open **Components** beside the search field to browse the types in the\ncurrent scene. Choose **Sprite** to show objects with that specific type.\nUse the field in the picker to narrow the list, or use the arrow keys and\nEnter to select. Escape closes the picker. The regular search stays\navailable for narrowing the results further.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To find decals, type **decal** or choose **Decals**. Select the owner of the\ndecals, such as **South Wall**, and open the Decals section in its Inspector.\nHierarchy search uses components attached to objects in the scene document,\nincluding disabled objects. Individual decals appear in the Inspector.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Matching objects appear with their ancestors, even when the branches were\ncollapsed. Clear the component selection and the search text independently.\nClearing both restores the saved expansion state.",
         "level": 0,
         "links": []
       },
