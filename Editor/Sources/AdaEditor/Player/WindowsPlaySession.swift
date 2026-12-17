@@ -23,11 +23,13 @@ final class WindowsPlaySession {
     init(editor: EditorViewModel, project: URL) throws {
         let session = UUID()
         let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
+        var environment = ProcessInfo.processInfo.environment
+        environment[EditorLocalization.playerLanguageEnvironmentKey] = EditorLocalization.shared.language.rawValue
         let process = try EditorWindowsProcess(
             executable: executable,
             arguments: ["--ada-window-player", session.uuidString, project.path],
             directory: executable.deletingLastPathComponent(),
-            environment: ProcessInfo.processInfo.environment,
+            environment: environment,
             showsWindow: true
         )
         self.editor = editor

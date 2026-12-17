@@ -6,6 +6,7 @@
 //
 
 import AdaApp
+import AdaAssets
 import AdaECS
 import AdaUtils
 import Foundation
@@ -192,6 +193,7 @@ struct RenderWorldExctractor: FrameDeferringWorldExtractor {
     func exctract(from mainWorld: World, to renderWorld: World) async {
         renderWorld.clear()
         renderWorld.insertResource(MainWorld(world: mainWorld))
+        Self.extractPlaytestFrame(from: mainWorld, to: renderWorld)
         Self.advanceClock(from: mainWorld, to: renderWorld)
         if let primaryWindow = mainWorld.getResource(PrimaryWindowId.self) {
             renderWorld.insertResource(primaryWindow)
@@ -212,6 +214,24 @@ struct RenderWorldExctractor: FrameDeferringWorldExtractor {
         // Reading the main world after extraction would race, so the reference ends here.
         if RenderPipelining.isActive(in: renderWorld) {
             renderWorld.removeResource(MainWorld.self)
+        }
+    }
+
+    private static func extractPlaytestFrame(from main: World, to render: World) {
+        if let metrics = main.getResource(PlaytestRenderMetrics.self), metrics.isEnabled || metrics.recordsCameraOrder {
+            for entity in main.performQuery(EntityQuery(where: .has(Camera.self))) {
+                guard let camera = entity.components[Camera.self], camera.isActive,
+                    case let .texture(handle) = camera.renderTarget,
+                    let texture = handle.asset, texture.isSceneViewSurface else { continue }
+                if let frame = metrics.beginFrame(for: texture) {
+                    render.insertResource(frame)
+                    return
+                }
+                break
+            }
+        }
+        if render.getResource(PlaytestRenderMetrics.Frame.self) != nil {
+            render.removeResource(PlaytestRenderMetrics.Frame.self)
         }
     }
 

@@ -54,8 +54,8 @@ struct WindowsPlayApp: App {
         .windowMode(.windowed)
         .windowResizable(resizable)
         .minimumSize(
-            width: min(640, player.controls.projectSize.width),
-            height: min(420, player.controls.projectSize.height) + EditorGameWindowToolbar.height
+            width: min(320, player.controls.projectSize.width),
+            height: min(240, player.controls.projectSize.height) + EditorGameWindowToolbar.height
         )
     }
 }

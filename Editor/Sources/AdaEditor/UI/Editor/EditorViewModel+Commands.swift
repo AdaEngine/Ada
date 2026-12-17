@@ -542,7 +542,8 @@ extension EditorViewModel {
             let runtimeView = try EditorAdaScriptProjectRuntimeView(
                 artifact: artifact,
                 controls: controls,
-                diagnosticsOverlay: diagnosticsOverlay
+                diagnosticsOverlay: diagnosticsOverlay,
+                openPerformance: { [weak self] in self?.presentGamePerformance($0) }
             )
             let windowManager = try requireWindowManager()
             adaScriptRuntimeWindow?.close()
@@ -550,7 +551,7 @@ extension EditorViewModel {
             let configuration = UIWindow.Configuration(
                 title: windowTitle,
                 frame: Rect(x: 0, y: 0, width: width, height: height + EditorGameWindowToolbar.height),
-                minimumSize: Size(width: min(640, width), height: min(420, height) + EditorGameWindowToolbar.height),
+                minimumSize: Size(width: min(320, width), height: min(240, height) + EditorGameWindowToolbar.height),
                 mode: .windowed,
                 showsImmediately: false,
                 makeKey: true,
@@ -750,6 +751,11 @@ extension EditorViewModel {
     func presentSceneInspector() {
         toolStrip.activeRightTool = "inspector"
         showRightPanel = true
+    }
+
+    func presentGamePerformance(_ targetID: String) {
+        performance.selectTarget(targetID)
+        performance.isExpanded = true
     }
 
     func stopPlayMode() {

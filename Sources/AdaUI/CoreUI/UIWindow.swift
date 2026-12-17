@@ -588,4 +588,5 @@ extension UIWindow {
 extension Notification.Name {
     public static let adaEngineWindowDidMiniaturize = Notification.Name("AdaEngine.WindowDidMiniaturize")
     public static let adaEngineWindowDidDeminiaturize = Notification.Name("AdaEngine.WindowDidDeminiaturize")
+    public static let adaEngineWindowDidExitFullScreen = Notification.Name("AdaEngine.WindowDidExitFullScreen")
 }

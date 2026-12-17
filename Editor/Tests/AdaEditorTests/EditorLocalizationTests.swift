@@ -20,6 +20,18 @@ struct EditorLocalizationTests {
         #expect(EditorLanguage.resolve(.russian, preferredLanguages: ["en-US"]) == .russian)
     }
 
+    @Test("The window player inherits Studio's language without changing the saved preference")
+    func inheritedPlayerLanguage() throws {
+        let suite = "AdaEditor.Localization.Playtest.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(EditorLanguage.english.rawValue, forKey: EditorLocalization.preferenceKey)
+        let player = EditorLocalization(defaults: defaults, preferredLanguages: ["en"], inheritedLanguage: .russian)
+
+        #expect(player.language == .russian)
+        #expect(EditorLocalization(defaults: defaults).language == .english)
+    }
+
     @Test("Manual choice persists and System restores automatic selection")
     func persistence() throws {
         let suite = "AdaEditor.Localization.Tests.\(UUID().uuidString)"

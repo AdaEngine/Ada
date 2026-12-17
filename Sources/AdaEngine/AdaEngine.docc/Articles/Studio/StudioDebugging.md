@@ -1,5 +1,12 @@
 # Debugging in AdaEditor
 
+## Inspect a running game
+
+In Scene Play or a local AdaScript game window, select **2D** or **3D** and
+click an object to see its live component values in Studio Inspector. Switch
+back to **Input** to play. See [Playtest a game](doc:StudioPlaytesting) for
+frame statistics and playback controls.
+
 ## Implemented: Swift on macOS
 
 Select an executable product and the macOS destination, add a breakpoint in the

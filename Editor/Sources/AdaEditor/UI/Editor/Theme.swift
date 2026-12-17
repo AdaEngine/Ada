@@ -11,6 +11,12 @@ struct EditorThemeColors: Hashable, Sendable {
     var purple: Color
     var danger: Color
 
+    var controlInfo: Color { Color(red: 141 / 255, green: 180 / 255, blue: 1) }
+    var controlPositive: Color { Color(red: 116 / 255, green: 216 / 255, blue: 161 / 255) }
+    var controlWarning: Color { Color(red: 237 / 255, green: 186 / 255, blue: 118 / 255) }
+    var controlInspect: Color { Color(red: 210 / 255, green: 169 / 255, blue: 250 / 255) }
+    var controlDestructive: Color { Color(red: 245 / 255, green: 141 / 255, blue: 146 / 255) }
+
     static let dark = Self(
         background: Color(red: 30 / 255, green: 31 / 255, blue: 34 / 255),
         surface: Color(red: 39 / 255, green: 41 / 255, blue: 46 / 255),

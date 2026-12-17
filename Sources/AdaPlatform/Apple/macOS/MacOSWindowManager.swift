@@ -214,6 +214,16 @@
             }
         }
 
+        override func currentWindowMode(for window: UIWindow) -> UIWindow.Mode {
+            guard let native = window.systemWindow as? NSWindow else {
+                return super.currentWindowMode(for: window)
+            }
+            if native.styleMask.contains(.fullScreen) {
+                return .fullscreen
+            }
+            return native.isZoomed || native.screen?.visibleFrame == native.frame ? .fullScreenWindowed : .windowed
+        }
+
         override func closeWindow(_ window: UIWindow) {
             guard let nsWindow = window.systemWindow as? NSWindow else {
                 fatalError("System window not exist.")
@@ -824,6 +834,7 @@
             }
 
             window.isFullscreen = false
+            NotificationCenter.default.post(name: .adaEngineWindowDidExitFullScreen, object: window)
         }
 
         func windowDidEnterFullScreen(_ notification: Notification) {

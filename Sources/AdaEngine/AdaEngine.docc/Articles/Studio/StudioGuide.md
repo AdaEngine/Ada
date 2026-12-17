@@ -4,6 +4,9 @@ Use the [Shader Editor](doc:StudioShaderEditor) to write Godot or WESL shaders b
 
 Create a project, edit its scenes and run your game on desktop or in the browser.
 
+On desktop, [Playtest a game](doc:StudioPlaytesting) shows how to use Stats,
+pause, change game speed, and inspect live objects.
+
 ## Open or create a project
 
 Use **Create new project** on the welcome screen, or choose **File > Open Project** to open an existing project. AdaScript projects use `.ada` source files. Projects with native Swift code also use Swift Package Manager.

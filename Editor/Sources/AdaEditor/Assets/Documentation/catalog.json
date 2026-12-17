@@ -23,6 +23,17 @@
         "links": []
       },
       {
+        "kind": "text",
+        "text": "On desktop, Playtest a game shows how to use Stats,\npause, change game speed, and inspect live objects.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Playtest a game",
+            "destination": "Playtesting"
+          }
+        ]
+      },
+      {
         "kind": "heading",
         "text": "Open or create a project",
         "level": 2,
@@ -761,7 +772,7 @@
       },
       {
         "kind": "text",
-        "text": "• Ada Studio guide\n• Ada Studio CLI\n• Ada Studio Web\n• Develop Ada Studio for the web\n• Examples in the Studio HUB\n• Large scene loading\n• Git and Lore in Ada Studio\n• Tests and terminal\n• Debugging in AdaEditor\n• Ada Script Language Server\n• Find references from the code editor\n• AdaScript style checks\n• Notifications and Activity\n• Inspector groups and scene hierarchy\n• Edit numeric fields\n• NumberInput for AdaUI and AdaEditor\n• Texture import settings\n• AdaEditor achievements\n• Game Performance panel\n• Studio interaction flows\n• Windows Studio performance\n• Studio tools with .ui panels\n• Tweaks",
+        "text": "• Ada Studio guide\n• Ada Studio CLI\n• Ada Studio Web\n• Develop Ada Studio for the web\n• Examples in the Studio HUB\n• Large scene loading\n• Git and Lore in Ada Studio\n• Tests and terminal\n• Debugging in AdaEditor\n• Playtest a game in Ada Studio\n• Ada Script Language Server\n• Find references from the code editor\n• AdaScript style checks\n• Notifications and Activity\n• Inspector groups and scene hierarchy\n• Edit numeric fields\n• NumberInput for AdaUI and AdaEditor\n• Texture import settings\n• AdaEditor achievements\n• Game Performance panel\n• Studio interaction flows\n• Windows Studio performance\n• Studio tools with .ui panels\n• Tweaks",
         "level": 0,
         "links": [
           {
@@ -799,6 +810,10 @@
           {
             "title": "Debugging in AdaEditor",
             "destination": "https://docs.adaengine.org/adaengine/studiodebugging/"
+          },
+          {
+            "title": "Playtest a game in Ada Studio",
+            "destination": "Playtesting"
           },
           {
             "title": "Ada Script Language Server",
@@ -6261,9 +6276,14 @@
       },
       {
         "kind": "text",
-        "text": "In **Edit Build Targets…**, turn on **Diagnostics overlay** for a local desktop\ntarget, save, and run that target. FPS and frame time appear in the top-left of\nthe game window. The readout passes input through to the game. It shows update\ncadence and mean time between updates, including stalls.",
+        "text": "In **Edit Build Targets…**, turn on **Diagnostics overlay** for a local desktop\ntarget, save, and run that target. In a Studio AdaScript game window, this opens\nStats automatically. You can dismiss and\nreopen it from the toolbar. Compatible Swift apps use a pass-through readout\nof update cadence and mean time between updates, including stalls.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Stats",
+            "destination": "Playtesting"
+          }
+        ]
       },
       {
         "kind": "text",
@@ -6365,6 +6385,107 @@
         "text": "Changing a native Swift compiler also uses its sibling SourceKit-LSP when present\non subsequent toolchain discovery. Reopen the project to refresh an already-running\nlanguage server. Web and Android tools have separate profiles and do not override\nthe native project compiler.",
         "level": 0,
         "links": []
+      }
+    ]
+  },
+  {
+    "id": "Playtesting",
+    "title": "Playtest a game in Ada Studio",
+    "section": "Editor",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioPlaytesting.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Use the desktop player to try a scene, see what the game is rendering, and\ninspect a live object. Open a scene and choose **Scene Play** for a game inside\nStudio, or run a local AdaScript target to open its own game window.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Play, pause and inspect",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Try these steps with the bundled `side-scroller-3d` example. The\nAdaScript gameplay recipes show how to read\nits complete project files in Studio. Follow the example's README to prepare\nits sound assets before testing Mute.",
+        "level": 0,
+        "links": [
+          {
+            "title": "AdaScript gameplay recipes",
+            "destination": "AdaScriptGameplayRecipes"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Start Play and use **Input** to play. Press **Shift–Escape** to release a\n   captured pointer and reach the toolbar.\n2\\. Select the pause icon. **Step** advances one normal simulation update. Use\n   the speed menu to slow to 0.5× or speed up to 2× and resume. FPS continues to\n   use real time at every game speed. **Mute** turns off this game's output\n   until you turn it back on. Already playing audio is controlled separately\n   from simulation pause.\n3\\. Switch the mode control to **3D** and click a visible game object. Studio\n   Inspector shows its current components. Use the eye to hide the gizmo while\n   keeping the same selection. Try **2D** with a sprite scene to see a selection\n   outline and inspect the front sprite in an overlap.\n4\\. Choose **Select entity** to inspect a live entity without pickable geometry.\n   Click empty game space in an inspection mode to clear the selection. Switch\n   back to **Input** to resume game controls. Inspector works with the running\n   game, so selecting, pausing and stepping do not change the saved scene.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Picking follows the order in which the cameras drew the displayed frame. When\na shader changes a drawable's visible shape, **Select entity** lets you choose\nthe exact runtime object from the list.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In a narrow viewport, **More** includes the other game controls and mode\nchoices. The game window keeps the size menu and **Stats** readily accessible.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Open Stats",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Click **Stats** during Play. Open sections for frame cadence, the scene, memory\nand animation. Use Escape or the close button to dismiss the panel.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| Section | What it shows |\n|---|---|\n| Frame | Newly published game images per second, the mean time between them, and sampled main simulation CPU time. |\n| Scene | Live entity count, render size in pixels, and issued game draw commands with submitted triangles and vertex references where measured. The overlay labels partial geometry when a GPU-generated argument prevents a complete count. |\n| Memory | Resident memory of the process that is hosting the game, and game GPU allocations when the renderer reports them. A hosted play session shares Studio's memory figure. |\n| Animation | Playing model and sprite animators and the number of instantiated meshes with skinning. |",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Wait about one second for the first cadence sample. A paused game holds its last\nsample. The game renderer can publish fewer images than the display refreshes.\nWhole-frame GPU time is unavailable on render paths that can time only individual\npasses. An unavailable or partial counter is labeled as such. When this run has\nan associated Studio Performance target, click **Open Performance** for\nrecording and detailed profiling.",
+        "level": 0,
+        "links": [
+          {
+            "title": "recording and detailed profiling",
+            "destination": "https://docs.adaengine.org/adaengine/studioperformancepanel/"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Try a different window size",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In the separate game window, the width and height in the toolbar describe the\ngame content area. Open that menu and choose the project size, an HD preset,\nthe portrait preset, or **Custom**. Enter whole numbers and select **Apply**.\nChoose Windowed, Maximized or Full Screen from the window mode menu when\navailable on your platform. Return to Windowed to restore its previous size.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The **Diagnostics overlay** option in Build & Export\ncan open Stats automatically for a local desktop AdaScript target.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Build & Export",
+            "destination": "BuildExport"
+          }
+        ]
       }
     ]
   },

@@ -24,6 +24,7 @@ struct EditorSceneViewportView: View {
     var sessionViewer: EditorSessionViewerModel?
 
     @State private var performanceSession = EditorGamePerformanceSession()
+    @State private var playtest = EditorGameWindowControls(projectSize: .zero)
     @State var viewportPresentation = EditorViewportPresentation()
     @State var runtimeWarnings: [String] = []
     @State private var playMeshCollisionIssue: String?
@@ -42,9 +43,12 @@ struct EditorSceneViewportView: View {
     @Environment(\.viewProxy) var viewProxy
     @Environment(\.workbenchInspection) private var workbenchInspection
     @Environment(\.cinematicPreview) private var cinematicPreview
+    @Environment(\.openPlayPerformance) private var openPlayPerformance
 
     private var activeCinematicPreview: EditorCinematicViewModel.Preview? {
-        guard isDocumentActive, !isPlayingThisDocument, cinematicPreview?.preview?.documentID == document.id else { return nil }
+        guard isDocumentActive, !isPlayingThisDocument, cinematicPreview?.preview?.documentID == document.id else {
+            return nil
+        }
         return cinematicPreview?.preview
     }
 
@@ -61,6 +65,7 @@ struct EditorSceneViewportView: View {
                 playViewport
                     .onDisappear {
                         performanceSession.stop()
+                        playtest.finish()
                         playMeshCollisionIssue = nil
                     }
             } else {
@@ -76,8 +81,9 @@ struct EditorSceneViewportView: View {
             if hasModels { selectViewportMode(.threeD) }
         }
         .onChange(of: activeCinematicPreview) { _, preview in
-            do { try viewportModel.updateCinematicPreview(preview, assets: resourceRootURL) }
-            catch { cinematicPreview?.message = L10n.tr(error.localizedDescription) }
+            do { try viewportModel.updateCinematicPreview(preview, assets: resourceRootURL) } catch {
+                cinematicPreview?.message = L10n.tr(error.localizedDescription)
+            }
         }
         .onChange(of: inspectorViewModel.shaderPreviewRevision) { _, _ in
             viewportModel.shaderPreview = inspectorViewModel.shaderPreview
@@ -327,24 +333,45 @@ struct EditorSceneViewportView: View {
 
     private var playViewport: some View {
         VStack(spacing: 0) {
-            playToolbar
+            #if os(Windows) || os(macOS) || os(Linux)
+                EditorPlaytestToolbar(
+                    controls: playtest,
+                    onStop: onStop,
+                    bonesVisible: showsBones,
+                    onToggleBones: displayMode == .threeD ? { showsBones.toggle() } : nil
+                )
+                .zIndex(1)
+            #else
+                playToolbar
+            #endif
             GeometryReader { geometry in
                 ZStack(anchor: .bottomLeading) {
                     AdaptiveSceneView(
                         layout: nil,
                         frameCaptureLabel: EditorGameFrameCapture.gameLabel,
                         useSceneCameras: true,
+                        isInteractive: isDocumentActive && playtest.inputEnabled,
                         make: configurePlayWorld,
                         updateContent: { world, deltaTime in
                             world.getResource(EditorSkeleton3DOverlay.self)?.isEnabled = showsBones && displayMode == .threeD
                             if isDocumentActive { _ = updateSession(deltaTime: deltaTime, playing: true) }
                             updatePlayMeshCollisionIssue(in: world)
+                            playtest.refresh()
                         }
                     )
+                    #if os(Windows) || os(macOS) || os(Linux)
+                        .onPrepareRenderedFrame { world, texture in
+                            playtest.prepareFrame(world: world, texture: texture)
+                        }
+                    #endif
                     .id(trackedScenePlay?.id)
                     .frame(width: geometry.size.width, height: geometry.size.height)
-                    sceneControls(size: geometry.size)
                     playStatusBar
+                    #if os(Windows) || os(macOS) || os(Linux)
+                        EditorPlaytestOverlay(controls: playtest, size: geometry.size)
+                    #else
+                        sceneControls(size: geometry.size)
+                    #endif
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
                 .mask(RectangleShape())
@@ -360,6 +387,12 @@ struct EditorSceneViewportView: View {
         // Draws scene overlays into the game frame, so Play and captured frames match.
         app.addPlugin(ViewportUIOverlayPlugin())
         performanceSession.attach(app, title: document.title)
+        #if os(Windows) || os(macOS) || os(Linux)
+            playtest.attach(inspector: inspectorViewModel, onEntitySelected: onSceneInspectorRequested ?? onEntitySelected)
+            playtest.attach(world: app.main)
+            playtest.attachPlaytest(to: app)
+            playtest.setPerformanceAction(target: performanceSession.targetID, open: openPlayPerformance)
+        #endif
         var runtimeInstalled = true
         do {
             try playRuntime?.install(in: &app)
@@ -371,6 +404,11 @@ struct EditorSceneViewportView: View {
                         try input.setInputActions(project.inputActions)
                         app.main.insertResource(input)
                     }
+                    #if os(Windows) || os(macOS) || os(Linux)
+                        if let plugins = try? EditorAdaScriptRuntimePluginResolver.resolve(project.runtime.plugins), plugins.contains(.audio) {
+                            app.addPlugin(plugins.audioPlugin(isolatedOutput: true))
+                        }
+                    #endif
                 }
             }
         } catch {

@@ -47,6 +47,7 @@ For more details and guides, check out the tutorials below.
 - <doc:StudioSourceControl>
 - <doc:StudioWorkbenchPanels>
 - <doc:StudioDebugging>
+- <doc:StudioPlaytesting>
 - <doc:StudioGravityLanguageServer>
 - <doc:StudioCodeReferenceCounts>
 - <doc:StudioAdaScriptLint>
