@@ -49,7 +49,7 @@ final class EditorAgentMCPTools {
     func activate(_ viewModel: EditorViewModel) {
         if self.viewModel !== viewModel { workspaceGeneration &+= 1 }
         self.viewModel = viewModel
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(Linux)
         EditorCLIWorkspaceServer.shared.start(for: viewModel)
         #endif
     }
@@ -60,7 +60,7 @@ final class EditorAgentMCPTools {
         }
         workspaceGeneration &+= 1
         self.viewModel = nil
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(Linux)
         EditorCLIWorkspaceServer.shared.stop()
         #endif
     }

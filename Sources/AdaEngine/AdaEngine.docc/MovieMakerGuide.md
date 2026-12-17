@@ -85,6 +85,12 @@ the original error. The WAV header is updated after every saved frame.
 
 ## Warmup and repeatability
 
+The recorder supports integer frame rates from 1 to 1000 with a 48 kHz stereo
+mix. At 180 FPS, successive frames receive 266 or 267 samples per channel as
+needed. Each second of video therefore carries exactly 48,000 sample frames.
+For interactive scene authoring, AVI/MJPEG or MP4 delivery, use
+[Movie Maker in Ada Studio](doc:StudioMovieMaker).
+
 `warmupFrameCount` renders and advances the mixer before frame zero without saving
 the output. Warmup frames have negative `MovieFrame.index` and `MovieFrame.time`.
 Use warmup for temporal rendering effects and intentional preroll. Await asset

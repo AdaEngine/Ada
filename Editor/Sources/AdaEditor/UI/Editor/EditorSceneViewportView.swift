@@ -41,6 +41,12 @@ struct EditorSceneViewportView: View {
     @Environment(\.theme) var theme
     @Environment(\.viewProxy) var viewProxy
     @Environment(\.workbenchInspection) private var workbenchInspection
+    @Environment(\.cinematicPreview) private var cinematicPreview
+
+    private var activeCinematicPreview: EditorCinematicViewModel.Preview? {
+        guard isDocumentActive, !isPlayingThisDocument, cinematicPreview?.preview?.documentID == document.id else { return nil }
+        return cinematicPreview?.preview
+    }
 
     var body: some View {
         // A declaration is required inside AdaUI's result builder.
@@ -69,6 +75,10 @@ struct EditorSceneViewportView: View {
         .onChange(of: has3DGeometry) { _, hasModels in
             if hasModels { selectViewportMode(.threeD) }
         }
+        .onChange(of: activeCinematicPreview) { _, preview in
+            do { try viewportModel.updateCinematicPreview(preview, assets: resourceRootURL) }
+            catch { cinematicPreview?.message = L10n.tr(error.localizedDescription) }
+        }
         .onChange(of: inspectorViewModel.shaderPreviewRevision) { _, _ in
             viewportModel.shaderPreview = inspectorViewModel.shaderPreview
             if !isPlayingThisDocument {
@@ -84,6 +94,7 @@ struct EditorSceneViewportView: View {
             if revision != nil { _ = viewportModel.reloadSceneRuntimeIfReady(refreshesResources: true) }
         }
         .onDisappear {
+            try? viewportModel.updateCinematicPreview(nil, assets: nil)
             viewportModel.disconnect()
             inspectorViewModel.clearSceneViewportActions(owner: viewportModel)
         }
@@ -506,6 +517,7 @@ struct EditorSceneViewportView: View {
     private func viewportSceneOverlay(width: Float) -> some View {
         let usesFloatingTools = AdaEngineStyleLayoutSpec.usesCompactWorkspace && !isAssetPreview && !usesInlineSceneControls(width: width)
         return ZStack(anchor: .topLeading) {
+            if activeCinematicPreview == nil {
             viewportGridLayer
             EditorSceneUIPreviewSurface(viewportModel: viewportModel)
             viewportGizmoLayer
@@ -515,6 +527,7 @@ struct EditorSceneViewportView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .padding(12)
                     .padding(.top, usesFloatingTools ? 34 : 0)
+            }
             }
         }
         .allowsHitTesting(false)

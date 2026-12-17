@@ -57,7 +57,9 @@ struct EditorCLIInvocation: Sendable {
         case .setup: allowed = common
         case .status: allowed = common
         case .install: allowed = common.union(["destination"])
-        case .command: allowed = common.union(project).union(["path", "revision", "operations-file", "camera-name", "max-dimension"])
+        case .command:
+            allowed = common.union(project).union(["path", "revision", "operations-file", "camera-name", "max-dimension",
+                                                    "sequence-file", "sequence-id", "profile", "name", "job-id", "time"])
         case .projects: allowed = common.union(project).union(["template", "lint", "url", "output"])
         case .agentResources: allowed = common.union(["output"])
         }

@@ -185,6 +185,7 @@ struct EditorWindowContentView: View {
             )
             .foregroundColor(theme.editorColors.text)
             .environment(\.metrics, metrics)
+            .environment(\.cinematicPreview, viewModel.cinematic)
             .overlay(anchor: .bottomTrailing) {
                 EditorNotificationOverlay(model: viewModel, size: geometry.size)
             }

@@ -23,6 +23,9 @@ struct EditorTopToolbar: View {
     var canChangeBuildTarget = true
     var sessionPanelPresented = false
     var onToggleSessionPanel: (() -> Void)?
+    var cinematicOpen = false
+    var onOpenCinematic: (() -> Void)?
+    var onMovieSettings: (() -> Void)?
 
     @Environment(\.metrics) private var metrics
     @Environment(\.theme) private var theme
@@ -65,6 +68,14 @@ struct EditorTopToolbar: View {
                 }
                 runDestinationControls
                 runStopControls
+                if let onOpenCinematic, let onMovieSettings {
+                    toolbarGroup {
+                        EditorSceneToolbarButton(title: "Animation", symbol: "\u{E02C}", identifier: "AdaEditor.Toolbar.Animation",
+                                                 isSelected: cinematicOpen, size: 30, emphasized: true, action: onOpenCinematic)
+                        EditorSceneToolbarButton(title: "Movie Settings", symbol: "\u{E8B8}", identifier: "AdaEditor.Toolbar.MovieSettings",
+                                                 size: 30, emphasized: true, action: onMovieSettings)
+                    }
+                }
             }
             .padding(.trailing, compact ? 8 : 16)
         }
@@ -122,7 +133,7 @@ struct EditorTopToolbar: View {
     }
 
     private var runStopControls: some View {
-        HStack(spacing: compact ? 2 : 4) {
+        toolbarGroup {
             if let onDebug {
                 toolbarActionButton(title: "Debug", symbol: "\u{E868}", color: Color(red: 110 / 255, green: 205 / 255, blue: 126 / 255), action: onDebug)
                     .disabled(!isRunEnabled)
@@ -135,18 +146,18 @@ struct EditorTopToolbar: View {
                 .disabled(!isStopEnabled)
                 .opacity(isStopEnabled ? 1 : 0.45)
         }
-        .frame(width: compact ? nil : metrics.toolbarRunControlsWidth)
+    }
+
+    private func toolbarGroup<Content: View>(@ViewBuilder _ content: @escaping () -> Content) -> some View {
+        HStack(spacing: 2, content: content)
+            .padding(.horizontal, 2)
+            .background { RoundedRectangleShape(cornerRadius: 4).fill(theme.editorColors.surfaceElevated) }
+            .overlay { adaEditorPanelBorder(theme: theme, cornerRadius: 4) }
     }
 
     private func toolbarActionButton(title: String, symbol: String, color: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(symbol)
-                .font(AdaEditorMaterialSymbolFont.font(size: compact ? AdaEngineStyleLayoutSpec.workspaceIconSize : 20))
-                .frame(width: compact ? 26 : 30, height: compact ? 26 : 30)
-        }
-        .foregroundColor(color)
-        .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
-        .accessibilityIdentifier("AdaEditor.Toolbar.\(title)")
+        EditorSceneToolbarButton(title: title, symbol: symbol, identifier: "AdaEditor.Toolbar.\(title)", tint: color,
+                                 size: 30, emphasized: true, action: action)
     }
 }
 

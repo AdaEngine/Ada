@@ -57,6 +57,10 @@ final class EditorSceneViewportModel {
     }
     private var cameraEntityID: Entity.ID?
     private var sceneEnvironmentCameraID: Entity.ID?
+    private var cinematicShot: EditorCinematicSequence.Sample?
+    private var cinematicPlaybackID: UUID?
+    private var cinematicCueTime: Double?
+    private var cinematicSound: [String: AudioPlaybackController] = [:]
     var displayMode: EditorSceneViewportDisplayMode = .twoD
     var renderingMode: EditorSceneViewportRenderingMode = .shaded
     var viewportSize: Size = .zero
@@ -1656,6 +1660,27 @@ extension EditorSceneViewportModel {
             return
         }
 
+        if let shot = cinematicShot, let world, let id = entitiesByEditorID[shot.camera],
+           let owner = world.getEntityByID(id), var source = owner.components[Camera.self], var pose = owner.components[Transform.self] {
+            if let key = shot.pose {
+                pose.position = key.position
+                pose.rotation = key.rotation.normalized
+                if let fov = key.fieldOfView { source.fieldOfViewDegrees = fov }
+            }
+            if let parent = sceneModel?.entities.first(where: { $0.id == shot.camera })?.parent,
+               let matrix = previewMatrix(for: parent) { pose = Transform(matrix: matrix * pose.matrix) }
+            source.projection.updateView(width: max(1, viewportSize.width), height: max(1, viewportSize.height))
+            camera.projection = source.projection
+            camera.backgroundColor = source.backgroundColor
+            camera.clearFlags = source.clearFlags
+            try? camera.setPostEffect(source.postEffect)
+            cameraEntity.components += camera
+            cameraEntity.components += pose
+            let graph: RenderGraph.Label = source.fieldOfViewDegrees > 0 ? .main3D : .main2D
+            cameraEntity.components += owner.components[CameraRenderGraph.self] ?? CameraRenderGraph(subgraphLabel: graph, inputSlot: "view")
+            cameraEntity.components += owner.components[Environment3D.self] ?? Environment3D()
+            return
+        }
         let state = cameraState(for: viewportSize)
         camera.projection = state.projection
         transform = state.transform
@@ -1684,6 +1709,43 @@ extension EditorSceneViewportModel {
         cameraEntity.components += environment
         if let world {
             EditorSceneViewportDepthGrid.centerGrid(at: threeDPosition, entityIDs: depthGridEntityIDs, in: world)
+        }
+    }
+
+    func updateCinematicPreview(_ preview: EditorCinematicViewModel.Preview?, assets: URL?) throws {
+        if cinematicPlaybackID != preview?.playbackID {
+            for player in cinematicSound.values { player.stop() }
+            cinematicSound.removeAll()
+            if cinematicPlaybackID != nil { _ = reloadSceneRuntimeIfReady() }
+            cinematicPlaybackID = preview?.playbackID
+            cinematicCueTime = nil
+        }
+        let defaultCamera = sceneModel.flatMap(EditorCinematicSequence.defaultCamera(in:))
+        cinematicShot = preview.flatMap { $0.sequence.sample(at: $0.time, fallbackCamera: defaultCamera) }
+        applyCamera()
+        guard let preview, preview.playbackID != nil, let world else { return }
+        let cues = preview.sequence.cues(after: cinematicCueTime, through: preview.time)
+        cinematicCueTime = preview.time
+        for cue in cues {
+            guard let id = entitiesByEditorID[cue.entity], let entity = world.getEntityByID(id) else { continue }
+            if cue.kind == .sound {
+                guard let assets, let sound = entity.components[AudioSource.self], sound.source.hasPrefix("@res://") else { continue }
+                let root = assets.resolvingSymlinksInPath().standardizedFileURL
+                let url = root.appendingPathComponent(String(sound.source.dropFirst(7))).resolvingSymlinksInPath().standardizedFileURL
+                guard url.path.hasPrefix(root.path + "/") else { throw EditorCinematicSequence.Failure.missingBinding(cue.entity) }
+                cinematicSound[cue.entity]?.stop()
+                let player = try AudioServer.preparePreview(from: Data(contentsOf: url))
+                player.volume = sound.volume
+                player.setLoop(sound.loops)
+                player.play()
+                cinematicSound[cue.entity] = player
+            } else {
+                try EditorCinematicPlayback.perform(cue, on: entity, in: world)
+            }
+        }
+        if preview.ended {
+            for player in cinematicSound.values { player.stop() }
+            cinematicSound.removeAll()
         }
     }
 

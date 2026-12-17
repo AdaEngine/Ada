@@ -21,6 +21,7 @@ final class EditorViewModel {
     var activeStudioToolTab: EditorStudioToolLauncher?
     let performance = EditorPerformanceModel()
     let movieMaker: EditorMovieMakerModel
+    let cinematic = EditorCinematicViewModel()
     let tests = EditorTestExplorer()
     let terminals = EditorTerminalWorkspace()
     #if canImport(Network) || os(Windows)

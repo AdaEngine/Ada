@@ -4,6 +4,7 @@ import Foundation
 enum EditorSettingsPage {
     static let language = "LANGUAGE"
     static let runtimeEntry = "RUNTIME ENTRY"
+    static let movieMaker = "MOVIE MAKER"
     static let editorDisplay = "EDITOR DISPLAY"
     static let studioTools = "STUDIO TOOLS"
     static let blenderMCP = "BLENDER MCP"
@@ -11,6 +12,7 @@ enum EditorSettingsPage {
     static let imageGeneration = "IMAGE GENERATION"
 
     @MainActor static func title(_ page: String) -> String {
+        if page == movieMaker { return L10n.tr("Movie Maker") }
         if page == blenderMCP {
             return L10n.tr("Blender MCP")
         }
@@ -37,6 +39,9 @@ extension EditorSettingsWindowViewModel {
                 return []
             }
             var pages = ["PROJECT"]
+            #if os(macOS) || os(Windows) || os(Linux)
+            pages.append(EditorSettingsPage.movieMaker)
+            #endif
             if EditorStudioToolsPlatform.current != nil { pages.append(EditorSettingsPage.studioTools) }
             if isAdaScriptProject {
                 pages += [EditorSettingsPage.runtimeEntry, "RUNTIME PROFILE", "FEATURE PLUGINS"]

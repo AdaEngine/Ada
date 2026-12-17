@@ -231,6 +231,7 @@ struct EditorAdaScriptRuntimeEntryPlugin: Plugin {
     var trackedScenePlay: EditorTrackedScenePlay?
     var onInitialSceneLoaded: (@MainActor @Sendable (EditorSceneRuntimeLoadResult) -> Void)?
     var csgProducts: [EditorCSGScene.Product] = []
+    var onInitialScenePrepared: (@MainActor @Sendable (World, EditorSceneRuntimeLoadResult) -> Void)?
 
     func setup(in app: borrowing AppWorlds) {
         guard let navigator = app.main.getResource(SceneNavigator.self) else {
@@ -261,10 +262,12 @@ struct EditorAdaScriptRuntimeEntryPlugin: Plugin {
         var result = EditorSceneFileLoader.load(model: runtimeModel, into: scene.world, sourceURL: sourceURL, resourceRootURL: assetsDirectory)
         EditorCSGScene.install(csgProducts, in: scene.world, result: &result)
         trackedScenePlay?.install(in: scene.world, result: result)
+        onInitialScenePrepared?(scene.world, result)
         navigator.installInitialScene(scene, make: {
             let scene = Scene(name: sceneModel.scene.name)
             var result = EditorSceneFileLoader.load(model: runtimeModel, into: scene.world, sourceURL: sourceURL, resourceRootURL: assetsDirectory)
             EditorCSGScene.install(csgProducts, in: scene.world, result: &result)
+            onInitialScenePrepared?(scene.world, result)
             return scene
         })
         onInitialSceneLoaded?(result)

@@ -269,6 +269,25 @@ Use `--path <scene>` when selecting an open document and
 Each Studio process advertises one current workspace. Use separate Studio
 processes to target multiple projects from the terminal.
 
+### Render a cinematic sequence
+
+With the project and scene open in desktop Studio, discover sequences and render
+one through the workspace command. The job uses the same saved profile and scene
+evaluation as the Animation panel and can run while the viewport is hidden.
+
+```sh
+adastudio command editor.movie get --project ./Castle --format json
+adastudio command editor.movie start --project ./Castle --sequence-id TAKE_ID --profile draft --name castle-draft --format json
+adastudio command editor.movie status --project ./Castle --job-id JOB_ID --format json
+```
+
+Pass `--path Assets/Castle.ascn` to target a different open scene. Pass `--time 4.0`
+on Start for a single framing-only PNG. To edit, take a version-1 object from
+`get` under `sequences`, make a change, and send it as a JSON file using
+`editor.movie apply --revision REVISION --sequence-file sequence.json`. Read a
+fresh revision after each edit. Use `editor.movie cancel --job-id JOB_ID` to
+cancel the current job. MCP exposes the same actions under `editor.movie.*`.
+
 ## Write a project command in AdaScript
 
 Open your project in Ada Studio on Windows or macOS. Save the example function

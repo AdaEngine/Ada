@@ -155,7 +155,8 @@
     "topic": "StudioShaderGraph"
   },
   "Editor/Documentation/MovieMaker.md": {
-    "topic": "StudioMovieMaker"
+    "topic": "StudioMovieMaker",
+    "offline": "StudioMovieMaker"
   },
   "Editor/Documentation/ProceduralRigging.md": {
     "topic": "StudioProceduralRigging"

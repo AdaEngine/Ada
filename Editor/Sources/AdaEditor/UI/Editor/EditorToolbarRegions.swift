@@ -28,8 +28,28 @@ struct EditorTopToolbarRegion: View {
             buildTargets: viewModel.project == nil ? nil : viewModel.buildTargets,
             canChangeBuildTarget: viewModel.canChangeBuildTarget,
             sessionPanelPresented: sessionPanelPresented,
-            onToggleSessionPanel: onToggleSessionPanel
+            onToggleSessionPanel: onToggleSessionPanel,
+            cinematicOpen: viewModel.cinematic.isOpen && viewModel.showBottomPanel && viewModel.toolStrip.activeLeftBottomTool == "animator",
+            onOpenCinematic: cinematicAction,
+            onMovieSettings: movieSettingsAction
         )
+    }
+    private var canShowCinematic: Bool {
+        #if os(macOS) || os(Windows) || os(Linux)
+        viewModel.project != nil
+        #else
+        false
+        #endif
+    }
+
+    private var cinematicAction: (() -> Void)? {
+        guard canShowCinematic else { return nil }
+        return { viewModel.openCinematicPanel() }
+    }
+
+    private var movieSettingsAction: (() -> Void)? {
+        guard canShowCinematic else { return nil }
+        return { viewModel.presentSettings(.project, page: EditorSettingsPage.movieMaker) }
     }
     private var canRun: Bool {
         if viewModel.movieMaker.isBusy { return false }

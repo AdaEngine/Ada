@@ -692,9 +692,11 @@ public enum AdaProjectRunDestination: String, Codable, CaseIterable, Equatable, 
 
 public struct AdaProjectEditor: Codable, Equatable, Sendable {
     public var startupScene: String?
+    public var movieProfiles: EditorMovieProfiles?
 
-    public init(startupScene: String? = nil) {
+    public init(startupScene: String? = nil, movieProfiles: EditorMovieProfiles? = nil) {
         self.startupScene = startupScene
+        self.movieProfiles = movieProfiles
     }
 }
 

@@ -133,6 +133,7 @@ struct EditorSceneModel: Codable, Equatable, Sendable {
     var scene: EditorSceneMetadata
     var entities: [EditorSceneEntity]
     var animations: [EditorAnimationClip]?
+    var cinematics: [EditorCinematicSequence]?
     var editor: EditorSceneState?
 
     init(
@@ -142,6 +143,7 @@ struct EditorSceneModel: Codable, Equatable, Sendable {
         scene: EditorSceneMetadata,
         entities: [EditorSceneEntity],
         animations: [EditorAnimationClip]? = nil,
+        cinematics: [EditorCinematicSequence]? = nil,
         editor: EditorSceneState? = nil
     ) {
         self.format = format
@@ -150,6 +152,7 @@ struct EditorSceneModel: Codable, Equatable, Sendable {
         self.scene = scene
         self.entities = entities
         self.animations = animations
+        self.cinematics = cinematics
         self.editor = editor
     }
 
