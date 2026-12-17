@@ -41,6 +41,7 @@ enum EditorCLIWorkspace {
     static let groups: [String: [String]] = [
         "editor.playmode": ["start", "stop", "status", "capture"],
         "editor.scene": ["list", "get", "apply", "undo"],
+        "editor.movie": ["get", "apply", "start", "status", "cancel"],
     ]
 
     static let projectCommandGroup = "_project.commands"
@@ -87,8 +88,14 @@ enum EditorCLIWorkspace {
 
     static func execute(_ invocation: EditorCLIInvocation, report: inout EditorCLIReport) async throws {
         #if os(Linux)
-        throw EditorCLIError.environment("Live Studio commands are available on macOS and Windows.")
-        #else
+        if invocation.command == .command {
+            guard let group = invocation.operands.first else {
+                report.entries = [["group": "editor.movie"]]
+                return
+            }
+            guard group == "editor.movie" else { throw EditorCLIError.environment("This live Studio command is available on macOS and Windows.") }
+        }
+        #endif
         if invocation.command == .status {
             report.entries = instances().map { ["project": $0.project, "pid": String($0.pid), "instance": $0.id.uuidString] }
             return
@@ -130,7 +137,6 @@ enum EditorCLIWorkspace {
                 "group": .string(group), "name": .string(words[1]), "inputs": .object(invocation.commandArguments.mapValues(Value.string)),
             ])
         }
-        #endif
     }
 
     static func closeProject(at project: URL) async throws -> StudioValue? {
@@ -176,6 +182,16 @@ enum EditorCLIWorkspace {
 
     private static func arguments(_ invocation: EditorCLIInvocation, group: String, action: String) throws -> [String: Value] {
         var result: [String: Value] = [:]
+        if group == "editor.movie" {
+            for (option, key) in [("path", "path"), ("revision", "expectedRevision"), ("sequence-id", "sequenceID"), ("profile", "profile"), ("name", "name"), ("job-id", "jobID")] {
+                if let value = invocation.options[option] { result[key] = .string(value) }
+            }
+            if let path = invocation.options["sequence-file"] { result["sequence"] = try read(Value.self, at: URL(fileURLWithPath: path)) }
+            if let time = invocation.options["time"] {
+                guard let number = Double(time), number.isFinite else { throw EditorCLIError.argument("Expected a finite --time value in seconds.") }
+                result["time"] = try JSONDecoder().decode(Value.self, from: JSONEncoder().encode(number))
+            }
+        }
         if let scene = invocation.options["path"], group == "editor.scene", action != "list" {
             result["path"] = .string(scene)
         }
@@ -226,6 +242,7 @@ struct EditorCLIWindowBinding: UIViewRepresentable {
         }
     }
 }
+#endif
 
 @MainActor
 final class EditorCLIWorkspaceServer {
@@ -247,7 +264,7 @@ final class EditorCLIWorkspaceServer {
             let folder = EditorCLIWorkspace.directory.appendingPathComponent(id.uuidString, isDirectory: true)
             let manager = FileManager.default
             do {
-                #if os(macOS)
+                #if os(macOS) || os(Linux)
                 try manager.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
                 #else
                 try manager.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -325,9 +342,14 @@ final class EditorCLIWorkspaceServer {
     private func call(_ request: EditorCLIWorkspace.Request, workspace: EditorViewModel) async -> EditorCLIWorkspace.Reply {
         let result: CallTool.Result?
         switch (request.group, request.action) {
+        case ("editor.movie", _):
+            do {
+                return .init(result: try EditorCinematicCommands.run(request.action, arguments: request.arguments, workspace: workspace))
+            } catch { return .init(error: error.localizedDescription) }
         case (EditorCLIWorkspace.projectCommandGroup, _):
             return EditorCLIProjectCommands.handle(request, in: workspace)
         case ("projects", "close"):
+            #if os(macOS) || os(Windows)
             guard !workspace.workbench.openDocuments.contains(where: \.isDirty) else {
                 return .init(error: "The workspace has unsaved changes. Save them in Ada Studio before closing the project.")
             }
@@ -341,6 +363,9 @@ final class EditorCLIWorkspaceServer {
                 return .init(error: "Ada Studio could not close the project window.")
             }
             return .init(result: #"{"closed":true}"#)
+            #else
+            return .init(error: "Closing a Studio workspace is available on macOS and Windows.")
+            #endif
         case ("editor.playmode", "status"):
             #if os(Windows)
                 if let player = workspace.windowsPlayer {
@@ -384,5 +409,4 @@ final class EditorCLIWorkspaceServer {
         return .init(result: text)
     }
 }
-#endif
 #endif

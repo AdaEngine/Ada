@@ -573,6 +573,7 @@ struct EditorSettingsWindowView: View {
 
                 if (viewModel.editorViewModel != nil || viewModel.selectedSection == .buildExport || showsACPConnection),
                    viewModel.selectedSection != .achievements,
+                   viewModel.selectedPage != EditorSettingsPage.movieMaker,
                    !viewModel.showsPage(EditorSettingsPage.studioTools), !viewModel.showsPage(EditorSettingsPage.localMCP) {
                     if !viewModel.showsPage(EditorSettingsPage.imageGeneration) {
                         settingsFooter
@@ -772,6 +773,9 @@ struct EditorSettingsWindowView: View {
 
     private func projectSettings(_ editorViewModel: EditorViewModel) -> some View {
         VStack(alignment: .leading, spacing: 0) {
+            settingsGroup(EditorSettingsPage.movieMaker) {
+                EditorMovieProfileSettingsView(viewModel: editorViewModel)
+            }
             settingsGroup(EditorSettingsPage.studioTools) {
                 EditorStudioToolsSettings(host: editorViewModel.studioTools)
             }

@@ -36,6 +36,7 @@ final class EditorMovieMakerRuntime {
     private weak var app: AppWorlds?
     private var loadWarnings: [String] = []
     private var scriptPlugin: AdaScriptPlugin?
+    var cinematic: EditorCinematicPlayback?
 
     init(artifact: EditorAdaScriptProjectBuildArtifact, projectURL: URL) throws {
         projectView = try EditorAdaScriptProjectRuntimeView(artifact: artifact)
@@ -106,17 +107,22 @@ final class EditorMovieMakerRuntime {
             guard let preparedScene else {
                 return
             }
+            try cinematic?.sequence.validate(in: preparedScene.model)
             let entry = EditorAdaScriptRuntimeEntryPlugin(
                 sceneModel: preparedScene.model,
                 assetsDirectory: assetsDirectory,
                 sourceURL: sceneURL,
                 recordsAchievement: false,
                 onInitialSceneLoaded: { [weak self] result in self?.loadWarnings = result.warnings },
-                csgProducts: preparedScene.csgProducts
+                csgProducts: preparedScene.csgProducts,
+                onInitialScenePrepared: { [weak self] world, result in
+                    self?.cinematic?.bind(in: world, result: result)
+                }
             )
             entry.setup(in: app)
             if !loadWarnings.isEmpty { throw EditorMovieMakerError.runtime(loadWarnings.joined(separator: "\n")) }
         }
+        try await cinematic?.prepare(in: world)
         didPrepareScene = true
     }
 

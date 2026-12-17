@@ -247,6 +247,7 @@ enum AdaEditorMaterialSymbolFont {
         0xE7F4,
         0xE001,
         0xE029,
+        0xE02C,
         0xE034,
         0xE037,
         0xE045,
@@ -380,6 +381,22 @@ enum AdaEditorMaterialSymbolFont {
         }
 
         return Font(fontResource: resource, pointSize: size)
+    }
+
+    private static let boldCodepoints: [UInt32] = [
+        0xE034, 0xE037, 0xE045, 0xE047, 0xE145, 0xE256, 0xE3A5, 0xE3AF,
+        0xE429, 0xE5CF, 0xE868, 0xE863, 0xE87B, 0xE89F, 0xE8B8
+    ]
+
+    private static let boldResource = Foundation.Bundle.editor.url(
+        forResource: "MaterialSymbolsRounded-Bold", withExtension: "ttf", subdirectory: "Assets/Fonts"
+    ).flatMap {
+        FontResource.custom(fontPath: $0, emFontScale: 96, includeDefaultCharset: false, additionalCodepoints: boldCodepoints)
+    }
+
+    static func toolbarFont(for symbol: String, size: Double = 18) -> Font {
+        guard let code = symbol.unicodeScalars.first?.value, boldCodepoints.contains(code), let boldResource else { return font(size: size) }
+        return Font(fontResource: boldResource, pointSize: size)
     }
 }
 

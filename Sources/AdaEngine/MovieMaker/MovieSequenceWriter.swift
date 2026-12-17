@@ -69,7 +69,7 @@ actor MovieSequenceWriter {
 
     func append(image: Image, samples: [Float]) throws {
         guard image.width == configuration.width, image.height == configuration.height,
-              samples.count == (48_000 / configuration.framesPerSecond) * 2,
+              samples.count == configuration.audioSampleCount(at: recording.frameCount) * 2,
               samples.allSatisfy(\.isFinite) else { throw MovieMakerError.unreadableFrame }
         let index = String(recording.frameCount)
         let paddedIndex = String(repeating: "0", count: max(0, 8 - index.count)) + index

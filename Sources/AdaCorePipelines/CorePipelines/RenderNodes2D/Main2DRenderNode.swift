@@ -73,7 +73,7 @@ public struct Main2DRenderNode: RenderNode {
                         .init(
                             texture: texture,
                             operation: OperationDescriptor(
-                                loadAction: .clear,
+                                loadAction: camera.clearFlags.contains(.loadExistingColor) && texture === target.outputTexture ? .load : .clear,
                                 storeAction: .store
                             ),
                             clearColor: clearColor

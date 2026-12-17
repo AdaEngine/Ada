@@ -4,7 +4,7 @@
 //
 
 import AdaECS
-import AdaRender
+@_spi(Internal) import AdaRender
 import AdaUtils
 import Math
 
@@ -27,7 +27,8 @@ public struct PrepareLighting2DTexturesSystem {
                 renderViewTarget.lighting2DUsesDeferredTargets = false
                 return
             }
-            let needs = extracted.requiresDeferredPipeline
+            // Compositing over another camera requires the existing shared color attachment.
+            let needs = extracted.requiresDeferredPipeline && !camera.clearFlags.contains(.loadExistingColor)
             guard let mainTexture = renderViewTarget.mainTexture else {
                 renderViewTarget.lighting2DUsesDeferredTargets = false
                 return

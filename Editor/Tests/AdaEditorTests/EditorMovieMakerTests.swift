@@ -26,7 +26,7 @@ struct EditorMovieMakerTests {
     }
 
     @Test(arguments: [
-        ("framesPerSecond", "0"), ("framesPerSecond", "59"), ("framesPerSecond", "text"),
+        ("framesPerSecond", "0"), ("framesPerSecond", "1001"), ("framesPerSecond", "text"),
         ("width", "0"), ("height", "8193"), ("duration", "-1"), ("duration", "nan"),
         ("duration", "1e100"), ("outputPath", "clip.mp4"), ("outputPath", "")
     ])

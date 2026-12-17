@@ -64,6 +64,10 @@ public struct CameraClearFlags: OptionSet, Codable, Sendable {
 
     /// The nothing flag.
     public static let nothing: CameraClearFlags = []
+
+    /// Preserves the color attachment when a 2D camera composites directly over another camera's target.
+    @_spi(Internal)
+    public static let loadExistingColor = Self(rawValue: 1 << 2)
 }
 
 // TODO: We should translate mouse coordinate space to scene coordinate space

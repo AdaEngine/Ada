@@ -38,17 +38,26 @@ public struct MovieRecordingConfiguration: Sendable, Equatable {
         guard outputURL.isFileURL, outputURL.pathExtension.lowercased() == "png" else {
             throw MovieMakerError.invalidConfiguration("Movie output must be a local .png path.")
         }
-        guard (1...1000).contains(framesPerSecond), 48_000 % framesPerSecond == 0 else {
-            throw MovieMakerError.invalidConfiguration("FPS must be in 1...1000 and divide the 48000 Hz audio mix rate.")
+        guard (1...1000).contains(framesPerSecond) else {
+            throw MovieMakerError.invalidConfiguration("FPS must be in 1...1000.")
         }
         guard (1...8192).contains(width), (1...8192).contains(height), frameCount > 0, warmupFrameCount >= 0,
               frameTimeout > .zero else {
             throw MovieMakerError.invalidConfiguration("Use dimensions in 1...8192, a positive frame count and timeout, and nonnegative warmup.")
         }
-        let maximumAudioFrames = UInt64(UInt32.max - 36) / UInt64((48_000 / framesPerSecond) * 4)
-        guard !includesAudio || UInt64(frameCount) <= maximumAudioFrames else {
+        let maxSamples = UInt64(UInt32.max - 36) / 4
+        let maxFrames = ((maxSamples + 1) * UInt64(framesPerSecond) - 1) / 48_000
+        guard !includesAudio || UInt64(frameCount) <= maxFrames else {
             throw MovieMakerError.invalidConfiguration("The recording exceeds the WAV 4 GiB limit; split it into shorter takes.")
         }
+    }
+
+    /// Differences of cumulative PCM sample positions keep audio synchronized even at rates such as 180 FPS.
+    func audioSampleCount(at frameIndex: Int) -> Int {
+        let remainder = frameIndex % framesPerSecond
+        let phase = remainder < 0 ? remainder + framesPerSecond : remainder
+        let rate = 48_000
+        return (phase + 1) * rate / framesPerSecond - phase * rate / framesPerSecond
     }
 
     /// Parses Godot-style capture flags. Returns `nil` unless `--write-movie` is present.

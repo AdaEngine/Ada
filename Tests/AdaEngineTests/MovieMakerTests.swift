@@ -36,7 +36,7 @@ extension Render3DGPUTests {
         @Test(arguments: [
             ["--write-movie"], ["--write-movie", "a.mp4"],
             ["--write-movie", "a.png", "--fixed-fps", "0"],
-            ["--write-movie", "a.png", "--fixed-fps", "59"],
+            ["--write-movie", "a.png", "--fixed-fps", "1001"],
             ["--write-movie", "a.png", "--resolution", "0x720"],
             ["--write-movie", "a.png", "--resolution", "1280xx720"],
             ["--write-movie", "a.png", "--quit-after", "-1"],
@@ -46,6 +46,22 @@ extension Render3DGPUTests {
         ])
         func rejectsInvalidCommandLines(arguments: [String]) {
             #expect(throws: MovieMakerError.self) { try MovieRecordingConfiguration.commandLine(arguments) }
+        }
+
+        @Test func writesExactlyOneSecondOfAudioAt180FPS() async throws {
+            let root = try directory()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let config = MovieRecordingConfiguration(outputURL: root.appendingPathComponent("fast.png"), framesPerSecond: 180, width: 1, height: 1, frameCount: 180)
+            #expect(throws: Never.self) { try config.validate() }
+            let writer = try MovieSequenceWriter(configuration: config)
+            let image = Image(width: 1, height: 1, data: Data([0, 0, 255, 255]), format: .bgra8)
+            for frame in 0..<180 {
+                let samples = ((frame + 1) * 48_000 / 180 - frame * 48_000 / 180) * 2
+                try await writer.append(image: image, samples: Array(repeating: 0.1, count: samples))
+            }
+            _ = try await writer.finish(status: .completed)
+            let audio = try WAVReader().decode(Data(contentsOf: root.appendingPathComponent("fast.wav")))
+            #expect(audio.frameCount == 48_000)
         }
 
         @Test func writesLosslessFramesAndSynchronizedWAVWithoutOverwriting() async throws {

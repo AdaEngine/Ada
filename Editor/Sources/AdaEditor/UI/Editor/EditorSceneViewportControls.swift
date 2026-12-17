@@ -42,7 +42,7 @@ struct EditorSceneViewportControls: View {
             .overlay(anchor: .topLeading) { toolTooltip }
             .padding(.top, displayMode == .twoD ? 38 : 24)
             #else
-            if compact && size.width < 230 {
+            if compact && size.width < 260 {
                 ScrollView(.horizontal, showsIndicators: true) {
                     controlsPill.fixedSize(horizontal: true, vertical: false)
                 }
@@ -179,7 +179,9 @@ struct EditorSceneViewportControls: View {
                 isSelected: active,
                 compact: true,
                 tint: color ?? (active ? theme.editorColors.text : theme.editorColors.muted),
+                size: 30,
                 showsTooltip: showsTooltip,
+                emphasized: true,
                 action: action
             )
         } else {
