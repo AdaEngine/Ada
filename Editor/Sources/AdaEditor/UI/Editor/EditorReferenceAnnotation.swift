@@ -10,7 +10,7 @@ struct EditorReferenceAnnotation: View {
 
     var body: some View {
         if group.locations.isEmpty {
-            label
+            label.allowsHitTesting(false)
         } else {
             ContextMenuButton(items: items) { label }
                 .buttonStyle(EditorPickerRowButtonStyle(theme: theme, cornerRadius: 3))
@@ -31,9 +31,15 @@ struct EditorReferenceAnnotation: View {
         if EditorLocalization.shared.language == .russian {
             let last = count % 10
             let lastTwo = count % 100
-            if (11...14).contains(lastTwo) { return L10n.text("\(count) references") }
-            if last == 1 { return L10n.text("\(count) reference") }
-            if (2...4).contains(last) { return L10n.text("\(count) references (few)") }
+            if (11...14).contains(lastTwo) {
+                return L10n.text("\(count) references")
+            }
+            if last == 1 {
+                return L10n.text("\(count) reference")
+            }
+            if (2...4).contains(last) {
+                return L10n.text("\(count) references (few)")
+            }
         } else if count == 1 {
             return L10n.text("\(count) reference")
         }
@@ -63,7 +69,9 @@ struct EditorReferenceAnnotation: View {
     private static func display(_ reference: EditorSourceReference) -> (title: String, highlight: Range<Int>?) {
         let position = reference.range.start
         let prefix = "\(position.line + 1):\(position.character + 1)  "
-        guard let line = reference.sourceLine else { return (prefix, nil) }
+        guard let line = reference.sourceLine else {
+            return (prefix, nil)
+        }
         let characters = Array(line)
         let start = min(characters.count, max(0, position.character))
         let end = max(start, min(characters.count, reference.range.end.character))
@@ -76,7 +84,6 @@ struct EditorReferenceAnnotation: View {
         return (prefix + leading + String(characters[excerptStart..<excerptEnd]) + trailing, offset..<(offset + end - start))
     }
 }
-
 
 struct EditorReferenceAnnotationLayout: Layout {
     let placements: [TextEditorLineAnnotationPlacement]

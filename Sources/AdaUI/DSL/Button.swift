@@ -227,7 +227,8 @@ final class ButtonViewNode: ViewModifierNode {
     // MARK: - Interaction
 
     override func hitTest(_ point: Point, with event: any InputEvent) -> ViewNode? {
-        guard self.point(inside: point, with: event) else {
+        guard (event as? MouseEvent)?.button != .scrollWheel,
+              self.point(inside: point, with: event) else {
             return nil
         }
         return self

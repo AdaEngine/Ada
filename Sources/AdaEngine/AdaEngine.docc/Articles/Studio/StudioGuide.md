@@ -21,6 +21,8 @@ adjustment in the Inspector and other Studio panels.
 
 The Project Navigator shows project files. Select a source file to edit it, or a `.ascn` scene to open the scene viewport. Use the scene hierarchy to select entities and the Inspector to edit their components. Use **File > New File** to create files and **File > Import Assets** to bring assets into the project.
 
+On desktop, roll the mouse wheel over the code editor or a list to scroll it. You can also drag a visible scrollbar thumb to reach the start or end. In the code editor, dragging the thumb keeps the current caret and text selection. Source reference counts stay clickable while you scroll through the file.
+
 The **Place meshes and add collision** section below covers 3D levels built from GLB assets.
 
 In the editing viewport, use the eye icon in the hierarchy to hide or show
