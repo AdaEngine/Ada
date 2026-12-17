@@ -27,13 +27,26 @@ enum GravityUnresolvedValueAnalyzer {
 
         var scoped: [ScopedName] = []
         for index in tokens.indices {
-            if ["var", "const", "func"].contains(tokens[index].text),
+            if ["var", "const", "func", "let"].contains(tokens[index].text),
                 index + 1 < tokens.count, tokens[index + 1].kind == .identifier,
                 let openBrace = enclosingBrace[index] {
                 scoped.append(ScopedName(
                     name: tokens[index + 1].text,
                     tokenRange: (index + 1)..<(braceEnds[openBrace] ?? tokens.count)
                 ))
+            }
+            if tokens[index].text == "{", let end = braceEnds[index] {
+                var cursor = index + 1
+                var names: [String] = []
+                while cursor + 1 < end, tokens[cursor].kind == .identifier {
+                    names.append(tokens[cursor].text)
+                    if tokens[cursor + 1].text == "in" {
+                        scoped += names.map { ScopedName(name: $0, tokenRange: (index + 1)..<end) }
+                        break
+                    }
+                    guard tokens[cursor + 1].text == "," else { break }
+                    cursor += 2
+                }
             }
             if tokens[index].text == "func" {
                 collectParameters(after: index, tokens: tokens, braceEnds: braceEnds, into: &scoped)

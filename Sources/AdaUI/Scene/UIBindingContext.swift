@@ -7,6 +7,8 @@ import Observation
 public final class UIBindingContext {
     public typealias Action = @MainActor ([String: UIValue]) throws -> Void
     private var values: [String: UIValue]
+    /// The active script generation has scheduler-owned reads. Only its world may replace it.
+    @ObservationIgnored package var requiresWorldReload = false
     @ObservationIgnored private var bindings: [String: Binding<UIValue>] = [:]
     @ObservationIgnored private var handlers: [String: Action] = [:]
     @ObservationIgnored var declaredActions: [String: UIActionSignature] = [:]
@@ -77,6 +79,40 @@ public final class UIBindingContext {
 
     public func on(_ name: String, perform action: @escaping Action) { handlers[name] = action }
     public func hasAction(_ name: String) -> Bool { handlers[name] != nil || parent?.hasAction(name) == true }
+
+    /// Resolve the handler and parameter order once. Events carry only detached values.
+    package func linkedAction(_ name: String, labels: [String]) throws -> @MainActor ([UIValue]) throws -> (@MainActor () -> Void) {
+        guard let action = handlers[name] else {
+            if let parent {
+                return try parent.linkedAction(name, labels: labels)
+            }
+            throw UIDiagnostic("Missing action '\(name)'.")
+        }
+        let parameters = actionSignature(name)?.parameters
+        guard Set(labels).count == labels.count, parameters == nil || parameters?.map(\.name) == labels else {
+            throw UIDiagnostic("Unexpected argument labels for action '\(name)'.")
+        }
+        return { [weak self] values in
+            guard labels.count == values.count else { throw UIDiagnostic("Invalid argument count for '\(name)'.") }
+            if let parameters {
+                for (parameter, value) in zip(parameters, values) where !parameter.type.accepts(value) {
+                    throw UIDiagnostic("Invalid '\(parameter.name)' argument for action '\(name)'.")
+                }
+            }
+            let arguments = Dictionary(uniqueKeysWithValues: zip(labels, values))
+            return { [weak self] in
+                guard let self else {
+                    return
+                }
+                do {
+                    try action(arguments)
+                    revision &+= 1
+                } catch {
+                    report(UIDiagnostic(error.localizedDescription))
+                }
+            }
+        }
+    }
 
     func actionSignature(_ name: String) -> UIActionSignature? {
         declaredActions[name] ?? parent?.actionSignature(name)

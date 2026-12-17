@@ -66,18 +66,30 @@ public enum AdaScriptViewScanner {
 /// A native AdaUI view whose declarative tree is supplied by Ada Script.
 @MainActor
 public struct AdaScriptView: View {
+    private let content: AnyView
+
     /// Creates a view registered by `AdaScriptBuildPlugin`.
     public init(_ identifier: String, catalog: UICatalog = .standard) {
         _ = identifier
         _ = catalog
+        content = AnyView(Text("AdaUI views in AdaScript are temporarily unavailable."))
     }
 
-    /// AdaScript-backed AdaUI views are temporarily unavailable.
+    /// Builds a standalone native struct view. Legacy annotated views remain disabled.
     public init(sources: [AdaScriptSource], identifier: String, catalog: UICatalog = .standard) throws {
-        _ = sources
-        _ = identifier
-        _ = catalog
-        throw AdaScriptError.invalidManifest("AdaUI views in AdaScript are temporarily unavailable.")
+        try self.init(sources: sources, identifier: identifier, registry: NativeViewRegistry(catalog: catalog))
+    }
+
+    /// Resolves Swift factories and root arguments in the supplied host generation.
+    public init(sources: [AdaScriptSource], identifier: String, registry: NativeViewRegistry, inputs: [String: UIValue] = [:]) throws {
+        let session = try NativeViewSession(sources: sources, registry: registry)
+        if session.scripts[identifier]?.inputs.contains(where: { field in
+            field.annotations.contains { $0.name == "State" }
+        }) == true {
+            content = try session.observed(identifier, source: .init(kind: .script, identifier: identifier, inputs: inputs))
+        } else {
+            content = try session.mount(identifier, inputs: inputs)
+        }
     }
 
     /// Rejects legacy preview and build requests for AdaScript-backed views.
@@ -87,9 +99,7 @@ public struct AdaScriptView: View {
         throw AdaScriptError.invalidManifest("AdaUI views in AdaScript are temporarily unavailable.")
     }
 
-    public var body: some View {
-        Text("AdaUI views in AdaScript are temporarily unavailable.")
-    }
+    public var body: AnyView { content }
 }
 
 /// Compatibility entry point retained while the AdaScript UI integration is redesigned.

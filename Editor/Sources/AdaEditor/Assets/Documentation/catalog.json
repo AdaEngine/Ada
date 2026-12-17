@@ -1906,7 +1906,7 @@
       },
       {
         "kind": "text",
-        "text": "• Getting Started with AdaScript\n• AdaScript Basics\n• AdaScript Language\n• AdaScript Annotation Reference\n• AdaScript Libraries\n• Implement Swift protocols in AdaScript",
+        "text": "• Getting Started with AdaScript\n• AdaScript Basics\n• Building native game overlays\n• AdaScript Language\n• AdaScript Annotation Reference\n• AdaScript Libraries\n• Implement Swift protocols in AdaScript",
         "level": 0,
         "links": [
           {
@@ -1916,6 +1916,10 @@
           {
             "title": "AdaScript Basics",
             "destination": "AdaScriptBasics"
+          },
+          {
+            "title": "Building native game overlays",
+            "destination": "NativeGameUI"
           },
           {
             "title": "AdaScript Language",
@@ -5931,6 +5935,17 @@
         "text": "Lay the game out in files",
         "level": 2,
         "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For an experimental camera-independent health display and restart button, see Building native game overlays. Keep screen UI in a separate source file under `Sources` and attach the overlay to the entity that owns the gameplay actions. In desktop Studio, try the isolated Interactive preview with Phone and Wide screen before testing the full scene in Play.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Building native game overlays",
+            "destination": "NativeGameUI"
+          }
+        ]
       },
       {
         "kind": "text",
@@ -14016,6 +14031,242 @@
       {
         "kind": "text",
         "text": "Editor export tests run a real multi-source AOT compiler, link and execute its\narchive from a C host, detach scene payloads, parse the generated player and\ncheck that failure preserves the old export. Separate app/browser validation is\nneeded for rendering and deployment evidence. Browser AudioPlugin uses a\nminiaudio mixer with its device disabled and sends copied Float32 PCM to Web Audio.\nThe export bundles `engine-audio.js` for every product. Output waits for a trusted\npointer/key gesture to resume AudioContext; mixing does not advance while output\nis suspended. WAV data and playback copies use independent owned decoders.\nCloud relay Host/Peer acceptance remains separate validation work.",
+        "level": 0,
+        "links": []
+      }
+    ]
+  },
+  {
+    "id": "NativeGameUI",
+    "title": "Building native game overlays",
+    "section": "AdaScript",
+    "source": "Sources/AdaScripting/AdaScripting.docc/NativeGameUI.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Display a battle result and route a restart button through an entity's UI context.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Declare a panel",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Save the following declarations in `Sources/Battle.ada`. A builder captures the caller's inputs. Calling `content()` places its children inside the native stack.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "struct Panel<Content: View>: View {\n    @ViewBuilder let content: () -> Content\n    var body: some View {\n        VStack(spacing: 4) { content() }\n    }\n}\n\nstruct Battle: View {\n    let result: String\n    let finished: Bool\n    var body: some View {\n        Panel {\n            Text(result)\n            if finished {\n                Button(\"Снова\") { restart() }\n            }\n        }\n    }\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Connect an overlay",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On a host with the native view provider installed, create a `UIComponent` with overlay behaviour. Choose a script source, path `Sources/Battle.ada`, and identifier `Battle`. The overlay draws after the scene camera. Keep the existing `.ui` kind for visual editor documents.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Attach the gameplay script to the same entity. Map the two inputs to its exported fields and the button to a parameterless UI action. Replace `battle` with your script's registered identifier.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "{\n  \"scriptBindings\": {\n    \"result\": { \"script\": \"battle\", \"field\": \"result\" },\n    \"finished\": { \"script\": \"battle\", \"field\": \"finished\" }\n  },\n  \"scriptActions\": {\n    \"restart\": { \"script\": \"battle\", \"method\": \"restart\" }\n  }\n}",
+        "language": "json",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In Studio's JSON text fields, enter each inner object separately. In a Swift host, install the provider with `runtime.enableAdaScript(sourceRoot: projectURL)` and pass the project directory containing `Sources`. Supply a `UIBindingContext` with those values and a handler for `restart` to exercise a scene without gameplay.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Pass several builders to a game panel",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "This second example is a standalone scene fixture. Save it as `Sources/Game.ada` in a separate project. The first trailing block supplies the header. The next block takes the charge as a number. The footer keeps the caller's action bindings, even though the panel chooses where to place the buttons.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@scriptable(id: \"battle.model\", version: 1)\nclass BattleModel {\n    @export var health = 100;\n    @export var charge = 35;\n\n    @uiAction\n    func damage() {\n        health = 0;\n        charge = 0;\n    }\n\n    @uiAction\n    func win() { charge = 100; }\n\n    @uiAction\n    func restart() {\n        health = 100;\n        charge = 35;\n    }\n}\n\nstruct BattlePanel<Header: View, Meter: View, Footer: View>: View {\n    let value: Float\n    @ViewBuilder let header: () -> Header\n    @ViewBuilder let meter: (Float) -> Meter\n    @ViewBuilder let footer: () -> Footer\n\n    var body: some View {\n        VStack(spacing: 8) {\n            header()\n            meter(value)\n            footer()\n        }\n    }\n}\n\nstruct Battle: View {\n    let health: Float\n    let charge: Float\n    var body: some View {\n        BattlePanel(value: charge) {\n            UI(\"Label.ui\").foregroundColor(.white)\n            Rectangle(color: .green).frame(width: health * 2, height: 12)\n        } meter: { amount in\n            Text(\"Заряд\").font(path: \"Fonts/Game.ttf\", size: 24).foregroundColor(.white)\n            Rectangle(color: .orange).frame(width: amount * 2, height: 12)\n        } footer: {\n            if health > 0 {\n                if charge < 100 {\n                    HStack(spacing: 16) {\n                        Button(\"Урон\") { damage() }.padding(9).background(.white)\n                        Button(\"Зарядить\") { win() }.padding(9).background(.white)\n                    }\n                } else {\n                    Text(\"Победа\").foregroundColor(.white)\n                    Button(\"Снова\") { restart() }.padding(9).background(.white)\n                }\n            } else {\n                Text(\"Поражение\").foregroundColor(.white)\n                Button(\"Снова\") { restart() }.padding(9).background(.white)\n            }\n        }\n    }\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Save this visual editor document as `Assets/Label.ui` and add a TrueType font with Cyrillic glyphs at `Assets/Fonts/Game.ttf`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "{\n  \"format\": \"ada.ui\",\n  \"schemaVersion\": 1,\n  \"root\": {\n    \"type\": \"Text\",\n    \"arguments\": { \"text\": { \"value\": \"Здоровье\" } },\n    \"modifiers\": [{ \"type\": \"fontSize\", \"arguments\": { \"value\": { \"value\": 24 } } }]\n  }\n}",
+        "language": "json",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On one entity attach `battle.model` version 1 and a script overlay for `Battle`. Set the initial fields to `health = 100` and `charge = 35`. Bind each input to its namesake field on `battle.model` and map `damage`, `win` and `restart` to the corresponding methods on that instance. Start Play and use Tab to select a button, then press Enter or Space. The damage button empties both bars. The charge button fills the second bar. Restart restores both fields.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Check the preview before Play",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In the desktop editor open the AdaScript source and choose a root view in Preview. A view with required builder closures needs a parent, so preview its caller. The editor reads the open document buffer and sibling source files. It looks for the matching UI component in the pane's retained scene or, when no scene is retained, in the saved entry scene. Without a scene mapping, use property defaults for a standalone preview. Supply a mapped action for buttons that call gameplay methods.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The Studio Web editing viewport reads the saved component values in the scene snapshot. It loads component schemas without creating a gameplay VM. Buttons cannot dispatch actions to the running game. Switch to Play to test the actual battle. When a reload fails, correct the source named in the diagnostic and retry.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Reuse a Swift view",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Annotate a Swift view with `@AdaScriptView`. A type named `Badge` exports `BadgeAdaScript.descriptor`. Pass it to `NativeViewRegistry(exports:)` and supply that registry to `AdaScriptView(sources:identifier:registry:inputs:)`. Each host must compile the Swift type and register its descriptor. Supported scalar inputs are String, Bool, Float and Double.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A Swift container can expose several builders. The first block is unlabeled. Use the Swift property names for the remaining blocks. The macro records each builder's input types and order. The following Swift view can pass a name and a number to a row declared in AdaScript.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@AdaScriptView\nstruct NativeDialog<Header: View, Row: View, Footer: View>: View {\n    @ViewBuilder let header: () -> Header\n    @ViewBuilder let row: (String, Float) -> Row\n    @ViewBuilder let footer: () -> Footer\n\n    var body: some View {\n        VStack {\n            header()\n            row(\"Health\", 10)\n            footer()\n        }\n    }\n}",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "NativeDialog {\n    Text(\"Start\")\n} row: { name, amount in\n    if amount > 0 { Text(name) }\n} footer: {\n    Text(\"End\")\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Choose a collection",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use `ForEach(items, id: \\.id) { item in Text(item.name) }` for a small collection. Use `List(items, id: \\.id) { item in Text(item.name) }` for lazy rows. Each item needs a unique stable key. The host checks keys before creating visible rows. Use a persistent item identifier across reorders.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Read gameplay data",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The interpreted scene host resolves a declared component on the entity that owns the overlay and a resource in its world. Use reflected fields. For example, a `HitPoints` component can export `hp` and a `Round` resource can export `charge`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "struct ScoreHUD: View {\n    @component let health: HitPoints\n    @res let round: Round\n    var body: some View {\n        let shown = max(0, min(health.hp, 100))\n        if shown > 0 && round.charge >= 15 {\n            Text(\"HP \" + String(shown))\n        }\n    }\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The host publishes read-only copies after gameplay updates. For Preview, supply sample objects in the scene inputs, such as `{\"health\":{\"hp\":42},\"round\":{\"charge\":15}}`. Keep gameplay mutations inside exported actions. Use `Button(item.title) { select(id: item.id) }` for a labelled row action. For local interaction, use `@State var selected: Bool = false` and forward `$selected` to an `@Binding` input.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Expressions support scalar arithmetic, comparisons, short-circuit conditions, member access, `count`, `String`, `abs`, `min` and `max`. Run arbitrary gameplay functions in the gameplay script. Rendering uses the last published values and never enters a gameplay VM during layout.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "When a host watches source files, notify its UI runtime with `try runtime.reload(url)`. The host checks affected sibling views before replacing the current mounts. Rejected changes leave their original controls active. On successful reload, obtain fresh actions from the new UI. A container may reuse the same row ID with new values. The previous row callback becomes invalid.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For views that read a component or resource, use `AdaScriptPlugin.reload(sources:in:)` on the running world. This replaces the scheduler's read declarations and the UI together. The file watcher alone cannot add, replace or remove ECS access.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Try a view in desktop Studio",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open the AdaScript source with its scene available. Static shows saved values without executing actions. Choose Interactive to try buttons with a private copy of the scene inputs. The preview accepts bounded assignments and conditions in mapped `@uiAction` methods. Use exported field names and simple expressions such as `hp = max(0, hp - 10);`. Calls into gameplay systems, external services and unsupported operations require Play. The preview does not run the scene startup or update loop.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Choose Desktop, Wide screen, Tablet, Phone or Custom size. Rotation swaps logical width and height. The phone outline guides composition and does not emulate a mobile OS. Fit scales the entire device. Select the percentage for actual size, use the minus and plus controls to zoom, and scroll when the frame exceeds the panel. Tab moves focus and Enter activates a focused button.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Drag the divider or expand the preview across the workbench. Detach it to move the same session to a second monitor. Close the preview window to return it. Refresh rebuilds the source while retaining compatible model values. Reset restores saved inputs. If the rebuild fails, correct the source and refresh again.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Host limits",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "This API is experimental. Use struct views in scene components. Legacy `@view` classes and standalone entry views remain disabled. Check each target host with the intended assets and controls. A portable Studio project ZIP contains editable files. A runnable game also needs a compatible player and its WebAssembly runtime.",
         "level": 0,
         "links": []
       }

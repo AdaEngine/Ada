@@ -6,6 +6,8 @@ The complete game that uses all of them is the bundled example `side-scroller-3d
 
 ## Lay the game out in files
 
+For an experimental camera-independent health display and restart button, see [Building native game overlays](https://docs.adaengine.org/adascripting/nativegameui/). Keep screen UI in a separate source file under `Sources` and attach the overlay to the entity that owns the gameplay actions. In desktop Studio, try the isolated Interactive preview with Phone and Wide screen before testing the full scene in Play.
+
 One responsibility per file, grouped by layer: `Config.ada` (all balance numbers), `Rules.ada` (pure functions), `Components/` (data only), `Systems/` (one `@system` per file), `UI/`, `Tests/`, `Generators/` (asset generator sources as `.txt`, not compiled). Import across files with `import { Name } from "./Path.ada";`. Systems are ordered with `@before(id:)` and `@after(id:)`. Do not write a game as one file.
 
 ```ada

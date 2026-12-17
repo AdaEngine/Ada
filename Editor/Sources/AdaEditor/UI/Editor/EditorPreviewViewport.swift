@@ -6,6 +6,39 @@ import Observation
 final class EditorPreviewControls {
     var zoom: Float = 1
     var isInteractive = false
+    static let devices = ["Desktop", "Wide screen", "Tablet", "Phone", "Custom size"]
+    var preset = "Desktop"
+    var device = Size(width: 1280, height: 720)
+    var fits = true
+    var phone: Bool { preset == "Phone" }
+    let split = EditorPreviewResizeState()
+
+    func choose(_ value: String) {
+        preset = value
+        switch value {
+        case "Desktop": device = Size(width: 1280, height: 720)
+        case "Wide screen": device = Size(width: 1920, height: 810)
+        case "Tablet": device = Size(width: 1024, height: 768)
+        case "Phone": device = Size(width: 390, height: 844)
+        default: break
+        }
+        fits = true
+    }
+
+    func rotate() {
+        device = Size(width: device.height, height: device.width)
+        fits = true
+    }
+
+    func scale(in available: Size) -> Float {
+        guard fits else { return zoom }
+        return max(0.02, min(4, (available.width - 32) / device.width, (available.height - 32) / device.height))
+    }
+
+    func adjust(_ value: Float) {
+        fits = false
+        zoom = min(max(value, 0.02), 4)
+    }
 }
 
 struct EditorPreviewViewport: View {

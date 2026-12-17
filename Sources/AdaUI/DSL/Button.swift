@@ -120,6 +120,22 @@ public struct Button: View, ViewNodeBuilder {
     }
 }
 
+/// A script action belongs to one attached button, even before deferred lifecycle delivery.
+package struct MountedButton: View, ViewNodeBuilder {
+    private let button: Button
+    package typealias Body = Never
+    package var body: Never { button.body }
+
+    @MainActor
+    package init(_ title: String, action: @escaping () -> Void) {
+        button = Button(title, action: action)
+    }
+
+    func buildViewNode(in context: BuildContext) -> ViewNode {
+        ButtonViewNode(content: button, label: button.label, viewInputs: context, action: button.action, requiresMount: true)
+    }
+}
+
 /// The semantic role of a button.
 public struct ButtonRole: Equatable, Hashable, Sendable {
     enum Storage: Equatable, Hashable, Sendable {
@@ -137,7 +153,31 @@ public struct ButtonRole: Equatable, Hashable, Sendable {
 }
 
 final class ButtonViewNode: ViewModifierNode {
-    private(set) var action: () -> Void
+    private var handler: () -> Void
+    private var requiresMount: Bool
+    private var generation: UInt64 = 0
+
+    var action: () -> Void {
+        guard requiresMount else {
+            return handler
+        }
+        return { [weak self, generation] in
+            guard let self, self.generation == generation else {
+                return
+            }
+            var ancestor: ViewNode = self
+            while let parent = ancestor.parent { ancestor = parent }
+            guard ancestor is ViewRootNode else {
+                return
+            }
+            self.handler()
+        }
+    }
+
+    override func didMove(to parent: ViewNode?) {
+        if parent == nil { generation &+= 1 }
+        super.didMove(to: parent)
+    }
     private var body: (Button.State, EnvironmentValues) -> StyledButtonContent
 
     private var state: Button.State = .normal
@@ -152,8 +192,15 @@ final class ButtonViewNode: ViewModifierNode {
 
     private static let tapMovementToleranceSquared: Float = 100
 
-    init<Content: View>(content: Content, label: ButtonStyleConfiguration.Label.Storage, viewInputs: _ViewInputs, action: @escaping () -> Void) {
-        self.action = action
+    init<Content: View>(
+        content: Content,
+        label: ButtonStyleConfiguration.Label.Storage,
+        viewInputs: _ViewInputs,
+        action: @escaping () -> Void,
+        requiresMount: Bool = false
+    ) {
+        self.handler = action
+        self.requiresMount = requiresMount
         self.body = { state, environment in
             Self.makeStyledContent(
                 state: state,
@@ -191,7 +238,9 @@ final class ButtonViewNode: ViewModifierNode {
             return
         }
 
-        self.action = otherNode.action
+        generation &+= 1
+        handler = otherNode.handler
+        requiresMount = otherNode.requiresMount
         self.body = otherNode.body
         super.update(from: otherNode)
         self.reconcileContentNode()

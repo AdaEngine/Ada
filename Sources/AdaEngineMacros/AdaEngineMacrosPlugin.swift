@@ -14,6 +14,7 @@ struct AdaEngineMacrosPlugin: CompilerPlugin {
         ComponentMacro.self,
         AdaScriptInitMacro.self,
         AdaScriptInterfaceMacro.self,
+        AdaScriptViewMacro.self,
         EntryMacro.self,
         SystemMacro.self,
         BundleMacro.self,

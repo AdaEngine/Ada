@@ -25,6 +25,7 @@ def sources():
         'Editor/StudioCore/Sources/AdaStudioCore/StudioScene.swift',
         'Tools/AdaWebPlayer/PlayerSceneComponents.swift',
         'Tools/AdaWebPlayer/PlayerScene.swift',
+        'Tools/AdaWebPlayer/PlayerSceneUI.swift',
         'Tools/AdaWebPlayer/PlayerAgentBridge.swift', 'Tools/AdaWebPlayer/AdaWebPlayer.swift',
         'Tools/AdaWebPlayer/PlayerGameInput.swift',
         'Sources/AdaInput/InputAction.swift', 'Sources/AdaInput/InputKeyCodes.swift',

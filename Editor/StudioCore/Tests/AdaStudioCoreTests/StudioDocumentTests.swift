@@ -4,6 +4,16 @@ import Testing
 
 @Suite("Studio portable projects")
 struct StudioDocumentTests {
+    @Test func gameUIIsPortable() {
+        for component in ["AdaUI.UIComponent", "AdaScene.ScriptableComponents"] {
+            #expect(StudioRuntimeCapabilities.components.contains(component))
+        }
+        for path in ["Assets/UI/Battle.ui", "Assets/Fonts/Battle.ttf", "Assets/Fonts/Title.otf"] {
+            #expect(StudioSnapshot.validPath(path))
+        }
+        #expect(!StudioSnapshot.validPath("Sources/External.ttf"))
+    }
+
     @Test func fastJSONValuesPreserveCodableSemantics() throws {
         for json in [
             "null", "true", "false", "0", "1", "-1", "1.0", "-0.0", "1.5", "1e30",

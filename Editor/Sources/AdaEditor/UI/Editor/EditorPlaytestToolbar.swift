@@ -372,7 +372,7 @@ struct EditorPlaytestToolbarButton: View {
 }
 
 @MainActor
-private struct EditorPlaytestTooltip: ViewModifier {
+struct EditorPlaytestTooltip: ViewModifier {
     let title: String?
     @Environment(\.theme) private var theme
     @State private var hovered = false

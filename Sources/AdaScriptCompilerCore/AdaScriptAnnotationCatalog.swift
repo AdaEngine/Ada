@@ -21,6 +21,9 @@ public enum AdaScriptAnnotationCatalog {
 
     public static let rules: [String: Rule] = Dictionary(
         uniqueKeysWithValues: [
+            rule("ViewBuilder", [.property], "Accept child views in a typed builder"),
+            rule("State", [.property], "Declare view-owned reactive state"),
+            rule("Binding", [.property], "Bind a view property to its parent"),
             rule("access", [.class], "Declare the components the dynamic world API may read or write"),
             rule("after", [.class], "Run a system after another system"),
             rule("before", [.class], "Run a system before another system"),

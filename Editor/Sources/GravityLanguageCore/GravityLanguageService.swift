@@ -17,6 +17,19 @@ public struct GravityLanguageService: Sendable {
     public func analyze(text: String, workspaceSymbols: [GravitySymbol] = []) -> GravityDocumentAnalysis {
         let parsed = GravityDocumentAnalyzer.parse(text, projectTypeChecking: projectTypeChecking)
         var analysis = parsed.analysis
+        if text.contains("struct"), text.contains("View") {
+            do {
+                _ = try AdaScriptViewProgram.parse([.init(path: "Editor.ada", source: text)])
+            } catch let error as AdaScriptViewBuilderError {
+                if let token = parsed.tokens.first(where: { $0.range.start.line == error.line - 1 }) {
+                    analysis.diagnostics.append(.init(message: error.message, range: token.range))
+                }
+            } catch {
+                if let token = parsed.tokens.first {
+                    analysis.diagnostics.append(.init(message: String(describing: error), range: token.range))
+                }
+            }
+        }
         analysis.diagnostics += GravityUnresolvedValueAnalyzer.diagnostics(
             tokens: parsed.tokens,
             symbols: analysis.symbols,
@@ -151,7 +164,9 @@ public struct GravityLanguageService: Sendable {
 
         let symbols = (parsed.analysis.symbols + workspaceSymbols).uniqued(on: { "\($0.kind.rawValue):\($0.name)" })
         let candidates: [GravityCompletionCandidate]
-        if let receiverPath = context.receiverPath {
+        if context.isViewModifier, text.contains("some View") {
+            candidates = GravityBuiltins.viewModifiers
+        } else if let receiverPath = context.receiverPath {
             candidates = memberCandidates(receiverPath: receiverPath, position: position, parsed: parsed, symbols: symbols)
         } else if context.isAnnotation {
             candidates = GravityBuiltins.annotationCandidates
@@ -291,6 +306,7 @@ public struct GravityLanguageService: Sendable {
 }
 
 private struct GravityCompletionContext {
+    var isViewModifier = false
     var prefix: String
     var receiverPath: [String]?
     var replacementRange: GravitySourceRange
@@ -336,6 +352,7 @@ private struct GravityCompletionContext {
             return
         }
         var expressionStart = dotIndex
+        isViewModifier = dotIndex > line.startIndex && [")", "}"].contains(line[line.index(before: dotIndex)])
         while expressionStart > line.startIndex {
             let previous = line.index(before: expressionStart)
             let character = line[previous]

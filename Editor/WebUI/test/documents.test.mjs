@@ -16,6 +16,29 @@ import {
 } from "../src/documents.js";
 import { decode, encode } from "../src/platform.js";
 
+test("HUD documents and project fonts survive portable ZIP round trips", () => {
+  const project = template(3);
+  const assets = [
+    textFile(
+      "Assets/UI/Battle.ui",
+      '{"format":"ada.ui","schemaVersion":1,"root":{"type":"Text","id":"score"}}',
+    ),
+    { path: "Assets/Fonts/Battle.ttf", data: "AAEAAAD/" },
+    { path: "Assets/Fonts/Title.otf", data: "T1RUTwD/" },
+  ];
+  for (const asset of assets) assert.ok(validPath(asset.path), asset.path);
+  project.files.push(...assets);
+  const restored = importZIP(exportZIP(project));
+  for (const asset of assets)
+    assert.equal(file(restored, asset.path).data, asset.data);
+  for (const path of [
+    "Sources/Title.ttf",
+    "Assets/../Title.otf",
+    "Assets/Title.ttf.js",
+  ])
+    assert.equal(validPath(path), false);
+});
+
 test("2D and 3D templates satisfy the source snapshot contract", () => {
   for (const dimension of [2, 3]) {
     const snapshot = template(dimension);
@@ -91,9 +114,10 @@ test("YAML scenes from native Studio remain editable after DOM transactions", ()
 test("ZIP round trip creates a new identity and excludes auth settings and chat", () => {
   const snapshot = template(3),
     meta = metadata(snapshot);
-  meta.ai = { apiKey: "secret-proof" };
-  meta.editor = { token: "secret-proof" };
-  meta.run = { credential: "secret-proof" };
+  const marker = crypto.randomUUID();
+  meta.ai = { apiKey: marker };
+  meta.editor = { token: marker };
+  meta.run = { credential: marker };
   meta.paths.build = "C:/private";
   file(snapshot, ".ada/project.json").data = encode(JSON.stringify(meta));
   snapshot.messages.push({ role: "user", content: "private chat" });
@@ -102,9 +126,7 @@ test("ZIP round trip creates a new identity and excludes auth settings and chat"
     imported = importZIP(zip);
   assert.equal(Object.keys(entries).length, snapshot.files.length);
   assert.equal(
-    new TextDecoder()
-      .decode(entries[".ada/project.json"])
-      .includes("secret-proof"),
+    new TextDecoder().decode(entries[".ada/project.json"]).includes(marker),
     false,
   );
   assert.notEqual(metadata(imported).project.id, meta.project.id);

@@ -5,7 +5,7 @@ import Foundation
 
 /// Prepare every authored component before spawning anything: invalid scenes fail as a unit.
 @MainActor enum PlayerSceneComponents {
-    static func prepare(scene: PlayerSceneDocument, script: AdaScriptPlugin, project: AdaWebPlayerProject, directory: URL) throws -> [String: [any Component]] {
+    static func prepare(scene: PlayerSceneDocument, script: PlayerSceneScript, project: AdaWebPlayerProject, directory: URL) throws -> [String: [any Component]] {
         var result: [String: [any Component]] = [:]
         let ids = Set(scene.entities.map(\.id))
         guard ids.count == scene.entities.count else { throw invalid("Duplicate scene entity ID") }
@@ -95,7 +95,28 @@ import Foundation
                     components.append(try decode(PhysicsBody3DComponent.self, payload))
                 // The editor writes the native module name for built-in pipeline components.
                 case "AdaRender.Environment3D", "AdaCorePipelines.Environment3D": components.append(try decode(Environment3D.self, payload))
-                case "AdaScene.ScriptableComponents": components.append(try decode(ScriptableComponents.self, payload))
+                case "AdaUI.UIComponent":
+                    do {
+                        let component = try PlayerSceneUI.decode(payload)
+                        if PlayerBrowserSession.editMode, let source = component.source {
+                            let data = try (item.components.raw["AdaScene.ScriptableComponents"] ?? .null).encoded()
+                            let snapshot = try AdaScriptPreviewSnapshot(
+                                source: source,
+                                scriptables: JSONDecoder().decode(UIValue.self, from: data)
+                            )
+                            components.append(UIComponent(view: try snapshot.makeView(project: directory), behaviour: .overlay))
+                        } else {
+                            components.append(component)
+                        }
+                    } catch {
+                        // On reload, propagate the diagnostic before replacing the last working world.
+                        guard case .preview(_, canKeepPreview: false) = script else { throw error }
+                        let message = "\(item.name) · \(error)"
+                        print("[AdaWebPlayer] UI preview: \(message)")
+                        components.append(UIComponent(view: Text(message).foregroundColor(.red), behaviour: .overlay))
+                    }
+                case "AdaScene.ScriptableComponents":
+                    if !PlayerBrowserSession.editMode { components.append(try decode(ScriptableComponents.self, payload)) }
                 case "AdaUI.CompanionPanel": components.append(try decode(CompanionPanel.self, payload))
                 case "AdaPhysics.PhysicsBody2DComponent": components.append(try decode(PhysicsBody2DComponent.self, payload))
                 case "AdaAudio.AudioSource":

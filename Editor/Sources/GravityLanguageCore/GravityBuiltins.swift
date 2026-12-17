@@ -1,3 +1,4 @@
+import AdaScriptCompilerCore
 import Foundation
 
 struct GravityCompletionCandidate: Hashable, Sendable {
@@ -45,6 +46,9 @@ enum GravityBuiltins {
     static let members = GravityAPICatalog.members.mapValues { $0.map(\.completionCandidate) }
 
     static let annotationCandidates: [GravityCompletionCandidate] = [
+        .init(detail: "Typed child views", insertText: "ViewBuilder", kind: .keyword, label: "ViewBuilder", sortText: "06"),
+        .init(detail: "View-owned state", insertText: "State", kind: .keyword, label: "State", sortText: "06"),
+        .init(detail: "Writable parent input", insertText: "Binding", kind: .keyword, label: "Binding", sortText: "06"),
         GravityCompletionCandidate(
             detail: "Declare an AdaEngine ECS system",
             insertText: "system(scheduler: \"update\")",
@@ -189,7 +193,20 @@ enum GravityBuiltins {
                 label: "Vector3",
                 sortText: "18"
             ),
-        ] + keywordCandidates
+        ] + keywordCandidates + AdaScriptNativeSignature.controls.map(nativeCandidate)
+
+    static let viewModifiers = AdaScriptNativeSignature.modifiers.map(nativeCandidate)
+
+    private static func nativeCandidate(_ signature: AdaScriptNativeSignature) -> GravityCompletionCandidate {
+        let parameters = signature.arguments.map { ($0.label ?? "_") + ": " + $0.type.displayName }.joined(separator: ", ")
+        return .init(
+            detail: "AdaUI " + signature.name + "(" + parameters + ")",
+            insertText: signature.snippet,
+            kind: .class,
+            label: signature.name,
+            sortText: "18"
+        )
+    }
 
     private static let keywordCandidates = [
         "break", "case", "const", "continue", "enum", "event", "extern", "false", "import", "null", "private", "public", "repeat", "static", "struct", "switch", "true",

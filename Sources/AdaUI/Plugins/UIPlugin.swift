@@ -396,11 +396,6 @@ public func UpdateWindowManager(
         let inputStall = PerformanceStallProbe.begin()
         window.sendPendingInput(&input.wrappedValue)
         if inputStall != nil { PerformanceStallProbe.end("UI.SendInput", since: inputStall) }
-        for (pointer, position) in input.wrappedValue.pointerLocations where pointer.windowID == window.id {
-            if window.blocksScenePicking(pointer: pointer, at: position) {
-                input.wrappedValue.blockScenePicking(for: pointer)
-            }
-        }
 
         let updateStall = PerformanceStallProbe.begin()
         window.internalUpdate(deltaTime)

@@ -11,6 +11,7 @@ import Math
 
 @MainActor
 protocol FocusedInputContainer: AnyObject {
+    var focusManager: UIFocusManager { get }
     var hasFocusedInputNode: Bool { get }
 }
 
@@ -374,15 +375,23 @@ public final class UIContainerView<Content: View>: UIView, ViewOwner {
 
     override public func onKeyEvent(_ event: KeyEvent) {
         if event.keyCode == .tab, event.status == .down {
+            if let viewport = focusManager.focusedNode as? any ViewportTabTarget, viewport.offerTab(event) {
+                return
+            }
             if let focusedNode = focusManager.focusedNode as? TextEditorViewNode {
                 focusedNode.onKeyEvent(event)
                 return
             }
 
+            let previous = focusManager.focusedNode
             if event.modifiers.contains(.shift) {
                 focusManager.focusPrevious()
             } else {
                 focusManager.focusNext()
+            }
+            if let viewport = focusManager.focusedNode as? any ViewportTabTarget,
+                viewport is any NestedTabTarget || previous === focusManager.focusedNode || previous == nil {
+                _ = viewport.offerTab(event)
             }
             self.invalidateInspectionOverlayIfNeeded()
             return

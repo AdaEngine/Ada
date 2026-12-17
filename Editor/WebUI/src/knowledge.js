@@ -76,7 +76,7 @@ export async function knowledge(studio, name, args) {
     return {
       ...result,
       hostNote:
-        "Web Player API 4: @view, native UIComponent and ScriptableComponents HUD bindings are unavailable. A2UI is chat UI. Use browser examples and the supplied tool schemas; native process/LSP/TestWorld recipes do not apply.",
+        "Web Player API 4. Legacy @view is unavailable. Check the target build for AdaUI.UIComponent and AdaScene.ScriptableComponents before using a screen overlay. Verify bindings and input in Play. A2UI is chat UI.",
     };
   }
   if (name === "editor_api_describe")
@@ -158,7 +158,7 @@ export async function knowledge(studio, name, args) {
         bytes: (data.length * 3) / 4,
       })),
       importTool: "editor_examples_apply",
-      note: "Use editor_examples_apply to import text and binary assets atomically. Native HUD is unavailable in this browser profile.",
+      note: "Use editor_examples_apply to import text and binary assets atomically. Check the target build for scene UI support.",
     };
   }
   throw new LocalizedError("Unknown knowledge tool");

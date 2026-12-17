@@ -7,6 +7,91 @@ import Testing
 @MainActor
 @Suite("AdaScript preview availability")
 struct AdaScriptPreviewTests {
+    @Test
+    func canvasRestoresPresentationWithoutKeepingAnInactiveSession() {
+        let canvas = EditorPreviewCanvas()
+        canvas.select("a")
+        canvas.settings.choose("Phone")
+        canvas.settings.rotate()
+        canvas.settings.adjust(2)
+        canvas.settings.split.resize(translation: -1000, availableWidth: 1400)
+        canvas.settings.split.endDrag()
+        #expect(canvas.settings.split.visibleWidth(1400) > 1200)
+        canvas.toggleInteraction()
+        canvas.expand()
+        #expect(canvas.placement == .expanded)
+        canvas.select("b")
+        #expect(canvas.placement == .inline)
+        #expect(canvas.settings.preset == "Desktop")
+        canvas.select("a")
+        #expect(canvas.settings.device == Size(width: 844, height: 390))
+        #expect(canvas.settings.scale(in: .zero) == 2)
+        #expect(!canvas.settings.isInteractive)
+        #expect(canvas.settings.split.visibleWidth(1400) > 1200)
+    }
+
+    @Test("The preview uses unsaved text and resolves sibling containers")
+    func nativePreview() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Preview-\(UUID())")
+        let sources = root.appendingPathComponent("Sources")
+        try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = #"struct HUD: View { var body: some View { Panel { Text("Fresh") } } }"#
+        let url = sources.appendingPathComponent("HUD.ada")
+        try "invalid".write(to: url, atomically: true, encoding: .utf8)
+        try """
+        struct Panel<Content: View>: View {
+            @ViewBuilder let content: () -> Content
+            var body: some View { VStack { content() } }
+        }
+        """.write(to: sources.appendingPathComponent("Panel.ada"), atomically: true, encoding: .utf8)
+        let document = EditorTextDocument(id: "hud", title: "HUD.ada", relativePath: "Sources/HUD.ada", absolutePath: url.path, language: .ada, content: source)
+        let declaration = try #require(EditorPreviewScanner.declarations(in: source, language: .ada).first)
+        let request = EditorAdaScriptPreviewBuildRequest(projectURL: root, document: document, packageModel: nil, declaration: declaration)
+        let artifact = try? await EditorAdaScriptPreviewBuilder().build(request)
+        let result = try #require(artifact)
+        #expect(result.sources.count == 2)
+        #expect(result.sources.contains { $0.source == source })
+        _ = try AdaScriptView(sources: result.sources, identifier: result.identifier)
+        _ = try result.snapshot.makeView(project: root, sources: result.sources)
+        #expect(try String(contentsOf: url, encoding: .utf8) == "invalid")
+    }
+
+    @Test("The preview resolves a scene's anonymous root and isolates saved gameplay values")
+    func scenePreview() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Preview-\(UUID())")
+        for directory in ["Sources", "Assets", ".ada"] {
+            try FileManager.default.createDirectory(at: root.appendingPathComponent(directory), withIntermediateDirectories: true)
+        }
+        defer { try? FileManager.default.removeItem(at: root) }
+        try #"{"runtime":{"entry":{"scene":"Assets/Main.ascn"}}}"#.write(
+            to: root.appendingPathComponent(".ada/project.json"), atomically: true, encoding: .utf8
+        )
+        try """
+        {"entities":[{"components":{
+          "AdaUI.UIComponent":{"kind":"script","path":"Sources/HUD.ada",
+            "scriptBindings":{"health":{"script":"battle","field":"health"}},
+            "scriptActions":{"restart":{"script":"battle","method":"restart"}}},
+          "AdaScene.ScriptableComponents":{"scripts":[{"type":"battle","payload":{"health":60}}]}
+        }}]}
+        """.write(to: root.appendingPathComponent("Assets/Main.ascn"), atomically: true, encoding: .utf8)
+        let code = """
+        struct HUD: View {
+            let health: Float
+            var body: some View {
+                if health > 0 { Button("Restart") { restart() } }
+            }
+        }
+        """
+        let document = EditorTextDocument(id: "hud", title: "HUD.ada", relativePath: "Sources/HUD.ada", language: .ada, content: code)
+        let declaration = try #require(EditorPreviewScanner.declarations(in: code, language: .ada).first)
+        let request = EditorAdaScriptPreviewBuildRequest(projectURL: root, document: document, packageModel: nil, declaration: declaration)
+        let result = try await EditorAdaScriptPreviewBuilder().build(request)
+        #expect(result.snapshot.values["health"] == .number(60))
+        #expect(result.snapshot.source.identifier == "HUD")
+        _ = try result.snapshot.makeView(project: root, sources: result.sources)
+    }
+
     @Test("Unavailable AdaScript UI declarations stay out of the preview picker")
     func scannerDoesNotAdvertiseUnsupportedViews() {
         let source = "@previewable @view class HUD { func body() { Text(\"Score\"); } }"

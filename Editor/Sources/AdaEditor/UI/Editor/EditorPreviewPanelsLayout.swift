@@ -7,10 +7,14 @@ final class EditorPreviewResizeState {
     private(set) var width = EditorPreviewSplitLayout.defaultPreviewWidth
     @ObservationIgnored private var dragStart: Float?
 
+    func visibleWidth(_ available: Float) -> Float {
+        min(width, max(0, available - EditorPreviewSplitLayout.dividerWidth - 48))
+    }
+
     func resize(translation: Float, availableWidth: Float) {
-        let start = dragStart ?? EditorPreviewSplitLayout.previewWidth(requestedWidth: width, availableWidth: availableWidth)
+        let start = dragStart ?? visibleWidth(availableWidth)
         dragStart = start
-        width = EditorPreviewSplitLayout.previewWidth(requestedWidth: start - translation, availableWidth: availableWidth)
+        width = max(260, min(start - translation, availableWidth - EditorPreviewSplitLayout.dividerWidth - 48))
     }
 
     func endDrag() {
@@ -29,7 +33,7 @@ struct EditorPreviewPanelsLayout: Layout {
         guard subviews.count == 3 else {
             return
         }
-        let previewWidth = EditorPreviewSplitLayout.previewWidth(requestedWidth: state.width, availableWidth: bounds.width)
+        let previewWidth = state.visibleWidth(bounds.width)
         let divider = min(bounds.width, EditorPreviewSplitLayout.dividerWidth)
         let editorWidth = max(0, bounds.width - divider - previewWidth)
         let hitSize = AdaEngineStyleLayoutSpec.dividerHitSize

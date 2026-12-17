@@ -8,6 +8,8 @@ extension UIWindow {
     ///   destination of its world's input.
     func sendPendingInput(_ input: inout Input, acceptsEveryWindow: Bool = false) {
         let events = input.eventsPool
+        let modal = hasModalInput
+        let focus = focusedGameplayControl
         var previousWheel: MouseEvent?
         defer { if previousWheel != nil { ScrollViewNode.finishWheelBatch() } }
         for index in events.indices {
@@ -54,6 +56,32 @@ extension UIWindow {
             }
             sendEvent(event)
         }
+        for (pointer, position) in input.pointerLocations where acceptsEveryWindow || pointer.windowID == id {
+            if blocksScenePicking(pointer: pointer, at: position) { input.blockScenePicking(for: pointer) }
+        }
+        let current = focusedGameplayControl
+        input.consumeUIActions(
+            modal: modal || hasModalInput,
+            textInput: focus.text || current.text,
+            focusedButton: focus.button || current.button
+        )
+    }
+
+    private var hasModalInput: Bool {
+        subviews.contains { !$0.isHidden && ($0 as? UIWindowOverlayView)?.capturesBackgroundInput == true }
+    }
+
+    private var focusedGameplayControl: (text: Bool, button: Bool) {
+        for case let container as any FocusedInputContainer in subviews {
+            guard let node = container.focusManager.focusedNode else { continue }
+            if node is TextFieldViewNode || node is TextEditorViewNode {
+                return (true, false)
+            }
+            if node is ButtonViewNode {
+                return (false, true)
+            }
+        }
+        return (false, false)
     }
 
     private func isBetween(_ point: Float, _ start: Float, _ end: Float) -> Bool {

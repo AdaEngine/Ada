@@ -7,13 +7,14 @@ struct EditorPreviewSurface: UIViewRepresentable {
     let previewView: UIView
     let zoom: Float
     let isInteractive: Bool
+    var contentSize: Size?
 
     func makeUIView(in _: Context) -> EditorPreviewHostView {
         EditorPreviewHostView()
     }
 
     func updateUIView(_ view: EditorPreviewHostView, in _: Context) {
-        view.configure(previewView: previewView, zoom: zoom, isInteractive: isInteractive)
+        view.configure(previewView: previewView, zoom: zoom, isInteractive: isInteractive, contentSize: contentSize)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, view _: EditorPreviewHostView, context _: Context) -> Size {
@@ -33,33 +34,22 @@ final class EditorPreviewHostView: UIView {
 
     func configure(previewView: UIView, zoom: Float, isInteractive: Bool, contentSize: Size? = nil) {
         let minimumZoom: Float = contentSize == nil ? 0.25 : 0.02
-        let resolvedZoom = zoom.isFinite ? min(max(zoom, minimumZoom), 3) : 1
+        let resolvedZoom = zoom.isFinite ? min(max(zoom, minimumZoom), 4) : 1
         guard self.previewView !== previewView || self.zoom != resolvedZoom || self.isInteractive != isInteractive || self.contentSize != contentSize else {
             return
         }
-        if self.isInteractive && (!isInteractive || self.previewView !== previewView), let activeMouseEvent {
-            onMouseEvent(
-                MouseEvent(
-                    window: activeMouseEvent.window,
-                    button: activeMouseEvent.button,
-                    mousePosition: activeMouseEvent.mousePosition,
-                    phase: .cancelled,
-                    modifierKeys: activeMouseEvent.modifierKeys,
-                    time: activeMouseEvent.time
-                )
-            )
-        }
-        if self.isInteractive && (!isInteractive || self.previewView !== previewView), !activeTouches.isEmpty {
-            onTouchesEvent(
-                Set(
-                    activeTouches.map { touch in
-                        TouchEvent(window: touch.window, location: touch.location, phase: .cancelled, time: touch.time, contactID: touch.contactID)
-                    }
-                )
-            )
+        cancelInput()
+        if let previous = previewView.parentView as? EditorPreviewHostView, previous !== self {
+            previous.cancelInput()
+            previous.previewView = nil
+            previous.isInteractive = false
+            previous.isInteractionEnabled = false
         }
         if self.previewView !== previewView {
-            self.previewView?.removeFromParentView()
+            if self.previewView?.parentView === self {
+                self.previewView?.removeFromParentView()
+            }
+            previewView.removeFromParentView()
             self.previewView = previewView
             addSubview(previewView)
         }
@@ -72,8 +62,34 @@ final class EditorPreviewHostView: UIView {
         setNeedsDisplay()
     }
 
+    private func cancelInput() {
+        if self.isInteractive, let activeMouseEvent {
+            onMouseEvent(
+                MouseEvent(
+                    window: activeMouseEvent.window,
+                    button: activeMouseEvent.button,
+                    mousePosition: activeMouseEvent.mousePosition,
+                    phase: .cancelled,
+                    modifierKeys: activeMouseEvent.modifierKeys,
+                    time: activeMouseEvent.time
+                )
+            )
+        }
+        if self.isInteractive, !activeTouches.isEmpty {
+            onTouchesEvent(
+                Set(
+                    activeTouches.map { touch in
+                        TouchEvent(window: touch.window, location: touch.location, phase: .cancelled, time: touch.time, contactID: touch.contactID)
+                    }
+                )
+            )
+        }
+    }
+
     override func layoutSubviews() {
-        previewView?.frame = Rect(origin: .zero, size: contentSize ?? bounds.size)
+        let size = contentSize ?? bounds.size
+        previewView?.frame = Rect(origin: .zero, size: size)
+        previewView?.bounds.size = size
         super.layoutSubviews()
     }
 
@@ -114,7 +130,7 @@ final class EditorPreviewHostView: UIView {
     }
 
     override func onMouseEvent(_ event: MouseEvent) {
-        guard isInteractive else {
+        guard isInteractive, previewView?.parentView === self else {
             return
         }
         if event.phase == .began {
@@ -137,10 +153,13 @@ final class EditorPreviewHostView: UIView {
     }
 
     override func onTouchesEvent(_ touches: Set<TouchEvent>) {
-        guard isInteractive else {
+        guard isInteractive, previewView?.parentView === self else {
             return
         }
-        activeTouches = Set(touches.filter { $0.phase == .began || $0.phase == .moved })
+        for touch in touches {
+            activeTouches = activeTouches.filter { $0.contactID != touch.contactID }
+            if touch.phase == .began || touch.phase == .moved { activeTouches.insert(touch) }
+        }
         previewView?
             .onTouchesEvent(
                 Set(
@@ -152,21 +171,21 @@ final class EditorPreviewHostView: UIView {
     }
 
     override func onKeyEvent(_ event: KeyEvent) {
-        guard isInteractive else {
+        guard isInteractive, previewView?.parentView === self else {
             return
         }
         previewView?.onKeyEvent(event)
     }
 
     override func onTextInputEvent(_ event: TextInputEvent) {
-        guard isInteractive else {
+        guard isInteractive, previewView?.parentView === self else {
             return
         }
         previewView?.onTextInputEvent(event)
     }
 
     override func onReceiveEvent(_ event: any InputEvent) {
-        guard isInteractive else {
+        guard isInteractive, previewView?.parentView === self else {
             return
         }
         previewView?.onReceiveEvent(event)

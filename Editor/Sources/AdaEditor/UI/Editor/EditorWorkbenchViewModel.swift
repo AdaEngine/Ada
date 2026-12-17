@@ -89,7 +89,12 @@ final class EditorWorkbenchViewModel {
     @ObservationIgnored var scenePreview: EditorScenePreview?
     @ObservationIgnored var sceneDecodeTasks: [String: Task<Void, Never>] = [:]
     var selectedPreviewID: String?
-    var loadedPreview: EditorLoadedPreview?
+    let previewCanvas = EditorPreviewCanvas()
+    var loadedPreview: EditorLoadedPreview? {
+        didSet {
+            if loadedPreview == nil { previewCanvas.stop() }
+        }
+    }
 
     @ObservationIgnored
     var onActiveDocumentChanged: (() -> Void)?
@@ -170,6 +175,9 @@ final class EditorWorkbenchViewModel {
     }
 
     private func openDocumentsDidChange() {
+        if previewCanvas.placement == .detached, let id = loadedPreview?.documentID, storedDocument(id: id) == nil {
+            loadedPreview = nil
+        }
         refreshActiveDocumentSummary()
         synchronizeSaveStates()
     }
