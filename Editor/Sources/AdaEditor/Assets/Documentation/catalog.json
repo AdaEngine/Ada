@@ -98,6 +98,12 @@
       },
       {
         "kind": "text",
+        "text": "On desktop, roll the mouse wheel over the code editor or a list to scroll it. You can also drag a visible scrollbar thumb to reach the start or end. In the code editor, dragging the thumb keeps the current caret and text selection. Source reference counts stay clickable while you scroll through the file.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
         "text": "The **Place meshes and add collision** section below covers 3D levels built from GLB assets.",
         "level": 0,
         "links": []
@@ -6396,7 +6402,7 @@
     "blocks": [
       {
         "kind": "text",
-        "text": "Use the desktop player to try a scene, see what the game is rendering, and\ninspect a live object. Open a scene and choose **Scene Play** for a game inside\nStudio, or run a local AdaScript target to open its own game window.",
+        "text": "Use the desktop player to try a scene, see what the game is rendering, and\ninspect a live object. Open a scene and choose **Scene Play** for a game inside\nStudio, or run a local AdaScript target to open its own game window.\nBoth launch modes use the input actions configured in the project.",
         "level": 0,
         "links": []
       },

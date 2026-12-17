@@ -381,7 +381,9 @@ struct EditorSceneViewportView: View {
     }
 
     func configurePlayWorld(_ app: inout AppWorlds) {
-        guard configureSceneViewApp(&app) else {
+        let project = Result { try loadScenePlayProject() }
+        let inputActions = (try? project.get())?.inputActions ?? playRuntime?.inputActions ?? []
+        guard configureSceneViewApp(&app, inputActions: inputActions) else {
             return
         }
         // Draws scene overlays into the game frame, so Play and captured frames match.
@@ -396,21 +398,14 @@ struct EditorSceneViewportView: View {
         var runtimeInstalled = true
         do {
             try playRuntime?.install(in: &app)
-            if let resourceRootURL {
-                let projectRoot = Self.uiProjectRoot(from: resourceRootURL)
-                if FileManager.default.fileExists(atPath: ProjectSystem.metadataURL(forProjectAt: projectRoot).path) {
-                    let project = try ProjectSystem.loadProject(at: projectRoot)
-                    if var input = app.main.getResource(Input.self) {
-                        try input.setInputActions(project.inputActions)
-                        app.main.insertResource(input)
-                    }
-                    #if os(Windows) || os(macOS) || os(Linux)
-                        if let plugins = try? EditorAdaScriptRuntimePluginResolver.resolve(project.runtime.plugins), plugins.contains(.audio) {
-                            app.addPlugin(plugins.audioPlugin(isolatedOutput: true))
-                        }
-                    #endif
+            #if os(Windows) || os(macOS) || os(Linux)
+                if let project = try project.get(),
+                    let plugins = try? EditorAdaScriptRuntimePluginResolver.resolve(project.runtime.plugins), plugins.contains(.audio) {
+                    app.addPlugin(plugins.audioPlugin(isolatedOutput: true))
                 }
-            }
+            #else
+                _ = try project.get()
+            #endif
         } catch {
             runtimeWarnings = [error.localizedDescription]
             runtimeInstalled = false
@@ -469,7 +464,18 @@ struct EditorSceneViewportView: View {
         return ProjectDirectories(source: source, assetsDirectory: assets)
     }
 
-    private func configureSceneViewApp(_ app: inout AppWorlds) -> Bool {
+    private func loadScenePlayProject() throws -> AdaProject? {
+        guard let resourceRootURL else {
+            return nil
+        }
+        let projectRoot = Self.uiProjectRoot(from: resourceRootURL)
+        guard FileManager.default.fileExists(atPath: ProjectSystem.metadataURL(forProjectAt: projectRoot).path) else {
+            return nil
+        }
+        return try ProjectSystem.loadProject(at: projectRoot)
+    }
+
+    private func configureSceneViewApp(_ app: inout AppWorlds, inputActions: [InputAction] = []) -> Bool {
         let span = AdaTrace.startSpan("AdaEditor.SceneViewport.configureApp")
         defer { span.end() }
         app.runtimeLogSource = isPlayingThisDocument ? "Game" : "Editor"
@@ -479,7 +485,7 @@ struct EditorSceneViewportView: View {
 
         EditorComponentRegistry.registerBuiltIns()
         app.addPlugin(TransformPlugin())
-        app.addPlugin(InputPlugin(actions: []))
+        app.addPlugin(InputPlugin(actions: inputActions))
         app.addPlugin(RenderWorldPlugin())
         app.addPlugin(EventsPlugin())
         app.addPlugin(CameraPlugin())
