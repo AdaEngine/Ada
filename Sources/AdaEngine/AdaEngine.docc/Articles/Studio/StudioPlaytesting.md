@@ -3,6 +3,7 @@
 Use the desktop player to try a scene, see what the game is rendering, and
 inspect a live object. Open a scene and choose **Scene Play** for a game inside
 Studio, or run a local AdaScript target to open its own game window.
+Both launch modes use the input actions configured in the project.
 
 ## Play, pause and inspect
 

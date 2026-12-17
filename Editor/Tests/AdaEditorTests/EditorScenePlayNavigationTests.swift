@@ -1,9 +1,11 @@
 @_spi(Internal) @testable import AdaApp
 @_spi(Scripting) import AdaECS
-@_spi(AdaEngine) import AdaEngine
-import Foundation
-import Testing
 @testable import AdaEditor
+@_spi(AdaEngine) import AdaEngine
+@_spi(Internal) import AdaInput
+import Foundation
+import Math
+import Testing
 
 @MainActor
 @Suite("Editor Scene Play navigation", .serialized)
@@ -59,7 +61,49 @@ struct EditorScenePlayNavigationTests {
         }
     }
 
-    private func makeFixture() async throws -> (root: URL, app: AppWorlds) {
+    @Test("Scene Play delivers keyboard and mouse actions from the project", arguments: [true, false])
+    func viewportReceivesScenePlayActions(hasProjectMetadata: Bool) async throws {
+        let actions = [
+            InputAction(name: "Walk", bindings: [.key(.w)]),
+            InputAction(name: "Look", bindings: [.mouseButton(.left)])
+        ]
+        let fixture = try await makeFixture(
+            runtimeActions: hasProjectMetadata ? [InputAction(name: "Walk", bindings: [.key(.a)])] : actions,
+            savedActions: hasProjectMetadata ? actions : nil
+        )
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+
+        let world = fixture.app.main
+        _ = try #require(world.getResource(Input.self))
+        let input = world.getRefResource(Input.self)
+        input.wrappedValue.receiveEvent(KeyEvent(
+            window: .empty,
+            keyCode: .w,
+            modifiers: [],
+            status: .down,
+            time: 0,
+            isRepeated: false
+        ))
+        input.wrappedValue.receiveEvent(MouseEvent(
+            window: .empty,
+            button: .left,
+            mousePosition: .zero,
+            phase: .began,
+            modifierKeys: [],
+            time: 0
+        ))
+        await fixture.app.withExecutionContext {
+            await world.runScheduler(.preUpdate, deltaTime: 0.1)
+        }
+
+        #expect(input.wrappedValue.isActionPressed("Walk"))
+        #expect(input.wrappedValue.isActionPressed("Look"))
+    }
+
+    private func makeFixture(
+        runtimeActions: [InputAction] = [],
+        savedActions: [InputAction]? = nil
+    ) async throws -> (root: URL, app: AppWorlds) {
         if unsafe RenderEngine.shared == nil {
             unsafe RenderEngine.configurations.preferredBackend = .headless
             RenderWorldPlugin().setup(in: AppWorlds(main: World(name: "Scene Play navigation setup")))
@@ -93,18 +137,41 @@ struct EditorScenePlayNavigationTests {
         var project = AdaProject(schemaVersion: 3)
         project.runtime.entry.view = nil
         project.runtime.moduleName = "ScenePlayNavigation"
+        project.inputActions = runtimeActions
         let runtime = try EditorScriptableObjectCatalogLoader.makeResult(project: project, sources: [source]).playRuntime
+        if let savedActions {
+            project.inputActions = savedActions
+            try ProjectSystem.saveProject(project, at: root)
+        }
         let first = scene("First")
         let content = try first.encodedYAML()
         let initialURL = assets.appendingPathComponent("Scenes/First.ascn")
         try content.write(to: initialURL, atomically: true, encoding: .utf8)
         try scene("Second").encodedYAML().write(to: assets.appendingPathComponent("Scenes/Second.ascn"), atomically: true, encoding: .utf8)
-        let document = EditorSceneDocument(id: "navigation", title: "First.ascn", relativePath: "Assets/Scenes/First.ascn",
-            absolutePath: initialURL.path, content: content, lastSavedContent: content, sceneModel: first,
-            errorMessage: nil, isDirty: false, statusMessage: nil, loadSummary: .empty)
-        let viewport = EditorSceneViewportView(document: document, resourceRootURL: assets,
-            inspectorViewModel: EditorInspectorSidebarViewModel(), playModeState: .playing(sceneDocumentID: document.id, title: document.title),
-            playRuntime: runtime, onEntitySelected: nil, onPlay: nil, onStop: nil, onDocumentChanged: { _ in })
+        let document = EditorSceneDocument(
+            id: "navigation",
+            title: "First.ascn",
+            relativePath: "Assets/Scenes/First.ascn",
+            absolutePath: initialURL.path,
+            content: content,
+            lastSavedContent: content,
+            sceneModel: first,
+            errorMessage: nil,
+            isDirty: false,
+            statusMessage: nil,
+            loadSummary: .empty
+        )
+        let viewport = EditorSceneViewportView(
+            document: document,
+            resourceRootURL: assets,
+            inspectorViewModel: EditorInspectorSidebarViewModel(),
+            playModeState: .playing(sceneDocumentID: document.id, title: document.title),
+            playRuntime: runtime,
+            onEntitySelected: nil,
+            onPlay: nil,
+            onStop: nil,
+            onDocumentChanged: { _ in }
+        )
         var app = AppWorlds(main: World(name: "Viewport Play navigation"))
         app.addPlugin(MainSchedulerPlugin())
         viewport.configurePlayWorld(&app)
