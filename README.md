@@ -120,6 +120,8 @@ Override the destination with `-InstallDirectory` (the app folder) on Windows or
 
 * **[Ada Examples](https://adaengine.org/demos/)**: Ada's internal examples.
 
+* **[Perihelion](Showcases/Perihelion/README.md)** is a Windows Vulkan showcase with a cinematic alpine scene, frame capture, and GPU profiling.
+
 ## Getting started
 
 We recommend checking out the **[Create your first project guide](https://docs.adaengine.org/tutorials/adaengine/createproject)** for a brief introduction.
