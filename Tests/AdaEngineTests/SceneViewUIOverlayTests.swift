@@ -21,6 +21,28 @@ struct SceneViewUIOverlayTests {
         }
     }
 
+    @Test("A focused viewport wraps Tab and consumes button activation", arguments: [KeyCode.enter, .space])
+    func keyboardEntersOverlay(activation: KeyCode) async throws {
+        let presses = Presses()
+        let game = Game(overlay: makeButton(presses))
+        defer { game.coordinator.shutdown() }
+        try await game.start()
+        try await game.frame()
+        let host = UIContainerView(rootView: OffscreenViewportView(delegate: game.coordinator, activatesOnFocus: true))
+        host.frame = Rect(origin: .zero, size: Size(width: 128, height: 96))
+        host.layoutSubviews()
+        let world = try #require(game.coordinator.appWorlds?.main)
+        let traversal = Array(repeating: KeyCode.tab, count: activation == .space ? 2 : 3)
+        for key in traversal + [activation] {
+            host.onKeyEvent(KeyEvent(window: game.window, keyCode: key, modifiers: [], status: .down, time: 0, isRepeated: false))
+            host.onKeyEvent(KeyEvent(window: game.window, keyCode: key, modifiers: [], status: .up, time: 0, isRepeated: false))
+            let pending = try #require(world.getResource(Input.self)).pendingEventsPool
+            #expect(!pending.contains { ($0 as? KeyEvent)?.keyCode == activation })
+            try await game.frame()
+        }
+        #expect(presses.count == 1)
+    }
+
     @Test("A click in the viewport reaches the overlay button and is kept from the scene")
     func overlayReceivesViewportInput() async throws {
         let presses = Presses()
@@ -32,6 +54,10 @@ struct SceneViewUIOverlayTests {
         game.click(at: Point(20, 20), window: window, phase: .began)
         try await game.frame()
         #expect(try game.isScenePickingBlocked)
+        let world = try #require(game.coordinator.appWorlds?.main)
+        let captured = try #require(world.getResource(Input.self))
+        #expect(!captured.isActionPressed("Fire"))
+        #expect(!captured.isActionJustPressed("Fire"))
         game.click(at: Point(20, 20), window: window, phase: .ended)
         try await game.frame()
         #expect(presses.count == 1)
@@ -39,6 +65,9 @@ struct SceneViewUIOverlayTests {
         game.click(at: Point(100, 80), window: window, phase: .began)
         try await game.frame()
         #expect(try !game.isScenePickingBlocked)
+        let gameplay = try #require(world.getResource(Input.self))
+        #expect(gameplay.isActionPressed("Fire"))
+        #expect(gameplay.isActionJustPressed("Fire"))
         game.click(at: Point(100, 80), window: window, phase: .ended)
         try await game.frame()
         #expect(presses.count == 1)
@@ -161,7 +190,7 @@ struct SceneViewUIOverlayTests {
                 useSceneCameras: usesPerspectiveCamera,
                 make: { app in
                     app.addPlugin(TransformPlugin())
-                    app.addPlugin(InputPlugin(actions: []))
+                    app.addPlugin(InputPlugin(actions: [.init(name: "Fire", bindings: [.mouseButton(.left)])]))
                     app.addPlugin(RenderWorldPlugin())
                     app.addPlugin(EventsPlugin())
                     app.addPlugin(CameraPlugin())

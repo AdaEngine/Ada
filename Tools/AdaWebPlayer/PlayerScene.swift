@@ -317,10 +317,16 @@ extension PlayerSceneDocument {
 @MainActor
 struct PlayerScene {
     let view: AnyView
-    let script: AdaScriptPlugin
+    let script: PlayerSceneScript
     let gameInput = PlayerGameInput()
 
-    init(project: AdaWebPlayerProject, sources: [AdaScriptSource], directory: URL, onFrameRendered: (@MainActor (Texture2D) -> Void)? = nil) throws {
+    init(
+        project: AdaWebPlayerProject,
+        sources: [AdaScriptSource],
+        directory: URL,
+        canKeepPreview: Bool = false,
+        onFrameRendered: (@MainActor (Texture2D) -> Void)? = nil
+    ) throws {
         let scene = try PlayerSceneDocument.load(project: project, directory: directory)
         let tileMaps = try scene.loadTileMaps(project: project, directory: directory)
         let settings = try PlayerAdaProjectSettings.load(from: directory)
@@ -340,13 +346,20 @@ struct PlayerScene {
         ComponentReflectionRegistry.register(Transform.componentDescriptor)
         ComponentReflectionRegistry.register(Sprite.componentDescriptor)
 
-        let script = try AdaScriptPlugin(
-            sources: sources,
-            name: project.moduleName ?? project.title,
-            startupSystemIdentifier: project.startupSystem
-        )
+        let script: PlayerSceneScript
+        if PlayerBrowserSession.editMode {
+            script = .preview(try AdaScriptSceneSchema(sources: sources), canKeepPreview: canKeepPreview)
+        } else {
+            script = .play(try AdaScriptPlugin(
+                sources: sources,
+                name: project.moduleName ?? project.title,
+                startupSystemIdentifier: project.startupSystem
+            ))
+        }
         self.script = script
-        let components = try PlayerSceneComponents.prepare(scene: scene, script: script, project: project, directory: directory)
+        let (scriptables, components) = try PlayerSceneUI.prepare(
+            scene: scene, sources: sources, script: script, project: project, directory: directory
+        )
         // 3D physics costs a Box3D world and a debug line pipeline, so only scenes that author a body pay for it.
         let usesPhysics3D = !PlayerBrowserSession.editMode && scene.entities.contains { $0.components.raw["AdaPhysics.PhysicsBody3DComponent"] != nil }
         let editor = PlayerEditorBridge()
@@ -408,14 +421,23 @@ struct PlayerScene {
                     app.addPlugin(Mesh2DPlugin())
                     app.addPlugin(SpritePlugin())
                     app.addPlugin(TileMapPlugin())
+                    if !PlayerBrowserSession.editMode, let scriptables { app.addPlugin(scriptables) }
+                    if scene.entities.contains(where: { $0.components.raw["AdaUI.UIComponent"] != nil }) {
+                        if !PlayerBrowserSession.editMode {
+                            let runtime = UIComponentRuntime(resourceRoot: directory.appendingPathComponent("Assets", isDirectory: true))
+                            runtime.enableAdaScript(sourceRoot: directory)
+                            app.main.insertResource(UIComponentRuntimeResource(runtime))
+                        }
+                        app.addPlugin(TextPlugin())
+                        app.addPlugin(ViewportUIOverlayPlugin())
+                    }
                     if let configuration, let transport {
                         app.addPlugin(MultiplayerPlugin(configuration: configuration, transport: transport))
                         app.addPlugin(AdaScriptMultiplayerBridgePlugin(configuration: configuration))
                     }
-                    if PlayerBrowserSession.editMode {
-                        script.registerSceneComponents(in: app.main)
-                    } else {
-                        app.addPlugin(script)
+                    switch script {
+                    case let .preview(schema, _): schema.registerSceneComponents(in: app.main)
+                    case let .play(plugin): app.addPlugin(plugin)
                     }
                     app.addPlugin(PlayerSceneEntryPlugin(scene: scene, tileMaps: tileMaps, components: components, editor: editor))
                     gameInput.world = app.main
@@ -423,6 +445,7 @@ struct PlayerScene {
                 updateContent: { _, _ in },
                 onFrameRendered: onFrameRendered
             )
+            .activatesOnKeyboardFocus()
             #if os(WASI)
             .queuesCompletedFrames(PlayerBrowserSession.isStudioPlay)
             .onPrepareFramePresentation { PlayerBrowserSession.prepareFramePresentation() }

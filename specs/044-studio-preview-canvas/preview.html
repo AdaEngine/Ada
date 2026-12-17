@@ -1,0 +1,93 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><title>Ada Studio · Game.ada</title>
+<style>
+@font-face{font-family:studio;src:url(../../Editor/Sources/AdaEditor/Assets/Fonts/GoogleSans-Medium.ttf)}
+@font-face{font-family:mono;src:url(../../Editor/Sources/AdaEditor/Assets/Fonts/JetBrainsMono-Regular.ttf)}
+@font-face{font-family:symbol;src:url(../../Editor/Sources/AdaEditor/Assets/Fonts/MaterialSymbolsRounded-Regular.ttf)}
+*{box-sizing:border-box}body{margin:0;color:#dfe1e5;background:#1e1f22;font:13px studio;--line:#42464e;--bar:#27292e;--fg:#8db4ff;--muted:#a9afb9;--split:38%}
+main{height:100vh;display:grid;grid-template-columns:var(--split) 5px 1fr}
+section,aside{display:flex;flex-direction:column;min-width:0;min-height:0}aside{background:#18191d;container-type:inline-size}
+header,footer,.row{display:flex;align-items:center;gap:6px;padding:0 10px;height:40px;background:var(--bar);border-bottom:1px solid var(--line);flex:none}
+footer{height:34px;border-top:1px solid var(--line);border-bottom:0;color:var(--muted);font-size:12px}
+i{font:18px symbol;font-style:normal}b{font-weight:500}.grow{flex:1}
+button,select,input{font:inherit;color:inherit;background:#1e1f22;border:1px solid var(--line);height:28px;border-radius:5px;padding:0 8px;display:inline-flex;align-items:center;justify-content:center;gap:5px;cursor:pointer}
+input{width:60px;cursor:text;caret-color:white;font:12px mono}
+button:not(#mode):has(>i:only-child){width:28px;padding:0}button:hover,select:hover{background:#383c44;border-color:#646975}button:active{background:#42464e}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #8db4ff}
+button[aria-pressed=true]{color:#a7c7ff;border-color:#4771b4;background:#24395a}
+#mode[aria-pressed=true]{color:#91e4b7;background:#1e3b32;border-color:#396852}
+#file{height:40px;line-height:39px;border-bottom:2px solid #3574f0;padding:0 10px}#divider{cursor:col-resize;background:linear-gradient(90deg,transparent 2px,#42464e 2px 3px,transparent 3px)}#divider:hover,#divider:focus{background:#3574f0}
+pre{font:14px/1.6 mono;margin:0;padding:18px 0;overflow:auto;flex:1}pre span{display:inline-block;width:42px;text-align:right;padding-right:14px;color:#8b919b}em{color:#d2a9fa;font-style:normal}strong{color:#edba76;font-weight:400}s{color:#74d8a1;text-decoration:none}
+#work{flex:1;overflow:auto;display:flex;background-color:#18191d;padding:24px;min-height:0}
+#frame{margin:auto;position:relative;flex:none}#device{position:absolute;transform-origin:top left;overflow:hidden;border-radius:8px;box-shadow:0 0 0 1px #555963,0 6px 24px #0006;background:#17212d;color:#fff;font:24px studio;display:flex;align-items:center;justify-content:center}
+#device.phone{border-radius:38px;box-shadow:0 0 0 6px #292b31,0 0 0 7px #515661,0 10px 24px #0006}
+.phone:after{content:"";position:absolute;bottom:10px;height:4px;width:100px;border-radius:4px;background:#dfe1e5}
+#hud{display:grid;gap:12px;width:min(78%,390px)}.meter{height:10px;background:#334253;border-radius:6px;overflow:hidden}.meter div{height:100%;border-radius:6px}label{display:flex;justify-content:space-between;align-items:baseline}small{color:#aab8ca;font:17px mono}#actions{display:flex;gap:12px;margin-top:12px}#actions button{height:45px;font-size:17px;flex:1;border:1px solid #53667c;background:#253549;color:white;border-radius:8px}#actions button:last-child{background:#3574f0;border-color:#3574f0}#actions button:hover{filter:brightness(1.2)}
+#result{text-align:center}.full main{grid-template-columns:1fr}.full section,.full #divider{display:none}
+#status{display:flex;align-items:center;gap:6px}#sizes{display:flex;align-items:center;gap:6px}
+@container(max-width:600px){#sizes{display:none}.row:has(select option:last-child:checked) #sizes{display:flex}.row{height:auto;min-height:40px;flex-wrap:wrap;padding:6px}#status{font-size:11px}}
+@container(max-width:390px){#heading{display:none}header{gap:3px;padding:0 5px}#mode{font-size:12px}#status{font-size:0}}
+</style>
+<main><section><header><i style="color:#8db4ff">code</i><b id="file">Game.ada</b><div class="grow"></div><i>view_sidebar</i></header>
+<pre id="code"></pre><footer>Sources / Game.ada <div class="grow"></div>AdaScript</footer></section>
+<div id="divider" role="separator" aria-label="Ширина редактора" tabindex="0"></div>
+<aside><header><b id="heading">Превью</b><div class="grow"></div><button id="mode"></button><button id="reset" title="Сбросить состояние"><i>restart_alt</i></button><button id="reload" title="Обновить превью"><i>refresh</i></button><button id="expand" title="Развернуть или вернуть"><i>fullscreen</i></button><button id="pop" title="В отдельное окно"><i>open_in_new</i></button></header>
+<div class="row"><i id="deviceIcon">desktop_windows</i><select id="preset" aria-label="Устройство"><option>Десктоп</option><option>Широкий экран</option><option>Планшет</option><option>Телефон</option><option>Свой размер</option></select>
+<div id="sizes"><input id="w" aria-label="Ширина"><span>×</span><input id="h" aria-label="Высота"></div>
+<button id="rotate" title="Поменять ширину и высоту"><i>screen_rotation</i></button><div class="grow"></div>
+<button id="minus" title="Уменьшить"><i>remove</i></button><button id="fit" title="Вписать"></button><button id="plus" title="Увеличить"><i>add</i></button></div>
+<div id="work"><div id="frame"><div id="device"><div id="hud"></div></div></div></div>
+<footer><span id="status"></span><div class="grow"></div><span id="resolution"></span></footer>
+</aside></main>
+<script>
+const $=id=>document.getElementById(id), args=new URLSearchParams(location.search);
+const sizes=[[1280,720],[1920,810],[1024,768],[390,844]];
+let live=args.get("static")!=="1",hp=100,power=35,z=0,detached=args.has("window");
+const source=`struct Battle: View {
+    let health: Float
+    let charge: Float
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Meter("Здоровье",
+                  value: health)
+
+            Meter("Заряд",
+                  value: charge)
+
+            if health > 0 && charge < 100 {
+                HStack(spacing: 12) {
+                    Button("Урон") {
+                        damage()
+                    }
+                    Button("Зарядить") {
+                        win()
+                    }
+                }
+            } else {
+                Button("Снова") {
+                    restart()
+                }
+            }
+        }
+    }
+}`;
+$("code").innerHTML=source.split("\n").map((l,i)=>'<span>'+(i+1)+'</span>'+l.replace(/(struct|let|var|some|if|else)\b/g,'<strong>$1</strong>').replace(/(Battle|VStack|HStack|Meter|View|Button|Float)/g,'<em>$1</em>').replace(/("[^"]*")/g,'<s>$1</s>')).join("\n");
+function layout(){let x=+$("w").value,y=+$("h").value,k=z||Math.max(.05,Math.min(($("work").clientWidth-65)/x,($("work").clientHeight-65)/y));
+Object.assign($("frame").style,{width:x*k+"px",height:y*k+"px"});Object.assign($("device").style,{width:x+"px",height:y+"px",transform:"scale("+k+")"});
+$("fit").textContent=(z?"":"Вписать · ")+Math.round(k*100)+"%";$("resolution").textContent=x+" × "+y;$("device").className=$("preset").selectedIndex===3?"phone":"";$("deviceIcon").textContent=["desktop_windows","desktop_windows","tablet_mac","smartphone","aspect_ratio"][$("preset").selectedIndex]}
+function render(){ $("mode").setAttribute("aria-pressed",String(live));$("mode").innerHTML=live?"<i>pause</i>Интерактив":"<i>play_arrow</i>Статика";$("status").innerHTML=live?'<i style="color:#74d8a1">play_circle</i>Изолированный запуск':'<i>visibility</i>Статический просмотр';
+let result=hp===0?"Поражение":power===100?"Победа":"";
+$("hud").innerHTML=[["Здоровье",hp,"#74d8a1"],["Заряд",power,"#edba76"]].map(([l,v,c])=>'<label>'+l+'<small>'+v+' / 100</small></label><div class="meter"><div style="width:'+v+'%;background:'+c+'"></div></div>').join("")+'<div id="result">'+result+'</div><div id="actions">'+(result?'<button id="again">Снова</button>':'<button id="hit">Урон</button><button id="charge">Зарядить</button>')+'</div>';
+$("device").inert=!live;if(result)$("again").onclick=reset;else{$("hit").onclick=()=>{hp=power=0;render()};$("charge").onclick=()=>{power=100;render()}}}
+function reset(){hp=100;power=35;render()}
+function size(){let v=sizes[$("preset").selectedIndex];if(v)[$("w").value,$("h").value]=v;z=0;layout()}
+$("preset").selectedIndex=Number(args.get("screen")||0);$("preset").onchange=size;size();$("rotate").onclick=()=>{[$("w").value,$("h").value]=[$("h").value,$("w").value];z=0;layout()};
+$("w").onchange=$("h").onchange=()=>{for(const id of ["w","h"])$(id).value=Math.min(8192,Math.max(128,parseInt($(id).value)||640));$("preset").selectedIndex=4;size()};
+$("mode").onclick=()=>{live=!live;reset()};$("reload").onclick=render;$("reset").onclick=reset;
+$("plus").onclick=()=>zoom(.1);$("minus").onclick=()=>zoom(-.1);$("fit").onclick=()=>{z=0;layout()};
+function zoom(d){z=Math.max(.1,Math.min(4,$("frame").offsetWidth/+$("w").value+d));layout()}
+$("expand").onclick=()=>{document.body.classList.toggle("full");$("expand").setAttribute("aria-pressed",String(document.body.classList.contains("full")))};
+$("pop").onclick=()=>{if(detached){window.close();return}window.open(location.href.split("?")[0]+'?window&screen='+$("preset").selectedIndex+'&static='+(live?'0':'1'),'adaMock','width=850,height=820')};
+if(detached){document.body.className="full";$("expand").style.display="none";$("pop").innerHTML="<i>close_fullscreen</i>";$("pop").title="Вернуть в редактор"}
+$("divider").onpointerdown=e=>$("divider").setPointerCapture(e.pointerId);$("divider").onpointermove=e=>{if($("divider").hasPointerCapture(e.pointerId))document.body.style.setProperty("--split",Math.max(180,Math.min(innerWidth-300,e.clientX))+"px")};
+new ResizeObserver(layout).observe($("work"));render()
+</script></html>

@@ -11,7 +11,16 @@ enum EditorAgentWebContract {
     static func encoded() throws -> Data {
         EditorComponentRegistry.registerBuiltIns()
         let descriptors = EditorComponentRegistry.descriptors.filter { StudioRuntimeCapabilities.components.contains(wireType($0.typeName)) }
-        let missing = StudioRuntimeCapabilities.components.subtracting(descriptors.map { wireType($0.typeName) })
+        let scripts = EditorBuiltInComponentType.scriptableComponents
+        let missing = StudioRuntimeCapabilities.components.subtracting(descriptors.map { wireType($0.typeName) } + [scripts])
+        var components = try descriptors.map(component)
+        if !descriptors.contains(where: { $0.typeName == scripts }) {
+            components.append([
+                "typeName": scripts, "nativeTypeName": scripts, "description": "Registered entity scripts with type, version and payload.",
+                "requiredComponents": [], "fields": [], "platforms": ["web"], "defaultPayload": ["scripts": []],
+                "defaultPayloadJSON": #"{"scripts":[]}"#, "ignoredNativeFields": [], "requiresAsset": false
+            ])
+        }
         guard missing.isEmpty else {
             throw EditorCLIError.environment("Missing native descriptors for supported Web Player components: \(missing.sorted().joined(separator: ", ")).")
         }
@@ -20,7 +29,7 @@ enum EditorAgentWebContract {
             "runtimeAPI": StudioRuntimeCapabilities.webPlayerAPI,
             "agentToolsVersion": 2,
             "source": "Native Studio descriptors, InputBinding Codable and AdaScript compiler type environment",
-            "components": try descriptors.sorted { $0.typeName < $1.typeName }.map(component),
+            "components": components.sorted { ($0["typeName"] as? String ?? "") < ($1["typeName"] as? String ?? "") },
             "input": try input(),
             "api": api(),
             "examples": try EditorAgentKnowledge.examples.map { example -> [String: Any] in

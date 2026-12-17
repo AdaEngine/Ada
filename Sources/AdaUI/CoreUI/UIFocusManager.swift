@@ -54,13 +54,17 @@ final class UIFocusManager {
         advanceFocus(forward: false)
     }
 
-    private func advanceFocus(forward: Bool) {
+    var traversalOrder: [ViewNode] {
         guard let root = rootNode else {
-            return
+            return []
         }
-
         var focusableNodes: [ViewNode] = []
         collectFocusableNodes(from: root, into: &focusableNodes)
+        return focusableNodes
+    }
+
+    private func advanceFocus(forward: Bool) {
+        let focusableNodes = traversalOrder
 
         guard !focusableNodes.isEmpty else {
             return

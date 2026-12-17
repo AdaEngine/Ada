@@ -84,9 +84,10 @@ enum GravityScriptModuleResolver {
         _ allSources: [AdaScriptSource], includeTests: Bool = false, entryPath: String? = nil
     ) throws -> ResolvedGravityScriptModule {
         // The Tests/ root exists only in the test configuration (ADR-0024).
-        let sources = try includeTests ? allSources : allSources.filter { source in
+        let selected = try includeTests ? allSources : allSources.filter { source in
             !AdaScriptTestSupport.isTestSource(try canonicalSourcePath(source.path))
         }
+        let sources = try AdaScriptViewProgram.gameplaySources(selected)
         let graph: AdaScriptModuleGraph
         do {
             graph = try AdaScriptModuleGraph(sources: sources)

@@ -72,6 +72,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     }
 
     private(set) var appWorlds: AppWorlds?
+    private var overlayKeys: Set<KeyCode> = []
     private var cameraEntity: Entity?
     private let useSceneCameras: Bool
     private var targetRenderTexture: RenderTexture?
@@ -248,6 +249,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     }
 
     func shutdown() {
+        overlayKeys.removeAll()
         beginShutdown()
         releasePointerCapture()
         stopAudioPlaybacks()
@@ -362,9 +364,30 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
         appWorlds?.isHostedUpdateSuspended = !enabled
     }
 
+    func offerTab(_ event: KeyEvent) -> Bool {
+        guard let app = appWorlds else {
+            return false
+        }
+        return ViewportUIOverlayPlugin.offerTab(event, in: app.main)
+    }
+
     func receiveInputEvent(_ event: any InputEvent) {
         guard let app = appWorlds else {
             return
+        }
+        if let key = event as? KeyEvent {
+            if key.status == .up, overlayKeys.remove(key.keyCode) != nil {
+                return
+            }
+            if key.status == .down {
+                if overlayKeys.contains(key.keyCode) {
+                    return
+                }
+                if !key.isRepeated, ViewportUIOverlayPlugin.activateButton(key, in: app.main) {
+                    overlayKeys.insert(key.keyCode)
+                    return
+                }
+            }
         }
         guard app.main.getResource(Input.self) != nil else {
             return

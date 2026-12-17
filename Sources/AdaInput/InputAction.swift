@@ -76,6 +76,14 @@ public enum InputBinding: Codable, Hashable, Sendable {
 public enum InputAxisDirection: String, Codable, CaseIterable, Sendable {
     case negative
     case positive
+
+    func strength(_ sample: Float, deadZone: Float) -> Float {
+        let value = self == .positive ? sample : -sample
+        guard value.isFinite, value > deadZone else {
+            return 0
+        }
+        return min(1, (value - deadZone) / (1 - deadZone))
+    }
 }
 
 public enum InputTouchPhase: String, Codable, CaseIterable, Sendable {
@@ -132,6 +140,107 @@ extension Input {
         }
     }
 
+    /// Remove UI-owned sources from named gameplay actions. Raw events remain available for UI dispatch.
+    package mutating func consumeUIActions(modal: Bool, textInput: Bool, focusedButton: Bool) {
+        guard !actionDefinitions.isEmpty else {
+            return
+        }
+        let capturedMouse = mouseEvents.values.contains { event in
+            isScenePickingBlocked(eventID: event.id) || isScenePickingBlocked(pointer: .mouse(window: event.window))
+        }
+        let capturedTouch = touches.contains {
+            isScenePickingBlocked(pointer: .touch(window: $0.window, contact: $0.contactID))
+        }
+        let routed = eventsPool.contains { isScenePickingBlocked(eventID: $0.id) }
+        guard modal || textInput || focusedButton || capturedMouse || capturedTouch || routed else {
+            return
+        }
+        for action in actionDefinitions {
+            var affected = false
+            var remaining: Float = 0
+            var independentTransition = false
+            // A release-only frame must retain the end of a previously held independent source.
+            let releaseOnly = justReleasedActions.contains(action.name) && !justPressedActions.contains(action.name)
+            for binding in action.bindings {
+                let blocked: Bool
+                switch binding {
+                case let .key(key):
+                    blocked = textInput || (focusedButton && (key == .enter || key == .space || key == .tab))
+                case let .mouseButton(button):
+                    blocked = mouseEvents[button].map {
+                        isScenePickingBlocked(eventID: $0.id) || isScenePickingBlocked(pointer: .mouse(window: $0.window))
+                    } == true || eventsPool.contains { ($0 as? MouseEvent)?.button == button && isScenePickingBlocked(eventID: $0.id) }
+                case .mouseMotion, .mouseScroll:
+                    blocked = capturedMouse || eventsPool.contains { $0 is MouseEvent && isScenePickingBlocked(eventID: $0.id) }
+                case .touch:
+                    blocked = !touches.contains {
+                        !isScenePickingBlocked(pointer: .touch(window: $0.window, contact: $0.contactID)) && !isScenePickingBlocked(eventID: $0.id)
+                    } && (capturedTouch || eventsPool.contains { $0 is TouchEvent && isScenePickingBlocked(eventID: $0.id) })
+                case let .touchEvent(phase):
+                    blocked = eventsPool.contains { event in
+                        guard let touch = event as? TouchEvent, isScenePickingBlocked(eventID: event.id) else {
+                            return false
+                        }
+                        switch (touch.phase, phase) {
+                        case (.began, .began), (.moved, .moved), (.ended, .ended), (.cancelled, .cancelled): return true
+                        default: return false
+                        }
+                    }
+                case .gamepadButton, .gamepadAxis: blocked = false
+                }
+                if modal || blocked {
+                    affected = true
+                } else {
+                    remaining = max(remaining, bindingStrength(binding, deadZone: action.deadZone))
+                    if !justPressedActions.isEmpty || !justReleasedActions.isEmpty {
+                        independentTransition = independentTransition || hasTransition(for: binding, deadZone: action.deadZone, releaseOnly: releaseOnly)
+                    }
+                }
+            }
+            guard affected else { continue }
+            actionStrengths[action.name] = min(remaining, getActionStrength(action.name))
+            if remaining == 0, !independentTransition {
+                justPressedActions.remove(action.name)
+                justReleasedActions.remove(action.name)
+            }
+        }
+    }
+
+    /// A complete press and release of another source may have ended before UI routing runs.
+    private func hasTransition(for binding: InputBinding, deadZone: Float, releaseOnly: Bool) -> Bool {
+        eventsPool.contains { event in
+            guard !isScenePickingBlocked(eventID: event.id) else {
+                return false
+            }
+            switch binding {
+            case let .key(key):
+                guard let keyEvent = event as? KeyEvent else {
+                    return false
+                }
+                return keyEvent.keyCode == key && keyEvent.status == (releaseOnly ? .up : .down) && !keyEvent.isRepeated
+            case let .gamepadButton(button):
+                guard let press = event as? GamepadButtonEvent else {
+                    return false
+                }
+                return press.button == button && press.isPressed != releaseOnly
+            case let .gamepadAxis(axis, direction):
+                guard let motion = event as? GamepadAxisEvent, motion.axis == axis else {
+                    return false
+                }
+                return (direction.strength(motion.value, deadZone: deadZone) > 0) != releaseOnly
+            case let .mouseButton(button):
+                guard let mouse = event as? MouseEvent else {
+                    return false
+                }
+                return mouse.button == button && mouse.phase == (releaseOnly ? .ended : .began)
+            case .mouseMotion: return (event as? MouseEvent)?.phase == .changed
+            case .mouseScroll: return (event as? MouseEvent)?.button == .scrollWheel
+            case .touch: return (event as? TouchEvent)?.phase == (releaseOnly ? .ended : .began)
+            case .touchEvent: return false
+            }
+        }
+    }
+
     private func bindingStrength(_ binding: InputBinding, deadZone: Float) -> Float {
         switch binding {
         case let .key(key): return isKeyPressed(key) ? 1 : 0
@@ -145,10 +254,7 @@ extension Input {
         case let .gamepadAxis(axis, direction):
             var strength: Float = 0
             for gamepad in gamepads.values {
-                let value = gamepad.getAxisValue(axis) * (direction == .positive ? 1 : -1)
-                if value.isFinite, value > deadZone {
-                    strength = max(strength, min(1, (value - deadZone) / (1 - deadZone)))
-                }
+                strength = max(strength, direction.strength(gamepad.getAxisValue(axis), deadZone: deadZone))
             }
             return strength
         }

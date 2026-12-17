@@ -50,6 +50,7 @@ private struct PlayerContent: View {
     let loadError: String?
     let directory: URL
     @State private var content: AnyView?
+    @State private var previewScene: String?
     @State private var didLoad = false
     @State private var agentBridge = PlayerAgentBridge()
     #if os(WASI)
@@ -82,7 +83,8 @@ private struct PlayerContent: View {
                 let frameID: String? = nil
                 #endif
                 var presented = false
-                let scene = try PlayerScene(project: project, sources: sources, directory: directory, onFrameRendered: { _ in
+                let canKeepPreview = reload && PlayerBrowserSession.editMode && previewScene == project.entryScene
+                let scene = try PlayerScene(project: project, sources: sources, directory: directory, canKeepPreview: canKeepPreview, onFrameRendered: { _ in
                     #if os(WASI)
                     if let frameID, let countFrame { _ = countFrame(frameID) }
                     #endif
@@ -97,6 +99,7 @@ private struct PlayerContent: View {
                 // A new identity tears down the previous world, while retaining the
                 // browser window, renderer, GPU device and compiled WASM instance.
                 self.content = AnyView(scene.view.id(UUID()))
+                previewScene = PlayerBrowserSession.editMode ? project.entryScene : nil
                 agentBridge.runtimeDiagnostics = { scene.script.diagnostics }
                 agentBridge.gameInput = scene.gameInput
                 print("[AdaWebPlayer] Ready: scene \(project.entryScene ?? "")")

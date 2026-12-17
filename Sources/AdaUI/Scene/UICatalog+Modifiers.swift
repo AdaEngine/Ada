@@ -99,6 +99,10 @@ extension UICatalog {
             },
             modifier("foregroundColor", [color("color", "#ffffffff")]) { AnyView($0.foregroundColor(try $1.color("color"))) },
             modifier("fontSize", [number("value", 14)]) { AnyView($0.fontSize($1.number("value"))) },
+            modifier("font", [string("path"), number("size", 14)]) { view, context in
+                guard let resources = context.resources else { throw UIDiagnostic("Missing font resources") }
+                return AnyView(view.font(try resources.font(context.string("path"), size: context.number("size"), relativeTo: context.sourceURL)))
+            },
             modifier("opacity", [number("value", 1)]) { AnyView($0.opacity(Float($1.number("value")))) },
             modifier("border", [color("color", "#ffffffff"), number("width", 1)]) { AnyView($0.border(try $1.color("color"), lineWidth: Float($1.number("width")))) },
             modifier("formValidation", [.init("checks", type: .array, defaultValue: .array([])), bool("disablesContent")]) { view, c in

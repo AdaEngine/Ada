@@ -85,9 +85,6 @@ final class ViewportUIOverlaySurface {
             return
         }
         window.sendPendingInput(&input, acceptsEveryWindow: true)
-        for (pointer, position) in input.pointerLocations where window.blocksScenePicking(pointer: pointer, at: position) {
-            input.blockScenePicking(for: pointer)
-        }
     }
 
     /// Lays out and updates the overlays, returning new draw commands only when the picture changed.

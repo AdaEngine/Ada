@@ -261,6 +261,90 @@ function checkKeys(value, fields, defaults, saved, prefix, path, context) {
       );
   }
 }
+function validateGameUI(snapshot, type, input, path, context) {
+  if (type === "AdaScene.ScriptableComponents") {
+    if (
+      !Array.isArray(input.scripts) ||
+      input.scripts.some(
+        (entry) =>
+          !object(entry) ||
+          typeof entry.type !== "string" ||
+          !entry.type.trim() ||
+          !Number.isSafeInteger(entry.version) ||
+          entry.version < 1 ||
+          entry.version > 2147483647 ||
+          !object(entry.payload),
+      )
+    )
+      reject(
+        "component.script",
+        path,
+        new LocalizedError("Invalid script instance"),
+        context,
+      );
+  }
+  if (type !== "AdaUI.UIComponent") return;
+  const script = input.kind === "script";
+  const source = typeof input.path === "string" ? input.path : "";
+  const asset = script
+    ? source
+    : source.startsWith("@res://")
+      ? "Assets/" + source.slice(7)
+      : source.startsWith("Assets/")
+        ? source
+        : "Assets/" + source;
+  if (
+    !validPath(asset) ||
+    !asset.startsWith(script ? "Sources/" : "Assets/") ||
+    !asset.endsWith(script ? ".ada" : ".ui") ||
+    !file(snapshot, asset)
+  )
+    reject(
+      "component.asset",
+      path,
+      new LocalizedError("Missing or invalid UI source"),
+      context,
+    );
+  if (
+    (!script && input.kind !== undefined && input.kind !== "ui") ||
+    (input.behaviour !== undefined && input.behaviour !== "overlay")
+  )
+    reject(
+      "component.value",
+      path,
+      new LocalizedError("Expected an overlay UI source"),
+      context,
+    );
+  for (const key of ["inputs", "scriptBindings", "scriptActions"]) {
+    if (input[key] === undefined) continue;
+    let values;
+    try {
+      values = JSON.parse(input[key]);
+    } catch {
+      values = null;
+    }
+    if (
+      !object(values) ||
+      Object.entries(values).some(
+        ([name, value]) =>
+          unsafe.has(name) ||
+          (key !== "inputs" &&
+            (!object(value) ||
+              typeof value.script !== "string" ||
+              !value.script.trim() ||
+              typeof value[key === "scriptBindings" ? "field" : "method"] !==
+                "string")),
+      )
+    )
+      reject(
+        "component.value",
+        path + "." + key,
+        new LocalizedError("Invalid UI mapping"),
+        context,
+      );
+  }
+}
+
 /** Returns a normalized clone; never changes the candidate or current document. */
 export function normalizeScene(snapshot, contract, schemas = [], saved) {
   const value = scene(snapshot);
@@ -307,12 +391,17 @@ export function normalizeScene(snapshot, contract, schemas = [], saved) {
           context,
         );
       const script = schema.kind === "component";
+      validateGameUI(snapshot, typeName, input, path, context);
       context.script = script;
       const defaults = schema.defaultPayload || {};
       const kept = saved?.entities.find((e) => e.id === entity.id)?.components[
         typeName
       ];
-      checkKeys(input, schema.fields, defaults, kept, [], path, context);
+      const fields =
+        typeName === "AdaScene.ScriptableComponents"
+          ? [{ path: ["scripts"] }]
+          : schema.fields;
+      checkKeys(input, fields, defaults, kept, [], path, context);
       const payload = merge(defaults, input);
       for (const field of schema.fields.filter((f) =>
         ["enumCase", "spriteImageMode"].includes(f.coding),

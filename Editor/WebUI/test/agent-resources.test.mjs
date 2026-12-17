@@ -92,8 +92,10 @@ test("resource export ignores filesystem metadata without dropping skills or exa
   const recipes = await readFile(path.join(output, "recipes.md"), "utf8");
   assert.match(recipes, /editor_project_apply/);
   assert.match(recipes, /editor_input_describe/);
-  assert.match(recipes, /HUD recipes are not supported/);
-  assert.doesNotMatch(recipes, /scriptBindings|HudModel/);
+  assert.match(recipes, /@view is unavailable/);
+  assert.match(recipes, /scriptBindings/);
+  assert.match(recipes, /scriptActions/);
+  assert.doesNotMatch(recipes, /HudModel/);
   assert.equal(resources.apiSource, undefined);
   assert.equal(resources.contract.examples, undefined);
 });

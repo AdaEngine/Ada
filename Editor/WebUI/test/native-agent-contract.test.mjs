@@ -11,7 +11,9 @@ const root = fileURLToPath(new URL("../../..", import.meta.url));
 
 test("the real native snapshot is current, complete and preserves unsafe integer values as text", async () => {
   const value = await nativeAgentContract(root);
-  assert.equal(value.components.length, 16);
+  assert.equal(value.components.length, 18);
+  for (const type of ["AdaUI.UIComponent", "AdaScene.ScriptableComponents"])
+    assert.ok(value.components.some((entry) => entry.typeName === type));
   const playback = value.components.find(
     ({ typeName }) => typeName === "AdaScene.ModelAnimationPlayback3DComponent",
   );
@@ -61,7 +63,7 @@ test("frontend export refuses a stale native source, malformed fingerprint and d
   };
   await writeFile(sourcePath, "current source");
   await writeFile(destination, JSON.stringify(value));
-  assert.equal((await nativeAgentContract(folder)).components.length, 16);
+  assert.equal((await nativeAgentContract(folder)).components.length, 18);
   await writeFile(sourcePath, "changed source");
   await assert.rejects(
     nativeAgentContract(folder),

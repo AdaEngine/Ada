@@ -9,7 +9,30 @@ import AdaInput
 import AdaUtils
 import Math
 
-final class UIViewRepresentableNode<Representable: UIViewRepresentable>: ViewNode {
+/// Enter a nested native control tree on the same keystroke that focuses its host.
+protocol NestedTabTarget: ViewportTabTarget {}
+
+final class UIViewRepresentableNode<Representable: UIViewRepresentable>: ViewNode, NestedTabTarget {
+    // A native focus host may wrap a second declarative tree, such as a scaled preview.
+    private var nestedFocus: UIFocusManager? {
+        guard let view, view.subviews.count == 1 else { return nil }
+        return (view.subviews.first as? any FocusedInputContainer)?.focusManager
+    }
+
+    func offerTab(_ event: KeyEvent) -> Bool {
+        guard canBecomeFocused, let manager = nestedFocus else { return false }
+        let order = manager.traversalOrder
+        let backwards = event.modifiers.contains(.shift)
+        let current = order.firstIndex { $0 === manager.focusedNode }
+        let next = current.map { $0 + (backwards ? -1 : 1) } ?? (backwards ? order.count - 1 : 0)
+        guard order.indices.contains(next) else {
+            manager.focus(nil)
+            return false
+        }
+        manager.focus(order[next])
+        return true
+    }
+
     override static var updatesEveryFrame: Bool { true }
 
     private(set) var view: Representable.ViewType?
@@ -72,6 +95,7 @@ final class UIViewRepresentableNode<Representable: UIViewRepresentable>: ViewNod
     }
 
     override func onFocusChanged(isFocused: Bool) {
+        if !isFocused { nestedFocus?.focus(nil) }
         view?.onFocusChanged(isFocused: isFocused)
     }
 

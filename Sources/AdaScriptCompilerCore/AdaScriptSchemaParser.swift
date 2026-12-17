@@ -157,6 +157,7 @@ public enum AdaScriptSchemaParser {
             var parser = Parser(source: source.source, path: source.path, enums: enums)
             schemas += try parser.parse().views
         }
+        schemas += try AdaScriptViewProgram.parse(sources).map(\.schema)
 
         var ids = Set<String>()
         var names = Set<String>()

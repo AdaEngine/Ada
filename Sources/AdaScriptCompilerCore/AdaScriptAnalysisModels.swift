@@ -33,6 +33,7 @@ public indirect enum AdaScriptType: Equatable, Hashable, Sendable {
     case queryRow([String])
     case string
     case unknown
+    case viewBuilder(parameters: [Self], result: Self)
     case void
 
     public init(spelling: String) {
@@ -70,6 +71,8 @@ public indirect enum AdaScriptType: Equatable, Hashable, Sendable {
         case .queryRow: "$AdaEntity"
         case .string: "String"
         case .unknown: "Unknown"
+        case let .viewBuilder(parameters, result):
+            "(" + parameters.map(\.displayName).joined(separator: ", ") + ") -> " + result.displayName
         case .void: "Void"
         }
     }

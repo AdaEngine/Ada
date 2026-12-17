@@ -78,7 +78,9 @@ public struct StudioSnapshot: Codable, Equatable, Sendable {
         if path.hasPrefix("Tests/") && path.hasSuffix(".ada") { return true }
         if path.range(of: #"^\.ada/skills/[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+\.md$"#, options: .regularExpression) != nil { return true }
         if path.hasPrefix("Sources/") { return path.hasSuffix(".ada") }
-        return path.hasPrefix("Assets/") && ["png", "jpg", "jpeg", "wav", "ogg", "ascn", "tilemap", "tileset", "json", "ui", "glb", "gltf", "bin", "vox"].contains(URL(fileURLWithPath: path).pathExtension.lowercased())
+        return path.hasPrefix("Assets/") &&
+            ["png", "jpg", "jpeg", "wav", "ogg", "ascn", "tilemap", "tileset", "json", "ui", "ttf", "otf", "glb", "gltf", "bin", "vox"]
+                .contains(URL(fileURLWithPath: path).pathExtension.lowercased())
     }
 
     /// Export uses source paths and strips host-specific settings, never flattened player sources.

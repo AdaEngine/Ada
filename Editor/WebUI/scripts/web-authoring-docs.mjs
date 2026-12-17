@@ -214,7 +214,7 @@ export function webAuthoringDocs(contract) {
           "text",
           "This is Web Player API " +
             contract.runtimeAPI +
-            ". @view is unavailable. Native UIComponent/ScriptableComponents HUD recipes are not supported by this Player; A2UI forms are assistant chat UI, not game HUD. Native process, terminal, LSP and TestWorld host tools are unavailable. Use the supplied tool schemas and browser-compatible examples; compiler API presence alone does not establish scene-component support.",
+            ". Legacy @view is unavailable. In builds exposing AdaUI.UIComponent, attach an overlay to a transformed entity. Use kind ui with @res://UI/Battle.ui or kind script with Sources/Battle.ada and a struct View identifier. Set scriptBindings and scriptActions as JSON strings targeting AdaScene.ScriptableComponents on the same entity. Confirm the result in Play. A2UI forms belong to assistant chat. Native process, terminal, LSP and TestWorld host tools are unavailable.",
         ),
       ],
     ),

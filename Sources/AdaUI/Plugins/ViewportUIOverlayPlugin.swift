@@ -18,8 +18,46 @@ import Math
 /// Add it after the render world, camera and text plugins. It does nothing in a world that already has ``UIPlugin`` or this
 /// plugin, so never add ``UIPlugin`` to the same world afterwards: both would mount the same views.
 ///
-/// Keyboard events reach the overlay and the game alike, and the surface has no cursor or text-input services.
+/// The surface has no cursor or text-input services. A focused viewport can traverse overlay controls with Tab.
 public struct ViewportUIOverlayPlugin: Plugin {
+    @MainActor
+    package static func activateButton(_ event: KeyEvent, in world: World) -> Bool {
+        guard event.keyCode == .enter || event.keyCode == .space,
+            event.modifiers.subtracting(.capsLock).isEmpty,
+            let window = world.getResource(ViewportUIOverlay.self)?.surface.window else {
+            return false
+        }
+        for case let container as any FocusedInputContainer in window.zSortedChildren.reversed() {
+            if let button = container.focusManager.focusedNode as? ButtonViewNode, button.canBecomeFocused {
+                button.onKeyEvent(event)
+                return true
+            }
+        }
+        return false
+    }
+
+    @MainActor
+    package static func offerTab(_ event: KeyEvent, in world: World) -> Bool {
+        guard let window = world.getResource(ViewportUIOverlay.self)?.surface.window else {
+            return false
+        }
+        let managers = window.zSortedChildren.compactMap { ($0 as? any FocusedInputContainer)?.focusManager }
+        let targets = managers.flatMap { manager in manager.traversalOrder.map { (manager, $0) } }
+        guard !targets.isEmpty else {
+            return false
+        }
+        let backwards = event.modifiers.contains(.shift)
+        let current = targets.firstIndex { $0.0.focusedNode === $0.1 }
+        let next = current.map { $0 + (backwards ? -1 : 1) } ?? (backwards ? targets.count - 1 : 0)
+        for manager in managers { manager.focus(nil) }
+        // Let the host continue to the next control at the boundary.
+        guard targets.indices.contains(next) else {
+            return false
+        }
+        targets[next].0.focus(targets[next].1)
+        return true
+    }
+
     public init() {}
 
     @MainActor

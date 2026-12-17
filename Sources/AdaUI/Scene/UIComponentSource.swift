@@ -3,6 +3,7 @@ import AdaRender
 import AdaUIDescription
 import AdaUtils
 import Foundation
+import Observation
 
 /// Serializable source of an ECS UI. Native closures and live View instances are never encoded.
 public struct UIComponentSource: Codable, Hashable, Sendable {
@@ -81,6 +82,10 @@ public final class UIComponentRuntime {
     public var contexts: [String: UIBindingContext] = [:]
     public var scriptFactory: (@MainActor (UIComponentSource, UIBindingContext, UISceneResources) throws -> AnyView)?
     private var sessions: [WeakUISession] = []
+    package var scriptProjectRoot: URL?
+    package typealias CommitScript = @MainActor () -> AnyView
+    package var prepareFile: (@MainActor (UIComponentSource, UIBindingContext, UISceneResources) throws -> CommitScript)?
+    private var scripts: [WeakScriptMount] = []
 
     public init(resourceRoot: URL, catalog: UICatalog = .standard) {
         self.resources = UISceneResources(rootURL: resourceRoot)
@@ -92,11 +97,14 @@ public final class UIComponentRuntime {
         guard !source.scriptBindings.isEmpty || !source.scriptActions.isEmpty else {
             return
         }
-        guard source.kind == .ui else {
-            throw UIDiagnostic("Script field bindings require a .ui source.")
-        }
         guard source.contextName.isEmpty else {
             throw UIDiagnostic("Script field bindings use an entity-owned context. Clear Data context.")
+        }
+        if source.kind == .script, scriptFactory != nil {
+            return
+        }
+        guard source.kind == .ui else {
+            throw UIDiagnostic("Script field bindings require a .ui source.")
         }
         let document = try resources.load(resources.resolve(source.path))
         if let name = source.scriptBindings.keys.first(where: { name in !document.inputs.contains { $0.name == name } }) {
@@ -130,15 +138,50 @@ public final class UIComponentRuntime {
             guard let scriptFactory else {
                 throw UIDiagnostic("This host has no AdaScript UI source provider.")
             }
-            return try scriptFactory(source, context, resources)
+            let root = try scriptFactory(source, context, resources)
+            let mount = ScriptMount(source: source, context: context, root: root)
+            scripts.removeAll { $0.value == nil }
+            scripts.append(WeakScriptMount(mount))
+            return AnyView(MountedScriptView(mount: mount))
         case .swiftView:
             let node = UINodeDescription(type: source.identifier, arguments: source.inputs.mapValues { .init(value: $0) })
             return AnyView(UISceneView(session: try UISceneInstance(document: .init(root: node), context: context, catalog: catalog, resources: resources)))
         }
     }
 
+    /// Prepare all affected mounts before the gameplay host retires the previous generation.
+    package func prepareScriptReload(
+        _ build: (UIComponentSource, UIBindingContext) throws -> CommitScript?
+    ) throws -> @MainActor () -> Void {
+        scripts.removeAll { $0.value == nil }
+        let candidates = try scripts.compactMap(\.value).compactMap { mount -> (ScriptMount, CommitScript)? in
+            guard let root = try build(mount.source, mount.context) else {
+                return nil
+            }
+            return (mount, root)
+        }
+        return {
+            for (mount, root) in candidates {
+                mount.context.invalidate()
+                mount.root = root()
+            }
+        }
+    }
+
     /// Revalidates mounted scenes after a file watcher reports a resource change.
     public func reload(_ url: URL, document: UISceneDocument? = nil) throws {
+        if url.pathExtension.lowercased() == "ada", let prepareFile {
+            let directory = url.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath()
+            let commit = try prepareScriptReload { source, context in
+                let file = (scriptProjectRoot ?? resources.rootURL.deletingLastPathComponent()).appendingPathComponent(source.path)
+                guard file.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath().path == directory.path else {
+                    return nil
+                }
+                return try prepareFile(source, context, resources)
+            }
+            commit()
+            return
+        }
         if let document {
             try resources.publish(document, at: url)
         } else {
@@ -151,6 +194,29 @@ public final class UIComponentRuntime {
             session.context.invalidate()
         }
     }
+}
+
+@MainActor @Observable
+private final class ScriptMount {
+    let source: UIComponentSource
+    let context: UIBindingContext
+    var root: AnyView
+
+    init(source: UIComponentSource, context: UIBindingContext, root: AnyView) {
+        self.source = source
+        self.context = context
+        self.root = root
+    }
+}
+
+private struct MountedScriptView: View {
+    let mount: ScriptMount
+    var body: some View { mount.root }
+}
+
+private final class WeakScriptMount {
+    weak var value: ScriptMount?
+    init(_ value: ScriptMount) { self.value = value }
 }
 
 private final class WeakUISession {
@@ -172,7 +238,7 @@ final class UIComponentStorage: Sendable {
     @MainActor var scriptData: UIScriptBindingData?
 
     @MainActor func bindingData() -> UIScriptBindingData? {
-        guard let source, !source.scriptBindings.isEmpty || !source.scriptActions.isEmpty else {
+        guard let source, (source.kind == .script && source.contextName.isEmpty) || !source.scriptBindings.isEmpty || !source.scriptActions.isEmpty else {
             return nil
         }
         if let scriptData {

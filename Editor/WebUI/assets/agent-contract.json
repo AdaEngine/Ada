@@ -1828,6 +1828,530 @@
     },
     {
       "defaultPayload": {
+        "angularVelocity": 0,
+        "filter": {
+          "categoryBitMask": 1,
+          "collisionBitMask": "18446744073709551615"
+        },
+        "fixedRotation": false,
+        "gravityScale": 1,
+        "isTrigger": false,
+        "linearVelocity": {
+          "x": 0,
+          "y": 0
+        },
+        "massProperties": {
+          "inertia": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "mass": 1
+        },
+        "material": {
+          "density": 1,
+          "friction": 0.6,
+          "restitution": 0
+        },
+        "mode": {
+          "dynamic": {}
+        },
+        "shapes": [
+          {
+            "fixture": {
+              "box": {
+                "_0": {
+                  "angle": 0,
+                  "halfHeight": 0.5,
+                  "halfWidth": 0.5,
+                  "offset": {
+                    "x": 0,
+                    "y": 0
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "defaultPayloadJSON": "{\"gravityScale\":1,\"linearVelocity\":{\"x\":0,\"y\":0},\"angularVelocity\":0,\"fixedRotation\":false,\"massProperties\":{\"inertia\":{\"x\":0,\"z\":0,\"y\":0},\"mass\":1},\"material\":{\"density\":1,\"restitution\":0,\"friction\":0.6},\"mode\":{\"dynamic\":{}},\"filter\":{\"collisionBitMask\":18446744073709551615,\"categoryBitMask\":1},\"shapes\":[{\"fixture\":{\"box\":{\"_0\":{\"halfWidth\":0.5,\"halfHeight\":0.5,\"offset\":{\"y\":0,\"x\":0},\"angle\":0}}}}],\"isTrigger\":false}",
+      "description": "Simulates a 2D body with collision shapes, material, and motion settings.",
+      "fields": [
+        {
+          "cases": [
+            "static",
+            "dynamic",
+            "kinematic"
+          ],
+          "coding": "enumCase",
+          "editable": true,
+          "kind": "enumeration([\"static\", \"dynamic\", \"kinematic\"])",
+          "name": "mode",
+          "path": [
+            "mode"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "bool",
+          "name": "isTrigger",
+          "path": [
+            "isTrigger"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "bool",
+          "name": "fixedRotation",
+          "path": [
+            "fixedRotation"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "float",
+          "name": "gravityScale",
+          "path": [
+            "gravityScale"
+          ]
+        },
+        {
+          "coding": "vectorObject",
+          "editable": true,
+          "kind": "vector2",
+          "name": "linearVelocity",
+          "path": [
+            "linearVelocity"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "float",
+          "name": "angularVelocity",
+          "path": [
+            "angularVelocity"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "float",
+          "minimum": 0,
+          "name": "material.friction",
+          "path": [
+            "material",
+            "friction"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "float",
+          "minimum": 0,
+          "name": "material.restitution",
+          "path": [
+            "material",
+            "restitution"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "float",
+          "minimum": 0,
+          "name": "material.density",
+          "path": [
+            "material",
+            "density"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "float",
+          "minimum": 0,
+          "name": "massProperties.mass",
+          "path": [
+            "massProperties",
+            "mass"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "float",
+          "minimum": 0,
+          "name": "massProperties.inertia.z",
+          "path": [
+            "massProperties",
+            "inertia",
+            "z"
+          ]
+        },
+        {
+          "coding": "unsignedInteger",
+          "editable": true,
+          "kind": "string",
+          "name": "filter.categoryBitMask",
+          "path": [
+            "filter",
+            "categoryBitMask"
+          ]
+        },
+        {
+          "coding": "unsignedInteger",
+          "editable": true,
+          "kind": "string",
+          "name": "filter.collisionBitMask",
+          "path": [
+            "filter",
+            "collisionBitMask"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "color",
+          "name": "debugColor",
+          "path": [
+            "debugColor"
+          ]
+        },
+        {
+          "coding": "json",
+          "editable": true,
+          "examples": {
+            "box": [
+              {
+                "fixture": {
+                  "box": {
+                    "_0": {
+                      "angle": 0,
+                      "halfHeight": 0.5,
+                      "halfWidth": 0.5,
+                      "offset": {
+                        "x": 0,
+                        "y": 0
+                      }
+                    }
+                  }
+                }
+              }
+            ],
+            "circle": [
+              {
+                "fixture": {
+                  "circle": {
+                    "_0": {
+                      "offset": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "radius": 0.5
+                    }
+                  }
+                }
+              }
+            ],
+            "polygon": [
+              {
+                "fixture": {
+                  "polygon": {
+                    "_0": {
+                      "offset": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "verticies": [
+                        {
+                          "x": -0.5,
+                          "y": -0.5
+                        },
+                        {
+                          "x": 0.5,
+                          "y": -0.5
+                        },
+                        {
+                          "x": 0,
+                          "y": 0.5
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "string",
+          "name": "shapes",
+          "path": [
+            "shapes"
+          ]
+        }
+      ],
+      "ignoredNativeFields": [],
+      "integerEncoding": "unsignedInteger tool fields use decimal strings beyond the JavaScript safe integer range; defaultPayloadJSON preserves native numeric encoding",
+      "nativeTypeName": "AdaPhysics.PhysicsBody2DComponent",
+      "platforms": [
+        "web"
+      ],
+      "requiredComponents": [
+        "AdaTransform.Transform"
+      ],
+      "requiresAsset": false,
+      "typeName": "AdaPhysics.PhysicsBody2DComponent"
+    },
+    {
+      "defaultPayload": {
+        "angularVelocity": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "gravityScale": 1,
+        "isTrigger": false,
+        "linearVelocity": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "massProperties": {
+          "inertia": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "mass": 1
+        },
+        "material": {
+          "density": 1,
+          "friction": 0.6,
+          "restitution": 0
+        },
+        "mode": {
+          "dynamic": {}
+        },
+        "shapes": [
+          {
+            "fixture": {
+              "box": {
+                "_0": {
+                  "center": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "halfExtents": {
+                    "x": 0.5,
+                    "y": 0.5,
+                    "z": 0.5
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "defaultPayloadJSON": "{\"isTrigger\":false,\"linearVelocity\":{\"z\":0,\"y\":0,\"x\":0},\"mode\":{\"dynamic\":{}},\"shapes\":[{\"fixture\":{\"box\":{\"_0\":{\"halfExtents\":{\"z\":0.5,\"y\":0.5,\"x\":0.5},\"center\":{\"x\":0,\"y\":0,\"z\":0}}}}}],\"angularVelocity\":{\"z\":0,\"x\":0,\"y\":0},\"gravityScale\":1,\"massProperties\":{\"mass\":1,\"inertia\":{\"z\":0,\"x\":0,\"y\":0}},\"material\":{\"restitution\":0,\"density\":1,\"friction\":0.6}}",
+      "description": "Simulates a 3D body with box or sphere collision shapes, material, and initial motion.",
+      "fields": [
+        {
+          "cases": [
+            "static",
+            "dynamic",
+            "kinematic"
+          ],
+          "coding": "enumCase",
+          "editable": true,
+          "kind": "enumeration([\"static\", \"dynamic\", \"kinematic\"])",
+          "name": "mode",
+          "path": [
+            "mode"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "bool",
+          "name": "isTrigger",
+          "path": [
+            "isTrigger"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "float",
+          "name": "gravityScale",
+          "path": [
+            "gravityScale"
+          ]
+        },
+        {
+          "coding": "vectorObject",
+          "editable": true,
+          "kind": "vector3",
+          "name": "linearVelocity",
+          "path": [
+            "linearVelocity"
+          ]
+        },
+        {
+          "coding": "vectorObject",
+          "editable": true,
+          "kind": "vector3",
+          "name": "angularVelocity",
+          "path": [
+            "angularVelocity"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "float",
+          "minimum": 0,
+          "name": "material.friction",
+          "path": [
+            "material",
+            "friction"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "float",
+          "minimum": 0,
+          "name": "material.restitution",
+          "path": [
+            "material",
+            "restitution"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "float",
+          "minimum": 0,
+          "name": "material.density",
+          "path": [
+            "material",
+            "density"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "float",
+          "minimum": 0,
+          "name": "massProperties.mass",
+          "path": [
+            "massProperties",
+            "mass"
+          ]
+        },
+        {
+          "coding": "json",
+          "editable": true,
+          "kind": "string",
+          "name": "shapes",
+          "path": [
+            "shapes"
+          ]
+        }
+      ],
+      "ignoredNativeFields": [],
+      "integerEncoding": "unsignedInteger tool fields use decimal strings beyond the JavaScript safe integer range; defaultPayloadJSON preserves native numeric encoding",
+      "nativeTypeName": "AdaPhysics.PhysicsBody3DComponent",
+      "platforms": [
+        "web"
+      ],
+      "requiredComponents": [
+        "AdaTransform.Transform"
+      ],
+      "requiresAsset": false,
+      "typeName": "AdaPhysics.PhysicsBody3DComponent"
+    },
+    {
+      "defaultPayload": {
+        "backgroundColor": {
+          "alpha": 1,
+          "blue": 0.1843137254901961,
+          "green": 0.17254901960784313,
+          "red": 0.16862745098039217
+        },
+        "isActive": true,
+        "projection": "orthographic",
+        "renderOrder": 0
+      },
+      "defaultPayloadJSON": "{\"isActive\":true,\"backgroundColor\":{\"alpha\":1,\"red\":0.16862745098039217,\"blue\":0.1843137254901961,\"green\":0.17254901960784313},\"projection\":\"orthographic\",\"renderOrder\":0}",
+      "description": "Renders the scene from this entity with configurable order and background.",
+      "fields": [
+        {
+          "cases": [
+            "orthographic",
+            "perspective"
+          ],
+          "coding": "standard",
+          "editable": true,
+          "kind": "enumeration([\"orthographic\", \"perspective\"])",
+          "name": "projection",
+          "path": [
+            "projection"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "bool",
+          "name": "isActive",
+          "path": [
+            "isActive"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "int",
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "name": "renderOrder",
+          "path": [
+            "renderOrder"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "color",
+          "name": "backgroundColor",
+          "path": [
+            "backgroundColor"
+          ]
+        }
+      ],
+      "ignoredNativeFields": [
+        "pixelPerfect",
+        "pixelPerfectWidth",
+        "pixelPerfectHeight",
+        "pixelPerfectScale",
+        "pixelPerfectBorder",
+        "shaderPath"
+      ],
+      "integerEncoding": "unsignedInteger tool fields use decimal strings beyond the JavaScript safe integer range; defaultPayloadJSON preserves native numeric encoding",
+      "nativeTypeName": "AdaRender.Camera",
+      "platforms": [
+        "web"
+      ],
+      "requiredComponents": [],
+      "requiresAsset": false,
+      "typeName": "AdaRender.Camera"
+    },
+    {
+      "defaultPayload": {
         "debugView": "none",
         "localShadows": {
           "isEnabled": true,
@@ -2542,530 +3066,6 @@
     },
     {
       "defaultPayload": {
-        "angularVelocity": 0,
-        "filter": {
-          "categoryBitMask": 1,
-          "collisionBitMask": "18446744073709551615"
-        },
-        "fixedRotation": false,
-        "gravityScale": 1,
-        "isTrigger": false,
-        "linearVelocity": {
-          "x": 0,
-          "y": 0
-        },
-        "massProperties": {
-          "inertia": {
-            "x": 0,
-            "y": 0,
-            "z": 0
-          },
-          "mass": 1
-        },
-        "material": {
-          "density": 1,
-          "friction": 0.6,
-          "restitution": 0
-        },
-        "mode": {
-          "dynamic": {}
-        },
-        "shapes": [
-          {
-            "fixture": {
-              "box": {
-                "_0": {
-                  "angle": 0,
-                  "halfHeight": 0.5,
-                  "halfWidth": 0.5,
-                  "offset": {
-                    "x": 0,
-                    "y": 0
-                  }
-                }
-              }
-            }
-          }
-        ]
-      },
-      "defaultPayloadJSON": "{\"gravityScale\":1,\"linearVelocity\":{\"x\":0,\"y\":0},\"angularVelocity\":0,\"fixedRotation\":false,\"massProperties\":{\"inertia\":{\"x\":0,\"z\":0,\"y\":0},\"mass\":1},\"material\":{\"density\":1,\"restitution\":0,\"friction\":0.6},\"mode\":{\"dynamic\":{}},\"filter\":{\"collisionBitMask\":18446744073709551615,\"categoryBitMask\":1},\"shapes\":[{\"fixture\":{\"box\":{\"_0\":{\"halfWidth\":0.5,\"halfHeight\":0.5,\"offset\":{\"y\":0,\"x\":0},\"angle\":0}}}}],\"isTrigger\":false}",
-      "description": "Simulates a 2D body with collision shapes, material, and motion settings.",
-      "fields": [
-        {
-          "cases": [
-            "static",
-            "dynamic",
-            "kinematic"
-          ],
-          "coding": "enumCase",
-          "editable": true,
-          "kind": "enumeration([\"static\", \"dynamic\", \"kinematic\"])",
-          "name": "mode",
-          "path": [
-            "mode"
-          ]
-        },
-        {
-          "coding": "standard",
-          "editable": true,
-          "kind": "bool",
-          "name": "isTrigger",
-          "path": [
-            "isTrigger"
-          ]
-        },
-        {
-          "coding": "standard",
-          "editable": true,
-          "kind": "bool",
-          "name": "fixedRotation",
-          "path": [
-            "fixedRotation"
-          ]
-        },
-        {
-          "coding": "standard",
-          "editable": true,
-          "kind": "float",
-          "name": "gravityScale",
-          "path": [
-            "gravityScale"
-          ]
-        },
-        {
-          "coding": "vectorObject",
-          "editable": true,
-          "kind": "vector2",
-          "name": "linearVelocity",
-          "path": [
-            "linearVelocity"
-          ]
-        },
-        {
-          "coding": "standard",
-          "editable": true,
-          "kind": "float",
-          "name": "angularVelocity",
-          "path": [
-            "angularVelocity"
-          ]
-        },
-        {
-          "coding": "standard",
-          "editable": true,
-          "kind": "float",
-          "minimum": 0,
-          "name": "material.friction",
-          "path": [
-            "material",
-            "friction"
-          ]
-        },
-        {
-          "coding": "standard",
-          "editable": true,
-          "kind": "float",
-          "minimum": 0,
-          "name": "material.restitution",
-          "path": [
-            "material",
-            "restitution"
-          ]
-        },
-        {
-          "coding": "standard",
-          "editable": true,
-          "kind": "float",
-          "minimum": 0,
-          "name": "material.density",
-          "path": [
-            "material",
-            "density"
-          ]
-        },
-        {
-          "coding": "standard",
-          "editable": true,
-          "kind": "float",
-          "minimum": 0,
-          "name": "massProperties.mass",
-          "path": [
-            "massProperties",
-            "mass"
-          ]
-        },
-        {
-          "coding": "standard",
-          "editable": true,
-          "kind": "float",
-          "minimum": 0,
-          "name": "massProperties.inertia.z",
-          "path": [
-            "massProperties",
-            "inertia",
-            "z"
-          ]
-        },
-        {
-          "coding": "unsignedInteger",
-          "editable": true,
-          "kind": "string",
-          "name": "filter.categoryBitMask",
-          "path": [
-            "filter",
-            "categoryBitMask"
-          ]
-        },
-        {
-          "coding": "unsignedInteger",
-          "editable": true,
-          "kind": "string",
-          "name": "filter.collisionBitMask",
-          "path": [
-            "filter",
-            "collisionBitMask"
-          ]
-        },
-        {
-          "coding": "standard",
-          "editable": true,
-          "kind": "color",
-          "name": "debugColor",
-          "path": [
-            "debugColor"
-          ]
-        },
-        {
-          "coding": "json",
-          "editable": true,
-          "examples": {
-            "box": [
-              {
-                "fixture": {
-                  "box": {
-                    "_0": {
-                      "angle": 0,
-                      "halfHeight": 0.5,
-                      "halfWidth": 0.5,
-                      "offset": {
-                        "x": 0,
-                        "y": 0
-                      }
-                    }
-                  }
-                }
-              }
-            ],
-            "circle": [
-              {
-                "fixture": {
-                  "circle": {
-                    "_0": {
-                      "offset": {
-                        "x": 0,
-                        "y": 0
-                      },
-                      "radius": 0.5
-                    }
-                  }
-                }
-              }
-            ],
-            "polygon": [
-              {
-                "fixture": {
-                  "polygon": {
-                    "_0": {
-                      "offset": {
-                        "x": 0,
-                        "y": 0
-                      },
-                      "verticies": [
-                        {
-                          "x": -0.5,
-                          "y": -0.5
-                        },
-                        {
-                          "x": 0.5,
-                          "y": -0.5
-                        },
-                        {
-                          "x": 0,
-                          "y": 0.5
-                        }
-                      ]
-                    }
-                  }
-                }
-              }
-            ]
-          },
-          "kind": "string",
-          "name": "shapes",
-          "path": [
-            "shapes"
-          ]
-        }
-      ],
-      "ignoredNativeFields": [],
-      "integerEncoding": "unsignedInteger tool fields use decimal strings beyond the JavaScript safe integer range; defaultPayloadJSON preserves native numeric encoding",
-      "nativeTypeName": "AdaPhysics.PhysicsBody2DComponent",
-      "platforms": [
-        "web"
-      ],
-      "requiredComponents": [
-        "AdaTransform.Transform"
-      ],
-      "requiresAsset": false,
-      "typeName": "AdaPhysics.PhysicsBody2DComponent"
-    },
-    {
-      "defaultPayload": {
-        "angularVelocity": {
-          "x": 0,
-          "y": 0,
-          "z": 0
-        },
-        "gravityScale": 1,
-        "isTrigger": false,
-        "linearVelocity": {
-          "x": 0,
-          "y": 0,
-          "z": 0
-        },
-        "massProperties": {
-          "inertia": {
-            "x": 0,
-            "y": 0,
-            "z": 0
-          },
-          "mass": 1
-        },
-        "material": {
-          "density": 1,
-          "friction": 0.6,
-          "restitution": 0
-        },
-        "mode": {
-          "dynamic": {}
-        },
-        "shapes": [
-          {
-            "fixture": {
-              "box": {
-                "_0": {
-                  "center": {
-                    "x": 0,
-                    "y": 0,
-                    "z": 0
-                  },
-                  "halfExtents": {
-                    "x": 0.5,
-                    "y": 0.5,
-                    "z": 0.5
-                  }
-                }
-              }
-            }
-          }
-        ]
-      },
-      "defaultPayloadJSON": "{\"isTrigger\":false,\"linearVelocity\":{\"z\":0,\"y\":0,\"x\":0},\"mode\":{\"dynamic\":{}},\"shapes\":[{\"fixture\":{\"box\":{\"_0\":{\"halfExtents\":{\"z\":0.5,\"y\":0.5,\"x\":0.5},\"center\":{\"x\":0,\"y\":0,\"z\":0}}}}}],\"angularVelocity\":{\"z\":0,\"x\":0,\"y\":0},\"gravityScale\":1,\"massProperties\":{\"mass\":1,\"inertia\":{\"z\":0,\"x\":0,\"y\":0}},\"material\":{\"restitution\":0,\"density\":1,\"friction\":0.6}}",
-      "description": "Simulates a 3D body with box or sphere collision shapes, material, and initial motion.",
-      "fields": [
-        {
-          "cases": [
-            "static",
-            "dynamic",
-            "kinematic"
-          ],
-          "coding": "enumCase",
-          "editable": true,
-          "kind": "enumeration([\"static\", \"dynamic\", \"kinematic\"])",
-          "name": "mode",
-          "path": [
-            "mode"
-          ]
-        },
-        {
-          "coding": "standard",
-          "editable": true,
-          "kind": "bool",
-          "name": "isTrigger",
-          "path": [
-            "isTrigger"
-          ]
-        },
-        {
-          "coding": "standard",
-          "editable": true,
-          "kind": "float",
-          "name": "gravityScale",
-          "path": [
-            "gravityScale"
-          ]
-        },
-        {
-          "coding": "vectorObject",
-          "editable": true,
-          "kind": "vector3",
-          "name": "linearVelocity",
-          "path": [
-            "linearVelocity"
-          ]
-        },
-        {
-          "coding": "vectorObject",
-          "editable": true,
-          "kind": "vector3",
-          "name": "angularVelocity",
-          "path": [
-            "angularVelocity"
-          ]
-        },
-        {
-          "coding": "standard",
-          "editable": true,
-          "kind": "float",
-          "minimum": 0,
-          "name": "material.friction",
-          "path": [
-            "material",
-            "friction"
-          ]
-        },
-        {
-          "coding": "standard",
-          "editable": true,
-          "kind": "float",
-          "minimum": 0,
-          "name": "material.restitution",
-          "path": [
-            "material",
-            "restitution"
-          ]
-        },
-        {
-          "coding": "standard",
-          "editable": true,
-          "kind": "float",
-          "minimum": 0,
-          "name": "material.density",
-          "path": [
-            "material",
-            "density"
-          ]
-        },
-        {
-          "coding": "standard",
-          "editable": true,
-          "kind": "float",
-          "minimum": 0,
-          "name": "massProperties.mass",
-          "path": [
-            "massProperties",
-            "mass"
-          ]
-        },
-        {
-          "coding": "json",
-          "editable": true,
-          "kind": "string",
-          "name": "shapes",
-          "path": [
-            "shapes"
-          ]
-        }
-      ],
-      "ignoredNativeFields": [],
-      "integerEncoding": "unsignedInteger tool fields use decimal strings beyond the JavaScript safe integer range; defaultPayloadJSON preserves native numeric encoding",
-      "nativeTypeName": "AdaPhysics.PhysicsBody3DComponent",
-      "platforms": [
-        "web"
-      ],
-      "requiredComponents": [
-        "AdaTransform.Transform"
-      ],
-      "requiresAsset": false,
-      "typeName": "AdaPhysics.PhysicsBody3DComponent"
-    },
-    {
-      "defaultPayload": {
-        "backgroundColor": {
-          "alpha": 1,
-          "blue": 0.1843137254901961,
-          "green": 0.17254901960784313,
-          "red": 0.16862745098039217
-        },
-        "isActive": true,
-        "projection": "orthographic",
-        "renderOrder": 0
-      },
-      "defaultPayloadJSON": "{\"isActive\":true,\"backgroundColor\":{\"alpha\":1,\"red\":0.16862745098039217,\"blue\":0.1843137254901961,\"green\":0.17254901960784313},\"projection\":\"orthographic\",\"renderOrder\":0}",
-      "description": "Renders the scene from this entity with configurable order and background.",
-      "fields": [
-        {
-          "cases": [
-            "orthographic",
-            "perspective"
-          ],
-          "coding": "standard",
-          "editable": true,
-          "kind": "enumeration([\"orthographic\", \"perspective\"])",
-          "name": "projection",
-          "path": [
-            "projection"
-          ]
-        },
-        {
-          "coding": "standard",
-          "editable": true,
-          "kind": "bool",
-          "name": "isActive",
-          "path": [
-            "isActive"
-          ]
-        },
-        {
-          "coding": "standard",
-          "editable": true,
-          "kind": "int",
-          "maximum": 2147483647,
-          "minimum": -2147483648,
-          "name": "renderOrder",
-          "path": [
-            "renderOrder"
-          ]
-        },
-        {
-          "coding": "standard",
-          "editable": true,
-          "kind": "color",
-          "name": "backgroundColor",
-          "path": [
-            "backgroundColor"
-          ]
-        }
-      ],
-      "ignoredNativeFields": [
-        "pixelPerfect",
-        "pixelPerfectWidth",
-        "pixelPerfectHeight",
-        "pixelPerfectScale",
-        "pixelPerfectBorder",
-        "shaderPath"
-      ],
-      "integerEncoding": "unsignedInteger tool fields use decimal strings beyond the JavaScript safe integer range; defaultPayloadJSON preserves native numeric encoding",
-      "nativeTypeName": "AdaRender.Camera",
-      "platforms": [
-        "web"
-      ],
-      "requiredComponents": [],
-      "requiresAsset": false,
-      "typeName": "AdaRender.Camera"
-    },
-    {
-      "defaultPayload": {
         "value": "visible"
       },
       "defaultPayloadJSON": "{\"value\":\"visible\"}",
@@ -3494,6 +3494,22 @@
       ],
       "requiresAsset": false,
       "typeName": "AdaScene.PointLightComponent"
+    },
+    {
+      "defaultPayload": {
+        "scripts": []
+      },
+      "defaultPayloadJSON": "{\"scripts\":[]}",
+      "description": "Registered entity scripts with type, version and payload.",
+      "fields": [],
+      "ignoredNativeFields": [],
+      "nativeTypeName": "AdaScene.ScriptableComponents",
+      "platforms": [
+        "web"
+      ],
+      "requiredComponents": [],
+      "requiresAsset": false,
+      "typeName": "AdaScene.ScriptableComponents"
     },
     {
       "defaultPayload": {
@@ -3969,6 +3985,114 @@
       "requiredComponents": [],
       "requiresAsset": false,
       "typeName": "AdaTransform.Transform"
+    },
+    {
+      "defaultPayload": {
+        "behaviour": "overlay",
+        "contextName": "",
+        "identifier": "",
+        "inputs": "{}",
+        "kind": "ui",
+        "path": "",
+        "scriptActions": "{}",
+        "scriptBindings": "{}"
+      },
+      "defaultPayloadJSON": "{\"scriptActions\":\"{}\",\"behaviour\":\"overlay\",\"scriptBindings\":\"{}\",\"inputs\":\"{}\",\"contextName\":\"\",\"path\":\"\",\"kind\":\"ui\",\"identifier\":\"\"}",
+      "description": "Displays a UI scene, AdaScript View, or exported Swift View.",
+      "fields": [
+        {
+          "cases": [
+            "ui",
+            "script",
+            "swiftView"
+          ],
+          "coding": "standard",
+          "editable": true,
+          "kind": "enumeration([\"ui\", \"script\", \"swiftView\"])",
+          "name": "kind",
+          "path": [
+            "kind"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "string",
+          "name": "path",
+          "path": [
+            "path"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "string",
+          "name": "identifier",
+          "path": [
+            "identifier"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "string",
+          "name": "contextName",
+          "path": [
+            "contextName"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "string",
+          "name": "inputs",
+          "path": [
+            "inputs"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "string",
+          "name": "scriptBindings",
+          "path": [
+            "scriptBindings"
+          ]
+        },
+        {
+          "coding": "standard",
+          "editable": true,
+          "kind": "string",
+          "name": "scriptActions",
+          "path": [
+            "scriptActions"
+          ]
+        },
+        {
+          "cases": [
+            "overlay",
+            "default"
+          ],
+          "coding": "standard",
+          "editable": true,
+          "kind": "enumeration([\"overlay\", \"default\"])",
+          "name": "behaviour",
+          "path": [
+            "behaviour"
+          ]
+        }
+      ],
+      "ignoredNativeFields": [],
+      "integerEncoding": "unsignedInteger tool fields use decimal strings beyond the JavaScript safe integer range; defaultPayloadJSON preserves native numeric encoding",
+      "nativeTypeName": "AdaUI.UIComponent",
+      "platforms": [
+        "web"
+      ],
+      "requiredComponents": [
+        "AdaTransform.Transform"
+      ],
+      "requiresAsset": false,
+      "typeName": "AdaUI.UIComponent"
     }
   ],
   "examples": [
@@ -5427,7 +5551,7 @@
   "sourceHashes": {
     "Editor/Sources/AdaEditor/Agent/EditorAgentBundledExamples.swift": "8b1f2ff8e27002141ee73febd35f58e8671fd3c19fa3d71a8d967ba861dde8c6",
     "Editor/Sources/AdaEditor/Agent/EditorAgentKnowledge.swift": "203320e38a8f4ad131119672a88ba1401631b9fc083b7cb955f9163ea920d6f0",
-    "Editor/Sources/AdaEditor/Agent/EditorAgentWebContract.swift": "973001ac230da3d6549fc605e89985f69f1d3411170e595a335265f42ccaea0b",
+    "Editor/Sources/AdaEditor/Agent/EditorAgentWebContract.swift": "fb8fe3ff0b2f86d7620e1f404d25c16c42cf83a3405d466ff69c179047c10d5f",
     "Editor/Sources/AdaEditor/Assets/Examples/side-scroller-3d/Assets/UI/Hud.ui": "2842ba8f14aceca2e1cbc94e553fd4e0fe3a41fe9b58738a2cb72eec5f67893a",
     "Editor/Sources/AdaEditor/Assets/Examples/side-scroller-3d/Generators/bird.model.txt": "f88ffa2638c7fb00818643012f9c23a056b0a326e34dddc227e09d4ff48b6cd4",
     "Editor/Sources/AdaEditor/Assets/Examples/side-scroller-3d/Generators/crash.sound.txt": "d912271da8d1ca77585918f576b7421d30d6af51c0296bb0838ccaa114d2a8fb",
@@ -5474,13 +5598,13 @@
     "Editor/Sources/AdaEditor/EditorTerrainComponentDescriptor.swift": "198c44692451c1d89e577c78ce1696e6a5b3bb275debd05631a41c1b207e804b",
     "Editor/Sources/AdaEditor/EditorTerrainSourceDescriptor.swift": "11a1396dcacf1e369582863ce54993eb2568c04bc9c6df223ba5d621edd28e88",
     "Editor/Sources/AdaEditor/EditorTileMapComponentDescriptor.swift": "80a2a646f6b9179c685ada1c1995f2857c5b7c398a5bef137eaa8f114aac6278",
-    "Editor/StudioCore/Sources/AdaStudioCore/StudioScene.swift": "f29e3490cd27dcf7a98f8b4cd0b28fc08483586ac78c6b2bfd823aa9cf85f9ff",
+    "Editor/StudioCore/Sources/AdaStudioCore/StudioScene.swift": "015a3107ef52707fef61dfc63a38fe315ded7b437b314a42ff620f3e2927e83f",
     "Sources/AdaAudio/AudioCapture.swift": "c281002bb7f6a543eb7374a00a7b7844de3a2b2b553661a31bafd37db75dfa44",
-    "Sources/AdaAudio/AudioPlaybackController.swift": "9f6f99fd85e138a76c674526c4486b2740108a5345539d74112bd704c649a482",
-    "Sources/AdaAudio/AudioPlugin.swift": "7af106515451642313074045de7226f62551f0ad41877d99369ab973483eecef",
-    "Sources/AdaAudio/AudioResource.swift": "8531dc1adf74039acdc32303dd3bc54d08fb5f8b8ee25f02d59f8191907835c2",
-    "Sources/AdaAudio/AudioServer.swift": "702db88dcbf0e0c746e35123a7dd21fabb20e2907e62e3286362aaaa87b3c064",
-    "Sources/AdaAudio/AudioSource.swift": "18d1fd2d5bdbc59bd96fcbc87a78857e9f5dd7df2c39a03cd161d27ea8db2a04",
+    "Sources/AdaAudio/AudioPlaybackController.swift": "9649b868c5f21ace10b3e18695596e672824d9a82984ace0345bf10d943c4409",
+    "Sources/AdaAudio/AudioPlugin.swift": "a4b6dc6e066c93a0c985aa229cc541511a572a79b18c085ddbad8abdea620a81",
+    "Sources/AdaAudio/AudioResource.swift": "c233dd6ca6caea1f04e8a777e9e1ac7f357414692486cbae40a4547ba00d2757",
+    "Sources/AdaAudio/AudioServer.swift": "fab9d4fb85c1d80c3d0d42bf4ff87c2c1dcf26272e584e6420d756691873b05c",
+    "Sources/AdaAudio/AudioSource.swift": "76827313c9fb1d27bf128b2d8fd8d90f82309f0486da8ec43bb3fe14901d5a28",
     "Sources/AdaAudio/Engines/AudioEngine.swift": "e9080327a5da821234a6a8b9cf9be5bf922a2b560d71f0a1efe89cc429deed73",
     "Sources/AdaAudio/Engines/MiniAudioCaptureSession.swift": "7a2a8a8e6863833ee233d5bdba339a5941da4d387af2a9d834a9d1bca6856a28",
     "Sources/AdaAudio/Engines/MiniAudioEngine.swift": "3773aad283e5819341323762711038e6ca0ae2ef4167cba436c3c0b07b8ee4c4",
@@ -5621,9 +5745,9 @@
     "Sources/AdaInput/Events/TouchEvent.swift": "7a6a76222ae76bde9ee6a6ee4b3d56c440f9222f08345c8b94cd9751f6c3dc3f",
     "Sources/AdaInput/GamepadAxes.swift": "d21dcc787e7ea939b1231e5652073a0eb80c87cdb4d3cf6814572d5122a9cf01",
     "Sources/AdaInput/GamepadButtons.swift": "513eafa8c2fb33ab6a6777515406d650538daaf19dca90d9272fa881bc451661",
-    "Sources/AdaInput/InputAction.swift": "4a71ed65d06af73b89ad8d241ff8500582df8ab3279ff687d2b445459080779d",
+    "Sources/AdaInput/InputAction.swift": "b418b7e079b994cbd80323fd4030666922f424dd4a75fa292d444fead4e55fa9",
     "Sources/AdaInput/InputKeyCodes.swift": "7564e3fd10c6c7b841562e390c2db3d5236c16801654962a3b9432c90e1a6e18",
-    "Sources/AdaInput/InputManager.swift": "dab117b036883782fad8e7be32bb85658546d207c9198665a01291faac69f69b",
+    "Sources/AdaInput/InputManager.swift": "345a96dc27b569c7b2faf5731a41dc349449bbd2fa56d09832ec57bf3a2238fd",
     "Sources/AdaInput/InputPlugin.swift": "3ef2723057f8160297429c3f70b89f1543d06d15802c4b9cd10d020ae0079794",
     "Sources/AdaInput/InputPointerID.swift": "592cbdb7fc07113fe69fbfac4499857d51503afb36189ce64b0d477a1f65080b",
     "Sources/AdaInput/Keyboard.swift": "4946efe7b44cadec0bf9366c7a6623a89342c44b8d371606660544ffb66be919",
@@ -5727,7 +5851,7 @@
     "Sources/AdaRender/Backends/SAGA/MetalRasterizationRateMap.swift": "0776643233449e25a23db981a5ca468720d8272c0a47109b42cc9d1dd561ec0b",
     "Sources/AdaRender/Backends/SAGA/OrderedGPUWorkQueue.swift": "0d91cd69861f61d12a127d78c4a22a8db09ec5cbe477dc8bce9048b618ec8436",
     "Sources/AdaRender/Backends/SAGA/SAGABuffer.swift": "c3b56c2d9d9ed28463722fe77fd35bc027c82f9c453d1625e62f7b897f842ced",
-    "Sources/AdaRender/Backends/SAGA/SAGACommandBuffer.swift": "3d03232a3edf4508d21c6e6b7bb26c8c2a69780f1da00302b63e62f46051c84b",
+    "Sources/AdaRender/Backends/SAGA/SAGACommandBuffer.swift": "aeba9818b07534d7607452a25dbb05350f683eb82f13256115b030afc432a9bb",
     "Sources/AdaRender/Backends/SAGA/SAGAComputePass.swift": "0e2f682be8f3320d7620b58b6794240bddd31f737f200f6bbe930bfea49e9386",
     "Sources/AdaRender/Backends/SAGA/SAGAContext+Browser.swift": "7e87894c1033ec50f7948cc632f3a0659a1063066ca71d95a56a53d79ddc56fa",
     "Sources/AdaRender/Backends/SAGA/SAGAContext+Vulkan.swift": "ce9fd28fffc5d35dd6370a292931ee42cd1123b57578248fc03c84c13fad59d5",
@@ -5816,13 +5940,14 @@
     "Sources/AdaRender/Misc/VertexDescriptor.swift": "b60c4314d526ce9c7c6c97a8bf231c23ac763f462dfe26a2183d43fdabfed38e",
     "Sources/AdaRender/Misc/WindowFrameRequests.swift": "a6c4b53881841309c8a953bed3a399f301a633ba586f6fe3c5b0125527823f30",
     "Sources/AdaRender/OnDemandRenderWorld.swift": "a496e8b95585b26a75ec499a9c069fe6db207a1bf9fd0d1add6d54015e6b44b7",
+    "Sources/AdaRender/PlaytestRenderMetrics.swift": "f5463d92fcac0a31e8c9d35e39f1be700288467b183e52b8c57d23dd318e0564",
     "Sources/AdaRender/RayTracing/AccelerationStructure.swift": "875f367e025e4f249013df18158c60a6d98b77ff2a24d7d96578c53bed30db39",
     "Sources/AdaRender/RenderEngine.swift": "e83fb907ccf1072577b1f11c5229e7077aea7f07bdbf9b605c36ae159a1fdbb4",
     "Sources/AdaRender/RenderGraph/RenderGraph+Completion.swift": "aeeff0c770adb29f2defc1858e712fb3e98313ae989b5a959f02961ebb9351a3",
     "Sources/AdaRender/RenderGraph/RenderGraph.swift": "ceb5bf4a9c6a9b9e201ed647ac15ba9035681999120e97527df9ad90534768fe",
     "Sources/AdaRender/RenderGraph/RenderGraphContext.swift": "32c31e98bc0598fe1adf9a664f31c01b7c014f46df8d82356a57d79caa6de5a5",
     "Sources/AdaRender/RenderGraph/RenderGraphDiagnostics.swift": "ff2a6a52e59b0be31ad8e9f45d46e7e22a654fdad44eda373b439ec8be240fb5",
-    "Sources/AdaRender/RenderGraph/RenderGraphExecutor.swift": "3661b216c8713cea3d7b9b2c46a757b8fe799e5b9650b65f4a31a8c5e8af9564",
+    "Sources/AdaRender/RenderGraph/RenderGraphExecutor.swift": "78420ccb5add9b15afcebde27941881bbdb8a35b64bc0dbdf95684bb57a407e0",
     "Sources/AdaRender/RenderGraph/RenderNode.swift": "7776382163d227a4012bda63a7f87a9086fb55e0deee87d1ec7efda85d912eb7",
     "Sources/AdaRender/RenderGraph/RenderResource.swift": "6aa0ffa8f102d9dc4139aebf21a29f7e0cc1f04216f8e77e2b1d61449efcf4a5",
     "Sources/AdaRender/RenderItems/DrawPass.swift": "bff2e4262f6084c346ea3e8e3a7fb7e035108ef2d4475f28a2f35043b9970abf",
@@ -5831,7 +5956,7 @@
     "Sources/AdaRender/RenderPipelines.swift": "4d73b0e4657c2ec859f13a351e9ab5926af565b077b60cb87572bade2446430f",
     "Sources/AdaRender/RenderSceneModifiers.swift": "f7133dee948cf212eeae3a78c9ba6a6856064b8b20e61d08f8c2862fda4b1ace",
     "Sources/AdaRender/RenderSurface.swift": "18d031a566ccfc1ed008b175a56825b210d48a37c014a94fcdf59b9a90995f06",
-    "Sources/AdaRender/RenderWorldPlugin.swift": "974af3ed155a7ad0bbeba8ee02cfa66b04cb1b34e3cbbb299788c740f1bc972a",
+    "Sources/AdaRender/RenderWorldPlugin.swift": "2a7ac551cfb678287136ebabbb51cf1c5991eaf72d25cc002ba2fe590a14b042",
     "Sources/AdaRender/ResourceBundle.swift": "5a8d1c8fddc7d55b044a5746f14dea107f2b673f777b017c8bb86d3613107cdd",
     "Sources/AdaRender/Shaders/Graph/ShaderGraph+Lowering.swift": "1fa06aae1727b3460caa1d8265f88d3b1f97dedd414a3dc03e53840672b49dbb",
     "Sources/AdaRender/Shaders/Graph/ShaderGraph.swift": "e31f603053bd58011cc3f3b213bc3e150170546bb2cb380d880fe853752bb4ad",
@@ -6043,9 +6168,9 @@
     "Sources/AdaScriptCompilerCore/AdaScriptAPICatalog.swift": "7d06423672550809e2c16ddc77078ecbed87f89c2506cdd27e3b01f0136f4117",
     "Sources/AdaScriptCompilerCore/AdaScriptAgentSchemaCatalog.swift": "25b4cdd9f6a8d36e8f8a94f00cca86481879e7aeacb7314c970712e6048cd699",
     "Sources/AdaScriptCompilerCore/AdaScriptAnalysisLexer.swift": "d5b69b9648f43cc394527e396a20af49f6f56b0a3efa60d39519813ef9ff8ad5",
-    "Sources/AdaScriptCompilerCore/AdaScriptAnalysisModels.swift": "f84d3db57e2c50213baeda4d72e76b449fdfb366d74ce683846973c695428451",
+    "Sources/AdaScriptCompilerCore/AdaScriptAnalysisModels.swift": "a00a584b46583823c089eb23015c58b0d59ef131844446c0134c10cf4c784bd2",
     "Sources/AdaScriptCompilerCore/AdaScriptAnalyzer.swift": "ef75e563b7c109e961db615f08974196d4c8c7cdc8dd150f88ffb46ddd54087a",
-    "Sources/AdaScriptCompilerCore/AdaScriptAnnotationCatalog.swift": "b312b73eac16cbe80b358589e5a06787675b356fb73a575c7b38473e6c85e00c",
+    "Sources/AdaScriptCompilerCore/AdaScriptAnnotationCatalog.swift": "073c44d38b55749d3a7aaa468788b87eaa704fff3a372327a50da1659ee7e00b",
     "Sources/AdaScriptCompilerCore/AdaScriptAnnotationValueParser.swift": "6f0eec22890fe1b946a3eecc408e0f8313e6adfa0dc5a4d46d88b921500cfe88",
     "Sources/AdaScriptCompilerCore/AdaScriptAssetsLowerer.swift": "6fe4e21e36129fc3204e97a14c81b64c1bbce76ead86881ddfbf9c031a197bdb",
     "Sources/AdaScriptCompilerCore/AdaScriptAsyncDeclarationScanner.swift": "85ff07f6a5ff38ec912048ffa40c4f42dbb0a21d87793688ca61c8e7ee4fb7a4",
@@ -6058,9 +6183,10 @@
     "Sources/AdaScriptCompilerCore/AdaScriptLexer.swift": "239d1fbe346135a293032c31fd799ffa032dda133a0da2e7b08096ba8e38177b",
     "Sources/AdaScriptCompilerCore/AdaScriptLibrary.swift": "9e69df9eca5a702b9fb0af7f0b4b15efc1899620d5859ee8e136d2f0ff262eab",
     "Sources/AdaScriptCompilerCore/AdaScriptLibraryLock.swift": "9418340b313ec2975fad26a5fd4d2c59b525ab06e8d376d695351b10f772bb6b",
-    "Sources/AdaScriptCompilerCore/AdaScriptLinter.swift": "4b432298537913ff9e44a7bf5bca15449daab6c9e24f7e926c588972fcee94c4",
+    "Sources/AdaScriptCompilerCore/AdaScriptLinter.swift": "1aa9d56c437b1486e32b1f43e00c6258b7ac184978688db219c77b1d91d3e08a",
     "Sources/AdaScriptCompilerCore/AdaScriptMathLowerer.swift": "4abe8361716697d36b6fd8ef03e2b6052295cef5736c75341f1fd18b88c7b888",
     "Sources/AdaScriptCompilerCore/AdaScriptModuleGraph.swift": "709067cd058a31a8eaa9c7f9da38c51d5f17faaa2285ea81bec6f0ff32d6a77f",
+    "Sources/AdaScriptCompilerCore/AdaScriptNativeSignatures.swift": "03868fcfa4a34a01601b5feb620a81c690d272994c0812c00c8609f3a8eeb3cf",
     "Sources/AdaScriptCompilerCore/AdaScriptNativeSourceBuilder.swift": "fca85f491fe027b4c007a48b91131420263b2ab446ead5058c96b915fb3254e1",
     "Sources/AdaScriptCompilerCore/AdaScriptNetworkLowerer.swift": "e1211986b7ccb35059d82414e3da7afb13fac88ce4666f4141f7ed77deb31c62",
     "Sources/AdaScriptCompilerCore/AdaScriptNonSendableTypes.swift": "6f7efd24306faddd13e0210d26f28209fcef8f2e404f96fe0b32f76e9ffa4afb",
@@ -6070,16 +6196,18 @@
     "Sources/AdaScriptCompilerCore/AdaScriptSceneSchemaResolver.swift": "c5379fc9d0f4956c9cf0205b0044933dd284a24ac135fda75cbb0b79a836eff5",
     "Sources/AdaScriptCompilerCore/AdaScriptSchema.swift": "5a568043fb0074420f1cf57c81ca3148ab4909f208e1510faa3dd5ec15b0ac70",
     "Sources/AdaScriptCompilerCore/AdaScriptSchemaModels.swift": "d3c73e2157f5de9cf5e147b4b63027ef8801973b9247f77afd0f3ad2f3ffa94e",
-    "Sources/AdaScriptCompilerCore/AdaScriptSchemaParser.swift": "d60c08cb32a41b47ac52a4c98f406bfebad0a221dcc738d11b765ead193740c8",
+    "Sources/AdaScriptCompilerCore/AdaScriptSchemaParser.swift": "3e7c0acd43820f3f6fe9288d77c9c5337ef7ba7f788bc03737373fb749615c23",
     "Sources/AdaScriptCompilerCore/AdaScriptSpriteLayoutLibrary.swift": "e6ea9f82182ef3565066808013f5295e4c3bcbe35acdf473d981338eab3f5a39",
     "Sources/AdaScriptCompilerCore/AdaScriptSwiftProtocol.swift": "1041815e61b51c0b219a95b8cd6312631f4a73ab69bb32e902a4ea8619027d52",
-    "Sources/AdaScriptCompilerCore/AdaScriptSyntaxParser.swift": "e580b023f64e1a82bca698e939f357b9a97b7e23c9dac96e2c092e5faab40d14",
+    "Sources/AdaScriptCompilerCore/AdaScriptSyntaxParser.swift": "1bd1635062cee5e4ba468108cc2de80685c9272208347ba6eeae8b4849b7cf70",
     "Sources/AdaScriptCompilerCore/AdaScriptTestLowerer.swift": "78ee04a174729da413ca8df2bd1874e49a0d84d4a47e35e7779ccda3aef5a4e1",
     "Sources/AdaScriptCompilerCore/AdaScriptTestSupport.swift": "0f62672be8358ece3370a9ea4e2d30d99942e84ba31b6deb9d43824190876537",
     "Sources/AdaScriptCompilerCore/AdaScriptToolSchemaParser.swift": "e853521949796c310e06fbb5824ad989a395add7c08681ee5f47a59a741ac31f",
     "Sources/AdaScriptCompilerCore/AdaScriptTypeAnnotationLowerer.swift": "17ffe09353479bfc7b00fd2ad8e97f0374bd2936862a7116c8e20f5b74200899",
     "Sources/AdaScriptCompilerCore/AdaScriptUIActionDeclarations.swift": "608cfda3d9ec06b61efbabc8375e8786e5468163a80ada525890eef4e879624e",
     "Sources/AdaScriptCompilerCore/AdaScriptViewBuilderLowerer.swift": "93b27589d2bd66fe5330e535780b882c581134b76b141110e88de63a80c5eb66",
+    "Sources/AdaScriptCompilerCore/AdaScriptViewProgram.swift": "a28973d113f5a39c4715c523573ab4c4782d7e582d029fec4b2e7e066eaeaab5",
+    "Sources/AdaScriptCompilerCore/AdaScriptViewProgramParser.swift": "8f5fcc137f19318da80d2b22b21a3b0dbc5debcee1e641f1e535ffa28947593f",
     "Sources/AdaScriptCompilerCore/AdaScriptWorldUseParser.swift": "d88c3a439ca9db92028e90003b476a9c153b9148ae0fe63e563fc44c18885801",
     "Sources/AdaScriptCompilerCore/AdaWebPlayerAsset.swift": "28c68d6f1df2f9647108b2a78aeb9a258420b57d6a6333ce456d249f9d2a4e92",
     "Sources/AdaScriptCompilerCore/AdaWebPlayerBundle.swift": "7feb5b285116024e3f696cc3c29dfbabdba74df4287c07f26b7e505191bd5024",
@@ -6110,9 +6238,12 @@
     "Sources/AdaScripting/AdaScriptNativeScriptable.swift": "9ce51abead346bd765113fac3cdaade310a8d997122887182db521ce7a84b63e",
     "Sources/AdaScripting/AdaScriptNativeShaderGraph.swift": "c8b20622464c7f6c3dea1e82c193aeb2ffb5bca24265d523fe47c46556760221",
     "Sources/AdaScripting/AdaScriptNetworkBridge.swift": "72afb7ed26b28b519cb5ae2bede79d9097c385f74f7dd4ca80b88da030598d8c",
+    "Sources/AdaScripting/AdaScriptPreviewActions.swift": "89bf6ea234bb0dcd6c8162d1c8cdc818de9c645ff812ee20f17b553ba1aff9d2",
+    "Sources/AdaScripting/AdaScriptPreviewSnapshot.swift": "9a9a104e2896188c01046fa018518aeb2c0a0496581cd1740f2644ce3547c067",
     "Sources/AdaScripting/AdaScriptRuntimeCoordinator.swift": "99ce3199475471155dbd53cabe55e42ca446ac5a5651ceddb4fd934123002b25",
     "Sources/AdaScripting/AdaScriptSaveWriter.swift": "6a89d7c013e337793e96c9816c4e343160cda109b7f5a024bffaac84b62f7523",
     "Sources/AdaScripting/AdaScriptSceneComponentDecoder.swift": "e62cc86fb81a795fdede54496e2eed013bb85760834f6360bd3cb33873ec57c9",
+    "Sources/AdaScripting/AdaScriptSceneSchema.swift": "2a06132b502651b51c8daf6667d358f6c29bb1adf552e400de62e7ac035f68f6",
     "Sources/AdaScripting/AdaScriptShaderGraph.swift": "465e881c25cd38ff91568192693620b91d85bbc99fa3831e062f761dffcd1fd7",
     "Sources/AdaScripting/AdaScriptShaderGraphBridge.swift": "f937e62de3d43735e0fe5bbd75104385e7967e6424dcc78df0d3784efbc4e56d",
     "Sources/AdaScripting/AdaScriptSoundGenerator.swift": "9427efbc7d8822a0654024e5a7864fb4083d904cef9d1c68f0cd398ad91fb6e3",
@@ -6129,23 +6260,29 @@
     "Sources/AdaScripting/AdaScriptTileOrientationCommand.swift": "76a23e66bed5db3a85435103020b940b184dbd1f0ff00838f874be4e6408d330",
     "Sources/AdaScripting/AdaScriptToolRuntime.swift": "5dd733f885349d44647272b019749b05ac4e5eeb2c4e0255f8088c1702da1ec4",
     "Sources/AdaScripting/AdaScriptUIExport.swift": "3812cbaf85f1d0855de5edd53badac87659849f9e90ef0f0f10a91ea4e619e74",
-    "Sources/AdaScripting/AdaScriptUISource.swift": "ec6e401d9708f4e526f8a866ecca1b8aa668e341f3022fbbf705c2815f559195",
+    "Sources/AdaScripting/AdaScriptUISource.swift": "f9b11850f14b3dbebf8097d142df8693919812cd04a9d439676f21457d0408ba",
     "Sources/AdaScripting/AdaScriptUIValueBridge.swift": "2507ec52cd7be1851dc41f15d51d9a10a10acca273c56cd699f09ae9572ddf97",
-    "Sources/AdaScripting/AdaScriptView.swift": "34df9ca74e6aa84a827e8fa42b4b25a396fe71f77481dcb00578fa39c745456d",
+    "Sources/AdaScripting/AdaScriptView.swift": "b1abfeb2c26eade91703638fdd4365a38bceabc2d518aff405af1b289b6fef14",
     "Sources/AdaScripting/AdaScriptViewBridge.swift": "e5de7b728874824dbc25b4610c52d1cb65b0b351613d48cebb507c261e9c78c2",
     "Sources/AdaScripting/AdaScriptVoxelGenerator.swift": "e0db1ef7266680a4bf08522d971de076dc99843eaf665ccbc5da9009b3c562a3",
     "Sources/AdaScripting/AnnotatedGravityComponentPayloads.swift": "17ad66537a15b5566236f42f7e8597e59981e824a7dd997ef8a1c894866b5c83",
     "Sources/AdaScripting/AnnotatedGravityEvents.swift": "a3194b55590bb86cd99add82f5af6f60a7828a04359c7f383a98ecb52c8b01f6",
     "Sources/AdaScripting/AnnotatedGravityQueryView.swift": "a315e2c5c234baf28467d2c58fd9489c5e2f3d6d769f490fc76b2ac72b4be466",
     "Sources/AdaScripting/AnnotatedGravityResourceView.swift": "5164b4eb385c5c36d02cd2c62673d93b89c9945d1d9ce36afc95f6c9afd25915",
-    "Sources/AdaScripting/AnnotatedGravityScriptPlugin.swift": "5686bd19b1076396efd47c20e96199c1bc3e7b9347ca5a34093aa5ef82c6fdd9",
+    "Sources/AdaScripting/AnnotatedGravityScriptPlugin.swift": "0532f88c2f9647d67b7a33de20e64dbf119aa0f8a60c793c9111b68e7506dc77",
     "Sources/AdaScripting/AnnotatedGravityScriptSupport.swift": "41677cc24b96375315709928b64357b0b2bec00f62034713458023d4f1ff596d",
     "Sources/AdaScripting/AnnotatedGravityWorldCapabilities.swift": "9df3f28dae305b82833f4e1078115bc45d00b25cc6f7cca29cb564a54cadfde9",
     "Sources/AdaScripting/AnnotatedGravityWorldContext.swift": "7c5fb26c156654b48aac375da63769f05534fdea3d3cd8596395a6e2b0ca29df",
     "Sources/AdaScripting/GravityAttachedDataView.swift": "e9d038220493068436dd962e71ae0cd74a1a7705bd17787c7aa58504f9067244",
-    "Sources/AdaScripting/GravityScriptModule.swift": "e8d50a0b02910fecfff831adfa16f634a519e8635d59654460cd33df292290ba",
+    "Sources/AdaScripting/GravityScriptModule.swift": "93a80c3a217137d13a2bf38651f6616c055afddebb1b60fbe1063e9161aeb165",
     "Sources/AdaScripting/GravityScriptableObject.swift": "6dd2038971320ea4c6cccfd0cbcac156e8f6e95bd180a36b7e6bdb07737d2613",
     "Sources/AdaScripting/GravityScriptablePayload.swift": "127b14c5c1e5b54d42be979eab2cc884d4d711db1aea3f34286f270dc874ca2a",
+    "Sources/AdaScripting/NativeViewActions.swift": "a856577627cc485e8de940abcd6e92acdaacc98b1502300902db78cb9a6c5a00",
+    "Sources/AdaScripting/NativeViewCollections.swift": "b5b7f6ab9c3ff5ccbdedc47469ca649f7c28ae76b54f5b77b6603d0c8c01a67a",
+    "Sources/AdaScripting/NativeViewExpressions.swift": "9670ec64056b374975582b13fb3404486fde7f0cba9efcd771e62192010f7f5d",
+    "Sources/AdaScripting/NativeViewRegistry.swift": "7b7c3208f7bc018879c6d16ee25c622c87e2cfc1526d2a0c255d750db9adbda5",
+    "Sources/AdaScripting/NativeViewSession.swift": "1c6ce9d29e4c594d6859d6ab218c65cbdbbcf81da80fd0e4387cd9167d817853",
+    "Sources/AdaScripting/NativeViewWorldSystem.swift": "ca689a74304cddd928cdd919fc7ac71221774a15864da46d288efa0631e5778f",
     "Sources/AdaSprite/Animation/AsepriteImport.swift": "25b03a05899412640e89bb265c261c4466ea30652cd8bb0bd4c5c5e252e564e4",
     "Sources/AdaSprite/Animation/SpriteAnimationClip.swift": "23af069e5d6e7488c096ae6410d815c453ffe8d02a0a0ae2dbb2f05bf886ea95",
     "Sources/AdaSprite/Animation/SpriteAnimationSet.swift": "355acf79fa042763ea96dfd00aff323e6d2e2bddd85631cb9036ee2ffa8b162f",
@@ -6239,11 +6376,12 @@
     "Sources/Math/Vectors/Vector2.swift": "07c003fec1a38a3365b7549127d69e486c5ac77af283cecb154d69ec44e0e519",
     "Sources/Math/Vectors/Vector3.swift": "405617b1195dfffcb87905853424f7b5ea7afbd36599d79f20ee82525afce6b5",
     "Sources/Math/Vectors/Vector4.swift": "43aacd169d3b34456df92f77a11de2ecd0b810b275ff8c219d06edc86a6a3bf7",
-    "Tools/AdaWebPlayer/AdaWebPlayer.swift": "bffba15812057c47f586eebe529f2750fd196e8c3105ef61d63afd7c9c16e26d",
+    "Tools/AdaWebPlayer/AdaWebPlayer.swift": "747c03268c53e596ec899c13ac1adc1659c78a0e083aba1261273668f2902df1",
     "Tools/AdaWebPlayer/PlayerAgentBridge.swift": "30a1e8cf6345f671ab6e2520d046c9358b1e329031ef084fa419970bf5701bff",
     "Tools/AdaWebPlayer/PlayerGameInput.swift": "a8654e168f67955132beda367001449462e5e29a15cb832d1bb36c6442e5ed25",
-    "Tools/AdaWebPlayer/PlayerScene.swift": "b050d724e4f6f96d1b33059424ac3b4a4924d6eb136d9eef13168546f64f857c",
-    "Tools/AdaWebPlayer/PlayerSceneComponents.swift": "dc86a39b492f1eef44814777a7ebe9b6de627bbc07fbf4d21c9754b6d5c6cfef"
+    "Tools/AdaWebPlayer/PlayerScene.swift": "ce6f704290c552e291d70b266ed7f1e354c50fb6ceb3627bb2549ad251830ba4",
+    "Tools/AdaWebPlayer/PlayerSceneComponents.swift": "ac3cc8024df32963fd8d3239c6e16b24e0c4da1756888da1369bad45372fd02c",
+    "Tools/AdaWebPlayer/PlayerSceneUI.swift": "4c09e5846ec6940b4d3ba66b55fc28f41ef3ec32b95d1d429f9e0d46597cb241"
   },
   "version": 1
 }

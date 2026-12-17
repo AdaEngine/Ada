@@ -68,7 +68,7 @@ export function validPath(path) {
       (path.startsWith("Tests/") && path.endsWith(".ada")) ||
       (path.startsWith("Sources/") && path.endsWith(".ada")) ||
       (path.startsWith("Assets/") &&
-        /\.(png|jpg|jpeg|wav|ogg|ascn|tilemap|tileset|json|ui|glb|gltf|bin|vox)$/i.test(
+        /\.(png|jpg|jpeg|wav|ogg|ascn|tilemap|tileset|json|ui|ttf|otf|glb|gltf|bin|vox)$/i.test(
           path,
         )))
   );
