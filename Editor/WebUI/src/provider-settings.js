@@ -61,7 +61,11 @@ export async function developmentAssistant(request = fetch) {
             Array.isArray(provider.models),
         )
       : [];
-    return { codexEnabled: value.codexEnabled, providers };
+    return {
+      codexEnabled: value.codexEnabled,
+      providers,
+      ...(value.codexDeviceLogin === true && { codexDeviceLogin: true }),
+    };
   } catch {
     return null;
   }

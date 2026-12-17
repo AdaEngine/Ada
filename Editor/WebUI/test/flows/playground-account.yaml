@@ -30,7 +30,7 @@ url: http://localhost:8080/account?continue=%2Fcreate
     text: "Start from scratch"
 - takeScreenshot: create-authenticated
 - tapOn:
-    css: ".template-card.landscape"
+    text: "3D Starter"
 - assertVisible:
     text: "AdaEngine · Scene editor"
 - takeScreenshot: editor

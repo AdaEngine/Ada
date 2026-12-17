@@ -13,7 +13,11 @@ struct AdaWebExportPlugin: CommandPlugin {
     private static let renderBundle = "AdaEngine_AdaRender.resources"
     private static let flat3DBundle = "AdaEngine_AdaCorePipelines.resources"
     private static let legacyShaderExtensions: Set<String> = ["glsl", "vert", "frag", "comp", "geom", "tesc", "tese"]
-    private static let flat3DVariants = [["ADA_TERRAIN"], ["ADA_WIREFRAME"], ["ADA_TERRAIN", "ADA_WIREFRAME"]]
+    private static let flat3DVariants = [
+        ["ADA_TERRAIN"], ["ADA_WIREFRAME"], ["ADA_TERRAIN", "ADA_WIREFRAME"],
+        ["ADA_ATMOSPHERE"], ["ADA_ATMOSPHERE", "ADA_TERRAIN"], ["ADA_ATMOSPHERE", "ADA_WIREFRAME"],
+        ["ADA_ATMOSPHERE", "ADA_TERRAIN", "ADA_WIREFRAME"],
+    ]
     /// Vertex layouts a 2D mesh can have, in the sorted order the runtime uses to name a shipped variant.
     private static let canvasMeshVariants = [
         ["VERTEX_POSITIONS"],

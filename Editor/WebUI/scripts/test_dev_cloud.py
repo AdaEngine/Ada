@@ -1,9 +1,16 @@
 import importlib.util
+from base64 import urlsafe_b64encode
+import json
 from pathlib import Path
 import tempfile
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
+from types import SimpleNamespace
+from unittest.mock import patch
+from uuid import uuid4
+
+import dev_codex_login
 
 spec = importlib.util.spec_from_file_location('dev_cloud', Path(__file__).with_name('dev-cloud.py'))
 dev = importlib.util.module_from_spec(spec)
@@ -85,6 +92,50 @@ class CodexPreferenceTests(unittest.TestCase):
         self.assertEqual(dev.development_studio_config(None), {'development': True, 'codexEnabled': False, 'providers': []})
         provider = {'id': 'local-codex', 'transport': 'codex', 'models': [{'id': 'listed'}]}
         self.assertEqual(dev.development_studio_config(provider)['providers'], [provider])
+
+    def test_explicit_flags_preserve_browser_account_ownership(self):
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder)
+            owner = str(uuid4())
+            dev.remember_codex_preference(state, True, owner)
+            dev.remember_codex_preference(state, False, device_disabled=True)
+            self.assertEqual(dev.codex_options(state), {'codex': False, 'codexOwner': owner, 'codexDeviceDisabled': True})
+            dev.remember_codex_preference(state, True, device_disabled=False)
+            self.assertEqual(dev.codex_options(state), {'codex': True, 'codexOwner': owner, 'codexDeviceDisabled': False})
+
+    def test_existing_explicit_opt_out_disables_browser_sign_in(self):
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder)
+            self.assertFalse(dev.codex_options(state).get('codexDeviceDisabled', False))
+            (state / 'development-options.json').write_text('{"codex": false}')
+            self.assertTrue(dev.codex_options(state)['codexDeviceDisabled'])
+
+
+class DeviceAdmissionTests(unittest.TestCase):
+    def test_cookie_and_bearer_are_never_validated_as_one_credential(self):
+        owner, session, other_session = map(str, (uuid4(), uuid4(), uuid4()))
+
+        def token(sid):
+            payload = urlsafe_b64encode(json.dumps({'sub': owner, 'sid': sid}).encode()).decode().rstrip('=')
+            return f'header.{payload}.signature'
+
+        handler = SimpleNamespace(headers={'Cookie': f'__Host-ada_session={token(session)}',
+                                           'Authorization': f'Bearer\t{token(other_session)}'})
+        with patch.object(dev_codex_login, 'upstream', return_value=(200, json.dumps({'id': owner}))) as upstream:
+            self.assertEqual(dev_codex_login.verified_session(handler), (200, (owner, session)))
+            upstream.assert_called_with(handler, '/v1/me', {'Authorization': f'Bearer {token(session)}'})
+            handler.headers['Authorization'] = f'Bearer {token(other_session)}'
+            self.assertEqual(dev_codex_login.verified_session(handler), (200, (owner, other_session)))
+            upstream.assert_called_with(handler, '/v1/me', {'Authorization': f'Bearer {token(other_session)}'})
+
+    def test_originless_browser_reads_require_same_origin(self):
+        path = dev_codex_login.PATH + '/' + str(uuid4())
+        with patch.object(dev_codex_login, 'respond') as respond, patch.object(dev_codex_login, 'verified_session') as auth:
+            for site in ('same-site', 'cross-site', 'none'):
+                handler = SimpleNamespace(headers={'Sec-Fetch-Site': site}, path=path, command='GET')
+                self.assertTrue(dev_codex_login.handle_login(handler, None, 'http://localhost:8080'))
+                self.assertEqual(respond.call_args.args[1], 403)
+            auth.assert_not_called()
 
 
 if __name__ == '__main__':

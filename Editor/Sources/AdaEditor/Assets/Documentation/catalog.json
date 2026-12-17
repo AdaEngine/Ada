@@ -3235,7 +3235,7 @@
       },
       {
         "kind": "text",
-        "text": "The starter controls use a keyboard and mouse. Select **2D game** or\n**Valley of winds** to open those projects. If you clear the 3D scene, the\neditor can show a ground grid and X/Z axes for orientation until the scene\ncontains a visible pickable mesh, model, or sprite.\nMy projects opens private Cloud workspaces. Generated tag artwork lives under\n`WebUI/assets/playground` and is included in the ordinary frontend export.",
+        "text": "The starter controls use a keyboard and mouse. Select **2D game** to start a 2D\nproject or **Upload project** to import a project ZIP. If you clear the 3D scene, the\neditor can show a ground grid and X/Z axes for orientation until the scene\ncontains a visible pickable mesh, model, or sprite.\n**My projects** opens saved Cloud workspaces, including existing Valley of winds\nprojects. Generated tag artwork lives under\n`WebUI/assets/playground` and is included in the ordinary frontend export.",
         "level": 0,
         "links": []
       },

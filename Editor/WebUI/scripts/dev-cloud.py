@@ -16,12 +16,15 @@ import subprocess
 import sys
 import threading
 import time
-from urllib.parse import urlsplit, unquote
+from urllib.parse import urlsplit
 import urllib.error
 import urllib.request
+from uuid import UUID
 
 from playground_static import redirect as frontend_redirect, target as frontend_target
-from dev_inbox import inject_html, script as inbox_script
+from dev_inbox import inject_html, mailbox_handler, script as inbox_script
+from dev_codex import Bridge, handle as handle_codex
+from dev_codex_login import DeviceLogin, handle_login
 
 UI = Path(__file__).resolve().parents[1]
 ENGINE = UI.parents[1]
@@ -92,30 +95,50 @@ def forward(handler, port, headers=None):
 
 
 
-def codex_preference(state, requested=None):
-    if requested is not None:
-        return requested
+def codex_options(state):
     path = state / 'development-options.json'
     if not path.exists():
-        return False
+        return {'codex': False}
     value = json.loads(path.read_text())
     if not isinstance(value, dict) or not isinstance(value.get('codex'), bool):
         raise ValueError('Invalid development-options.json: expected a codex boolean')
-    return value['codex']
+    # Older launchers only saved a preference after an explicit CLI choice.
+    value.setdefault('codexDeviceDisabled', not value['codex'])
+    if not isinstance(value['codexDeviceDisabled'], bool):
+        raise ValueError('Invalid development-options.json: expected a Codex device sign-in boolean')
+    if 'codexOwner' in value:
+        try:
+            UUID(value['codexOwner'])
+        except (ValueError, AttributeError, TypeError):
+            raise ValueError('Invalid development-options.json: expected a Codex owner UUID') from None
+    return value
 
 
-def remember_codex_preference(state, enabled):
+def codex_preference(state, requested=None):
+    return codex_options(state)['codex'] if requested is None else requested
+
+
+def remember_codex_preference(state, enabled, owner=None, *, device_disabled=None):
     path = state / 'development-options.json'
     temporary = path.with_suffix('.tmp')
+    options = codex_options(state)
+    options['codex'] = enabled
+    if owner is not None:
+        options['codexOwner'] = owner
+    if device_disabled is not None:
+        options['codexDeviceDisabled'] = device_disabled
     with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as file:
-        json.dump({'codex': enabled}, file)
+        json.dump(options, file)
         file.write('\n')
     os.replace(temporary, path)
 
 
-def development_studio_config(provider):
+def development_studio_config(provider, device_login=False):
     # Public metadata only; generation still requires Identity admission and Origin.
-    return {'development': True, 'codexEnabled': provider is not None, 'providers': [provider] if provider else []}
+    config = {'development': True, 'codexEnabled': provider is not None, 'providers': [provider] if provider else []}
+    if device_login:
+        config['codexDeviceLogin'] = True
+    return config
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -125,7 +148,8 @@ def main():
     parser.add_argument('--bin-dir', type=Path)
     parser.add_argument('--player', type=Path, default=UI / '.local/studio-web/player')
     parser.add_argument('--port', type=int, default=8080)
-    parser.add_argument('--codex', action=argparse.BooleanOptionalAction, default=None, help='Offer the local Codex CLI sign-in; remembered for this state directory (--no-codex disables it)')
+    parser.add_argument('--codex', action=argparse.BooleanOptionalAction, default=None,
+                        help='Offer the local Codex CLI sign-in; --no-codex disables Local Codex in this state directory')
     parser.add_argument('--pg-bin', type=Path, default=Path(os.getenv('PG_BIN', '/opt/homebrew/opt/postgresql@17/bin')))
     parser.add_argument('--redis', default=os.getenv('REDIS_SERVER', '/opt/homebrew/opt/redis/bin/redis-server'))
     parser.add_argument('--kafka', type=Path, default=Path(os.getenv('KAFKA_HOME', str(ENGINE.parent / 'adaengine-service/.local/ugc-tooling/kafka_2.13-4.1.2'))))
@@ -134,7 +158,10 @@ def main():
     state = args.state.resolve()
     requested_codex = args.codex
     try:
-        args.codex = codex_preference(state, requested_codex)
+        options = codex_options(state)
+        args.codex = options['codex'] if requested_codex is None else requested_codex
+        codex_owner = options.get('codexOwner')
+        device_disabled = options.get('codexDeviceDisabled', False) if requested_codex is None else not requested_codex
     except (ValueError, OSError) as error:
         parser.error(str(error))
     binaries = (args.bin_dir or state / 'build/debug').resolve()
@@ -149,7 +176,8 @@ def main():
         missing.append('Python packages: pip install -r scripts/dev-requirements.txt')
     if missing:
         parser.error('Missing prerequisites:\n' + '\n'.join(missing))
-    if args.codex and not shutil.which('codex'):
+    codex_executable = shutil.which('codex')
+    if args.codex and not codex_owner and not codex_executable:
         parser.error('Install Codex CLI and run codex login before using --codex')
     if args.check:
         print('Cloud tools, binaries, frontend and website are present.')
@@ -173,13 +201,22 @@ def main():
             json.dump(private, file)
     private = json.loads(config.read_text())
     origin = f'http://localhost:{args.port}'
-    codex_bridge = codex_provider = None
-    if args.codex:
-        from dev_codex import Bridge
-        codex_bridge = Bridge(shutil.which('codex'), state / 'codex-workspace')
-        codex_provider = codex_bridge.catalog()
+    codex_bridge = Bridge(codex_executable, state / 'codex-workspace') if codex_executable and not device_disabled else None
+    codex_provider = None
+    if args.codex and codex_bridge:
+        if codex_owner:
+            try:
+                codex_provider = codex_bridge.catalog()
+                if not codex_provider['models']:
+                    codex_provider = None
+            except Exception:
+                logging.warning('Remembered Local Codex connection is unavailable. Reconnect in Studio.')
+        else:
+            codex_provider = codex_bridge.catalog()
     if requested_codex is not None:
-        remember_codex_preference(state, args.codex)
+        remember_codex_preference(state, args.codex, device_disabled=device_disabled)
+    device_login = DeviceLogin(codex_bridge, codex_provider, codex_owner,
+                               lambda owner: remember_codex_preference(state, True, owner))
     env = {k: v for k, v in os.environ.items() if k in ('PATH', 'HOME', 'USER', 'TMPDIR', 'LANG', 'JAVA_HOME', 'DYLD_LIBRARY_PATH')}
     env.update(private)
     env.update(BIND_ADDRESS='127.0.0.1', DEPLOYMENT_ENV='development', CLOUD_DEV_COUNTRY='RU',
@@ -266,35 +303,7 @@ num.partitions=1
         from dev_storage import persistent_s3
         storage_handler = persistent_s3(s3, env['S3_BUCKET'], state / 'objects', forward)
         serve(29000, storage_handler)
-        inbox = state / 'inbox'
-        inbox.mkdir(exist_ok=True)
-
-        class Mailbox(SimpleHTTPRequestHandler):
-            def log_message(self, *_): pass
-            def do_POST(self):
-                if self.headers.get('Authorization') != 'Bearer ' + private['INTERNAL_SECRET']:
-                    self.send_error(401)
-                    return
-                size = int(self.headers.get('Content-Length', '0'))
-                if not 0 < size <= 4096:
-                    self.send_error(413)
-                    return
-                import hashlib
-                value = json.loads(self.rfile.read(size))
-                value['createdAt'] = time.time()
-                (inbox / (hashlib.sha256(value['to'].encode()).hexdigest() + '.json')).write_text(json.dumps(value))
-                self.send_response(204)
-                self.end_headers()
-            def do_GET(self):
-                import html
-                rows = [json.loads(p.read_text()) for p in inbox.glob('*.json')]
-                body = ('<!doctype html><meta charset="utf-8"><h1>Local development inbox</h1><p>No external email is sent.</p>' + ''.join('<p>' + html.escape(r['to']) + ': <strong>' + html.escape(r['code']) + '</strong></p>' for r in rows if r['createdAt'] > time.time() - 600)).encode()
-                self.send_response(200)
-                self.send_header('Content-Type', 'text/html; charset=utf-8')
-                self.send_header('Cache-Control', 'no-store')
-                self.end_headers()
-                self.wfile.write(body)
-        serve(28088, Mailbox)
+        serve(28088, mailbox_handler(state / 'inbox', private['INTERNAL_SECRET'], origin))
         for name, port in SERVICES.items():
             database = 'studio_dev_' + name.lower()
             if sql('postgres', f"SELECT 1 FROM pg_database WHERE datname='{database}'") != '1':
@@ -313,8 +322,10 @@ num.partitions=1
                     return
                 # Preserve origin checks and cookies exactly as the real API expects.
                 development_path = urlsplit(self.path).path
+                codex_provider, codex_owner = device_login.connection()
                 if self.command in ('GET', 'HEAD') and development_path == '/__dev/studio-config':
-                    data = json.dumps(development_studio_config(codex_provider)).encode()
+                    public_provider = codex_provider if codex_owner is None else None
+                    data = json.dumps(development_studio_config(public_provider, codex_bridge is not None)).encode()
                     self.send_response(200)
                     self.send_header('Content-Type', 'application/json')
                     self.send_header('Content-Length', str(len(data)))
@@ -332,10 +343,10 @@ num.partitions=1
                     self.end_headers()
                     if self.command == 'GET': self.wfile.write(data)
                     return
-                if codex_bridge:
-                    from dev_codex import handle
-                    if handle(self, codex_bridge, codex_provider, origin):
-                        return
+                if handle_login(self, device_login, origin):
+                    return
+                if codex_provider and handle_codex(self, codex_bridge, codex_provider, origin, codex_owner):
+                    return
                 port = route(self.path)
                 if port:
                     forward(self, port)
@@ -384,6 +395,7 @@ num.partitions=1
         for server in servers:
             server.shutdown()
             server.server_close()
+        device_login.close()
         # Stop consumers before persistence services. Preserve all state on disk.
         for group in [children[3:], children[:3]]:
             for _, child in reversed(group):

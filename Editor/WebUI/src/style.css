@@ -1447,74 +1447,6 @@ strong {
   transform-origin: center top;
   mask-image: linear-gradient(transparent, black 25%);
 }
-.landscape .template-art {
-  background: linear-gradient(150deg, #818d7f, #636d59 50%, #4d5747);
-}
-.hill {
-  position: absolute;
-  background: #647450;
-  transform: rotate(-14deg);
-  border-radius: 55%;
-}
-.h1 {
-  width: 120%;
-  height: 130%;
-  top: 65%;
-  left: -30%;
-}
-.h2 {
-  width: 120%;
-  height: 90%;
-  top: 50%;
-  right: -60%;
-  background: #84916b;
-}
-.h3 {
-  width: 90%;
-  height: 90%;
-  top: 85%;
-  left: 40%;
-  background: #b1a27b;
-}
-.little-tree {
-  position: absolute;
-  bottom: 1.53846rem;
-  width: 1.15385rem;
-  height: 2.84615rem;
-  border-radius: 80% 80% 40% 40%;
-  background: #364835;
-  box-shadow: 0 0.53846rem 0 -0.38462rem #3a342a;
-}
-.t1 {
-  left: 14%;
-  bottom: 22%;
-  transform: scale(1.3);
-}
-.t2 {
-  left: 23%;
-  bottom: 18%;
-  transform: scale(0.65);
-}
-.t3 {
-  right: 12%;
-  bottom: 20%;
-  transform: scale(1.15);
-}
-.temple {
-  position: absolute;
-  left: 60%;
-  bottom: 1.53846rem;
-  display: flex;
-  gap: 0.84615rem;
-  transform: skewY(-7deg);
-}
-.temple i {
-  display: block;
-  width: 0.46154rem;
-  height: 2rem;
-  background: #cec7ac;
-  box-shadow: 1px 0 #969c80;
-}
 .twod .template-art {
   background: linear-gradient(150deg, #34354d, #484961 50%, #56516a);
 }
@@ -3300,4 +3232,56 @@ button.completion-status:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+}
+
+.codex-device-login {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.codex-device-login.pending {
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.codex-device-login p {
+  margin: 0;
+}
+
+.codex-device-login [role="status"]:empty {
+  display: none;
+}
+
+.codex-device-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.codex-device-actions .button {
+  height: auto;
+  min-height: 2.75rem;
+  max-width: 100%;
+  padding-block: 0.45rem;
+  text-align: center;
+  white-space: normal;
+}
+
+.codex-device-actions a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.codex-device-actions samp {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  color: inherit;
+  background: var(--panel);
+  letter-spacing: 0.06em;
+  user-select: all;
 }

@@ -11,6 +11,7 @@ import {
 } from "../localization.js";
 import { providersForMode, setBillingMode } from "../provider-settings.js";
 import { chatGPTUsageURL } from "../chatgpt-plan.js";
+import { LocalCodexLogin } from "./local-codex-login.jsx";
 
 function Modal({ title, onClose, children }) {
   useEffect(() => {
@@ -123,6 +124,8 @@ function Settings() {
   const s = studio;
   const [previewPlan, setPreviewPlan] = useState(false);
   const showingPlan = previewPlan || s.billingMode === "chatgpt-plan";
+  const hasCodex = s.providers.some((p) => p.transport === "codex");
+  const accountID = s.account?.id;
   const selectMode = (mode) => {
     setPreviewPlan(false);
     setBillingMode(s, mode);
@@ -162,12 +165,18 @@ function Settings() {
             {t("Sign in to Ada Cloud to create and save projects.")}
           </p>
         )}
-        {s.development && !s.development.codexEnabled && (
-          <p className="fine-print">
-            {t(
-              "Local Codex is disabled. Start the development server once with --codex to enable and remember it.",
-            )}
-          </p>
+        {s.development && accountID && (
+          <LocalCodexLogin
+            key={accountID}
+            available={s.development.codexDeviceLogin}
+            connected={hasCodex}
+            disabled={s.running || s.admitting || s.status === "loading"}
+            onConnect={(providers) => {
+              if (!s.settings || s.account?.id !== accountID) return;
+              s.providers = providers;
+              selectMode("codex");
+            }}
+          />
         )}
         <div className="segmented">
           <button
@@ -188,9 +197,10 @@ function Settings() {
           >
             {t("Your API key")}
           </button>
-          {s.providers.some((p) => p.transport === "codex") && (
+          {hasCodex && (
             <button
               disabled={s.running || s.admitting}
+              aria-pressed={!showingPlan && s.billingMode === "codex"}
               className={
                 !showingPlan && s.billingMode === "codex" ? "active" : ""
               }

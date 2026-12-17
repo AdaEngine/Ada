@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Вход в Codex — макет Studio</title>
+  <link rel="stylesheet" href="./studio.css">
+  <style>
+    [hidden] { display: none !important; }
+    main { padding: 1.25rem 1rem 2rem; }
+    .preview-tools { max-width: 32.3rem; margin: 0 auto 1rem; }
+    .preview-tools h1 { font-size: .9rem; margin: 0 0 .45rem; }
+    .preview-tools .segmented { margin: 0; flex-wrap: wrap; }
+    .preview-tools button { min-width: 6rem; }
+    .modal {
+      display: block;
+      position: relative;
+      margin: 0 auto;
+      width: min(32.3rem, 100%);
+      max-height: none;
+      border: 1px solid var(--border);
+    }
+    .panel-heading { display: flex; align-items: center; }
+    .codex-box {
+      border: 1px solid var(--border);
+      border-radius: .62rem;
+      padding: .8rem 1rem;
+      margin-bottom: 1.15rem;
+      background: var(--panel);
+    }
+    .codex-box h3 { margin: 0 0 .4rem; font-size: .95rem; }
+    .codex-box p { margin: 0 0 .72rem; color: var(--muted); font-size: .86rem; line-height: 1.5; }
+    .codex-box .actions { display: flex; flex-wrap: wrap; gap: .55rem; }
+    .codex-box .button { min-height: 44px; border: 1px solid var(--border); }
+    .codex-box .button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .code {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: .65rem; margin-bottom: .7rem;
+    }
+    .code samp { font-size: 1.15rem; letter-spacing: .12em; user-select: all; }
+    @media (max-width: 440px) {
+      .modal-body { padding: 1rem; }
+      .codex-box .actions .button { flex: 1 1 100%; }
+    }
+  </style>
+</head>
+<body class="playground-app">
+  <main>
+    <header class="preview-tools">
+      <h1>Макет · состояния входа</h1>
+      <div class="segmented" role="group" aria-label="Состояние макета">
+        <button type="button" class="active" data-state="idle" aria-pressed="true">До входа</button>
+        <button type="button" data-state="pending" aria-pressed="false">Код получен</button>
+        <button type="button" data-state="connected" aria-pressed="false">Подключено</button>
+        <button type="button" data-state="expired" aria-pressed="false">Код истёк</button>
+      </div>
+    </header>
+    <section class="modal panel" aria-labelledby="modal-title">
+      <div class="panel-heading"><h2 id="modal-title">Ваш ассистент</h2></div>
+      <div class="modal-body">
+        <label class="field-label">Язык интерфейса
+          <select><option>Как в системе</option><option>Русский</option><option>English</option></select>
+        </label>
+        <p class="muted">Выберите, кто поможет вам создать игру.</p>
+        <div class="codex-box" aria-labelledby="codex-title">
+          <h3 id="codex-title">Локальный Codex</h3>
+          <div id="idle">
+            <button type="button" class="button" data-next="pending">Войти в Codex по коду устройства</button>
+          </div>
+          <div id="pending" hidden>
+            <p>Откройте страницу входа OpenAI и введите этот код.</p>
+            <div class="code">
+              <samp aria-label="Демонстрационный код">DEMO-0000</samp>
+              <button type="button" class="button" id="copy-code">Копировать код</button>
+            </div>
+            <p role="status">Ожидаем подтверждения в OpenAI…</p>
+            <div class="actions">
+              <button type="button" class="button primary" id="sample-open">Открыть страницу входа OpenAI</button>
+              <button type="button" class="button" data-next="idle">Отмена</button>
+            </div>
+            <p id="sample-note" role="status" hidden>В макете используется демонстрационный код.</p>
+          </div>
+          <div id="connected" hidden>
+            <p role="status">Codex подключён. Выберите модель и продолжайте.</p>
+          </div>
+          <div id="expired" hidden>
+            <p role="status">Срок действия кода истёк.</p>
+            <button type="button" class="button" data-next="pending">Получить новый код</button>
+          </div>
+        </div>
+        <div class="segmented" role="group" aria-label="Режим ассистента">
+          <button type="button">Ada AI</button>
+          <button type="button" class="active" id="api-mode">Свой API-ключ</button>
+          <button type="button" id="codex-mode" hidden>Локальный Codex</button>
+        </div>
+        <label class="field-label">Провайдер
+          <select id="provider"><option>Ada AI</option></select>
+        </label>
+        <label class="field-label">Модель
+          <select id="model"><option>Qwen3 Coder Next</option></select>
+        </label>
+        <label class="field-label" id="api-key">Ключ API
+          <input type="password" placeholder="Ключ выбранного провайдера" disabled>
+        </label>
+        <button type="button" class="button primary wide">Продолжить</button>
+      </div>
+    </section>
+  </main>
+  <script>
+    const buttons = [...document.querySelectorAll("[data-state]")];
+    function show(state) {
+      for (const button of buttons) {
+        const selected = button.dataset.state === state;
+        button.classList.toggle("active", selected);
+        button.setAttribute("aria-pressed", selected);
+        document.getElementById(button.dataset.state).hidden = !selected;
+      }
+      const connected = state === "connected";
+      document.getElementById("codex-mode").hidden = !connected;
+      document.getElementById("codex-mode").classList.toggle("active", connected);
+      document.getElementById("api-mode").classList.toggle("active", !connected);
+      document.getElementById("api-key").hidden = connected;
+      document.getElementById("provider").options[0].text = connected ? "Codex" : "Ada AI";
+      document.getElementById("model").options[0].text = connected ? "Модель Codex" : "Qwen3 Coder Next";
+      document.getElementById("sample-note").hidden = true;
+      document.getElementById("copy-code").textContent = "Копировать код";
+    }
+    for (const button of buttons) button.addEventListener("click", () => show(button.dataset.state));
+    for (const button of document.querySelectorAll("[data-next]")) {
+      button.addEventListener("click", () => {
+        show(button.dataset.next);
+        document.getElementById(button.dataset.next).querySelector("button")?.focus();
+      });
+    }
+    document.getElementById("sample-open").addEventListener("click", () => {
+      document.getElementById("sample-note").hidden = false;
+    });
+    document.getElementById("copy-code").addEventListener("click", async (event) => {
+      await navigator.clipboard.writeText("DEMO-0000");
+      event.target.textContent = "Код скопирован";
+    });
+  </script>
+</body>
+</html>
