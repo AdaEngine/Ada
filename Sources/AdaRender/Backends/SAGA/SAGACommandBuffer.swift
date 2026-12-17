@@ -23,13 +23,14 @@
 
     final class SAGACommandQueue: CommandQueue {
         let context: SAGAContext
+        var playtestRecorder: PlaytestRenderMetrics.Recorder?
 
         init(context: SAGAContext) {
             self.context = context
         }
 
         func makeCommandBuffer() -> CommandBuffer {
-            SAGACommandBuffer(context: context)
+            SAGACommandBuffer(context: context, playtestRecorder: playtestRecorder)
         }
     }
 
@@ -37,6 +38,8 @@
         private static let tracesSubmission = ProcessInfo.processInfo.environment["ADAENGINE_SAGA_TRACE_GROUPING"] == "1"
         var label: String?
         let context: SAGAContext
+        private let playtestRecorder: PlaytestRenderMetrics.Recorder?
+        var playtestCounts: PlaytestRenderMetrics.Snapshot?
         private var builders: [SAGACommandBuilder] = []
         #if SAGA_METAL_NATIVE_PASS
         private var groupableDraws: [Int: MetalIndexedDrawGrouping] = [:]
@@ -64,8 +67,10 @@
         private var timingHandlers: [@Sendable (Double?) -> Void] = []
         private var retainedResources: [any Sendable] = []
 
-        init(context: SAGAContext) {
+        init(context: SAGAContext, playtestRecorder: PlaytestRenderMetrics.Recorder? = nil) {
             self.context = context
+            self.playtestRecorder = playtestRecorder
+            self.playtestCounts = playtestRecorder.map { _ in .init() }
         }
 
         func append(_ builder: @escaping SAGACommandBuilder) {
@@ -100,6 +105,10 @@
         }
 
         func commit() {
+            if let playtestCounts {
+                playtestRecorder?.merge(playtestCounts)
+                self.playtestCounts = .init()
+            }
             #if SAGA_METAL_NATIVE_PASS
             let groupableDraws = self.groupableDraws
             self.groupableDraws = [:]
@@ -556,6 +565,7 @@
                     colorStore: target.colorStore
                 )
             }
+            buffer.playtestCounts?.recordIndirect()
             return true
         }
 
@@ -601,6 +611,7 @@
                     colorStore: target.colorStore
                 )
             }
+            buffer.playtestCounts?.recordDirect(state.pipeline.descriptor.primitive, elements: indexCount, instances: instanceCount, isIndexed: true)
         }
 
         func draw(type _: IndexPrimitive, vertexStart: Int, vertexCount: Int, instanceCount: Int) {
@@ -627,6 +638,7 @@
                     colorStore: target.colorStore
                 )
             }
+            buffer.playtestCounts?.recordDirect(state.pipeline.descriptor.primitive, elements: vertexCount, instances: instanceCount, isIndexed: false)
         }
 
         func endRenderPass() {

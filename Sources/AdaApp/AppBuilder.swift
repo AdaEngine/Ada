@@ -46,6 +46,20 @@ public final class AppWorlds {
     /// Receives the variable game tick and whether continuous simulation is active.
     package var gameDiagnosticsTick: (@MainActor (Bool) -> Void)?
 
+    /// Reports main simulation wall time in milliseconds while a playtest observer is attached.
+    public var onPlaytestSimulationMeasured: (@MainActor (Double) -> Void)?
+
+    /// Applies queued player input changes at the game world's update boundary.
+    @_spi(AdaEngine)
+    public var preparePlaytestInput: (@MainActor (World) -> Void)?
+
+    /// Prepares presentation data for the frame the scene exports to its render world.
+    package var prepareSceneViewFrame: (@MainActor (World) -> Void)?
+
+    private var playtestClock: PlaytestSimulationClock?
+
+    package var isPlaytestSimulationConfigured: Bool { playtestClock != nil }
+
     /// Skips this runtime in its host's automatic frame loop while retaining it
     /// for tooling and explicit updates (for example an inactive editor preview).
     package var isHostedUpdateSuspended = false
@@ -177,8 +191,29 @@ extension AppWorlds {
         try await update(preparing: nil)
     }
 
+    /// Sets the session's pause and speed while preserving pause requests owned by the game.
+    public func setPlaytestSimulation(paused: Bool, speed: AdaUtils.TimeInterval) {
+        if playtestClock == nil { playtestClock = PlaytestSimulationClock() }
+        playtestClock?.configure(paused: paused, speed: speed)
+    }
+
+    /// Queues a single simulation update while the playtest is paused.
+    public func requestPlaytestSimulationStep() {
+        playtestClock?.requestStep()
+    }
+
+    /// Clears the playtest-specific speed, pause, and measurement observer.
+    public func resetPlaytestSimulation() {
+        playtestClock = nil
+        onPlaytestSimulationMeasured = nil
+        preparePlaytestInput = nil
+    }
+
     /// Prepares frame-owned state after claiming the update slot.
-    package func update(preparing prepare: (@MainActor (World) throws -> Void)?) async throws {
+    package func update(
+        preparing prepare: (@MainActor (World) throws -> Void)?,
+        playtestTimestamp: Double? = nil
+    ) async throws {
         let stall = PerformanceStallProbe.begin()
         defer {
             if stall != nil { PerformanceStallProbe.end("App.Update.\(main.name ?? "root")", since: stall) }
@@ -215,12 +250,12 @@ extension AppWorlds {
                     }
                     span.attributes = attributes
                 }
-                try await self.updateFrameContents()
+                try await self.updateFrameContents(playtestTimestamp: playtestTimestamp)
             }
         }
     }
 
-    private func updateFrameContents() async throws {
+    private func updateFrameContents(playtestTimestamp: Double?) async throws {
         guard isConfigured else {
             return
         }
@@ -229,28 +264,27 @@ extension AppWorlds {
             return
         }
 
+        preparePlaytestInput?(main)
         let simulationControl = main.getOrInitRefResource(SimulationControl.self) {
             SimulationControl()
         }
-        gameDiagnosticsTick?(simulationControl.wrappedValue.mode == .running)
-        let shouldRunMainWorld: Bool
-        switch simulationControl.wrappedValue.mode {
-        case .running:
-            shouldRunMainWorld = true
-        case .paused:
-            if simulationControl.wrappedValue.pendingStepCount > 0 {
-                simulationControl.wrappedValue.pendingStepCount -= 1
-                shouldRunMainWorld = true
-            } else {
-                shouldRunMainWorld = false
-            }
+        let gameIsRunning = simulationControl.wrappedValue.mode == .running
+        let playbackIsRunning = gameIsRunning && playtestClock?.isPaused != true
+        gameDiagnosticsTick?(playbackIsRunning)
+        let gameStep = !gameIsRunning && simulationControl.wrappedValue.pendingStepCount > 0
+        if gameStep { simulationControl.wrappedValue.pendingStepCount -= 1 }
+        if !gameIsRunning { playtestClock?.discardPendingSteps() }
+        let playtestStep = playtestClock?.consumeStep() == true
+        let delta = playtestClock?.advance(at: playtestTimestamp ?? Time.absolute, running: playbackIsRunning)
+        if playbackIsRunning || gameStep || playtestStep {
+            let frame: SimulationClock.PlaytestFrame? = gameStep || playtestStep ? .step : delta.map { .update($0) }
+            await runMainScheduler(updateScheduler, playtestFrame: frame)
+        } else if playtestClock != nil {
+            // Extraction continues while paused so the game viewport can resize.
+            main.insertResource(DeltaTime(deltaTime: 0))
         }
 
-        if shouldRunMainWorld {
-            let stall = PerformanceStallProbe.begin()
-            await main.runScheduler(updateScheduler)
-            if stall != nil { PerformanceStallProbe.end("App.Scheduler.\(main.name ?? "root")", since: stall) }
-        }
+        prepareSceneViewFrame?(main)
 
         for world in self.subWorlds.values where !world.isHostedUpdateSuspended && world.hostedUpdateSuspensionCount == 0 {
             // A pipelined subworld may still render the previous frame; extraction is the only meeting point.
@@ -275,6 +309,21 @@ extension AppWorlds {
         // Apply them before clearing the removal tracker at the frame boundary.
         main.flush()
         main.clearTrackers()
+    }
+
+    private func runMainScheduler(_ scheduler: SchedulerName, playtestFrame: SimulationClock.PlaytestFrame?) async {
+        let stall = PerformanceStallProbe.begin()
+        let observer = onPlaytestSimulationMeasured
+        let started = observer.map { _ in Time.absolute }
+        if let playtestFrame {
+            await SimulationClock.$playtestFrame.withValue(playtestFrame) {
+                await main.runScheduler(scheduler)
+            }
+        } else {
+            await main.runScheduler(scheduler)
+        }
+        if let observer, let started { observer(max(0, Time.absolute - started) * 1_000) }
+        if stall != nil { PerformanceStallProbe.end("App.Scheduler.\(main.name ?? "root")", since: stall) }
     }
 
     /// Re-extracts and updates one subworld without advancing the main simulation.

@@ -17,11 +17,19 @@ import Math
 /// A plugin that adds audio capabilities to the world.
 public struct AudioPlugin: Plugin {
     private let logger = Logger(label: "org.adaengine.audioplugin")
-    private let masterVolume: Float
+    private let outputGain: Float
+    private let isolatedOutput: Bool
 
     /// - Parameter masterVolume: Linear master gain applied once the audio server starts.
-    public init(masterVolume: Float = 1) {
-        self.masterVolume = masterVolume
+    public init(masterVolume outputGain: Float = 1) {
+        self.init(outputGain: outputGain, isolatedOutput: false)
+    }
+
+    /// Uses an independently controlled output for a hosted game.
+    @_spi(AdaEngine)
+    public init(outputGain: Float = 1, isolatedOutput: Bool) {
+        self.outputGain = outputGain
+        self.isolatedOutput = isolatedOutput
     }
 
     public func setup(in app: borrowing AppWorlds) {
@@ -30,14 +38,13 @@ public struct AudioPlugin: Plugin {
         AudioSource.registerComponent()
         AudioSourceState.registerComponent()
         do {
-            try AudioServer.initialize()
-            unsafe try AudioServer.shared.engine.start()
-            unsafe AudioServer.shared.masterVolume = masterVolume
+            let audioServer = try AudioServer.serverForPlugin(isolatedOutput: isolatedOutput)
+            try audioServer.start()
+            audioServer.masterVolume = outputGain
             AudioComponent.registerComponent()
             AudioReceiver.registerComponent()
             AudioPlaybacksControllers.registerComponent()
 
-            let audioServer = unsafe AudioServer.shared.unwrap(message: "AudioServer did not initialize its shared instance.")
             app
                 .insertResource(audioServer)
                 .addSystem(AudioSystem.self, on: .updateAudio)
@@ -192,7 +199,9 @@ extension Entity {
             return controller
         }
 
-        var playbackController = AudioServer.shared.prepareAudio(resource, startAfterPoseUpdate: true)
+        let server = world?.getResource(AudioServer.self) ?? AudioServer.shared
+        var playbackController = server.unwrap(message: "AudioServer did not initialize its shared instance.")
+            .prepareAudio(resource, startAfterPoseUpdate: true)
         playbackController.entity = self
         playbackController.spatializationEnabled = true
         controllers.controllers.append(playbackController)

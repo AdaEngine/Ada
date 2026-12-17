@@ -74,6 +74,10 @@
     "topic": "StudioBuildExport",
     "offline": "BuildExport"
   },
+  "Editor/Documentation/Playtesting.md": {
+    "topic": "StudioPlaytesting",
+    "offline": "Playtesting"
+  },
   "Editor/Documentation/CLI.md": {
     "topic": "StudioCLI",
     "offline": "CLI"

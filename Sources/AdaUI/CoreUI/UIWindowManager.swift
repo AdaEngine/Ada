@@ -146,6 +146,11 @@ open class UIWindowManager: InputPointerDriver {
         fatalErrorMethodNotImplemented()
     }
 
+    /// Reports the current native presentation rather than the last requested mode.
+    open func currentWindowMode(for window: UIWindow) -> UIWindow.Mode {
+        window.isFullscreen ? .fullscreen : .windowed
+    }
+
     /// Set minimum size for window.
     open func setMinimumSize(_: Size, for _: UIWindow) {
         fatalErrorMethodNotImplemented()

@@ -49,7 +49,9 @@ struct SceneViewNavigationResolution {
         let pixels = Double(size.width) * Double(size.height)
         let budget = 1_600_000.0
         // Avoid reallocating the texture pool for a marginal saving.
-        guard pixels > budget * 1.25 else { return size }
+        guard pixels > budget * 1.25 else {
+            return size
+        }
         let ratio = (budget / pixels).squareRoot()
         return SizeInt(
             width: max(1, Int((Double(size.width) * ratio).rounded())),
@@ -92,6 +94,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     private var isHostedSubworld = false
     private weak var hostWorlds: AppWorlds?
     var worldAccessRoot: AppWorlds? { hostWorlds ?? appWorlds }
+    private var pendingPointerSuspension: Task<Void, Never>?
     private var isRenderingEnabled = true
     /// Fallback when no host session exists (e.g. unusual test harnesses).
     private(set) var standaloneTickInFlight = false
@@ -113,6 +116,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     private let updateContentClosure: @MainActor (World, AdaUtils.TimeInterval) -> Void
     private let onFrameRendered: (@MainActor (Texture2D) -> Void)?
     private let prepareFramePresentation: (@MainActor () -> (@MainActor () -> Void))?
+    private let prepareRenderedFrame: (@MainActor (World, Texture2D) -> (@MainActor () -> Void))?
     private let frameCaptureLabel: String?
     /// `false` keeps the scene on its own update loop even when a host session exists, so it
     /// advances without the host's display link (for automation that must not depend on a visible window).
@@ -124,6 +128,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     private struct PendingDisplayTarget {
         var texture: RenderTexture
         var present: (@MainActor () -> Void)?
+        var presentRenderedFrame: (@MainActor () -> Void)?
         var isPresentationPrepared = false
         var isCompleted = false
         var hasCheckedSubmission = false
@@ -140,6 +145,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
         updateContent: @escaping @MainActor (World, AdaUtils.TimeInterval) -> Void,
         onFrameRendered: (@MainActor (Texture2D) -> Void)? = nil,
         prepareFramePresentation: (@MainActor () -> (@MainActor () -> Void))? = nil,
+        prepareRenderedFrame: (@MainActor (World, Texture2D) -> (@MainActor () -> Void))? = nil,
         frameCaptureLabel: String? = nil,
         pipelinedRendering: Bool = false,
         maximumPendingFrames: Int? = nil,
@@ -160,6 +166,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
         self.updateContentClosure = updateContent
         self.onFrameRendered = onFrameRendered
         self.prepareFramePresentation = prepareFramePresentation
+        self.prepareRenderedFrame = prepareRenderedFrame
         self.hostSubworldName = AppWorldName(rawValue: "SceneView.\(UUID().uuidString)")
         if let frameCaptureLabel {
             let source = SceneViewFrameSource(label: frameCaptureLabel, coordinator: self)
@@ -236,6 +243,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
 
     func beginShutdown() {
         isShutdown = true
+        cancelPendingPointerSuspension()
         frameSource.map { SceneViewFrameRegistry.unregister($0) }
     }
 
@@ -361,6 +369,9 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
         guard app.main.getResource(Input.self) != nil else {
             return
         }
+        if let mouse = event as? MouseEvent, mouse.button == .left, mouse.phase == .began {
+            cancelPendingPointerSuspension()
+        }
         let input = app.main.getRefResource(Input.self)
         input.wrappedValue.attachPointerDriver(UIWindowManager.shared)
         // Parse on the next preUpdate. Flushing during an in-flight async frame
@@ -370,7 +381,35 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     }
 
     func releasePointerCapture() {
-        appWorlds?.main.getResource(Input.self)?.releasePointerCapture()
+        guard let app = appWorlds, let input = app.main.getResource(Input.self) else {
+            return
+        }
+        input.releasePointerCapture()
+        guard app.isPlaytestSimulationConfigured, !isShutdown, pendingPointerSuspension == nil,
+              let root = worldAccessRoot else {
+            return
+        }
+        // Release the native lease immediately and change ECS input only between frames.
+        pendingPointerSuspension = Task { @MainActor [weak self, weak app, weak root] in
+            defer {
+                if !Task.isCancelled { self?.pendingPointerSuspension = nil }
+            }
+            guard let app, let root else {
+                return
+            }
+            try? await root.withWorldAccess {
+                guard let self, !self.isShutdown, self.appWorlds === app,
+                      app.isPlaytestSimulationConfigured, app.main.getResource(Input.self) != nil else {
+                    return
+                }
+                app.main.getRefResource(Input.self).wrappedValue.suspendGameplayPointerCapture()
+            }
+        }
+    }
+
+    private func cancelPendingPointerSuspension() {
+        pendingPointerSuspension?.cancel()
+        pendingPointerSuspension = nil
     }
 
     func updateMousePosition(_ position: Point) {
@@ -439,6 +478,9 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
             return
         }
 
+        if let server = appWorlds.main.getResource(AudioServer.self), server.isIsolatedOutput {
+            try? server.stop()
+        }
         for entity in appWorlds.main.getEntities() {
             entity.components[AudioComponent.self]?.playbackController.stop()
             entity.stopAllAudio()
@@ -611,6 +653,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
 
         var didPublish = false
         var present: (@MainActor () -> Void)?
+        var presentRenderedFrame: (@MainActor () -> Void)?
         while let firstTarget = pendingDisplayTargets.first,
             firstTarget.isCompleted {
             let completedTarget = pendingDisplayTargets.removeFirst()
@@ -626,6 +669,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
             }
             frontRenderTexture = completedTarget.texture
             present = completedTarget.present
+            presentRenderedFrame = completedTarget.presentRenderedFrame
             if previousFrontTexture !== completedTarget.texture {
                 didPublish = true
             }
@@ -635,6 +679,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
             traceInput("publish", texture: frontRenderTexture)
             completedFrameCount += 1
             present?()
+            presentRenderedFrame?()
             if let renderTexture = renderTexture as? Texture2DProxy,
                 let frontRenderTexture {
                 renderTexture.replaceSource(with: frontRenderTexture)
@@ -806,6 +851,11 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
         let target = ContentUpdateTarget(coordinator: self)
         app.insertResource(target)
         app.addSystem(ContentUpdateSystem.self, on: .preUpdate)
+        if prepareRenderedFrame != nil {
+            app.prepareSceneViewFrame = { [weak self] world in
+                self?.preparePendingRenderedFrame(world: world)
+            }
+        }
         guard let renderWorld = app.getSubworldBuilder(by: .renderWorld) else {
             return
         }
@@ -820,6 +870,18 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
         } else {
             renderWorld.addSystem(FrameSubmissionSystem.self, on: .postUpdate)
         }
+    }
+
+    private func preparePendingRenderedFrame(world: World) {
+        guard isRenderingEnabled, hasCalledSetup, !isShutdown,
+              let prepareRenderedFrame, let texture = targetRenderTexture,
+              let index = pendingDisplayTargets.firstIndex(where: { $0.texture === texture }),
+              !pendingDisplayTargets[index].hasCheckedSubmission,
+              pendingDisplayTargets[index].presentRenderedFrame == nil
+        else {
+            return
+        }
+        pendingDisplayTargets[index].presentRenderedFrame = prepareRenderedFrame(world, texture)
     }
 
     /// Main-world counterpart of ``FrameSubmissionSystem`` for pipelined rendering. A reservation counts as

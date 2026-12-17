@@ -1,4 +1,5 @@
 @_spi(Internal) @testable import AdaApp
+import AdaAssets
 @testable import AdaAudio
 import AdaEngine
 import AdaScripting
@@ -217,6 +218,44 @@ struct AudioSourceTests {
         entity.components[AudioSource.self]?.play = true
         try await Self.run(app) { entity.components[AudioSource.self]?.play == false }
         #expect(entity.components[AudioSourceState.self]?.isPlaying == true)
+    }
+
+    @Test("World gain controls only that world's playback even when both use one cached file")
+    func cachedAudioSourceUsesItsOwningMixer() async throws {
+        let previousServer = unsafe AudioServer.shared
+        defer { unsafe AudioServer.shared = previousServer }
+        let first = try OfflineAudioRenderer()
+        let second = try OfflineAudioRenderer()
+        let firstApp = try await Self.makeApp(server: first.server)
+        let secondApp = try await Self.makeApp(server: second.server)
+        unsafe AudioServer.shared = first.server
+
+        let url = try Self.writeSound()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let cached = try await AssetsManager.load(AudioResource.self, at: url.path)
+        let firstSource = firstApp.main.spawn("First") {
+            AudioSource(source: url.path, loops: true, autoplay: true, spatializationEnabled: false)
+        }
+        let secondSource = secondApp.main.spawn("Second") {
+            AudioSource(source: url.path, loops: true, autoplay: true, spatializationEnabled: false)
+        }
+        try await Self.run(firstApp) { firstSource.components[AudioSourceState.self]?.isPlaying == true }
+        try await Self.run(secondApp) { secondSource.components[AudioSourceState.self]?.isPlaying == true }
+        let firstController = try #require(firstSource.components[AudioSourceState.self]?.controller)
+        let secondController = try #require(secondSource.components[AudioSourceState.self]?.controller)
+        #expect(firstController.resource === cached.asset)
+        #expect(secondController.resource === cached.asset)
+
+        let secondBeforeMute = try energy(second.render(frameCount: 1024))
+        #expect(secondBeforeMute.left > 0.001)
+        second.server.masterVolume = 0
+        let secondMuted = try energy(second.render(frameCount: 1024))
+        let firstUnaffected = try energy(first.render(frameCount: 1024))
+        #expect(secondMuted.left < 0.001)
+        #expect(firstUnaffected.left > 0.001)
+        second.server.masterVolume = 1
+        let secondRestored = try energy(second.render(frameCount: 1024))
+        #expect(secondRestored.left > 0.001)
     }
 
     @Test("A missing file is reported on the state instead of crashing, and removing the component stops playback")

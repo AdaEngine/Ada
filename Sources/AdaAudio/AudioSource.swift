@@ -93,11 +93,12 @@ public struct AudioSourceSystem {
     @Query<Entity, AudioSource> private var sources
     @Query<Entity, AudioSourceState> private var states
     @Commands private var commands
+    @Res<AudioServer?> private var audioServer
 
     public init(world _: World) {}
 
     public func update(context _: UpdateContext) async {
-        guard unsafe AudioServer.shared != nil else {
+        guard let server = audioServer else {
             return
         }
         states.forEach { entity, state in
@@ -150,7 +151,7 @@ public struct AudioSourceSystem {
                 owner.components[AudioSourceState.self]?.controller?.stop()
                 do {
                     let resource = try result.get()
-                    let controller = try AudioPlaybackController(resource: resource)
+                    let controller = try AudioPlaybackController(resource: resource, server: server)
                     source.apply(to: controller, on: owner)
                     if source.play || (source.autoplay && !source.stop) {
                         controller.play()

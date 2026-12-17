@@ -44,9 +44,10 @@ executable product and apply file/resource selection through the manifest editor
 ### Game diagnostics overlay
 
 In **Edit Build Targets…**, turn on **Diagnostics overlay** for a local desktop
-target, save, and run that target. FPS and frame time appear in the top-left of
-the game window. The readout passes input through to the game. It shows update
-cadence and mean time between updates, including stalls.
+target, save, and run that target. In a Studio AdaScript game window, this opens
+[Stats](doc:StudioPlaytesting#Open-Stats) automatically. You can dismiss and
+reopen it from the toolbar. Compatible Swift apps use a pass-through readout
+of update cadence and mean time between updates, including stalls.
 
 The flag defaults to off. Duplicate a target to copy its value. You can keep one
 target for everyday play and enable diagnostics on a separate performance

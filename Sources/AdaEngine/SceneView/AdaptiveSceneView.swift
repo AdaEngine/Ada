@@ -13,8 +13,11 @@ public struct AdaptiveSceneView: View {
     private let fitsAvailableSpace: Bool
     private let frameCaptureLabel: String?
     private let useSceneCameras: Bool
+    private let isInteractive: Bool
     private let make: @MainActor (inout AppWorlds) -> Void
     private let updateContent: @MainActor (World, AdaUtils.TimeInterval) -> Void
+    private let onFrameRendered: (@MainActor (Texture2D) -> Void)?
+    private var prepareRenderedFrame: (@MainActor (World, Texture2D) -> (@MainActor () -> Void))?
     @State private var session = AdaptiveSceneSession()
 
     public init(
@@ -22,15 +25,29 @@ public struct AdaptiveSceneView: View {
         fitsAvailableSpace: Bool = true,
         frameCaptureLabel: String? = nil,
         useSceneCameras: Bool = false,
+        isInteractive: Bool = true,
         make: @escaping @MainActor (inout AppWorlds) -> Void,
-        updateContent: @escaping @MainActor (World, AdaUtils.TimeInterval) -> Void = { _, _ in }
+        updateContent: @escaping @MainActor (World, AdaUtils.TimeInterval) -> Void = { _, _ in },
+        onFrameRendered: (@MainActor (Texture2D) -> Void)? = nil
     ) {
         self.frameCaptureLabel = frameCaptureLabel
         self.useSceneCameras = useSceneCameras
+        self.isInteractive = isInteractive
         self.layout = layout
         self.fitsAvailableSpace = fitsAvailableSpace
         self.make = make
         self.updateContent = updateContent
+        self.onFrameRendered = onFrameRendered
+    }
+
+    /// Captures companion state for the primary game image at its render boundary.
+    @_spi(AdaEngine)
+    public func onPrepareRenderedFrame(
+        _ prepare: (@MainActor (World, Texture2D) -> (@MainActor () -> Void))?
+    ) -> Self {
+        var view = self
+        view.prepareRenderedFrame = prepare
+        return view
     }
 
     public var body: some View {
@@ -40,8 +57,11 @@ public struct AdaptiveSceneView: View {
                 layout: resolved,
                 frameCaptureLabel: frameCaptureLabel,
                 useSceneCameras: useSceneCameras,
+                isInteractive: isInteractive,
                 make: make,
-                updateContent: updateContent
+                updateContent: updateContent,
+                onFrameRendered: onFrameRendered,
+                prepareRenderedFrame: prepareRenderedFrame
             )
             AdaptiveSurface(content: surface, contentSize: resolved.size, zoom: fitsAvailableSpace ? resolved.fitScale(in: geometry.size) : 1)
                 .mask(RectangleShape())
@@ -52,6 +72,7 @@ public struct AdaptiveSceneView: View {
 @MainActor @Observable
 final class AdaptiveSceneSession {
     var layout = DisplayLayout.standard(size: Size(width: 400, height: 640))
+    var isInteractive = true
     var companionView: UIView?
     var diagnostic: String?
     @ObservationIgnored private weak var surface: UIView?
@@ -62,11 +83,17 @@ final class AdaptiveSceneSession {
         layout: DisplayLayout,
         frameCaptureLabel: String? = nil,
         useSceneCameras: Bool = false,
+        isInteractive: Bool = true,
         make: @escaping @MainActor (inout AppWorlds) -> Void,
-        updateContent: @escaping @MainActor (World, AdaUtils.TimeInterval) -> Void
+        updateContent: @escaping @MainActor (World, AdaUtils.TimeInterval) -> Void,
+        onFrameRendered: (@MainActor (Texture2D) -> Void)? = nil,
+        prepareRenderedFrame: (@MainActor (World, Texture2D) -> (@MainActor () -> Void))? = nil
     ) -> UIView {
         if self.layout != layout {
             self.layout = layout
+        }
+        if self.isInteractive != isInteractive {
+            self.isInteractive = isInteractive
         }
         if let surface {
             return surface
@@ -76,7 +103,9 @@ final class AdaptiveSceneSession {
             frameCaptureLabel: frameCaptureLabel,
             useSceneCameras: useSceneCameras,
             make: make,
-            updateContent: updateContent
+            updateContent: updateContent,
+            onFrameRendered: onFrameRendered,
+            prepareRenderedFrame: prepareRenderedFrame
         ))
         container.backgroundColor = .clear
         surface = container
@@ -127,10 +156,13 @@ private struct AdaptiveSceneContent: View {
     let useSceneCameras: Bool
     let make: @MainActor (inout AppWorlds) -> Void
     let updateContent: @MainActor (World, AdaUtils.TimeInterval) -> Void
+    let onFrameRendered: (@MainActor (Texture2D) -> Void)?
+    let prepareRenderedFrame: (@MainActor (World, Texture2D) -> (@MainActor () -> Void))?
 
     var body: some View {
         HStack(spacing: 0) {
             SceneView(
+                isInteractive: session.isInteractive,
                 useSceneCameras: useSceneCameras,
                 make: { app in
                     app.main.insertResource(EmbeddedDisplayLayout())
@@ -140,8 +172,10 @@ private struct AdaptiveSceneContent: View {
                 updateContent: { world, delta in
                     session.prepare(world)
                     updateContent(world, delta)
-                }
+                },
+                onFrameRendered: onFrameRendered
             )
+            .onPrepareRenderedFrame(prepareRenderedFrame)
             .frameCaptureLabel(frameCaptureLabel)
             .frame(width: session.layout.primary.width, height: session.layout.primary.height)
             .accessibilityIdentifier("AdaEngine.Adaptive.Primary")

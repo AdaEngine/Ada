@@ -27,9 +27,9 @@ public struct AudioPlaybackController: @unchecked Sendable {
     /// The entity from which the audio stream emanates.
     public internal(set) weak var entity: Entity?
 
-    init(resource: AudioResource, startAfterPoseUpdate: Bool = false) throws {
+    init(resource: AudioResource, server: AudioServer, startAfterPoseUpdate: Bool = false) throws {
         self.resource = resource
-        self.sound = try resource.getSound()
+        self.sound = try resource.getSound(using: server)
         self.pendingStart = startAfterPoseUpdate ? PendingStart() : nil
     }
 

@@ -31,8 +31,19 @@ enum EditorLanguage: String, CaseIterable, Sendable {
 @Observable
 @MainActor
 final class EditorLocalization {
-    static let shared = EditorLocalization()
+    static let shared: EditorLocalization = {
+        #if os(Windows)
+        if CommandLine.arguments.dropFirst().first == "--ada-window-player" {
+            let language = ProcessInfo.processInfo.environment[playerLanguageEnvironmentKey].flatMap(EditorLanguage.init(rawValue:))
+            return EditorLocalization(inheritedLanguage: language)
+        }
+        #endif
+        return EditorLocalization()
+    }()
     static let preferenceKey = "AdaEditor.language"
+    #if os(Windows)
+    static let playerLanguageEnvironmentKey = "ADA_STUDIO_PLAYER_LANGUAGE"
+    #endif
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let preferredLanguages: [String]
     var preference: EditorLanguage {
@@ -43,10 +54,10 @@ final class EditorLocalization {
         EditorLanguage.resolve(preference, preferredLanguages: preferredLanguages)
     }
 
-    init(defaults: UserDefaults = .standard, preferredLanguages: [String] = Locale.preferredLanguages) {
+    init(defaults: UserDefaults = .standard, preferredLanguages: [String] = Locale.preferredLanguages, inheritedLanguage: EditorLanguage? = nil) {
         self.defaults = defaults
         self.preferredLanguages = preferredLanguages
-        self.preference = defaults.string(forKey: Self.preferenceKey).flatMap(EditorLanguage.init(rawValue:)) ?? .system
+        self.preference = inheritedLanguage ?? defaults.string(forKey: Self.preferenceKey).flatMap(EditorLanguage.init(rawValue:)) ?? .system
     }
 }
 

@@ -259,8 +259,10 @@
                 case .windowed:
                     if window.isFullscreen {
                         unsafe SetWindowLongW(hwnd, GWL_STYLE, style | Int32(WS_OVERLAPPEDWINDOW))
-                        unsafe ShowWindow(hwnd, SW_RESTORE)
                         window.isFullscreen = false
+                    }
+                    if unsafe IsZoomed(hwnd) {
+                        unsafe ShowWindow(hwnd, SW_RESTORE)
                     }
                 case .fullscreen:
                     if !window.isFullscreen {
@@ -273,6 +275,18 @@
                     unsafe ShowWindow(hwnd, SW_MAXIMIZE)
                     window.isFullscreen = false
                 }
+            }
+        }
+
+        override func currentWindowMode(for window: UIWindow) -> UIWindow.Mode {
+            if window.isFullscreen {
+                return .fullscreen
+            }
+            guard let systemWindow = window.systemWindow as? WindowsSystemWindow else {
+                return .windowed
+            }
+            return self.uiThread.sync {
+                unsafe IsZoomed(systemWindow.hwnd) ? .fullScreenWindowed : .windowed
             }
         }
 
