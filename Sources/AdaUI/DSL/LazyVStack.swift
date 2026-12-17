@@ -300,6 +300,7 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
         }
 
         if didMeasureNewHeight {
+            markNeedsLayout()
             owner?.containerView?.setNeedsLayout()
         }
 

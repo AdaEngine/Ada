@@ -92,6 +92,7 @@ final class TextEditorViewNode: ViewNode {
     var showsLineNumbers: Bool
     var wrapsLines: Bool
     var wrappedRowsCache: WrappedRowsCache?
+    private var lastWrappedLayoutWidth: Float?
     var appliedAutofocusRequestID: Int?
     var foldingStyle: TextEditorFoldingStyle
     var showsIndentationGuides: Bool
@@ -231,7 +232,10 @@ final class TextEditorViewNode: ViewNode {
 
     override func performLayout() {
         super.performLayout()
-        if wrapsLines { ensureCaretVisibleIfNeeded() }
+        if wrapsLines, lastWrappedLayoutWidth != frame.width {
+            lastWrappedLayoutWidth = frame.width
+            ensureCaretVisibleIfNeeded()
+        }
         requestAutofocusIfNeeded()
     }
 
@@ -274,6 +278,7 @@ final class TextEditorViewNode: ViewNode {
         if wrapsLines != node.wrapsLines {
             wrapsLines = node.wrapsLines
             wrappedRowsCache = nil
+            lastWrappedLayoutWidth = nil
             markNeedsLayout()
         }
         if self.foldingStyle != node.foldingStyle {
@@ -291,7 +296,8 @@ final class TextEditorViewNode: ViewNode {
 
         let externalText = Self.normalizeInputText(node.textBinding.wrappedValue)
         let hasInlineUndoSeed = sourceInteraction?.inlineEditRevision != nil && applyInlineUndoSeed()
-        if sharedComposition == nil, !externalText.utf8.elementsEqual(self.text.utf8) {
+        let textChanged = sharedComposition == nil && !externalText.utf8.elementsEqual(self.text.utf8)
+        if textChanged {
             if !hasInlineUndoSeed {
                 if !historyScopeChanged, let previous = oldInteraction?.inlineEditRevision,
                     let current = sourceInteraction?.inlineEditRevision, previous != current {
@@ -308,7 +314,11 @@ final class TextEditorViewNode: ViewNode {
 
         self.clampSelectionToBounds()
         self.applyFocusedRangeIfNeeded()
-        self.ensureCaretVisibleIfNeeded()
+        // Reference and caret overlays report their placement during scrolling.
+        // Reconciliations from those reports must preserve the viewport.
+        if textChanged {
+            self.ensureCaretVisibleIfNeeded()
+        }
         self.requestDisplay()
     }
 

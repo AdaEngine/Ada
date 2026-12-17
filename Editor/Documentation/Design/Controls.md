@@ -44,7 +44,9 @@ correct the agreed workspace presentation; they do not alter animation semantics
 
 - Any overflowing Inspector, hierarchy or graph-properties list shows a scroll indicator.
   Indicators track the content offset and resize with the viewport; no indicator is needed
-  when the whole content fits.
+  when the whole content fits. On pointer platforms, the visible thumb provides
+  hover and drag feedback, follows the pointer along its track, and can reach
+  both ends without changing focus in the scrolled content.
 - Reserve padding so the indicator does not cover field values or action labels. The
   scrollbar belongs to the panel viewport and must not scroll away with its content.
 - Keep the Model panel and outer panels resizable. Check controls at narrow and wide

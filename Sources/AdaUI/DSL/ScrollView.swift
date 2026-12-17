@@ -58,8 +58,6 @@ public struct ScrollView<Content: View>: View, ViewNodeBuilder {
     }
 }
 
-// FIXME: Hit test doesn't work correctly on bottom
-
 final class ScrollViewNode: LayoutViewContainerNode {
     override static var updatesEveryFrame: Bool { true }
 
@@ -148,14 +146,20 @@ final class ScrollViewNode: LayoutViewContainerNode {
             return nil
         }
 
-        if let mouseEvent = event as? MouseEvent, mouseEvent.button == .scrollWheel {
-            return self
+        let contentPoint = point + contentOffset
+        if let mouse = event as? MouseEvent {
+            if mouse.button == .scrollWheel {
+                if let nested = super.hitTest(contentPoint, with: mouse) as? ScrollViewNode,
+                   nested.acceptsWheelEvent(mouse) {
+                    return nested
+                }
+                return self
+            }
+            if (mouse.button == .left && mouse.phase == .began || mouse.button == .none),
+               scrollIndicator(at: point) != nil {
+                return self
+            }
         }
-
-        let contentPoint = Point(
-            x: point.x + contentOffset.x,
-            y: point.y + contentOffset.y
-        )
 
         if let childHit = super.hitTest(contentPoint, with: event) {
             // Static text has no touch action. Capture its drag in the scroll view,
@@ -226,9 +230,20 @@ final class ScrollViewNode: LayoutViewContainerNode {
 
     private var lastScrollEvent: TimeInterval?
     private var wheelInteractionUsesExplicitPhases = false
+    private static let wheelStep: Float = 100
 
     override func onMouseEvent(_ event: MouseEvent) {
         guard event.button == .scrollWheel else {
+            handleIndicatorMouseEvent(event)
+            return
+        }
+        guard indicatorDrag == nil else {
+            return
+        }
+
+        if event.phase == .changed && !event.hasPreciseScrollingDeltas && !wheelInteractionUsesExplicitPhases {
+            stopScrolling()
+            setContentOffset(clampOffset(contentOffset - event.scrollDelta * Self.wheelStep), deferringWheelRefresh: true)
             return
         }
 
@@ -422,6 +437,26 @@ final class ScrollViewNode: LayoutViewContainerNode {
         return abs(velocity) < Self.animationThreshold && currentOverscroll < Self.animationThreshold
     }
 
+    private func acceptsWheelEvent(_ event: MouseEvent) -> Bool {
+        let horizontal = contentOffsetBounds.width > 0
+        let vertical = contentOffsetBounds.height > 0
+        if event.scrollDelta == .zero {
+            return horizontal || vertical
+        }
+        return (horizontal && canScroll(offset: contentOffset.x, limit: contentOffsetBounds.maxX, delta: event.scrollDelta.x))
+            || (vertical && canScroll(offset: contentOffset.y, limit: contentOffsetBounds.maxY, delta: event.scrollDelta.y))
+    }
+
+    private func canScroll(offset: Float, limit: Float, delta: Float) -> Bool {
+        if delta < 0 {
+            return offset < limit
+        }
+        if delta > 0 {
+            return offset > 0
+        }
+        return false
+    }
+
     private var isWheelInteractionActive: Bool {
         if case .dragging = state {
             return true
@@ -449,8 +484,7 @@ final class ScrollViewNode: LayoutViewContainerNode {
             return
         }
 
-        accumulativePoint.x += delta.x * 100
-        accumulativePoint.y += delta.y * 100
+        accumulativePoint += delta * Self.wheelStep
         setContentOffset(rubberBandOffset(initialOffset - accumulativePoint), deferringWheelRefresh: true)
     }
 
@@ -466,6 +500,17 @@ final class ScrollViewNode: LayoutViewContainerNode {
         } else if case .dragging = state {
             state = .idle
         }
+    }
+
+    private func stopScrolling() {
+        finishWheelInteraction()
+        velocity = .zero
+        state = .idle
+    }
+
+    func cancelCapturedWheel() {
+        stopScrolling()
+        setContentOffset(clampOffset(contentOffset))
     }
 
     // MARK: - Rubber Band
@@ -598,10 +643,12 @@ final class ScrollViewNode: LayoutViewContainerNode {
 
     private func refreshAfterContentOffsetChange() {
         _ = refreshLazyScrollContent()
-        self.invalidateNearestLayer()
-        if let containerView = self.owner?.containerView {
-            containerView.setNeedsDisplay(in: self.absoluteFrame())
-        }
+        invalidateViewport()
+    }
+
+    private func invalidateViewport() {
+        invalidateNearestLayer()
+        owner?.containerView?.setNeedsDisplay(in: visualAbsoluteFrame())
     }
 
     private func resolvedContentInsets() -> EdgeInsets {
@@ -641,9 +688,16 @@ final class ScrollViewNode: LayoutViewContainerNode {
             super.draw(with: contentContext)
         }
         context.translateBy(x: frame.origin.x, y: -frame.origin.y)
-        for rect in scrollIndicatorRects {
+        for indicator in scrollIndicators {
+            let rect = indicator.rect
             let shape = RoundedRectangleShape(cornerRadius: min(rect.width, rect.height) * 0.5)
-            context.fill(shape.path(in: rect), with: .white.opacity(0.45))
+            let opacity: Float
+            if indicatorDrag?.axis == indicator.axis {
+                opacity = 0.8
+            } else {
+                opacity = hoveredIndicator == indicator.axis ? 0.65 : 0.45
+            }
+            context.fill(shape.path(in: rect), with: .white.opacity(opacity))
         }
     }
 
@@ -663,29 +717,153 @@ final class ScrollViewNode: LayoutViewContainerNode {
         }
     }
 
+    private struct ScrollIndicator {
+        static let inset: Float = 3
+        static let thickness: Float = 4
+
+        let axis: Axis
+        let rect: Rect
+        let travel: Float
+        let offsetRange: Float
+
+        init(axis: Axis, viewport: Size, offsetRange: Float, offset: Float, reservesCorner: Bool) {
+            self.axis = axis
+            self.offsetRange = offsetRange
+            let vertical = axis == .vertical
+            let length = vertical ? viewport.height : viewport.width
+            let breadth = vertical ? viewport.width : viewport.height
+            let corner = reservesCorner ? Self.inset + Self.thickness : 0
+            let track = max(0, length - Self.inset * 2 - corner)
+            let minimumThumb = min(24, track * 0.75)
+            let thumb = max(minimumThumb, track * length / (length + offsetRange))
+            travel = track - thumb
+            let along = Self.inset + travel * clamp(offset / offsetRange, 0, 1)
+            let across = breadth - Self.inset - Self.thickness
+            rect = vertical
+                ? Rect(x: across, y: along, width: Self.thickness, height: thumb)
+                : Rect(x: along, y: across, width: thumb, height: Self.thickness)
+        }
+
+        func contains(_ point: Point) -> Bool {
+            let crossAxisSlop: Float = 3
+            if axis == .vertical {
+                return point.x >= rect.minX - crossAxisSlop && point.x <= rect.maxX + crossAxisSlop
+                    && point.y >= rect.minY && point.y <= rect.maxY
+            }
+            return point.y >= rect.minY - crossAxisSlop && point.y <= rect.maxY + crossAxisSlop
+                && point.x >= rect.minX && point.x <= rect.maxX
+        }
+
+        func grabOffset(at point: Point) -> Float {
+            axis == .vertical ? point.y - rect.minY : point.x - rect.minX
+        }
+
+        func contentOffset(at point: Point, grabOffset: Float) -> Float {
+            let along = axis == .vertical ? point.y : point.x
+            return clamp((along - Self.inset - grabOffset) / travel, 0, 1) * offsetRange
+        }
+    }
+
+    private var hoveredIndicator: Axis?
+    private var indicatorDrag: (axis: Axis, grabOffset: Float)?
+
     /// Indicator bounds remain in viewport coordinates, independent of content translation.
     var scrollIndicatorRects: [Rect] {
+        scrollIndicators.map(\.rect)
+    }
+
+    private var scrollIndicators: [ScrollIndicator] {
         guard showsIndicators, frame.width >= 10, frame.height >= 10 else {
             return []
         }
-        let inset: Float = 3
-        let thickness: Float = 4
-        let vertical = axis.contains(.vertical) && contentSize.height > frame.height + 0.5
-        let horizontal = axis.contains(.horizontal) && contentSize.width > frame.width + 0.5
-        var result: [Rect] = []
+        let vertical = contentOffsetBounds.height > 0.5
+        let horizontal = contentOffsetBounds.width > 0.5
+        var indicators: [ScrollIndicator] = []
         if vertical {
-            let track = max(0, frame.height - inset * 2 - (horizontal ? thickness + inset : 0))
-            let length = min(track, max(24, track * frame.height / contentSize.height))
-            let progress = min(1, max(0, contentOffset.y / (contentSize.height - frame.height)))
-            result.append(Rect(x: max(0, frame.width - inset - thickness), y: inset + (track - length) * progress, width: thickness, height: length))
+            indicators.append(ScrollIndicator(
+                axis: .vertical,
+                viewport: frame.size,
+                offsetRange: contentOffsetBounds.height,
+                offset: contentOffset.y,
+                reservesCorner: horizontal
+            ))
         }
         if horizontal {
-            let track = max(0, frame.width - inset * 2 - (vertical ? thickness + inset : 0))
-            let length = min(track, max(24, track * frame.width / contentSize.width))
-            let progress = min(1, max(0, contentOffset.x / (contentSize.width - frame.width)))
-            result.append(Rect(x: inset + (track - length) * progress, y: max(0, frame.height - inset - thickness), width: length, height: thickness))
+            indicators.append(ScrollIndicator(
+                axis: .horizontal,
+                viewport: frame.size,
+                offsetRange: contentOffsetBounds.width,
+                offset: contentOffset.x,
+                reservesCorner: vertical
+            ))
         }
-        return result
+        return indicators
+    }
+
+    private func scrollIndicator(at point: Point) -> ScrollIndicator? {
+        guard environment.isEnabled else {
+            return nil
+        }
+        return scrollIndicators.first { $0.travel > 0 && $0.contains(point) }
+    }
+
+    private func setHoveredIndicator(_ axis: Axis?) {
+        guard hoveredIndicator != axis else {
+            return
+        }
+        hoveredIndicator = axis
+        invalidateViewport()
+    }
+
+    override func onMouseLeave() {
+        setHoveredIndicator(nil)
+    }
+
+    func cancelIndicatorDrag() {
+        guard indicatorDrag != nil else {
+            return
+        }
+        indicatorDrag = nil
+        invalidateViewport()
+    }
+
+    private func handleIndicatorMouseEvent(_ event: MouseEvent) {
+        guard event.button == .none || event.button == .left else {
+            return
+        }
+        let container = owner?.containerView
+        let position = container?.convert(event.mousePosition, from: container?.window) ?? event.mousePosition
+        let point = position - visualAbsoluteFrame().origin
+
+        if event.button == .none {
+            cancelIndicatorDrag()
+            setHoveredIndicator(scrollIndicator(at: point)?.axis)
+            return
+        }
+
+        switch event.phase {
+        case .began:
+            guard let indicator = scrollIndicator(at: point) else {
+                return
+            }
+            cancelCapturedWheel()
+            indicatorDrag = (indicator.axis, indicator.grabOffset(at: point))
+            invalidateViewport()
+        case .changed, .ended, .cancelled:
+            guard let drag = indicatorDrag else {
+                return
+            }
+            if event.phase != .cancelled,
+               let indicator = scrollIndicators.first(where: { $0.axis == drag.axis && $0.travel > 0 }) {
+                let value = indicator.contentOffset(at: point, grabOffset: drag.grabOffset)
+                let offset = drag.axis == .vertical ? Point(contentOffset.x, value) : Point(value, contentOffset.y)
+                setContentOffset(offset)
+            }
+            if event.phase != .changed {
+                cancelIndicatorDrag()
+                setHoveredIndicator(event.phase == .ended ? scrollIndicator(at: point)?.axis : nil)
+            }
+        }
     }
 
     override func drawInspectionLayoutBounds(with context: UIGraphicsContext) {
