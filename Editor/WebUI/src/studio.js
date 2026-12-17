@@ -471,6 +471,12 @@ export class Studio {
   refreshAI() {
     return refreshAICredits(this);
   }
+  resetAssistantForAccount() {
+    this.account = null;
+    this.status = "loading";
+    this.providers = this.development?.providers || [];
+    setBillingMode(this, this.providers.length ? "codex" : "ada");
+  }
   async start() {
     try {
       this.development = await developmentAssistant();
@@ -506,6 +512,7 @@ export class Studio {
       this.status = e.status === 401 ? "signedout" : "offline";
       if (e.status === 401) {
         this.account = null;
+        this.providers = this.development?.providers || [];
         this.emit();
       } else this.fail(e);
     }

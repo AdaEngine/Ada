@@ -50,8 +50,12 @@ export function CloudPanel({ route }) {
               studio.document = null;
               studio.workspace = null;
               studio.projects = [];
+              studio.resetAssistantForAccount();
+              if (account) {
+                await studio.start();
+                return;
+              }
             }
-            if (account && !studio.account) await studio.start();
             studio.account = account;
             if (!account) studio.status = "signedout";
             studio.emit();

@@ -50,11 +50,12 @@ at most twice a second. Pause by selecting **Stop** or switch away from the
 browser tab to clear the sample. Return to Play to start a new measurement.
 An older Web Player may leave the value blank until it is rebuilt.
 
-The starter controls use a keyboard and mouse. Select **2D game** or
-**Valley of winds** to open those projects. If you clear the 3D scene, the
+The starter controls use a keyboard and mouse. Select **2D game** to start a 2D
+project or **Upload project** to import a project ZIP. If you clear the 3D scene, the
 editor can show a ground grid and X/Z axes for orientation until the scene
 contains a visible pickable mesh, model, or sprite.
-My projects opens private Cloud workspaces. Generated tag artwork lives under
+**My projects** opens saved Cloud workspaces, including existing Valley of winds
+projects. Generated tag artwork lives under
 `WebUI/assets/playground` and is included in the ordinary frontend export.
 
 Opening a project restores the project tools in the rail. The Ada mark returns

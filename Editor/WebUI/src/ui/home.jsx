@@ -275,38 +275,6 @@ function Home({ section = "create" }) {
                     </div>
                   </button>
                 </div>
-                <div className="section-heading">
-                  <h2>{t("Example projects")}</h2>
-                </div>
-                <div className="template-grid">
-                  <button
-                    className="template-card landscape"
-                    disabled={!s.config.enabled || s.admitting}
-                    onClick={act(() => s.create(3, { example: true }))}
-                  >
-                    <div className="template-art">
-                      <div className="hill h1" />
-                      <div className="hill h2" />
-                      <div className="hill h3" />
-                      <div className="little-tree t1" />
-                      <div className="little-tree t2" />
-                      <div className="little-tree t3" />
-                      <div className="temple">
-                        <i />
-                        <i />
-                        <i />
-                      </div>
-                    </div>
-                    <div>
-                      <span>
-                        <Icon name="cube" />
-                        {t("Valley of winds")}
-                      </span>
-                      <small>{t("Explore a ready-made 3D scene")}</small>
-                      <Icon name="plus" />
-                    </div>
-                  </button>
-                </div>
               </>
             )}
             {section === "projects" && s.projects.length > 0 && (

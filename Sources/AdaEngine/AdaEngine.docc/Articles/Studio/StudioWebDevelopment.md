@@ -40,7 +40,14 @@ frontend files.
 Use a disposable email such as `developer@example.test`. Sign-in uses the real
 Identity service, PKCE and its normal cookies. Draft development legal documents
 are shown inside Playground. No external email is sent. Sign-in restores a safe
-Playground destination automatically. The local OTP step links to the test inbox. The `127.0.0.1:8080` entry redirects to `localhost` so the Player
+Playground destination automatically.
+
+To reopen the same account in another browser, copy the previous test address
+from the inbox and select **Send code** on the account page in that browser.
+Refresh the inbox to see the new code. The inbox keeps the previous addresses
+visible after their codes expire in ten minutes.
+
+The `127.0.0.1:8080` entry redirects to `localhost` so the Player
 can use a different hostname and never receive Cloud cookies.
 
 All ten Cloud executables run locally, with one PostgreSQL database per service,
@@ -54,17 +61,29 @@ The launcher never saves those keys.
 
 ### Local Codex instead of an API key
 
-With Codex CLI installed and signed in through ChatGPT (`codex login`), start:
+The local development launcher can connect an installed Codex CLI to your
+ChatGPT account through Studio Web. Enable device code authorization in your
+ChatGPT security settings if needed. Workspace accounts may require an
+administrator to enable it. See [Codex authentication](https://learn.chatgpt.com/docs/auth#login-on-headless-devices).
+
+1. Sign in to Ada Cloud on the local Playground and open **Your assistant**.
+2. Select **Sign in to Codex by device code**, then **Copy code**.
+3. Select **Open OpenAI sign-in** and enter the code on the OpenAI page.
+4. Return to Studio. When **Local Codex** is selected, choose a model and continue.
+
+The model list updates in the open dialog. If a code expires, select **Get a
+new code**. Closing the dialog cancels a pending code. Your Ada Cloud account
+keeps access to the connection when you next start the same local setup. The
+Codex CLI stores the ChatGPT sign-in on your development machine. You can leave
+the API key field empty. This option is available on the loopback launcher.
+
+For an existing CLI sign-in (`codex login`), the launcher also accepts:
 
 ```sh
 npm run dev -- --codex
 ```
 
-Choose **Local Codex** in the assistant settings. The local edge advertises the
-CLI's model catalog and uses `codex app-server` with the CLI's existing sign-in.
-No API key is required and no Codex credential is sent to the browser. This
-option is exposed only by the local launcher after an explicit opt-in; hosted Cloud is unchanged.
-Cloud sign-in is still required to use the editor and its private projects.
+Choose **Local Codex** in **Your assistant** to use that sign-in.
 
 Codex returns structured requests for the existing browser tools. The browser
 executes them with its current plan/build filtering, approvals, document history
@@ -194,13 +213,12 @@ Tests exercise the production document/ZIP and agent request paths plus mounted
 DOM picker/paste/drop/removal. Image/codec browser APIs are simulated in unit
 tests; those checks do not establish live browser decode or native playback.
 
-After a successful `npm run dev -- --codex` launch, the choice is remembered in
-the selected state directory's `development-options.json`. Later `npm run dev`
-launches reuse it. `npm run dev -- --no-codex` disables it and remembers that choice.
-The dev-only `/__dev/studio-config` exposes provider/model metadata before Cloud
-sign-in, so Settings can show Local Codex while signed out. Inference still goes
-through Identity admission and the existing Origin check; no CLI credentials are
-returned to the browser. Cloud sign-in is required to create and save projects.
+The launcher remembers a successful browser connection or a `--codex` launch
+in the selected state directory's `development-options.json`.
+`npm run dev -- --no-codex` disables Local Codex and its sign-in button for
+later launches using that state directory. With a browser connection, the model
+catalog is available to the Ada Cloud account that connected it. Inference always
+requires Identity admission and the local origin.
 
 Local Codex autocomplete waits for a 700 ms pause and sends only the draft, model,
 language and selected game type to `/v1/ai/complete`. It uses an ephemeral thread
