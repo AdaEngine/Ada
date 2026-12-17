@@ -151,8 +151,8 @@
             pass.endRenderPass()
         }
 
-        @Test(.enabled(if: SAGAContext.isVulkanAvailable), arguments: [false, true])
-        func aRenderPassDrawsIntoATextureThatReadsBack(rebindColor: Bool) async throws {
+        @Test(.enabled(if: SAGAContext.isVulkanAvailable), arguments: [false, true], [16, 64])
+        func aRenderPassDrawsIntoATextureThatReadsBack(rebindColor: Bool, width: Int) async throws {
             let context = try SAGAContext.vulkan(debugErrors: true)
             let device = SAGARenderDevice(context: context)
             let vertex = Shader(source: Self.triangleShader, entryPoint: "vs", stage: .vertex)
@@ -173,7 +173,7 @@
                     colorAttachments: [.init(format: .rgba8)]
                 )
             )
-            let size = SizeInt(width: 16, height: 16)
+            let size = SizeInt(width: width, height: 16)
             let target = device.createTexture(
                 from: TextureDescriptor(
                     width: size.width,
@@ -211,21 +211,24 @@
             if rebindColor {
                 // Rebinding before commit must preserve the first draw's original uniform and its lifetime.
                 bindColor(SIMD4(0.25, 0.5, 0.75, 1))
-                pass.setScissorRect(Rect(x: 8, y: 0, width: 8, height: 16))
+                pass.setScissorRect(Rect(x: Float(width / 2), y: 0, width: Float(width / 2), height: 16))
                 pass.draw(type: .triangle, vertexStart: 0, vertexCount: 3, instanceCount: 1)
             }
             pass.endRenderPass()
             commands.commit()
 
             let image = try #require(try await device.readImage(from: texture))
-            #expect(image.width == 16 && image.height == 16)
+            #expect(image.width == width && image.height == 16)
+            try #require(image.data.count == width * 16 * 4)
             let bytes = [UInt8](image.data)
-            let center = (8 * 16 + 8) * 4
+            let center = (8 * width + width / 2) * 4
             if rebindColor { #expect(Array(bytes[0..<4]) == [255, 0, 0, 255]) }
             #expect(abs(Int(bytes[center]) - 64) <= 2)
             #expect(abs(Int(bytes[center + 1]) - 128) <= 2)
             #expect(abs(Int(bytes[center + 2]) - 191) <= 2)
             #expect(bytes[center + 3] == 255)
+            let last = (15 * width + width / 2) * 4
+            #expect(Array(bytes[last..<(last + 4)]) == Array(bytes[center..<(center + 4)]))
         }
 
         private static let multipleTargetShader = """
