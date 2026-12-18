@@ -182,15 +182,21 @@ final class KeyboardShortcutModifierNode: ViewModifierNode, KeyboardShortcutHand
 public struct KeyboardShortcutAction {
     let keyCode: KeyCode
     let requiredModifiers: KeyModifier
+    let exactModifiers: Bool
+    let allowsRepeat: Bool
     let action: () -> Void
 
     public init(
         _ keyCode: KeyCode,
         modifiers: KeyModifier = [],
+        exactModifiers: Bool = false,
+        allowsRepeat: Bool = true,
         action: @escaping () -> Void
     ) {
         self.keyCode = keyCode
         self.requiredModifiers = modifiers
+        self.exactModifiers = exactModifiers
+        self.allowsRepeat = allowsRepeat
         self.action = action
     }
 
@@ -255,7 +261,11 @@ final class KeyboardShortcutsModifierNode: ViewModifierNode, KeyboardShortcutHan
         }
 
         for shortcut in shortcuts {
-            guard event.keyCode == shortcut.keyCode else {
+            guard event.keyCode == shortcut.keyCode, !event.isRepeated || shortcut.allowsRepeat else {
+                continue
+            }
+            let masks: KeyModifier = [.main, .control, .alt, .shift]
+            if shortcut.exactModifiers && event.modifiers.intersection(masks) != shortcut.requiredModifiers.intersection(masks) {
                 continue
             }
             guard KeyboardShortcutKeyParsing.matchesModifiers(event: event, required: shortcut.requiredModifiers) else {

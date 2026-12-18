@@ -239,8 +239,13 @@ private enum ContextMenuPresenter {
         limitsHeight: Bool = false
     ) -> Size {
         let longestTitleCount = items.lazy.filter { !$0.isSeparator }.map(\.title.count).max() ?? 0
-        let width = min(bounds.width, ContextMenuMetrics.width(longestTitleCharacterCount: longestTitleCount))
-        let maximumHeight = limitsHeight ? min(bounds.height, ContextMenuMetrics.selectionMaximumHeight) : bounds.height
+        let workbench = items.contains(where: \.workbenchStyle)
+        let shortcutWidth = ContextMenuMetrics.shortcutWidth(for: items)
+        let nominalWidth = ContextMenuMetrics.width(longestTitleCharacterCount: longestTitleCount)
+        let width = min(bounds.width, nominalWidth + shortcutWidth + (workbench ? 24 : 0))
+        let selectionHeight = workbench ? 32 * Float(ContextMenuMetrics.selectionVisibleRows) + ContextMenuMetrics.verticalPadding * 2
+            : ContextMenuMetrics.selectionMaximumHeight
+        let maximumHeight = limitsHeight ? min(bounds.height, selectionHeight) : bounds.height
         return Size(width: width, height: min(maximumHeight, ContextMenuMetrics.contentHeight(for: items)))
     }
 
@@ -432,8 +437,13 @@ enum ContextMenuMetrics {
         return max(0, menuWidth - horizontalPadding * 2 - submenuWidth - selectionWidth - symbolWidth)
     }
 
+    static func shortcutWidth(for items: [ContextMenuPresentation.Item]) -> Float {
+        let longestLabel = items.compactMap(\.shortcutLabel).map(\.count).max() ?? 0
+        return longestLabel == 0 ? 0 : min(142, Float(longestLabel) * 7 + 8)
+    }
+
     static func height(for item: ContextMenuPresentation.Item) -> Float {
-        item.isSeparator ? separatorHeight : rowHeight
+        item.isSeparator ? separatorHeight : (item.workbenchStyle ? 32 : rowHeight)
     }
 }
 
@@ -492,6 +502,8 @@ private struct ContextMenuContent: View {
 
     @ViewBuilder
     private func menuRow(for item: ContextMenuPresentation.Item, at index: Int, scrollProxy: ScrollViewProxy?) -> some View {
+        let rowHeight = ContextMenuMetrics.height(for: item)
+        let shortcutWidth = min(ContextMenuMetrics.shortcutWidth(for: items), menuWidth * 0.4)
         if item.isSeparator {
             RectangleShape()
                 .fill(borderColor)
@@ -504,7 +516,7 @@ private struct ContextMenuContent: View {
                 .foregroundColor(primaryTextColor.opacity(0.7))
                 .lineLimit(1)
                 .padding(.horizontal, ContextMenuMetrics.horizontalPadding)
-                .frame(width: menuWidth, height: ContextMenuMetrics.rowHeight, alignment: .leading)
+                .frame(width: menuWidth, height: rowHeight, alignment: .leading)
         } else {
             let hasSelection = items.contains(where: \.isSelected)
             let hasSymbol = items.contains { $0.symbol != nil }
@@ -534,24 +546,34 @@ private struct ContextMenuContent: View {
                         }
                     }
                     menuTitle(for: item)
-                        .font(item.textFont ?? .system(size: 12))
+                        .font(item.textFont ?? .system(size: item.workbenchStyle ? 14 : 12))
                         .foregroundColor(item.role == .destructive ? destructiveTextColor : primaryTextColor)
                         .frame(
                             width: ContextMenuMetrics.titleWidth(
-                                menuWidth: menuWidth, hasSubmenu: !item.submenu.isEmpty, hasSelection: hasSelection, hasSymbol: hasSymbol
+                                menuWidth: menuWidth - (shortcutWidth > 0 ? shortcutWidth + ContextMenuMetrics.itemSpacing : 0),
+                                hasSubmenu: !item.submenu.isEmpty,
+                                hasSelection: hasSelection,
+                                hasSymbol: hasSymbol
                             ),
-                            height: ContextMenuMetrics.rowHeight,
+                            height: rowHeight,
                             alignment: .leading
                         )
+                    if shortcutWidth > 0 {
+                        Text(item.shortcutLabel ?? "")
+                            .font(.system(size: item.workbenchStyle ? 13 : 12))
+                            .foregroundColor(primaryTextColor.opacity(0.82))
+                            .lineLimit(1)
+                            .frame(width: shortcutWidth, alignment: .trailing)
+                    }
                     if !item.submenu.isEmpty {
                         Text(">")
                             .font(.system(size: 12))
                             .foregroundColor(primaryTextColor.opacity(0.74))
-                            .frame(width: ContextMenuMetrics.submenuIndicatorWidth, height: ContextMenuMetrics.rowHeight)
+                            .frame(width: ContextMenuMetrics.submenuIndicatorWidth, height: rowHeight)
                     }
                 }
                 .padding(.horizontal, ContextMenuMetrics.horizontalPadding)
-                .frame(width: menuWidth, height: ContextMenuMetrics.rowHeight)
+                .frame(width: menuWidth, height: rowHeight)
             })
             .buttonStyle(ContextMenuButtonStyle(role: item.role, keyboardHighlighted: item.isEnabled && session.highlightedIndex(at: level) == index))
             .disabled(!item.isEnabled)

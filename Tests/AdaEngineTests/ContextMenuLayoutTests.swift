@@ -20,6 +20,16 @@ struct ContextMenuLayoutTests {
         #expect(ContextMenuMetrics.titleWidth(menuWidth: ContextMenuMetrics.minimumWidth, hasSubmenu: false) == 164)
     }
 
+    @Test("Studio context menus reserve the shortcut column and taller command rows")
+    func workbenchMetrics() {
+        let compact = ContextMenuPresentation.Item(id: 1, title: "Open")
+        let studio = ContextMenuPresentation.Item(id: 2, title: "Rename", shortcutLabel: "F2", workbenchStyle: true)
+        #expect(ContextMenuMetrics.height(for: compact) == ContextMenuMetrics.rowHeight)
+        #expect(ContextMenuMetrics.height(for: studio) == 32)
+        #expect(ContextMenuMetrics.shortcutWidth(for: [compact]) == 0)
+        #expect(ContextMenuMetrics.shortcutWidth(for: [studio]) == 22)
+    }
+
     @MainActor
     @Test("keyboard selection starts at the current choice and reaches options below the viewport")
     func keyboardSelection() {

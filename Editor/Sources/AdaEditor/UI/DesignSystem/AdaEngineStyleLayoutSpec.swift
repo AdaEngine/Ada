@@ -16,7 +16,7 @@ enum AdaEngineStyleLayoutSpec {
     static let workspaceDividerSize: Float = usesCompactWorkspace ? 1 : dividerHitSize
     static let workspaceHeaderHeight: Float = usesCompactWorkspace ? 30 : 34
     static let workspaceControlRadius: Float = usesCompactWorkspace ? 3 : 5
-    static let workspaceIconSize: Double = 14
+    static let workspaceIconSize: Double = 18
 
     static let windowWidth: Float = 1280
     static let windowHeight: Float = 820

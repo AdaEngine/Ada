@@ -9,15 +9,28 @@ struct EditorInterfaceModeSwitcher: View {
         Group {
             if AdaEngineStyleLayoutSpec.usesCompactWorkspace {
                 let inEditor = state.mode == .editor
-                EditorSceneToolbarButton(
-                    title: inEditor ? "Switch to Agent" : "Switch to Editor",
-                    symbol: inEditor ? "\u{E86F}" : "\u{E65F}",
-                    identifier: "AdaEditor.InterfaceMode.Toggle",
-                    compact: true,
-                    tint: theme.editorColors.blue
-                ) {
+                Button {
                     state.mode = inEditor ? .agent : .editor
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(inEditor ? "\u{E86F}" : "\u{E65F}")
+                            .font(AdaEditorMaterialSymbolFont.font(size: 18))
+                        Text(L10n.tr(inEditor ? "Editor Mode" : "Agent Mode"))
+                            .font(.system(size: 12, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    .foregroundColor(inEditor ? theme.editorColors.text : theme.editorColors.controlInfo)
+                    .padding(.horizontal, 8)
+                    .frame(height: 30)
                 }
+                .buttonStyle(EditorPickerRowButtonStyle(
+                    theme: theme,
+                    selectionColor: inEditor ? theme.editorColors.surfaceElevated : theme.editorColors.blue.opacity(0.18)
+                ))
+                .overlay { adaEditorPanelBorder(theme: theme, cornerRadius: 4) }
+                .editorCommandHelp(inEditor ? "Switch to Agent Mode" : "Switch to Editor Mode", shortcut: EditorWorkspaceShortcut.mode.label, anchor: .topLeading)
+                .accessibilityLabel(L10n.tr(inEditor ? "Switch to Agent Mode" : "Switch to Editor Mode"))
+                .accessibilityIdentifier("AdaEditor.InterfaceMode.Toggle")
             } else {
                 segmentedPicker
             }

@@ -3,11 +3,11 @@
 //  AdaEngine
 //
 
-import Testing
-@testable import AdaUI
-@testable import AdaPlatform
 import AdaInput
+@testable import AdaPlatform
+@testable import AdaUI
 import Math
+import Testing
 
 @MainActor
 struct KeyboardShortcutTests {
@@ -89,6 +89,27 @@ struct KeyboardShortcutTests {
         tester.sendKeyEvent(KeyCode.arrowRight, time: 0)
 
         #expect(count == 1)
+    }
+
+    @Test
+    func exactShortcutsCanIgnoreRepeatsWithoutChangingOrdinaryBindings() {
+        var toggles = 0
+        let tester = ViewTester {
+            Text("Workspace")
+                .keyboardShortcuts([
+                    KeyboardShortcutAction(.m, modifiers: [.command, .alt], exactModifiers: true, allowsRepeat: false) {
+                        toggles += 1
+                    }
+                ])
+        }
+        .setSize(Size(width: 200, height: 100))
+        .performLayout()
+
+        tester.sendKeyEvent(.m, modifiers: [.command, .alt, .shift], time: 0)
+        tester.sendKeyEvent(.m, modifiers: [.command, .alt], isRepeated: true, time: 0.1)
+        #expect(toggles == 0)
+        tester.sendKeyEvent(.m, modifiers: [.command, .alt], time: 0.2)
+        #expect(toggles == 1)
     }
 
     @Test

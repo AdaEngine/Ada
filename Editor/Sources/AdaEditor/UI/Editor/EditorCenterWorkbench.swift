@@ -963,11 +963,11 @@ private struct EditorPreviewPanel: View {
                 .buttonStyle(EditorFieldButtonStyle(theme: theme))
                 .accessibilityLabel(L10n.tr(live ? "Static" : "Interactive"))
                 .accessibilityIdentifier("AdaEditor.PreviewViewport.Interactive")
-                .modifier(EditorPlaytestTooltip(title: live ? "Static" : "Interactive"))
+                .editorCommandHelp(live ? "Static" : "Interactive")
                 .disabled(retainedPreviewView == nil)
                 EditorCanvasButton(symbol: "\u{E042}", title: "Reset preview", action: canvas.reset)
                     .disabled(!live)
-                EditorCanvasButton(symbol: "\u{E5D5}", title: "Refresh", action: onRebuild)
+                EditorCanvasButton(symbol: "\u{E5D5}", title: "Rebuild Preview", shortcut: EditorWorkspaceShortcut.rebuildPreview.label, action: onRebuild)
                 if canvas.placement == .detached {
                     EditorCanvasButton(symbol: "\u{E5C4}", title: "Dock preview", action: canvas.dock)
                 } else {
@@ -982,7 +982,7 @@ private struct EditorPreviewPanel: View {
                         canvas.detach(owner: workbench) { self }
                     }
                     #endif
-                    EditorCanvasButton(symbol: "\u{E5CD}", title: "Close", action: onHide)
+                    EditorCanvasButton(symbol: "\u{E5CD}", title: "Close Preview", action: onHide)
                         .accessibilityIdentifier("AdaEditor.PreviewPanel.Close")
                 }
             }

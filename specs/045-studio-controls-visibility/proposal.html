@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ada Studio workspace proposal</title>
+<style>
+@font-face{font-family:Studio;src:url("../../Sources/AdaText/Assets/Fonts/opensans/OpenSans-Regular.ttf")}
+@font-face{font-family:Studio;src:url("../../Sources/AdaText/Assets/Fonts/opensans/OpenSans-Semibold.ttf");font-weight:600}
+@font-face{font-family:Symbols;src:url("../../Editor/Sources/AdaEditor/Assets/Fonts/MaterialSymbolsRounded-Regular.ttf")}
+@font-face{font-family:SymbolsStrong;src:url("../../Editor/Sources/AdaEditor/Assets/Fonts/MaterialSymbolsRounded-Bold.ttf")}
+@font-face{font-family:Code;src:url("../../Editor/Sources/AdaEditor/Assets/Fonts/JetBrainsMono-Regular.ttf")}
+:root{color-scheme:dark;--base:#1e1f22;--surface:#27292e;--well:#18191d;--border:#42464e;--text:#dfe1e5;--muted:#8b919b;--blue:#3574f0;--info:#8db4ff;--violet:#b162f1;--positive:#74d8a1;--danger:#f05c63;--selected:#1e2d4d;--tree-icon:18px;--tree-text:13px;--tree-row:26px}
+*{box-sizing:border-box}
+body{margin:0;min-width:560px;background:var(--base);font:13px Studio,sans-serif;color:var(--text);overflow:hidden}
+button{color:inherit;font:inherit;border:0;border-radius:4px;background:transparent;cursor:pointer}
+button:hover,.row:hover{background:#ffffff12}
+button:active{background:#ffffff25}
+button:focus-visible,.viewport:focus-visible{outline:2px solid var(--info);outline-offset:-2px}
+button:disabled{opacity:.42;cursor:default}
+button:disabled:hover{background:transparent}
+[hidden]{display:none!important}
+.icon{font:normal 18px/1 Symbols;display:inline-grid;place-items:center;flex:0 0 auto;width:1em;height:1em}
+.icon.strong{font-family:SymbolsStrong,Symbols}
+.icon.small{font-size:14px}
+.icon.folder{color:var(--info)}
+.icon.scene{color:var(--violet)}
+.icon.good{color:var(--positive)}
+.icon.stop{color:var(--danger)}
+.menu-bar,.toolbar,.tab-strip,.subbar,.status{display:flex;align-items:center;background:var(--surface);border-bottom:1px solid var(--border)}
+.menu-bar{height:31px;gap:3px;padding:0 10px}
+.menu-bar button{padding:3px 8px;white-space:nowrap}
+.mark{color:var(--text);width:38px;display:grid;place-items:center;margin-right:3px}
+.mark img{width:24px;height:24px;object-fit:contain}
+.toolbar{height:47px;justify-content:space-between;gap:12px;padding:0 12px}
+.cluster{display:flex;align-items:center;gap:8px;min-width:0}
+.group{display:inline-flex;align-items:center;gap:2px;padding:1px;background:var(--well);border-radius:5px;border:1px solid var(--border)}
+.label-button,.icon-button{height:32px;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
+.label-button{padding:0 9px}
+.icon-button{width:32px;padding:0}
+.project{max-width:245px}
+.project span.project-name{overflow:hidden;text-overflow:ellipsis}
+.mode[aria-pressed=true]{color:var(--info);background:var(--selected)}
+.search{display:flex;align-items:center;justify-content:flex-start;gap:8px;flex:1;max-width:430px;min-width:44px;color:#b1b5be;height:32px;padding:0 11px;background:var(--well);border:1px solid var(--border);border-radius:5px;white-space:nowrap;overflow:hidden}
+.account{order:6}
+.account.signed-in{background:transparent;border-color:transparent}
+.account.signed-in .icon-button{width:34px;height:34px;border-radius:50%}
+.account.signed-in .icon{font-size:24px;color:var(--info)}
+.toolbar .cluster:last-child{justify-content:flex-end}
+.group.run-controls .icon-button{width:32px}
+.workbench{display:grid;grid-template-columns:38px minmax(200px,275px) minmax(300px,1fr) minmax(235px,31vw) 38px;height:calc(100vh - 106px);background:var(--well)}
+.rail{display:flex;flex-direction:column;align-items:center;gap:3px;padding:5px 0;background:var(--base);border-right:1px solid var(--border)}
+.rail.right{border-left:1px solid var(--border);border-right:0}
+.rail .active,.mode.active{background:var(--selected);color:var(--info)}
+.rail .spacer{flex:1}
+.rail .icon{font-size:18px}
+.side,.editor,.preview{min-width:0;border-right:1px solid var(--border);overflow:hidden}
+.preview{border-right:0}
+.subbar{min-height:37px;gap:6px;padding:0 9px;white-space:nowrap}
+.subbar .label{font-weight:600;margin-right:auto}
+.subbar .icon-button{height:28px;width:28px}
+.blue{color:var(--info)}
+.tree{padding-top:7px}
+.row{height:var(--tree-row);padding:0 8px 0 calc(10px + var(--depth,0)*15px);width:100%;display:flex;align-items:center;gap:6px;min-width:0;border-radius:0;text-align:left;white-space:nowrap;font-size:var(--tree-text);color:var(--text)}
+.row .tree-label{overflow:hidden;text-overflow:ellipsis}
+.row .icon{font-size:var(--tree-icon)}
+.row .icon.disclosure{font-size:14px;width:15px;color:#b1b5be}
+.row .empty{width:15px;flex:0 0 15px}
+.row.selected{background:var(--selected);box-shadow:inset 2px 0 var(--blue)}
+.row.selected:hover{background:#273c66}
+body.large{--tree-icon:22px;--tree-text:16px;--tree-row:34px}
+.tab-strip{height:37px;gap:0;overflow:hidden}
+.tab{height:100%;padding:0 12px;border-right:1px solid var(--border);border-radius:0;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.tab.active{background:#202125;box-shadow:inset 0 -2px var(--blue)}
+.tab .icon{font-size:16px}
+.breadcrumb{height:40px;padding:11px 16px;color:#b1b5be;background:var(--base);border-bottom:1px solid #33363c;white-space:nowrap}
+.breadcrumb strong{color:var(--text);font-weight:400;margin-right:9px}
+.code{font:13px/1.82 Code,monospace;margin:14px 0 0;overflow:auto;white-space:pre}
+.code-line{display:flex;gap:12px;min-height:23px}
+.ln{flex:0 0 41px;text-align:right;color:var(--muted)}
+.kw{color:#ff849c}.attr{color:#f3ad66}.ty{color:#58d5c1}.str{color:#c3d891}.num{color:#c2abed}
+.viewport{height:100%;overflow:hidden;outline:none}
+.preview .subbar .label{font-weight:400}
+.preview-tools{padding:7px 8px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.preview-tools .label-button{height:30px}
+.preview-tools .size{margin-left:auto}
+.canvas{height:calc(100% - 89px);display:grid;place-items:center;padding:20px;position:relative;background:var(--well)}
+.frame-preview{width:100%;aspect-ratio:16/9;min-height:160px;background:var(--base);border:1px solid var(--border);border-radius:5px;display:grid;place-items:center}
+.hud{text-align:center;font-size:13px;color:#fff}
+.meter{height:5px;width:112px;background:#74d8a1;margin:4px auto 8px}
+.meter.charge{background:#edba76;width:52px}
+.preview-game-action{font-size:10px;padding:4px 7px;background:#e8e9ed;color:#242528;margin:3px 1px;border-radius:1px}
+.sceneview{height:calc(100% - 37px);position:relative;background:repeating-linear-gradient(90deg,transparent 0 31px,#ffffff0b 31px 32px),repeating-linear-gradient(0deg,#18191d 0 31px,#22252a 31px 32px)}
+.sceneview>.subbar{background:#22242a}
+.sceneview>.hud{position:absolute;inset:30% 0 auto}
+.status{position:fixed;bottom:0;left:0;right:0;height:28px;display:flex;gap:13px;padding:0 10px;color:#b1b5be;border-top:1px solid var(--border);border-bottom:0}
+.status .spacer{flex:1}
+.status .icon-button{height:25px}
+.popup{position:fixed;z-index:5;min-width:270px;max-width:calc(100vw - 20px);padding:5px;background:#202125;border:1px solid var(--border);border-radius:6px;box-shadow:0 10px 24px #0007}
+.menu-item{width:100%;min-height:32px;display:grid;grid-template-columns:20px minmax(0,1fr) auto;align-items:center;text-align:left;gap:8px;padding:4px 9px;font-size:14px;border-radius:3px}
+.menu-item .keys{color:#b1b5be;font-size:12px;white-space:nowrap;padding-left:12px}
+.menu-item .keys:empty{padding:0}
+.divider{height:1px;background:var(--border);margin:4px 3px}
+.account-head{display:flex;align-items:center;gap:10px;padding:7px 9px 10px;font-weight:600}
+.user-icon{color:var(--info)}
+.tooltip{position:fixed;z-index:8;pointer-events:none;max-width:320px;padding:7px 10px;border:1px solid var(--border);border-radius:4px;background:#1e1f22;box-shadow:0 5px 12px #0008;font-size:13px}
+.tooltip kbd{font:inherit;font-size:12px;color:#c2c7d0;margin-left:12px}
+.tooltip .hint{display:block;color:#b1b5be;font-size:12px;margin-top:3px}
+.settings{position:fixed;z-index:7;left:50%;top:112px;transform:translateX(-50%);width:min(440px,calc(100vw - 32px));background:var(--surface);border:1px solid var(--border);border-radius:7px;box-shadow:0 12px 35px #0009;padding:14px}
+.settings header{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:600;border-bottom:1px solid var(--border);padding-bottom:10px}
+.form-row{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-top:14px}
+select{font:inherit;color:var(--text);background:var(--well);border:1px solid var(--border);border-radius:4px;padding:5px 10px}
+body.has-scene .editor .code,body.has-scene .editor .breadcrumb,body:not(.has-scene) .sceneview{display:none}
+@media(max-width:1100px){
+  .project{max-width:165px}.toolbar{gap:7px;padding:0 6px}.cluster{gap:5px}.search{max-width:128px}
+  .workbench{grid-template-columns:35px minmax(170px,220px) minmax(235px,1fr) minmax(180px,29vw) 35px}
+}
+@media(max-width:885px){
+ .toolbar{gap:4px}.cluster{gap:4px}.search{width:35px;min-width:35px;flex:0 0 auto;padding:0;justify-content:center}.search .search-text{display:none}
+ .destination{display:none}.project{max-width:155px}.cluster .build-target{display:none}
+ .workbench{grid-template-columns:34px minmax(140px,180px) minmax(210px,1fr) minmax(138px,28vw) 34px}
+ .preview-tools .size,.preview .subbar .preview-extra{display:none}
+}
+</style>
+</head>
+<body>
+<header class="menu-bar" id="menubar"></header>
+<div class="toolbar" id="toolbar"></div>
+<main class="workbench" id="main">
+ <div class="rail" id="left-rail"></div>
+ <aside class="side" id="side"></aside>
+ <section class="editor" id="editor"></section>
+ <section class="preview" id="preview"></section>
+ <div class="rail right" id="right-rail"></div>
+</main>
+<footer class="status" id="status"></footer>
+<div class="popup" id="popup" hidden></div>
+<div class="tooltip" role="tooltip" id="tooltip" hidden></div>
+<div class="settings" id="settings" hidden></div>
+<script>
+const params = new URLSearchParams(location.search);
+const state = params.get("view") || "workspace";
+const ru = params.get("lang") === "ru" || state === "narrow";
+const t = (en, translation) => ru ? translation : en;
+const by = (id) => document.getElementById(id);
+document.documentElement.lang = ru ? "ru" : "en";
+const stateData = {
+  signedIn: state !== "menus" && state !== "narrow",
+  tree: state === "large" ? "scene" : "files",
+  mode: state === "narrow" ? "agent" : "editor",
+  large: state === "large",
+  railLarge: false,
+  scale: 3
+};
+const glyphs = {
+  folder:0xe2c7, folderOpen:0xe2c8, file:0xe873, code:0xe86f, scene:0xf720, animation:0xe02c,
+  box:0xe9fe, user:0xe853, dropdown:0xe5cf, search:0xe8b6, agent:0xe65f,
+  add:0xe145, link:0xe157, run:0xe037, stop:0xe047, debug:0xe868, build:0xe869,
+  settings:0xe8b8, close:0xe5cd, info:0xe88e, tune:0xe429, terminal:0xeb8e,
+  save:0xe161, open:0xe2c8, new:0xe24d, check:0xe5ca, refresh:0xe5d5,
+  down:0xe5cf, right:0xe5cc, full:0xe5d0, flag:0xe153, tree:0xe97a,
+  window:0xe30c, shape:0xe3aa, select:0xe8b6, move:0xe89f, scale:0xe8ff, rotate:0xe863,
+  help:0xe887, bell:0xe7f4, login:0xea77, grid:0xe871, minus:0xe15b
+};
+function icon(name, cls = "") {
+  return '<span class="icon '+cls+'" aria-hidden="true">'+String.fromCodePoint(glyphs[name])+'</span>';
+}
+function action(id, name, label, keys = "", extra = "") {
+  return '<button class="icon-button '+extra+'" type="button" id="'+id+'" aria-label="'+label+'" data-tip="'+label+'" data-key="'+keys+'">'+icon(name, id==="run"?"good":id==="stop"?"stop":"")+'</button>';
+}
+function labelButton(id, name, label, options = {}) {
+  const cls = options.cls || "";
+  const key = options.key || "";
+  return '<button class="label-button '+cls+'" type="button" id="'+id+'" data-tip="'+(options.tip || label)+'" data-key="'+key+'"'+(options.pressed === undefined ? "" : ' aria-pressed="'+options.pressed+'"')+'>'+icon(name, options.symbolClass || "")+'<span class="'+(options.textClass || "")+'">'+label+'</span>'+(options.chevron ? icon("dropdown","small") : "")+'</button>';
+}
+const choose = {
+  file:t("File","Файл"), edit:t("Edit","Правка"), view:t("View","Вид"), project:t("Project","Проект"), build:t("Build","Сборка"), code:t("Code","Код"),
+  share:t("Share Session…","Поделиться сессией…"), agent:t("Open Agent","Открыть агента"), credits:t("AI Credits","Кредиты ИИ"), account:t("Ada Cloud Account","Аккаунт Ada Cloud"),
+  refresh:t("Refresh Files","Обновить файлы"), browse:t("Reveal Project in File Manager","Показать проект в проводнике"), signIn:t("Sign in","Войти"),
+  scale:t("Scale","Масштаб"), scaleHint:t("Works when the viewport has focus.", "Работает, когда вьюпорт в фокусе."),
+  treeSize:t("Tree size","Размер дерева"), standard:t("Standard","Обычный"), large:t("Large","Крупный")
+};
+function renderMenuBar() {
+  by("menubar").innerHTML='<div class="mark"><img src="data:image/png;base64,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" alt="Ada Studio"></div>'+
+    ["file","edit","view","project","build","code"].map(id=>'<button id="bar-'+id+'" type="button">'+choose[id]+'</button>').join("")+
+    "<button>"+t("Window","Окно")+"</button><button>"+t("Plugins","Плагины")+"</button><button>"+t("Help","Справка")+"</button>";
+  for(const name of ["file","edit","view","project","build","code"]) by("bar-"+name).onclick=e=>openMenu(name,e.currentTarget);
+}
+function renderToolbar() {
+  const modeLabel = stateData.mode === "agent" ? t("Agent Mode","Режим агента") : t("Editor Mode","Режим редактора");
+  const modeHint = stateData.mode === "agent" ? t("Switch to Editor Mode","Переключиться в режим редактора") : t("Switch to Agent Mode","Переключиться в режим агента");
+  by("toolbar").innerHTML='<div class="cluster"><div class="group">'+
+    labelButton("project-picker","folder","ViewBuilder example",{cls:"project",textClass:"project-name",chevron:true,tip:t("Switch project","Сменить проект")})+'</div><div class="group">'+
+    labelButton("mode",stateData.mode==="agent"?"agent":"code",modeLabel,{cls:"mode",tip:modeHint,pressed:stateData.mode==="agent"})+'</div></div>'+
+    '<button class="search" data-tip="'+t("Search project files","Поиск файлов проекта")+'" data-key="'+t("Double Shift","Дважды Shift")+'" aria-label="'+t("Search project files","Поиск файлов проекта")+'">'+icon("search")+'<span class="search-text">'+t("Search Project Files","Поиск файлов проекта")+'</span></button>'+
+    '<div class="cluster"><div class="group build-target">'+labelButton("target","build","Main",{chevron:true,tip:t("Build target","Цель сборки")})+
+    labelButton("destination","window","Windows",{chevron:true,cls:"destination",tip:t("Run destination","Платформа запуска")})+
+    '</div><div class="group run-controls">'+action("debug","debug",t("Debug selected target","Отладить выбранную цель"))+
+    action("run","run",t("Run selected target","Запустить выбранную цель"))+action("stop","stop",t("Stop","Остановить"))+
+    '</div><div class="group">'+action("animation","animation",t("Animation","Анимация"))+
+    action("movie-settings","settings",t("Movie Settings","Настройки видео"))+'</div>'+
+    '<div class="group account'+(stateData.signedIn?' signed-in':'')+'">'+(stateData.signedIn ? action("account","user",t("Account","Аккаунт")) :
+     labelButton("account","user",choose.signIn,{symbolClass:"user-icon"}))+'</div></div>';
+  by("stop").disabled=true;
+  by("mode").onclick=()=>{stateData.mode=stateData.mode==="editor"?"agent":"editor"; hideTip(); renderToolbar(); by("mode").focus()};
+  by("project-picker").onclick=e=>openMenu("picker",e.currentTarget);
+  by("account").onclick=e=>stateData.signedIn?openMenu("account",e.currentTarget):openMenu("signIn",e.currentTarget);
+  by("target").onclick=e=>openMenu("target",e.currentTarget);
+  by("destination").onclick=e=>openMenu("destination",e.currentTarget);
+}
+function renderTree() {
+  document.body.classList.toggle("large",stateData.large);
+  document.body.classList.toggle("has-scene",stateData.tree==="scene");
+  by("left-rail").innerHTML=
+    action("files","folder",t("Project Navigator","Навигатор проекта"),"",stateData.tree==="files"?"active":"")+
+    action("scene-tree","tree",t("Scene Hierarchy","Иерархия сцены"),"",stateData.tree==="scene"?"active":"")+
+    '<div class="spacer"></div>'+action("terminal","terminal",t("Terminal","Терминал"))+
+    action("build-output","build",t("Build Output","Вывод сборки"),"Ctrl+3")+action("settings-button","settings",t("Settings","Настройки"));
+  by("right-rail").innerHTML=action("agent-tool","agent",t("Agent","Агент"))+
+    action("inspector","tune",t("Inspector","Инспектор"))+
+    action("assets","box",t("Asset Store","Магазин ресурсов"))+action("info","info",t("Project information","Сведения о проекте"));
+  const fileRows = [
+    ["Assets","folderOpen",0,"down"],["Fonts","folder",1,"right"],["Scenes","folderOpen",1,"down"],["Main.ascn","scene",2,""],
+    ["Label.ui","grid",1,""],["Sources","folderOpen",0,"down"],["Game.ada","code",1,""],["README.md","file",0,""],["StudioGame","folder",0,"right"]
+  ];
+  const entityRows = [
+    ["Main","scene",0,"down"],["Camera","window",1,""],["Battle","box",1,"down"],["Health","shape",2,""],["Charge","shape",2,""],["Actions","link",2,""]
+  ];
+  const rows = stateData.tree==="files"?fileRows:entityRows;
+  by("side").innerHTML='<div class="subbar"><span class="label">'+(stateData.tree==="files"?t("Targets","Цели"):t("Hierarchy","Иерархия"))+'</span>'+
+    action("add-row","add",stateData.tree==="files"?t("New File","Новый файл"):t("Add Entity","Добавить объект"),stateData.tree==="files"?"Ctrl+N":"","blue")+
+    action("tree-menu","tune",choose.treeSize)+'</div><div class="tree">'+rows.map(([label, sym, depth, disclosure])=>
+      '<button class="row '+((label==="Game.ada"||label==="Battle")?"selected":"")+'" type="button" style="--depth:'+depth+'" data-row="'+label+'">'+
+      (disclosure?icon(disclosure,"disclosure"):'<span class="empty"></span>')+
+      icon(sym,sym.startsWith("folder")?"folder strong":sym==="scene"?"scene":sym==="code"||sym==="grid"?"blue":sym==="file"?"strong":"")+'<span class="tree-label">'+label+'</span></button>').join("")+'</div>';
+  by("files").onclick=()=>{stateData.tree="files";renderTree()};
+  by("scene-tree").onclick=()=>{stateData.tree="scene";renderTree()};
+  by("settings-button").onclick=showSettings;
+  by("tree-menu").onclick=showSettings;
+  for(const row of by("side").querySelectorAll("[data-row]")) {
+    row.onclick=()=>{for(const r of by("side").querySelectorAll(".row"))r.classList.toggle("selected",r===row)};
+    row.oncontextmenu=e=>{e.preventDefault();openMenu("context",row,{x:e.clientX,y:e.clientY})};
+  }
+}
+function hud() {
+  return '<div class="hud">'+t("Health","Здоровье")+'<div class="meter"></div>'+t("Charge","Заряд")+'<div class="meter charge"></div><button class="preview-game-action">'+t("Damage","Урон")+'</button><button class="preview-game-action">'+t("Charge","Зарядить")+'</button></div>';
+}
+function renderContent() {
+  const code=[
+  '<span class="attr">@scriptable</span>(id: <span class="str">"battle.model"</span>, version: <span class="num">1</span>)',
+  '<span class="kw">class</span> <span class="ty">BattleModel</span> {',
+  '    <span class="attr">@export</span> <span class="kw">var</span> health = <span class="num">100</span>;',
+  '    <span class="attr">@export</span> <span class="kw">var</span> charge = <span class="num">35</span>;',
+  '',
+  '    <span class="attr">@uiAction</span>',
+  '    <span class="kw">func</span> damage() {',
+  '        health = <span class="num">0</span>;',
+  '        charge = <span class="num">0</span>;',
+  '    }',
+  '}','',
+  '<span class="kw">struct</span> <span class="ty">BattlePanel</span>&lt;Header: <span class="ty">View</span>, Meter: <span class="ty">View</span>, Footer: <span class="ty">View</span>&gt;: <span class="ty">View</span> {',
+  '    <span class="kw">let</span> value: <span class="ty">Float</span>',
+  '    <span class="attr">@ViewBuilder</span> <span class="kw">let</span> header: () -&gt; <span class="ty">Header</span>',
+  '    <span class="attr">@ViewBuilder</span> <span class="kw">let</span> meter: (<span class="ty">Float</span>) -&gt; <span class="ty">Meter</span>',
+  '    <span class="attr">@ViewBuilder</span> <span class="kw">let</span> footer: () -&gt; <span class="ty">Footer</span>',
+  '',
+  '    <span class="kw">var</span> body: <span class="kw">some</span> <span class="ty">View</span> {',
+  '        <span class="ty">VStack</span>(spacing: <span class="num">8</span>) {',
+  '            header()',
+  '            meter(value)',
+  '            footer()',
+  '        }','    }','}'
+  ];
+  by("editor").innerHTML='<div class="tab-strip"><button class="tab active" id="code-tab">'+icon("code","blue")+'Game.ada'+icon("close","small")+
+  '</button><button class="tab" id="scene-tab">'+icon("scene","scene")+'Main.ascn</button></div><div class="breadcrumb"><strong>Game.ada</strong> Sources/Game.ada</div><div class="code">'+
+  code.map((line,i)=>'<div class="code-line"><span class="ln">'+(i+1)+'</span><span>'+line+'</span></div>').join("")+'</div>'+
+  '<div class="sceneview viewport" tabindex="0" aria-label="'+t("Scene viewport","Вьюпорт сцены")+'"><div class="subbar">'+
+  action("select-tool","select",t("Select","Выбор"),"1")+action("move-tool","move",t("Move","Перемещение"),"2")+
+  action("scale-tool","scale",choose.scale,"3","active")+action("rotate-tool","rotate",t("Rotate","Поворот"),"4")+'</div>'+hud()+'</div>';
+  by("code-tab").onclick=()=>{stateData.tree="files"; renderTree()};
+  by("scene-tab").onclick=()=>{stateData.tree="scene"; renderTree()};
+  by("scale-tool").dataset.hint=choose.scaleHint;
+  by("editor").querySelector(".viewport").onkeydown=e=>{
+     if(e.key==="3"){by("scale-tool").focus();e.preventDefault()}
+  };
+  by("preview").innerHTML='<div class="subbar"><span class="label">'+t("Preview","Предпросмотр")+'</span>'+
+    '<div class="group">'+labelButton("static-mode","run",t("Static","Статический"))+'</div>'+
+    '<div class="group preview-extra">'+action("preview-refresh","refresh",t("Refresh preview","Обновить предпросмотр"))+
+    action("preview-full","full",t("Expand preview","Развернуть предпросмотр"))+'</div>'+action("preview-close","close",t("Close preview","Закрыть предпросмотр"))+'</div>'+
+    '<div class="preview-tools"><div class="group">'+labelButton("device","window",t("Desktop","Рабочий стол"),{chevron:true})+'</div>'+
+    '<div class="group size">'+labelButton("zoom","minus",t("Fit 48%","Вписать 48%"))+'</div></div><div class="canvas"><div class="frame-preview">'+hud()+'</div></div>';
+  by("status").innerHTML='<span>'+t("Workspace ready","Рабочая область готова")+'</span><span class="spacer"></span><span>Git: main</span>'+
+    action("notifications","bell",t("Notifications","Уведомления"));
+}
+const rowItem = (label, glyph = "", keys = "", opts = {}) => ({label,glyph,keys,...opts});
+function openMenu(id, anchor, point) {
+  hideTip();
+  if (popupAnchor===anchor && !by("popup").hidden && activeMenu===id && !point) {closeMenu();return}
+  popupAnchor=anchor; activeMenu=id;
+  const items = {
+    file:[rowItem(t("New File","Новый файл"),"new","Ctrl+N"),rowItem(t("Open Project…","Открыть проект…"),"open","Ctrl+O"),null,
+      rowItem(t("Save","Сохранить"),"save","Ctrl+S"),rowItem(t("Save All","Сохранить всё"),"","Ctrl+Alt+S"),null,
+      rowItem(t("Close Editor Tab","Закрыть вкладку"),"close","Ctrl+W")],
+    edit:[rowItem(t("Undo","Отменить"),"","Ctrl+Z"),rowItem(t("Copy","Копировать"),"","Ctrl+C"),rowItem(t("Paste","Вставить"),"","Ctrl+V")],
+    view:[rowItem(t("Project Navigator","Навигатор проекта"),"folder","Ctrl+1"),rowItem(t("Inspector","Инспектор"),"tune","Ctrl+2"),rowItem(t("Build Output","Вывод сборки"),"build","Ctrl+3")],
+    project:[rowItem(choose.refresh,"refresh"),rowItem(choose.browse,"open"),null,rowItem(choose.share,"link"),null,rowItem(t("Project Settings","Настройки проекта"),"settings","",{action:showSettings})],
+    build:[rowItem(t("Build Project","Собрать проект"),"build","Ctrl+B"),rowItem(t("Run","Запустить"),"run","Ctrl+R"),rowItem(t("Run Tests","Запустить тесты"),"check","Ctrl+U"),null,rowItem(t("Stop","Остановить"),"stop","Ctrl+.",{disabled:true})],
+    code:[rowItem(t("Rebuild Preview","Пересобрать предпросмотр"),"refresh","Ctrl+Alt+P")],
+    picker:[rowItem("ViewBuilder example","check"),rowItem(t("Open Project…","Открыть проект…"),"open","Ctrl+O")],
+    account:[rowItem(choose.credits,"agent"),rowItem(choose.agent,"agent"),rowItem(choose.share,"link"),null,rowItem(choose.account,"settings")],
+    signIn:[rowItem(t("Continue to Ada Cloud…","Перейти в Ada Cloud…"),"login")],
+    target:[rowItem("Main","check")],
+    destination:[rowItem("Windows","check")],
+    context:[rowItem(t("Open","Открыть"),"open"),rowItem(t("Reveal in File Manager","Показать в проводнике"),"folder"),null,rowItem(t("Delete…","Удалить…"),"close")]
+  }[id] || [];
+  by("popup").innerHTML=(id==="account"?'<div class="account-head">'+icon("user","user-icon")+'Ada Cloud</div>':"")+
+  items.map(item=>item===null?'<div class="divider"></div>':
+    '<button type="button" class="menu-item" '+(item.disabled?"disabled":"")+'><span>'+(item.glyph?icon(item.glyph):"")+
+    '</span><span>'+item.label+'</span><span class="keys">'+item.keys+'</span></button>').join("");
+  by("popup").hidden=false;
+  items.filter(Boolean).forEach((item,i)=>by("popup").querySelectorAll("button")[i].onclick=()=>{closeMenu();if(item.action)item.action()});
+  const rect=anchor.getBoundingClientRect();
+  const left=(point?point.x:id==="account"||id==="signIn"?rect.right-by("popup").offsetWidth:rect.left);
+  by("popup").style.left=Math.max(7,Math.min(left,innerWidth-by("popup").offsetWidth-7))+"px";
+  by("popup").style.top=Math.max(7,Math.min(point?point.y:rect.bottom+3,innerHeight-by("popup").offsetHeight-7))+"px";
+  if(by("popup").querySelector("button:not(:disabled)")){by("popup").querySelector("button:not(:disabled)").focus({preventScroll:true});}
+}
+let popupAnchor=null,activeMenu=null;
+function closeMenu() {
+  by("popup").hidden=true;
+  const anchor=popupAnchor;popupAnchor=null;activeMenu=null;
+  if(anchor&&document.contains(anchor))anchor.focus({preventScroll:true});
+}
+let tooltipTimer;
+function hideTip(){clearTimeout(tooltipTimer);by("tooltip").hidden=true}
+function showTip(el) {
+  hideTip();
+  if(!el||!el.dataset.tip||(!by("popup").hidden&&!by("popup").contains(el)))return;
+  const tip=by("tooltip");
+  tip.replaceChildren(document.createTextNode(el.dataset.tip));
+  if(el.dataset.key){const kbd=document.createElement("kbd");kbd.textContent=el.dataset.key;tip.append(kbd)}
+  if(el.dataset.hint){const hint=document.createElement("span");hint.className="hint";hint.textContent=el.dataset.hint;tip.append(hint)}
+  tip.hidden=false;
+  const rect=el.getBoundingClientRect();
+  tip.style.left=Math.max(7,Math.min(rect.left,innerWidth-tip.offsetWidth-7))+"px";
+  tip.style.top=Math.max(7,rect.bottom+tip.offsetHeight+12>innerHeight?rect.top-tip.offsetHeight-7:rect.bottom+7)+"px";
+}
+function showSettings(){
+  const settings=by("settings");
+  hideTip();
+  settings.innerHTML='<header><span>'+t("Settings › General › Appearance","Настройки › Общие › Внешний вид")+
+  '</span>'+action("close-settings","close",t("Close settings","Закрыть настройки"))+'</header>'+
+  '<label class="form-row"><span>'+choose.treeSize+'</span><select id="density"><option value="std">'+choose.standard+'</option><option value="large">'+choose.large+
+  '</option></select></label><label class="form-row">'+t("Larger sidebar icons","Крупные значки боковых панелей")+' <input id="rail-density" type="checkbox"></label>';
+  settings.hidden=false;
+  by("density").value=stateData.large?"large":"std";
+  by("density").onchange=e=>{stateData.large=e.target.value==="large";renderTree()};
+  by("rail-density").checked=stateData.railLarge;
+  by("rail-density").onchange=e=>{stateData.railLarge=e.target.checked;document.querySelectorAll(".rail .icon").forEach(i=>i.style.fontSize=stateData.railLarge?"22px":"18px")};
+  by("close-settings").onclick=()=>{settings.hidden=true;by("settings-button").focus()};
+}
+let keyboardFocus=false;
+document.addEventListener("pointerover",e=>{const el=e.target.closest("[data-tip]");if(el){hideTip();tooltipTimer=setTimeout(()=>showTip(el),470)}});
+document.addEventListener("pointerout",e=>{const el=e.target.closest("[data-tip]");if(el&&!el.contains(e.relatedTarget))hideTip()});
+document.addEventListener("focusin",e=>{const el=e.target.closest("[data-tip]");if(el&&keyboardFocus)tooltipTimer=setTimeout(()=>showTip(el),320)});
+document.addEventListener("focusout",hideTip);
+document.addEventListener("pointerdown",e=>{keyboardFocus=false;hideTip();if(!by("popup").hidden&&!by("popup").contains(e.target)&&!popupAnchor?.contains(e.target))closeMenu()});
+document.addEventListener("keydown",e=>{
+  keyboardFocus=true;
+  if(e.key==="Escape"){hideTip(); if(!by("popup").hidden)closeMenu(); else if(!by("settings").hidden)by("close-settings").click()}
+  if((e.key==="ArrowDown"||e.key==="ArrowUp")&&!by("popup").hidden){
+    const choices=[...by("popup").querySelectorAll("button:not(:disabled)")];const i=choices.indexOf(document.activeElement);
+    if(choices.length)choices[(i+(e.key==="ArrowDown"?1:-1)+choices.length)%choices.length].focus();
+    e.preventDefault();
+  }
+});
+renderMenuBar();
+renderToolbar();
+renderContent();
+renderTree();
+if(state==="workspace"&&!params.has("closed"))openMenu("account",by("account"));
+if(state==="menus")openMenu("file",by("bar-file"));
+if(state==="large")showTip(by("scale-tool"));
+
+</script>
+</body>
+</html>
+

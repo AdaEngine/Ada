@@ -75,7 +75,7 @@ struct AdaEngineStyleLayoutMetrics: Hashable {
             return 32
         }
         if isCompact {
-            return 72
+            return AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 136 : 72
         }
         return 200
     }

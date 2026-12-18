@@ -27,6 +27,7 @@ enum EditorMenuCommand: CaseIterable {
     case undo, redo, cut, copy, paste, selectAll, findInFile, findInProject
     case navigateBack, navigateForward, showProjectNavigator, showInspector, showBuildOutput, showProblems, enterFullScreen
     case refreshProjectFiles, revealProject, openProjectInTerminal, showAssetStore, showProjectSettings, showProjectDependencies, showPackageTasks
+    case shareSession
     case build, run, runTests, stop, clean, updateDependencies, exportNativeMacOS, exportNativeWeb, exportNativeAndroid
     case showPreview, rebuildPreview, closeEditorTab, closeAllEditorTabs, increaseCodeFontSize, decreaseCodeFontSize, resetCodeFontSize
     case minimizeWindow, zoomWindow, bringAllToFront, showDocumentation, showSourceRepository
@@ -98,11 +99,11 @@ final class EditorMenuCommandRouter {
         }
         #if os(macOS)
             // AppKit shares one menu bar across windows. Use the project that owns the key window.
-            if command == .showAssetStore || command == .closeEditorTab, let window = UIWindowManager.shared?.activeWindow {
+            if command == .showAssetStore || command == .closeEditorTab || command == .shareSession, let window = UIWindowManager.shared?.activeWindow {
                 if let workspace = workspaces.compactMap(\.model).first(where: { $0.cliHostWindow === window }) {
                     return workspace.handleMenuCommand(command)
                 }
-                if command == .showAssetStore || owner is EditorViewModel {
+                if command == .showAssetStore || command == .shareSession || owner is EditorViewModel {
                     return false
                 }
             }
@@ -207,6 +208,7 @@ enum EditorMenuBar {
         let launchers = workspace.studioToolLaunchers.filter { $0.placement == .menuBar }
         let menu = UIMenu(id: "Plugins", title: L10n.tr("Plugins"))
         menu.showsDisabledItems = true
+        menu.usesWorkbenchStyle = true
         menu.revision = workspace.studioTools.projectGeneration.uuidString + String(describing: launchers)
         if launchers.isEmpty {
             let empty = MenuItem(title: L10n.tr("No enabled plugins"))
@@ -316,6 +318,15 @@ enum EditorMenuBar {
             item("Open Project in Terminal", command: .openProjectInTerminal),
             MenuItem.separator,
         ]
+        #if os(macOS) || os(Windows)
+            items.append(item(
+                "Share Session…",
+                command: .shareSession,
+                key: EditorWorkspaceShortcut.shareSession.key,
+                modifiers: EditorWorkspaceShortcut.shareSession.modifiers,
+                handler: workbenchCommand
+            ))
+        #endif
         #if os(macOS)
             items.append(item("Ada Asset Store", command: .showAssetStore, handler: workbenchCommand))
         #elseif os(Windows)
@@ -355,7 +366,7 @@ enum EditorMenuBar {
             "Code",
             items: [
                 item("Show Preview", command: .showPreview),
-                item("Rebuild Preview", command: .rebuildPreview, key: .p, modifiers: [.main, .alt]),
+                item("Rebuild Preview", command: .rebuildPreview, key: EditorWorkspaceShortcut.rebuildPreview.key, modifiers: EditorWorkspaceShortcut.rebuildPreview.modifiers),
                 MenuItem.separator,
                 item("Close All Editor Tabs", command: .closeAllEditorTabs, key: .w, modifiers: [.main, .alt]),
                 MenuItem.separator,
@@ -390,6 +401,7 @@ enum EditorMenuBar {
 
     private static func menu(_ title: String, items: [MenuItem]) -> UIMenu {
         let menu = UIMenu(id: title, title: L10n.tr(title))
+        menu.usesWorkbenchStyle = true
         for item in items { menu.add(item) }
         return menu
     }
@@ -410,11 +422,74 @@ enum EditorMenuBar {
                 modifiers?.insert(.control)
             }
         #endif
-        return MenuItem(
+        let item = MenuItem(
             title: L10n.tr(title),
             action: UIEventAction { EditorMenuCommandRouter.shared.perform(command, windowHandler: handler) },
             keyEquivalent: key,
             keyEquivalentModifierMask: modifiers
         )
+        if let glyph = command.menuGlyph {
+            item.symbol = AdaEditorMaterialSymbolFont.menuSymbol(glyph)
+        }
+        return item
+    }
+}
+
+private extension EditorMenuCommand {
+    var menuGlyph: String? {
+        switch self {
+        case .newFile: "\u{E24D}"
+        case .newProject, .openProject, .revealProject: "\u{E2C8}"
+        case .save, .saveAll: "\u{E161}"
+        case .closeEditorTab, .closeAllEditorTabs: "\u{E5CD}"
+        case .showProjectNavigator: "\u{E2C7}"
+        case .showInspector: "\u{E429}"
+        case .showBuildOutput: "\u{EB8E}"
+        case .showProblems: "\u{E001}"
+        case .showProjectSettings, .showSettings: "\u{E8B8}"
+        case .shareSession: "\u{E157}"
+        case .build: "\u{E869}"
+        case .run: "\u{E037}"
+        case .stop: "\u{E047}"
+        default: nil
+        }
+    }
+}
+
+@MainActor
+struct EditorWorkspaceShortcut {
+    let key: KeyCode
+    var modifiers: KeyModifier = [.command, .alt]
+
+    static let projectPicker = Self(key: .o)
+    static let mode = Self(key: .e, modifiers: [.command, .shift])
+    static let shareSession = Self(key: .j)
+    static let signIn = Self(key: .i)
+    static let runDestination = Self(key: .g)
+    static let runTarget = Self(key: .r)
+    static let debugTarget = Self(key: .d)
+    static let stopTarget = Self(key: .period)
+    static let rebuildPreview = Self(key: .p)
+    static let renameEntity = Self(key: .f2, modifiers: [])
+    static let toolStrip: [String: Self] = [
+        "fileTree": Self(key: .num1),
+        "sourceControl": Self(key: .num2),
+        "logs": Self(key: .num3),
+        "build": Self(key: .num4),
+        "debug": Self(key: .num5),
+        "animator": Self(key: .num6),
+        "agentChat": Self(key: .num7),
+        "inspector": Self(key: .num8),
+        "plugins": Self(key: .num9),
+        "tweaks": Self(key: .t),
+        "projectDependencies": Self(key: .b),
+        "swiftPackageTasks": Self(key: .k),
+        "projectSettings": Self(key: .comma),
+    ]
+
+    var label: String { MenuItem.shortcutLabel(for: key, modifiers: modifiers) }
+
+    func action(_ perform: @escaping () -> Void) -> KeyboardShortcutAction {
+        KeyboardShortcutAction(key, modifiers: modifiers, exactModifiers: true, allowsRepeat: false, action: perform)
     }
 }

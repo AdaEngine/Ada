@@ -11,7 +11,10 @@ public struct ContextMenuCommand {
         font: Font? = nil,
         highlightedText: Range<Int>? = nil,
         isSelected: Bool = false,
+        symbol: MenuItem.Symbol? = nil,
+        shortcutLabel: String? = nil,
         submenu: [Self] = [],
+        isEnabled: Bool = true,
         action: (() -> Void)? = nil
     ) {
         presentation = .init(
@@ -22,22 +25,32 @@ public struct ContextMenuCommand {
             isSelected: isSelected,
             isHeading: isHeading,
             textFont: font,
-            highlightedText: highlightedText
+            highlightedText: highlightedText,
+            isEnabled: isEnabled,
+            symbol: symbol,
+            shortcutLabel: shortcutLabel
         )
     }
 
-    static func items(from commands: [Self]) -> [ContextMenuPresentation.Item] {
-        commands.enumerated().map { index, command in
-            let item = command.presentation
-            return .init(
+    static func items(from commands: [Self], workbenchStyle: Bool = false) -> [ContextMenuPresentation.Item] {
+        styledItems(commands.map(\.presentation), workbenchStyle: workbenchStyle)
+    }
+
+    private static func styledItems(_ items: [ContextMenuPresentation.Item], workbenchStyle: Bool) -> [ContextMenuPresentation.Item] {
+        items.enumerated().map { index, item in
+            .init(
                 id: index,
                 title: item.title,
                 action: item.action,
-                submenu: item.submenu,
+                submenu: styledItems(item.submenu, workbenchStyle: workbenchStyle),
                 isSelected: item.isSelected,
                 isHeading: item.isHeading,
                 textFont: item.textFont,
-                highlightedText: item.highlightedText
+                highlightedText: item.highlightedText,
+                isEnabled: item.isEnabled,
+                symbol: item.symbol,
+                shortcutLabel: item.shortcutLabel,
+                workbenchStyle: workbenchStyle
             )
         }
     }
@@ -51,8 +64,8 @@ public struct ContextMenuButton<Label: View>: View, ViewNodeBuilder {
     private let items: [ContextMenuPresentation.Item]
     private let label: Label
 
-    public init(items: [ContextMenuCommand], @ViewBuilder label: () -> Label) {
-        self.items = ContextMenuCommand.items(from: items)
+    public init(items: [ContextMenuCommand], workbenchStyle: Bool = false, @ViewBuilder label: () -> Label) {
+        self.items = ContextMenuCommand.items(from: items, workbenchStyle: workbenchStyle)
         self.label = label()
     }
 

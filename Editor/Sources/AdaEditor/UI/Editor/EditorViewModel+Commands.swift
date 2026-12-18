@@ -724,6 +724,13 @@ extension EditorViewModel {
         appendOutput("Playing \(document.relativePath)")
     }
 
+    var canRunFromToolbar: Bool {
+        guard !movieMaker.isBusy else {
+            return false
+        }
+        return selectedRunDestination == .player ? !isAdaPlayerBusy : !isProjectRunning
+    }
+
     func runFromToolbar() {
         runSelectedTarget()
     }
@@ -965,6 +972,13 @@ extension EditorViewModel {
                 studioTools.showsPluginWorkbench = false
                 activeStudioToolTab = nil
                 workbench.openAssetStore()
+            #else
+                return false
+            #endif
+        case .shareSession:
+            #if os(macOS) || os(Windows)
+                isSessionPanelPresented = true
+                return true
             #else
                 return false
             #endif

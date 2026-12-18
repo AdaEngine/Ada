@@ -14,9 +14,11 @@ extension View {
     /// Presents a context menu after a secondary click, or a long press on iOS and Android.
     /// Set `opensOnPrimaryAction` to also open below the view on a click or tap.
     /// Either activation option allows a focused view to open the menu with Enter or Space.
+    /// Workbench menus can also open with Shift+F10 while their content has focus.
     public func contextMenu<MenuItems: View>(
         opensOnPrimaryAction: Bool = false,
         keyboardSelection: Bool = false,
+        workbenchStyle: Bool = false,
         onPresent: (() -> Void)? = nil,
         onDismiss: (() -> Void)? = nil,
         @ViewBuilder menuItems: @escaping () -> MenuItems
@@ -27,6 +29,7 @@ extension View {
                 minimumPressDuration: 0.75,
                 opensOnPrimaryAction: opensOnPrimaryAction,
                 keyboardSelection: keyboardSelection,
+                workbenchStyle: workbenchStyle,
                 onPresent: onPresent,
                 onDismiss: onDismiss,
                 menuItems: menuItems
@@ -54,6 +57,8 @@ public struct ContextMenuPresentation {
         public let highlightedText: Range<Int>?
         public let isEnabled: Bool
         public let symbol: MenuItem.Symbol?
+        public let shortcutLabel: String?
+        public let workbenchStyle: Bool
 
         public init(
             id: Int,
@@ -67,7 +72,9 @@ public struct ContextMenuPresentation {
             textFont: Font? = nil,
             highlightedText: Range<Int>? = nil,
             isEnabled: Bool = true,
-            symbol: MenuItem.Symbol? = nil
+            symbol: MenuItem.Symbol? = nil,
+            shortcutLabel: String? = nil,
+            workbenchStyle: Bool = false
         ) {
             self.id = id
             self.title = title
@@ -81,6 +88,8 @@ public struct ContextMenuPresentation {
             self.highlightedText = highlightedText
             self.isEnabled = isEnabled
             self.symbol = symbol
+            self.shortcutLabel = shortcutLabel
+            self.workbenchStyle = workbenchStyle
         }
     }
 
@@ -151,11 +160,21 @@ public struct ContextMenuOption: View {
 
     let title: String
     let isSelected: Bool
+    let symbol: MenuItem.Symbol?
+    let shortcutLabel: String?
     let action: () -> Void
 
-    public init(_ title: String, isSelected: Bool, action: @escaping () -> Void) {
+    public init(
+        _ title: String,
+        isSelected: Bool = false,
+        symbol: MenuItem.Symbol? = nil,
+        shortcutLabel: String? = nil,
+        action: @escaping () -> Void
+    ) {
         self.title = title
         self.isSelected = isSelected
+        self.symbol = symbol
+        self.shortcutLabel = shortcutLabel
         self.action = action
     }
 }
@@ -167,6 +186,7 @@ private struct ContextMenuViewModifier<WrappedContent: View, MenuItems: View>: V
     let minimumPressDuration: TimeInterval
     let opensOnPrimaryAction: Bool
     let keyboardSelection: Bool
+    let workbenchStyle: Bool
     let onPresent: (() -> Void)?
     let onDismiss: (() -> Void)?
     let menuItems: () -> MenuItems
@@ -178,6 +198,7 @@ private struct ContextMenuViewModifier<WrappedContent: View, MenuItems: View>: V
             minimumPressDuration: minimumPressDuration,
             opensOnPrimaryAction: opensOnPrimaryAction,
             keyboardSelection: keyboardSelection,
+            workbenchStyle: workbenchStyle,
             onPresent: onPresent,
             onDismiss: onDismiss,
             menuItems: menuItems
@@ -185,7 +206,7 @@ private struct ContextMenuViewModifier<WrappedContent: View, MenuItems: View>: V
     }
 }
 
-private final class ContextMenuModifierNode<MenuItems: View>: ViewModifierNode, WindowDragBlockingNode {
+private final class ContextMenuModifierNode<MenuItems: View>: ViewModifierNode, WindowDragBlockingNode, KeyboardShortcutHandling {
     #if IOS || VISIONOS || ANDROID
         // Long presses are timed per frame on touch platforms only.
         override static var updatesEveryFrame: Bool { true }
@@ -194,6 +215,7 @@ private final class ContextMenuModifierNode<MenuItems: View>: ViewModifierNode, 
     private let minimumPressDuration: TimeInterval
     private var opensOnPrimaryAction: Bool
     private var keyboardSelection: Bool
+    private var workbenchStyle: Bool
     private var primaryPressLocation: Point?
     private var onPresent: (() -> Void)?
     private var onDismiss: (() -> Void)?
@@ -203,6 +225,7 @@ private final class ContextMenuModifierNode<MenuItems: View>: ViewModifierNode, 
     private var lastPressMouseEvent: MouseEvent?
     private var lastPressTouches: Set<TouchEvent>?
     private weak var activeContentEventNode: ViewNode?
+    private weak var shortcutHost: KeyboardShortcutRegistering?
     private var elapsedPressDuration: TimeInterval = 0
     private var didPresentForCurrentPress = false
 
@@ -212,17 +235,51 @@ private final class ContextMenuModifierNode<MenuItems: View>: ViewModifierNode, 
         minimumPressDuration: TimeInterval,
         opensOnPrimaryAction: Bool,
         keyboardSelection: Bool,
+        workbenchStyle: Bool,
         onPresent: (() -> Void)?,
         onDismiss: (() -> Void)?,
         menuItems: @escaping () -> MenuItems
     ) {
         self.opensOnPrimaryAction = opensOnPrimaryAction
         self.keyboardSelection = keyboardSelection
+        self.workbenchStyle = workbenchStyle
         self.minimumPressDuration = minimumPressDuration
         self.onPresent = onPresent
         self.onDismiss = onDismiss
         self.menuItems = menuItems
         super.init(contentNode: contentNode, content: content)
+    }
+
+    override func updateViewOwner(_ owner: ViewOwner) {
+        shortcutHost?.unregisterKeyboardShortcut(target: self)
+        super.updateViewOwner(owner)
+        shortcutHost = owner as? KeyboardShortcutRegistering
+        shortcutHost?.registerKeyboardShortcut(target: self)
+    }
+
+    override func didMove(to parent: ViewNode?) {
+        super.didMove(to: parent)
+        if parent == nil {
+            shortcutHost?.unregisterKeyboardShortcut(target: self)
+            shortcutHost = nil
+        }
+    }
+
+    func handleShortcutIfNeeded(event: KeyEvent) -> Bool {
+        guard workbenchStyle, acceptsPresentationInput, environment.isEnabled,
+              event.status == .down, !event.isRepeated, event.keyCode == .f10,
+              event.modifiers.subtracting(.capsLock) == .shift
+        else { return false }
+
+        var focused = (owner as? FocusedInputContainer)?.focusManager.focusedNode
+        while let node = focused {
+            if node === self {
+                presentBelowField()
+                return true
+            }
+            focused = node.parent
+        }
+        return false
     }
 
     override func hitTest(_ point: Point, with event: any InputEvent) -> ViewNode? {
@@ -374,6 +431,7 @@ private final class ContextMenuModifierNode<MenuItems: View>: ViewModifierNode, 
         }
         self.opensOnPrimaryAction = other.opensOnPrimaryAction
         self.keyboardSelection = other.keyboardSelection
+        self.workbenchStyle = other.workbenchStyle
         self.onPresent = other.onPresent
         self.onDismiss = other.onDismiss
         self.menuItems = other.menuItems
@@ -468,9 +526,9 @@ private final class ContextMenuModifierNode<MenuItems: View>: ViewModifierNode, 
             ContextMenuPresentation(
                 sourceWindow: owner?.window,
                 location: location,
-                items: items.presentationItems(),
+                items: items.presentationItems(workbenchStyle: workbenchStyle),
                 onDismiss: onDismiss,
-                isSelectionMenu: keyboardSelection
+                isSelectionMenu: keyboardSelection || workbenchStyle
             )
         )
     }
@@ -485,6 +543,7 @@ struct ContextMenuItemDescription {
     let isSelected: Bool
     let isEnabled: Bool
     let symbol: MenuItem.Symbol?
+    let shortcutLabel: String?
 
     init(
         title: String,
@@ -494,7 +553,8 @@ struct ContextMenuItemDescription {
         isSeparator: Bool = false,
         isSelected: Bool = false,
         isEnabled: Bool = true,
-        symbol: MenuItem.Symbol? = nil
+        symbol: MenuItem.Symbol? = nil,
+        shortcutLabel: String? = nil
     ) {
         self.title = title
         self.role = role
@@ -504,6 +564,7 @@ struct ContextMenuItemDescription {
         self.isSelected = isSelected
         self.isEnabled = isEnabled
         self.symbol = symbol
+        self.shortcutLabel = shortcutLabel
     }
 }
 
@@ -538,7 +599,7 @@ extension Button: ContextMenuItemsConvertible {
 @MainActor
 extension ContextMenuOption: ContextMenuItemsConvertible {
     var contextMenuItems: [ContextMenuItemDescription] {
-        [ContextMenuItemDescription(title: title, action: action, isSelected: isSelected)]
+        [ContextMenuItemDescription(title: title, action: action, isSelected: isSelected, symbol: symbol, shortcutLabel: shortcutLabel)]
     }
 }
 
@@ -617,7 +678,7 @@ extension AnyView: ContextMenuItemsConvertible {
 }
 
 extension [ContextMenuItemDescription] {
-    func presentationItems() -> [ContextMenuPresentation.Item] {
+    func presentationItems(workbenchStyle: Bool = false) -> [ContextMenuPresentation.Item] {
         self.enumerated()
             .map { index, item in
                 ContextMenuPresentation.Item(
@@ -625,11 +686,13 @@ extension [ContextMenuItemDescription] {
                     title: item.title,
                     role: item.role,
                     action: item.action,
-                    submenu: item.submenu.presentationItems(),
+                    submenu: item.submenu.presentationItems(workbenchStyle: workbenchStyle),
                     isSeparator: item.isSeparator,
                     isSelected: item.isSelected,
                     isEnabled: item.isEnabled,
-                    symbol: item.symbol
+                    symbol: item.symbol,
+                shortcutLabel: item.shortcutLabel,
+                workbenchStyle: workbenchStyle
                 )
             }
     }

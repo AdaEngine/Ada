@@ -1,5 +1,9 @@
 # Inspector groups and scene hierarchy
 
+On desktop, **Settings > General > Appearance > Tree size** adjusts the icon,
+label, and row sizes in the scene hierarchy and Project Navigator. Use
+**Larger sidebar icons** to adjust the two tool strips independently.
+
 Export groups are explicit authoring metadata. Field-name prefixes and nested
 serialization paths do not automatically create inspector sections.
 

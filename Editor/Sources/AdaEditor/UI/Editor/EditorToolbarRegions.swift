@@ -16,7 +16,7 @@ struct EditorTopToolbarRegion: View {
             isRunDestinationMenuPresented: isRunDestinationMenuPresented,
             viewModel: viewModel.toolbar,
             runDestination: viewModel.selectedRunDestination,
-            isRunEnabled: canRun,
+            isRunEnabled: viewModel.canRunFromToolbar,
             isStopEnabled: viewModel.isProjectRunning,
             onToggleRunDestinationMenu: onToggleRunDestinationMenu,
             onToggleProjectSwitcher: onToggleProjectSwitcher,
@@ -43,20 +43,17 @@ struct EditorTopToolbarRegion: View {
     }
 
     private var cinematicAction: (() -> Void)? {
-        guard canShowCinematic else { return nil }
+        guard canShowCinematic else {
+            return nil
+        }
         return { viewModel.openCinematicPanel() }
     }
 
     private var movieSettingsAction: (() -> Void)? {
-        guard canShowCinematic else { return nil }
-        return { viewModel.presentSettings(.project, page: EditorSettingsPage.movieMaker) }
-    }
-    private var canRun: Bool {
-        if viewModel.movieMaker.isBusy { return false }
-        if viewModel.selectedRunDestination == .player {
-            return !viewModel.isAdaPlayerBusy
+        guard canShowCinematic else {
+            return nil
         }
-        return !viewModel.isProjectRunning
+        return { viewModel.presentSettings(.project, page: EditorSettingsPage.movieMaker) }
     }
 
     private var debugAction: (() -> Void)? {

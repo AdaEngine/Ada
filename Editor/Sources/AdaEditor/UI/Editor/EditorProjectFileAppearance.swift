@@ -68,7 +68,8 @@ enum EditorProjectFileAppearance: Equatable {
 
     func color(in colors: EditorThemeColors) -> Color {
         switch self {
-        case .folder, .generic: colors.muted
+        case .folder: colors.controlInfo
+        case .generic: colors.text
         case .scene: colors.purple
         case .image, .code: colors.blue
         case .audio: Color.fromHex(0xE99A69)

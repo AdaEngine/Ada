@@ -113,7 +113,9 @@ final class EditorPreviewCanvas {
 
     func detach<Content: View>(owner: EditorWorkbenchViewModel, @ViewBuilder content: () -> Content) {
         #if !os(iOS)
-        guard placement != .detached, let manager = UIWindowManager.shared else { return }
+        guard placement != .detached, let manager = UIWindowManager.shared else {
+            return
+        }
         self.owner = owner
         previousPlacement = placement
         placement = .detached
@@ -141,7 +143,9 @@ final class EditorPreviewCanvas {
     }
 
     private func returnToEditor() {
-        guard placement == .detached else { return }
+        guard placement == .detached else {
+            return
+        }
         window = nil
         placement = previousPlacement
         if let owner, let id = owner.loadedPreview?.documentID, owner.activeDocumentID != id, owner.storedDocument(id: id) != nil {
@@ -174,6 +178,7 @@ struct EditorPreviewDeviceBar: View {
                     leadingSymbol: settings.phone ? "\u{E32C}" : "\u{E30A}"
                 )
                 .frame(width: width < 360 ? 112 : 138)
+                .editorCommandHelp("Preview Device")
                 if width >= 510 { dimensions }
                 EditorCanvasButton(symbol: "\u{E1C1}", title: "Rotate preview", action: settings.rotate)
                 Spacer(minLength: 0)
@@ -234,6 +239,7 @@ struct EditorPreviewDeviceBar: View {
                     .frame(width: 82, height: 26)
             }
             .buttonStyle(EditorFieldButtonStyle(theme: theme))
+            .editorCommandHelp(settings.fits ? "Actual size" : "Fit")
             .accessibilityLabel(L10n.tr(settings.fits ? "Actual size" : "Fit"))
             EditorCanvasButton(symbol: "\u{E145}", title: "Zoom in") { settings.adjust(scale + 0.1) }
                 .disabled(scale >= 4)
@@ -245,13 +251,14 @@ struct EditorCanvasButton: View {
     let symbol: String
     let title: String
     var selected = false
+    var shortcut: String?
     let action: () -> Void
     @Environment(\.theme) private var theme
 
     var body: some View {
         Button(action: action) {
             Text(verbatim: symbol)
-                .font(AdaEditorMaterialSymbolFont.font(size: 16))
+                .font(AdaEditorMaterialSymbolFont.font(size: AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 18 : 16))
                 .foregroundColor(selected ? theme.editorColors.controlInfo : theme.editorColors.text)
                 .frame(width: 26, height: 26)
                 .background(RoundedRectangleShape(cornerRadius: 4).fill(selected ? theme.editorColors.blue.opacity(0.24) : .clear))
@@ -259,7 +266,7 @@ struct EditorCanvasButton: View {
         .buttonStyle(EditorFieldButtonStyle(theme: theme))
         .accessibilityLabel(L10n.tr(title))
         .accessibilityIdentifier("AdaEditor.Preview." + title)
-        .modifier(EditorPlaytestTooltip(title: title))
+        .editorCommandHelp(title, shortcut: shortcut)
     }
 }
 
@@ -331,4 +338,3 @@ struct EditorDeviceCanvas: View {
         .mask(RectangleShape())
     }
 }
-

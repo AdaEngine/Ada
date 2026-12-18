@@ -766,6 +766,7 @@ struct EditorSettingsWindowView: View {
         VStack(alignment: .leading, spacing: 4) {
             if AdaEngineStyleLayoutSpec.usesCompactWorkspace {
                 EditorSidebarIconSettings()
+                EditorTreeSizeSettings()
             }
             EditorAgentGlowSettings()
         }

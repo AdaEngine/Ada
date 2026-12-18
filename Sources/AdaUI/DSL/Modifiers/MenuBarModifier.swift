@@ -80,7 +80,7 @@ private struct WindowMenuBar: View {
                 guard let key = item.keyEquivalent else {
                     return nil
                 }
-                return KeyboardShortcutAction(key, modifiers: item.keyEquivalentModifierMask ?? []) {
+                return KeyboardShortcutAction(key, modifiers: item.keyEquivalentModifierMask ?? [], exactModifiers: item.menu?.usesWorkbenchStyle == true) {
                     if item.isEnabled { item.action?() }
                 }
             }
@@ -108,8 +108,12 @@ private struct WindowMenuTitle: View {
         .overlay {
             if focused { RoundedRectangleShape(cornerRadius: 4).stroke(Color.gray, lineWidth: 1).allowsHitTesting(false) }
         }
-        .contextMenu(opensOnPrimaryAction: true, keyboardSelection: menu.showsDisabledItems) {
-            WindowMenuItems(items: menu.items, showsDisabledItems: menu.showsDisabledItems)
+        .contextMenu(opensOnPrimaryAction: true, keyboardSelection: menu.showsDisabledItems || menu.usesWorkbenchStyle, workbenchStyle: menu.usesWorkbenchStyle) {
+            WindowMenuItems(
+                items: menu.items,
+                showsDisabledItems: menu.showsDisabledItems || menu.usesWorkbenchStyle,
+                showsShortcuts: menu.usesWorkbenchStyle
+            )
         }
         .onContainedFocusChange { focused = $0 }
         .onHover { hovered = $0 }
@@ -121,6 +125,7 @@ private struct WindowMenuTitle: View {
 private struct WindowMenuItems: View, ContextMenuItemsConvertible {
     let items: [MenuItem]
     var showsDisabledItems = false
+    var showsShortcuts = false
 
     var contextMenuItems: [ContextMenuItemDescription] {
         items.compactMap { item in
@@ -130,10 +135,11 @@ private struct WindowMenuItems: View, ContextMenuItemsConvertible {
             return ContextMenuItemDescription(
                 title: item.title,
                 action: item.action.map { action in { action() } },
-                submenu: item.submenu.map { Self(items: $0.items).contextMenuItems } ?? [],
+                submenu: item.submenu.map { Self(items: $0.items, showsDisabledItems: showsDisabledItems, showsShortcuts: showsShortcuts).contextMenuItems } ?? [],
                 isSeparator: item.isSeparator,
                 isEnabled: item.isEnabled,
-                symbol: item.symbol
+                symbol: item.symbol,
+                shortcutLabel: showsShortcuts ? item.shortcutLabel : nil
             )
         }
     }

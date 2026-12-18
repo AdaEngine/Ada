@@ -1,4 +1,5 @@
 @_spi(AdaEngine) import AdaEngine
+@_spi(Internal) import AdaUI
 import Foundation
 
 enum EditorSceneHierarchyPresentation {
@@ -32,6 +33,7 @@ struct EditorSceneHierarchySidebar: View {
     @Environment(\.metrics) private var metrics
     @Environment(\.theme) private var theme
     @State private var renamingEntityID: String?
+    @State private var focusedEntityID: String?
     @State private var renameDraft = ""
     @State private var draggedEntityID: String?
     @State private var dropTargetEntityID: String?
@@ -73,7 +75,22 @@ struct EditorSceneHierarchySidebar: View {
         AdaEngineStyleLayoutSpec.usesCompactWorkspace && presentation == .embedded && !usesTouchSelection
     }
 
-    private var rowHeight: Float { usesTouchActionTargets ? 44 : (compactChrome && !hasSearchText ? 24 : 34) }
+    private var treeSize: EditorTreeSize { EditorAppearanceSettings.shared.treeSize }
+    private var usesDesktopTreeMetrics: Bool {
+        AdaEngineStyleLayoutSpec.usesCompactWorkspace && !usesTouchActionTargets
+    }
+
+    private var treeIconSize: Double { usesDesktopTreeMetrics ? treeSize.iconSize : 16 }
+    private var treeTextSize: Double { usesDesktopTreeMetrics ? treeSize.textSize : 12 }
+    private var rowHeight: Float {
+        if usesTouchActionTargets {
+            return 44
+        }
+        if !usesDesktopTreeMetrics {
+            return 34
+        }
+        return treeSize.rowHeight + (compactChrome ? 0 : 8) + (hasSearchText ? 10 : 0)
+    }
     private var hasSearchText: Bool { !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var isFiltering: Bool { hasSearchText || componentType != nil }
     private var usesTouchSearch: Bool { usesTouchActionTargets || usesTouchSelection }
@@ -155,6 +172,7 @@ struct EditorSceneHierarchySidebar: View {
         .accessibilityIdentifier("AdaEditor.SceneHierarchy")
         .onChange(of: document?.id) { previous, _ in
             cancelRename()
+            focusedEntityID = nil
             invalidateDrag(documentID: previous)
             prefabError = nil
             prefabOpenTask?.cancel()
@@ -165,11 +183,19 @@ struct EditorSceneHierarchySidebar: View {
             if !available { showsComponentPicker = false }
         }
         .onChange(of: isFiltering) { _, active in onFilterActiveChange(active) }
+        .keyboardShortcuts(renameShortcuts)
         .onDisappear {
             invalidateDrag(documentID: document?.id)
             rowInputs.reset()
             prefabOpenTask?.cancel()
         }
+    }
+
+    private var renameShortcuts: [KeyboardShortcutAction] {
+        guard usesDesktopTreeMetrics, renamingEntityID == nil, let focusedEntityID,
+              let item = rowInputs.items.first(where: { $0.id == focusedEntityID })
+        else { return [] }
+        return [EditorWorkspaceShortcut.renameEntity.action { beginRename(item) }]
     }
 
     private var searchBar: some View {
@@ -272,6 +298,16 @@ struct EditorSceneHierarchySidebar: View {
                                     .accessibilityIdentifier("AdaEditor.SceneHierarchy.NoResults")
                             }
                         }
+                        .onChange(of: treeSize) { previousSize, _ in
+                            invalidateDrag(documentID: document.id)
+                            let offset = scroll.scrollOffset().y
+                            guard usesDesktopTreeMetrics, offset > 0 else {
+                                return
+                            }
+                            let previousHeight = previousSize.rowHeight + (compactChrome ? 0 : 8) + (hasSearchText ? 10 : 0)
+                            let topRow = Int(offset / previousHeight)
+                            if rows.indices.contains(topRow) { scroll.scrollTo(rows[topRow].item.id, anchor: .top) }
+                        }
                         .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
                     }
                     .disabled(showsComponentPicker)
@@ -320,6 +356,8 @@ struct EditorSceneHierarchySidebar: View {
                             .frame(width: 28, height: 28)
                     }
                     .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
+                    .editorCommandHelp("Add Group")
+                    .accessibilityLabel(L10n.tr("Add Group"))
                     .accessibilityIdentifier("AdaEditor.SceneHierarchy.AddGroup")
                 }
                 Button(action: { onAddEntity(defaultParentID) }) {
@@ -337,6 +375,8 @@ struct EditorSceneHierarchySidebar: View {
                     .background(RoundedRectangleShape(cornerRadius: 6).fill(compactChrome ? .clear : theme.editorColors.blue.opacity(0.14)))
                 }
                 .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
+                .editorCommandHelp("Add Entity")
+                .accessibilityLabel(L10n.tr("Add Entity"))
                 .accessibilityIdentifier("AdaEditor.SceneHierarchy.AddEntity")
             }
             .frame(height: compactChrome ? AdaEngineStyleLayoutSpec.workspaceHeaderHeight : 32)
@@ -402,7 +442,7 @@ struct EditorSceneHierarchySidebar: View {
     private func hierarchyBackground(sceneModel: EditorSceneModel, size: Size) -> some View {
         Color.clear
             .frame(width: size.width, height: size.height)
-            .contextMenu {
+            .contextMenu(workbenchStyle: usesDesktopTreeMetrics) {
                 if let onAddGroup {
                     Button(L10n.text("Add Group")) { onAddGroup(nil) }
                 }
@@ -459,7 +499,7 @@ struct EditorSceneHierarchySidebar: View {
         Text(EditorSceneHierarchyIcon.symbol(for: item))
             .font(AdaEditorMaterialSymbolFont.font(size: size))
             .foregroundColor(item.isSelected ? theme.editorColors.blue : theme.editorColors.muted)
-            .frame(width: 18, height: 18)
+            .frame(width: Float(size), height: Float(size))
             .overlay(anchor: .bottomTrailing) {
                 if let color = item.color {
                     CircleShape().fill(color.swatch(theme.editorColors))
@@ -500,7 +540,7 @@ struct EditorSceneHierarchySidebar: View {
     private func rowTitle(_ row: EditorSceneHierarchyRowKey, iconSize: Double) -> some View {
         let item = row.item
         let title = Text(item.name)
-            .font(.system(size: 12, weight: item.isSearchContext ? .regular : .bold))
+            .font(.system(size: treeTextSize, weight: item.isSearchContext ? .regular : .bold))
             .foregroundColor(item.isEnabled && !item.isSearchContext ? theme.editorColors.text : theme.editorColors.muted)
             .lineLimit(1)
             .layoutPriority(1)
@@ -548,13 +588,13 @@ struct EditorSceneHierarchySidebar: View {
             if row.isRenaming {
                 HStack(spacing: 8) {
                     Text(EditorSceneHierarchyIcon.symbol(for: item))
-                        .font(AdaEditorMaterialSymbolFont.font(size: 16))
+                        .font(AdaEditorMaterialSymbolFont.font(size: treeIconSize))
                         .foregroundColor(theme.editorColors.blue)
-                        .frame(width: 18, height: 18)
+                        .frame(width: Float(treeIconSize), height: Float(treeIconSize))
                         .accessibilityIdentifier("AdaEditor.SceneHierarchy.Icon.\(item.id)")
-                    TextField(L10n.text("Entity name"), text: Binding(get: { renameDraft }, set: { renameDraft = $0 }))
+                    EditorHierarchyRenameField(text: $renameDraft, submit: commitRename, cancel: cancelRename)
                         .textFieldStyle(PlainTextFieldStyle())
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: treeTextSize, weight: .bold))
                         .foregroundColor(theme.editorColors.text)
                         .padding(.horizontal, 6)
                         .frame(minWidth: 60, maxWidth: .infinity, minHeight: 24, maxHeight: 24)
@@ -577,7 +617,7 @@ struct EditorSceneHierarchySidebar: View {
                             .onPrimaryInteraction { current.onSelectEntity(item.id) }
                             .accessibilityIdentifier("AdaEditor.SceneHierarchy.Select.\(item.id)")
                     } else {
-                        rowTitle(row, iconSize: compactChrome ? AdaEngineStyleLayoutSpec.workspaceIconSize : 16)
+                        rowTitle(row, iconSize: treeIconSize)
                         .frame(height: rowHeight)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .mask(RectangleShape())
@@ -604,6 +644,7 @@ struct EditorSceneHierarchySidebar: View {
                             .frame(width: rowActionSize, height: rowActionSize)
                     }
                     .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
+                    .editorCommandHelp(item.isEnabled ? "Hide" : "Show")
                     .accessibilityLabel(item.isEnabled ? L10n.tr("Hide") : L10n.tr("Show"))
                     .accessibilityIdentifier("AdaEditor.SceneHierarchy.Visibility.\(item.id)")
                 }
@@ -631,7 +672,7 @@ struct EditorSceneHierarchySidebar: View {
                     .accessibilityIdentifier("AdaEditor.SceneHierarchy.Separator.\(item.id)")
             }
         }
-        .contextMenu(keyboardSelection: true, onPresent: { current.onSelectEntity(item.id) }) {
+        .contextMenu(keyboardSelection: true, workbenchStyle: usesDesktopTreeMetrics, onPresent: { current.onSelectEntity(item.id) }) {
             if row.chrome.canAddGroup {
                 Button(L10n.text("Add Child Group")) { current.onAddGroup?(item.id) }
             }
@@ -652,9 +693,11 @@ struct EditorSceneHierarchySidebar: View {
                     }
                 }
             }
-            Button(L10n.text("Rename")) {
-                beginRename(item)
-            }
+            ContextMenuOption(
+                L10n.tr("Rename"),
+                symbol: AdaEditorMaterialSymbolFont.menuSymbol("\u{E150}"),
+                shortcutLabel: usesDesktopTreeMetrics ? EditorWorkspaceShortcut.renameEntity.label : nil
+            ) { beginRename(item) }
             if !row.isRoot {
                 Button(L10n.text("Duplicate")) {
                     current.onDuplicateEntity(item.id)
@@ -671,6 +714,13 @@ struct EditorSceneHierarchySidebar: View {
                 Button(L10n.text("Delete"), role: .destructive) {
                     current.onDeleteEntity(item.id)
                 }
+            }
+        }
+        .onContainedFocusChange { focused in
+            if focused {
+                focusedEntityID = item.id
+            } else if focusedEntityID == item.id {
+                focusedEntityID = nil
             }
         }
         .accessibilityIdentifier("AdaEditor.SceneHierarchy.Row.\(item.id)")
@@ -859,5 +909,25 @@ private extension EditorSceneHierarchyColor {
         case .blue: colors.blue
         case .purple: colors.purple
         }
+    }
+}
+
+private struct EditorHierarchyRenameField: View {
+    let text: Binding<String>
+    let submit: () -> Void
+    let cancel: () -> Void
+
+    @Environment(\.viewProxy) private var viewProxy
+
+    var body: some View {
+        TextField(L10n.text("Entity name"), text: text, onSubmit: submit)
+            .onKeyPress { event in
+                guard event.status == .down, event.keyCode == .escape else {
+                    return false
+                }
+                cancel()
+                return true
+            }
+            .onAppear { viewProxy.focusFirstControl() }
     }
 }

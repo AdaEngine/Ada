@@ -60,7 +60,23 @@ Use **File > Save** to save the active document, or **File > Save All** to save 
 
 On desktop, drag the divider beside the Project Navigator or Inspector to resize that panel. Drag the divider above the bottom dock to adjust its height. The pointer changes to a resize cursor near a divider. If you drag a panel closed, use its tool strip button to reopen it.
 
-The mode icon beside the project name switches between Editor and Agent. Turn on **Larger sidebar icons** under **Settings > General > Appearance** to increase the icon size in both sidebar tool strips. The choice applies immediately and is remembered across projects and launches. See the [Agent Interface guide](doc:StudioAgentInterface) for the conversation layout and its keyboard controls.
+The project picker shows the current project. Use **Editor Mode** or **Agent Mode**
+beside it to switch workspaces. In **Settings > General > Appearance**, choose
+**Tree size > Large** to enlarge the text, icons, and rows in the Project
+Navigator and scene hierarchy. **Larger sidebar icons** separately enlarges
+the icons in both tool strips. Both settings apply immediately and are remembered
+across projects and launches.
+
+Open the ViewBuilder example and expand **Assets** and **Sources**. Compare the
+blue folders and file symbols at both tree sizes. Open the AdaScript source to
+see its preview and open the scene to check the hierarchy. Hover over the
+viewport tools or move keyboard focus to a toolbar button to see its action and
+any assigned shortcut. In Studio's menus, shortcuts appear to the right of their
+commands. Right-click a file or entity to see its actions or focus its row
+and press **Shift+F10**. In the hierarchy, **F2** renames the focused entity.
+
+See the [Agent Interface guide](doc:StudioAgentInterface) for the conversation
+layout and its keyboard controls.
 
 Set launch arguments and environment variables for a local ACP agent in [Agent Settings](doc:StudioAgentCatalog#ACP-connection-arguments-and-environment).
 
@@ -71,12 +87,14 @@ To connect a game button or text field to a script on the same entity, follow [U
 ## Work together
 
 On Windows and macOS, a collaboration session lets people in Studio and
-Playground work in the same AdaScript project. Sign in to Ada Cloud on each client.
-Sessions require a server with the multiplayer relay enabled.
+Playground work in the same AdaScript project. Use **Sign in** on the Studio
+toolbar to open Ada Cloud authorization. After sign-in, the circular avatar
+opens your AI credits, the agent, sharing, and account settings. Sign in on
+each client. Sessions require a server with the multiplayer relay enabled.
 
-1. Open a saved AdaScript project in desktop Studio. In the toolbar, choose
-   **Session**, then **Share session**. Use **Copy code** or **Copy link** to invite
-   someone.
+1. Open a saved AdaScript project in desktop Studio. Open your avatar menu or
+   the **Project** menu and choose **Share Session…**. In the session panel,
+   select **Share session**. Use **Copy code** or **Copy link** to invite someone.
 2. The guest chooses **Join a session** from the welcome screen or the session
    panel. A Studio invite link fills in the code. Enter a display name and
    choose **Join**.

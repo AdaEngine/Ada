@@ -116,7 +116,6 @@ struct EditorWindowContentView: View {
     @State private var viewModel: EditorViewModel
     @State private var projectSwitcher: EditorProjectSwitcherViewModel
     @State private var isRunDestinationMenuPresented = false
-    @State private var isSessionPanelPresented = false
     @Environment(\.theme) private var theme
 
     init(project: EditorProjectReference?, viewModel: EditorViewModel? = nil, usesNativeOrnaments: Bool = false) {
@@ -134,17 +133,9 @@ struct EditorWindowContentView: View {
                     viewModel: viewModel,
                     projectSwitcher: projectSwitcher,
                     isRunDestinationMenuPresented: isRunDestinationMenuPresented,
-                    onToggleRunDestinationMenu: {
-                        projectSwitcher.dismiss()
-                        viewModel.buildTargets.isMenuPresented = false
-                        isRunDestinationMenuPresented.toggle()
-                    },
-                    onToggleProjectSwitcher: {
-                        isRunDestinationMenuPresented = false
-                        viewModel.buildTargets.isMenuPresented = false
-                        projectSwitcher.toggle()
-                    },
-                    sessionPanelPresented: isSessionPanelPresented,
+                    onToggleRunDestinationMenu: toggleRunDestinationMenu,
+                    onToggleProjectSwitcher: toggleProjectPicker,
+                    sessionPanelPresented: viewModel.isSessionPanelPresented,
                     onToggleSessionPanel: sessionPanelAction
                 )
                 .onAppear {
@@ -243,13 +234,13 @@ struct EditorWindowContentView: View {
             }
             #if os(macOS) || os(Windows)
             .overlay(anchor: .topTrailing) {
-                if isSessionPanelPresented {
+                if viewModel.isSessionPanelPresented {
                     ScrollView(.vertical, showsIndicators: true) {
                         EditorSessionPanel(
                             project: viewModel.projectURL,
                             workbench: viewModel.workbench,
                             openSignIn: { viewModel.presentSettings(.general) },
-                            close: { isSessionPanelPresented = false }
+                            close: { viewModel.isSessionPanelPresented = false }
                         )
                     }
                     .frame(width: min(380, max(0, geometry.size.width - 16)))
@@ -289,11 +280,23 @@ struct EditorWindowContentView: View {
             isRunDestinationMenuPresented = false
             viewModel.buildTargets.isMenuPresented = false
             projectSwitcher.dismiss()
-            isSessionPanelPresented.toggle()
+            viewModel.isSessionPanelPresented = true
         }
         #else
         return nil
         #endif
+    }
+
+    private func toggleProjectPicker() {
+        isRunDestinationMenuPresented = false
+        viewModel.buildTargets.isMenuPresented = false
+        projectSwitcher.toggle()
+    }
+
+    private func toggleRunDestinationMenu() {
+        projectSwitcher.dismiss()
+        viewModel.buildTargets.isMenuPresented = false
+        isRunDestinationMenuPresented.toggle()
     }
 
     var body: some View {
@@ -388,6 +391,14 @@ struct EditorWindowContentView: View {
                 viewModel.retireUnavailableStudioToolLaunchers(old, new)
             }
             .keyboardShortcuts(editorKeyboardShortcuts)
+            .onChange(of: viewModel.isSessionPanelPresented) { _, isPresented in
+                guard isPresented else {
+                    return
+                }
+                isRunDestinationMenuPresented = false
+                viewModel.buildTargets.isMenuPresented = false
+                projectSwitcher.dismiss()
+            }
             #if os(macOS) || os(Windows) || os(Linux)
                 .onChange(of: viewModel.settingsPresentationToken) { _, _ in
                     guard let section = viewModel.requestedSettingsSection else {
@@ -462,17 +473,17 @@ struct EditorWindowContentView: View {
     }
 
     private var editorKeyboardShortcuts: [KeyboardShortcutAction] {
-        let shortcuts = EditorHistoryShortcuts.actions { EditorMenuCommandRouter.shared.perform($0) } + [
-            KeyboardShortcutAction(.f, modifiers: .command) {
+        var shortcuts = EditorHistoryShortcuts.actions { EditorMenuCommandRouter.shared.perform($0) } + [
+            KeyboardShortcutAction(.f, modifiers: .command, exactModifiers: true) {
                 _ = viewModel.handleMenuCommand(.findInFile)
             },
-            KeyboardShortcutAction(.s, modifiers: .command) {
+            KeyboardShortcutAction(.s, modifiers: .command, exactModifiers: true) {
                 viewModel.saveActiveDocument()
             },
-            KeyboardShortcutAction(.leftBracket, modifiers: .command) {
+            KeyboardShortcutAction(.leftBracket, modifiers: .command, exactModifiers: true) {
                 viewModel.navigateBack()
             },
-            KeyboardShortcutAction(.rightBracket, modifiers: .command) {
+            KeyboardShortcutAction(.rightBracket, modifiers: .command, exactModifiers: true) {
                 viewModel.navigateForward()
             },
             KeyboardShortcutAction(.plus, modifiers: .command) {
@@ -500,16 +511,55 @@ struct EditorWindowContentView: View {
                 viewModel.workbench.resetCodeFontSize()
             },
         ]
+        #if os(macOS) || os(Windows) || os(Linux)
+            shortcuts += [
+                EditorWorkspaceShortcut.projectPicker.action(toggleProjectPicker),
+                EditorWorkspaceShortcut.mode.action {
+                    viewModel.interface.mode = viewModel.interface.mode == .editor ? .agent : .editor
+                },
+                EditorWorkspaceShortcut.signIn.action {
+                    EditorCloudAccount.shared.openFromToolbar {
+                        viewModel.presentSettings(.general)
+                    }
+                },
+                EditorWorkspaceShortcut.runDestination.action(toggleRunDestinationMenu),
+                EditorWorkspaceShortcut.runTarget.action {
+                    if viewModel.canRunFromToolbar { viewModel.runFromToolbar() }
+                },
+                EditorWorkspaceShortcut.debugTarget.action {
+                    guard viewModel.canRunFromToolbar, viewModel.selectedRunDestination != .player,
+                          viewModel.selectedRunDestination != .android, viewModel.selectedRunDestination != .visionOS else { return }
+                    viewModel.debugSelectedTarget()
+                },
+                EditorWorkspaceShortcut.stopTarget.action {
+                    if viewModel.isProjectRunning { viewModel.stopFromToolbar() }
+                },
+            ]
+            for item in viewModel.toolStrip.leftTopTools {
+                if let shortcut = EditorWorkspaceShortcut.toolStrip[item.identifier] {
+                    shortcuts.append(shortcut.action { viewModel.activateLeftTopTool(item) })
+                }
+            }
+            for item in viewModel.toolStrip.leftBottomTools {
+                if let shortcut = EditorWorkspaceShortcut.toolStrip[item.identifier] {
+                    shortcuts.append(shortcut.action { viewModel.activateLeftBottomTool(item) })
+                }
+            }
+            for item in viewModel.toolStrip.rightTools {
+                if let shortcut = EditorWorkspaceShortcut.toolStrip[item.identifier] {
+                    shortcuts.append(shortcut.action { viewModel.activateRightTool(item) })
+                }
+            }
+        #endif
         #if os(Windows)
-            // Shortcut matching accepts extra modifiers, so handle the more specific close commands first.
             return shortcuts + [
-                KeyboardShortcutAction(.w, modifiers: [.control, .shift]) {
+                KeyboardShortcutAction(.w, modifiers: [.control, .shift], exactModifiers: true) {
                     EditorMenuCommandRouter.shared.perform(.closeEditor)
                 },
-                KeyboardShortcutAction(.w, modifiers: [.control, .alt]) {
+                KeyboardShortcutAction(.w, modifiers: [.control, .alt], exactModifiers: true) {
                     viewModel.handleMenuCommand(.closeAllEditorTabs)
                 },
-                KeyboardShortcutAction(.w, modifiers: .control) {
+                KeyboardShortcutAction(.w, modifiers: .control, exactModifiers: true) {
                     viewModel.handleMenuCommand(.closeEditorTab)
                 },
             ]

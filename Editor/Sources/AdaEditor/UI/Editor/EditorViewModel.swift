@@ -119,6 +119,7 @@ final class EditorViewModel {
     var showLeftPanel = true
     var showRightPanel = false
     var showBottomPanel = false
+    var isSessionPanelPresented = false
     @ObservationIgnored var tweaksStorage: EditorTweaksViewModel?
 
     @ObservationIgnored

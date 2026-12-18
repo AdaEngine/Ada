@@ -27,7 +27,7 @@ struct EditorProjectTreeSelectionRow<Content: View>: View {
 final class EditorProjectTreePresentation {
     typealias Item = EditorProjectSidebarViewModel.Item
     nonisolated static let duration: Double = 0.18
-    nonisolated static let rowHeight: Float = AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 22 : 28
+    nonisolated static let rowHeight: Float = AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 26 : 28
     private static let maxAnimatedVisibilityChanges = 64
 
     struct Row: Identifiable {
@@ -125,6 +125,7 @@ final class EditorProjectTreePresentation {
 struct EditorProjectTreeRows<RowContent: View>: View {
     let items: [EditorProjectSidebarViewModel.Item]
     let order: [String]
+    let rowHeight: Float
     let onSettled: () -> Void
     let row: (EditorProjectSidebarViewModel.Item) -> RowContent
     @State private var presentation: EditorProjectTreePresentation
@@ -132,11 +133,13 @@ struct EditorProjectTreeRows<RowContent: View>: View {
     init(
         items: [EditorProjectSidebarViewModel.Item],
         order: [String],
+        rowHeight: Float = EditorProjectTreePresentation.rowHeight,
         onSettled: @escaping () -> Void,
         @ViewBuilder row: @escaping (EditorProjectSidebarViewModel.Item) -> RowContent
     ) {
         self.items = items
         self.order = order
+        self.rowHeight = rowHeight
         self.onSettled = onSettled
         self.row = row
         self._presentation = State(wrappedValue: EditorProjectTreePresentation(items: items))
@@ -145,10 +148,10 @@ struct EditorProjectTreeRows<RowContent: View>: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !presentation.isAnimating)) { context in
             let rows = presentation.rows(at: context.date)
-            LazyVStack(rows, alignment: .leading, spacing: 0, estimatedRowHeight: EditorProjectTreePresentation.rowHeight, rowHeight: { $0.height }) { entry in
+            LazyVStack(rows, alignment: .leading, spacing: 0, estimatedRowHeight: rowHeight, rowHeight: { rowHeight * $0.fraction }) { entry in
                 row(entry.item)
                     .opacity(entry.fraction)
-                    .frame(height: entry.height, alignment: .topLeading)
+                    .frame(height: rowHeight * entry.fraction, alignment: .topLeading)
                     .mask(RectangleShape(), isEnabled: entry.fraction != 1)
                     .allowsHitTesting(entry.isVisible)
                     .accessibilityIdentifier("AdaEditor.ProjectTree.Row.\(entry.item.relativePath)")
