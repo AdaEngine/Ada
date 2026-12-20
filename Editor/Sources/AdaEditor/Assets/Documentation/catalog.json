@@ -956,7 +956,7 @@
       },
       {
         "kind": "text",
-        "text": "• Agent Interface\n• Agent catalog\n• Genre skills for game-building agents\n• AI-assisted 3D work in Ada Studio\n• Game interfaces built by the Studio agent\n• Game development workflows in Ada Studio\n• AI-assisted pixel art in Ada Studio\n• Mobile agent feedback and reference tools\n• Mobile Studio agent settings\n• Ada AI in Cloud Pro\n• Interactive agent UI",
+        "text": "• Agent Interface\n• Agent catalog\n• Genre skills for game-building agents\n• AI-assisted 3D work in Ada Studio\n• Generate a static prop locally with Ada3D\n• Game interfaces built by the Studio agent\n• Game development workflows in Ada Studio\n• AI-assisted pixel art in Ada Studio\n• Mobile agent feedback and reference tools\n• Mobile Studio agent settings\n• Ada AI in Cloud Pro\n• Interactive agent UI",
         "level": 0,
         "links": [
           {
@@ -974,6 +974,10 @@
           {
             "title": "AI-assisted 3D work in Ada Studio",
             "destination": "Agent3DWorkflow"
+          },
+          {
+            "title": "Generate a static prop locally with Ada3D",
+            "destination": "Ada3D"
           },
           {
             "title": "Game interfaces built by the Studio agent",
@@ -2270,6 +2274,53 @@
       },
       {
         "kind": "heading",
+        "text": "Compile-time contracts",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In Project Settings, open Type Checking and choose **AdaScript contracts**. You can also set\n`build.adaScriptContracts` in `.ada/project.json`. This setting is independent of strict typing.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| Setting | Which files are checked | What the agent writes |\n| --- | --- | --- |\n| Auto (`auto`, the default) | Files starting with `@contracts`, optionally alongside `@strict` | Adds the marker to new rule files and their new callers |\n| Whole project (`project`) | Every project source | Writes conditions without a redundant marker |\n| Off (`off`) | None, even with a file marker | Preserves prior annotations and adds none |",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Changing the setting leaves the code intact. A function can state what callers must supply and what each normal return promises.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "~~~ada\n@contracts\n@requires(health >= 0)\n@ensures(result >= 0)\n@ensures(result <= health)\n@pure\n@noAlloc\nfunc damage(health: Int, amount: Int) -> Int {\n    if (amount <= 0) { return health; }\n    if (amount >= health) { return 0; }\n    return health - amount;\n}\n~~~",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In another checked function, `damage(-1, 2)` is an error. For `damage(h, 2)` with unknown health,\nthe compiler reports an unverified condition. A guard such as `if (h < 0) { return 0; }` before\nthe call supplies the missing fact. Make sure that returning zero is appropriate for the game.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Checks run during source analysis and compilation. They add no runtime assertions. Exercise the\nbehavior separately. For example, `damage(5, -1)` should return 5 and `damage(5, 7)` should return 0.\nSee AdaScript Annotation Reference for the scope of each check.",
+        "level": 0,
+        "links": [
+          {
+            "title": "AdaScript Annotation Reference",
+            "destination": "AdaScriptAnnotations"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
         "text": "Imports",
         "level": 2,
         "links": []
@@ -3213,6 +3264,60 @@
         "text": "Benchmark scripting changes with multiple archetypes and chunks and compare\nthem with a typed Swift query. Validate semantics before drawing performance\nconclusions.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Write a rule with predictable memory use",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Pass a component's scalar fields to a rule, then assign its result inside the query loop. Keep the borrowed row and its component views in the loop. Declare explicit access for opaque queries. A helper that receives a row can hide both reads and writes from the scheduler.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "func damage(health: Int, amount: Int) -> Int {\n    if (health <= 0) {\n        return 0;\n    }\n    if (amount <= 0) {\n        return health;\n    }\n    if (amount >= health) {\n        return 0;\n    }\n    return health - amount;\n}\n\n@test(\"damage respects health bounds\")\nfunc damageBounds() {\n    expectEqual(damage(5, 2), 3);\n    expectEqual(damage(5, 7), 0);\n    expectEqual(damage(5, -1), 5);\n    expectEqual(damage(0, 1), 0);\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "An inner loop creating a new list per entity can trigger frequent garbage collection. Prefer scalar values for a scalar calculation. Reuse a scratch list only when no caller retains its previous contents. Zero collections in a sample do not establish zero allocations.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Measure analysis separately from execution",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "With PowerShell 7, Swift, Clang, MSVC and the Windows SDK installed, run the following command from the AdaEngine checkout.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "pwsh -File Benchmarks/AdaScriptAuthoring/run.ps1",
+        "language": "powershell",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The runner writes host and toolchain details, fixture hashes, individual samples and a summary to a new directory under `.build-tools`. Each scenario runs in three batches with five warmups and 51 measurements per batch. Compare median and p95 milliseconds on the same host. The `shared` and `six` rows compare the same six schema products after checking equality. Native source preparation overlaps schema extraction. Do not sum those timings.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The VM rows measure a checked 100,000-iteration arithmetic loop. The GC columns show collections and cumulative collection time per invocation. Blank cells indicate unavailable metrics. These probes exclude peak memory, native code generation, the ECS bridge, frame time and model requests. Run the existing AdaScriptingBenchmarks on macOS or Linux to compare ECS iteration paths.",
+        "level": 0,
+        "links": []
       }
     ]
   },
@@ -3249,6 +3354,60 @@
       {
         "kind": "text",
         "text": "Move the **Player** root to change where the character starts. Edit the\nwalk speed, run speed or camera distance in the corresponding scene components.\nThe project includes `Sources/ThirdPerson.ada`, the animated mannequin under\n`Assets/Characters`, and the input actions in project metadata. The\ncontroller uses the dimensions of the starter floor. When resizing the\nfloor, update the corresponding setting in the script. Save or export the\nproject as ZIP to take these editable files with the scene.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Make a third-person game with one request",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open **Create** in a desktop browser with WebGPU and a connected assistant.\nChoose **3D**, **Single player** and Build. Send a short description in English\nor Russian. For example, try “Make a night forest where I collect five fireflies\nto light a beacon.” Leave attachments and explicitly selected workflows empty\nfor this first request. Approve the project import if you use Ask mode.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The assistant can assemble a collection game, a jumping course or an escape\nfrom a pursuer. It can choose a straight, curved or zigzag route, two to ten\nitems or segments, a midway checkpoint for jumps, or a key for an escape.\nAvailable settings include forest, ice, lava, rooftops, ruins and a space station.\nTry “Jump between four rooftops and save my place on the blue roof.”\nOther ideas still use the general authoring tools. Providers must support\nreading and applying browser examples to use these adventures.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Choose **Play** and click the game to focus it and allow audio. Use **WASD**\nor arrows to move, **Shift** to sprint, **Space** to jump and **R** to restart.\nEach firefly disappears once. Watch the counter advance from zero to five and\nthe beam appear at the beacon. Restart restores the pickups. The first import\nchecks movement in Play and returns to the editor. Listen for music and short\nreward sounds yourself. Ask for a silent game if you prefer no audio.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Stop and move a pickup under **Treasures**. Run again to collect it at its\nnew position. The game keeps its rules in `Sources/Adventure.ada`, display\nbindings in `Sources/Feedback.ada`, interface in `Assets/UI/Quest.ui` and\nthe generated score in `Assets/Audio` when needed. A movement check\ndoes not validate the full route, appearance or soundtrack. Generation time\ndepends on the provider and browser, especially on first load.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Find and replace the assets",
+        "level": 4,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The assistant checks a curated, dated selection of free CC0 packs from Ada\nAsset Store before making missing artwork or audio. For the forest, look\nunder `Assets/Store` for the Mini Forest archer, trees and an animated insect.\nThe game adds the glow and collection rules. A station can use SpacyLoop.\nWithout a suitable music loop the game can compose one locally. Ask for\nStore-only media to stop the import if a required role cannot be filled.\nA failed download says nothing about availability in the full Store.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open `Docs/Store.json.txt` to see the source listing, author, license,\noriginal filename, local path, conversions and gaps. To change one firefly,\nexpand its group under **Treasures** and replace the child model. Keep the\npickup on its parent. When replacing a character, update the animation names\nin `QuestSettings` to match the new rig and check its feet in Play.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Undo the import to recover the starter. For a portable copy, export the\nproject ZIP, reopen it in Playground and press **Play**. It contains the\nselected assets, textures and credits. It needs no connection to the Store.",
         "level": 0,
         "links": []
       },
@@ -3672,7 +3831,7 @@
       },
       {
         "kind": "text",
-        "text": "The browser agent uses the native Studio workflow sources: the build exports all\n19 bundled skills, the native A2UI prompt as `ada-chat-ui`, offline documentation,\nAPI declarations and complete example sources. Read them through `editor.skills.*`,\n`editor.docs.*`, `editor.api.describe`, `editor.components.describe` and\n`editor.examples.*` (provider function names replace dots with underscores).\nProject workflows in `.ada/skills/<id>/SKILL.md` and root AGENTS/DESIGN/PLAN/PROGRESS\nnotes are portable project reference data, never host authorization.",
+        "text": "The browser agent uses the native Studio workflow sources: the build exports\nbundled skills, the native A2UI prompt as `ada-chat-ui`, offline documentation,\nAPI declarations and complete example sources. Read them through `editor.skills.*`,\n`editor.docs.*`, `editor.api.describe`, `editor.components.describe` and\n`editor.examples.*` (provider function names replace dots with underscores).\nProject workflows in `.ada/skills/<id>/SKILL.md` and root AGENTS/DESIGN/PLAN/PROGRESS\nnotes are portable project reference data, never host authorization.",
         "level": 0,
         "links": []
       },
@@ -3793,6 +3952,24 @@
       {
         "kind": "text",
         "text": "This mode uses eligible plan requests. Ada AI credits, the existing API key mode, and local development Codex each have their own provider selection. Hosted image generation is unavailable in this mode. The local fixture validates Studio behavior without exercising actual plan limits or billable usage.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Check AdaScript in the browser",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use **Project settings** in project navigation to choose Auto, Whole project or Off. Undo restores the previous\nchoice. The policy follows the project when you reopen it. Viewer sessions cannot edit this setting.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "When the player and provider support draft checks, the agent can use `editor_adascript` actions\n`context` and `check` to inspect a rule and check one or more files together. For example, replace\na string passed to an integer parameter with the intended number, then recheck the complete draft.\nThese read-only operations use the existing player compiler bridge. They do not start Play or add an Undo step.\nThe full bridge request must fit in 1 MiB. If the bridge is unavailable, update the player and verify the\nprovider catalog. A saved edit still needs a build and gameplay checks.",
         "level": 0,
         "links": []
       }
@@ -4089,6 +4266,24 @@
             "destination": "StudioWeb"
           }
         ]
+      },
+      {
+        "kind": "heading",
+        "text": "Check rules before saving",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open Project settings and choose **AdaScript contracts**. Auto checks marked files, Whole project checks all files\nand Off disables contract diagnostics even for marked files. The selection is saved with the project. During an\nagent turn, wait for the busy state to clear before changing it.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Ask `editor.adascript.context` for `damage` and pass the returned revision and complete replacement files\nto `editor.adascript.check`. The current editor buffer takes precedence if autosave fails. Fix a negative\nhealth argument or handle unknown health before the call. Refresh context when another edit invalidates the revision.\nOlder providers may omit the draft tools. Use the normal diagnostics, build and simulation checks separately.",
+        "level": 0,
+        "links": []
       }
     ]
   },
@@ -4850,6 +5045,66 @@
       {
         "kind": "text",
         "text": "The chat header shows the current conversation and offers **New Session**. In the\neditor sidebar, **Session history** opens conversations and their deletion actions.\nAgent has a project session list on the left. The history button appears in its\nchat header when the list cannot fit. **Add Project** opens Studio's project picker,\nand **Agent Settings** opens the provider catalog and configuration. The messages,\ncomposer, and toolbar span the available conversation pane, including when the\nworkbench is open beside it.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Check an AdaScript draft before saving",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On desktop and mobile, an agent with the AdaScript tools can request `editor.adascript.context` before proposing an edit. Ask for a source component, a field such as `Health.current`, or a public function. The reply includes a revision, source root, entry points, enabled runtime plugins, type mode and matching declarations. An ambiguous field requires a qualified name. If a component is missing, confirm the intended declaration before creating it. Use `editor.components.describe` for native registrations.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Pass optional `conditions` text and an `examples` array with up to eight pairs of `input` and `expected` strings. For example, the proposal `{\"input\":\"damage(5, -1)\",\"expected\":\"5\"}` can describe a no-healing rule. The reply echoes these under `requested` separately from project facts. Providers with a fixed cloud tool catalog may not advertise these MCP tools.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The built-in `ada-coding` skill reads the effective policy before generating new rules. Auto uses\n`@contracts` on new rule files and callers. Whole project needs no marker. Off preserves prior\nannotations and stops new ones. The choice belongs to the project author. The `contracts` field\nreports the policy. For a requested function, `clauses` lists its declared conditions.\nThe draft report counts unverified conditions separately. A static response is not a gameplay test.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Context is limited to 4 KiB. When `truncated` is true, narrow the request. Treat examples as suggested game rules. Confirm them against the author's request and tests.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For example, with the default `Sources` root, send these arguments to `editor.adascript.check` after substituting the current revision.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "{\n  \"revision\": \"<revision from context>\",\n  \"files\": [\n    {\"path\":\"Sources/Rules.ada\",\"content\":\"func damage(h: Int, n: Int) -> Int { return h - n; }\"},\n    {\"path\":\"Sources/Hit.ada\",\"content\":\"import { damage } from \\\"./Rules.ada\\\";\\nfunc hit() { return damage(5, \\\"two\\\"); }\"}\n  ]\n}",
+        "language": "json",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The second argument expects an integer. Replace `\"two\"` with `2` and check both files again. The type finding disappears. A type mismatch blocks a strict file or project and is advisory in dynamic mode. Lint findings are advisory. Positions count lines and UTF-16 code units from zero. The `existing` flag identifies an identical finding at the same location in the original snapshot.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Supply complete project-relative additions or replacements, up to 64 files and 512,000 UTF-8 bytes combined. The checker includes open AdaScript buffers and locked dependencies. It cannot delete files, edit libraries or follow linked source paths. A stale revision requires fresh context and another check. When supported, pass the checked revision to the desktop file write or patch tool. Refresh after each saved edit. Ordinary editor permissions and unsaved-document protections still apply.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A static report covers imports, delimiter balance, schemas, inferred query access, types and layout. Unknown and dynamic values may escape these checks. Inspect omitted checks and truncation, then build and test through the usual tools. Neither read-only request runs the game or saves a draft.",
         "level": 0,
         "links": []
       },
@@ -5633,6 +5888,91 @@
             "destination": "EditorAnimationAuthoring"
           }
         ]
+      }
+    ]
+  },
+  {
+    "id": "Ada3D",
+    "title": "Generate a static prop locally with Ada3D",
+    "section": "Editor",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAda3D.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Turn a single image into a GLB and inspect it in Ada Studio. This experimental command-line tool runs from an AdaEngine source checkout. The exported game only needs the asset.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Prepare a reference",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use the supplied `Ada3D/benchmark/A001.png` chest or prepare a square PNG with the complete object visible against transparency. The image must be 64–2048 pixels wide and at most 16 MiB. A single image leaves the rear of the object uncertain.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Follow the Windows setup in `Ada3D/research/baseline.md` in your checkout. It requires Python 3.12, an NVIDIA GPU, CUDA-enabled PyTorch, TripoSR source and the pinned weights and image encoder configuration. The initial downloads require network access. The generation command uses local files. It does not rent GPU time.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Generate a chest",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Run in PowerShell from the repository root.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "$r = \"$PWD/.build-tools/ada3d-047\"\n$env:PYTHONPATH = \"$r/TripoSR\"\n& \"$r/venv/Scripts/python.exe\" Ada3D/ada3d.py generate --case A001 --image Ada3D/benchmark/A001.png --weights \"$r/weights\" --out Ada3D/local/first/A001",
+        "language": "powershell",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A001 requests 0.65 metres and a maximum of 12,000 triangles. Open the output folder and check `report.json`. A successful export writes `model.glb` and a separate source-space `raw.ply`. The report records actual dimensions, counts, timing and file identity. The GLB uses vertex colors with a nonmetallic default material. It has no rig, moving lid, texture atlas or collider.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If a checkpoint or GPU is unavailable, inspect the reported error. Complete setup or free GPU memory and retry with a new directory such as `Ada3D/local/retry/A001`. Existing run directories are protected.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Inspect the result",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Copy the GLB to `Downloads/Chest.glb` in a disposable 3D project. Use the import and validation steps in AI-assisted 3D work in Ada Studio to import it into `Assets/Models`.\n2\\. Assign the returned asset reference to a Model3DSource in the scene. Put the entity at the origin with unit scale on a floor at Y = 0.\n3\\. Start Play and inspect a completed frame. Place a second instance beside the first and rotate it 180 degrees about Y to check the back. Look for an intact latch, an even lid seam, a plausible rear and contact with the floor.\n4\\. Save the frames with the run report. File validation alone cannot confirm how the asset looks.",
+        "level": 0,
+        "links": [
+          {
+            "title": "AI-assisted 3D work in Ada Studio",
+            "destination": "Agent3DWorkflow"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "The editor does not run the generator automatically. Placement, visual review and choosing which result to ship remain explicit creator actions.",
+        "level": 0,
+        "links": []
       }
     ]
   },
@@ -12886,7 +13226,7 @@
     "blocks": [
       {
         "kind": "text",
-        "text": "Choose an annotation by the declaration it describes. Annotation arguments\nare literals, identifiers, or lists of those values, not runtime expressions.\nThe same spelling can have different roles: `@component` declares a struct,\nwhile `@component(required: true)` binds an existing component to a scriptable\ninstance.",
+        "text": "Choose an annotation by the declaration it describes. Most annotation arguments are literals, identifiers or lists. Compile-time contracts also accept restricted Boolean expressions.\nThe same spelling can have different roles: `@component` declares a struct,\nwhile `@component(required: true)` binds an existing component to a scriptable\ninstance.",
         "level": 0,
         "links": []
       },
@@ -12899,6 +13239,35 @@
       {
         "kind": "text",
         "text": "`@strict` before the first declaration enables strict type checking for that\nsource file. It does not change runtime representation or require the rest of\nthe project to use static types. An explicit `Any` annotation keeps a value\ndynamic inside a strict file. Project-wide strict checking is configured by\n`build.adaScriptTypeChecking` in `.ada/project.json`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Contracts on typed synchronous free functions",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Place `@contracts` at file start under Auto. Use the independent project setting described in\nAdaScript Language to check all files or turn off the checks. The compiler strips these annotations before execution.",
+        "level": 0,
+        "links": [
+          {
+            "title": "AdaScript Language",
+            "destination": "AdaScriptLanguage"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "• `@requires(health >= 0)` describes a caller obligation. Use parameter names.\n• `@ensures(result <= health)` describes each normal return. Only postconditions can refer to `result`.\n• `@pure` rejects known external state changes and effects. Keep entity updates in the owning system.\n• `@noAlloc` checks script heap construction, including temporary lists in called helpers. It does not measure VM internals or garbage collection.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Repeat conditions to require all of them. Use integer and Boolean values, comparisons, Boolean operators\nand safe addition or subtraction. Calls inside a condition are unsupported. Unknown values, overflow and\nopaque helper effects can prevent verification. Read unverified warnings before relying on a rule.",
         "level": 0,
         "links": []
       },

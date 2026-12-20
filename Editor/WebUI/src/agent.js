@@ -1,5 +1,13 @@
 import { putAttachments, imagePreview } from "./attachments.js";
 import { creationOptions, creationContext } from "./creation.js";
+import { prepareSelection } from "./quest-store.js";
+import {
+  adventureTurn,
+  adventureGuide,
+  inspectAdventure,
+  applyAdventure,
+  checkAdventure,
+} from "./quest.js";
 import { requireHostedAI } from "./ai-credits.js";
 import { providersForMode } from "./provider-settings.js";
 import { t, LocalizedError } from "./localization.js";
@@ -28,12 +36,27 @@ import { authoringEdit, authoredSceneFile } from "./authoring.js";
 import { boundedRuntimeLines } from "./runtime-output.js";
 import {
   adaAIToolContract,
+  draftVersion,
+  draftActions,
   groupedToolGuidance,
   groupedTools,
   resolveGroupedCall,
 } from "./ada-ai-tools.js";
 
-async function agentContext(studio, session, grouped) {
+import {
+  supportsDrafts,
+  scriptDraft,
+  verifyDraftWrite,
+} from "./adascript-drafts.js";
+
+async function agentContext(studio, session, grouped, adventure) {
+  if (adventure)
+    return [
+      grouped
+        ? groupedToolGuidance(grouped.families)
+        : "Only use advertised browser tools.",
+      adventureGuide(grouped),
+    ].join("\n");
   const catalog = await skills(studio);
   const selected = new Set(session.skills || []);
   for (const id of mentionedSkills(studio.turnText)) selected.add(id);
@@ -167,14 +190,23 @@ export async function runAgent(studio, text, options = {}) {
     billingMode = studio.billingMode,
     apiKey = studio.apiKey;
   const provider = studio.providers?.find((item) => item.id === providerID);
+  const supportsNewCatalog =
+    billingMode === "codex" ||
+    provider?.toolContracts?.includes(draftVersion) === true;
+  const drafts = supportsNewCatalog && (await supportsDrafts(studio));
   const grouped =
     billingMode === "ada" && provider?.toolContract === adaAIToolContract
       ? groupedTools({
+          drafts,
           planning: session.mode === "plan",
           vision: studio.model?.vision,
         })
       : null;
-  const contractVersion = grouped ? adaAIToolContract : undefined;
+  const contractVersion = grouped
+    ? drafts
+      ? draftVersion
+      : adaAIToolContract
+    : undefined;
   const fileReads = new Map();
   const append = (value) => studio.append({ ...value, sessionID: session.id });
   const history = () => sessionMessages(studio.snapshot, session.id);
@@ -291,10 +323,36 @@ export async function runAgent(studio, text, options = {}) {
       if (!options.preserveDraft) live.annotations = [];
       if (!options.preserveDraft) live.draft = "";
     });
-    const context = await agentContext(studio, session, grouped);
+    const adventure = adventureTurn(
+      creation,
+      session,
+      homeAttachments,
+      text,
+      grouped || billingMode !== "ada",
+      document,
+    );
+    let draftRevision;
+    const context =
+      (await agentContext(studio, session, grouped, adventure)) +
+      (drafts
+        ? "\nBefore each AdaScript patch or repair read editor_adascript context. In auto start new rule files and callers with @contracts. In project omit that marker. In off add no annotations. Never change this policy. Use @requires, @ensures and justified @pure or @noAlloc. Check complete proposed files together with the returned revision before saving. Report unverified clauses and test separately."
+        : "\nDraft compiler tools unavailable. Do not assume contract support or change the project's policy.");
     const available =
       grouped?.definitions ??
-      tools.filter(
+      (drafts
+        ? [
+            ...tools,
+            ...draftActions.map((action) => ({
+              type: "function",
+              function: {
+                name: action.bindings.web,
+                description: action.description,
+                parameters: action.schema,
+              },
+            })),
+          ]
+        : tools
+      ).filter(
         ({ function: { name } }) =>
           (session.mode !== "plan" || !writeTools.has(name)) &&
           (billingMode !== "ada" || !legacyHostedUnavailable.has(name)),
@@ -444,12 +502,44 @@ export async function runAgent(studio, text, options = {}) {
           } else if (!available.some((t) => t.function.name === entry.name)) {
             throw new LocalizedError("Tool not available in this mode");
           }
-          await studio.requestTool?.(
-            entry.name,
-            action?.args ?? args,
-            controller.signal,
-            action,
-          );
+          const toolName = action?.name ?? entry.name;
+          if (adventure?.applied && writeTools.has(toolName)) {
+            if (!adventure.repair)
+              throw new LocalizedError("Tool not available in this mode");
+            if (document.contentGeneration !== adventure.applied)
+              throw new LocalizedError("Project changed");
+          }
+          const generating =
+            /^editor_(audio|model|sprite|voxel)_generate$/.test(toolName);
+          if (adventure && writeTools.has(toolName)) {
+            if (adventure.denied)
+              throw new LocalizedError("The user declined the tool");
+            const ordinary = adventure.example?.recipe.roles;
+            const canStage =
+              ordinary && (generating || toolName === "editor_project_apply");
+            const canImport =
+              adventure.example?.recipe.mode &&
+              toolName === "editor_examples_apply" &&
+              (action?.args ?? args).id === adventure.example.id;
+            if (!adventure.applied && !canStage && !canImport)
+              throw new LocalizedError("Unknown example ID");
+            if (
+              adventure.applied &&
+              (generating || toolName === "editor_examples_apply")
+            )
+              throw new LocalizedError("Tool not available in this mode");
+          }
+          try {
+            await studio.requestTool?.(
+              entry.name,
+              action?.args ?? args,
+              controller.signal,
+              action,
+            );
+          } catch (error) {
+            if (adventure && writeTools.has(toolName)) adventure.denied = true;
+            throw error;
+          }
           controller.signal.throwIfAborted();
           if (studio.document !== document)
             throw new LocalizedError("A different project is open");
@@ -463,11 +553,97 @@ export async function runAgent(studio, text, options = {}) {
               studio.emit();
             },
           };
-          result = action
-            ? await runGroupedAction(studio, action, options)
-            : await studio.runTool(entry.name, args, options);
+          const input = action?.args ?? args;
+          if (
+            draftRevision &&
+            (toolName === "editor_project_apply" ||
+              (toolName === "editor_file_write" &&
+                input.path?.toLowerCase().endsWith(".ada")))
+          )
+            verifyDraftWrite(studio, draftRevision);
+          if (adventure?.repair && writeTools.has(toolName)) {
+            if (beforeGeneration !== adventure.applied)
+              throw new LocalizedError("Project changed");
+            adventure.repair = false;
+          }
+          if (
+            adventure &&
+            toolName === "editor_examples_read" &&
+            (input.id?.startsWith("quest3d/") ||
+              input.id?.startsWith("store3d/"))
+          ) {
+            if (adventure.applied)
+              throw new LocalizedError("Tool not available in this mode");
+            result = inspectAdventure(adventure, input.id);
+            if (adventure.example.recipe.roles) {
+              const { assets, gaps, failures } = await prepareSelection(
+                adventure,
+                studio,
+                controller.signal,
+              );
+              result.store = {
+                ...result.store,
+                assets: assets.map(({ data, worlds, ...asset }) => asset),
+                gaps,
+                failures,
+              };
+            }
+          } else if (
+            adventure?.example?.recipe.roles &&
+            (toolName === "editor_project_apply" || generating)
+          ) {
+            const signal = controller.signal;
+            const pack = await prepareSelection(adventure, studio, signal);
+            result = await extraTool(studio, toolName, input, { pack, signal });
+            if (!generating) {
+              adventure.example = null;
+              adventure.ordinary = true;
+              adventure.applied = result.generation;
+            }
+          } else if (
+            adventure &&
+            toolName === "editor_examples_apply" &&
+            input.id?.startsWith("quest3d/")
+          )
+            result = await applyAdventure(
+              studio,
+              adventure,
+              input,
+              controller.signal,
+            );
+          else if (
+            drafts &&
+            ["editor_adascript_context", "editor_adascript_check"].includes(
+              toolName,
+            )
+          ) {
+            result = await scriptDraft(
+              studio,
+              toolName.endsWith("_check") ? "check" : "context",
+              input,
+              controller.signal,
+            );
+            draftRevision = toolName.endsWith("_check")
+              ? result.revision
+              : undefined;
+          } else
+            result = action
+              ? await runGroupedAction(studio, action, options)
+              : await studio.runTool(entry.name, args, options);
+          if (
+            adventure &&
+            !adventure.applied &&
+            toolName === "editor_skills_read" &&
+            input.id === "ada-game-builder"
+          ) {
+            result = {
+              ...result,
+              hostNote: result.hostNote + "\n" + adventureGuide(grouped),
+            };
+          }
           entry.status = "done";
-          if (document.contentGeneration !== beforeGeneration)
+          const editedGeneration = document.contentGeneration;
+          if (editedGeneration !== beforeGeneration)
             await waitForAgentViewport(
               studio.presentAgentSceneEdit?.(
                 document,
@@ -477,6 +653,27 @@ export async function runAgent(studio, text, options = {}) {
               ),
               controller.signal,
             );
+          if (adventure?.applied && editedGeneration !== beforeGeneration) {
+            if (document.contentGeneration !== editedGeneration)
+              throw new LocalizedError("Project changed");
+            const first = !adventure.checked;
+            const playCheck = await checkAdventure(
+              studio,
+              adventure,
+              controller.signal,
+            );
+            adventure.checked = true;
+            if (document.contentGeneration !== editedGeneration)
+              throw new LocalizedError("Project changed");
+            adventure.repair =
+              first &&
+              (adventure.ordinary ? !playCheck.playable : !playCheck.moved);
+            result = {
+              ...result,
+              playCheck,
+              repairAvailable: adventure.repair,
+            };
+          }
         } catch (e) {
           result = {
             error: e.message,
@@ -711,6 +908,7 @@ export async function runTool(studio, name, args) {
       return decode(f.data);
     }
     case "editor_file_write":
+      if (args.revision !== undefined) verifyDraftWrite(studio, args.revision);
       return {
         path: args.path,
         ...(await authorFile(studio, args.path, args.content)),

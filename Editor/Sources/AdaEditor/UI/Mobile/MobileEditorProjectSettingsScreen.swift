@@ -1,5 +1,6 @@
 #if os(iOS) || os(Android)
 @_spi(AdaEngine) import AdaEngine
+import AdaScriptCompilerCore
 import Foundation
 
 struct MobileEditorProjectSettingsScreen: View {
@@ -7,6 +8,8 @@ struct MobileEditorProjectSettingsScreen: View {
     @State private var title: String
     @State private var errorMessage = ""
     @State private var confirmsDeletion = false
+    @State private var policy: AdaScriptContractMode?
+    private let projectID: UUID
     let isBusy: Bool
     let rename: (String) throws -> Void
     let delete: () throws -> Void
@@ -21,6 +24,7 @@ struct MobileEditorProjectSettingsScreen: View {
         showSessions: @escaping () -> Void,
         showPublication: @escaping () -> Void
     ) {
+        projectID = project.id
         _title = State(initialValue: project.title)
         self.isBusy = isBusy
         self.rename = rename
@@ -56,6 +60,38 @@ struct MobileEditorProjectSettingsScreen: View {
                     .foregroundColor(theme.editorColors.text)
                     .padding(16)
                 }
+                MobileEditorCard {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(L10n.text("AdaScript contracts")).font(.system(size: 14, weight: .semibold))
+                        ForEach(AdaScriptContractMode.allCases, id: \.self) { mode in
+                            let selected = policy == mode
+                            Button(action: { changeContracts(mode) }) {
+                                HStack {
+                                    Text(L10n.tr(mode.settingsName)).font(.system(size: 15))
+                                    Spacer()
+                                    if selected {
+                                        Text("\u{E5CA}").font(AdaEditorMaterialSymbolFont.font(size: 18))
+                                    }
+                                }
+                                .foregroundColor(theme.editorColors.text)
+                                .padding(.horizontal, 12)
+                                .frame(height: 46)
+                                .background(RoundedRectangleShape(cornerRadius: 8).fill(
+                                    selected ? theme.editorColors.blue.opacity(0.22) : theme.editorColors.background
+                                ))
+                            }
+                            .buttonStyle(DefaultButtonStyle())
+                            .disabled(isBusy || policy == nil)
+                            .accessibilityIdentifier("AdaEditor.Mobile.Contracts." + mode.rawValue)
+                        }
+                        if let policy {
+                            Text(L10n.tr(policy.settingsHelp)).font(.system(size: 13))
+                        }
+                    }
+                    .foregroundColor(theme.editorColors.text)
+                    .padding(16)
+                }
+                .onAppear { changeContracts(nil) }
                 settingsButton("Publish", color: theme.editorColors.blue, showsChevron: true, action: showPublication)
                     .disabled(isBusy)
                     .accessibilityIdentifier("AdaEditor.Mobile.Publish")
@@ -94,6 +130,22 @@ struct MobileEditorProjectSettingsScreen: View {
         } message: {
             Text(L10n.text("The project files and saved sessions will be deleted from this device."))
         }
+    }
+
+    private func changeContracts(_ choice: AdaScriptContractMode?) {
+        guard choice == nil || !isBusy else {
+            return
+        }
+        do {
+            let url = try MobileAdaScriptProjectService.projectURL(for: projectID)
+            var project = try ProjectSystem.loadProject(at: url)
+            if let choice {
+                project.build.adaScriptContracts = choice
+                try ProjectSystem.saveProject(project, at: url)
+            }
+            policy = project.build.adaScriptContracts
+            errorMessage = ""
+        } catch { errorMessage = error.localizedDescription }
     }
 
     private func settingsButton(_ title: String, color: Color, showsChevron: Bool = false, action: @escaping () -> Void) -> some View {

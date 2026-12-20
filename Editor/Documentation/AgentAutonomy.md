@@ -45,6 +45,37 @@ until the live authoring and repair scenario succeeds.
 
 ## Live evaluation
 
+For new 3D games, derive the asset roles from the brief, the actions players
+take and the feedback they need. Check theme, style and intended use against
+the Ada Asset Store snapshot. Assemble a compatible set before building and
+generate only the remaining gaps. Keep this rule shared across genres.
+Use the example read action with the adventure recipe, or with
+`store3d/station/player,key` for an ordinary selection. Include every needed
+role in one read. Add `+silent` to omit audio or `+store` to require coverage.
+Use returned paths as `@res://` references without the leading `Assets/`.
+For ordinary authoring, stage missing assets with a generator using the role
+as the filename stem. Apply files and scene operations together with the
+project apply action. A refusal ends the import. Do not generate replacements.
+
+For example, try `store3d/station/hud_pause,hud_audio_on,hud_phase_jump`.
+The current snapshot supplies pause and audio icons from Kenney. The phase
+jump is a gap. Check the returned files and gaps again on each new brief.
+
+Check the listing IDs, dependencies, adaptations and gaps in
+`Docs/Store.json.txt` against actual use after exporting and reopening.
+Record lookup and file transfer time in the first playable measurement.
+Report a failed transfer separately from an unsupported role. Describe
+what was reused, generated and verified in the creator's language.
+
+For 3D creation use the [one-prompt trials](../../specs/046-playground-one-shot-3d/briefs.json)
+with the [approved criteria](../../specs/046-playground-one-shot-3d/spec.md).
+Send one language field alone per trial from a new single-player 3D Build project.
+Keep the expected behavior outside model context. Compare baseline and candidate
+on the same provider and device. Keep cold starts separate. Record the first
+playable revision, repair attempts, rounds, elapsed time, outcomes, retry,
+both HUD sizes and real-time audio/video. A replay of tool calls only checks
+orchestration. The automatic W input check establishes movement only.
+
 Use an authenticated local development Cloud and select Local Codex in Settings.
 Create a separate QA project from the ordinary composer; preserve existing user
 projects. Give a game brief without JSON, component IDs or copied implementation:

@@ -9,7 +9,12 @@ import {
   MobileProjectNavigation,
   ProjectSections,
 } from "./ui/project-navigation.jsx";
-import { Settings, History, LeaveProject } from "./ui/dialogs.jsx";
+import {
+  Settings,
+  ProjectSettings,
+  History,
+  LeaveProject,
+} from "./ui/dialogs.jsx";
 import { AnnotationLayer } from "./ui/annotations.jsx";
 import { t, languagePreference, resolveLanguage } from "./localization.js";
 import { installNavigation } from "./navigation.js";
@@ -239,6 +244,7 @@ function App() {
           request={s.repository.openForm}
         />
       )}
+      {s.document && s.projectSettings && <ProjectSettings />}
       {s.settings && <Settings />}
       {s.history && <History />}
       {s.leavePrompt && <LeaveProject />}

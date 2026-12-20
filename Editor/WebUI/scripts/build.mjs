@@ -6,9 +6,11 @@ import { mkdir, copyFile, readFile, cp, writeFile } from "node:fs/promises";
 import { agentResources } from "./agent-resources.mjs";
 import { inspectLocalization } from "./check-localization.mjs";
 import { starterAssets } from "./starter-assets.mjs";
+import { publishStore } from "./store-pack.mjs";
 import { starterAssetFile } from "../src/playground-starter.js";
 await mkdir("dist", { recursive: true });
 await agentResources("dist");
+await publishStore("dist");
 await writeFile(
   `dist/${starterAssetFile}`,
   JSON.stringify(await starterAssets()),

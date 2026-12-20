@@ -37,6 +37,56 @@ controller uses the dimensions of the starter floor. When resizing the
 floor, update the corresponding setting in the script. Save or export the
 project as ZIP to take these editable files with the scene.
 
+### Make a third-person game with one request
+
+Open **Create** in a desktop browser with WebGPU and a connected assistant.
+Choose **3D**, **Single player** and Build. Send a short description in English
+or Russian. For example, try “Make a night forest where I collect five fireflies
+to light a beacon.” Leave attachments and explicitly selected workflows empty
+for this first request. Approve the project import if you use Ask mode.
+
+The assistant can assemble a collection game, a jumping course or an escape
+from a pursuer. It can choose a straight, curved or zigzag route, two to ten
+items or segments, a midway checkpoint for jumps, or a key for an escape.
+Available settings include forest, ice, lava, rooftops, ruins and a space station.
+Try “Jump between four rooftops and save my place on the blue roof.”
+Other ideas still use the general authoring tools. Providers must support
+reading and applying browser examples to use these adventures.
+
+Choose **Play** and click the game to focus it and allow audio. Use **WASD**
+or arrows to move, **Shift** to sprint, **Space** to jump and **R** to restart.
+Each firefly disappears once. Watch the counter advance from zero to five and
+the beam appear at the beacon. Restart restores the pickups. The first import
+checks movement in Play and returns to the editor. Listen for music and short
+reward sounds yourself. Ask for a silent game if you prefer no audio.
+
+Stop and move a pickup under **Treasures**. Run again to collect it at its
+new position. The game keeps its rules in `Sources/Adventure.ada`, display
+bindings in `Sources/Feedback.ada`, interface in `Assets/UI/Quest.ui` and
+the generated score in `Assets/Audio` when needed. A movement check
+does not validate the full route, appearance or soundtrack. Generation time
+depends on the provider and browser, especially on first load.
+
+#### Find and replace the assets
+
+The assistant checks a curated, dated selection of free CC0 packs from Ada
+Asset Store before making missing artwork or audio. For the forest, look
+under `Assets/Store` for the Mini Forest archer, trees and an animated insect.
+The game adds the glow and collection rules. A station can use SpacyLoop.
+Without a suitable music loop the game can compose one locally. Ask for
+Store-only media to stop the import if a required role cannot be filled.
+A failed download says nothing about availability in the full Store.
+
+Open `Docs/Store.json.txt` to see the source listing, author, license,
+original filename, local path, conversions and gaps. To change one firefly,
+expand its group under **Treasures** and replace the child model. Keep the
+pickup on its parent. When replacing a character, update the animation names
+in `QuestSettings` to match the new rig and check its feet in Play.
+
+Undo the import to recover the starter. For a portable copy, export the
+project ZIP, reopen it in Playground and press **Play**. It contains the
+selected assets, textures and credits. It needs no connection to the Store.
+
 ### Frame rate in debug Playground builds
 
 Set `ADA_PLAYGROUND_DEBUG=1` when building the WebUI with `pnpm build`, or
@@ -406,8 +456,8 @@ actual cost. Interrupted tool calls are not blindly replayed on return.
 
 ### Shared agent workspace and A2UI
 
-The browser agent uses the native Studio workflow sources: the build exports all
-19 bundled skills, the native A2UI prompt as `ada-chat-ui`, offline documentation,
+The browser agent uses the native Studio workflow sources: the build exports
+bundled skills, the native A2UI prompt as `ada-chat-ui`, offline documentation,
 API declarations and complete example sources. Read them through `editor.skills.*`,
 `editor.docs.*`, `editor.api.describe`, `editor.components.describe` and
 `editor.examples.*` (provider function names replace dots with underscores).
@@ -524,3 +574,15 @@ while testing project editing.
 In a Cloud environment with ChatGPT plan access, sign in to Ada Cloud and open **Your assistant → ChatGPT plan**. Choose **Continue with ChatGPT**, finish in the authorization window, and return to the open workspace. Select a model listed for the plan. **Manage usage** opens your ChatGPT usage settings. If authorization expires, or you declined permission, connect again from **Your assistant**. **Disconnect** removes the connection.
 
 This mode uses eligible plan requests. Ada AI credits, the existing API key mode, and local development Codex each have their own provider selection. Hosted image generation is unavailable in this mode. The local fixture validates Studio behavior without exercising actual plan limits or billable usage.
+
+## Check AdaScript in the browser
+
+Use **Project settings** in project navigation to choose Auto, Whole project or Off. Undo restores the previous
+choice. The policy follows the project when you reopen it. Viewer sessions cannot edit this setting.
+
+When the player and provider support draft checks, the agent can use `editor_adascript` actions
+`context` and `check` to inspect a rule and check one or more files together. For example, replace
+a string passed to an integer parameter with the intended number, then recheck the complete draft.
+These read-only operations use the existing player compiler bridge. They do not start Play or add an Undo step.
+The full bridge request must fit in 1 MiB. If the bridge is unavailable, update the player and verify the
+provider catalog. A saved edit still needs a build and gameplay checks.

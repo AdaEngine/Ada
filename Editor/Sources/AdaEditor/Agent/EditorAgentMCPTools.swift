@@ -47,7 +47,10 @@ final class EditorAgentMCPTools {
     private init() {}
 
     func activate(_ viewModel: EditorViewModel) {
-        if self.viewModel !== viewModel { workspaceGeneration &+= 1 }
+        if self.viewModel !== viewModel {
+            workspaceGeneration &+= 1
+            EditorAgentGravityMCPTools.shared.drafts.reset()
+        }
         self.viewModel = viewModel
         #if os(macOS) || os(Windows) || os(Linux)
         EditorCLIWorkspaceServer.shared.start(for: viewModel)
@@ -59,6 +62,7 @@ final class EditorAgentMCPTools {
             return
         }
         workspaceGeneration &+= 1
+        EditorAgentGravityMCPTools.shared.drafts.reset()
         self.viewModel = nil
         #if os(macOS) || os(Windows) || os(Linux)
         EditorCLIWorkspaceServer.shared.stop()

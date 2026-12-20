@@ -250,7 +250,7 @@ struct AdaScriptSyntaxParser {
                 var valueParser = AdaScriptAnnotationValueParser(annotation: nameToken.text, tokens: tokens, range: (index + 3)..<closeIndex)
                 let parsed = valueParser.parse()
                 values = parsed.values
-                problem = parsed.problem
+                problem = ["requires", "ensures"].contains(nameToken.text) ? nil : parsed.problem
                 endIndex = closeIndex
             } else {
                 problem = "unterminated @\(nameToken.text) annotation"
@@ -931,7 +931,7 @@ extension AdaScriptSyntaxParser {
             let target: AdaScriptAnnotationUse.Target
             if parentheses > 0 {
                 target = .parameter
-            } else if name == "strict", owner == nil, !(keyword == "func" || keyword == "var" || keyword == "const") {
+            } else if ["strict", "contracts"].contains(name), owner == nil {
                 target = .module
             } else {
                 switch keyword {

@@ -1,4 +1,32 @@
 public enum AdaScriptSchemaParser {
+    /// One ordered, validated projection for consumers that need the full runtime contract.
+    public struct RuntimeMetadata: Equatable, Sendable {
+        public internal(set) var schemas: [AdaScriptDataSchema] = []
+        public internal(set) var networkCommands: [AdaScriptNetworkCommandSchema] = []
+        public internal(set) var resourceBindings: [AdaScriptResourceBinding] = []
+        public internal(set) var remoteCommandBindings: [AdaScriptRemoteCommandBinding] = []
+        public internal(set) var rpcMethodBindings: [AdaScriptRPCMethodBinding] = []
+        public internal(set) var systemCapabilities: [AdaScriptSystemCapabilities] = []
+    }
+
+    public static func runtimeMetadata(sources: [AdaScriptCompilerSource]) throws -> RuntimeMetadata {
+        let enums = try collectEnums(sources)
+        var metadata = RuntimeMetadata()
+        for source in sources.sorted(by: { $0.path < $1.path }) {
+            var parser = Parser(source: source.source, path: source.path, enums: enums)
+            let output = try parser.parse()
+            metadata.schemas += output.schemas
+            metadata.networkCommands += output.networkCommands
+            metadata.resourceBindings += output.resourceBindings
+            metadata.remoteCommandBindings += output.remoteCommandBindings
+            metadata.rpcMethodBindings += output.rpcMethodBindings
+            metadata.systemCapabilities += output.systemCapabilities
+        }
+        try validateSchemas(metadata.schemas)
+        try validateCommands(metadata.networkCommands)
+        return metadata
+    }
+
     /// Collects every script `enum` (`enum Name { a, b = 2, c }`) so schema fields can name them.
     /// Only the case names matter to schemas; explicit raw values are accepted and ignored.
     static func collectEnums(_ sources: [AdaScriptCompilerSource]) throws -> [String: [String]] {
@@ -30,6 +58,11 @@ public enum AdaScriptSchemaParser {
             schemas += try parser.parse().schemas
         }
 
+        try validateSchemas(schemas)
+        return schemas
+    }
+
+    private static func validateSchemas(_ schemas: [AdaScriptDataSchema]) throws {
         var ids = Set<String>()
         var names = Set<String>()
         for schema in schemas {
@@ -49,7 +82,6 @@ public enum AdaScriptSchemaParser {
                 }
             }
         }
-        return schemas
     }
 
     public static func parseResourceBindings(sources: [AdaScriptCompilerSource]) throws -> [AdaScriptResourceBinding] {
@@ -69,6 +101,11 @@ public enum AdaScriptSchemaParser {
             var parser = Parser(source: source.source, path: source.path, enums: enums)
             schemas += try parser.parse().networkCommands
         }
+        try validateCommands(schemas)
+        return schemas
+    }
+
+    private static func validateCommands(_ schemas: [AdaScriptNetworkCommandSchema]) throws {
         var ids = Set<String>()
         var names = Set<String>()
         for schema in schemas {
@@ -79,7 +116,6 @@ public enum AdaScriptSchemaParser {
                 throw AdaScriptSchemaError.duplicateName(schema.name)
             }
         }
-        return schemas
     }
 
     public static func parseRemoteCommandBindings(sources: [AdaScriptCompilerSource]) throws -> [AdaScriptRemoteCommandBinding] {
@@ -177,7 +213,6 @@ struct Annotation {
     let arguments: [String: Literal]
     let name: String
     let positionalArguments: [Literal]
-
 }
 
 enum Literal {
@@ -240,7 +275,7 @@ struct Parser {
     var explicitResourceAccess: [String: AdaScriptResourceBinding.Access] = [:]
 
     init(source: String, path: String, enums: [String: [String]] = [:]) {
-        var lexer = Lexer(source: source)
+        var lexer = Lexer(source: AdaScriptContractReport.erase(source))
         self.tokens = lexer.lex()
         self.enums = enums
         self.path = path

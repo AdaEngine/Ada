@@ -91,6 +91,7 @@ final class EditorSettingsWindowViewModel {
     var scannedBuildPlatforms: Set<EditorBuildPlatform> = []
     @ObservationIgnored let buildToolDiscovery = EditorBuildToolDiscovery()
     var inputBindingsDraft: EditorInputBindingsDraft
+    var adaScriptContracts: AdaScriptContractMode
     var adaScriptTypeChecking: AdaScriptTypeCheckingMode
     var runtimeDraft: EditorRuntimeSettingsDraft
     var runtimeSettings: AdaProjectRuntime
@@ -114,6 +115,7 @@ final class EditorSettingsWindowViewModel {
         self.keywordFontWeight = editorViewModel?.workbench.keywordFontWeight ?? .bold
         self.codePalettePreset = EditorCodePalettePreset.matching(editorViewModel?.workbench.codeColorPalette ?? .godot)
         self.inputBindingsDraft = Self.loadInputBindings(from: editorViewModel)
+        self.adaScriptContracts = Self.loadContracts(from: editorViewModel)
         self.adaScriptTypeChecking = Self.loadTypeChecking(from: editorViewModel)
         self.runtimeSettings = runtimeSettings
         self.runtimeDraft = EditorRuntimeSettingsDraft(runtime: runtimeSettings)
@@ -167,6 +169,7 @@ final class EditorSettingsWindowViewModel {
             codePalettePreset = EditorCodePalettePreset.matching(workbench.codeColorPalette)
         }
         inputBindingsDraft = Self.loadInputBindings(from: editorViewModel)
+        adaScriptContracts = Self.loadContracts(from: editorViewModel)
         adaScriptTypeChecking = Self.loadTypeChecking(from: editorViewModel)
         runtimeSettings = Self.loadRuntimeSettings(from: editorViewModel)
         runtimeDraft = EditorRuntimeSettingsDraft(runtime: runtimeSettings)
@@ -329,6 +332,7 @@ final class EditorSettingsWindowViewModel {
                     runtime: runtimeSettings,
                     inputActions: actions,
                     adaScriptTypeChecking: adaScriptTypeChecking,
+                    adaScriptContracts: adaScriptContracts,
                     buildSystem: buildSystem
                 )
             } else {
@@ -353,6 +357,13 @@ final class EditorSettingsWindowViewModel {
             return AdaProjectRuntime()
         }
         return project.runtime
+    }
+
+    private static func loadContracts(from editor: EditorViewModel?) -> AdaScriptContractMode {
+        guard let url = editor?.projectURL else {
+            return .auto
+        }
+        return (try? ProjectSystem.loadProject(at: url).build.adaScriptContracts) ?? .auto
     }
 
     private static func loadTypeChecking(from editorViewModel: EditorViewModel?) -> AdaScriptTypeCheckingMode {

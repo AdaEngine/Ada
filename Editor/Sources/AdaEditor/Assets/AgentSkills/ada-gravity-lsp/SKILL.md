@@ -6,6 +6,8 @@ allowed-tools: files.read, files.write, editor.project.context, editor.gravity.d
 
 # Gravity LSP
 
+For AdaScript, follow the contract policy in `ada-coding`. When available, read `editor.adascript.context` and check drafts with `editor.adascript.check` before saving. Keep the project setting unchanged. A contract warning means the compiler could not prove an obligation.
+
 - Use the opened document when the agent is editing it; pass a project-relative `path` for another `.ada` or `.gravity` file.
 - Use `editor.gravity.diagnostics` after source changes and before calling a change validated. These are language-service diagnostics; use the AdaScript build workflow separately for project-level validation.
 - Use `editor.gravity.completion`, `editor.gravity.hover`, and `editor.gravity.definition` to ask the same project-aware Gravity workspace service used by AdaEditor.

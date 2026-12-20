@@ -83,7 +83,7 @@ struct EditorAdaScriptTestRunner {
         let results: [AdaScriptTestResult]
         do {
             let plugin = try AdaScriptPlugin(
-                sources: sources,
+                sources: AdaScriptContractReport.prepare(sources, mode: project.build.adaScriptContracts),
                 name: project.project.name ?? projectURL.lastPathComponent,
                 includeTests: true,
                 testTimeout: testTimeout

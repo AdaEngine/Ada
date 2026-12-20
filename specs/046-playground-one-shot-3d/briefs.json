@@ -1,0 +1,44 @@
+[
+  {
+    "id": "collect-forest",
+    "family": "collect",
+    "ru": "Сделай 3D-игру в ночном лесу. Собери пять светлячков, чтобы зажечь маяк.",
+    "en": "Make a 3D game in a forest at night. Collect five fireflies to light the beacon.",
+    "check": "Distinct glowing pickups in a dark forest. Four leave the beacon dark. The fifth lights it and wins."
+  },
+  {
+    "id": "collect-ice",
+    "family": "collect",
+    "ru": "Хочу бегать по ледяной бухте, найти три батарейки и запустить ракету.",
+    "en": "Let me run around an icy bay, find three batteries and launch a rocket.",
+    "check": "The icy shore and rocket are visible. The rocket stays put with two batteries, then lifts off after three."
+  },
+  {
+    "id": "parkour-lava",
+    "family": "parkour",
+    "ru": "Сделай паркур над лавой. Перепрыгни по камням до флага, упал — начинай заново.",
+    "en": "Make a parkour course over lava. Jump across rocks to the flag. Fall in and start over.",
+    "check": "Land on separated rocks. A miss reaches lava and resets to spawn. Touch the flag to win."
+  },
+  {
+    "id": "parkour-roofs",
+    "family": "parkour",
+    "ru": "Прыгай по крышам до вертолётной площадки. На синей крыше сделай чекпоинт.",
+    "en": "Jump across rooftops to the helipad. Put a checkpoint on the blue roof.",
+    "check": "A fall before the blue roof resets to spawn. A later fall returns to the blue roof. Landing on the helipad wins."
+  },
+  {
+    "id": "escape-ruins",
+    "family": "escape",
+    "ru": "Убеги от каменного стража через ворота древних руин. Если догонит, ты проиграл.",
+    "en": "Escape a stone guardian through the gate of an ancient ruin. If it catches you, you lose.",
+    "check": "The guardian moves toward the player. Waiting leads to capture. A reachable route through the ruin gate wins."
+  },
+  {
+    "id": "escape-station",
+    "family": "escape",
+    "ru": "На космической станции за мной гонится дрон. Найди ключ и успей в спасательную капсулу.",
+    "en": "A drone is chasing me on a space station. Find the key and reach the escape pod in time.",
+    "check": "The drone can catch the player. The pod refuses entry without the key. Reaching it with the key wins."
+  }
+]

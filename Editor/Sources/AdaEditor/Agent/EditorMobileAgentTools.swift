@@ -24,7 +24,26 @@ enum EditorMobileAgentTools {
             "line": .object(["type": "integer", "minimum": 0]),
             "character": .object(["type": "integer", "minimum": 0, "description": "Zero-based UTF-16 column."]),
         ]
+        let text: Value = .object(["type": "string"])
+        func entries(_ first: String, _ second: String) -> Value {
+            let item: Value = .object([
+                "type": "object", "properties": .object([first: text, second: text]),
+                "required": .array([.string(first), .string(second)]), "additionalProperties": false
+            ])
+            return .object(["type": "array", "items": item])
+        }
         return [
+            tool(
+                "editor.adascript.context",
+                "Get effective contract policy, symbol facts and draft revision.",
+                ["symbol": text, "conditions": text, "examples": entries("input", "expected")]
+            ),
+            tool(
+                "editor.adascript.check",
+                "Check complete proposed sources without saving or executing.",
+                ["revision": text, "files": entries("path", "content")],
+                ["revision", "files"]
+            ),
             tool("editor.scene.list", "List project scenes for interactive chat tools."),
             tool("editor.scene.get", "Read a project scene, entity/component payloads and current revision before creating a chat tool.", ["path": path], ["path"]),
             tool("editor.project.context", "Read project configuration, runtime capabilities, and available debugging tools."),

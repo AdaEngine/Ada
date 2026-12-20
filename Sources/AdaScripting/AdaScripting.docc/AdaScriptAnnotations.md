@@ -1,7 +1,6 @@
 # Ada Script Annotation Reference
 
-Choose an annotation by the declaration it describes. Annotation arguments
-are literals, identifiers, or lists of those values, not runtime expressions.
+Choose an annotation by the declaration it describes. Most annotation arguments are literals, identifiers or lists. Compile-time contracts also accept restricted Boolean expressions.
 The same spelling can have different roles: `@component` declares a struct,
 while `@component(required: true)` binds an existing component to a scriptable
 instance.
@@ -13,6 +12,20 @@ source file. It does not change runtime representation or require the rest of
 the project to use static types. An explicit `Any` annotation keeps a value
 dynamic inside a strict file. Project-wide strict checking is configured by
 `build.adaScriptTypeChecking` in `.ada/project.json`.
+
+## Contracts on typed synchronous free functions
+
+Place `@contracts` at file start under Auto. Use the independent project setting described in
+<doc:AdaScriptLanguage> to check all files or turn off the checks. The compiler strips these annotations before execution.
+
+- `@requires(health >= 0)` describes a caller obligation. Use parameter names.
+- `@ensures(result <= health)` describes each normal return. Only postconditions can refer to `result`.
+- `@pure` rejects known external state changes and effects. Keep entity updates in the owning system.
+- `@noAlloc` checks script heap construction, including temporary lists in called helpers. It does not measure VM internals or garbage collection.
+
+Repeat conditions to require all of them. Use integer and Boolean values, comparisons, Boolean operators
+and safe addition or subtraction. Calls inside a condition are unsupported. Unknown values, overflow and
+opaque helper effects can prevent verification. Read unverified warnings before relying on a rule.
 
 ## Suspension policy
 

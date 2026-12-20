@@ -1,4 +1,16 @@
 {
+  "Invalid AdaScript contracts setting": "Недопустимый режим контрактов AdaScript",
+  "Refresh AdaScript context and check the draft again.": "Обновите контекст AdaScript и снова проверьте черновик.",
+  "Change AdaScript contracts in project settings.": "Измените режим контрактов AdaScript в настройках проекта.",
+  "AdaScript contracts": "Контракты AdaScript",
+  "ADASCRIPT CONTRACTS": "КОНТРАКТЫ ADASCRIPT",
+  "TYPE CHECKING": "ПРОВЕРКА ТИПОВ",
+  "Type Checking": "Проверка типов",
+  "Auto": "Авто",
+  "Whole project": "Весь проект",
+  "The agent adds @contracts to new gameplay rule files. The compiler checks only marked files.": "Агент добавляет @contracts в новые файлы с игровыми правилами. Компилятор проверяет только отмеченные файлы.",
+  "The compiler checks contracts in all files. The agent adds conditions to new gameplay rules.": "Компилятор проверяет контракты во всех файлах. Агент добавляет условия к новым игровым правилам.",
+  "Contract checks are off. The agent leaves existing annotations in place and adds no new ones.": "Контракты не проверяются. Агент сохраняет прежние аннотации и не добавляет новые.",
   "Wide screen": "Широкий экран",
   "Desktop": "Десктоп",
   "Tablet": "Планшет",
@@ -4137,5 +4149,6 @@
   "Preview Device": "Устройство предпросмотра",
   "Close Preview": "Закрыть предпросмотр",
   "Switch Project: {0}": "Сменить проект: {0}",
-  "Project Navigator View": "Вид навигатора проекта"
+  "Project Navigator View": "Вид навигатора проекта",
+  "Unsupported AdaScript source selection": "Выбор файлов AdaScript не поддерживается"
 }

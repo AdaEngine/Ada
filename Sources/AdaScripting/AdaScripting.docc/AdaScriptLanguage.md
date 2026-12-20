@@ -54,6 +54,41 @@ access, and return values before the module runs. Use `Any` for an intentional
 dynamic boundary. Untyped code and projects using `"dynamic"` keep normal
 Ada Script runtime behavior.
 
+## Compile-time contracts
+
+In Project Settings, open Type Checking and choose **AdaScript contracts**. You can also set
+`build.adaScriptContracts` in `.ada/project.json`. This setting is independent of strict typing.
+
+| Setting | Which files are checked | What the agent writes |
+| --- | --- | --- |
+| Auto (`auto`, the default) | Files starting with `@contracts`, optionally alongside `@strict` | Adds the marker to new rule files and their new callers |
+| Whole project (`project`) | Every project source | Writes conditions without a redundant marker |
+| Off (`off`) | None, even with a file marker | Preserves prior annotations and adds none |
+
+Changing the setting leaves the code intact. A function can state what callers must supply and what each normal return promises.
+
+~~~ada
+@contracts
+@requires(health >= 0)
+@ensures(result >= 0)
+@ensures(result <= health)
+@pure
+@noAlloc
+func damage(health: Int, amount: Int) -> Int {
+    if (amount <= 0) { return health; }
+    if (amount >= health) { return 0; }
+    return health - amount;
+}
+~~~
+
+In another checked function, `damage(-1, 2)` is an error. For `damage(h, 2)` with unknown health,
+the compiler reports an unverified condition. A guard such as `if (h < 0) { return 0; }` before
+the call supplies the missing fact. Make sure that returning zero is appropriate for the game.
+
+Checks run during source analysis and compilation. They add no runtime assertions. Exercise the
+behavior separately. For example, `damage(5, -1)` should return 5 and `damage(5, 7)` should return 0.
+See <doc:AdaScriptAnnotations> for the scope of each check.
+
 ## Imports
 
 Files with discovery annotations such as `@system` are module roots. Import a

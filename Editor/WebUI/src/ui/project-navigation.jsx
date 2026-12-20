@@ -61,6 +61,21 @@ export function ProjectSections({ studio, compact = false, onChoose }) {
           })}
       </nav>
       <div className="rail-bottom">
+        {studio.document && (
+          <Button
+            type="button"
+            icon="code"
+            label={t("Project settings")}
+            onClick={(event) => {
+              studio.projectSettingsTrigger = event.currentTarget;
+              onChoose?.();
+              studio.projectSettings = true;
+              studio.emit();
+            }}
+          >
+            {compact && t("Project settings")}
+          </Button>
+        )}
         <Button
           type="button"
           icon="settings"

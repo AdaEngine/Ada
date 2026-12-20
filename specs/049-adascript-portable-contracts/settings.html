@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ada Studio · AdaScript · 049</title>
+<style>
+:root {color-scheme:dark; font: 14px/1.45 system-ui; color:#dfe1e5; background:#18191d;
+ --surface:#27292e; --muted:#8b919b; --border:#42464e; --blue:#3574f0; --info:#8db4ff}
+*{box-sizing:border-box}
+body{max-width:1070px;margin:auto;padding:clamp(12px,3vw,34px)}
+header,footer,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{margin-bottom:20px} header b{font-size:17px}
+main{display:grid;grid-template-columns: minmax(0,1.42fr) minmax(0,1fr);gap:22px}
+aside{display:grid;gap:20px}
+article{min-width:0}section{background:#1e1f22;border:1px solid var(--border);border-radius:8px;padding:20px}
+h1,h2,p{margin:0}h1{font-size:16px;font-weight:600;margin-bottom:20px}
+h2{font-size:12px;font-weight:500;letter-spacing:.04em;color:var(--info);padding-bottom:9px;border-bottom:1px solid var(--border);margin-bottom:11px}
+small{font-size:12px;display:block;color:#a7abb4;margin-bottom:8px}
+p{font-size:13px;color:#b9bdc6;margin-top:9px;overflow-wrap:anywhere}
+button,select{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--border);border-radius:6px;min-height:32px;cursor:pointer;padding:4px 11px}
+button:enabled:hover, select:hover{border-color:var(--info)}button:active{background:#18191d}
+button:disabled,select:disabled{opacity:.55;cursor:default}
+button:focus-visible,select:focus-visible{outline:2px solid var(--info);outline-offset:3px}
+.group{display:flex;gap:8px;flex-wrap:wrap}
+.group button{font-size:13px;flex:0 1 auto}
+button[aria-pressed=true]{background:rgba(53,116,240,.22);border-color:#3574f0;font-weight:600;box-shadow:inset 0 -2px #8db4ff}
+.desk .rule{margin-top:24px}
+.desk .help{min-height:65px}
+footer{padding-top:14px;border-top:1px solid var(--border);margin-top:14px}
+footer button{background:#3574f0;color:white}
+output{font-size:13px;color:#74d8a1}
+.mobile{padding:16px}.mobile h1{margin-bottom:14px}
+.mobile .rule{padding:16px;background:var(--surface);border-radius:12px}
+.mobile .group button{background-color:#1e1f22;min-height:46px;min-width:48px;flex:auto;font-size:14px}
+.mobile .group button[aria-pressed=true]{background:rgba(53,116,240,.22)}
+h3{font-size:14px;margin:0 0 12px;font-weight:600}
+.web{background:#171819;color:#e9e9ed;font-family:Inter,"Segoe UI",Arial,sans-serif}
+.web select{width:100%;padding:8px;background:#101112;border-color:#42464e}
+.web select:focus-visible{outline-color:#8b80f9}
+.web label{display:block;font-size:14px;margin-bottom:8px}
+.web p,.mobile p{min-height:3em}
+#note{margin-top:18px;color:#b9bdc6}
+@media (max-width:790px){main{grid-template-columns:1fr}}
+@media (pointer:coarse),(max-width:600px){button,select{min-height:44px;min-width:44px}}
+</style>
+<header><b>Ada Studio · AdaScript</b><button id="lang" type="button">English</button></header>
+<main>
+<article><small data-t="desktop"></small>
+<section class="desk">
+<h1 data-t="runtime"></h1>
+<h2 data-t="type"></h2>
+<div class="group" id="types" role="group" aria-labelledby="type-label"></div>
+<p id="type-help"></p>
+<div class="rule">
+<h2 data-t="contracts" id="dc"></h2>
+<div class="group" id="desktop" role="group" aria-labelledby="dc"></div>
+<p class="help" id="desktop-help" aria-live="polite"></p>
+</div>
+<footer><output id="saved" aria-live="polite"></output><button type="button" id="save" data-t="save"></button></footer>
+</section>
+</article>
+<aside>
+<article><small data-t="mobile"></small>
+<section class="mobile">
+<h1 data-t="settings"></h1>
+<div class="rule"><h3 data-t="title" id="mc"></h3>
+<div id="mobile" class="group" role="group" aria-labelledby="mc"></div>
+<p id="mobile-help" aria-live="polite"></p></div>
+</section></article>
+<article><small data-t="web"></small>
+<section class="web"><h1 data-t="settings"></h1>
+<label for="web" data-t="title"></label><select id="web"></select>
+<p id="web-help" aria-live="polite"></p>
+</section></article>
+</aside>
+</main>
+<p id="note" data-t="note"></p>
+<script>
+const $=id=>document.getElementById(id);
+const copy={
+ ru:{desktop:"Desktop",mobile:"iOS",web:"Web",runtime:"Настройки проекта / Среда выполнения",settings:"Настройки проекта",
+ type:"ПРОВЕРКА ТИПОВ",contracts:"КОНТРАКТЫ ADASCRIPT",title:"Контракты AdaScript",save:"Сохранить",
+ types:["Динамическая","Строгая"],typeHelp:["Для строгой проверки отдельного файла добавьте @strict.","Типы проверяются во всех файлах проекта."],
+ modes:["Авто","Весь проект","Выкл."],help:["Агент добавляет @contracts в новые файлы с игровыми правилами. Компилятор проверяет только отмеченные файлы.","Компилятор проверяет контракты во всех файлах. Агент добавляет условия к новым игровым правилам.","Контракты не проверяются. Агент не добавляет новые условия. Существующие аннотации сохраняются."],
+ saved:"Сохранено",dirty:"Есть изменения",note:"Макет 049. Выберите режим в любом из трёх окон. На компьютере нажмите «Сохранить». Изменения действуют только в этом макете."},
+ en:{desktop:"Desktop",mobile:"iOS",web:"Web",runtime:"Project settings / Runtime",settings:"Project settings",
+ type:"TYPE CHECKING",contracts:"ADASCRIPT CONTRACTS",title:"AdaScript contracts",save:"Save",
+ types:["Dynamic","Strict"],typeHelp:["Use @strict to check one file.","Types are checked across the project."],
+ modes:["Auto","Whole project","Off"],help:["The agent adds @contracts to new gameplay rule files. The compiler checks only marked files.","The compiler checks contracts in all files. The agent adds conditions to new gameplay rules.","Contract checks are off. The agent leaves existing annotations in place and adds no new ones."],
+ saved:"Saved",dirty:"Unsaved changes",note:"Preview 049. Select a mode in any view. On desktop choose Save. Changes apply only to this preview."}
+};
+let lang="ru", mode=0, draft=0, type=0, savedType=0;
+function make(id,items,choose){
+ items.forEach((value,i)=>{const entry=document.createElement(id==="web"?"option":"button");entry.textContent=value;
+ if(id==="web")entry.value=i;else entry.onclick=()=>{choose(i);paint()};$(id).append(entry)})
+}
+make("desktop",copy.ru.modes,i=>draft=i);
+make("types",copy.ru.types,i=>type=i);
+make("mobile",copy.ru.modes,i=>mode=draft=i);
+make("web",copy.ru.modes);
+$("web").onchange=event=>{mode=draft=Number(event.target.value);paint()};
+$("save").onclick=()=>{mode=draft;savedType=type;paint()};
+$("lang").onclick=()=>{lang=lang==="ru"?"en":"ru";paint()};
+function paint(){
+ const t=copy[lang];document.documentElement.lang=lang;
+ document.querySelectorAll("[data-t]").forEach(node=>node.textContent=t[node.dataset.t]);
+ $("lang").textContent=lang==="ru"?"English":"Русский";
+ document.querySelector("[data-t=type]").id="type-label";
+ for(const [id,value] of Object.entries({desktop:draft,mobile:mode,types:type,web:mode})){
+  Array.from($(id).children).forEach((el,i)=>{el.textContent=(id==="types"?t.types:t.modes)[i];
+   if(id!=="web") el.setAttribute("aria-pressed",String(i===value))});
+  if(id!=="types") $(id+"-help").textContent=t.help[value];
+ }
+ $("web").value=String(mode); $("type-help").textContent=t.typeHelp[type];
+ const dirty=mode!==draft||savedType!==type;$("save").disabled=!dirty;
+ $("saved").textContent=dirty?t.dirty:t.saved;$("saved").style.color=dirty?"#edba76":"#74d8a1";
+}
+paint()
+</script>
+</html>

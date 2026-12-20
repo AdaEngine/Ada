@@ -12,6 +12,9 @@ test("resource export ignores filesystem metadata without dropping skills or exa
   const root = await mkdtemp(path.join(os.tmpdir(), "studio-resources-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const relative of [
+    "Editor/WebUI/assets/quest/Adventure.ada",
+    "Editor/WebUI/assets/quest/Feedback.ada",
+    "Editor/WebUI/assets/quest/labels.json",
     "Editor/Sources/AdaEditor/Agent/EditorAgentA2UIModels.swift",
     "Editor/Sources/AdaEditor/Assets/Documentation/catalog.json",
     "Sources/AdaScriptCompilerCore/AdaScriptAPICatalog.swift",

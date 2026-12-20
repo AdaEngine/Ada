@@ -99,6 +99,12 @@ export function validate(snapshot) {
   if (total > 64 * 1024 * 1024)
     throw new LocalizedError("The project exceeds 64 MB");
   const meta = metadata(snapshot);
+  if (
+    meta.build &&
+    Object.hasOwn(meta.build, "adaScriptContracts") &&
+    !["auto", "project", "off"].includes(meta.build.adaScriptContracts)
+  )
+    throw new LocalizedError("Invalid AdaScript contracts setting");
   const startup = meta.runtime?.entry?.scene;
   if (
     meta.build?.system !== "adascript" ||

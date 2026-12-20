@@ -88,9 +88,10 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
             for source in sources { try AdaScriptCommunityLowerer.validate(source: source.source) }
         }
         let componentConstructors = AdaScriptComponentRuntime.linkedConstructors()
-        let dataSchemas = try AdaScriptSchemaParser.parse(sources: sources)
+        let metadata = try AdaScriptSchemaParser.runtimeMetadata(sources: sources)
+        let dataSchemas = metadata.schemas
         let runtimeComponents = AdaScriptComponentRuntime.runtimeDescriptors(schemas: dataSchemas)
-        let networkCommands = try AdaScriptSchemaParser.parseNetworkCommands(sources: sources)
+        let networkCommands = metadata.networkCommands
         let module = try GravityScriptModuleResolver.resolve(sources, includeTests: includeTests)
         let runtime: AnnotatedGravityRuntime
         do {
@@ -106,9 +107,9 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
             // The compiler's own errors come first; import findings explain a missing name they report.
             throw AdaScriptError.compilation(diagnostics + module.importDiagnostics)
         }
-        let resourceBindings = try AdaScriptSchemaParser.parseResourceBindings(sources: sources)
-        let remoteCommandBindings = try AdaScriptSchemaParser.parseRemoteCommandBindings(sources: sources)
-        let rpcMethodBindings = try AdaScriptSchemaParser.parseRPCMethodBindings(sources: sources)
+        let resourceBindings = metadata.resourceBindings
+        let remoteCommandBindings = metadata.remoteCommandBindings
+        let rpcMethodBindings = metadata.rpcMethodBindings
         let networkCommandNames = Set(networkCommands.map(\.name))
         if let unknownBinding = remoteCommandBindings.first(where: { !networkCommandNames.contains($0.commandName) }) {
             throw AdaScriptError.invalidManifest(
@@ -118,7 +119,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         if !module.importDiagnostics.isEmpty {
             throw AdaScriptError.compilation(module.importDiagnostics)
         }
-        let capabilities = try AdaScriptSchemaParser.parseSystemCapabilities(sources: sources)
+        let capabilities = metadata.systemCapabilities
         var plans = try AdaScriptSystemPlanBuilder.makePlans(
             from: runtime.annotations,
             pathsByFileID: module.pathsByFileID,
@@ -1372,8 +1373,11 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
     }
 
     private func callInterface(
-        key: String, implementation: AdaScriptSwiftConformance, method: String,
-        arguments: [ReflectedFieldValue], generation: AdaScriptInterfaceGeneration
+        key: String,
+        implementation: AdaScriptSwiftConformance,
+        method: String,
+        arguments: [ReflectedFieldValue],
+        generation: AdaScriptInterfaceGeneration
     ) throws -> ReflectedFieldValue {
         try AdaScriptRuntimeCoordinator.lock.withLock {
             let id = implementation.id

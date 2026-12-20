@@ -11,6 +11,15 @@ import MCP
 @MainActor
 final class EditorMobileAgentToolService {
     let projectURL: URL
+    private lazy var drafts = EditorAgentScriptDraft(projectURL: projectURL)
+    func verifyDraftWrite(_ revision: Value?) throws {
+        try drafts.verifyPolicy()
+        if let revision {
+            guard let text = revision.stringValue else { throw EditorAIError.invalidResponse }
+            try drafts.verify(text)
+        }
+    }
+
     private let workspace = GravityWorkspace()
     private let liveDiagnostics: @MainActor () -> [String]
     private let startPlay: (@MainActor () throws -> Void)?
@@ -63,7 +72,15 @@ final class EditorMobileAgentToolService {
             let artifact = try buildArtifact()
             let summary = "AdaScript compilation and all project scenes succeeded: \(artifact.report.sourceCount) source(s), \(artifact.report.systemCount) system(s)."
             record(stage: "build", message: summary, ok: true)
-            return result(ok: true, data: ["summary": summary, "verification": "compilation_and_scene_loading", "gameplayVerified": false])
+            let warnings = artifact.report.contractWarnings
+            let details = warnings.prefix(12).map { warning in
+                let location = "\(warning.path ?? ""):\((warning.range?.start.line ?? 0) + 1)"
+                return "\(location): \(warning.message.prefix(256))"
+            }
+            return result(ok: true, data: [
+                "summary": summary, "verification": "compilation_and_scene_loading", "gameplayVerified": false,
+                "contractWarnings": details, "contractWarningCount": warnings.count
+            ])
         } catch {
             let message = errorMessage(error)
             record(stage: "build", message: message, ok: false)
@@ -79,6 +96,7 @@ final class EditorMobileAgentToolService {
     }
 
     func finish() {
+        drafts.reset()
         runtime?.stop()
         runtime = nil
     }
@@ -118,6 +136,12 @@ final class EditorMobileAgentToolService {
 
     private func execute(name: String, arguments: [String: Value]) async throws -> [String: Any] {
         switch name {
+        case "editor.adascript.context", "editor.adascript.check":
+            let json = try await drafts.run(arguments, checking: name == "editor.adascript.check")
+            guard let result = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else {
+                throw ToolError("Invalid AdaScript draft report")
+            }
+            return result
         case "editor.scene.list":
             return ["scenes": EditorAgentSceneToolService(projectURL: projectURL).listScenes()]
         case "editor.scene.get":
@@ -453,5 +477,38 @@ final class EditorMobileAgentToolService {
     private struct ToolError: LocalizedError {
         let errorDescription: String?
         init(_ message: String) { errorDescription = message }
+    }
+}
+
+/// Retain failed autosaves only for the lifetime of the live document.
+@MainActor
+enum EditorMobileDraftBuffers {
+    private struct Entry {
+        weak var workbench: EditorWorkbenchViewModel?
+        let documentID: String
+    }
+
+    private static var failures: [String: Entry] = [:]
+
+    static func update(_ workbench: EditorWorkbenchViewModel, id: String, saved: Bool) {
+        guard let path = workbench.textDocument(id: id)?.absolutePath else {
+            return
+        }
+        failures[path] = saved ? nil : Entry(workbench: workbench, documentID: id)
+    }
+
+    static func current(in project: URL) throws -> [String: String] {
+        let root = project.resolvingSymlinksInPath().standardizedFileURL.path + "/"
+        failures = failures.filter { $0.value.workbench != nil }
+        var buffers: [String: String] = [:]
+        for (path, entry) in failures {
+            let url = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL
+            guard url.path.hasPrefix(root) else { continue }
+            guard let document = entry.workbench?.textDocument(id: entry.documentID) else {
+                throw EditorAgentScriptDraft.Problem("Current unsaved AdaScript text unavailable.")
+            }
+            buffers[String(url.path.dropFirst(root.count))] = document.content
+        }
+        return buffers
     }
 }

@@ -9,7 +9,8 @@ public enum AdaScriptNativeSourceBuilder {
         }
     }
 
-    public static func prepare(sources: [AdaScriptCompilerSource], constructors: [String: [String]]) throws -> [AdaScriptCompilerSource] {
+    public static func prepare(sources: [AdaScriptCompilerSource], constructors: [String: [String]], contracts: AdaScriptContractMode = .auto) throws -> [AdaScriptCompilerSource] {
+        try AdaScriptContractReport.analyze(sources: sources, mode: contracts).requireValid()
         let graph = try AdaScriptModuleGraph(sources: sources)
         let paths = try graph.order(roots: graph.sortedPaths)
         let problems = graph.semanticDiagnostics(scope: Set(paths))
@@ -17,13 +18,16 @@ public enum AdaScriptNativeSourceBuilder {
             throw NativeSourceError(problems.map { "\($0.path): \($0.message)" }.joined(separator: "\n"))
         }
         let sourceByPath = try Dictionary(uniqueKeysWithValues: sources.map { (try AdaScriptModulePaths.canonicalSourcePath($0.path), $0) })
-        let schemas = try AdaScriptSchemaParser.parse(sources: sources)
-        let commands = try AdaScriptSchemaParser.parseNetworkCommands(sources: sources)
+        let metadata = try AdaScriptSchemaParser.runtimeMetadata(sources: sources)
+        let schemas = metadata.schemas
+        let commands = metadata.networkCommands
         var calls = constructors.mapValues { ("__adaComponentFactory", $0) }
         for schema in schemas where schema.kind == .component { calls[schema.name] = ("__adaComponentFactory", schema.fields.map(\.name)) }
         for command in commands { calls[command.name] = ("__adaNetworkFactory", command.fields.map(\.name)) }
         let prepared = try paths.compactMap { path -> AdaScriptCompilerSource? in
-            guard let source = sourceByPath[path], let tree = graph.modules[path]?.tree else { return nil }
+            guard let source = sourceByPath[path], let tree = graph.modules[path]?.tree else {
+                return nil
+            }
             let importFreeSource = AdaScriptImportLowering.lower(source: source.source, tree: tree, stripTests: true)
             let layoutSource = AdaScriptSpriteLayoutLibrary.lowerForNative(importFreeSource)
             let assetSource = AdaScriptAssetsLowerer.lower(source: layoutSource)

@@ -22,7 +22,7 @@ import { validateRuntime } from "./runtime-config.js";
 export const authoredSceneFile = Symbol("authored scene file");
 
 /** Stage files and scene together; asynchronous preflight never mutates Undo. */
-export async function authoringEdit(studio, update) {
+export async function authoringEdit(studio, update, signal) {
   const document = studio.document;
   const generation = document.contentGeneration;
   const next = clone(document.snapshot);
@@ -79,6 +79,7 @@ export async function authoringEdit(studio, update) {
     }
   }
   if (normalized) await validateNativeValues(studio, normalized.nativeChecks);
+  signal?.throwIfAborted();
   if (studio.document !== document || document.contentGeneration !== generation)
     throw new LocalizedError("Project changed");
   if (normalized)

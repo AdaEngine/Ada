@@ -87,7 +87,7 @@ enum GravityScriptModuleResolver {
         let selected = try includeTests ? allSources : allSources.filter { source in
             !AdaScriptTestSupport.isTestSource(try canonicalSourcePath(source.path))
         }
-        let sources = try AdaScriptViewProgram.gameplaySources(selected)
+        let sources = try AdaScriptViewProgram.gameplaySources(AdaScriptContractReport.prepare(selected, mode: .auto))
         let graph: AdaScriptModuleGraph
         do {
             graph = try AdaScriptModuleGraph(sources: sources)

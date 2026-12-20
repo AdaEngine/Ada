@@ -1,0 +1,2 @@
+# Findings
+At 730f4f769 the browser sends over 22 KB of bundled workflow descriptions per provider round. The existing 3D controller tests one plane. The example importer already supports binary assets. Browser Player exposes scene UI, animation, lighting and audio. No browser particle component is advertised. Prefer animated meshes. Availability does not imply verified rendering, mixing or latency.

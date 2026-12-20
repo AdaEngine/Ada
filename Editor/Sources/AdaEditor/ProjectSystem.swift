@@ -573,6 +573,7 @@ public struct AdaProjectRunPaths: Codable, Equatable, Sendable {
 
 public struct AdaProjectBuild: Codable, Equatable, Sendable {
     public var system: AdaProjectBuildSystem
+    public var adaScriptContracts: AdaScriptContractMode
     public var adaScriptTypeChecking: AdaScriptTypeCheckingMode
     public var configuration: String?
     public var targets: [String]
@@ -584,12 +585,14 @@ public struct AdaProjectBuild: Codable, Equatable, Sendable {
     public init(
         system: AdaProjectBuildSystem = .swiftpm,
         adaScriptTypeChecking: AdaScriptTypeCheckingMode = .dynamic,
+        adaScriptContracts: AdaScriptContractMode = .auto,
         configuration: String? = nil,
         targets: [String] = [],
         includedFiles: [String] = [],
         excludedFiles: [String] = []
     ) {
         self.system = system
+        self.adaScriptContracts = adaScriptContracts
         self.adaScriptTypeChecking = adaScriptTypeChecking
         self.configuration = configuration
         self.targets = targets
@@ -598,12 +601,13 @@ public struct AdaProjectBuild: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case adaScriptTypeChecking, configuration, excludedFiles, includedFiles, system, targets
+        case adaScriptContracts, adaScriptTypeChecking, configuration, excludedFiles, includedFiles, system, targets
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         system = try container.decodeIfPresent(AdaProjectBuildSystem.self, forKey: .system) ?? .swiftpm
+        adaScriptContracts = container.contains(.adaScriptContracts) ? try container.decode(AdaScriptContractMode.self, forKey: .adaScriptContracts) : .auto
         adaScriptTypeChecking = try container.decodeIfPresent(AdaScriptTypeCheckingMode.self, forKey: .adaScriptTypeChecking) ?? .dynamic
         configuration = try container.decodeIfPresent(String.self, forKey: .configuration)
         targets = try container.decodeIfPresent([String].self, forKey: .targets) ?? []
@@ -614,6 +618,7 @@ public struct AdaProjectBuild: Codable, Equatable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(system, forKey: .system)
+        if adaScriptContracts != .auto { try container.encode(adaScriptContracts, forKey: .adaScriptContracts) }
         if adaScriptTypeChecking != .dynamic {
             try container.encode(adaScriptTypeChecking, forKey: .adaScriptTypeChecking)
         }

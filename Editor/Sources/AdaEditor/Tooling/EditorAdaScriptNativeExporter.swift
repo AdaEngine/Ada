@@ -96,7 +96,7 @@ actor EditorAdaScriptNativeExporter {
                 EditorComponentRegistry.registerBuiltIns()
                 return Dictionary(uniqueKeysWithValues: RuntimeTypeRegistry.registeredRuntimeComponentConstructors().map { ($0.name, $0.parameters.map(\.name)) })
             }
-            let nativeSources = try AdaScriptNativeSourceBuilder.prepare(sources: sources, constructors: constructors)
+            let nativeSources = try AdaScriptNativeSourceBuilder.prepare(sources: sources, constructors: constructors, contracts: project.build.adaScriptContracts)
             let sourceDirectory = stage.appendingPathComponent("AdaScriptSources", isDirectory: true)
             try FileManager.default.createDirectory(at: sourceDirectory, withIntermediateDirectories: true)
             var inputPaths: [String] = []

@@ -1,0 +1,13 @@
+# Install the CUDA build of torch and torchvision separately (research/baseline.md).
+numpy==2.5.5
+Pillow>=11
+omegaconf==2.3.0
+einops==0.8.1
+transformers==5.27.1
+huggingface-hub==2.8.0
+setuptools==84.2.1
+trimesh>=4.6,<5
+imageio>=2.36
+rembg[cpu]==2.0.94
+scikit-image>=0.25,<0.27
+fast-simplification>=0.1.10,<0.2

@@ -1,5 +1,7 @@
+import { contractPolicy, scriptDraft } from "./adascript-drafts.js";
 import { LocalizedError } from "./localization.js";
 import { knowledge, resources } from "./knowledge.js";
+import { attachPack } from "./quest-store.js";
 import { sceneApply, sceneRevision } from "./scene-tools.js";
 import { file, metadata, scenePath, clone } from "./documents.js";
 import { decode, encode, bytes } from "./platform.js";
@@ -228,6 +230,12 @@ export const unavailable = [
   "publication",
 ];
 export async function authorFile(studio, path, text) {
+  if (
+    path === ".ada/project.json" &&
+    (JSON.parse(text).build?.adaScriptContracts ?? "auto") !==
+      contractPolicy(studio.snapshot)
+  )
+    throw new LocalizedError("Change AdaScript contracts in project settings.");
   if (path === ".ada/project.json" || /\.(ascn|ada)$/.test(path))
     return authoringEdit(studio, (snapshot) => {
       const existing = file(snapshot, path);
@@ -238,7 +246,14 @@ export async function authorFile(studio, path, text) {
   studio.changed();
   return { saved: true, runtimePending: true };
 }
-export async function extraTool(s, name, args) {
+export async function extraTool(s, name, args, selection) {
+  if (name === "editor_adascript_context" || name === "editor_adascript_check")
+    return scriptDraft(
+      s,
+      name.endsWith("_check") ? "check" : "context",
+      args,
+      selection?.signal,
+    );
   if (name === "editor_examples_apply") {
     const document = s.document;
     const generation = document.contentGeneration;
@@ -257,7 +272,14 @@ export async function extraTool(s, name, args) {
         let text = content;
         if (path === ".ada/project.json")
           text = JSON.stringify(
-            { ...JSON.parse(content), project: identity },
+            {
+              ...JSON.parse(content),
+              project: identity,
+              build: {
+                ...JSON.parse(content).build,
+                adaScriptContracts: contractPolicy(snapshot),
+              },
+            },
             null,
             2,
           );
@@ -316,31 +338,46 @@ export async function extraTool(s, name, args) {
       )
         throw new LocalizedError("Invalid project transaction");
       const paths = new Set();
-      return authoringEdit(s, (snapshot) => {
-        for (const entry of args.files) {
-          if (
-            typeof entry.path !== "string" ||
-            typeof entry.content !== "string" ||
-            paths.has(entry.path)
-          )
-            throw new LocalizedError("Invalid project transaction");
-          paths.add(entry.path);
-          const existing = file(snapshot, entry.path);
-          if (existing) existing.data = encode(entry.content);
-          else
-            snapshot.files.push({
-              path: entry.path,
-              data: encode(entry.content),
-            });
-        }
-        if (args.operations.length) {
-          const value = scene(snapshot);
-          applyOperations(value, args.operations);
-          file(snapshot, scenePath(snapshot)).data = encode(
-            stringifySceneValue(value, 2),
-          );
-        }
-      });
+      let store;
+      const saved = await authoringEdit(
+        s,
+        (snapshot) => {
+          for (const entry of args.files) {
+            if (
+              typeof entry.path !== "string" ||
+              typeof entry.content !== "string" ||
+              paths.has(entry.path)
+            )
+              throw new LocalizedError("Invalid project transaction");
+            if (
+              entry.path === ".ada/project.json" &&
+              (JSON.parse(entry.content).build?.adaScriptContracts ??
+                "auto") !== contractPolicy(snapshot)
+            )
+              throw new LocalizedError(
+                "Change AdaScript contracts in project settings.",
+              );
+            paths.add(entry.path);
+            const existing = file(snapshot, entry.path);
+            if (existing) existing.data = encode(entry.content);
+            else
+              snapshot.files.push({
+                path: entry.path,
+                data: encode(entry.content),
+              });
+          }
+          if (args.operations.length) {
+            const value = scene(snapshot);
+            applyOperations(value, args.operations);
+            file(snapshot, scenePath(snapshot)).data = encode(
+              stringifySceneValue(value, 2),
+            );
+          }
+          if (selection?.pack) store = attachPack(snapshot, selection.pack);
+        },
+        selection?.signal,
+      );
+      return store ? { ...saved, store } : saved;
     }
     case "editor_file_patch": {
       const f = file(s.snapshot, args.path);
@@ -529,6 +566,16 @@ export async function extraTool(s, name, args) {
           "Choose a new project asset path ending in .{0}",
           ext,
         );
+      const pack = selection?.pack;
+      const role = args.destination.split("/").pop().split(".")[0];
+      if (
+        pack &&
+        ((kind === "audio" && pack.silent) ||
+          !pack.gaps.includes(role) ||
+          pack.generated?.some((item) => item.role === role))
+      )
+        throw new LocalizedError("Invalid project transaction");
+      const generation = s.document.contentGeneration;
       const doc = s.document;
       if (!s.preview.ready) await s.syncViewport();
       const result = await s.preview.message("agent-tool", {
@@ -536,6 +583,18 @@ export async function extraTool(s, name, args) {
         source: args.source,
       });
       if (s.document !== doc) throw new LocalizedError("Project changed");
+      if (pack) {
+        selection.signal.throwIfAborted();
+        if (doc.contentGeneration !== generation)
+          throw new LocalizedError("Project changed");
+        pack.generated ??= [];
+        pack.generated.push({
+          path: args.destination,
+          data: result.data,
+          role,
+        });
+        return { staged: true, path: args.destination, bytes: result.bytes };
+      }
       s.document.edit((snapshot) => {
         if (file(snapshot, args.destination))
           throw new LocalizedError("Destination exists");
