@@ -47,14 +47,106 @@ final class PlayerAgentBridge {
         }
     }
 
+    private func draft(_ fields: [String: Any], checking: Bool) throws -> [String: Any] {
+        guard let revision = fields["revision"] as? String, UUID(uuidString: revision) != nil,
+              let policy = AdaScriptContractMode(rawValue: fields["contracts"] as? String ?? ""),
+              let types = AdaScriptTypeCheckingMode(rawValue: fields["typeMode"] as? String ?? ""),
+              let inputs = fields["sources"] as? [[String: String]], inputs.count <= 512 else {
+            throw Failure("Invalid AdaScript draft settings.")
+        }
+        func files(_ input: [[String: String]]) throws -> [String: AdaScriptCompilerSource] {
+            var result: [String: AdaScriptCompilerSource] = [:]
+            for item in input {
+                guard let path = item["path"], let source = item["source"], path.hasPrefix("Sources/"),
+                      path.hasSuffix(".ada"), path.utf8.count <= 512, source.utf8.count <= 524_288,
+                      !path.contains("\\"), !path.contains(":"), !path.hasPrefix("Sources/Libraries/"),
+                      path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ !$0.isEmpty && !$0.hasPrefix(".") }),
+                      try AdaScriptModulePaths.canonicalSourcePath(path) == path, result[path.lowercased()] == nil else {
+                    throw Failure("Invalid draft file.")
+                }
+                result[path.lowercased()] = .init(path: String(path.dropFirst(8)), source: source)
+            }
+            return result
+        }
+        var sources = try files(inputs)
+        let baseline = try AdaScriptDraftAnalysis.analyzeSerial(sources: Array(sources.values), mode: types, contracts: policy)
+        let entry = fields["entry"] as? [String: Any] ?? [:]
+        let plugins = fields["plugins"] as? [String: Any] ?? [:]
+        let presets = [
+            "game2d": ["audio", "core2d", "light2d", "mesh2d", "physics2d", "sprite", "tilemap", "upscale"],
+            "game3d": ["audio", "core3d", "model3d", "physics3d", "upscale"],
+            "ui": ["core2d", "upscale"]
+        ]
+        guard let defaults = presets[plugins["preset"] as? String ?? "game2d"],
+              (plugins["presetVersion"] as? Int ?? 1) == 1 else { throw Failure("Unsupported plugin preset.") }
+        let web = (plugins["platformOverrides"] as? [String: [String: Any]])?["web"] ?? [:]
+        let dependencies = [
+            "core2d": ["upscale"], "core3d": ["upscale"], "sprite": ["core2d"],
+            "mesh2d": ["core2d"], "model3d": ["core3d"], "light2d": ["core2d", "mesh2d", "sprite"],
+            "physics2d": ["core2d"], "physics3d": ["core3d"], "navigation3d": ["physics3d"],
+            "multiplayer": ["core2d", "sprite"], "tilemap": ["core2d", "mesh2d", "sprite"],
+            "audio": [], "upscale": []
+        ]
+        let localEnable = Set(web["enable"] as? [String] ?? [])
+        let localDisable = Set(web["disable"] as? [String] ?? [])
+        let enabled = Set(plugins["enable"] as? [String] ?? []).union(localEnable).subtracting(localDisable)
+        let disabled = Set(plugins["disable"] as? [String] ?? []).union(localDisable).subtracting(localEnable)
+        guard enabled.union(disabled).isSubset(of: dependencies.keys) else { throw Failure("Unknown runtime plugin.") }
+        var active = Set(defaults).union(enabled).subtracting(disabled)
+        var pending = active.sorted()
+        while let plugin = pending.popLast() {
+            for required in dependencies[plugin] ?? [] {
+                guard !disabled.contains(required) else { throw Failure("Disabled plugin \(required) is required by \(plugin).") }
+                if active.insert(required).inserted { pending.append(required) }
+            }
+        }
+        let info = AdaScriptDraftPresentation(
+            revision: revision,
+            root: "Sources",
+            typeMode: types,
+            contracts: policy,
+            entry: ["scene", "startupSystem", "view"].compactMap { entry[$0] as? String },
+            plugins: active.sorted()
+        )
+        let json: String
+        if checking {
+            guard let edits = fields["edits"] as? [[String: String]], (1...64).contains(edits.count),
+                  edits.reduce(0, { $0 + ($1["source"]?.utf8.count ?? 0) }) <= 512_000 else { throw Failure("Invalid draft size.") }
+            for (key, value) in try files(edits) {
+                guard sources[key] == nil || sources[key]?.path == value.path else { throw Failure("Ambiguous draft path.") }
+                sources[key] = value
+            }
+            guard sources.count <= 512 else { throw Failure("Too many source files.") }
+            let proposed = try AdaScriptDraftAnalysis.analyzeSerial(sources: Array(sources.values), mode: types, contracts: policy)
+            json = try info.report(original: baseline, draft: proposed)
+        } else {
+            guard fields["symbol"] == nil || fields["symbol"] is String,
+                  fields["conditions"] == nil || fields["conditions"] is String,
+                  fields["examples"] == nil || fields["examples"] is [[String: String]] else { throw Failure("Invalid draft context.") }
+            json = try info.context(
+                baseline,
+                symbol: fields["symbol"] as? String ?? "",
+                conditions: fields["conditions"] as? String ?? "",
+                examples: fields["examples"] as? [[String: String]] ?? []
+            )
+        }
+        guard let result = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else { throw Failure("Invalid draft response.") }
+        return result
+    }
+
     private func run(_ name: String, _ fields: [String: Any]) throws -> [String: Any] {
-        if name == "capabilities" { return ["runtimeAPI": 4, "agentToolsVersion": 2, "sourceSchemas": true] }
+        if name == "capabilities" {
+            return ["runtimeAPI": 4, "agentToolsVersion": 2, "sourceSchemas": true, "adaScriptDrafts": true]
+        }
         if name == "validate-component-values" { return try validateComponentValues(fields) }
         if name == "runtime-diagnostics" { return ["diagnostics": Array((runtimeDiagnostics?() ?? []).suffix(30))] }
         if name == "game-input" {
             guard let key = fields["key"] as? String, let down = fields["down"] as? Bool, let gameInput else { throw Failure("Gameplay input unavailable") }
             try gameInput.send(key: key, down: down)
             return ["ok": true]
+        }
+        if name == "adascript-context" || name == "adascript-check" {
+            return try draft(fields, checking: name == "adascript-check")
         }
         if name == "inspect-sources" {
             guard let input = fields["sources"] as? [[String: String]], input.count <= 512 else { throw Failure("Expected at most 512 AdaScript source files") }

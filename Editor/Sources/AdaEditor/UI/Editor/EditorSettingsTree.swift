@@ -44,7 +44,7 @@ extension EditorSettingsWindowViewModel {
             #endif
             if EditorStudioToolsPlatform.current != nil { pages.append(EditorSettingsPage.studioTools) }
             if isAdaScriptProject {
-                pages += [EditorSettingsPage.runtimeEntry, "RUNTIME PROFILE", "FEATURE PLUGINS"]
+                pages += [EditorSettingsPage.runtimeEntry, "TYPE CHECKING", "RUNTIME PROFILE", "FEATURE PLUGINS"]
                 if isRuntimePluginEnabled(.physics2D) {
                     pages.append("PHYSICS 2D")
                 }

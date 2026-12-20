@@ -757,6 +757,7 @@ final class EditorCloudAccount: NSObject {
         let supportsRankedAssetStore = provider["toolContracts"].array.contains(.integer(Int64(EditorCloudToolCatalog.rankedStoreVersion)))
         return EditorCloudAIConnection(
             toolContract: provider["toolContract"].int,
+            supportsDrafts: provider["toolContracts"].array.contains(.integer(Int64(EditorCloudToolCatalog.draftVersion))),
             supportsExternalTools: supportsExternalTools,
             supportsStudioPluginTools: supportsStudioPluginTools,
             supportsAssetStoreTools: supportsAssetStoreTools,

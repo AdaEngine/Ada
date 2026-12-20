@@ -1,0 +1,2 @@
+# Browser example protocol
+Read a bounded quest3d ID via the advertised example reader. A matching apply with the current generation can replace the starter once. Validate every field, reject conflicting combinations, and never evaluate generated code from the ID. A denial, cancellation or stale generation cannot commit. Other example IDs retain their existing contract. Build and Play evidence belongs to the applied revision.

@@ -367,6 +367,7 @@ extension EditorViewModel {
         runtime: AdaProjectRuntime? = nil,
         inputActions: [InputAction]? = nil,
         adaScriptTypeChecking: AdaScriptTypeCheckingMode? = nil,
+        adaScriptContracts: AdaScriptContractMode? = nil,
         buildSystem: AdaProjectBuildSystem? = nil
     ) {
         guard let projectURL else {
@@ -380,6 +381,7 @@ extension EditorViewModel {
             if let inputActions {
                 settings.inputActions = inputActions
             }
+            if let adaScriptContracts { settings.build.adaScriptContracts = adaScriptContracts }
             if let adaScriptTypeChecking {
                 settings.build.adaScriptTypeChecking = adaScriptTypeChecking
             }

@@ -867,3 +867,86 @@ test("sending from Create saves the retained project and creates a separate game
   assert(content.includes("A new 2D adventure"));
   assert(!content.includes("Old project draft"));
 });
+
+test("only fresh 3D single-player Build offers compact adventure examples", async () => {
+  for (const kind of [
+    "byok",
+    "grouped",
+    "old-host",
+    "2D",
+    "multi",
+    "existing",
+    "plan",
+    "skill",
+  ]) {
+    const s = harness();
+    if (kind !== "existing") s.document = null;
+    if (kind === "grouped" || kind === "old-host") {
+      s.billingMode = "ada";
+      s.providers[0].hosted = true;
+      if (kind === "grouped") s.providers[0].toolContract = 2;
+      s.refreshAI = async () => {
+        s.aiCatalog = { enabled: true, capabilities: ["llm"] };
+        s.aiBalance = { allowance: 500, available: 500 };
+      };
+    }
+    s.createSnapshot = async (snapshot) => {
+      s.document = new Document(snapshot);
+      s.updateChat((c) => {
+        if (kind === "plan") c.sessions[0].mode = "plan";
+        if (kind === "skill") c.sessions[0].skills = ["ada-level-design"];
+      });
+    };
+    const fetchResource = globalThis.fetch;
+    const requests = [];
+    globalThis.fetch = async (url, opts) => {
+      if (url !== "/v1/ai/generate") return fetchResource(url, opts);
+      requests.push(JSON.parse(opts.body));
+      const args = { id: "quest3d/collect/forest/4/curve/en" };
+      const grouped = kind === "grouped";
+      const events =
+        requests.length === 1
+          ? [
+              {
+                type: "tool",
+                call: {
+                  id: "inspect",
+                  function: {
+                    name: grouped ? "editor_catalog" : "editor_examples_read",
+                    arguments: JSON.stringify(
+                      grouped
+                        ? { action: "read_example", arguments: args }
+                        : args,
+                    ),
+                  },
+                },
+              },
+            ]
+          : [{ type: "text", text: "Inspected" }];
+      events.push({ type: "complete" });
+      return new Response(
+        events.map((e) => "data: " + JSON.stringify(e) + "\n").join(""),
+      );
+    };
+    await runAgent(s, "Find four glowing lights under trees", {
+      creation: {
+        dimension: kind === "2D" ? 2 : 3,
+        players: kind === "multi" ? "multiplayer" : "single",
+      },
+    });
+    const context = requests[0].messages[0].content;
+    if (kind === "byok" || kind === "grouped") {
+      assert.ok(
+        context.includes("quest3d/"),
+        "fresh 3D must offer quest3d examples",
+      );
+      assert.ok(context.length < 9500);
+      const read = JSON.parse(
+        requests[1].messages.find((m) => m.toolCallID === "inspect").content,
+      );
+      assert.equal(read.recipe.count, 4);
+      assert.equal(read.generation, 0);
+    } else assert.ok(!context.includes("quest3d/"), kind);
+    assert.ok(!file(s.snapshot, "Sources/Adventure.ada"));
+  }
+});

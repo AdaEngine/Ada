@@ -25,6 +25,7 @@ public struct AdaScriptAnalysisToken: Equatable, Sendable {
 
 /// The one lexer for AdaScript source, shared by the compiler analysis and the Editor's language tooling.
 public struct AdaScriptAnalysisLexer {
+    private(set) var incompleteToken: AdaScriptSourceRange?
     private let source: String
     private var index: String.Index
     private var line = 0
@@ -121,6 +122,7 @@ public struct AdaScriptAnalysisLexer {
                 advance()
             }
         }
+        if depth > 0 { incompleteToken = .init(start: startPosition, end: position) }
         appendToken(kind: .comment, from: startIndex, offset: startOffset, position: startPosition)
     }
 
@@ -128,6 +130,7 @@ public struct AdaScriptAnalysisLexer {
         let startIndex = index
         let startOffset = offset
         let startPosition = position
+        var closed = false
         var escaped = false
         advance()
         while let character = currentCharacter {
@@ -137,9 +140,11 @@ public struct AdaScriptAnalysisLexer {
             } else if character == "\\" {
                 escaped = true
             } else if character == quote {
+                closed = true
                 break
             }
         }
+        if !closed { incompleteToken = .init(start: startPosition, end: position) }
         appendToken(kind: .string, from: startIndex, offset: startOffset, position: startPosition)
     }
 

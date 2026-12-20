@@ -109,3 +109,14 @@ See [AI-assisted 3D work](doc:StudioAgent3DWorkflow) for `editor.model.inspect/v
 On a Cloud environment that advertises ChatGPT plan access, open **Agent → Providers** and choose **Continue with ChatGPT**. Sign in and grant plan usage in the system browser to return to Studio. Choose **Choose ChatGPT plan model** to select a tool-capable model. Mobile ChatGPT plan turns currently use text and project tools. Settings show the connected account and link to **Manage usage**. Choose **Disconnect** to remove the connection. Plan permission is optional, so completing sign-in may still leave plan usage disabled.
 
 This connection is linked to your Ada Cloud account. The separate Codex Device Code connection uses its existing sign-in flow. The hosted plan connection requires a Cloud service with OpenAI plan access and verified iOS and Android return links. See [Web Studio assistant setup](doc:StudioWeb#ChatGPT-plan-in-Your-assistant) for the corresponding browser flow.
+
+## Check rules before saving
+
+Open Project settings and choose **AdaScript contracts**. Auto checks marked files, Whole project checks all files
+and Off disables contract diagnostics even for marked files. The selection is saved with the project. During an
+agent turn, wait for the busy state to clear before changing it.
+
+Ask `editor.adascript.context` for `damage` and pass the returned revision and complete replacement files
+to `editor.adascript.check`. The current editor buffer takes precedence if autosave fails. Fix a negative
+health argument or handle unknown health before the call. Refresh context when another edit invalidates the revision.
+Older providers may omit the draft tools. Use the normal diagnostics, build and simulation checks separately.

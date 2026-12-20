@@ -6,6 +6,7 @@ import MCP
 final class EditorCloudToolHost {
     nonisolated static let planTools: Set<String> = [
         "editor_files_list", "editor_file_read", "editor_project_context", "editor_scene_list", "editor_scene_list_open", "editor_scene_get", "editor_asset_list",
+        "editor_adascript_context", "editor_adascript_check",
         "editor_gravity_diagnostics", "editor_gravity_completion", "editor_gravity_hover", "editor_gravity_definition", "editor_skills_list", "editor_skills_read", "editor_docs_read",
         "editor_docs_search", "editor_api_describe", "editor_components_describe", "editor_examples_list", "editor_examples_read", "editor_output_read", "editor_task_status",
         "editor_runtime_inspect", "editor_play_inspect", "editor_model_inspect", "editor_audio_inspect",
@@ -28,7 +29,7 @@ final class EditorCloudToolHost {
             ? EditorMobileAgentTools.tools() + [MobileEditorTool.build]
             : EditorAgentMCPTools.tools() + EditorAgentWorkspaceMCPTools.tools() + EditorAgentGravityMCPTools.tools()
                 + EditorAgentAuthoringMCPTools.tools() + EditorAgentWebTools.tools()
-        let nativeTools = try (Self.fileTools + inventory).filter {
+        let nativeTools = try (fileTools + inventory).filter {
             // Publishing and provider-backed image operations require their own explicit flows.
             !["editor.community.submit", "editor.image.read", "editor.image.generate", "editor.image.edit"].contains($0.name)
         }.map { tool in
@@ -121,9 +122,16 @@ final class EditorCloudToolHost {
     private func file(_ name: String, _ args: [String: Value]) async throws -> String {
         guard let path = args["path"]?.stringValue else { throw EditorAIError.invalidResponse }
         let url = try resolve(path)
+        if isMobile, name != "editor.file.read", url.pathExtension.lowercased() == "ada" {
+            try mobile.verifyDraftWrite(args["revision"])
+        }
         if !isMobile {
             try requireDesktopProject()
             #if os(Windows) || os(macOS)
+            if name != "editor.file.read", let value = args["revision"] {
+                guard let revision = value.stringValue else { throw EditorAIError.invalidResponse }
+                try EditorAgentGravityMCPTools.shared.drafts.verify(revision)
+            }
             let session = EditorSessionController.shared
             if session.sharesAgentText(path: path, project: projectURL) {
                 switch name {
@@ -209,23 +217,24 @@ final class EditorCloudToolHost {
         }
         return result.sorted().joined(separator: "\n")
     }
-    private static var fileTools: [Tool] {
+    private var fileTools: [Tool] {
         let path: Value = .object(["type": "string"])
         let text: Value = .object(["type": "string"])
+        let revision: [String: Value] = ["revision": .object(["type": "string", "description": "AdaScript context revision for a checked draft."])]
         return [
             EditorMobileAgentTools.tool("editor.files.list", "List project source, scene and asset paths."),
             EditorMobileAgentTools.tool("editor.file.read", "Read a project text file before changing it.", ["path": path], ["path"]),
             EditorMobileAgentTools.tool(
                 "editor.file.write",
                 "Create a NEW project text file. Use patch for existing files.",
-                ["path": path, "content": text],
+                ["path": path, "content": text].merging(revision) { current, _ in current },
                 ["path", "content"],
                 readOnly: false
             ),
             EditorMobileAgentTools.tool(
                 "editor.file.patch",
                 "Replace exactly one occurrence in an existing text file. Read it first.",
-                ["path": path, "oldText": text, "newText": text],
+                ["path": path, "oldText": text, "newText": text].merging(revision) { current, _ in current },
                 ["path", "oldText", "newText"],
                 readOnly: false
             ),

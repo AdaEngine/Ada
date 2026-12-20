@@ -20,6 +20,38 @@ and **Agent Settings** opens the provider catalog and configuration. The message
 composer, and toolbar span the available conversation pane, including when the
 workbench is open beside it.
 
+## Check an AdaScript draft before saving
+
+On desktop and mobile, an agent with the AdaScript tools can request `editor.adascript.context` before proposing an edit. Ask for a source component, a field such as `Health.current`, or a public function. The reply includes a revision, source root, entry points, enabled runtime plugins, type mode and matching declarations. An ambiguous field requires a qualified name. If a component is missing, confirm the intended declaration before creating it. Use `editor.components.describe` for native registrations.
+
+Pass optional `conditions` text and an `examples` array with up to eight pairs of `input` and `expected` strings. For example, the proposal `{"input":"damage(5, -1)","expected":"5"}` can describe a no-healing rule. The reply echoes these under `requested` separately from project facts. Providers with a fixed cloud tool catalog may not advertise these MCP tools.
+
+The built-in `ada-coding` skill reads the effective policy before generating new rules. Auto uses
+`@contracts` on new rule files and callers. Whole project needs no marker. Off preserves prior
+annotations and stops new ones. The choice belongs to the project author. The `contracts` field
+reports the policy. For a requested function, `clauses` lists its declared conditions.
+The draft report counts unverified conditions separately. A static response is not a gameplay test.
+
+Context is limited to 4 KiB. When `truncated` is true, narrow the request. Treat examples as suggested game rules. Confirm them against the author's request and tests.
+
+For example, with the default `Sources` root, send these arguments to `editor.adascript.check` after substituting the current revision.
+
+```json
+{
+  "revision": "<revision from context>",
+  "files": [
+    {"path":"Sources/Rules.ada","content":"func damage(h: Int, n: Int) -> Int { return h - n; }"},
+    {"path":"Sources/Hit.ada","content":"import { damage } from \"./Rules.ada\";\nfunc hit() { return damage(5, \"two\"); }"}
+  ]
+}
+```
+
+The second argument expects an integer. Replace `"two"` with `2` and check both files again. The type finding disappears. A type mismatch blocks a strict file or project and is advisory in dynamic mode. Lint findings are advisory. Positions count lines and UTF-16 code units from zero. The `existing` flag identifies an identical finding at the same location in the original snapshot.
+
+Supply complete project-relative additions or replacements, up to 64 files and 512,000 UTF-8 bytes combined. The checker includes open AdaScript buffers and locked dependencies. It cannot delete files, edit libraries or follow linked source paths. A stale revision requires fresh context and another check. When supported, pass the checked revision to the desktop file write or patch tool. Refresh after each saved edit. Ordinary editor permissions and unsaved-document protections still apply.
+
+A static report covers imports, delimiter balance, schemas, inferred query access, types and layout. Unknown and dynamic values may escape these checks. Inspect omitted checks and truncation, then build and test through the usual tools. Neither read-only request runs the game or saves a draft.
+
 ### Attachments in the draft
 
 In desktop Agent, place the caret inside the prompt, then choose a file under

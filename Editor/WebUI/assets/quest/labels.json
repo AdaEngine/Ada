@@ -1,0 +1,42 @@
+{
+  "en": {
+    "forest": "LANTERN GROVE",
+    "ice": "POLAR LAUNCH",
+    "roofs": "SKYLINE",
+    "lava": "EMBER TRAIL",
+    "ruins": "LOST TEMPLE",
+    "station": "ORBITAL LOCK",
+    "collect": "Collect the lights",
+    "battery": "Power the rocket",
+    "parkour": "Reach the finish",
+    "escape": "Reach the exit",
+    "key": "Find the key",
+    "safe": "Checkpoint saved",
+    "won": "Victory",
+    "lost": "Caught",
+    "retry": "R   Retry",
+    "danger": "Close behind",
+    "locked": "Locked",
+    "open": "Unlocked"
+  },
+  "ru": {
+    "forest": "ЛЕС ФОНАРЕЙ",
+    "ice": "ПОЛЯРНЫЙ СТАРТ",
+    "roofs": "КРЫШИ",
+    "lava": "ТРОПА ОГНЯ",
+    "ruins": "ЗАТЕРЯННЫЙ ХРАМ",
+    "station": "ОРБИТА",
+    "collect": "Собери огоньки",
+    "battery": "Заряди ракету",
+    "parkour": "Доберись до финиша",
+    "escape": "Найди выход",
+    "key": "Найди ключ",
+    "safe": "Точка сохранена",
+    "won": "Победа",
+    "lost": "Тебя поймали",
+    "retry": "R   Ещё раз",
+    "danger": "Погоня рядом",
+    "locked": "Закрыто",
+    "open": "Открыто"
+  }
+}

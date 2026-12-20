@@ -1,12 +1,20 @@
+import extension from "../../Sources/AdaEditor/Assets/AdaAIDraftContract.json" with { type: "json" };
 import contract from "../../Sources/AdaEditor/Assets/AdaAIToolContract.json" with { type: "json" };
 import { LocalizedError } from "./localization.js";
 
 export const adaAIToolContract = contract.version;
 
-export function groupedTools({ planning, vision }) {
+export const draftVersion = extension.version;
+export const draftActions = extension.families[0].actions;
+
+export function groupedTools({ planning, vision, drafts = false }) {
   const families = new Map();
   for (const family of contract.families) {
-    const actions = family.actions.filter(
+    const candidates =
+      drafts && family.name === "editor_adascript"
+        ? [...family.actions, ...draftActions]
+        : family.actions;
+    const actions = candidates.filter(
       (action) =>
         action.bindings.web &&
         (!planning || action.plan) &&

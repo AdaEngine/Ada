@@ -126,6 +126,7 @@ public final class GravityWorkspace {
         analysis.diagnostics += importDiagnostics(uri: key, imports: analysis.imports)
         analysis.diagnostics += moduleGraphDiagnostics(for: key, imports: analysis.imports)
         analysis.diagnostics += moduleTypeDiagnostics(for: key)
+        analysis.diagnostics += contractDiagnostics(for: key)
         analysis.diagnostics += swiftProtocolDiagnostics(for: key, source: document.text)
         if document.text.contains("@uiAction") {
             let actions = AdaScriptUIActionDeclarations.analyze(sources: [.init(path: key, source: document.text)])
@@ -160,6 +161,40 @@ public final class GravityWorkspace {
                 .lazy.flatMap(\.annotations).first(where: { $0.name == "implements" })
             guard let declaration else { return [] }
             return [GravityDiagnostic(message: "Invalid Swift protocol schema: \(error)", range: declaration.range.gravityRange)]
+        }
+    }
+
+    private func contractDiagnostics(for uri: String) -> [GravityDiagnostic] {
+        guard let url = Self.fileURL(from: uri), let root = moduleRoot(containing: url) else {
+            return []
+        }
+        var documents = diskDocuments
+        documents.merge(openDocuments) { _, open in open }
+        let inputs = documents.compactMap { key, doc -> AdaScriptCompilerSource? in
+            guard let file = Self.fileURL(from: key), self.moduleRoot(containing: file) == root else {
+                return nil
+            }
+            return .init(path: Self.referencePath(file, relativeTo: root), source: doc.text)
+        }
+        let path = Self.referencePath(url, relativeTo: root)
+        var directory = root
+        var policy = AdaScriptContractMode.auto
+        while directory.pathComponents.count > 1 {
+            let config = directory.appendingPathComponent(".ada/project.json")
+            if let bytes = try? Data(contentsOf: config),
+               let json = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] {
+                if let raw = (json["build"] as? [String: Any])?["adaScriptContracts"] as? String {
+                    policy = AdaScriptContractMode(rawValue: raw) ?? .auto
+                }
+                break
+            }
+            directory.deleteLastPathComponent()
+        }
+        return AdaScriptContractReport.analyze(sources: inputs, mode: policy).findings.compactMap { issue in
+            guard issue.path == path, let range = issue.range else {
+                return nil
+            }
+            return GravityDiagnostic(message: issue.message, range: range.gravityRange, severity: issue.blocking ? .error : .warning, code: issue.category)
         }
     }
 

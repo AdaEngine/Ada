@@ -4,6 +4,7 @@ typealias EditorCloudAITransport = @Sendable (EditorCloudValue, @escaping @Senda
 
 struct EditorCloudAIConnection: Sendable {
     let toolContract: Int64?
+    var supportsDrafts = false
     var supportsExternalTools = false
     var supportsStudioPluginTools = false
     var supportsAssetStoreTools = false

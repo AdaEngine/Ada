@@ -1,3 +1,4 @@
+import { contractPolicy, changeContractPolicy } from "../adascript-drafts.js";
 import { AICredits } from "./ai-credits.jsx";
 import React from "react";
 import { studio } from "./state.js";
@@ -117,6 +118,59 @@ function ChatGPTPlanSettings({ plan, disabled }) {
         )}
       </div>
     </div>
+  );
+}
+
+export function ProjectSettings() {
+  const s = studio;
+  const [error, setError] = useState("");
+  const mode = contractPolicy(s.document.snapshot);
+  function close() {
+    s.projectSettings = false;
+    s.emit();
+    s.projectSettingsTrigger?.focus();
+    s.projectSettingsTrigger = null;
+  }
+  return (
+    <Modal title={t("Project settings")} onClose={close}>
+      <div className="modal-body">
+        <label className="field-label">
+          {t("AdaScript contracts")}
+          <select
+            autoFocus
+            aria-describedby="contract-help"
+            disabled={s.document.readOnly || s.running}
+            value={mode}
+            onChange={(event) => {
+              try {
+                changeContractPolicy(s, event.target.value);
+                setError("");
+              } catch (failure) {
+                setError(failure.message);
+              }
+            }}
+          >
+            <option value="auto">{t("Auto")}</option>
+            <option value="project">{t("Whole project")}</option>
+            <option value="off">{t("Off")}</option>
+          </select>
+        </label>
+        <p id="contract-help" className="muted" aria-live="polite">
+          {mode === "auto"
+            ? t(
+                "The agent adds @contracts to new gameplay rule files. The compiler checks only marked files.",
+              )
+            : mode === "project"
+              ? t(
+                  "The compiler checks contracts in all files. The agent adds conditions to new gameplay rules.",
+                )
+              : t(
+                  "Contract checks are off. The agent leaves existing annotations in place and adds no new ones.",
+                )}
+        </p>
+        {error && <p role="alert">{error}</p>}
+      </div>
+    </Modal>
   );
 }
 

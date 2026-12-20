@@ -1,0 +1,1798 @@
+{
+  "version": 1,
+  "catalog": "Ada Asset Store",
+  "captured": "2026-12-19",
+  "archiveSHA256": [49, 167, 55, 149, 132, 218, 175, 1, 191, 202, 202, 245, 148, 173, 250, 142, 73, 69, 90, 126, 86, 230, 232, 71, 253, 31, 190, 164, 86, 237, 155, 78],
+  "assets": [
+    {
+      "worlds": [
+        "forest"
+      ],
+      "role": "player",
+      "storeID": "ebce541e-a100-44a9-924e-acb255b80449",
+      "member": "Assets/character-archer.glb",
+      "path": "Assets/Store/ebce541e-a100-44a9-924e-acb255b80449/character-archer.glb",
+      "size": 249400,
+      "sha256": [158, 251, 72, 145, 238, 150, 98, 193, 206, 167, 215, 38, 58, 86, 111, 54, 90, 15, 23, 57, 117, 126, 26, 109, 162, 152, 242, 45, 205, 47, 89, 23],
+      "clips": [
+        "static",
+        "idle",
+        "walk",
+        "sprint",
+        "jump",
+        "fall",
+        "crouch",
+        "sit",
+        "drive",
+        "die",
+        "pick-up",
+        "emote-yes",
+        "emote-no",
+        "holding-right",
+        "holding-left",
+        "holding-both",
+        "holding-right-shoot",
+        "holding-left-shoot",
+        "holding-both-shoot",
+        "attack-melee-right",
+        "attack-melee-left",
+        "attack-kick-right",
+        "attack-kick-left",
+        "interact-right",
+        "interact-left",
+        "wheelchair-sit",
+        "wheelchair-look-left",
+        "wheelchair-look-right",
+        "wheelchair-move-forward",
+        "wheelchair-move-back",
+        "wheelchair-move-left",
+        "wheelchair-move-right"
+      ],
+      "bounds": [
+        [
+          -0.39028,
+          0.0,
+          -0.22236
+        ],
+        [
+          0.39028,
+          0.82097,
+          0.24759
+        ]
+      ],
+      "title": "Mini Forest · Character archer",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest"
+      ],
+      "role": "tree",
+      "storeID": "9db6a7df-a20d-4826-8b14-a88450e254f1",
+      "member": "Assets/tree.glb",
+      "path": "Assets/Store/9db6a7df-a20d-4826-8b14-a88450e254f1/tree.glb",
+      "size": 34200,
+      "sha256": [217, 45, 93, 63, 94, 155, 64, 252, 67, 186, 116, 253, 161, 243, 167, 209, 126, 171, 143, 42, 248, 123, 192, 171, 116, 169, 51, 120, 227, 225, 200, 170],
+      "bounds": [
+        [
+          -0.46371,
+          -0.0,
+          -0.44138
+        ],
+        [
+          0.46371,
+          1.68393,
+          0.44138
+        ]
+      ],
+      "title": "Mini Forest · Tree",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest"
+      ],
+      "role": "tall_tree",
+      "storeID": "c4f14991-7964-4040-b2c2-619cded51e5a",
+      "member": "Assets/tree-high.glb",
+      "path": "Assets/Store/c4f14991-7964-4040-b2c2-619cded51e5a/tree-high.glb",
+      "size": 41904,
+      "sha256": [32, 1, 109, 157, 157, 153, 5, 55, 159, 251, 117, 235, 248, 221, 91, 218, 127, 250, 91, 7, 18, 220, 18, 136, 143, 142, 82, 59, 48, 30, 25, 31],
+      "bounds": [
+        [
+          -0.46371,
+          -0.0,
+          -0.44138
+        ],
+        [
+          0.46371,
+          2.28393,
+          0.44138
+        ]
+      ],
+      "title": "Mini Forest · Tree high",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest"
+      ],
+      "role": "foliage",
+      "storeID": "aebfe169-562e-4e17-84f7-e59c8da83fbf",
+      "member": "Assets/plant.glb",
+      "path": "Assets/Store/aebfe169-562e-4e17-84f7-e59c8da83fbf/plant.glb",
+      "size": 33144,
+      "sha256": [138, 98, 203, 169, 19, 57, 47, 166, 197, 162, 140, 57, 19, 155, 44, 238, 131, 56, 106, 250, 130, 174, 39, 22, 151, 230, 20, 223, 57, 44, 101, 110],
+      "bounds": [
+        [
+          -0.14784,
+          -0.01698,
+          -0.21523
+        ],
+        [
+          0.24852,
+          0.17494,
+          0.21523
+        ]
+      ],
+      "title": "Mini Forest · Plant",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest"
+      ],
+      "role": "forest_floor",
+      "storeID": "b4f73ffb-57c2-43e1-af6f-d8d053eab2b7",
+      "member": "Assets/rocks-low.glb",
+      "path": "Assets/Store/b4f73ffb-57c2-43e1-af6f-d8d053eab2b7/rocks-low.glb",
+      "size": 42696,
+      "sha256": [122, 219, 97, 165, 212, 34, 102, 232, 75, 109, 175, 31, 102, 48, 64, 68, 227, 175, 109, 7, 92, 64, 30, 130, 250, 193, 255, 115, 46, 56, 229, 140],
+      "bounds": [
+        [
+          -0.5,
+          0.0,
+          -0.5
+        ],
+        [
+          0.5,
+          0.52277,
+          0.5
+        ]
+      ],
+      "title": "Mini Forest · Rocks low",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest"
+      ],
+      "role": "flying_insect_base",
+      "storeID": "c7ea8547-8060-47a8-a3ea-501e018fdcbc",
+      "member": "Assets/Hoverfly.glb",
+      "path": "Assets/Store/c7ea8547-8060-47a8-a3ea-501e018fdcbc/Hoverfly.glb",
+      "size": 370000,
+      "sha256": [90, 12, 75, 91, 194, 223, 159, 181, 111, 202, 159, 231, 142, 193, 144, 217, 97, 68, 158, 3, 231, 161, 214, 221, 27, 199, 15, 147, 56, 88, 130, 215],
+      "clips": [
+        "idle",
+        "attack",
+        "dead",
+        "walk",
+        "groom",
+        "alert",
+        "run",
+        "crawl",
+        "jump",
+        "fly",
+        "sting",
+        "eat",
+        "threat",
+        "hit",
+        "perch",
+        "buzz",
+        "sing",
+        "carry",
+        "dart",
+        "sway",
+        "curl",
+        "pounce",
+        "flip"
+      ],
+      "bounds": [
+        [
+          -5.1017,
+          -0.048,
+          -5.30002
+        ],
+        [
+          5.1017,
+          4.32088,
+          3.2
+        ]
+      ],
+      "title": "Hoverfly · Gobkit",
+      "version": "1.0.0",
+      "author": "Gobkit (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest"
+      ],
+      "role": "beacon_tower",
+      "storeID": "eae64ce5-a9b6-4fad-ba62-cdafe0439578",
+      "member": "Assets/building_tower_A_blue.glb",
+      "path": "Assets/Store/eae64ce5-a9b6-4fad-ba62-cdafe0439578/building_tower_A_blue.glb",
+      "size": 130880,
+      "sha256": [205, 139, 88, 164, 27, 126, 96, 85, 224, 222, 2, 206, 172, 81, 42, 87, 181, 32, 66, 169, 156, 180, 106, 1, 195, 160, 134, 52, 144, 27, 48, 243],
+      "bounds": [
+        [
+          -0.49664,
+          0.0,
+          -0.57347
+        ],
+        [
+          0.49664,
+          2.19173,
+          0.58
+        ]
+      ],
+      "title": "Medieval Hexagon Pack · Building tower A blue",
+      "version": "1.0.0",
+      "author": "KayKit (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest"
+      ],
+      "role": "footbridge",
+      "storeID": "3ea733cc-d765-4c16-8b86-a3e994d5e55b",
+      "member": "Assets/bridge.glb",
+      "path": "Assets/Store/3ea733cc-d765-4c16-8b86-a3e994d5e55b/bridge.glb",
+      "size": 43188,
+      "sha256": [105, 196, 40, 210, 59, 107, 63, 72, 186, 166, 222, 25, 103, 162, 191, 121, 232, 74, 202, 25, 252, 162, 75, 34, 19, 209, 241, 165, 204, 229, 219, 22],
+      "bounds": [
+        [
+          -0.52055,
+          -0.0,
+          -0.40111
+        ],
+        [
+          0.52055,
+          0.47294,
+          0.4
+        ]
+      ],
+      "title": "Mini Forest · Bridge",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "ice"
+      ],
+      "role": "player",
+      "storeID": "2f66d906-6a77-4f21-beae-e9afce883760",
+      "member": "Assets/Astronaut-Space-Kit-Character.glb",
+      "path": "Assets/Store/2f66d906-6a77-4f21-beae-e9afce883760/Astronaut-Space-Kit-Character.glb",
+      "size": 713932,
+      "sha256": [67, 35, 124, 73, 58, 104, 77, 31, 190, 224, 212, 67, 189, 19, 96, 71, 13, 200, 230, 53, 208, 240, 75, 133, 65, 158, 96, 53, 62, 234, 28, 174],
+      "clips": [
+        "CharacterArmature|Death",
+        "CharacterArmature|Duck",
+        "CharacterArmature|HitReact",
+        "CharacterArmature|Idle",
+        "CharacterArmature|Idle_Gun",
+        "CharacterArmature|Jump",
+        "CharacterArmature|Jump_Idle",
+        "CharacterArmature|Jump_Land",
+        "CharacterArmature|No",
+        "CharacterArmature|Punch",
+        "CharacterArmature|Run",
+        "CharacterArmature|Run_Gun",
+        "CharacterArmature|Run_Gun_Shoot",
+        "CharacterArmature|Walk",
+        "CharacterArmature|Walk_Gun",
+        "CharacterArmature|Wave",
+        "CharacterArmature|Weapon",
+        "CharacterArmature|Yes"
+      ],
+      "adaptation": "Disabled the extra pistol node for unarmed locomotion and measured the unarmed rig.",
+      "bounds": [
+        [
+          -2.32456,
+          -0.01397,
+          -0.65453
+        ],
+        [
+          2.32456,
+          2.67388,
+          0.78557
+        ]
+      ],
+      "title": "Astronaut · Space Kit Character · Quaternius",
+      "version": "1.0.0",
+      "author": "Quaternius (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "ice"
+      ],
+      "role": "rocket",
+      "storeID": "008d4711-ea72-4562-9223-b3e4f6ed00c4",
+      "member": "Assets/Retro-Sci-Fi-Rocket.glb",
+      "path": "Assets/Store/008d4711-ea72-4562-9223-b3e4f6ed00c4/Retro-Sci-Fi-Rocket.glb",
+      "size": 1536036,
+      "sha256": [42, 199, 55, 219, 90, 24, 121, 220, 191, 220, 130, 129, 145, 81, 50, 212, 101, 145, 64, 232, 200, 215, 200, 175, 235, 172, 189, 213, 39, 103, 33, 198],
+      "bounds": [
+        [
+          -0.37771,
+          -0.95899,
+          -0.37644
+        ],
+        [
+          0.37668,
+          0.93764,
+          0.37678
+        ]
+      ],
+      "title": "Retro Sci Fi Rocket · Mint",
+      "version": "1.0.0",
+      "author": "Mint (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "ice"
+      ],
+      "role": "ice_crystal",
+      "storeID": "afa5817c-25b2-4ef7-b6b6-ee4eb9ddccfd",
+      "member": "Assets/snow-detail-crystal.glb",
+      "path": "Assets/Store/afa5817c-25b2-4ef7-b6b6-ee4eb9ddccfd/snow-detail-crystal.glb",
+      "size": 20868,
+      "sha256": [125, 91, 9, 202, 32, 23, 205, 213, 178, 220, 70, 45, 210, 130, 33, 78, 148, 178, 164, 190, 93, 190, 82, 143, 211, 46, 60, 202, 50, 208, 87, 144],
+      "bounds": [
+        [
+          -0.12559,
+          0.0,
+          -0.14502
+        ],
+        [
+          0.12559,
+          0.425,
+          0.14502
+        ]
+      ],
+      "title": "Tower Defense Kit · Snow detail crystal",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "ice"
+      ],
+      "role": "snow_bank",
+      "storeID": "d38f7def-b612-421a-98e7-2e18831aeec8",
+      "member": "Assets/snow-detail-dirt-large.glb",
+      "path": "Assets/Store/d38f7def-b612-421a-98e7-2e18831aeec8/snow-detail-dirt-large.glb",
+      "size": 34784,
+      "sha256": [203, 191, 25, 242, 143, 85, 213, 107, 174, 249, 245, 220, 229, 254, 73, 217, 27, 57, 21, 22, 16, 67, 29, 85, 138, 220, 76, 166, 188, 97, 7, 158],
+      "bounds": [
+        [
+          -0.4086,
+          -0.0,
+          -0.38231
+        ],
+        [
+          0.44445,
+          0.41455,
+          0.39617
+        ]
+      ],
+      "title": "Tower Defense Kit · Snow detail dirt large",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "ice"
+      ],
+      "role": "launch_base",
+      "storeID": "79e40d7e-be6e-4075-b031-a495e0c3e9cc",
+      "member": "Assets/lander_base.glb",
+      "path": "Assets/Store/79e40d7e-be6e-4075-b031-a495e0c3e9cc/lander_base.glb",
+      "size": 63864,
+      "sha256": [227, 84, 200, 15, 152, 204, 118, 27, 56, 186, 226, 124, 73, 27, 3, 60, 50, 135, 5, 255, 95, 185, 224, 7, 81, 6, 220, 122, 106, 115, 154, 137],
+      "bounds": [
+        [
+          -0.67175,
+          -0.0,
+          -0.67175
+        ],
+        [
+          0.67175,
+          0.5,
+          0.67175
+        ]
+      ],
+      "title": "Space Base Bits · Lander base",
+      "version": "1.0.0",
+      "author": "KayKit (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "lava"
+      ],
+      "role": "player",
+      "storeID": "d9a53e95-2f1b-4d08-9b42-422298425145",
+      "member": "Assets/Knight-Character.glb",
+      "path": "Assets/Store/d9a53e95-2f1b-4d08-9b42-422298425145/Knight-Character.glb",
+      "size": 348620,
+      "sha256": [183, 36, 92, 249, 255, 225, 232, 41, 70, 52, 26, 107, 174, 244, 189, 213, 84, 190, 251, 45, 93, 114, 69, 72, 52, 180, 81, 35, 85, 80, 60, 50],
+      "clips": [
+        "Death",
+        "Idle",
+        "Idle_swordLeft",
+        "Idle_swordRight",
+        "Jump",
+        "Roll",
+        "Roll_sword",
+        "Run",
+        "Run_swordAttack",
+        "Run_swordRight",
+        "swordAttackJump",
+        "Walking"
+      ],
+      "bounds": [
+        [
+          -3.39899,
+          -0.00177,
+          -0.7868
+        ],
+        [
+          3.39899,
+          5.59706,
+          0.59475
+        ]
+      ],
+      "title": "Knight Character · Quaternius",
+      "version": "1.0.0",
+      "author": "Quaternius (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "lava"
+      ],
+      "role": "volcanic_rock",
+      "storeID": "599a002b-dd84-4e4b-aecc-10c76c6c81f9",
+      "member": "Assets/rocks.glb",
+      "path": "Assets/Store/599a002b-dd84-4e4b-aecc-10c76c6c81f9/rocks.glb",
+      "size": 29356,
+      "sha256": [135, 216, 80, 25, 222, 251, 38, 136, 151, 136, 241, 203, 92, 214, 151, 158, 188, 91, 62, 240, 231, 194, 163, 247, 47, 71, 144, 142, 62, 149, 34, 8],
+      "bounds": [
+        [
+          -0.5,
+          0.0,
+          -0.5
+        ],
+        [
+          0.5,
+          0.5,
+          0.5
+        ]
+      ],
+      "title": "Mini Dungeon · Rocks",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "lava"
+      ],
+      "role": "finish_flag",
+      "storeID": "edca2023-a1c3-457d-9752-182d2c27cbe1",
+      "member": "Assets/flag.glb",
+      "path": "Assets/Store/edca2023-a1c3-457d-9752-182d2c27cbe1/flag.glb",
+      "size": 27332,
+      "sha256": [221, 10, 82, 190, 82, 58, 169, 139, 248, 175, 29, 59, 88, 51, 119, 33, 32, 23, 161, 46, 152, 139, 98, 47, 247, 39, 233, 89, 166, 194, 92, 210],
+      "bounds": [
+        [
+          -0.07821,
+          -0.0,
+          -0.07821
+        ],
+        [
+          0.35408,
+          0.75,
+          0.07821
+        ]
+      ],
+      "title": "Mini Forest · Flag",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "lava"
+      ],
+      "role": "crystal",
+      "storeID": "e348e9da-b47d-4491-ab42-490c29559b87",
+      "member": "Assets/detail-crystal.glb",
+      "path": "Assets/Store/e348e9da-b47d-4491-ab42-490c29559b87/detail-crystal.glb",
+      "size": 20852,
+      "sha256": [104, 223, 152, 241, 92, 49, 207, 235, 74, 224, 200, 226, 25, 81, 173, 210, 54, 223, 5, 91, 218, 9, 112, 55, 75, 50, 90, 216, 234, 238, 61, 245],
+      "bounds": [
+        [
+          -0.12559,
+          0.0,
+          -0.14502
+        ],
+        [
+          0.12559,
+          0.425,
+          0.14502
+        ]
+      ],
+      "title": "Tower Defense Kit · Detail crystal",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "roofs"
+      ],
+      "role": "player",
+      "storeID": "9cf73d6e-50dc-41f8-b8df-57abf655b2cb",
+      "member": "Assets/Female-Casual.glb",
+      "path": "Assets/Store/9cf73d6e-50dc-41f8-b8df-57abf655b2cb/Female-Casual.glb",
+      "size": 633980,
+      "sha256": [140, 219, 3, 75, 125, 64, 112, 141, 15, 44, 174, 220, 40, 106, 144, 91, 64, 59, 8, 120, 240, 25, 239, 231, 67, 53, 150, 66, 103, 208, 156, 238],
+      "clips": [
+        "Female_Clapping",
+        "Female_Death",
+        "Female_Idle",
+        "Female_Jump",
+        "Female_Punch",
+        "Female_Roll",
+        "Female_Run",
+        "Female_RunningJump",
+        "Female_Sitting",
+        "Female_Standing",
+        "Female_SwordSlash",
+        "Female_Walk"
+      ],
+      "bounds": [
+        [
+          -2.51298,
+          -0.01829,
+          -0.42951
+        ],
+        [
+          2.51298,
+          4.63697,
+          0.54338
+        ]
+      ],
+      "title": "Female Casual · Quaternius",
+      "version": "1.0.0",
+      "author": "Quaternius (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "roofs"
+      ],
+      "role": "roof_1",
+      "storeID": "eeb90688-b458-4351-b769-c8d5f208c90c",
+      "member": "Assets/building_A.glb",
+      "path": "Assets/Store/eeb90688-b458-4351-b769-c8d5f208c90c/building_A.glb",
+      "size": 70720,
+      "sha256": [242, 246, 96, 250, 179, 101, 77, 62, 67, 228, 48, 210, 118, 174, 124, 244, 217, 163, 38, 1, 247, 231, 135, 35, 146, 160, 88, 158, 166, 165, 87, 84],
+      "bounds": [
+        [
+          -1.0,
+          0.0,
+          -1.0
+        ],
+        [
+          1.0,
+          1.65,
+          1.0
+        ]
+      ],
+      "title": "City Builder Bits · Building A",
+      "version": "1.0.0",
+      "author": "KayKit (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "roofs"
+      ],
+      "role": "roof_2",
+      "storeID": "f61353ad-bd0d-44a3-9adc-1402ed34c0b7",
+      "member": "Assets/building_C.glb",
+      "path": "Assets/Store/f61353ad-bd0d-44a3-9adc-1402ed34c0b7/building_C.glb",
+      "size": 82720,
+      "sha256": [2, 70, 166, 145, 213, 209, 207, 49, 163, 27, 148, 122, 154, 191, 63, 109, 168, 123, 194, 207, 173, 184, 136, 130, 134, 72, 112, 126, 234, 197, 231, 28],
+      "bounds": [
+        [
+          -1.0,
+          0.0,
+          -1.0
+        ],
+        [
+          1.0,
+          2.97662,
+          1.0
+        ]
+      ],
+      "title": "City Builder Bits · Building C",
+      "version": "1.0.0",
+      "author": "KayKit (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "roofs"
+      ],
+      "role": "roof_3",
+      "storeID": "72d3a89b-fa5c-4926-9ab3-1a64daa7ddaa",
+      "member": "Assets/building_F.glb",
+      "path": "Assets/Store/72d3a89b-fa5c-4926-9ab3-1a64daa7ddaa/building_F.glb",
+      "size": 105516,
+      "sha256": [101, 59, 51, 234, 186, 223, 15, 37, 100, 178, 102, 162, 209, 92, 45, 223, 139, 71, 194, 237, 83, 177, 8, 7, 61, 8, 97, 133, 8, 229, 84, 121],
+      "bounds": [
+        [
+          -1.00337,
+          0.0,
+          -1.0
+        ],
+        [
+          1.00337,
+          2.35,
+          1.0
+        ]
+      ],
+      "title": "City Builder Bits · Building F",
+      "version": "1.0.0",
+      "author": "KayKit (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "roofs"
+      ],
+      "role": "helipad",
+      "storeID": "913dfc78-59fe-4e78-8293-778ba898f648",
+      "member": "Assets/landingpad_small.glb",
+      "path": "Assets/Store/913dfc78-59fe-4e78-8293-778ba898f648/landingpad_small.glb",
+      "size": 53636,
+      "sha256": [34, 177, 5, 11, 54, 180, 220, 169, 203, 52, 80, 39, 43, 35, 142, 12, 150, 132, 251, 160, 163, 209, 54, 158, 71, 96, 158, 6, 38, 107, 248, 43],
+      "bounds": [
+        [
+          -0.95,
+          -0.0,
+          -0.95
+        ],
+        [
+          0.95,
+          0.5,
+          0.95
+        ]
+      ],
+      "title": "Space Base Bits · Landingpad small",
+      "version": "1.0.0",
+      "author": "KayKit (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "roofs"
+      ],
+      "role": "checkpoint_lights",
+      "storeID": "702c6973-20c3-431b-a4e8-3c07d411b489",
+      "member": "Assets/lights.glb",
+      "path": "Assets/Store/702c6973-20c3-431b-a4e8-3c07d411b489/lights.glb",
+      "size": 45424,
+      "sha256": [38, 136, 91, 98, 187, 37, 104, 100, 31, 154, 23, 176, 215, 246, 75, 125, 145, 145, 187, 119, 68, 156, 160, 81, 194, 101, 133, 131, 244, 75, 89, 227],
+      "bounds": [
+        [
+          -0.34,
+          -0.0,
+          -0.33999
+        ],
+        [
+          0.34,
+          0.99838,
+          0.33999
+        ]
+      ],
+      "title": "Space Base Bits · Lights",
+      "version": "1.0.0",
+      "author": "KayKit (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "ruins"
+      ],
+      "role": "player",
+      "storeID": "d9a53e95-2f1b-4d08-9b42-422298425145",
+      "member": "Assets/Knight-Character.glb",
+      "path": "Assets/Store/d9a53e95-2f1b-4d08-9b42-422298425145/Knight-Character.glb",
+      "size": 348620,
+      "sha256": [183, 36, 92, 249, 255, 225, 232, 41, 70, 52, 26, 107, 174, 244, 189, 213, 84, 190, 251, 45, 93, 114, 69, 72, 52, 180, 81, 35, 85, 80, 60, 50],
+      "clips": [
+        "Death",
+        "Idle",
+        "Idle_swordLeft",
+        "Idle_swordRight",
+        "Jump",
+        "Roll",
+        "Roll_sword",
+        "Run",
+        "Run_swordAttack",
+        "Run_swordRight",
+        "swordAttackJump",
+        "Walking"
+      ],
+      "bounds": [
+        [
+          -3.39899,
+          -0.00177,
+          -0.7868
+        ],
+        [
+          3.39899,
+          5.59706,
+          0.59475
+        ]
+      ],
+      "title": "Knight Character · Quaternius",
+      "version": "1.0.0",
+      "author": "Quaternius (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "ruins"
+      ],
+      "role": "guardian_body",
+      "storeID": "14f75d42-e1b9-49e4-bb8c-ab700bd1a4e9",
+      "member": "Assets/Low-Poly-Golem.glb",
+      "path": "Assets/Store/14f75d42-e1b9-49e4-bb8c-ab700bd1a4e9/Low-Poly-Golem.glb",
+      "size": 1159972,
+      "sha256": [208, 157, 193, 44, 114, 200, 141, 248, 64, 44, 236, 158, 217, 117, 190, 5, 69, 84, 156, 34, 56, 87, 167, 74, 8, 241, 42, 48, 132, 125, 75, 25],
+      "bounds": [
+        [
+          -0.94742,
+          -0.8938,
+          -0.41108
+        ],
+        [
+          0.94786,
+          0.88955,
+          0.40195
+        ]
+      ],
+      "title": "Low Poly Golem · Mint",
+      "version": "1.0.0",
+      "author": "Mint (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "ruins"
+      ],
+      "role": "animated_gate",
+      "storeID": "3bb574fc-c8e2-49b9-ae83-898f1270ebcb",
+      "member": "Assets/gate.glb",
+      "path": "Assets/Store/3bb574fc-c8e2-49b9-ae83-898f1270ebcb/gate.glb",
+      "size": 25060,
+      "sha256": [161, 143, 50, 175, 192, 22, 78, 110, 231, 48, 157, 173, 239, 9, 169, 184, 119, 128, 193, 226, 123, 146, 191, 151, 164, 173, 98, 83, 46, 125, 146, 161],
+      "clips": [
+        "open",
+        "close",
+        "open-close"
+      ],
+      "bounds": [
+        [
+          -0.4,
+          0.0,
+          -0.1
+        ],
+        [
+          0.4,
+          0.75,
+          0.1
+        ]
+      ],
+      "title": "Mini Dungeon · Gate",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "ruins"
+      ],
+      "role": "columns",
+      "storeID": "e502aff0-4dcb-4c61-a676-36c91c81fb23",
+      "member": "Assets/column.glb",
+      "path": "Assets/Store/e502aff0-4dcb-4c61-a676-36c91c81fb23/column.glb",
+      "size": 22176,
+      "sha256": [241, 79, 208, 236, 250, 25, 72, 183, 190, 89, 254, 16, 121, 130, 21, 181, 118, 91, 123, 91, 151, 53, 125, 160, 100, 225, 206, 10, 124, 136, 239, 207],
+      "bounds": [
+        [
+          -0.25,
+          0.0,
+          -0.25
+        ],
+        [
+          0.25,
+          1.1,
+          0.25
+        ]
+      ],
+      "title": "Mini Dungeon · Column",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "ruins"
+      ],
+      "role": "rubble",
+      "storeID": "599a002b-dd84-4e4b-aecc-10c76c6c81f9",
+      "member": "Assets/rocks.glb",
+      "path": "Assets/Store/599a002b-dd84-4e4b-aecc-10c76c6c81f9/rocks.glb",
+      "size": 29356,
+      "sha256": [135, 216, 80, 25, 222, 251, 38, 136, 151, 136, 241, 203, 92, 214, 151, 158, 188, 91, 62, 240, 231, 194, 163, 247, 47, 71, 144, 142, 62, 149, 34, 8],
+      "bounds": [
+        [
+          -0.5,
+          0.0,
+          -0.5
+        ],
+        [
+          0.5,
+          0.5,
+          0.5
+        ]
+      ],
+      "title": "Mini Dungeon · Rocks",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "station"
+      ],
+      "role": "player",
+      "storeID": "2f66d906-6a77-4f21-beae-e9afce883760",
+      "member": "Assets/Astronaut-Space-Kit-Character.glb",
+      "path": "Assets/Store/2f66d906-6a77-4f21-beae-e9afce883760/Astronaut-Space-Kit-Character.glb",
+      "size": 713932,
+      "sha256": [67, 35, 124, 73, 58, 104, 77, 31, 190, 224, 212, 67, 189, 19, 96, 71, 13, 200, 230, 53, 208, 240, 75, 133, 65, 158, 96, 53, 62, 234, 28, 174],
+      "clips": [
+        "CharacterArmature|Death",
+        "CharacterArmature|Duck",
+        "CharacterArmature|HitReact",
+        "CharacterArmature|Idle",
+        "CharacterArmature|Idle_Gun",
+        "CharacterArmature|Jump",
+        "CharacterArmature|Jump_Idle",
+        "CharacterArmature|Jump_Land",
+        "CharacterArmature|No",
+        "CharacterArmature|Punch",
+        "CharacterArmature|Run",
+        "CharacterArmature|Run_Gun",
+        "CharacterArmature|Run_Gun_Shoot",
+        "CharacterArmature|Walk",
+        "CharacterArmature|Walk_Gun",
+        "CharacterArmature|Wave",
+        "CharacterArmature|Weapon",
+        "CharacterArmature|Yes"
+      ],
+      "adaptation": "Disabled the extra pistol node for unarmed locomotion and measured the unarmed rig.",
+      "bounds": [
+        [
+          -2.32456,
+          -0.01397,
+          -0.65453
+        ],
+        [
+          2.32456,
+          2.67388,
+          0.78557
+        ]
+      ],
+      "title": "Astronaut · Space Kit Character · Quaternius",
+      "version": "1.0.0",
+      "author": "Quaternius (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "station"
+      ],
+      "role": "chaser",
+      "storeID": "c140405f-f45e-487c-bba1-3d5525c854e1",
+      "member": "Assets/Cartoon-Quadcopter-Drone.glb",
+      "path": "Assets/Store/c140405f-f45e-487c-bba1-3d5525c854e1/Cartoon-Quadcopter-Drone.glb",
+      "size": 1435288,
+      "sha256": [192, 78, 85, 11, 184, 197, 88, 7, 70, 150, 0, 80, 125, 175, 84, 45, 186, 254, 129, 111, 133, 224, 73, 85, 89, 246, 198, 69, 166, 29, 171, 135],
+      "bounds": [
+        [
+          -0.94792,
+          -0.46866,
+          -0.78782
+        ],
+        [
+          0.95298,
+          0.46017,
+          0.78368
+        ]
+      ],
+      "title": "Cartoon Quadcopter Drone · Mint",
+      "version": "1.0.0",
+      "author": "Mint (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "station"
+      ],
+      "role": "deck",
+      "storeID": "ad46f023-22ff-42d3-accc-ab273bd37f11",
+      "member": "Assets/balcony-floor.glb",
+      "path": "Assets/Store/ad46f023-22ff-42d3-accc-ab273bd37f11/balcony-floor.glb",
+      "size": 12820,
+      "sha256": [119, 166, 170, 166, 56, 145, 23, 151, 170, 216, 101, 184, 57, 223, 254, 65, 187, 15, 110, 70, 166, 208, 97, 39, 82, 245, 55, 210, 72, 97, 174, 242],
+      "bounds": [
+        [
+          -0.5,
+          0.0,
+          -0.35
+        ],
+        [
+          0.5,
+          0.15,
+          0.35
+        ]
+      ],
+      "title": "Space Station Kit · Balcony floor",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "station"
+      ],
+      "role": "railing",
+      "storeID": "c1c95a94-8b30-41cb-8bae-f1de4defcb0f",
+      "member": "Assets/balcony-rail.glb",
+      "path": "Assets/Store/c1c95a94-8b30-41cb-8bae-f1de4defcb0f/balcony-rail.glb",
+      "size": 29152,
+      "sha256": [174, 120, 76, 162, 142, 162, 3, 254, 80, 37, 226, 148, 229, 253, 62, 238, 127, 5, 90, 237, 25, 209, 214, 154, 161, 100, 198, 83, 7, 167, 104, 195],
+      "bounds": [
+        [
+          -0.5,
+          0.0,
+          -0.35
+        ],
+        [
+          0.5,
+          0.4,
+          0.35
+        ]
+      ],
+      "title": "Space Station Kit · Balcony rail",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "station"
+      ],
+      "role": "control_console",
+      "storeID": "d8fe28ee-0fab-4f15-b767-71b9d864d1c9",
+      "member": "Assets/computer-system.glb",
+      "path": "Assets/Store/d8fe28ee-0fab-4f15-b767-71b9d864d1c9/computer-system.glb",
+      "size": 25060,
+      "sha256": [21, 180, 32, 210, 91, 193, 73, 9, 60, 107, 12, 124, 159, 193, 204, 19, 35, 112, 253, 37, 139, 242, 35, 110, 81, 99, 57, 18, 62, 46, 44, 204],
+      "bounds": [
+        [
+          -0.45,
+          0.0,
+          -0.37244
+        ],
+        [
+          0.45,
+          0.6,
+          0.32244
+        ]
+      ],
+      "title": "Space Station Kit · Computer system",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "station"
+      ],
+      "role": "key",
+      "storeID": "365680d5-fb41-4df2-ae84-be5108bbd41b",
+      "member": "Assets/key.glb",
+      "path": "Assets/Store/365680d5-fb41-4df2-ae84-be5108bbd41b/key.glb",
+      "size": 27720,
+      "sha256": [254, 7, 106, 67, 164, 141, 88, 88, 247, 231, 49, 146, 248, 3, 222, 217, 129, 238, 142, 98, 95, 238, 176, 21, 238, 230, 202, 63, 149, 175, 111, 36],
+      "bounds": [
+        [
+          -0.29548,
+          0.0,
+          -0.07874
+        ],
+        [
+          0.29548,
+          0.356,
+          0.07874
+        ]
+      ],
+      "title": "Mini Dungeon · Key",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "station"
+      ],
+      "role": "escape_craft",
+      "storeID": "50e2e27c-98d0-4521-8fb4-146232d4181f",
+      "member": "Assets/lander_A.glb",
+      "path": "Assets/Store/50e2e27c-98d0-4521-8fb4-146232d4181f/lander_A.glb",
+      "size": 108420,
+      "sha256": [70, 70, 91, 63, 165, 41, 13, 125, 167, 244, 214, 30, 46, 219, 35, 108, 74, 110, 135, 69, 15, 244, 94, 47, 176, 184, 124, 15, 76, 124, 120, 142],
+      "bounds": [
+        [
+          -0.67175,
+          -0.0,
+          -0.67175
+        ],
+        [
+          0.7,
+          1.19213,
+          0.75
+        ]
+      ],
+      "title": "Space Base Bits · Lander A",
+      "version": "1.0.0",
+      "author": "KayKit (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "station"
+      ],
+      "role": "exit_lights",
+      "storeID": "702c6973-20c3-431b-a4e8-3c07d411b489",
+      "member": "Assets/lights.glb",
+      "path": "Assets/Store/702c6973-20c3-431b-a4e8-3c07d411b489/lights.glb",
+      "size": 45424,
+      "sha256": [38, 136, 91, 98, 187, 37, 104, 100, 31, 154, 23, 176, 215, 246, 75, 125, 145, 145, 187, 119, 68, 156, 160, 81, 194, 101, 133, 131, 244, 75, 89, 227],
+      "bounds": [
+        [
+          -0.34,
+          -0.0,
+          -0.33999
+        ],
+        [
+          0.34,
+          0.99838,
+          0.33999
+        ]
+      ],
+      "title": "Space Base Bits · Lights",
+      "version": "1.0.0",
+      "author": "KayKit (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "ice"
+      ],
+      "role": "ground",
+      "storeID": "94d78560-3d62-4505-aeb9-bed2e354d2eb",
+      "member": "Models/GLB format/block-snow-large.glb",
+      "path": "Assets/Store/94d78560-3d62-4505-aeb9-bed2e354d2eb/block-snow-large.glb",
+      "size": 10208,
+      "sha256": [119, 28, 71, 221, 28, 64, 85, 151, 232, 106, 40, 66, 166, 190, 115, 188, 69, 10, 222, 137, 142, 190, 198, 135, 36, 89, 190, 181, 161, 89, 54, 145],
+      "dependencies": [
+        "Assets/Store/94d78560-3d62-4505-aeb9-bed2e354d2eb/Textures/colormap.png"
+      ],
+      "bounds": [
+        [
+          -1.04106,
+          -0.0,
+          -1.04106
+        ],
+        [
+          1.04106,
+          1.0,
+          1.04106
+        ]
+      ],
+      "title": "Platformer Kit",
+      "version": "4.1",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "ice"
+      ],
+      "role": "tree",
+      "storeID": "94d78560-3d62-4505-aeb9-bed2e354d2eb",
+      "member": "Models/GLB format/tree-pine-snow.glb",
+      "path": "Assets/Store/94d78560-3d62-4505-aeb9-bed2e354d2eb/tree-pine-snow.glb",
+      "size": 22412,
+      "sha256": [191, 117, 75, 53, 28, 125, 115, 171, 133, 203, 45, 195, 29, 80, 33, 94, 254, 99, 72, 17, 80, 148, 190, 213, 122, 240, 178, 224, 197, 71, 167, 89],
+      "dependencies": [
+        "Assets/Store/94d78560-3d62-4505-aeb9-bed2e354d2eb/Textures/colormap.png"
+      ],
+      "bounds": [
+        [
+          -0.47424,
+          0.0,
+          -0.47424
+        ],
+        [
+          0.47424,
+          1.99668,
+          0.47424
+        ]
+      ],
+      "title": "Platformer Kit",
+      "version": "4.1",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "lava"
+      ],
+      "role": "platform",
+      "storeID": "94d78560-3d62-4505-aeb9-bed2e354d2eb",
+      "member": "Models/GLB format/platform-fortified.glb",
+      "path": "Assets/Store/94d78560-3d62-4505-aeb9-bed2e354d2eb/platform-fortified.glb",
+      "size": 12376,
+      "sha256": [90, 200, 36, 124, 75, 87, 45, 66, 219, 200, 188, 223, 126, 124, 88, 53, 240, 152, 129, 49, 180, 157, 24, 164, 53, 217, 26, 215, 203, 30, 82, 29],
+      "dependencies": [
+        "Assets/Store/94d78560-3d62-4505-aeb9-bed2e354d2eb/Textures/colormap.png"
+      ],
+      "bounds": [
+        [
+          -0.5,
+          0.0,
+          -0.5
+        ],
+        [
+          0.5,
+          0.205,
+          0.5
+        ]
+      ],
+      "title": "Platformer Kit",
+      "version": "4.1",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "lava",
+        "ice"
+      ],
+      "role": "texture",
+      "storeID": "94d78560-3d62-4505-aeb9-bed2e354d2eb",
+      "member": "Models/GLB format/Textures/colormap.png",
+      "path": "Assets/Store/94d78560-3d62-4505-aeb9-bed2e354d2eb/Textures/colormap.png",
+      "size": 11140,
+      "sha256": [67, 157, 252, 172, 147, 92, 253, 117, 220, 22, 242, 131, 51, 164, 200, 40, 79, 255, 204, 75, 36, 248, 87, 198, 28, 251, 76, 138, 150, 74, 21, 189],
+      "title": "Platformer Kit",
+      "version": "4.1",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest",
+        "ice",
+        "lava",
+        "roofs",
+        "ruins",
+        "station"
+      ],
+      "role": "hud_trophy",
+      "storeID": "72a94847-52e2-4605-a856-4ccb8a7fe005",
+      "member": "Sprites/PNG/White/1x/trophy.png",
+      "path": "Assets/Store/72a94847-52e2-4605-a856-4ccb8a7fe005/trophy.png",
+      "size": 15094,
+      "sha256": [198, 211, 203, 211, 110, 62, 56, 198, 219, 191, 186, 180, 40, 252, 166, 246, 156, 105, 201, 201, 42, 229, 223, 190, 115, 184, 88, 188, 129, 107, 239, 158],
+      "title": "Game Icons (PNG)",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest",
+        "ice",
+        "lava",
+        "roofs",
+        "ruins",
+        "station"
+      ],
+      "role": "hud_return",
+      "storeID": "72a94847-52e2-4605-a856-4ccb8a7fe005",
+      "member": "Sprites/PNG/White/1x/return.png",
+      "path": "Assets/Store/72a94847-52e2-4605-a856-4ccb8a7fe005/return.png",
+      "size": 15313,
+      "sha256": [9, 145, 205, 81, 226, 120, 54, 190, 141, 218, 187, 232, 114, 109, 141, 235, 222, 238, 153, 72, 206, 176, 187, 40, 217, 72, 141, 106, 157, 139, 226, 94],
+      "title": "Game Icons (PNG)",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest"
+      ],
+      "role": "hud_star",
+      "storeID": "72a94847-52e2-4605-a856-4ccb8a7fe005",
+      "member": "Sprites/PNG/White/1x/star.png",
+      "path": "Assets/Store/72a94847-52e2-4605-a856-4ccb8a7fe005/star.png",
+      "size": 15265,
+      "sha256": [230, 140, 238, 216, 54, 249, 48, 182, 185, 232, 253, 200, 229, 42, 22, 223, 197, 247, 245, 174, 229, 201, 178, 138, 40, 105, 1, 191, 202, 255, 140, 148],
+      "title": "Game Icons (PNG)",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "ice"
+      ],
+      "role": "hud_power",
+      "storeID": "72a94847-52e2-4605-a856-4ccb8a7fe005",
+      "member": "Sprites/PNG/White/1x/power.png",
+      "path": "Assets/Store/72a94847-52e2-4605-a856-4ccb8a7fe005/power.png",
+      "size": 15372,
+      "sha256": [34, 147, 1, 127, 80, 38, 227, 86, 67, 208, 136, 139, 135, 68, 105, 181, 85, 228, 73, 38, 87, 100, 119, 196, 132, 164, 90, 251, 153, 138, 95, 126],
+      "title": "Game Icons (PNG)",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "roofs"
+      ],
+      "role": "hud_save",
+      "storeID": "72a94847-52e2-4605-a856-4ccb8a7fe005",
+      "member": "Sprites/PNG/White/1x/save.png",
+      "path": "Assets/Store/72a94847-52e2-4605-a856-4ccb8a7fe005/save.png",
+      "size": 15040,
+      "sha256": [254, 33, 248, 141, 250, 159, 153, 13, 84, 121, 112, 56, 16, 175, 5, 171, 102, 5, 9, 187, 220, 74, 216, 108, 216, 13, 115, 224, 50, 164, 3, 216],
+      "title": "Game Icons (PNG)",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "lava"
+      ],
+      "role": "hud_target",
+      "storeID": "72a94847-52e2-4605-a856-4ccb8a7fe005",
+      "member": "Sprites/PNG/White/1x/target.png",
+      "path": "Assets/Store/72a94847-52e2-4605-a856-4ccb8a7fe005/target.png",
+      "size": 15427,
+      "sha256": [172, 19, 149, 49, 193, 175, 220, 181, 40, 14, 51, 184, 159, 163, 149, 110, 144, 124, 185, 0, 9, 73, 17, 38, 230, 104, 218, 68, 71, 220, 153, 94],
+      "title": "Game Icons (PNG)",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "ruins"
+      ],
+      "role": "hud_warning",
+      "storeID": "72a94847-52e2-4605-a856-4ccb8a7fe005",
+      "member": "Sprites/PNG/White/1x/warning.png",
+      "path": "Assets/Store/72a94847-52e2-4605-a856-4ccb8a7fe005/warning.png",
+      "size": 15315,
+      "sha256": [238, 240, 197, 192, 210, 153, 119, 238, 243, 95, 81, 207, 140, 36, 63, 205, 111, 181, 107, 199, 93, 172, 237, 228, 229, 18, 42, 168, 118, 95, 111, 251],
+      "title": "Game Icons (PNG)",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "station"
+      ],
+      "role": "hud_locked",
+      "storeID": "72a94847-52e2-4605-a856-4ccb8a7fe005",
+      "member": "Sprites/PNG/White/1x/locked.png",
+      "path": "Assets/Store/72a94847-52e2-4605-a856-4ccb8a7fe005/locked.png",
+      "size": 15064,
+      "sha256": [181, 203, 233, 208, 130, 59, 131, 196, 10, 93, 40, 43, 42, 226, 107, 167, 193, 221, 173, 72, 253, 2, 253, 172, 71, 218, 203, 2, 83, 66, 234, 189],
+      "title": "Game Icons (PNG)",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "station"
+      ],
+      "role": "hud_unlocked",
+      "storeID": "72a94847-52e2-4605-a856-4ccb8a7fe005",
+      "member": "Sprites/PNG/White/1x/unlocked.png",
+      "path": "Assets/Store/72a94847-52e2-4605-a856-4ccb8a7fe005/unlocked.png",
+      "size": 15075,
+      "sha256": [253, 118, 135, 118, 241, 239, 99, 121, 164, 227, 212, 60, 150, 245, 177, 110, 240, 105, 225, 1, 16, 228, 104, 196, 87, 253, 220, 88, 199, 57, 213, 219],
+      "title": "Game Icons (PNG)",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest",
+        "roofs"
+      ],
+      "role": "fx_light_01",
+      "storeID": "ad242180-f69b-4605-8739-ab80c2280259",
+      "member": "PNG/light_01.png",
+      "path": "Assets/Store/ad242180-f69b-4605-8739-ab80c2280259/PNG/light_01.png",
+      "size": 60764,
+      "sha256": [201, 224, 233, 71, 137, 43, 135, 203, 113, 225, 16, 230, 13, 133, 121, 136, 16, 20, 43, 17, 174, 209, 84, 84, 44, 80, 177, 125, 201, 48, 51, 176],
+      "title": "Particle Pack",
+      "version": "OGA edition",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "lava",
+        "forest"
+      ],
+      "role": "fx_spark_01",
+      "storeID": "ad242180-f69b-4605-8739-ab80c2280259",
+      "member": "PNG/spark_01.png",
+      "path": "Assets/Store/ad242180-f69b-4605-8739-ab80c2280259/PNG/spark_01.png",
+      "size": 82487,
+      "sha256": [215, 70, 52, 216, 10, 237, 119, 129, 44, 105, 224, 113, 201, 47, 110, 167, 232, 30, 84, 184, 110, 141, 67, 16, 64, 122, 21, 252, 200, 160, 175, 183],
+      "title": "Particle Pack",
+      "version": "OGA edition",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "ice",
+        "ruins"
+      ],
+      "role": "fx_smoke_02",
+      "storeID": "ad242180-f69b-4605-8739-ab80c2280259",
+      "member": "PNG/smoke_02.png",
+      "path": "Assets/Store/ad242180-f69b-4605-8739-ab80c2280259/PNG/smoke_02.png",
+      "size": 86644,
+      "sha256": [52, 232, 48, 109, 223, 42, 180, 147, 229, 142, 163, 107, 14, 131, 219, 43, 98, 26, 98, 150, 254, 110, 231, 42, 167, 235, 180, 244, 85, 78, 9, 158],
+      "title": "Particle Pack",
+      "version": "OGA edition",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "station"
+      ],
+      "role": "fx_circle_03",
+      "storeID": "ad242180-f69b-4605-8739-ab80c2280259",
+      "member": "PNG/circle_03.png",
+      "path": "Assets/Store/ad242180-f69b-4605-8739-ab80c2280259/PNG/circle_03.png",
+      "size": 47065,
+      "sha256": [236, 213, 225, 50, 138, 89, 24, 120, 201, 173, 96, 85, 229, 81, 255, 118, 163, 144, 237, 92, 161, 165, 190, 190, 226, 141, 216, 80, 248, 117, 192, 14],
+      "title": "Particle Pack",
+      "version": "OGA edition",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest"
+      ],
+      "role": "contact",
+      "storeID": "34f8ba1b-1434-448e-a5e4-447a817988da",
+      "member": "Audio/footstep_grass_000.wav",
+      "path": "Assets/Store/34f8ba1b-1434-448e-a5e4-447a817988da/footstep_grass_000.wav",
+      "size": 136730,
+      "sha256": [192, 189, 214, 80, 177, 138, 232, 195, 46, 169, 9, 53, 16, 246, 236, 235, 65, 9, 145, 52, 173, 75, 16, 125, 169, 53, 155, 90, 169, 127, 165, 173],
+      "title": "Impact Sounds (WAV)",
+      "version": "1.0.0",
+      "author": "Kenney",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "ruins"
+      ],
+      "role": "contact",
+      "storeID": "34f8ba1b-1434-448e-a5e4-447a817988da",
+      "member": "Audio/impactMining_000.wav",
+      "path": "Assets/Store/34f8ba1b-1434-448e-a5e4-447a817988da/impactMining_000.wav",
+      "size": 165442,
+      "sha256": [4, 101, 33, 140, 11, 2, 59, 145, 128, 129, 45, 114, 52, 210, 3, 78, 132, 24, 248, 7, 214, 179, 192, 56, 143, 109, 97, 240, 189, 69, 112, 166],
+      "title": "Impact Sounds (WAV)",
+      "version": "1.0.0",
+      "author": "Kenney",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "lava"
+      ],
+      "role": "contact",
+      "storeID": "34f8ba1b-1434-448e-a5e4-447a817988da",
+      "member": "Audio/impactGeneric_light_000.wav",
+      "path": "Assets/Store/34f8ba1b-1434-448e-a5e4-447a817988da/impactGeneric_light_000.wav",
+      "size": 28494,
+      "sha256": [74, 199, 255, 211, 153, 43, 110, 39, 227, 231, 183, 83, 75, 178, 3, 207, 25, 236, 2, 200, 31, 94, 2, 36, 196, 15, 104, 81, 148, 103, 186, 104],
+      "title": "Impact Sounds (WAV)",
+      "version": "1.0.0",
+      "author": "Kenney",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "roofs"
+      ],
+      "role": "contact",
+      "storeID": "34f8ba1b-1434-448e-a5e4-447a817988da",
+      "member": "Audio/footstep_concrete_000.wav",
+      "path": "Assets/Store/34f8ba1b-1434-448e-a5e4-447a817988da/footstep_concrete_000.wav",
+      "size": 18250,
+      "sha256": [172, 246, 177, 239, 178, 43, 99, 132, 243, 113, 182, 244, 158, 159, 182, 234, 160, 242, 194, 233, 195, 45, 20, 166, 253, 134, 53, 64, 147, 199, 160, 18],
+      "title": "Impact Sounds (WAV)",
+      "version": "1.0.0",
+      "author": "Kenney",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "station"
+      ],
+      "role": "contact",
+      "storeID": "34f8ba1b-1434-448e-a5e4-447a817988da",
+      "member": "Audio/impactMetal_light_000.wav",
+      "path": "Assets/Store/34f8ba1b-1434-448e-a5e4-447a817988da/impactMetal_light_000.wav",
+      "size": 65870,
+      "sha256": [233, 100, 234, 8, 221, 181, 198, 77, 69, 139, 163, 99, 197, 63, 41, 17, 48, 125, 152, 104, 97, 255, 211, 170, 7, 188, 78, 203, 21, 236, 180, 212],
+      "title": "Impact Sounds (WAV)",
+      "version": "1.0.0",
+      "author": "Kenney",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "ice"
+      ],
+      "role": "contact",
+      "storeID": "34f8ba1b-1434-448e-a5e4-447a817988da",
+      "member": "Audio/footstep_snow_000.wav",
+      "path": "Assets/Store/34f8ba1b-1434-448e-a5e4-447a817988da/footstep_snow_000.wav",
+      "size": 65578,
+      "sha256": [53, 220, 149, 39, 65, 21, 88, 35, 122, 158, 59, 191, 226, 26, 127, 217, 108, 61, 3, 218, 185, 236, 225, 10, 104, 233, 147, 168, 42, 250, 48, 44],
+      "title": "Impact Sounds (WAV)",
+      "version": "1.0.0",
+      "author": "Kenney",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "ice"
+      ],
+      "role": "interaction",
+      "storeID": "eb5af304-ab79-4835-84a6-f253aa95375f",
+      "member": "Audio/powerUp1.wav",
+      "path": "Assets/Store/eb5af304-ab79-4835-84a6-f253aa95375f/powerUp1.wav",
+      "size": 106062,
+      "sha256": [209, 46, 9, 135, 79, 238, 1, 58, 1, 122, 65, 4, 182, 176, 163, 115, 119, 53, 42, 166, 191, 40, 122, 27, 44, 191, 240, 1, 249, 78, 19, 147],
+      "title": "Digital Audio (WAV)",
+      "version": "1.0.0",
+      "author": "Kenney",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "station"
+      ],
+      "role": "interaction",
+      "storeID": "eb5af304-ab79-4835-84a6-f253aa95375f",
+      "member": "Audio/twoTone1.wav",
+      "path": "Assets/Store/eb5af304-ab79-4835-84a6-f253aa95375f/twoTone1.wav",
+      "size": 63662,
+      "sha256": [0, 73, 25, 253, 239, 123, 98, 12, 104, 183, 174, 243, 220, 62, 40, 221, 40, 102, 203, 233, 77, 15, 100, 251, 6, 212, 25, 167, 154, 126, 218, 110],
+      "title": "Digital Audio (WAV)",
+      "version": "1.0.0",
+      "author": "Kenney",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "roofs"
+      ],
+      "role": "interaction",
+      "storeID": "eb5af304-ab79-4835-84a6-f253aa95375f",
+      "member": "Audio/threeTone1.wav",
+      "path": "Assets/Store/eb5af304-ab79-4835-84a6-f253aa95375f/threeTone1.wav",
+      "size": 74958,
+      "sha256": [21, 196, 45, 197, 250, 41, 131, 0, 159, 255, 181, 175, 234, 230, 20, 101, 119, 83, 174, 251, 65, 189, 165, 246, 185, 99, 231, 96, 210, 127, 17, 59],
+      "title": "Digital Audio (WAV)",
+      "version": "1.0.0",
+      "author": "Kenney",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "ruins"
+      ],
+      "role": "gate_sound",
+      "storeID": "20eda979-1959-4d1c-8100-50594fb5e95d",
+      "member": "Audio/door_1.wav",
+      "path": "Assets/Store/20eda979-1959-4d1c-8100-50594fb5e95d/door_1.wav",
+      "size": 91514,
+      "sha256": [108, 181, 54, 188, 247, 193, 56, 97, 130, 57, 195, 192, 101, 193, 161, 207, 239, 51, 225, 60, 156, 133, 178, 184, 226, 0, 94, 146, 197, 120, 175, 63],
+      "title": "RPG Sound Effect Pack (WAV)",
+      "version": "1.0.0",
+      "author": "Delta12 Studio",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest",
+        "ruins"
+      ],
+      "role": "resolution",
+      "storeID": "b63d7a12-a7bd-48a8-8499-c468fde3f6cb",
+      "member": "Audio/Pizzicato jingles/jingles_PIZZI00.wav",
+      "path": "Assets/Store/b63d7a12-a7bd-48a8-8499-c468fde3f6cb/Pizzicato_jingles/jingles_PIZZI00.wav",
+      "size": 87250,
+      "sha256": [164, 205, 27, 22, 46, 204, 166, 52, 145, 208, 0, 128, 141, 243, 59, 169, 14, 255, 98, 77, 125, 56, 235, 127, 157, 209, 113, 51, 88, 238, 122, 118],
+      "title": "Music Jingles (WAV)",
+      "version": "1.0.0",
+      "author": "Kenney",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "roofs",
+        "ice",
+        "lava"
+      ],
+      "role": "resolution",
+      "storeID": "b63d7a12-a7bd-48a8-8499-c468fde3f6cb",
+      "member": "Audio/Steel jingles/jingles_STEEL00.wav",
+      "path": "Assets/Store/b63d7a12-a7bd-48a8-8499-c468fde3f6cb/Steel_jingles/jingles_STEEL00.wav",
+      "size": 164626,
+      "sha256": [86, 185, 133, 200, 220, 44, 48, 189, 178, 246, 240, 63, 126, 4, 113, 107, 11, 5, 129, 44, 69, 24, 80, 116, 40, 107, 193, 3, 211, 115, 163, 5],
+      "title": "Music Jingles (WAV)",
+      "version": "1.0.0",
+      "author": "Kenney",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "station"
+      ],
+      "role": "score",
+      "storeID": "07368b35-3915-4cf7-8b31-1969803d37a4",
+      "member": "SpacyLoop.ogg",
+      "path": "Assets/Audio/Score.wav",
+      "size": 823040,
+      "sha256": [42, 233, 146, 9, 24, 201, 130, 179, 114, 75, 139, 57, 73, 134, 40, 210, 228, 247, 224, 252, 11, 19, 34, 183, 156, 137, 61, 10, 211, 153, 94, 25],
+      "adaptation": "SpacyLoop, Ogg Vorbis to mono 24 kHz PCM for Web Player",
+      "title": "SpacyLoop",
+      "version": "OGA edition",
+      "author": "ElectronicFreaker (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest",
+        "ice",
+        "lava",
+        "roofs",
+        "station",
+        "ruins"
+      ],
+      "role": "jump",
+      "storeID": "eb5af304-ab79-4835-84a6-f253aa95375f",
+      "member": "Audio/phaseJump1.wav",
+      "path": "Assets/Store/eb5af304-ab79-4835-84a6-f253aa95375f/phaseJump1.wav",
+      "size": 82510,
+      "sha256": [234, 170, 143, 98, 134, 116, 227, 41, 164, 90, 218, 8, 120, 230, 27, 98, 18, 62, 50, 113, 104, 156, 198, 60, 117, 59, 12, 57, 25, 161, 100, 153],
+      "title": "Digital Audio (WAV)",
+      "version": "1.0.0",
+      "author": "Kenney",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest",
+        "ice",
+        "lava",
+        "roofs",
+        "station",
+        "ruins"
+      ],
+      "role": "fall",
+      "storeID": "eb5af304-ab79-4835-84a6-f253aa95375f",
+      "member": "Audio/lowDown.wav",
+      "path": "Assets/Store/eb5af304-ab79-4835-84a6-f253aa95375f/lowDown.wav",
+      "size": 68942,
+      "sha256": [154, 0, 223, 110, 7, 43, 252, 97, 225, 209, 107, 68, 180, 177, 49, 153, 213, 79, 149, 32, 113, 242, 79, 76, 99, 210, 70, 228, 215, 38, 121, 12],
+      "title": "Digital Audio (WAV)",
+      "version": "1.0.0",
+      "author": "Kenney",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest",
+        "lava",
+        "ruins"
+      ],
+      "role": "interaction",
+      "storeID": "eb5af304-ab79-4835-84a6-f253aa95375f",
+      "member": "Audio/highUp.wav",
+      "path": "Assets/Store/eb5af304-ab79-4835-84a6-f253aa95375f/highUp.wav",
+      "size": 48206,
+      "sha256": [247, 83, 118, 230, 6, 200, 14, 112, 223, 253, 14, 215, 221, 36, 202, 88, 219, 40, 132, 179, 67, 253, 114, 162, 190, 49, 255, 208, 163, 165, 83, 12],
+      "title": "Digital Audio (WAV)",
+      "version": "1.0.0",
+      "author": "Kenney",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest",
+        "ice",
+        "lava",
+        "roofs",
+        "ruins",
+        "station"
+      ],
+      "role": "hud_leaderboard",
+      "storeID": "72a94847-52e2-4605-a856-4ccb8a7fe005",
+      "member": "Sprites/PNG/White/1x/leaderboardsSimple.png",
+      "path": "Assets/Store/72a94847-52e2-4605-a856-4ccb8a7fe005/leaderboardsSimple.png",
+      "size": 14998,
+      "sha256": [149, 25, 30, 166, 46, 187, 55, 138, 217, 148, 149, 82, 194, 203, 92, 197, 210, 48, 61, 136, 239, 228, 109, 217, 157, 170, 46, 250, 96, 253, 5, 164],
+      "title": "Game Icons (PNG)",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest",
+        "ice",
+        "lava",
+        "roofs",
+        "ruins",
+        "station"
+      ],
+      "role": "hud_fast_forward",
+      "storeID": "72a94847-52e2-4605-a856-4ccb8a7fe005",
+      "member": "Sprites/PNG/White/1x/fastForward.png",
+      "path": "Assets/Store/72a94847-52e2-4605-a856-4ccb8a7fe005/fastForward.png",
+      "size": 15165,
+      "sha256": [188, 35, 228, 237, 201, 128, 77, 46, 110, 225, 94, 134, 227, 15, 124, 101, 143, 149, 12, 228, 26, 177, 124, 5, 116, 45, 147, 27, 201, 234, 2, 28],
+      "title": "Game Icons (PNG)",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest",
+        "ice",
+        "lava",
+        "roofs",
+        "ruins",
+        "station"
+      ],
+      "role": "hud_pause",
+      "storeID": "72a94847-52e2-4605-a856-4ccb8a7fe005",
+      "member": "Sprites/PNG/White/1x/pause.png",
+      "path": "Assets/Store/72a94847-52e2-4605-a856-4ccb8a7fe005/pause.png",
+      "size": 15015,
+      "sha256": [226, 245, 96, 10, 119, 28, 93, 166, 229, 35, 171, 19, 69, 186, 154, 76, 82, 81, 198, 136, 147, 62, 10, 111, 246, 199, 94, 9, 130, 49, 30, 37],
+      "title": "Game Icons (PNG)",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest",
+        "ice",
+        "lava",
+        "roofs",
+        "ruins",
+        "station"
+      ],
+      "role": "hud_audio_on",
+      "storeID": "72a94847-52e2-4605-a856-4ccb8a7fe005",
+      "member": "Sprites/PNG/White/1x/audioOn.png",
+      "path": "Assets/Store/72a94847-52e2-4605-a856-4ccb8a7fe005/audioOn.png",
+      "size": 15232,
+      "sha256": [246, 176, 206, 141, 4, 110, 119, 92, 254, 218, 43, 200, 16, 217, 128, 174, 72, 81, 24, 94, 68, 209, 176, 168, 158, 175, 142, 93, 72, 43, 253, 71],
+      "title": "Game Icons (PNG)",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    },
+    {
+      "worlds": [
+        "forest",
+        "ice",
+        "lava",
+        "roofs",
+        "ruins",
+        "station"
+      ],
+      "role": "hud_audio_off",
+      "storeID": "72a94847-52e2-4605-a856-4ccb8a7fe005",
+      "member": "Sprites/PNG/White/1x/audioOff.png",
+      "path": "Assets/Store/72a94847-52e2-4605-a856-4ccb8a7fe005/audioOff.png",
+      "size": 15096,
+      "sha256": [133, 157, 236, 125, 1, 161, 102, 58, 155, 220, 133, 186, 57, 123, 178, 46, 109, 6, 142, 160, 211, 160, 29, 214, 242, 126, 164, 75, 91, 180, 167, 249],
+      "title": "Game Icons (PNG)",
+      "version": "1.0.0",
+      "author": "Kenney (CC0 mirror)",
+      "license": "CC0-1.0"
+    }
+  ]
+}

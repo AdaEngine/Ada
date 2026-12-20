@@ -1,0 +1,100 @@
+{
+  "version": 7,
+  "families": [
+    {
+      "name": "editor_adascript",
+      "description": "Inspect AdaScript context and check complete proposed source files.",
+      "actions": [
+        {
+          "name": "context",
+          "description": "Read project policy, symbol facts and revision before editing AdaScript.",
+          "bindings": {
+            "desktop": "editor_adascript_context",
+            "mobile": "editor_adascript_context",
+            "web": "editor_adascript_context"
+          },
+          "plan": true,
+          "approval": false,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "symbol": {
+                "type": "string"
+              },
+              "conditions": {
+                "type": "string"
+              },
+              "examples": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "input": {
+                      "type": "string"
+                    },
+                    "expected": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "input",
+                    "expected"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 8
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "check",
+          "description": "Check draft AdaScript files in memory against a revision.",
+          "bindings": {
+            "desktop": "editor_adascript_check",
+            "mobile": "editor_adascript_check",
+            "web": "editor_adascript_check"
+          },
+          "plan": true,
+          "approval": false,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "string"
+              },
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "content": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "content"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 64,
+                "minItems": 1
+              }
+            },
+            "required": [
+              "revision",
+              "files"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  ]
+}

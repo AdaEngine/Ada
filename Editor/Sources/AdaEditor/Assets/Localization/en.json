@@ -1,4 +1,16 @@
 {
+  "Invalid AdaScript contracts setting": "Invalid AdaScript contracts setting",
+  "Refresh AdaScript context and check the draft again.": "Refresh AdaScript context and check the draft again.",
+  "Change AdaScript contracts in project settings.": "Change AdaScript contracts in project settings.",
+  "AdaScript contracts": "AdaScript contracts",
+  "ADASCRIPT CONTRACTS": "ADASCRIPT CONTRACTS",
+  "TYPE CHECKING": "TYPE CHECKING",
+  "Type Checking": "Type Checking",
+  "Auto": "Auto",
+  "Whole project": "Whole project",
+  "The agent adds @contracts to new gameplay rule files. The compiler checks only marked files.": "The agent adds @contracts to new gameplay rule files. The compiler checks only marked files.",
+  "The compiler checks contracts in all files. The agent adds conditions to new gameplay rules.": "The compiler checks contracts in all files. The agent adds conditions to new gameplay rules.",
+  "Contract checks are off. The agent leaves existing annotations in place and adds no new ones.": "Contract checks are off. The agent leaves existing annotations in place and adds no new ones.",
   "Wide screen": "Wide screen",
   "Desktop": "Desktop",
   "Tablet": "Tablet",
@@ -4137,5 +4149,6 @@
   "Preview Device": "Preview Device",
   "Close Preview": "Close Preview",
   "Switch Project: {0}": "Switch Project: {0}",
-  "Project Navigator View": "Project Navigator View"
+  "Project Navigator View": "Project Navigator View",
+  "Unsupported AdaScript source selection": "Unsupported AdaScript source selection"
 }

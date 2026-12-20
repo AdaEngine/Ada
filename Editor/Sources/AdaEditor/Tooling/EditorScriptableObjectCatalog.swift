@@ -87,7 +87,7 @@ enum EditorScriptableObjectCatalogLoader {
             try loadSources(at: sourceRoot, fileManager: fileManager)
                 .filter { project.includesSource(relativePath: $0.path) }
             + AdaScriptLibraryLock.load(at: projectURL).loadSources(at: projectURL)
-        return try makeResult(project: project, sources: sources)
+        return try makeResult(project: project, sources: AdaScriptContractReport.prepare(sources, mode: project.build.adaScriptContracts))
     }
 
     static func makeResult(project: AdaProject, sources: [AdaScriptSource]) throws -> Result {

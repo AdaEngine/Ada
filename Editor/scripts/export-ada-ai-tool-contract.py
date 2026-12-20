@@ -16,18 +16,24 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--check", action="store_true")
-    parser.add_argument("--version", type=int, choices=(2, 3, 4, 5, 6), default=2)
+    parser.add_argument("--version", type=int, choices=(2, 3, 4, 5, 6, 7), default=2)
     args = parser.parse_args()
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
-    if args.version >= 3:
+    if args.version == 7:
+        drafts = json.loads(CATALOG.with_name("AdaAIDraftContract.json").read_text(encoding="utf-8"))
+        catalog["version"] = drafts["version"]
+        for extension in drafts["families"]:
+            family = next(item for item in catalog["families"] if item["name"] == extension["name"])
+            family["actions"].extend(extension["actions"])
+    elif args.version >= 3:
         addition = json.loads(EXTERNAL_CATALOG.read_text(encoding="utf-8"))
         catalog["version"] = addition["version"]
         catalog["families"] += addition["families"]
-    if args.version >= 4:
+    if 4 <= args.version <= 6:
         addition = json.loads(PLUGIN_CATALOG.read_text(encoding="utf-8"))
         catalog["version"] = addition["version"]
         catalog["families"] += addition["families"]
-    if args.version >= 5:
+    if 5 <= args.version <= 6:
         addition = json.loads((RANKED_STORE_CATALOG if args.version == 6 else STORE_CATALOG).read_text(encoding="utf-8"))
         catalog["version"] = addition["version"]
         catalog["families"] += addition["families"]
