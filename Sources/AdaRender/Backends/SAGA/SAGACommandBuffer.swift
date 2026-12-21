@@ -60,7 +60,7 @@
         }
         #endif
         private var completedHandlers: [@Sendable () -> Void] = []
-        #if SAGA_WEBGPU
+        #if SAGA_WEBGPU || (os(macOS) && SAGA_METAL)
         private var hasSerialCompletion = false
         #endif
         private var submissionObservers: [@Sendable (Bool) -> Void] = []
@@ -131,7 +131,7 @@
             let queue = context.queue
             #if os(Windows)
                 let retireOffQueue = hasCompletionHandlers && !debugErrors
-            #elseif SAGA_WEBGPU
+            #elseif SAGA_WEBGPU || (os(macOS) && SAGA_METAL)
                 let retireOffQueue = !builders.isEmpty && !completed.isEmpty && !hasSerialCompletion && timing.isEmpty && !debugErrors
                 hasSerialCompletion = false
             #else
@@ -150,7 +150,7 @@
             let notifyUnavailable: @Sendable () -> Void = { finish(false, nil) }
             let unavailable = hasCompletionHandlers || !observers.isEmpty ? notifyUnavailable : nil
             queue.enqueue(onUnavailable: unavailable) { device in
-                #if SAGA_WEBGPU
+                #if SAGA_WEBGPU || (os(macOS) && SAGA_METAL)
                 if !retireOffQueue && (hasCompletionHandlers || debugErrors || builders.isEmpty) {
                     await queue.waitForOrderedRetirement()
                 }
@@ -271,13 +271,13 @@
         }
 
         func addCompletedHandler(_ handler: @escaping @Sendable () -> Void) {
-            #if SAGA_WEBGPU
+            #if SAGA_WEBGPU || (os(macOS) && SAGA_METAL)
             hasSerialCompletion = true
             #endif
             completedHandlers.append(handler)
         }
 
-        #if SAGA_WEBGPU
+        #if SAGA_WEBGPU || (os(macOS) && SAGA_METAL)
         func addRetirementHandler(_ handler: @escaping @Sendable () -> Void) {
             completedHandlers.append(handler)
         }

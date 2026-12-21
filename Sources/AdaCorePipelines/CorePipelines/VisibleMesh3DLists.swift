@@ -8,6 +8,8 @@ public struct Active3DInstanceBuffers: Resource {
     public var instances: BufferData<Flat3DInstanceData>?
     public var defaults: BufferData<Flat3DDefaultVertexData>?
     public var indirectArguments: (any Buffer)?
+    /// Valid only while encoding the forward pass of this camera.
+    package var supportsDirectPCF = false
     public init() {}
 }
 

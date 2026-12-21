@@ -25,6 +25,7 @@ struct ShadowBatchEncoder3D {
         var pipeline: any RenderPipeline
         /// Masked shader-graph materials bind a graph pipeline and the graph's own resources.
         var material: Material?
+        var allowsGrouping: Bool
         var morphed: Bool
         var resources: RenderResourceSet?
         var morphResources: RenderResourceSet?
@@ -101,7 +102,7 @@ struct ShadowBatchEncoder3D {
                 pass.setIndexBuffer(state.indexBuffer, offset: 0)
                 current = draw.state
             }
-            pass.allowIndexedDrawGrouping(state.material == nil ? .shadowDepth : nil)
+            pass.allowIndexedDrawGrouping(state.allowsGrouping ? .shadowDepth : nil)
             pass.drawIndexed(
                 indexCount: state.indexCount,
                 indexBufferOffset: 0,
@@ -170,6 +171,9 @@ struct ShadowBatchEncoder3D {
             State(
                 pipeline: pipeline,
                 material: usesGraph ? item.material : nil,
+                // Uniform-only masks keep their own fragment pipeline and bindings per draw.
+                // The backend still checks attachment and resource compatibility.
+                allowsGrouping: !usesGraph || pbr?.graphMaterial?.program.textures.isEmpty == true,
                 morphed: morphed,
                 resources: bindings.isEmpty ? nil : RenderResourceSet(bindings: bindings),
                 morphResources: morphResources,

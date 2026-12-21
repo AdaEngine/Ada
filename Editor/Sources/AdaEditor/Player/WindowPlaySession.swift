@@ -1,13 +1,21 @@
-#if os(Windows)
+#if os(macOS) || os(Windows)
 import AdaEngine
 import Foundation
 
 /// Owns the child handle. No command addresses a player by its executable name or by PID.
 @MainActor
-final class WindowsPlaySession {
+final class WindowPlaySession {
+    #if os(macOS)
+        static let destination = AdaProjectRunDestination.macOS
+        private typealias PlayerProcess = MacPlayProcess
+    #else
+        static let destination = AdaProjectRunDestination.windows
+        private typealias PlayerProcess = EditorWindowsProcess
+    #endif
+
     private weak var editor: EditorViewModel?
-    private let process: EditorWindowsProcess
-    private let channel: WindowsPlayChannel
+    private let process: PlayerProcess
+    private let channel: WindowPlayChannel
     private var pending: [UUID: CheckedContinuation<Data, any Error>] = [:]
     private var deadlines: [UUID: Task<Void, Never>] = [:]
     private var watchdog: Task<Void, Never>?
@@ -25,18 +33,23 @@ final class WindowsPlaySession {
         let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
         var environment = ProcessInfo.processInfo.environment
         environment[EditorLocalization.playerLanguageEnvironmentKey] = EditorLocalization.shared.language.rawValue
-        let process = try EditorWindowsProcess(
-            executable: executable,
-            arguments: ["--ada-window-player", session.uuidString, project.path],
-            directory: executable.deletingLastPathComponent(),
-            environment: environment,
-            showsWindow: true
-        )
+        let arguments = ["--ada-window-player", session.uuidString, project.path]
+        #if os(macOS)
+            let process = try PlayerProcess(executable: executable, arguments: arguments, environment: environment)
+        #else
+            let process = try PlayerProcess(
+                executable: executable,
+                arguments: arguments,
+                directory: executable.deletingLastPathComponent(),
+                environment: environment,
+                showsWindow: true
+            )
+        #endif
         self.editor = editor
         self.process = process
-        self.channel = WindowsPlayChannel(session: session, output: process.input)
+        self.channel = WindowPlayChannel(session: session, output: process.input)
         channel.read(process.output) { [weak self] in self?.receive($0) } log: { [weak self] in
-            guard let self, let editor = self.editor, editor.windowsPlayer === self else {
+            guard let self, let editor = self.editor, editor.windowPlayer === self else {
                 return
             }
             editor.appendGameLog([$0])
@@ -51,7 +64,7 @@ final class WindowsPlaySession {
             } else {
                 let lines = (String(data: bytes, encoding: .utf8) ?? String(data: bytes, encoding: .isoLatin1) ?? bytes.description).split(separator: "\n").map(String.init)
                 Task { @MainActor in
-                    guard let self, let editor = self.editor, editor.windowsPlayer === self else {
+                    guard let self, let editor = self.editor, editor.windowPlayer === self else {
                         return
                     }
                     editor.appendGameLog(lines)
@@ -65,7 +78,14 @@ final class WindowsPlaySession {
                 for _ in 0..<50 where self?.outputDrained == false {
                     try? await Task.sleep(for: .milliseconds(10))
                 }
-                self?.finished(code)
+                if let self {
+                    self.finished(code)
+                } else {
+                    #if os(macOS)
+                        // A closed workspace may release its session before child exit.
+                        Self.updateEditorPacing()
+                    #endif
+                }
             }
         }
         watchdog = Task { [weak self] in
@@ -100,7 +120,7 @@ final class WindowsPlaySession {
         }
     }
 
-    func request(_ kind: WindowsPlayMessage.Kind, body: Data) async throws -> Data {
+    func request(_ kind: WindowPlayMessage.Kind, body: Data) async throws -> Data {
         guard ready, !stopping else { throw EditorAdaScriptRuntimeError.runtimeNotReady }
         let id = UUID()
         return try await withTaskCancellationHandler {
@@ -121,7 +141,7 @@ final class WindowsPlaySession {
         }
     }
 
-    private func send(_ message: WindowsPlayMessage) {
+    private func send(_ message: WindowPlayMessage) {
         channel.send(message) { [weak self] error in
             Task { @MainActor in
                 if let id = message.id { self?.reject(id, reason: error) } else { self?.fail(error) }
@@ -129,8 +149,34 @@ final class WindowsPlaySession {
         }
     }
 
-    private func receive(_ message: WindowsPlayMessage) {
-        guard !stopping, let editor, editor.windowsPlayer === self else {
+    #if os(macOS)
+        private static let playing = NSHashTable<WindowPlaySession>.weakObjects()
+
+        private static func updateEditorPacing() {
+            guard let worlds = AppWorldsSession.current else {
+                return
+            }
+            Task {
+                try? await worlds.withWorldAccess {
+                    guard var pacing = worlds.getResource(ApplicationFramePacing.self) else {
+                        return
+                    }
+                    pacing.idleMaximumFramesPerSecond = playing.allObjects.isEmpty ? nil : 30
+                    worlds.insertResource(pacing)
+                }
+            }
+        }
+
+        func profile(_ command: WindowProfileCommand) {
+            guard ready, !stopping, let body = try? JSONEncoder().encode(command) else {
+                return
+            }
+            send(.init(kind: .profileCommand, body: body))
+        }
+    #endif
+
+    private func receive(_ message: WindowPlayMessage) {
+        guard !stopping, let editor, editor.windowPlayer === self else {
             return
         }
         switch message.kind {
@@ -141,11 +187,27 @@ final class WindowsPlaySession {
             }
             watchdog?.cancel()
             ready = true
+            #if os(macOS)
+                Self.playing.add(self)
+                Self.updateEditorPacing()
+            #endif
             editor.appendOutput("Game ready (PID \(pid)).")
             if reloadWhenReady {
                 reloadWhenReady = false
                 editor.scheduleAdaScriptHotReload()
             }
+        #if os(macOS)
+        case .profileUpdate:
+            if let body = message.body {
+                do {
+                    try editor.performance.receivePlayerProfile(body, from: self)
+                } catch { editor.performance.errorMessage = error.localizedDescription }
+            } else {
+                editor.performance.errorMessage = message.detail
+            }
+        case .openPerformance:
+            if let id = message.detail { editor.presentGamePerformance(id) }
+        #endif
         case .logs:
             if let data = message.body, let lines = try? JSONDecoder().decode([String].self, from: data) {
                 editor.appendGameLog(lines)
@@ -173,7 +235,7 @@ final class WindowsPlaySession {
 
     private func reject(_ id: UUID, reason: String) {
         deadlines.removeValue(forKey: id)?.cancel()
-        pending.removeValue(forKey: id)?.resume(throwing: EditorWindowsProcessError(message: reason))
+        pending.removeValue(forKey: id)?.resume(throwing: WindowPlayError(message: reason))
     }
 
     private func cancelRequests() {
@@ -192,10 +254,15 @@ final class WindowsPlaySession {
         watchdog?.cancel()
         cancelRequests()
         process.error.readabilityHandler = nil
-        guard let editor, editor.windowsPlayer === self else {
+        #if os(macOS)
+            Self.playing.remove(self)
+            Self.updateEditorPacing()
+            editor?.performance.playerStopped(self)
+        #endif
+        guard let editor, editor.windowPlayer === self else {
             return
         }
-        editor.windowsPlayer = nil
+        editor.windowPlayer = nil
         editor.adaScriptHotReloadTask?.cancel()
         editor.inspectorSidebar.runtimeSelection = nil
         editor.inspectorSidebar.isInspectingPlayMode = false

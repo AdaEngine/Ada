@@ -278,9 +278,13 @@ public struct Main3DRenderNode: RenderNode {
             commandBuffer.label = "Main 3d Render Pass"
 
             let environmentSettings = environments.environments[source.entityId] ?? Environment3D()
+            let distanceField = DistanceField3DUniform(settings: environmentSettings.distanceField)
             let distanceFieldConstants = surfaceLighting.distanceFields.write(
-                DistanceField3DUniform(settings: environmentSettings.distanceField),
-                view: source.entityId, pass: uniformPass, device: renderDevice.renderDevice)
+                distanceField,
+                view: source.entityId,
+                pass: uniformPass,
+                device: renderDevice.renderDevice
+            )
             let contact = environmentSettings.contactShadows.sanitized
             let contactEnabled = !pathTracingOverlaysOnly && contact.isEnabled && camera.rasterizationRateMap == nil
                 && environmentSettings.debugView == .none
@@ -490,33 +494,20 @@ public struct Main3DRenderNode: RenderNode {
                 bindGlobalIllumination(probes: probes, view: source.entityId, renderPass: renderPass)
             }
 
+            activeInstances.supportsDirectPCF = Flat3DPipeline.supportsDirectPCF(
+                filter: shadowSettings.filter,
+                contact: contactEnabled,
+                distanceField: distanceField.trace.w > 0.5,
+                localShadowSlots: localShadows?.allocator.slots.isEmpty == false,
+                environmentMap: environment != nil
+            )
+            defer { activeInstances.supportsDirectPCF = false }
+
             let drawStall = PerformanceStallProbe.begin()
             defer { PerformanceStallProbe.end("Main3D.EncodeDraws", since: drawStall, count: visibleItems.count) }
             if !visibleItems.isEmpty {
-                // Resolve blend state and view depth once per item instead of inside the comparator.
-                let blendFlags = visibleItems.map { ($0.material as? PBRMaterial)?.effectiveAlphaMode == .blend }
-                if blendFlags.contains(true) {
-                    let viewMatrix = uniform.viewMatrix
-                    let materialGroups = Self.materialGroups(visibleItems)
-                    let keys: [(isBlend: Bool, depth: Float)] = visibleItems.indices.map { index in
-                        blendFlags[index] ? (true, (viewMatrix * visibleItems[index].worldTransform.w).z) : (false, 0)
-                    }
-                    let sorted = visibleItems.indices.sorted { left, right in
-                        let leftKey = keys[left]
-                        let rightKey = keys[right]
-                        if leftKey.isBlend != rightKey.isBlend {
-                            return !leftKey.isBlend
-                        }
-                        if !leftKey.isBlend {
-                            // Opaque draws are grouped by material; see groupedByMaterial(_:).
-                            return materialGroups[left] != materialGroups[right] ? materialGroups[left] < materialGroups[right] : left < right
-                        }
-                        return leftKey.depth == rightKey.depth ? left < right : leftKey.depth > rightKey.depth
-                    }.map { visibleItems[$0] }
-                    try RenderItems<Opaque3DRenderItem>(items: sorted).render(with: renderPass, world: context.world, view: view)
-                } else {
-                    try RenderItems<Opaque3DRenderItem>(items: Self.groupedByMaterial(visibleItems)).render(with: renderPass, world: context.world, view: view)
-                }
+                let ordered = Self.forwardDrawOrder(visibleItems, viewMatrix: uniform.viewMatrix)
+                try RenderItems<Opaque3DRenderItem>(items: ordered).render(with: renderPass, world: context.world, view: view)
             }
 
             if meshletMap.isEnabled { meshlets.recordMapCut(meshletMap.acceptedCut(for: source.entityId), view: source.entityId) }
@@ -568,6 +559,29 @@ public struct Main3DRenderNode: RenderNode {
 
     /// No directional light is blocked.
     private static let unblockedLights = Texture2D(image: Image(width: 1, height: 1, color: .white))
+
+    /// Keep pipeline specialization independent of material ordering and transparent depth order.
+    private static func forwardDrawOrder(_ items: [Opaque3DRenderItem], viewMatrix: Transform3D) -> [Opaque3DRenderItem] {
+        let blendFlags = items.map { ($0.material as? PBRMaterial)?.effectiveAlphaMode == .blend }
+        guard blendFlags.contains(true) else {
+            return groupedByMaterial(items)
+        }
+        let groups = materialGroups(items)
+        let keys: [(isBlend: Bool, depth: Float)] = items.indices.map { index in
+            blendFlags[index] ? (true, (viewMatrix * items[index].worldTransform.w).z) : (false, 0)
+        }
+        return items.indices.sorted { left, right in
+            let leftKey = keys[left]
+            let rightKey = keys[right]
+            if leftKey.isBlend != rightKey.isBlend {
+                return !leftKey.isBlend
+            }
+            if !leftKey.isBlend {
+                return groups[left] != groups[right] ? groups[left] < groups[right] : left < right
+            }
+            return leftKey.depth == rightKey.depth ? left < right : leftKey.depth > rightKey.depth
+        }.map { items[$0] }
+    }
 
     /// Orders opaque draws so items sharing a material are consecutive, keeping the first-appearance order of
     /// materials and the original order within each material. Consecutive draws then reuse the material bind

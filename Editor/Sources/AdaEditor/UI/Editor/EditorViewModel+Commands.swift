@@ -249,8 +249,8 @@ extension EditorViewModel {
     }
 
     func runSelectedTarget() {
-        #if os(Windows)
-            guard windowsPlayer == nil, !playModeState.isPlaying, workspaceTask == nil else {
+        #if os(macOS) || os(Windows)
+            guard windowPlayer == nil, adaScriptRuntimeWindow == nil, !playModeState.isPlaying, workspaceTask == nil else {
                 appendOutput("Stop the running game before launching again.")
                 return
             }
@@ -290,8 +290,8 @@ extension EditorViewModel {
             settings.build.system == .adaScript,
             selectedRunDestination == .macOS || selectedRunDestination == .windows || selectedRunDestination == .linux || selectedRunDestination == .visionOS {
             let projectName = settings.project.displayName ?? settings.project.name ?? project?.name ?? "AdaScript Project"
-            #if os(Windows)
-                buildingWindowPlayer = destination == .windows
+            #if os(macOS) || os(Windows)
+                buildingWindowPlayer = destination == WindowPlaySession.destination
                 reloadAfterPlayerBuild = false
             #endif
             buildAdaScriptProject(
@@ -299,12 +299,12 @@ extension EditorViewModel {
                 at: projectURL,
                 statusTitle: "Build AdaScript Project"
             ) { [weak self] artifact in
-                #if os(Windows)
-                    if destination == .windows, let self {
+                #if os(macOS) || os(Windows)
+                    if destination == WindowPlaySession.destination, let self {
                         do {
-                            let player = try WindowsPlaySession(editor: self, project: projectURL)
+                            let player = try WindowPlaySession(editor: self, project: projectURL)
                             player.reloadWhenReady = self.reloadAfterPlayerBuild
-                            self.windowsPlayer = player
+                            self.windowPlayer = player
                             self.inspectorSidebar.isInspectingPlayMode = true
                             self.inspectorSidebar.runtimeSelection = nil
                             self.workspaceStatus = .running("Run \(projectName)")
@@ -428,7 +428,7 @@ extension EditorViewModel {
                 return
             }
             self.workspaceTask = nil
-            #if os(Windows)
+            #if os(macOS) || os(Windows)
                 self.buildingWindowPlayer = false
             #endif
             switch outcome {
@@ -603,8 +603,8 @@ extension EditorViewModel {
     }
 
     var isProjectRunning: Bool {
-        #if os(Windows)
-            if windowsPlayer != nil {
+        #if os(macOS) || os(Windows)
+            if windowPlayer != nil {
                 return true
             }
         #endif
@@ -648,8 +648,8 @@ extension EditorViewModel {
     }
 
     func runActiveSceneInEditor(tracking run: EditorTrackedScenePlay?) {
-        #if os(Windows)
-            guard windowsPlayer == nil, !buildingWindowPlayer else {
+        #if os(macOS) || os(Windows)
+            guard windowPlayer == nil, !buildingWindowPlayer else {
                 appendOutput("Stop the running game before starting Scene Play.")
                 return
             }
@@ -826,7 +826,7 @@ extension EditorViewModel {
     }
 
     func cancelWorkspaceCommand() {
-        #if os(Windows)
+        #if os(macOS) || os(Windows)
             if buildingWindowPlayer {
                 buildingWindowPlayer = false
                 if let id = notificationWorkspaceRunID {
@@ -840,8 +840,8 @@ extension EditorViewModel {
                 footer.setWorkspaceFooterTitle(workspaceStatus.title)
                 return
             }
-            if let windowsPlayer {
-                windowsPlayer.stop()
+            if let windowPlayer {
+                windowPlayer.stop()
                 return
             }
         #endif

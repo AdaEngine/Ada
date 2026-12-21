@@ -13,7 +13,22 @@ public final class UIBindingContext {
     @ObservationIgnored private var handlers: [String: Action] = [:]
     @ObservationIgnored var declaredActions: [String: UIActionSignature] = [:]
     public private(set) var diagnostics: [UIDiagnostic] = []
-    public private(set) var revision: UInt64 = 0
+    // Script slots expose their own observed values. A text-only update
+    // increments the public revision without invalidating unrelated bindings.
+    @ObservationIgnored var scriptSlots: [String: UIScriptBindingData.Slot] = [:]
+    private var invalidations: UInt64 = 0
+    private var textUpdates: UInt64 = 0
+    public var revision: UInt64 { invalidations &+ textUpdates }
+
+    func scriptTextChanged() { textUpdates &+= 1 }
+
+    func scriptText(_ path: String) -> UIScriptBindingData.Slot? {
+        _ = invalidations
+        guard let slot = scriptSlots[path], slot.hasString else {
+            return nil
+        }
+        return slot
+    }
 
     @ObservationIgnored private let parent: UIBindingContext?
     public init(values: [String: UIValue] = [:], parent: UIBindingContext? = nil) {
@@ -22,7 +37,7 @@ public final class UIBindingContext {
     }
 
     public func value(_ path: String) -> UIValue? {
-        _ = revision
+        _ = invalidations
         if let binding = bindings[path] {
             return binding.wrappedValue
         }
@@ -60,18 +75,21 @@ public final class UIBindingContext {
                 values[path] = value
             }
         }
-        revision &+= 1
+        invalidations &+= 1
     }
 
     public func bind(_ name: String, to binding: Binding<UIValue>) {
-        let existed = bindings[name] != nil
+        let existed = bindings[name] != nil && scriptSlots.removeValue(forKey: name) == nil
         bindings[name] = binding
         if !existed {
-            revision &+= 1
+            invalidations &+= 1
         }
     }
 
-    public func unbind(_ name: String) { bindings.removeValue(forKey: name) }
+    public func unbind(_ name: String) {
+        bindings.removeValue(forKey: name)
+        if scriptSlots.removeValue(forKey: name) != nil { invalidate() }
+    }
 
     public func binding(_ name: String) -> Binding<UIValue> {
         Binding(get: { self.value(name) ?? .null }, set: { self.set(name, to: $0) })
@@ -106,7 +124,7 @@ public final class UIBindingContext {
                 }
                 do {
                     try action(arguments)
-                    revision &+= 1
+                    invalidations &+= 1
                 } catch {
                     report(UIDiagnostic(error.localizedDescription))
                 }
@@ -117,7 +135,7 @@ public final class UIBindingContext {
     func actionSignature(_ name: String) -> UIActionSignature? {
         declaredActions[name] ?? parent?.actionSignature(name)
     }
-    public func invalidate() { revision &+= 1 }
+    public func invalidate() { invalidations &+= 1 }
 
     public func perform(_ name: String, arguments: [String: UIValue] = [:]) {
         do {
@@ -136,7 +154,7 @@ public final class UIBindingContext {
                 }
             }
             try action(arguments)
-            revision &+= 1
+            invalidations &+= 1
         } catch {
             report(UIDiagnostic(error.localizedDescription))
         }
@@ -151,17 +169,19 @@ public final class UIBindingContext {
     struct Snapshot {
         let values: [String: UIValue]
         let bindings: [String: Binding<UIValue>]
+        let scriptSlots: [String: UIScriptBindingData.Slot]
         let handlers: [String: Action]
         let declaredActions: [String: UIActionSignature]
     }
 
-    func snapshot() -> Snapshot { Snapshot(values: values, bindings: bindings, handlers: handlers, declaredActions: declaredActions) }
+    func snapshot() -> Snapshot { Snapshot(values: values, bindings: bindings, scriptSlots: scriptSlots, handlers: handlers, declaredActions: declaredActions) }
     func restore(_ snapshot: Snapshot) {
         values = snapshot.values
         bindings = snapshot.bindings
+        scriptSlots = snapshot.scriptSlots
         handlers = snapshot.handlers
         declaredActions = snapshot.declaredActions
-        revision &+= 1
+        invalidations &+= 1
     }
 
     public func applyDefaults(_ inputs: [UIParameter]) {

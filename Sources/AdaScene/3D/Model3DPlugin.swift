@@ -241,7 +241,11 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
         }
         let morphed = item.morphBuffer != nil && part.morphTargets != nil
         let hasLightmapUV = part.vertexDescriptor.attributes.containsAttribute(by: MeshDescriptor.textureCoordinates1.id.name)
-        let shadingFeatures = pbrMaterial?.shaderFeatures ?? []
+        let active = world.getResource(Active3DInstanceBuffers.self)
+        var shadingFeatures = pbrMaterial?.shaderFeatures ?? []
+        if active?.supportsDirectPCF == true, let pbrMaterial, pbrMaterial.heightTexture == nil {
+            shadingFeatures.insert(.directPCF)
+        }
         let configuration = PBR3DConfiguration(
             vertex: part.vertexDescriptor,
             blended: (item.material as? PBRMaterial)?.effectiveAlphaMode == .blend,
@@ -305,7 +309,6 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
             }
         }
         // Instance data of the view being drawn, written by VisibleMesh3DLists and activated by the render node.
-        let active = world.getResource(Active3DInstanceBuffers.self)
         guard
             let batchRange = item.batchRange,
             let instances = active?.instances,
@@ -454,9 +457,17 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
                 instanceCount: Int(batchRange.count)
             )
         }
-        let canGroupDraw = decals == nil && !isMotion && !isContact && normalTexture === Self.flatNormalTexture
-            && pbrMaterial.map {
-                $0.graphMaterial == nil && $0.heightTexture == nil && $0.shaderFeatures.isEmpty && $0.effectiveAlphaMode != .blend
+        let canGroupDraw = decals == nil && !isContact && normalTexture === Self.flatNormalTexture
+            && pbrMaterial.map { material in
+                guard material.heightTexture == nil, material.shaderFeatures.isEmpty else {
+                    return false
+                }
+                guard let graph = material.graphMaterial else {
+                    return material.effectiveAlphaMode != .blend
+                }
+                // Graph time is a uniform. Each draw keeps its own bindings and pipeline
+                // (including alpha mask or blend), in the original transparent sort order.
+                return !edges && graph.program.textures.isEmpty
             } == true
         if canGroupDraw { renderEncoder.allowIndexedDrawGrouping(.geometry) }
         drawSurface()

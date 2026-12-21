@@ -204,7 +204,8 @@
             }
             displayLink.setPreferredFrameRateRange(
                 framePacing.resolvedFrameRateRange(
-                    forDisplayMaximumFramesPerSecond: screen.maximumFramesPerSecond
+                    forDisplayMaximumFramesPerSecond: screen.maximumFramesPerSecond,
+                    isIdle: !NSApp.isActive
                 )
             )
         }

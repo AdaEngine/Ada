@@ -151,8 +151,8 @@ final class EditorViewModel {
     var previewTask: Task<Void, Never>?
     @ObservationIgnored
     var previewBuildGeneration = 0
-    #if os(Windows)
-        var windowsPlayer: WindowsPlaySession?
+    #if os(macOS) || os(Windows)
+        var windowPlayer: WindowPlaySession?
         @ObservationIgnored var buildingWindowPlayer = false
         @ObservationIgnored var reloadAfterPlayerBuild = false
     #endif

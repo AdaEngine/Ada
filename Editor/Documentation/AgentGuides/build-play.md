@@ -8,6 +8,12 @@ This inventory was originally recorded on **2026-10-04** and subsequently mainta
 
 ### Build, Play, preview and export
 
+Local AdaScript Window Play on macOS and Windows runs the same executable
+in the game role. `WindowPlaySession` owns the native process and the scoped
+pipe channel. The child owns rendering. Check `editor.task.status` for
+`playerReady` and `playerPID` before using game capture. In-viewport Scene Play
+stays local. See `WindowPlayChannelTests` and the StudioDebugging guide.
+
 The shared desktop toolbar has named build targets and an Edit Build Targets
 dialog (create/duplicate/rename/delete, scene, Debug/Release, destination, arguments
 and file/resource selection). `.ada/project.json` stores `buildTargets` and

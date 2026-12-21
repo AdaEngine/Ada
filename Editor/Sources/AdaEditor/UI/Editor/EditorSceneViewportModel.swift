@@ -225,8 +225,8 @@ final class EditorSceneViewportModel {
               !isCameraOrbiting, !isPerspectiveTransitionActive, pressedKeys.isEmpty,
               let previewActiveUntil, ContinuousClock.now >= previewActiveUntil,
               world?.getResource(EditorSkeleton3DOverlay.self)?.isEnabled != true else { return false }
-        #if os(Windows)
-            if EditorAgentMCPTools.shared.activeViewModel?.windowsPlayer?.rendering == true {
+        #if os(macOS) || os(Windows)
+            if EditorAgentMCPTools.shared.activeViewModel?.windowPlayer?.rendering == true {
                 return true
             }
         #endif

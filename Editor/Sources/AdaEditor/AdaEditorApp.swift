@@ -22,21 +22,23 @@ import Logging
 #endif
 enum AdaApplicationEntry {
     @MainActor static func main() async throws {
-        #if os(Windows)
+        #if os(macOS) || os(Windows)
         if CommandLine.arguments.dropFirst().first == "--ada-window-player" {
             do {
-                try await WindowsPlayApp.run(arguments: CommandLine.arguments)
+                try await WindowPlayApp.run(arguments: CommandLine.arguments)
             } catch {
-                let reason = WindowsPlayApp.failureMessage(error)
+                let reason = WindowPlayApp.failureMessage(error)
                 if CommandLine.arguments.count == 4, let id = UUID(uuidString: CommandLine.arguments[2]),
-                   let bytes = try? WindowsPlayFramer(session: id).encode(.init(kind: .failure, detail: reason)) {
-                    try? FileHandle.standardOutput.write(contentsOf: bytes)
+                   let bytes = try? WindowPlayFramer(session: id).encode(.init(kind: .failure, detail: reason)) {
+                    try? WindowPlayChannel.replies.write(contentsOf: bytes)
                 }
                 try? FileHandle.standardError.write(contentsOf: Data((reason + "\n").utf8))
                 Foundation.exit(1)
             }
             return
         }
+        #endif
+        #if os(Windows)
         if try EditorWindowsCloudAuthentication.receiveLaunchCallback(CommandLine.arguments) {
             return
         }

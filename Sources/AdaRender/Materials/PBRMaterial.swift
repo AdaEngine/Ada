@@ -203,6 +203,9 @@ public class PBRMaterial: Material, @unchecked Sendable {
         /// A Fresnel shell writes far depth so it cannot hide the opaque planet.
         package static let atmosphere = Self(rawValue: 1 << 22)
 
+        /// Forward pass specialization for a view with only directional PCF shadows.
+        package static let directPCF = Self(rawValue: 1 << 23)
+
         /// Every layer, without textures.
         public static let all: ShaderFeatures = [.clearcoat, .sheen, .anisotropy]
 
@@ -224,6 +227,7 @@ public class PBRMaterial: Material, @unchecked Sendable {
             if contains(.skyVisibility) { macros.append("ADA_SKY_VISIBILITY") }
             if contains(.depthNormal) { macros.append("ADA_DEPTH_NORMAL") }
             if contains(.atmosphere) { macros.append("ADA_ATMOSPHERE") }
+            if contains(.directPCF) { macros.append("ADA_DIRECT_PCF") }
             for texture in PBRLayerTexture.allCases where contains(texture.feature) {
                 macros.append(texture.macro)
             }

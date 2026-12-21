@@ -448,8 +448,8 @@ struct EditorWindowContentView: View {
                 if let project = viewModel.projectURL {
                     EditorSessionController.shared.endHosting(project: project)
                 }
-                #if os(Windows)
-                    if viewModel.buildingWindowPlayer || viewModel.windowsPlayer != nil { viewModel.cancelWorkspaceCommand() }
+                #if os(macOS) || os(Windows)
+                    if viewModel.buildingWindowPlayer || viewModel.windowPlayer != nil { viewModel.cancelWorkspaceCommand() }
                 #endif
                 viewModel.terminals.stop()
                 viewModel.tests.stopDiscovery()

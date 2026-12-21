@@ -31,7 +31,7 @@ struct EditorPlaytestToolbar: View {
                     modeControl
                     indicatorButton
                     muteButton
-                    entityMenu
+                    EditorPlaytestEntityMenu(controls: controls)
                     if let onStop {
                         action("Stop", icon: "\u{E047}", tint: theme.editorColors.controlDestructive, id: "Stop", perform: onStop)
                     }
@@ -122,24 +122,6 @@ struct EditorPlaytestToolbar: View {
             enabled: controls.hasAudio,
             perform: controls.toggleMute
         )
-    }
-
-    private var entityMenu: some View {
-        DropDown(
-            selection: Binding(
-                get: { controls.inspection.selectedID.map { String($0) } ?? "" },
-                set: { controls.selectEntity(Entity.ID($0)) }
-            ),
-            options: [.init(label: L10n.tr("None"), value: "")] + controls.inspection.items.map {
-                .init(label: "\($0.name) (#\($0.id))", value: String($0.id))
-            },
-            identifier: "AdaEditor.GameWindow.EntityPicker"
-        ) {
-            symbol("\u{E896}", tint: theme.editorColors.controlInfo).frame(width: 29, height: 28)
-        }
-        .buttonStyle(EditorFieldButtonStyle(theme: theme))
-        .accessibilityLabel(L10n.tr("Select entity"))
-        .modifier(EditorPlaytestTooltip(title: "Select entity"))
     }
 
     private var dimensions: some View {
@@ -298,6 +280,33 @@ struct EditorPlaytestToolbar: View {
 
     private func symbol(_ symbol: String, tint: Color) -> some View {
         Text(verbatim: symbol).font(AdaEditorMaterialSymbolFont.font(size: 16)).foregroundColor(tint)
+    }
+}
+
+// Entity spawns and removals must only invalidate the picker, not the toolbar layout.
+private struct EditorPlaytestEntityMenu: View {
+    let controls: EditorGameWindowControls
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        DropDown(
+            selection: Binding(
+                get: { controls.inspection.selectedID.map { String($0) } ?? "" },
+                set: { controls.selectEntity(Entity.ID($0)) }
+            ),
+            options: [.init(label: L10n.tr("None"), value: "")] + controls.inspection.items.map {
+                .init(label: "\($0.name) (#\($0.id))", value: String($0.id))
+            },
+            identifier: "AdaEditor.GameWindow.EntityPicker"
+        ) {
+            Text(verbatim: "\u{E896}")
+                .font(AdaEditorMaterialSymbolFont.font(size: 16))
+                .foregroundColor(theme.editorColors.controlInfo)
+                .frame(width: 29, height: 28)
+        }
+        .buttonStyle(EditorFieldButtonStyle(theme: theme))
+        .accessibilityLabel(L10n.tr("Select entity"))
+        .modifier(EditorPlaytestTooltip(title: "Select entity"))
     }
 }
 

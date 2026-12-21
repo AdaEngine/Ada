@@ -3,16 +3,16 @@ import Foundation
 
 extension EditorViewModel {
     func scheduleAdaScriptHotReload() {
-        #if os(Windows)
+        #if os(macOS) || os(Windows)
             if buildingWindowPlayer {
                 reloadAfterPlayerBuild = true
                 return
             }
-            guard adaScriptRuntimeControls != nil || windowsPlayer != nil else {
+            guard adaScriptRuntimeControls != nil || windowPlayer != nil else {
                 return
             }
-            if let windowsPlayer, !windowsPlayer.ready {
-                windowsPlayer.reloadWhenReady = true
+            if let windowPlayer, !windowPlayer.ready {
+                windowPlayer.reloadWhenReady = true
                 return
             }
         #else
@@ -46,11 +46,11 @@ extension EditorViewModel {
                         return (text.relativePath, text.content)
                     }
                 )
-                #if os(Windows)
-                    if let player = self.windowsPlayer {
+                #if os(macOS) || os(Windows)
+                    if let player = self.windowPlayer {
                         let data = try await player.request(.reload, body: JSONEncoder().encode(overrides))
                         let count = try JSONDecoder().decode(Int.self, from: data)
-                        if count > 0, self.windowsPlayer === player, revision == self.adaScriptHotReloadRevision {
+                        if count > 0, self.windowPlayer === player, revision == self.adaScriptHotReloadRevision {
                             self.appendOutput("AdaScript hot reload applied: \(count) source(s).")
                         }
                         return

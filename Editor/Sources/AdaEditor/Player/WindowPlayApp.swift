@@ -1,13 +1,13 @@
-#if os(Windows)
+#if os(macOS) || os(Windows)
 @_spi(AdaEngine) import AdaEngine
 import Foundation
 import MCP
 
 /// A game-only entry point. The editor owns build selection, UI and process lifetime.
 @MainActor
-struct WindowsPlayApp: App {
+struct WindowPlayApp: App {
     private let runtime: EditorAdaScriptProjectRuntimeView
-    private let player: WindowsPlayHost
+    private let player: WindowPlayHost
     private let title: String
     private let resizable: Bool
 
@@ -17,29 +17,32 @@ struct WindowsPlayApp: App {
 
     static func run(arguments: [String]) async throws {
         guard arguments.count == 4, let id = UUID(uuidString: arguments[2]) else {
-            throw EditorWindowsProcessError(message: "Invalid Window Play session.")
+            throw WindowPlayError(message: "Invalid Window Play session.")
         }
         let url = URL(fileURLWithPath: arguments[3], isDirectory: true)
         RuntimeLogStore.shared.setEnabled(true)
         EditorComponentRegistry.registerBuiltIns()
         let settings = try ProjectSystem.loadProject(at: url, fileManager: .default)
-        try ProjectSystem.validateRunCompatibility(of: settings, at: url, destination: .windows, fileManager: .default)
+        try ProjectSystem.validateRunCompatibility(of: settings, at: url, destination: WindowPlaySession.destination, fileManager: .default)
         var artifact = try EditorAdaScriptProjectBuilder().prepare(project: settings, at: url)
         if let model = artifact.sceneModel, model.requiresCSGPreparation {
             artifact.csgProducts = try await EditorCSGScene.prepare(
                 model, sourceURL: artifact.sceneSourceURL, resourceRootURL: artifact.assetsDirectory
             )
         }
-        let player = WindowsPlayHost(id: id, project: url, settings: settings, window: artifact.window)
+        let player = WindowPlayHost(id: id, project: url, settings: settings, window: artifact.window)
         let app = try Self(player: player, artifact: artifact)
         unsafe RenderEngine.presentationMode = .synchronizedLatest
         try await AppRuntime.run(app)
     }
 
-    private init(player: WindowsPlayHost, artifact: EditorAdaScriptProjectBuildArtifact) throws {
+    private init(player: WindowPlayHost, artifact: EditorAdaScriptProjectBuildArtifact) throws {
         self.player = player
         runtime = try EditorAdaScriptProjectRuntimeView(
-            artifact: artifact, controls: player.controls, diagnosticsOverlay: player.settings.run.diagnosticsOverlay
+            artifact: artifact,
+            controls: player.controls,
+            diagnosticsOverlay: player.settings.run.diagnosticsOverlay,
+            openPerformance: player.openPerformance
         )
         title = artifact.window.title.flatMap { $0.isEmpty ? nil : $0 }
             ?? player.settings.project.displayName ?? player.settings.project.name ?? player.project.lastPathComponent
@@ -50,6 +53,16 @@ struct WindowsPlayApp: App {
         WindowGroup {
             runtime.onAppear { player.attach() }
         }
+        #if os(macOS)
+            .transformAppWorlds { worlds in
+                WindowPlayPerformance.install(in: worlds)
+                worlds.insertResource(ApplicationFramePacing(
+                    maximumFramesPerSecond: 120,
+                    synchronizesWithDisplayRefreshRate: true,
+                    minimumFramesPerSecond: 120
+                ))
+            }
+        #endif
         .windowTitle(title)
         .windowMode(.windowed)
         .windowResizable(resizable)
@@ -61,17 +74,25 @@ struct WindowsPlayApp: App {
 }
 
 @MainActor
-private final class WindowsPlayHost {
+private final class WindowPlayHost {
     let controls: EditorGameWindowControls
     let project: URL
     let settings: AdaProject
-    private let channel: WindowsPlayChannel
+    private let channel: WindowPlayChannel
     private weak var window: UIWindow?
+    #if os(macOS)
+        private let profile = WindowPlayPerformance()
+        var openPerformance: ((String) -> Void)? {
+            { [weak self] id in self?.send(.init(kind: .openPerformance, detail: id)) }
+        }
+    #else
+        var openPerformance: ((String) -> Void)? { nil }
+    #endif
     private var runningScenario = false
     private var reloadTask: Task<Void, Never>?
 
     init(id: UUID, project: URL, settings: AdaProject, window: AdaProjectRuntimeWindow) {
-        self.channel = WindowsPlayChannel(session: id, output: .standardOutput)
+        self.channel = WindowPlayChannel(session: id, output: WindowPlayChannel.replies)
         self.project = project
         self.settings = settings
         controls = EditorGameWindowControls(projectSize: Size(width: Float(window.size.width), height: Float(window.size.height)))
@@ -81,6 +102,10 @@ private final class WindowsPlayHost {
         guard window == nil, let manager = UIWindowManager.shared,
               let window = manager.activeWindow ?? manager.windows.values.first?.value else { return }
         self.window = window
+        #if os(macOS)
+            // Closing the last window normally leaves a macOS application running.
+            window.onDidDisappear = { Foundation.exit(0) }
+        #endif
         controls.attachPlayerWindow(window) { [weak self] selection in
             guard let body = try? JSONEncoder().encode(selection) else {
                 return
@@ -92,6 +117,12 @@ private final class WindowsPlayHost {
                 return
             }
             switch message.kind {
+            #if os(macOS)
+            case .profileCommand:
+                if let body = message.body, let command = try? JSONDecoder().decode(WindowProfileCommand.self, from: body) {
+                    self.profile.handle(command)
+                }
+            #endif
             case .stop:
                 self.window?.close()
             case .reload:
@@ -116,6 +147,16 @@ private final class WindowsPlayHost {
                     lastFrame = frame
                     send(.init(kind: .ready))
                 }
+                #if os(macOS)
+                    do {
+                        // Studio accepts subscriptions only after the ready message.
+                        if lastFrame > 0, let update = try profile.update(targetID: controls.performanceTarget) {
+                            send(update)
+                        }
+                    } catch {
+                        send(.init(kind: .profileUpdate, detail: error.localizedDescription))
+                    }
+                #endif
                 let batch = RuntimeLogStore.shared.read(after: cursor, limit: 500)
                 cursor = batch.nextCursor
                 if !batch.entries.isEmpty {
@@ -128,13 +169,13 @@ private final class WindowsPlayHost {
         }
     }
 
-    private func send(_ message: WindowsPlayMessage) {
+    private func send(_ message: WindowPlayMessage) {
         channel.send(message) { error in
             try? FileHandle.standardError.write(contentsOf: Data((error + "\n").utf8))
         }
     }
 
-    private func handle(_ message: WindowsPlayMessage) async {
+    private func handle(_ message: WindowPlayMessage) async {
         guard let id = message.id, let body = message.body else {
             return
         }
@@ -165,7 +206,7 @@ private final class WindowsPlayHost {
                 )
                 result = try JSONEncoder().encode(frame)
             case .scenario:
-                guard !runningScenario else { throw EditorWindowsProcessError(message: "A Play scenario is already running.") }
+                guard !runningScenario else { throw WindowPlayError(message: "A Play scenario is already running.") }
                 runningScenario = true
                 defer { runningScenario = false }
                 let args = try JSONDecoder().decode([String: Value].self, from: body)
@@ -180,11 +221,11 @@ private final class WindowsPlayHost {
                 await host.stopAndWait()
                 result = try JSONSerialization.data(withJSONObject: report)
             default:
-                throw EditorWindowsProcessError(message: "Unsupported game command.")
+                throw WindowPlayError(message: "Unsupported game command.")
             }
             send(.init(kind: .result, id: id, body: result))
         } catch {
-            send(.init(kind: .failure, id: id, detail: WindowsPlayApp.failureMessage(error)))
+            send(.init(kind: .failure, id: id, detail: WindowPlayApp.failureMessage(error)))
         }
     }
 }

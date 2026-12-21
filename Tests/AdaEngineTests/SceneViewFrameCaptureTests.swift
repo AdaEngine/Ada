@@ -1,6 +1,6 @@
-import Testing
-@_spi(Internal) import AdaRender
 @testable import AdaEngine
+@_spi(Internal) import AdaRender
+import Testing
 
 @MainActor
 @Suite("SceneView frame capture", .serialized)
@@ -10,6 +10,34 @@ struct SceneViewFrameCaptureTests {
             unsafe RenderEngine.configurations.preferredBackend = .headless
             RenderWorldPlugin().setup(in: AppWorlds(main: World(name: "SceneViewFrameCaptureTests")))
         }
+    }
+
+    @Test
+    func sceneCameraQueryTracksCameraActivation() async throws {
+        let coordinator = SceneViewCoordinator(
+            useSceneCameras: true,
+            make: { app in
+                app.main.spawn("Visible") { Camera() }
+                var camera = Camera()
+                camera.isActive = false
+                app.main.spawn("Hidden") { camera }
+                app.main.spawn("Prop") { Transform() }
+            },
+            updateContent: { _, _ in },
+            frameCaptureLabel: "game"
+        )
+        defer { coordinator.shutdown() }
+        try await boot(coordinator)
+        let app = try #require(coordinator.appWorlds)
+        let source = try #require(coordinator.frameSource)
+        #expect(coordinator.activeCameraNames == ["Visible"])
+        #expect(source.activeCameras.map(\.name) == ["Visible"])
+        let hidden = try #require(app.main.getEntities().first { $0.name == "Hidden" })
+        var camera = try #require(hidden.components[Camera.self])
+        camera.isActive = true
+        hidden.components += camera
+        #expect(coordinator.activeCameraNames == ["Hidden", "Visible"])
+        #expect(source.activeCameras.map(\.name) == ["Hidden", "Visible"])
     }
 
     @Test

@@ -5,7 +5,7 @@ import Observation
 @MainActor
 @Observable
 final class EditorPlayInspectionModel {
-    struct Item: Equatable, Identifiable {
+    struct Item: Hashable, Identifiable {
         let id: Entity.ID
         let name: String
     }
@@ -49,25 +49,23 @@ final class EditorPlayInspectionModel {
     }
 
     func refresh(force: Bool = false) {
-        guard let world else { return }
+        guard let world else {
+            return
+        }
         let now = ProcessInfo.processInfo.systemUptime
-        guard force || now - lastRefresh >= 0.2 else { return }
+        guard force || now - lastRefresh >= 0.2 else {
+            return
+        }
         lastRefresh = now
 
         var currentItems: [Item] = []
         for entity in world.getEntities() where entity.name != "SceneView_Camera" {
             currentItems.append(Item(id: entity.id, name: entity.name))
         }
-        // Most refreshes only update selected component values. Windows natural
-        // string comparison is costly for large imported scenes; sort only when
-        // entity names/identities or their enumeration order actually changed.
         if currentItems != previousInventory {
             previousInventory = currentItems
-            currentItems.sort { lhs, rhs in
-                if lhs.name == rhs.name { return lhs.id < rhs.id }
-                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
-            }
-            if items != currentItems { items = currentItems }
+            let sorted = sortedInventory(currentItems)
+            if items != sorted { items = sorted }
         }
 
         guard let selectedID, let item = items.first(where: { $0.id == selectedID }) else {
@@ -83,6 +81,39 @@ final class EditorPlayInspectionModel {
         components.sort { $0.name < $1.name }
         let snapshot = Snapshot(id: item.id, name: item.name, components: components)
         if selection != snapshot { selection = snapshot }
+    }
+
+    // Adding or removing one actor during play should not repeat thousands of
+    // localized comparisons on the main thread. Keep survivors in display order.
+    private func sortedInventory(_ current: [Item]) -> [Item] {
+        func precedes(_ lhs: Item, _ rhs: Item) -> Bool {
+            let comparison = lhs.name.localizedStandardCompare(rhs.name)
+            return comparison == .orderedSame ? lhs.id < rhs.id : comparison == .orderedAscending
+        }
+
+        guard !items.isEmpty else {
+            return current.sorted(by: precedes)
+        }
+        var added = Set(current)
+        var result = items.filter { added.remove($0) != nil }
+        // Use the normal bulk sort for scene replacement to avoid quadratic array moves.
+        guard added.count <= 16 else {
+            return current.sorted(by: precedes)
+        }
+        for item in added {
+            var low = 0
+            var high = result.count
+            while low < high {
+                let middle = low + (high - low) / 2
+                if precedes(result[middle], item) {
+                    low = middle + 1
+                } else {
+                    high = middle
+                }
+            }
+            result.insert(item, at: low)
+        }
+        return result
     }
 
     static func summary(of component: any Component, typeName: String) -> String {
@@ -102,7 +133,9 @@ final class EditorPlayInspectionModel {
             let fields = descriptor.fields.prefix(6).map { field in
                 "\(field.label): \(Self.reflectedValue(payload[field.key] ?? .null))"
             }
-            if !fields.isEmpty { return fields.joined(separator: " · ") }
+            if !fields.isEmpty {
+                return fields.joined(separator: " · ")
+            }
         }
         let value = String(describing: component)
         return value.count > 160 ? String(value.prefix(159)) + "…" : value
