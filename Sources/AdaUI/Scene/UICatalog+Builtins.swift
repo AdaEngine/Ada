@@ -44,8 +44,10 @@ extension UICatalog {
         let horizontalStack = [number("spacing", 8), choice("alignment", "center", ["top", "center", "bottom"])]
         let verticalStack = [number("spacing", 8), choice("alignment", "center", ["leading", "center", "trailing"])]
         let controlStateActions = ["pointerEnter", "pointerLeave", "focusGained", "focusLost"].map { UIActionSignature($0) }
+        var text = view("Text", [string("text", "Text")]) { AnyView(Text($0.string("text"))) }
+        text.isBuiltinText = true
         return [
-            view("Text", [string("text", "Text")]) { AnyView(Text($0.string("text"))) },
+            text,
             view(
                 "ItemBoard",
                 [.init("snapshot", type: .string, defaultValue: .string(""), isBinding: true), .init("command", type: .string, defaultValue: .string(""), isBinding: true)]

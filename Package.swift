@@ -1531,8 +1531,8 @@ if !isWebExportEnabled && !isAndroidBuildEnabled {
 if let sagaPath = sagaCheckoutPath {
     package.dependencies.append(.package(name: "SAGA", path: sagaPath))
 } else {
-    // Metal fragment-stage ray queries.
-    let sagaRevision = "0ec1175bc95feedeb6e77d1b02e94baf4545ae0f"
+    // Ordered Metal submission and grouped indexed draws.
+    let sagaRevision = "cc902ef896e1ae14a07a93f1886f1a9515e7b7a0"
     package.dependencies.append(.package(
         url: "https://github.com/AdaEngine/SAGA.git",
         revision: sagaRevision

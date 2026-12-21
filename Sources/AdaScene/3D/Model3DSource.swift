@@ -439,6 +439,29 @@ public struct Model3DSourceState: Component {
     }
 }
 
+/// Keep the full reconciliation path for membership changes and lost history.
+/// Capture the cursor before loading so writes during an await are visible next tick.
+struct ModelSourceChanges: Sendable {
+    private var worldID: World.ID?
+    private var cursor: UInt64 = 0
+
+    mutating func needsScan(in world: World) -> Bool {
+        if worldID != world.id {
+            worldID = world.id
+            cursor = world.componentChanges.observe([Model3DSource.identifier, Model3DSourceState.identifier])
+            return true
+        }
+        let batch = world.componentChanges.read(after: cursor)
+        cursor = batch.cursor
+        guard let changes = batch.changes else {
+            return true
+        }
+        return changes.contains { change in
+            change.component == nil || change.component == Model3DSource.identifier || change.component == Model3DSourceState.identifier
+        }
+    }
+}
+
 /// Loads changed references asynchronously, applying hierarchy changes through deferred world commands.
 @PlainSystem
 public struct Model3DSourceSystem {
@@ -454,7 +477,12 @@ public struct Model3DSourceSystem {
 
     public init(world _: World) {}
 
-    public func update(context _: UpdateContext) async {
+    @Local private var changes = ModelSourceChanges()
+
+    public func update(context: UpdateContext) async {
+        guard changes.needsScan(in: context.world) else {
+            return
+        }
         var pending: [(Entity.ID, Model3DSource)] = []
         var livePaths: Set<String> = []
         var liveLibraries: Set<String> = []

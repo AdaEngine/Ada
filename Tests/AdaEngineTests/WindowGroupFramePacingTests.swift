@@ -21,6 +21,16 @@ struct WindowGroupFramePacingTests {
     }
 
     @Test
+    func backgroundEditorCapDoesNotLimitThePlayer() {
+        let editor = ApplicationFramePacing(maximumFramesPerSecond: 120, minimumFramesPerSecond: 120, idleMaximumFramesPerSecond: 30)
+        let player = ApplicationFramePacing(maximumFramesPerSecond: 120, synchronizesWithDisplayRefreshRate: true, minimumFramesPerSecond: 120)
+        #expect(editor.resolvedFrameRateRange(forDisplayMaximumFramesPerSecond: 120, isIdle: true) == 30...30)
+        #expect(editor.resolvedFrameRateRange(forDisplayMaximumFramesPerSecond: 120) == 120...120)
+        #expect(player.resolvedFrameRateRange(forDisplayMaximumFramesPerSecond: 120, isIdle: true) == 120...120)
+        #expect(player.resolvedFrameRateRange(forDisplayMaximumFramesPerSecond: 60) == 60...60)
+    }
+
+    @Test
     func windowGroupInstallsFramePacing() {
         let appWorlds = AppWorlds(main: World())
 

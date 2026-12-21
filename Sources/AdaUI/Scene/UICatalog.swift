@@ -92,6 +92,7 @@ public struct UIRenderedChild: Identifiable {
 
 @MainActor
 public struct UINativeViewDescriptor {
+    var isBuiltinText = false
     public let signature: UIDescriptorSignature
     public let makeView: @MainActor (UIFactoryContext) throws -> AnyView
 

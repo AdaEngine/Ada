@@ -192,7 +192,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
         guard let appWorlds else {
             return []
         }
-        return appWorlds.main.getEntities()
+        return appWorlds.main.performQuery(EntityQuery(where: .has(Camera.self)))
             .filter { $0.components[Camera.self]?.isActive == true }
             .map(\.name)
             .sorted()
@@ -612,7 +612,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
 
     private func makeCameraRenderTargetReady(_ texture: RenderTexture) {
         if useSceneCameras, let app = appWorlds {
-            for entity in app.main.getEntities() where entity.components[Camera.self]?.isActive == true {
+            for entity in app.main.performQuery(EntityQuery(where: .has(Camera.self))) where entity.components[Camera.self]?.isActive == true {
                 updateCameraTarget(app: app, entity: entity, texture: texture)
             }
             return
@@ -736,7 +736,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
                 !isCameraOutput(pending.texture) else { return false }
             // Hosts without camera extraction can drive completion themselves. Keep a target
             // that is still bound to an active scene camera in those worlds too.
-            return appWorlds?.main.getEntities().contains { entity in
+            return appWorlds?.main.performQuery(EntityQuery(where: .has(Camera.self))).contains { entity in
                 guard let camera = entity.components[Camera.self], camera.isActive,
                     case let .texture(handle) = camera.renderTarget else { return false }
                 return handle.asset === pending.texture
@@ -781,7 +781,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
         if useSceneCameras, let app = appWorlds {
             // The embedded world's primary window has no surface. Preserve authored
             // activation while skipping frames until an offscreen target is available.
-            for entity in app.main.getEntities() {
+            for entity in app.main.performQuery(EntityQuery(where: .has(Camera.self))) {
                 if var camera: Camera = entity.components[Camera.self] {
                     camera.renderTarget = .window(.primary)
                     entity.components += camera
@@ -803,7 +803,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
         // Authored cameras may appear during the first startup scheduler. Do not leave
         // an unrendered target at the head of the presentation queue before they exist.
         if useSceneCameras,
-            appWorlds?.main.getEntities().contains(where: { $0.components[Camera.self]?.isActive == true }) != true {
+            appWorlds?.main.performQuery(EntityQuery(where: .has(Camera.self))).contains(where: { $0.components[Camera.self]?.isActive == true }) != true {
             return
         }
         guard !pendingDisplayTargets.contains(where: { $0.texture === texture }) else {

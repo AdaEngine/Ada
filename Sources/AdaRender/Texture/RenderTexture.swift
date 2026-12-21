@@ -40,7 +40,7 @@ public final class RenderTexture: Texture2D, @unchecked Sendable {
     }
 
     package func scheduleRenderCompletion(on command: any CommandBuffer) {
-        #if SAGA_WEBGPU && canImport(SAGACompiler)
+        #if (SAGA_WEBGPU || (os(macOS) && SAGA_METAL)) && canImport(SAGACompiler)
         if let command = command as? SAGACommandBuffer,
             renderCompletedHandler == nil || allowsDeferredCompletion {
             command.addRetirementHandler { [self] in notifyRenderCompleted() }

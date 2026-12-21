@@ -96,9 +96,12 @@
             layer.isOpaque = view.isOpaque
             let id = try metal.addSurface(MetalPresentationSurface(layer: layer, onPresented: onPresented))
             #if os(macOS)
-                // Display-linked updates can outpace Metal's presentation queue.
-                let waitsForPresentation = true
+                // The ordered Metal queue copies the backbuffer before the next write.
+                // Bound outstanding presents without stalling on every drawable.
+                let limitsQueuedPresentations = (unsafe RenderEngine.presentationMode) == .synchronizedLatest
+                let waitsForPresentation = !limitsQueuedPresentations
             #else
+                let limitsQueuedPresentations = false
                 let waitsForPresentation = false
             #endif
             let window = SAGAWindow(
@@ -108,7 +111,8 @@
                 scaleFactor: surface.scaleFactor,
                 pixelFormat: surface.prefferedPixelFormat,
                 surfaceID: id,
-                waitsForPresentation: waitsForPresentation
+                waitsForPresentation: waitsForPresentation,
+                limitsQueuedPresentations: limitsQueuedPresentations
             )
             windows.withLock {
                 $0[windowId] = WindowBinding(window: window, scaleFactor: { [weak view] in view?.scaleFactor ?? 1 })

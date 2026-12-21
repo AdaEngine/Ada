@@ -118,8 +118,8 @@ final class EditorAgentWorkspaceMCPTools {
         guard name == "editor.play.capture" || name == "editor.play.run_scenario" else { return nil }
         do {
             let payload: String
-            #if os(Windows)
-                if let player = try requireViewModel().windowsPlayer,
+            #if os(macOS) || os(Windows)
+                if let player = try requireViewModel().windowPlayer,
                    name == "editor.play.capture" || arguments["target"]?.stringValue == "play" {
                     let result = try await player.request(
                         name == "editor.play.capture" ? .capture : .scenario, body: JSONEncoder().encode(arguments)
@@ -213,8 +213,8 @@ final class EditorAgentWorkspaceMCPTools {
 
     private func startPlay(mode: String?) throws -> String {
         let viewModel = try requireViewModel()
-        #if os(Windows)
-            guard viewModel.windowsPlayer == nil, !viewModel.playModeState.isPlaying else {
+        #if os(macOS) || os(Windows)
+            guard viewModel.windowPlayer == nil, viewModel.adaScriptRuntimeWindow == nil, !viewModel.playModeState.isPlaying else {
                 throw EditorWorkspaceMCPError.taskAlreadyRunning
             }
         #endif
@@ -275,8 +275,8 @@ final class EditorAgentWorkspaceMCPTools {
     #endif
 
     private func hasWindowPlayer(_ model: EditorViewModel) -> Bool {
-        #if os(Windows)
-            model.windowsPlayer != nil
+        #if os(macOS) || os(Windows)
+            model.windowPlayer != nil
         #else
             false
         #endif
@@ -319,8 +319,8 @@ final class EditorAgentWorkspaceMCPTools {
             "adaScriptTests": Self.testSummaryPayload(viewModel.adaScriptTestSummary),
             "buildStep": viewModel.buildActivity?.currentStep.map { ["title": $0.title, "detail": $0.detail ?? ""] } ?? [:]
         ]
-        #if os(Windows)
-            if let player = viewModel.windowsPlayer {
+        #if os(macOS) || os(Windows)
+            if let player = viewModel.windowPlayer {
                 status["playerPID"] = player.pid
                 status["playerReady"] = player.ready
                 status["isWorkspaceTaskRunning"] = true

@@ -1,6 +1,7 @@
 import ada_engine::view::view;
 import ada_engine::tonemapping::adaLinearToSrgb;
 import ada_engine::shadow_pcf::{adaDirectionalShadowPCF, adaDirectionalShadowPCSS, adaNearestShadowDepth};
+@if(ADA_GATHER_SHADOWS) import ada_engine::shadow_pcf::adaGatheredShadowPCF;
 import ada_engine::baked_diffuse::adaBakedDiffuse;
 import ada_engine::distance_field::{adaDistanceFieldVisibility, distanceField};
 @if(ADA_MORPH) import ada_engine::morph::applyMorph;
@@ -827,13 +828,16 @@ fn cascadeVisibility(cascade: i32, normal: vec3f, lightDirection: vec3f) -> f32 
     let minimum = vec2f(f32(cascade) / count, 0.0) + atlas.xy * 0.5;
     let maximum = vec2f(f32(cascade + 1) / count, 1.0) - atlas.xy * 0.5;
     let bias = directional.u_ShadowParameters.y + directional.u_ShadowParameters.z * (1.0 - max(dot(normal, lightDirection), 0.0));
-    if surfaceLighting.u_ShadowFilter.x > 0.5 {
+    @if(!ADA_DIRECT_PCF) if surfaceLighting.u_ShadowFilter.x > 0.5 {
         return adaDirectionalShadowPCSS(
             u_DirectionalShadowTexture,
             uv, atlas.xy, minimum, maximum, projected.z - bias, shadowMatrix, surfaceLighting.u_ShadowFilter, count
         );
     }
-    return adaDirectionalShadowPCF(
+    @if(ADA_GATHER_SHADOWS) return adaGatheredShadowPCF(
+        u_DirectionalShadowTexture, u_BaseColorSampler, uv, atlas.xy, minimum, maximum, projected.z - bias
+    );
+    @if(!ADA_GATHER_SHADOWS) return adaDirectionalShadowPCF(
         u_DirectionalShadowTexture, uv, atlas.xy, minimum, maximum, projected.z - bias
     );
 }
@@ -1059,11 +1063,14 @@ fn additionalLighting(normal: vec3f, viewDirection: vec3f, baseColor: vec3f, met
         if max(contribution.r, max(contribution.g, contribution.b)) <= 0.0 {
             continue;
         }
-        var contact = 1.0;
-        if light.innerShadow.w >= 0.0 {
-            contact = contactVisibility(normal, direction, lightDistance);
+        @if(ADA_DIRECT_PCF) { result += contribution; }
+        @if(!ADA_DIRECT_PCF) {
+            var contact = 1.0;
+            if light.innerShadow.w >= 0.0 {
+                contact = contactVisibility(normal, direction, lightDistance);
+            }
+            result += contribution * localShadowVisibility(light, direction, normal) * contact;
         }
-        result += contribution * localShadowVisibility(light, direction, normal) * contact;
     }
     return result;
 }
@@ -1559,7 +1566,7 @@ fn flat3d_fragment(input: Flat3DVertex, @builtin(front_facing) frontFacing: bool
 
     var out: Flat3DOutput;
     @if(ADA_ATMOSPHERE) { out.depth = input.position.z; }
-    if pbr.u_SurfaceFlags.z > 0.5 {
+    @if(!ADA_DIRECT_PCF) if pbr.u_SurfaceFlags.z > 0.5 {
         g_ParallaxDelta = parallaxDelta();
     }
     if Input.shadowFlags.w > 0.0 && visibilityDither(input.position.xy) < Input.shadowFlags.w {
@@ -1706,31 +1713,33 @@ fn flat3d_fragment(input: Flat3DVertex, @builtin(front_facing) frontFacing: bool
     var shadowVisibility = mapVisibility;
     // Contact and mesh distance field shadows, which apply under either rule below.
     var otherVisibility = 1.0;
-    // A fully shadowed receiver only needs a contact trace if the field can replace
-    // part of the cascade result. The clearcoat can receive light on its own.
-    var canReceiveSun = mapVisibility > 0.0;
-    @if(ADA_SKY_VISIBILITY) {
-        canReceiveSun = canReceiveSun || g_CascadeCoverage < 1.0;
-    }
-    if surfaceLighting.u_ContactQuality.z > 0.5 && (normalLight > 0.0 || coatLit) && canReceiveSun {
-        otherVisibility = contactVisibility(normal, lightDirection, surfaceLighting.u_Contact.y);
-        shadowVisibility *= otherVisibility;
-    }
     var distanceFieldVisibility = 1.0;
-    let sdfTrace = distanceField.u_SDFTrace;
-    if sdfTrace.w > 0.5 && surfaceLighting.u_ContactQuality.z > 0.5 && Input.shadowFlags.x > 0.5
-        && (normalLight > 0.0 || coatLit) && (shadowVisibility > 0.0 || sdfTrace.w > 1.5) {
-        var sdfNormal = Input.viewNormal;
-        if !surfaceFrontFacing() && pbr.u_SurfaceFlags.x > 0.5 {
-            sdfNormal = -sdfNormal;
+    @if(!ADA_DIRECT_PCF) {
+        // A fully shadowed receiver only needs a contact trace if the field can replace
+        // part of the cascade result. The clearcoat can receive light on its own.
+        var canReceiveSun = mapVisibility > 0.0;
+        @if(ADA_SKY_VISIBILITY) {
+            canReceiveSun = canReceiveSun || g_CascadeCoverage < 1.0;
         }
-        let inverseView = upperLeft(ibl.u_EnvironmentInverseView);
-        distanceFieldVisibility = adaDistanceFieldVisibility(
-            Input.worldPosition, normalize(inverseView * sdfNormal), normalize(inverseView * lightDirection),
-            distanceField.u_SDFCountsDistance.w
-        );
-        shadowVisibility *= distanceFieldVisibility;
-        otherVisibility *= distanceFieldVisibility;
+        if surfaceLighting.u_ContactQuality.z > 0.5 && (normalLight > 0.0 || coatLit) && canReceiveSun {
+            otherVisibility = contactVisibility(normal, lightDirection, surfaceLighting.u_Contact.y);
+            shadowVisibility *= otherVisibility;
+        }
+        let sdfTrace = distanceField.u_SDFTrace;
+        if sdfTrace.w > 0.5 && surfaceLighting.u_ContactQuality.z > 0.5 && Input.shadowFlags.x > 0.5
+            && (normalLight > 0.0 || coatLit) && (shadowVisibility > 0.0 || sdfTrace.w > 1.5) {
+            var sdfNormal = Input.viewNormal;
+            if !surfaceFrontFacing() && pbr.u_SurfaceFlags.x > 0.5 {
+                sdfNormal = -sdfNormal;
+            }
+            let inverseView = upperLeft(ibl.u_EnvironmentInverseView);
+            distanceFieldVisibility = adaDistanceFieldVisibility(
+                Input.worldPosition, normalize(inverseView * sdfNormal), normalize(inverseView * lightDirection),
+                distanceField.u_SDFCountsDistance.w
+            );
+            shadowVisibility *= distanceFieldVisibility;
+            otherVisibility *= distanceFieldVisibility;
+        }
     }
     // The scene field of dynamic global illumination blocks the sun where its shadow map does not reach: a cascade
     // that covers the receiver decides alone, so no soft field fringe surrounds its sharp shadow (research.md R9).
@@ -1751,7 +1760,9 @@ fn flat3d_fragment(input: Flat3DVertex, @builtin(front_facing) frontFacing: bool
         pbr.u_LightmapScaleOffset, pbr.u_BakedParameters
     );
     var bakedPart = vec3f(0.0);
-    if ibl.u_IBLParameters.x > 0.5 {
+    @if(ADA_DIRECT_PCF) let useEnvironmentMap = false;
+    @if(!ADA_DIRECT_PCF) let useEnvironmentMap = ibl.u_IBLParameters.x > 0.5;
+    if useEnvironmentMap {
         let environment = environmentLighting(normal, viewDirection, baseColor.rgb, metallic, roughness, baked);
         ambient = environment.color;
         bakedPart = environment.bakedPart;
@@ -1811,7 +1822,7 @@ fn flat3d_fragment(input: Flat3DVertex, @builtin(front_facing) frontFacing: bool
     }
 
     out.color = vec4f(directLighting + ambient + emissive, opacity);
-    if sdfTrace.w > 1.5 {
+    @if(!ADA_DIRECT_PCF) if distanceField.u_SDFTrace.w > 1.5 {
         out.color = vec4f(mix(vec3f(0.6, 0.025, 0.015), vec3f(0.025, 0.65, 0.08), distanceFieldVisibility), opacity);
     }
     @if(ADA_DIFFUSE_SURFACE) {

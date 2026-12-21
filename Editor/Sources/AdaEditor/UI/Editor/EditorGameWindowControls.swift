@@ -242,7 +242,7 @@ final class EditorGameWindowControls {
         return true
     }
 
-    #if os(Windows)
+    #if os(macOS) || os(Windows)
         @ObservationIgnored private var sendSelection: ((EditorPlayInspectionModel.Snapshot?) -> Void)?
         @ObservationIgnored private var lastSelection: EditorPlayInspectionModel.Snapshot?
 
@@ -294,7 +294,7 @@ final class EditorGameWindowControls {
     }
 
     private func publishSelection() {
-        #if os(Windows)
+        #if os(macOS) || os(Windows)
             if let sendSelection, lastSelection != inspection.selection {
                 lastSelection = inspection.selection
                 sendSelection(lastSelection)
@@ -537,7 +537,7 @@ final class EditorGameWindowControls {
         inspector?.runtimeSelection = nil
         inspector?.isInspectingPlayMode = false
         inspection.reset()
-        #if os(Windows)
+        #if os(macOS) || os(Windows)
             sendSelection = nil
             lastSelection = nil
         #endif

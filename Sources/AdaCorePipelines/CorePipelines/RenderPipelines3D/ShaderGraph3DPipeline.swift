@@ -19,9 +19,12 @@ public enum ShaderGraph3DPipeline {
         do {
             let formats = base.descriptor.colorAttachments.map { String(describing: $0.format) }.joined(separator: ",")
             let pipeline = try make(
-                material: graph, base: base, device: device,
+                material: graph,
+                base: base,
+                device: device,
                 variant: "shadow:\(formats):\(base.descriptor.depthPixelFormat):\(morph)",
-                features: morph ? .morph : [], template: surfaceTemplatePath("directional_shadow_3d")
+                features: morph ? .morph : [],
+                template: surfaceTemplatePath("directional_shadow_3d")
             )
             encoder.setRenderPipelineState(pipeline)
             graph.bind(to: encoder, device: device)
@@ -43,9 +46,9 @@ public enum ShaderGraph3DPipeline {
         guard material.program.target == .pbrSurface else {
             throw ShaderGraphDiagnostic(code: .typeMismatch, nodeID: "PBR")
         }
-        let name = URL(fileURLWithPath: template).deletingPathExtension().lastPathComponent
-        let macros = features.enablingMacros.map { ShaderDefine.define($0) }
+        let macros = Flat3DPipeline.defines(for: template, features: features).map { ShaderDefine.define($0) }
         #if SAGA_WEBGPU
+            let name = URL(fileURLWithPath: template).deletingPathExtension().lastPathComponent
             // Web exports load the baked fragment for this template and graph.
             return try material.weslPipeline(base: base.descriptor, device: device, variant: variant, defines: macros, templateName: name) {
                 ""
@@ -54,9 +57,13 @@ public enum ShaderGraph3DPipeline {
             // Native builds link the WESL template with the graph's WGSL at runtime.
             if template.hasSuffix(".wesl") {
                 return try material.weslPipeline(
-                    base: base.descriptor, device: device, variant: variant, defines: macros,
+                    base: base.descriptor,
+                    device: device,
+                    variant: variant,
+                    defines: macros,
                     packageRoot: weslPackageRoot,
-                    templateName: name
+                    // Only baked WebGPU variants need a filename for archive lookup.
+                    templateName: template
                 ) {
                     try weslTemplate(path: template)
                 }
@@ -66,9 +73,8 @@ public enum ShaderGraph3DPipeline {
     }
 
     /// Where the surface templates' `package::` imports resolve.
-    public static var weslPackageRoot: URL {
+    public static let weslPackageRoot: URL =
         Bundle.adaModule.resourceURL?.appendingPathComponent("Shaders", isDirectory: true) ?? URL(fileURLWithPath: "/")
-    }
 
     /// The bundled WESL template for a surface pipeline.
     public static func surfaceTemplatePath(_ name: String) -> String {
@@ -84,5 +90,4 @@ public enum ShaderGraph3DPipeline {
         }
         return source
     }
-
 }

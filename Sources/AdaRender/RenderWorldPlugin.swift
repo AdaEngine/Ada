@@ -128,12 +128,6 @@ public struct RenderSystem {
             for window in windows {
                 try window.currentDrawable?.present()
             }
-            #if os(macOS) && SAGA_METAL && canImport(SAGACompiler)
-                // Finish this frame before the next update generates more GPU work.
-                if let drawable = windows.lazy.compactMap({ $0.currentDrawable as? SAGADrawable }).first {
-                    await drawable.waitForPresentation()
-                }
-            #endif
         } catch {
             assertionFailure("Failed to execute render graph \(error)")
         }
@@ -315,6 +309,12 @@ public func CreateWindowSurfaces(
                 } else {
                     .windowId(windowId)
                 }
+            #if os(macOS) && SAGA_METAL && canImport(SAGACompiler)
+                // Let simulation overlap the previous frame, without acquiring a busy backbuffer.
+                if let swapchain = swapchain as? SAGASwapchain {
+                    _ = await swapchain.window.pacePendingPresentation()
+                }
+            #endif
             let drawable = swapchain.getNextDrawable(device)
             if drawable != nil { surfaces.wrappedValue.pendingFrameRequests.didAcquireDrawable(for: windowId) }
             surfaces.windows[ref] = WindowSurface(

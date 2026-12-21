@@ -55,6 +55,11 @@ extension EditorViewModel {
     }
 
     func debugSelectedTarget() {
+        #if os(macOS) || os(Windows)
+            guard windowPlayer == nil, !buildingWindowPlayer else {
+                return
+            }
+        #endif
         guard !debugger.isActive, workspaceTask == nil, let projectURL else {
             return
         }

@@ -7,6 +7,25 @@ click an object to see its live component values in Studio Inspector. Switch
 back to **Input** to play. See [Playtest a game](doc:StudioPlaytesting) for
 frame statistics and playback controls.
 
+## Profile an AdaScript game window
+
+On macOS and Windows, choose the local desktop destination and run the
+saved AdaScript project with **Window Play**. Studio shows the game process
+ID in **Output**. Wait for the ready message before capturing a game frame.
+Scene Play in the viewport still runs inside Studio.
+
+On macOS, attach Instruments to the game PID from Output. The two processes
+may have the same executable name. Choose Metal System Trace to compare the
+game's GPU work with Studio's while repeating the same camera movement.
+You can launch Studio with `MTL_HUD_ENABLED=1` to show the Metal HUD in
+the game too. Both windows use the same physical GPU. Compare frame times
+at the same resolution and with the same HUD setting.
+
+Keep Studio open for live inspection, AdaScript hot reload and game frame
+capture. Press **Stop** in Studio or close the game window to end that run.
+If the child exits unexpectedly, check Output and start Play again. Read
+the new PID before reconnecting Instruments.
+
 ## Implemented: Swift on macOS
 
 Select an executable product and the macOS destination, add a breakpoint in the

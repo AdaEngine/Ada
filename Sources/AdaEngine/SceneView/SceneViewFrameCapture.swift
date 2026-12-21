@@ -122,8 +122,10 @@ public final class SceneViewFrameSource {
 
     /// Active cameras with their entity identifiers.
     public var activeCameras: [(id: Int, name: String)] {
-        guard let world else { return [] }
-        return world.getEntities()
+        guard let world else {
+            return []
+        }
+        return world.performQuery(EntityQuery(where: .has(Camera.self)))
             .filter { $0.components[Camera.self]?.isActive == true }
             .map { (id: $0.id, name: $0.name) }
             .sorted { $0.name < $1.name }
@@ -255,7 +257,9 @@ extension Image {
     /// Nearest-neighbour downscale so neither side exceeds `maxDimension`. Never upscales.
     func scaledToFit(maxDimension: Int) -> Image {
         let limit = max(1, maxDimension)
-        guard max(width, height) > limit else { return self }
+        guard max(width, height) > limit else {
+            return self
+        }
         let scale = Double(limit) / Double(max(width, height))
         let newWidth = max(1, Int((Double(width) * scale).rounded()))
         let newHeight = max(1, Int((Double(height) * scale).rounded()))
@@ -265,7 +269,9 @@ extension Image {
         case .rgb8: stride = 3
         case .gray: stride = 1
         }
-        guard data.count >= width * height * stride else { return self }
+        guard data.count >= width * height * stride else {
+            return self
+        }
         let source = [UInt8](data)
         var output = [UInt8](repeating: 0, count: newWidth * newHeight * stride)
         for y in 0..<newHeight {
@@ -282,7 +288,6 @@ extension Image {
         return Image(width: newWidth, height: newHeight, data: Data(output), format: format)
     }
 }
-
 
 /// A scene that renders into offscreen textures without any window or view.
 ///

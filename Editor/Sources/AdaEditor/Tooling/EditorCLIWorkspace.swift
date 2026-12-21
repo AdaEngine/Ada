@@ -367,22 +367,22 @@ final class EditorCLIWorkspaceServer {
             return .init(error: "Closing a Studio workspace is available on macOS and Windows.")
             #endif
         case ("editor.playmode", "status"):
-            #if os(Windows)
-                if let player = workspace.windowsPlayer {
+            #if os(macOS) || os(Windows)
+                if let player = workspace.windowPlayer {
                     return .init(result: #"{"playing":true,"playerPID":\#(player.pid),"playerReady":\#(player.ready)}"#)
                 }
             #endif
             let result = workspace.playModeState.isPlaying ? #"{"playing":true}"# : #"{"playing":false}"#
             return .init(result: result)
         case ("editor.playmode", "stop"):
-            #if os(Windows)
+            #if os(macOS) || os(Windows)
                 if workspace.buildingWindowPlayer { workspace.cancelWorkspaceCommand() }
-                if let player = workspace.windowsPlayer {
+                if let player = workspace.windowPlayer {
                     player.stop()
-                    for _ in 0..<120 where workspace.windowsPlayer === player {
+                    for _ in 0..<120 where workspace.windowPlayer === player {
                         try? await Task.sleep(for: .milliseconds(50))
                     }
-                    if workspace.windowsPlayer === player {
+                    if workspace.windowPlayer === player {
                         return .init(error: "The game is still stopping.")
                     }
                 }

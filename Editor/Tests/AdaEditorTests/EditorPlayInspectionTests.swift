@@ -64,4 +64,22 @@ struct EditorPlayInspectionTests {
         #expect(model.selection == nil)
         #expect(model.selectedID == nil)
     }
+
+    @Test("Incremental inventory agrees with a fresh natural sort including duplicate names")
+    func inventoryAfterChurn() {
+        let world = World(name: "Play inventory")
+        for index in (0..<80).reversed() { _ = world.spawn("Crate \(index)") }
+        let model = EditorPlayInspectionModel()
+        model.attach(world)
+        var extra = world.spawn("Crate 7")
+        model.refresh(force: true)
+        for name in ["Crate 2", "Crate 10", "Apple", "Zebra"] {
+            world.removeEntity(extra)
+            extra = world.spawn(name)
+            model.refresh(force: true)
+            let fresh = EditorPlayInspectionModel()
+            fresh.attach(world)
+            #expect(model.items == fresh.items)
+        }
+    }
 }

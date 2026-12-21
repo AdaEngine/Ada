@@ -120,6 +120,10 @@ public final class UISceneInstance {
         var view: AnyView
         if node.type == "UI" {
             view = try renderInclude(node, context: context, identity: identity, source: source, ancestry: ancestry)
+        } else if descriptor.isBuiltinText, node.arguments.count == 1, node.actions.isEmpty, node.children.isEmpty,
+                  let path = node.arguments["text"]?.binding, let slot = context.scriptText(path) {
+            // Validate the shape here, but observe the string only in the label's body.
+            view = AnyView(ScriptText(slot: slot))
         } else {
             let inputs = try factoryContext(signature: descriptor.signature, arguments: node.arguments, actions: node.actions, context: context, children: [], nodeID: node.id)
             let children: [UIRenderedChild]
@@ -291,7 +295,9 @@ public final class UISceneInstance {
                 !declared.parameters.isEmpty || signature.id == "TextField" && !slot.parameters.isEmpty {
                 let supplied = Dictionary(uniqueKeysWithValues: slot.parameters.map { ($0.name, $0.type) })
                 let compatible = declared.parameters.count == supplied.count && declared.parameters.allSatisfy { parameter in
-                    guard let eventType = supplied[parameter.name] else { return false }
+                    guard let eventType = supplied[parameter.name] else {
+                        return false
+                    }
                     return parameter.type == eventType || parameter.type == .any || eventType == .any
                 }
                 guard compatible else {
@@ -300,6 +306,15 @@ public final class UISceneInstance {
             }
         }
         return UIFactoryContext(arguments: values, bindings: bindings, actions: actions, context: context, children: children)
+    }
+}
+
+@MainActor
+private struct ScriptText: View {
+    let slot: UIScriptBindingData.Slot
+
+    var body: some View {
+        Text(slot.lastText)
     }
 }
 

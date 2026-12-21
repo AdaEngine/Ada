@@ -32,7 +32,7 @@ enum EditorLanguage: String, CaseIterable, Sendable {
 @MainActor
 final class EditorLocalization {
     static let shared: EditorLocalization = {
-        #if os(Windows)
+        #if os(macOS) || os(Windows)
         if CommandLine.arguments.dropFirst().first == "--ada-window-player" {
             let language = ProcessInfo.processInfo.environment[playerLanguageEnvironmentKey].flatMap(EditorLanguage.init(rawValue:))
             return EditorLocalization(inheritedLanguage: language)
@@ -41,7 +41,7 @@ final class EditorLocalization {
         return EditorLocalization()
     }()
     static let preferenceKey = "AdaEditor.language"
-    #if os(Windows)
+    #if os(macOS) || os(Windows)
     static let playerLanguageEnvironmentKey = "ADA_STUDIO_PLAYER_LANGUAGE"
     #endif
     @ObservationIgnored private let defaults: UserDefaults
