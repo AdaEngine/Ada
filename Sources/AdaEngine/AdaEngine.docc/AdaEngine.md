@@ -83,7 +83,6 @@ For more details and guides, check out the tutorials below.
 - <doc:StudioAgentCatalog>
 - <doc:StudioAgentGenreSkills>
 - <doc:StudioAgent3DWorkflow>
-- <doc:StudioAda3D>
 - <doc:StudioAgentGameUI>
 - <doc:StudioAgentGameWorkflows>
 - <doc:StudioAgentPixelArt>
@@ -160,7 +159,6 @@ For more details and guides, check out the tutorials below.
 - <doc:MetalFXUpscaling>
 - <doc:HardwarePathTracing>
 - <doc:Terrain>
-- <doc:StormPass>
 - <doc:Decals>
 - <doc:ProceduralNoise>
 - <doc:VisionOSWindowed>

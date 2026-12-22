@@ -121,7 +121,6 @@ Override the destination with `-InstallDirectory` (the app folder) on Windows or
 * **[Ada Examples](https://adaengine.org/demos/)**: Ada's internal examples.
 
 * **[Perihelion](Showcases/Perihelion/README.md)** is a Windows Vulkan showcase with a cinematic alpine scene, frame capture, and GPU profiling.
-* **[Storm Pass](Showcases/StormPass/README.md)** follows a six-wheel rover from a coastal ridge through a braided river. Replay the two shots or measure each one independently.
 
 ## Getting started
 

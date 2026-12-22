@@ -1,3 +1,0 @@
-# Rendering choices
-
-Perihelion demonstrates a local HDR render node, native SAGA frame capture and independent queue timing. Use the same boundaries with indexed opaque geometry and a private depth attachment. Group terrain, near detail and the vehicle by visibility. A dense entity per pebble would consume CPU time for static data. Use shared procedural weather and explicit filtered water detail instead of a second full landscape view. Offscreen reads provide a completion barrier. Presented rates need verification of actual presentation mode and drawable size. No new dependency or network asset is required.

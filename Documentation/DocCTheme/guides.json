@@ -50,10 +50,6 @@
     "topic": "StudioAgent3DWorkflow",
     "offline": "Agent3DWorkflow"
   },
-    "Editor/Documentation/Ada3D.md": {
-      "topic": "StudioAda3D",
-      "offline": "Ada3D"
-    },
   "Editor/Documentation/AgentPixelArt.md": {
     "topic": "StudioAgentPixelArt",
     "offline": "AgentPixelArt"
