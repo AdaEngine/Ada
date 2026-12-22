@@ -1205,7 +1205,7 @@
       },
       {
         "kind": "text",
-        "text": "• AdaEngine 1.1 release guides\n• Building Ada\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Dynamic global illumination\n• Camera Look Presets\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• MetalFX Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• Compile modular WESL shaders\n• Import a Godot sprite shader\n• Write a 2D camera post-effect",
+        "text": "• AdaEngine 1.1 release guides\n• Building Ada\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Dynamic global illumination\n• Camera Look Presets\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• MetalFX Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• visionOS Immersive Rendering\n• Compile modular WESL shaders\n• Import a Godot sprite shader\n• Write a 2D camera post-effect",
         "level": 0,
         "links": [
           {
@@ -1295,6 +1295,10 @@
           {
             "title": "visionOS Windowed Mode",
             "destination": "VisionOSWindowed"
+          },
+          {
+            "title": "visionOS Immersive Rendering",
+            "destination": "VisionOSImmersive"
           },
           {
             "title": "Compile modular WESL shaders",
@@ -13074,6 +13078,60 @@
     "section": "AdaEngine",
     "source": "Sources/AdaEngine/AdaEngine.docc/VisionOSImmersive.md",
     "blocks": [
+      {
+        "kind": "text",
+        "text": "Declare the space in AdaEngine and register it in the SwiftUI app with\n`AdaEngineEmbeddable`. The headset needs visionOS 26 or later and the Metal\nbackend. Add the AdaEngine and AdaEngineEmbeddable products. Set\n`NSHandsTrackingUsageDescription` in the application target for direct pinch.\nThe system can provide indirect selection rays even without hand permission.\nThere is no raw gaze stream.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Put a live AdaUI button beside an entity",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Keep the declaration in a file importing AdaEngine. This example places a\nbutton and a small cube in front of the tracking origin. Pinch the cube to\nmove it with the default SpatialGrabbable system. Press Reset to return it.\nCreate GPU resources in the setup closure after the renderer starts.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "import AdaEngine\n\n@MainActor\nfunc demoSpace() -> some ImmersiveScene {\n    ImmersiveSpace(id: \"demo\") {\n        let cube = Entity(name: \"Cube\")\n        let home = Transform(position: [0, 1.2, 1])\n        return SpatialView { content in\n            content.world.addEntity(cube)\n            cube.components[Transform.self] = home\n            cube.components[SpatialGrabbable.self] = SpatialGrabbable(\n                halfExtents: [0.05, 0.05, 0.05]\n            )\n            let mesh = Mesh.generateCube(\n                size: [0.1, 0.1, 0.1],\n                renderDevice: RenderEngine.shared.renderDevice\n            )\n            cube.components[Mesh3DComponent.self] = Mesh3DComponent(\n                mesh: mesh, materials: [PBRMaterial()]\n            )\n        } attachments: {\n            Attachment(id: \"reset\") {\n                Button(\"Reset\") { cube.components[Transform.self] = home }\n            }\n            .frame(width: 0.14, height: 0.06)\n            .position(x: 0.16, y: 1.2, z: 1)\n        }\n    }\n    .immersionStyle(.mixed)\n}",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In the SwiftUI app file, import SwiftUI and AdaEngineEmbeddable. Register\n`demoSpace().visionOSScene` beside the launcher WindowGroup. Use\n`@Environment(\\.openImmersiveSpace)` to call `await open(id: \"demo\")`.\nHandle cancellation and errors in the launcher. Use\n`visionOSScene(onFailure:)` to show rendering or setup errors. Reopen the\nlauncher and use the system dismiss action to exit. Every opening constructs a\nnew world. Use `onDisappear` to release game resources.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Attachment dimensions and positions are in metres, with +Y up, +Z forward\nand the front facing −Z. The pivot is the centre. Use `parent(_:)` to move\nwith an entity, `rotation3DEffect(_:axis:)` to tilt, and `offset(z:)` for\ndepth. Inside each panel, ordinary view modifiers measure points. The default\ndensity is 1,000 points per metre. Change it with `pointsPerMeter(_:)`.\nEach view is a flat surface with perspective and depth. Its retained texture\nis capped at 2,048 pixels per axis. Each eye samples the same content.\nMixed immersion leaves transparent regions open to passthrough. Full\nimmersion uses the scene background. More panels cost texture storage and\ndraw calls. Keep IDs unique and stable and avoid changing large view trees\non every simulation tick.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use `UISceneView(session:)` for an authored document. Keep its\n`UISceneInstance` and binding context alive across updates. A press captures\nthe targeted panel until release or cancellation. Indirect selection\ntests opaque, indexed triangle-list meshes against the ray on press and\nrelease. This CPU test uses the source vertices. Shader deformations,\nalpha masks and blended surfaces can differ from visible depth. For game-controlled motion,\nadd `onSpatialDrag(target: [cube])` to SpatialView. The handler takes over\nmotion. Convert `event.start` and `event.location` using\n`event.convert(_:relativeTo:)` and apply their difference to the initial\nposition. Restore that position on cancellation. Use `onFrame` for one\nsimulation tick per stereo frame. The update closure observes model changes.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Check world tracking if the space fails to open. Only the simulator can use\na fixed viewer when tracking is unsupported. Test reach, permissions,\ntracking loss, alignment and mixed-mode coverage on device.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Drive the renderer directly",
+        "level": 2,
+        "links": []
+      },
       {
         "kind": "text",
         "text": "Use `AdaEngineEmbeddable` from a SwiftUI visionOS application to display an AdaEngine\nworld in a full immersive space. AdaExamples/ImmersiveGarden contains a runnable host.",

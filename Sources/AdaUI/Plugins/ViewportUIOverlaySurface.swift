@@ -116,7 +116,7 @@ final class ViewportUIOverlaySurface {
         return contexts
     }
 
-    private func attach(_ view: UIView, entity: Entity, world: World) {
+    func attach(_ view: UIView, entity: Entity, world: World) {
         view.removeFromParentView()
         if let owner = view as? ViewOwner {
             var environment = EnvironmentValues()

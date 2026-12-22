@@ -84,6 +84,52 @@ public struct UIRenderNode: RenderNode {
         context: inout Context,
         renderContext: AdaRender.RenderContext
     ) async throws -> [AdaRender.RenderSlotValue] {
+        if let targets = context.world.getResource(SpatialUITargets.self) {
+            guard !targets.textures.isEmpty else {
+                return []
+            }
+            var rendered = false
+            try query.forEach { entity, camera, _, _, source in
+                guard camera.isActive, !rendered else {
+                    return
+                }
+                rendered = true
+                let buffer = renderContext.commandQueue.makeCommandBuffer()
+                var leases: [UIGeometryBufferPool.Lease] = []
+                for (index, target) in targets.textures.enumerated() {
+                    let texture = target.value
+                    let bounds = Rect(x: 0, y: 0, width: Float(texture.width), height: Float(texture.height))
+                    let projection = Transform3D.createUIProjection(
+                        width: bounds.width,
+                        height: bounds.height,
+                        scaleFactor: texture.scaleFactor
+                    )
+                    let constants = uiViewUniform.write(
+                        makeUIViewUniform(projection: projection),
+                        view: source.entityId,
+                        pass: index + 2,
+                        device: renderDevice.renderDevice
+                    )
+                    let clear = OperationDescriptor(loadAction: .clear, storeAction: .store)
+                    let descriptor = RenderPassDescriptor(
+                        label: "Spatial AdaUI",
+                        colorAttachments: [.init(texture: texture, operation: clear, clearColor: .clear)],
+                        depthStencilAttachment: nil
+                    )
+                    let pass = buffer.beginRenderPass(descriptor)
+                    pass.setVertexBuffer(constants, offset: 0, slot: GlobalBufferIndex.viewUniform)
+                    pass.setViewport(bounds)
+                    for item in renderItems.items where item.windowId == target.key {
+                        leases.append(contentsOf: item.drawData.geometryLeases)
+                        try AnyDrawPass(item.drawPass).render(with: pass, world: context.world, view: entity, item: item)
+                    }
+                    pass.endRenderPass()
+                }
+                buffer.retainUIGeometry(leases)
+                buffer.commit()
+            }
+            return []
+        }
         let view = context.viewEntity
         guard isWindowOverlay || view != nil else {
             return []

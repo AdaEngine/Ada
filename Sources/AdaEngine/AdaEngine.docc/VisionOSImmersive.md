@@ -1,5 +1,90 @@
 # visionOS Immersive Rendering
 
+Declare the space in AdaEngine and register it in the SwiftUI app with
+`AdaEngineEmbeddable`. The headset needs visionOS 26 or later and the Metal
+backend. Add the AdaEngine and AdaEngineEmbeddable products. Set
+`NSHandsTrackingUsageDescription` in the application target for direct pinch.
+The system can provide indirect selection rays even without hand permission.
+There is no raw gaze stream.
+
+## Put a live AdaUI button beside an entity
+
+Keep the declaration in a file importing AdaEngine. This example places a
+button and a small cube in front of the tracking origin. Pinch the cube to
+move it with the default SpatialGrabbable system. Press Reset to return it.
+Create GPU resources in the setup closure after the renderer starts.
+
+```swift
+import AdaEngine
+
+@MainActor
+func demoSpace() -> some ImmersiveScene {
+    ImmersiveSpace(id: "demo") {
+        let cube = Entity(name: "Cube")
+        let home = Transform(position: [0, 1.2, 1])
+        return SpatialView { content in
+            content.world.addEntity(cube)
+            cube.components[Transform.self] = home
+            cube.components[SpatialGrabbable.self] = SpatialGrabbable(
+                halfExtents: [0.05, 0.05, 0.05]
+            )
+            let mesh = Mesh.generateCube(
+                size: [0.1, 0.1, 0.1],
+                renderDevice: RenderEngine.shared.renderDevice
+            )
+            cube.components[Mesh3DComponent.self] = Mesh3DComponent(
+                mesh: mesh, materials: [PBRMaterial()]
+            )
+        } attachments: {
+            Attachment(id: "reset") {
+                Button("Reset") { cube.components[Transform.self] = home }
+            }
+            .frame(width: 0.14, height: 0.06)
+            .position(x: 0.16, y: 1.2, z: 1)
+        }
+    }
+    .immersionStyle(.mixed)
+}
+```
+
+In the SwiftUI app file, import SwiftUI and AdaEngineEmbeddable. Register
+`demoSpace().visionOSScene` beside the launcher WindowGroup. Use
+`@Environment(\.openImmersiveSpace)` to call `await open(id: "demo")`.
+Handle cancellation and errors in the launcher. Use
+`visionOSScene(onFailure:)` to show rendering or setup errors. Reopen the
+launcher and use the system dismiss action to exit. Every opening constructs a
+new world. Use `onDisappear` to release game resources.
+
+Attachment dimensions and positions are in metres, with +Y up, +Z forward
+and the front facing −Z. The pivot is the centre. Use `parent(_:)` to move
+with an entity, `rotation3DEffect(_:axis:)` to tilt, and `offset(z:)` for
+depth. Inside each panel, ordinary view modifiers measure points. The default
+density is 1,000 points per metre. Change it with `pointsPerMeter(_:)`.
+Each view is a flat surface with perspective and depth. Its retained texture
+is capped at 2,048 pixels per axis. Each eye samples the same content.
+Mixed immersion leaves transparent regions open to passthrough. Full
+immersion uses the scene background. More panels cost texture storage and
+draw calls. Keep IDs unique and stable and avoid changing large view trees
+on every simulation tick.
+
+Use `UISceneView(session:)` for an authored document. Keep its
+`UISceneInstance` and binding context alive across updates. A press captures
+the targeted panel until release or cancellation. Indirect selection
+tests opaque, indexed triangle-list meshes against the ray on press and
+release. This CPU test uses the source vertices. Shader deformations,
+alpha masks and blended surfaces can differ from visible depth. For game-controlled motion,
+add `onSpatialDrag(target: [cube])` to SpatialView. The handler takes over
+motion. Convert `event.start` and `event.location` using
+`event.convert(_:relativeTo:)` and apply their difference to the initial
+position. Restore that position on cancellation. Use `onFrame` for one
+simulation tick per stereo frame. The update closure observes model changes.
+
+Check world tracking if the space fails to open. Only the simulator can use
+a fixed viewer when tracking is unsupported. Test reach, permissions,
+tracking loss, alignment and mixed-mode coverage on device.
+
+## Drive the renderer directly
+
 Use `AdaEngineEmbeddable` from a SwiftUI visionOS application to display an AdaEngine
 world in a full immersive space. [AdaExamples/ImmersiveGarden](https://github.com/AdaEngine/AdaExamples/tree/main/Examples/ImmersiveGarden) contains a runnable host.
 

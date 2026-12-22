@@ -1,7 +1,9 @@
 #if os(visionOS)
     @_spi(Internal) import AdaRender
     import CompositorServices
+    import Math
     import Metal
+    import simd
 
     /// Converts Ada's forward-depth offscreen result to the compositor's reverse-depth attachments.
     @available(visionOS 26.0, *)
@@ -11,10 +13,17 @@
         private let metalDevice: any MTLDevice
         private let pipeline: any MTLRenderPipelineState
         private let depthState: any MTLDepthStencilState
+        private let panelPipeline: any MTLRenderPipelineState
+        private let panelDepth: any MTLDepthStencilState
         private let preservesPassthrough: Bool
 
-        init(device: any RenderDevice, metalDevice: any MTLDevice, colorFormat: MTLPixelFormat,
-             depthFormat: MTLPixelFormat, preservesPassthrough: Bool) throws {
+        init(
+            device: any RenderDevice,
+            metalDevice: any MTLDevice,
+            colorFormat: MTLPixelFormat,
+            depthFormat: MTLPixelFormat,
+            preservesPassthrough: Bool
+        ) throws {
             #if SAGA_METAL_NATIVE_PASS
             guard MetalInterop.supportsSAGAMetalPass(on: device) else {
                 throw ImmersiveRendererError.metalResourceUnavailable
@@ -37,6 +46,22 @@
                 throw ImmersiveRendererError.metalResourceUnavailable
             }
             self.depthState = depthState
+            descriptor.vertexFunction = library.makeFunction(name: "panelVertex")
+            descriptor.fragmentFunction = library.makeFunction(name: "panelFragment")
+            guard let blend = descriptor.colorAttachments[0] else {
+                throw ImmersiveRendererError.metalResourceUnavailable
+            }
+            blend.isBlendingEnabled = true
+            blend.sourceRGBBlendFactor = .one
+            blend.sourceAlphaBlendFactor = .one
+            blend.destinationRGBBlendFactor = .oneMinusSourceAlpha
+            blend.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+            panelPipeline = try metalDevice.makeRenderPipelineState(descriptor: descriptor)
+            depth.depthCompareFunction = .greaterEqual
+            guard let panelDepth = metalDevice.makeDepthStencilState(descriptor: depth) else {
+                throw ImmersiveRendererError.metalResourceUnavailable
+            }
+            self.panelDepth = panelDepth
             #else
             throw ImmersiveRendererError.metalResourceUnavailable
             #endif
@@ -54,8 +79,13 @@
             let isValid: () -> Bool
             let onSubmitted: () -> Void
 
-            init(drawable: LayerRenderer.Drawable, buffers: [any Buffer], overlays: @escaping OverlayRecorder,
-                 isValid: @escaping () -> Bool, onSubmitted: @escaping () -> Void) {
+            init(
+                drawable: LayerRenderer.Drawable,
+                buffers: [any Buffer],
+                overlays: @escaping OverlayRecorder,
+                isValid: @escaping () -> Bool,
+                onSubmitted: @escaping () -> Void
+            ) {
                 self.drawable = drawable
                 self.buffers = buffers
                 self.overlays = overlays
@@ -68,17 +98,25 @@
         func present(
             _ drawable: LayerRenderer.Drawable,
             eyes: [(RenderTexture, RenderTexture)],
+            panels: [(RenderTexture, Transform3D)] = [],
+            projections: [Transform3D] = [],
             buffers: [any Buffer],
             overlays: @escaping OverlayRecorder,
             isValid: @escaping () -> Bool,
             onSubmitted: @escaping () -> Void
         ) async throws {
             #if SAGA_METAL_NATIVE_PASS
-            let submission = Submission(drawable: drawable, buffers: buffers, overlays: overlays,
-                                        isValid: isValid, onSubmitted: onSubmitted)
+            let submission = Submission(
+                drawable: drawable,
+                buffers: buffers,
+                overlays: overlays,
+                isValid: isValid,
+                onSubmitted: onSubmitted
+            )
             try await MetalInterop.submitSAGAMetalPass(
-                on: device, label: "Immersive compositor",
-                textures: eyes.flatMap { [MetalInterop.NativePassUse<Texture>($0.0), .init($0.1)] },
+                on: device,
+                label: "Immersive compositor",
+                textures: eyes.flatMap { [MetalInterop.NativePassUse<Texture>($0.0), .init($0.1)] } + panels.map { .init($0.0) },
                 buffers: buffers.map { .init($0) },
                 onCommitted: { submission.onSubmitted() }
             ) { commands, textures, nativeBuffers in
@@ -86,8 +124,14 @@
                 guard commands.device.registryID == self.metalDevice.registryID else {
                     throw ImmersiveRendererError.incompatibleMetalDevice
                 }
-                let nativeEyes = stride(from: 0, to: textures.count, by: 2).map { (textures[$0], textures[$0 + 1]) }
-                try self.encode(submission.drawable, eyes: nativeEyes, commands: commands)
+                let nativeEyes = stride(from: 0, to: eyes.count * 2, by: 2).map { (textures[$0], textures[$0 + 1]) }
+                try self.encode(
+                    submission.drawable,
+                    eyes: nativeEyes,
+                    commands: commands,
+                    panels: Array(zip(textures.dropFirst(eyes.count * 2), panels.map { $0.1 })),
+                    projections: projections
+                )
                 var resolvedBuffers: [ObjectIdentifier: any MTLBuffer] = [:]
                 for (buffer, native) in zip(submission.buffers, nativeBuffers) {
                     resolvedBuffers[ObjectIdentifier(buffer)] = native
@@ -101,8 +145,11 @@
         }
 
         private func encode(
-            _ drawable: LayerRenderer.Drawable, eyes: [(any MTLTexture, any MTLTexture)],
-            commands: any MTLCommandBuffer
+            _ drawable: LayerRenderer.Drawable,
+            eyes: [(any MTLTexture, any MTLTexture)],
+            commands: any MTLCommandBuffer,
+            panels: [(any MTLTexture, Transform3D)],
+            projections: [Transform3D]
         ) throws {
             for (index, view) in drawable.views.enumerated() {
                 guard index < eyes.count else { throw ImmersiveRendererError.missingEyeTarget }
@@ -139,6 +186,20 @@
                 var passthrough: UInt32 = preservesPassthrough ? 1 : 0
                 unsafe encoder.setFragmentBytes(&passthrough, length: MemoryLayout<UInt32>.stride, index: 0)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                if projections.indices.contains(index), !panels.isEmpty {
+                    encoder.setRenderPipelineState(panelPipeline)
+                    encoder.setDepthStencilState(panelDepth)
+                    let draws = panels.map { ($0.0, projections[index] * $0.1) }
+                    for (texture, matrix) in draws.sorted(by: { $0.1[3, 3] > $1.1[3, 3] }) {
+                        func column(_ i: Int) -> SIMD4<Float> {
+                            SIMD4(matrix[i, 0], matrix[i, 1], matrix[i, 2], matrix[i, 3])
+                        }
+                        var clip = simd_float4x4(columns: (column(0), column(1), column(2), column(3)))
+                        unsafe encoder.setVertexBytes(&clip, length: MemoryLayout<simd_float4x4>.stride, index: 1)
+                        encoder.setFragmentTexture(texture, index: 0)
+                        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+                    }
+                }
                 encoder.endEncoding()
             }
         }
