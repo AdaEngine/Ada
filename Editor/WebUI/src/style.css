@@ -1702,6 +1702,147 @@ strong {
   color: #787d85;
   margin: -0.46154rem 0 1.53846rem;
 }
+.modal:has(.assistant-connection) .panel-heading .icon-button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.modal .assistant-connection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.05rem;
+  padding: 1.5rem 1.65rem 1.65rem;
+}
+.assistant-connection :is(.field-label, .segmented, .fine-print) {
+  margin: 0;
+  min-width: 0;
+  color: var(--scene-icon-object);
+  overflow-wrap: anywhere;
+}
+.assistant-connection .field-label {
+  gap: 0.45rem;
+}
+.assistant-connection :is(.button, .segmented button) {
+  min-height: 44px;
+  height: auto;
+  min-width: 0;
+  white-space: normal;
+  padding-block: 0.36rem;
+  overflow-wrap: anywhere;
+}
+.assistant-connection .segmented button:not(.active) {
+  color: var(--scene-icon-object);
+}
+.assistant-connection .segmented button:hover:enabled {
+  background-color: #ffffff16;
+}
+.assistant-connection .segmented button.active:hover:enabled {
+  background-color: #403b50;
+}
+.assistant-connection button:active:enabled {
+  filter: brightness(1.2);
+}
+.assistant-select {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.assistant-select svg {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: #cdd0d3;
+}
+.assistant-select:is(:focus-within, :hover) svg {
+  color: var(--accent-hover, var(--accent));
+}
+.assistant-connection .field-label :is(select, input) {
+  width: 100%;
+  min-width: 0;
+  height: max(44px, 2.7rem);
+  padding: 0 0.8rem;
+  font-size: 0.92rem;
+  border: 1px solid #ffffff1c;
+  border-radius: 0.48rem;
+  background: #151619;
+  color: #e1e2e8;
+  caret-color: white;
+}
+.assistant-connection .field-label select {
+  appearance: none;
+  padding-right: 46px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.assistant-connection input::placeholder {
+  color: #8e919c;
+}
+.assistant-connection .field-label :is(select, input):enabled:hover {
+  border-color: #ffffff38;
+}
+.assistant-connection :is(input, select, button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.assistant-connection .field-label :is(select, input):disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+.endpoint-test {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.endpoint-test .fine-print {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 1 1 10rem;
+}
+.endpoint-test .fine-print:empty {
+  display: none;
+}
+.endpoint-test:has(.fine-print:empty) .button {
+  width: 100%;
+}
+.endpoint-test .button {
+  margin-left: auto;
+  max-width: 100%;
+  border: 1px solid #ffffff12;
+}
+.endpoint-test svg {
+  color: var(--scene-icon-light);
+}
+.assistant-connection [role="alert"],
+.assistant-connection:has([aria-invalid="true"]) #endpoint-help {
+  color: #ffa6a6;
+}
+@media (max-width: 32em) {
+  .assistant-connection input::placeholder {
+    font-size: 0.8rem;
+  }
+  .modal-backdrop:has(.assistant-connection) {
+    padding: 0.75rem;
+  }
+  .modal .assistant-connection {
+    padding: 1rem;
+  }
+  .assistant-connection .segmented:has(> :nth-child(3)) {
+    flex-direction: column;
+  }
+}
+@media (max-height: 48em) {
+  .modal:has(.assistant-connection) {
+    max-height: calc(100dvh - 2rem);
+  }
+  .modal .assistant-connection {
+    gap: 0.75rem;
+    padding-block: 1rem;
+  }
+}
 .history-list {
   display: flex;
   flex-direction: column;

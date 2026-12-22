@@ -61,6 +61,8 @@ export async function api(
         );
     }
     error.status = response.status;
+    if (response.status === 401 && path.startsWith("/v1/workspaces"))
+      error.workspaceSessionExpired = true;
     throw error;
   }
   return response;

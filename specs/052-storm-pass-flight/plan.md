@@ -1,0 +1,3 @@
+# Storm Pass inspection plan
+
+Reuse the Studio scene loader, native camera and GLB support. Export a compact still scene from the Swift package into Assets, including multiple named mesh entities and light. Keep the vehicle near the viewport origin. Generate and inspect the scene on Windows. The separate live mode owns camera controls and submits a synchronized snapshot to the showcase render graph. Preserve the deterministic path and the benchmark. Run focused Swift Testing checks first, then native presentation and Studio checks. Update the linked StormPass.md DocC article and README with verified commands, regenerate the offline catalog and check DocC navigation. Independent review follows contribution checks.

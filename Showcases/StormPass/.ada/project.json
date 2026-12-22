@@ -1,0 +1,45 @@
+{
+  "ai": {
+    "mcp": {
+      "allowedResourceRoots": [],
+      "enabled": true
+    }
+  },
+  "build": {
+    "excludedFiles": [],
+    "includedFiles": [],
+    "system": "swiftpm",
+    "targets": []
+  },
+  "editor": {
+    "startupScene": "Assets/Scenes/Main.ascn"
+  },
+  "engine": {
+    "package": "AdaEngine"
+  },
+  "paths": {
+    "assets": "Assets",
+    "build": ".build",
+    "resourceRoots": [
+      "Assets"
+    ],
+    "run": {
+      "workingDirectory": "."
+    },
+    "sources": "Sources"
+  },
+  "project": {
+    "name": "StormPass",
+    "displayName": "Storm Pass"
+  },
+  "run": {
+    "arguments": [
+      "--fly",
+      "1440x810"
+    ],
+    "destination": "windows",
+    "environment": {},
+    "workingDirectory": "."
+  },
+  "schemaVersion": 3
+}

@@ -67,15 +67,16 @@ ChatGPT security settings if needed. Workspace accounts may require an
 administrator to enable it. See [Codex authentication](https://learn.chatgpt.com/docs/auth#login-on-headless-devices).
 
 1. Sign in to Ada Cloud on the local Playground and open **Your assistant**.
-2. Select **Sign in to Codex by device code**, then **Copy code**.
-3. Select **Open OpenAI sign-in** and enter the code on the OpenAI page.
-4. Return to Studio. When **Local Codex** is selected, choose a model and continue.
+2. Open **Your API key** and choose **Codex** under **Provider**.
+3. Select **Sign in to Codex by device code**, then **Copy code**.
+4. Select **Open OpenAI sign-in** and enter the code on the OpenAI page.
+5. Return to Studio, choose a model and select **Continue**.
 
 The model list updates in the open dialog. If a code expires, select **Get a
 new code**. Closing the dialog cancels a pending code. Your Ada Cloud account
 keeps access to the connection when you next start the same local setup. The
-Codex CLI stores the ChatGPT sign-in on your development machine. You can leave
-the API key field empty. This option is available on the loopback launcher.
+Codex CLI stores the ChatGPT sign-in on your development machine. This option
+is available on the loopback launcher and requires no API key.
 
 For an existing CLI sign-in (`codex login`), the launcher also accepts:
 
@@ -83,7 +84,7 @@ For an existing CLI sign-in (`codex login`), the launcher also accepts:
 npm run dev -- --codex
 ```
 
-Choose **Local Codex** in **Your assistant** to use that sign-in.
+In **Your assistant**, open **Your API key** and choose **Codex** to use that sign-in.
 
 Codex returns structured requests for the existing browser tools. The browser
 executes them with its current plan/build filtering, approvals, document history

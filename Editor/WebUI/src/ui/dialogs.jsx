@@ -1,18 +1,11 @@
 import { contractPolicy, changeContractPolicy } from "../adascript-drafts.js";
-import { AICredits } from "./ai-credits.jsx";
+import { AssistantConnection } from "./assistant-connection.jsx";
 import React from "react";
 import { studio } from "./state.js";
 import { useEffect, useState } from "react";
 import { Icon, Mark, Button, act, entityIcon } from "./controls.jsx";
-import {
-  t,
-  languagePreference,
-  setLanguage,
-  currentLanguage,
-} from "../localization.js";
-import { providersForMode, setBillingMode } from "../provider-settings.js";
+import { t, currentLanguage } from "../localization.js";
 import { chatGPTUsageURL } from "../chatgpt-plan.js";
-import { LocalCodexLogin } from "./local-codex-login.jsx";
 
 function Modal({ title, onClose, children }) {
   useEffect(() => {
@@ -175,214 +168,18 @@ export function ProjectSettings() {
 }
 
 function Settings() {
-  const s = studio;
-  const [previewPlan, setPreviewPlan] = useState(false);
-  const showingPlan = previewPlan || s.billingMode === "chatgpt-plan";
-  const hasCodex = s.providers.some((p) => p.transport === "codex");
-  const accountID = s.account?.id;
-  const selectMode = (mode) => {
-    setPreviewPlan(false);
-    setBillingMode(s, mode);
-  };
-  useEffect(() => {
-    if (showingPlan) void s.chatGPTPlan.refresh();
-  }, [showingPlan, s.account?.id]);
+  function close() {
+    studio.settings = false;
+    studio.emit();
+  }
   return (
-    <Modal
-      title={t("Your assistant")}
-      onClose={() => {
-        s.settings = false;
-        s.emit();
-      }}
-    >
-      <div className="modal-body">
-        <label className="field-label">
-          {t("Interface language")}
-          <select
-            aria-label={t("Interface language")}
-            value={languagePreference()}
-            onChange={(e) => {
-              setLanguage(e.target.value);
-              s.emit();
-            }}
-          >
-            <option value="system">{t("System language")}</option>
-            <option value="en">English</option>
-            <option value="ru">Русский</option>
-          </select>
-        </label>
-        <p className="muted">
-          {t("Choose who will help you create your game.")}
-        </p>
-        {!s.account && s.status !== "loading" && (
-          <p className="fine-print" role="status">
-            {t("Sign in to Ada Cloud to create and save projects.")}
-          </p>
-        )}
-        {s.development && accountID && (
-          <LocalCodexLogin
-            key={accountID}
-            available={s.development.codexDeviceLogin}
-            connected={hasCodex}
-            disabled={s.running || s.admitting || s.status === "loading"}
-            onConnect={(providers) => {
-              if (!s.settings || s.account?.id !== accountID) return;
-              s.providers = providers;
-              selectMode("codex");
-            }}
-          />
-        )}
-        <div className="segmented">
-          <button
-            disabled={s.running || s.admitting}
-            className={!showingPlan && s.billingMode === "ada" ? "active" : ""}
-            onClick={() => {
-              selectMode("ada");
-            }}
-          >
-            Ada AI
-          </button>
-          <button
-            disabled={s.running || s.admitting}
-            className={!showingPlan && s.billingMode === "byok" ? "active" : ""}
-            onClick={() => {
-              selectMode("byok");
-            }}
-          >
-            {t("Your API key")}
-          </button>
-          {hasCodex && (
-            <button
-              disabled={s.running || s.admitting}
-              aria-pressed={!showingPlan && s.billingMode === "codex"}
-              className={
-                !showingPlan && s.billingMode === "codex" ? "active" : ""
-              }
-              onClick={() => selectMode("codex")}
-            >
-              {t("Local Codex")}
-            </button>
-          )}
-          {s.chatGPTPlan.enabled && (
-            <button
-              disabled={s.running || s.admitting}
-              aria-pressed={showingPlan}
-              className={showingPlan ? "active" : ""}
-              onClick={() => setPreviewPlan(s.billingMode !== "chatgpt-plan")}
-            >
-              {t("ChatGPT plan")}
-            </button>
-          )}
-        </div>
-        {!showingPlan && s.billingMode === "ada" && <AICredits details />}
-        {!showingPlan && s.billingMode === "codex" && (
-          <p className="fine-print">
-            {t(
-              "Uses the Codex CLI sign-in on this computer. No API key is needed.",
-            )}
-          </p>
-        )}
-        {showingPlan && (
-          <ChatGPTPlanSettings
-            plan={s.chatGPTPlan}
-            disabled={s.running || s.admitting}
-          />
-        )}
-        {!previewPlan && (
-          <>
-            <label className="field-label">
-              {t("Provider")}
-              <select
-                disabled={
-                  s.running || s.admitting || !providersForMode(s).length
-                }
-                value={s.providerID}
-                onChange={(e) => {
-                  s.providerID = e.target.value;
-                  s.modelID = s.models.find((m) => m.tools)?.id || "";
-                  s.emit();
-                }}
-              >
-                {!providersForMode(s).length && (
-                  <option value="">
-                    {s.status === "loading"
-                      ? t("Loading providers…")
-                      : t("No providers available")}
-                  </option>
-                )}
-                {providersForMode(s).map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field-label">
-              {t("Model")}
-              <select
-                disabled={s.running || s.admitting || !s.models.length}
-                value={s.modelID}
-                onChange={(e) => {
-                  s.modelID = e.target.value;
-                  s.emit();
-                }}
-              >
-                {!s.models.length && (
-                  <option value="">{t("No models available")}</option>
-                )}
-                {s.models.map((m) => (
-                  <option key={m.id} value={m.id} disabled={!m.tools}>
-                    {m.tools ? m.title : t("{0} — no tools", m.title)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {s.billingMode === "byok" && (
-              <>
-                <label className="field-label">
-                  {t("API key")}
-                  <input
-                    type="password"
-                    disabled={s.running || s.admitting}
-                    autoComplete="off"
-                    value={s.apiKey}
-                    onChange={(e) => {
-                      s.apiKey = e.target.value;
-                      s.emit();
-                    }}
-                    placeholder={t("Selected provider API key")}
-                  />
-                </label>
-                <p className="fine-print">
-                  {t(
-                    "The key stays in this tab’s memory and is not included in the project.",
-                  )}
-                </p>
-              </>
-            )}
-          </>
-        )}
-        <button
-          className="button primary wide"
-          disabled={
-            previewPlan &&
-            (s.running ||
-              s.admitting ||
-              s.chatGPTPlan.busy ||
-              s.chatGPTPlan.connection?.status !== "connected" ||
-              !providersForMode(s, "chatgpt-plan").some((provider) =>
-                provider.models.some((model) => model.tools),
-              ))
-          }
-          onClick={() => {
-            if (previewPlan) selectMode("chatgpt-plan");
-            s.settings = false;
-            s.emit();
-          }}
-        >
-          {t("Continue")}
-        </button>
-      </div>
+    <Modal title={t("Your assistant")} onClose={close}>
+      <AssistantConnection
+        key={studio.status === "signedout" ? undefined : studio.account?.id}
+        studio={studio}
+        PlanSettings={ChatGPTPlanSettings}
+        close={close}
+      />
     </Modal>
   );
 }

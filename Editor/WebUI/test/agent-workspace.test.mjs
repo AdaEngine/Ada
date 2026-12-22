@@ -68,6 +68,147 @@ function harness() {
   return s;
 }
 const envelope = (type, value) => ({ version: "v0.9.1", [type]: value });
+for (const format of ["openai", "anthropic"]) {
+  test(
+    "custom endpoint streams an editor tool round trip via " + format,
+    async () => {
+      const s = harness(),
+        fallback = fetch,
+        calls = [];
+      const key = crypto.randomUUID();
+      s.endpoint = {
+        format,
+        key,
+        base: "https://gateway.example.org/acme/v1",
+        accountID: s.account.id,
+        id: "endpoint:" + crypto.randomUUID(),
+        models: [{ id: "team", title: "team", tools: true }],
+      };
+      s.providerID = s.endpoint.id;
+      s.modelID = "team";
+      s.apiKey = "";
+      globalThis.fetch = async (url, opts) => {
+        if (String(url).endsWith("agent-resources.json")) return fallback(url);
+        const body = JSON.parse(opts.body);
+        calls.push({
+          url: String(url),
+          body,
+          headers: new Headers(opts.headers),
+          credentials: opts.credentials,
+        });
+        const tool = calls.length === 1;
+        const chat = format === "openai";
+        const name = "editor_project_context";
+        const events = chat
+          ? [
+              {
+                choices: [
+                  {
+                    delta: tool
+                      ? {
+                          tool_calls: [
+                            {
+                              index: 0,
+                              id: "abc",
+                              type: "function",
+                              function: { name, arguments: "{" },
+                            },
+                          ],
+                        }
+                      : { content: "Finished" },
+                  },
+                ],
+              },
+              {
+                choices: [
+                  {
+                    delta: tool
+                      ? {
+                          tool_calls: [
+                            { index: 0, function: { arguments: "}" } },
+                          ],
+                        }
+                      : {},
+                    finish_reason: tool ? "tool_calls" : "stop",
+                  },
+                ],
+              },
+              "[DONE]",
+            ]
+          : [
+              {
+                type: "message_start",
+                message: { usage: { input_tokens: 5 } },
+              },
+              {
+                type: "content_block_start",
+                index: 0,
+                content_block: tool
+                  ? { type: "tool_use", id: "abc", name, input: {} }
+                  : { type: "text", text: "" },
+              },
+              {
+                type: "content_block_delta",
+                index: 0,
+                delta: tool
+                  ? { type: "input_json_delta", partial_json: "{}" }
+                  : { type: "text_delta", text: "Finished" },
+              },
+              { type: "content_block_stop", index: 0 },
+              {
+                type: "message_delta",
+                delta: { stop_reason: tool ? "tool_use" : "end_turn" },
+                usage: { output_tokens: 3 },
+              },
+              { type: "message_stop" },
+            ];
+        return new Response(
+          events
+            .map(
+              (e) =>
+                "data: " +
+                (typeof e === "string" ? e : JSON.stringify(e)) +
+                "\r\n\r\n",
+            )
+            .join(""),
+          { headers: { "Content-Type": "text/event-stream" } },
+        );
+      };
+      try {
+        await runAgent(s, "Inspect this project");
+        assert.equal(calls.length, 2);
+        for (const { url, body, headers, credentials } of calls) {
+          assert.equal(
+            url,
+            s.endpoint.base +
+              (format === "openai" ? "/chat/completions" : "/messages"),
+          );
+          assert.equal(credentials, "omit");
+          assert.equal(
+            headers.get(format === "openai" ? "authorization" : "x-api-key"),
+            format === "openai" ? "Bearer " + key : key,
+          );
+          assert.equal(body.model, "team");
+          assert.ok(body.tools.length);
+          assert.equal(JSON.stringify(body).includes(key), false);
+        }
+        const last = calls[1].body.messages.at(-1);
+        assert.equal(
+          format === "openai"
+            ? last.tool_call_id
+            : last.content.at(-1).tool_use_id,
+          "abc",
+        );
+        assert.match(JSON.stringify(s.snapshot.messages), /Finished/);
+        assert.equal(JSON.stringify(s.snapshot).includes(key), false);
+        s.resetAssistantForAccount();
+        assert.ok(!s.endpoint);
+      } finally {
+        globalThis.fetch = fallback;
+      }
+    },
+  );
+}
 test("attachments cannot write into another project after asynchronous file reading", async () => {
   for (const text of [true, false]) {
     const s = harness();

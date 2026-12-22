@@ -130,6 +130,7 @@ export class Studio {
   modelID = "";
   billingMode = "ada";
   apiKey = "";
+  endpoint = null;
   settings = false;
   history = false;
   checkpoints = [];
@@ -282,6 +283,10 @@ export class Studio {
   }
   fail(error) {
     if (error?.name === "AbortError") return;
+    if (error?.workspaceSessionExpired) {
+      this.clearAssistantCredentials();
+      this.status = "signedout";
+    }
     this.error = error;
     this.emit();
   }
@@ -449,6 +454,11 @@ export class Studio {
     return this.scene?.entities.find((e) => e.id === this.selected);
   }
   get models() {
+    if (this.billingMode === "byok" && this.endpoint)
+      return this.endpoint.accountID === this.account?.id &&
+        this.endpoint.id === this.providerID
+        ? this.endpoint.models
+        : [];
     return this.providers.find((p) => p.id === this.providerID)?.models ?? [];
   }
   get model() {
@@ -471,13 +481,24 @@ export class Studio {
   refreshAI() {
     return refreshAICredits(this);
   }
+  clearAssistantCredentials() {
+    this.agent?.abort();
+    this.endpoint = null;
+    this.apiKey = "";
+    if (this.billingMode === "byok") {
+      this.modelID = "";
+      this.providerID = "";
+    }
+  }
   resetAssistantForAccount() {
+    this.clearAssistantCredentials();
     this.account = null;
     this.status = "loading";
     this.providers = this.development?.providers || [];
     setBillingMode(this, this.providers.length ? "codex" : "ada");
   }
   async start() {
+    this.clearAssistantCredentials();
     try {
       this.development = await developmentAssistant();
       this.providers = this.development?.providers || [];
@@ -491,18 +512,17 @@ export class Studio {
         return;
       }
       this.providers = await json("/v1/ai/providers");
-      this.providerID = this.providers[0]?.id ?? "";
-      this.modelID = this.models.find((m) => m.tools)?.id ?? "";
-      setBillingMode(
-        this,
-        this.providers[0]?.transport === "codex"
-          ? "codex"
-          : this.providers.some(
-                (p) => p.hosted && p.transport !== "chatgpt-plan",
-              )
-            ? "ada"
-            : "byok",
-      );
+      if (this.providers[0]?.transport === "codex")
+        setBillingMode(this, "codex");
+      else if (
+        this.providers.some((p) => p.hosted && p.transport !== "chatgpt-plan")
+      )
+        setBillingMode(this, "ada");
+      else {
+        this.billingMode = "byok";
+        this.providerID = "";
+        this.modelID = "";
+      }
       await this.refreshAI();
       this.projects = await json("/v1/workspaces");
       this.status = "saved";
@@ -817,6 +837,8 @@ export class Studio {
             "The project changed in another tab. Your edits were saved as a separate copy.",
           );
         } else {
+          // Keep the account for local recovery of unsaved edits.
+          if (e.status === 401) this.clearAssistantCredentials();
           this.status = e.status === 401 ? "signedout" : "offline";
           this.checkpointPending ||= keeps;
           throw e;
