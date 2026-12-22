@@ -12,6 +12,7 @@ import { requireHostedAI } from "./ai-credits.js";
 import { providersForMode } from "./provider-settings.js";
 import { t, LocalizedError } from "./localization.js";
 import { stream, decode, bytes } from "./platform.js";
+import { streamEndpoint } from "./endpoint-stream.js";
 import {
   file,
   starterTemplate,
@@ -80,6 +81,18 @@ ${loaded
 export async function runAgent(studio, text, options = {}) {
   if (studio.running || studio.admitting || studio.attachmentBusy) return;
   const previousDocument = studio.document;
+  const endpoint = studio.billingMode === "byok" ? studio.endpoint : null;
+  const checkEndpoint = () => {
+    if (
+      endpoint &&
+      (!studio.account?.id ||
+        endpoint.accountID !== studio.account.id ||
+        studio.endpoint !== endpoint ||
+        studio.providerID !== endpoint.id ||
+        studio.billingMode !== "byok")
+    )
+      throw new LocalizedError("Check the API endpoint and key.");
+  };
   const creating = options.newProject === true || !previousDocument;
   const homeDraftAtStart = studio.homePrompt;
   const homeAttachments = creating ? [...(studio.homeAttachments || [])] : [];
@@ -128,7 +141,11 @@ export async function runAgent(studio, text, options = {}) {
       studio.emit();
       throw new LocalizedError("Choose a model that supports tools");
     }
-    if (studio.billingMode === "byok" && !studio.apiKey.trim()) {
+    checkEndpoint();
+    if (
+      studio.billingMode === "byok" &&
+      !(endpoint?.key ?? studio.apiKey).trim()
+    ) {
       studio.settings = true;
       studio.emit();
       throw new LocalizedError("Enter the provider API key");
@@ -166,6 +183,8 @@ export async function runAgent(studio, text, options = {}) {
     studio.admitting = false;
     studio.emit();
   }
+  checkEndpoint();
+  const send = endpoint ? streamEndpoint.bind(null, endpoint) : stream;
   const document = studio.document,
     session = structuredClone(
       studio.session || { id: "main", mode: "build", skills: [] },
@@ -408,14 +427,15 @@ export async function runAgent(studio, text, options = {}) {
             : "") +
           (feedback ? "\n[A2UI correction feedback]\n" + feedback : ""),
       });
-      await stream(
+      checkEndpoint();
+      await send(
         {
           operationID: crypto.randomUUID(),
           providerID,
           model,
           billingMode,
           ...planConnection,
-          apiKey: billingMode === "byok" ? apiKey : undefined,
+          apiKey: billingMode === "byok" && !endpoint ? apiKey : undefined,
           mode: session.mode || "build",
           ...(grouped
             ? { toolContract: contractVersion, toolHost: "web" }
@@ -454,6 +474,7 @@ export async function runAgent(studio, text, options = {}) {
         },
       );
       controller.signal.throwIfAborted();
+      checkEndpoint();
       if (failure || !complete)
         throw (
           failure ||

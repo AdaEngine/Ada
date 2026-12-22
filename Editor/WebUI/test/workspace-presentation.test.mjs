@@ -124,11 +124,33 @@ test("assistant settings follow the app language throughout the dialog", () => {
     for (const text of [title, provider, placeholder, close])
       assert.ok(html.includes(text), text);
     if (lang === "en") {
-      assert.ok(html.includes("Plain — no tools"));
+      assert.doesNotMatch(
+        html,
+        /Plain — no tools|<option[^>]*>Fixture|>Model</,
+      );
+      assert.match(html, /API endpoint/);
+      assert.match(html, /Test connection/);
+      assert.match(html, /Anthropic/);
       assert.ok(!html.includes("Свой API-ключ"));
       assert.ok(!html.includes("Ключ хранится"));
     }
   }
+});
+
+test("Codex lives inside Your API key and only signs in when selected", () => {
+  const { Settings, studio } = presentation;
+  language = "en";
+  studio.account = { id: "local" };
+  studio.development = { codexDeviceLogin: true };
+  studio.billingMode = "byok";
+  const html = renderToString(React.createElement(Settings));
+  assert.match(html, /<option value="codex">Codex<\/option>/);
+  assert.doesNotMatch(html, /Sign in to Codex by device code|>Local Codex</);
+  studio.billingMode = "codex";
+  const login = renderToString(React.createElement(Settings));
+  assert.match(login, /Sign in to Codex by device code/);
+  assert.doesNotMatch(login, /API endpoint|Test connection|type="password"/);
+  studio.development = null;
 });
 
 test("hosted ChatGPT plan settings depend on Cloud capability and follow locale", () => {

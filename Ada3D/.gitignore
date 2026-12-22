@@ -1,9 +1,0 @@
-/local/
-/.venv/
-__pycache__/
-*.ckpt
-*.safetensors
-*.pt
-*.pth
-.env
-.env.*

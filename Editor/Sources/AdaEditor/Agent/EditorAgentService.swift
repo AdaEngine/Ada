@@ -982,8 +982,21 @@ enum EditorAgentPromptContext {
         var entries = listed.map { skill in
             let description = skill.description?.trimmingCharacters(in: .whitespacesAndNewlines)
             let summary = description?.isEmpty == false ? description ?? skill.name : skill.name
-            let boundedSummary = String(summary.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(72))
-            let location = bundledPaths.contains(skill.localPath) ? "" : " (\(skill.localPath))"
+            let bundled = bundledPaths.contains(skill.localPath)
+            // Bundled workflows are available on demand. Keep their routing hints short and preserve project descriptions.
+            let limit = bundled ? 36 : 72
+            let words = summary.split(whereSeparator: \.isWhitespace)
+            var boundedSummary = ""
+            for word in words {
+                if boundedSummary.isEmpty {
+                    boundedSummary = String(word.prefix(limit))
+                } else if boundedSummary.count + 1 + word.count <= limit {
+                    boundedSummary += " " + word
+                } else {
+                    break
+                }
+            }
+            let location = bundled ? "" : " (\(skill.localPath))"
             return "- /\(skill.id): \(boundedSummary)\(location)"
         }
         if genreSheets.count > 1 && listed.count < skills.count {

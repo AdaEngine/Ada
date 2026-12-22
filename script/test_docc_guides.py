@@ -1,5 +1,6 @@
 """Check the user-visible links and identities in the real Studio guide catalog."""
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 
@@ -10,6 +11,13 @@ SPEC.loader.exec_module(OFFLINE)
 
 
 class GuideTests(unittest.TestCase):
+    def test_bundled_guides_have_existing_sources(self):
+        bundled = json.loads(OFFLINE.OUTPUT.read_text(encoding="utf-8"))
+        for guide in bundled:
+            with self.subTest(guide=guide["id"]):
+                source = ROOT / guide["source"]
+                self.assertTrue(source.is_file(), f"Bundled guide points to missing {source}")
+
     def test_cli_and_studio_references(self):
         articles = OFFLINE.articles()
         guides = {article["id"]: article for article in articles}

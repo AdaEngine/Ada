@@ -447,12 +447,46 @@ new revision. ZIP export contains editable portable sources, never authenticatio
 settings. Import creates another project identity. ZIP import accepts stored and
 deflated entries and validates paths, sizes and CRCs.
 
-The provider registry is controlled by Cloud. Models without tools are unavailable
-to the agent. Ada AI uses the existing credit reservation/settlement API; BYOK
-passes the ephemeral in-memory key to the Cloud provider proxy. Neither mode sends
-credentials to the player. Generation stops advancing when the tab closes; an
-already submitted upstream response may finish server-side solely to settle its
-actual cost. Interrupted tool calls are not blindly replayed on return.
+### Connect your own assistant
+
+Open the model picker beside the prompt to see **Your assistant**. **Ada AI**
+uses the Cloud catalog and your AI credits. If your deployment offers
+**ChatGPT plan**, it has its own sign-in and model selection.
+
+To use a company gateway, sign in to your Ada workspace and open **Your API key**.
+
+1. Select **OpenAI compatible** for Chat Completions or **Anthropic compatible**
+   for Messages. Ask your administrator which format the gateway accepts.
+2. Enter the full versioned **API endpoint**, for example
+   `https://gateway.example.org/acme/v1`. Replace the example with your trusted
+   gateway address. Leave off the operation name, query string and fragment.
+3. Enter an **API key** approved for browser use. Select **Test connection**.
+   The browser requests `GET /acme/v1/models` in this example. Testing makes
+   no generation request. **Cancel** stops the check.
+4. Choose a tool-capable chat model from the returned list and select **Continue**.
+   A successful test confirms access to the list only. If generation fails,
+   check the selected model's chat and tool permissions. The browser sends
+   turns to `/acme/v1/chat/completions` or `/acme/v1/messages` at that gateway.
+
+Changing the format or address clears the entered key. Editing the key also
+invalidates the list. Test again before choosing a model. Closing the dialog
+discards unconfirmed changes. If no list appears, check the versioned URL,
+VPN and key permissions. The HTTPS gateway must accept browser requests from
+the Playground origin, including CORS preflight for GET and POST, Content-Type
+and either Authorization or the Anthropic API key and version headers. Redirects
+are rejected. Your deployment's browser policy must also allow the gateway.
+
+Use only a gateway trusted with the conversation, project context, attachments
+and editor tool results. The browser sends custom model requests directly to
+that gateway. Its charges apply separately from Ada AI credits. The key stays
+in tab memory and goes only to that endpoint. Reloading or signing out clears
+it. Project and chat autosave still use Ada Cloud. Never paste secrets into the
+chat or project files.
+
+On a development server with local Codex support, choose **Your API key** and
+select **Codex** under **Provider**. If prompted, sign in with the device code.
+Choose a Codex model and select **Continue**. This option uses the development
+server's Codex connection and requires no API key or gateway test.
 
 ### Shared agent workspace and A2UI
 

@@ -956,7 +956,7 @@
       },
       {
         "kind": "text",
-        "text": "• Agent Interface\n• Agent catalog\n• Genre skills for game-building agents\n• AI-assisted 3D work in Ada Studio\n• Generate a static prop locally with Ada3D\n• Game interfaces built by the Studio agent\n• Game development workflows in Ada Studio\n• AI-assisted pixel art in Ada Studio\n• Mobile agent feedback and reference tools\n• Mobile Studio agent settings\n• Ada AI in Cloud Pro\n• Interactive agent UI",
+        "text": "• Agent Interface\n• Agent catalog\n• Genre skills for game-building agents\n• AI-assisted 3D work in Ada Studio\n• Game interfaces built by the Studio agent\n• Game development workflows in Ada Studio\n• AI-assisted pixel art in Ada Studio\n• Mobile agent feedback and reference tools\n• Mobile Studio agent settings\n• Ada AI in Cloud Pro\n• Interactive agent UI",
         "level": 0,
         "links": [
           {
@@ -974,10 +974,6 @@
           {
             "title": "AI-assisted 3D work in Ada Studio",
             "destination": "Agent3DWorkflow"
-          },
-          {
-            "title": "Generate a static prop locally with Ada3D",
-            "destination": "Ada3D"
           },
           {
             "title": "Game interfaces built by the Studio agent",
@@ -3818,8 +3814,44 @@
         "links": []
       },
       {
+        "kind": "heading",
+        "text": "Connect your own assistant",
+        "level": 3,
+        "links": []
+      },
+      {
         "kind": "text",
-        "text": "The provider registry is controlled by Cloud. Models without tools are unavailable\nto the agent. Ada AI uses the existing credit reservation/settlement API; BYOK\npasses the ephemeral in-memory key to the Cloud provider proxy. Neither mode sends\ncredentials to the player. Generation stops advancing when the tab closes; an\nalready submitted upstream response may finish server-side solely to settle its\nactual cost. Interrupted tool calls are not blindly replayed on return.",
+        "text": "Open the model picker beside the prompt to see **Your assistant**. **Ada AI**\nuses the Cloud catalog and your AI credits. If your deployment offers\n**ChatGPT plan**, it has its own sign-in and model selection.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To use a company gateway, sign in to your Ada workspace and open **Your API key**.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Select **OpenAI compatible** for Chat Completions or **Anthropic compatible**\n   for Messages. Ask your administrator which format the gateway accepts.\n2\\. Enter the full versioned **API endpoint**, for example\n   `https://gateway.example.org/acme/v1`. Replace the example with your trusted\n   gateway address. Leave off the operation name, query string and fragment.\n3\\. Enter an **API key** approved for browser use. Select **Test connection**.\n   The browser requests `GET /acme/v1/models` in this example. Testing makes\n   no generation request. **Cancel** stops the check.\n4\\. Choose a tool-capable chat model from the returned list and select **Continue**.\n   A successful test confirms access to the list only. If generation fails,\n   check the selected model's chat and tool permissions. The browser sends\n   turns to `/acme/v1/chat/completions` or `/acme/v1/messages` at that gateway.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Changing the format or address clears the entered key. Editing the key also\ninvalidates the list. Test again before choosing a model. Closing the dialog\ndiscards unconfirmed changes. If no list appears, check the versioned URL,\nVPN and key permissions. The HTTPS gateway must accept browser requests from\nthe Playground origin, including CORS preflight for GET and POST, Content-Type\nand either Authorization or the Anthropic API key and version headers. Redirects\nare rejected. Your deployment's browser policy must also allow the gateway.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use only a gateway trusted with the conversation, project context, attachments\nand editor tool results. The browser sends custom model requests directly to\nthat gateway. Its charges apply separately from Ada AI credits. The key stays\nin tab memory and goes only to that endpoint. Reloading or signing out clears\nit. Project and chat autosave still use Ada Cloud. Never paste secrets into the\nchat or project files.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On a development server with local Codex support, choose **Your API key** and\nselect **Codex** under **Provider**. If prompted, sign in with the device code.\nChoose a Codex model and select **Continue**. This option uses the development\nserver's Codex connection and requires no API key or gateway test.",
         "level": 0,
         "links": []
       },
@@ -5888,91 +5920,6 @@
             "destination": "EditorAnimationAuthoring"
           }
         ]
-      }
-    ]
-  },
-  {
-    "id": "Ada3D",
-    "title": "Generate a static prop locally with Ada3D",
-    "section": "Editor",
-    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAda3D.md",
-    "blocks": [
-      {
-        "kind": "text",
-        "text": "Turn a single image into a GLB and inspect it in Ada Studio. This experimental command-line tool runs from an AdaEngine source checkout. The exported game only needs the asset.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "heading",
-        "text": "Prepare a reference",
-        "level": 2,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "Use the supplied `Ada3D/benchmark/A001.png` chest or prepare a square PNG with the complete object visible against transparency. The image must be 64–2048 pixels wide and at most 16 MiB. A single image leaves the rear of the object uncertain.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "Follow the Windows setup in `Ada3D/research/baseline.md` in your checkout. It requires Python 3.12, an NVIDIA GPU, CUDA-enabled PyTorch, TripoSR source and the pinned weights and image encoder configuration. The initial downloads require network access. The generation command uses local files. It does not rent GPU time.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "heading",
-        "text": "Generate a chest",
-        "level": 2,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "Run in PowerShell from the repository root.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "code",
-        "text": "$r = \"$PWD/.build-tools/ada3d-047\"\n$env:PYTHONPATH = \"$r/TripoSR\"\n& \"$r/venv/Scripts/python.exe\" Ada3D/ada3d.py generate --case A001 --image Ada3D/benchmark/A001.png --weights \"$r/weights\" --out Ada3D/local/first/A001",
-        "language": "powershell",
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "A001 requests 0.65 metres and a maximum of 12,000 triangles. Open the output folder and check `report.json`. A successful export writes `model.glb` and a separate source-space `raw.ply`. The report records actual dimensions, counts, timing and file identity. The GLB uses vertex colors with a nonmetallic default material. It has no rig, moving lid, texture atlas or collider.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "If a checkpoint or GPU is unavailable, inspect the reported error. Complete setup or free GPU memory and retry with a new directory such as `Ada3D/local/retry/A001`. Existing run directories are protected.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "heading",
-        "text": "Inspect the result",
-        "level": 2,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "1\\. Copy the GLB to `Downloads/Chest.glb` in a disposable 3D project. Use the import and validation steps in AI-assisted 3D work in Ada Studio to import it into `Assets/Models`.\n2\\. Assign the returned asset reference to a Model3DSource in the scene. Put the entity at the origin with unit scale on a floor at Y = 0.\n3\\. Start Play and inspect a completed frame. Place a second instance beside the first and rotate it 180 degrees about Y to check the back. Look for an intact latch, an even lid seam, a plausible rear and contact with the floor.\n4\\. Save the frames with the run report. File validation alone cannot confirm how the asset looks.",
-        "level": 0,
-        "links": [
-          {
-            "title": "AI-assisted 3D work in Ada Studio",
-            "destination": "Agent3DWorkflow"
-          }
-        ]
-      },
-      {
-        "kind": "text",
-        "text": "The editor does not run the generator automatically. Placement, visual review and choosing which result to ship remain explicit creator actions.",
-        "level": 0,
-        "links": []
       }
     ]
   },
