@@ -257,6 +257,7 @@ jobs:
         env:
           IPAD_VALIDATION: ${{ steps.external_assets.outputs.ipad }}
           EXTERNAL_ASSETS: ${{ steps.external_assets.outputs.enabled }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           paths=.build-tools/contribution/ci-paths.json
           recipes=()
@@ -264,6 +265,10 @@ jobs:
             recipes+=(--runtime-command '["bash","script/validate_studio_csg_macos.sh",".build-tools/contribution/swift-build-editor"]')
           elif [[ "$EXTERNAL_ASSETS" == true ]]; then
             recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","EditorStudioPluginLibraryTests|EditorAssetStoreTests|EditorWorkbenchSplitTests|EditorStudioToolsTests"]')
+          elif jq -e 'any(.[]; startswith("Sources/AdaPlatform/Mado/") or startswith("Sources/AdaPlatform/Web/BrowserMado"))' "$paths" >/dev/null; then
+            recipes+=(--runtime-command '["swift","test","--scratch-path",".build-tools/contribution/swift-build","--skip-build","--no-parallel","--filter","MacOSFramePacingWindowTests|UIWindowInputRoutingTests|UIWindowPointerCaptureTests"]')
+          elif jq -e 'any(.[]; startswith("Editor/Sources/AdaEditor/Player/WindowPlay") or startswith("Editor/Sources/AdaEditor/Player/WindowsPlay"))' "$paths" >/dev/null; then
+            recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","WindowPlayChannelTests"]')
           elif jq -e '
             map(select((startswith("Editor/Sources/") or startswith("Sources/") or startswith("Editor/WebUI/"))
                        and (endswith(".md") or contains(".docc/") or startswith("Editor/Sources/AdaEditor/Assets/Documentation/") | not)))
@@ -276,6 +281,9 @@ jobs:
           fi
           if [[ "$IPAD_VALIDATION" == true ]]; then
             recipes+=(--platform-command '["env","ADAENGINE_SKIP_SWIFTLINT=1","bash","script/shader_graph_apple_validation.sh","ipad-simulator",".build-tools/contribution/external-assets-ipad"]')
+          fi
+          if jq -e 'any(.[]; endswith("Package.swift") or endswith("Package.resolved"))' "$paths" >/dev/null; then
+            recipes+=(--dependency-command '["bash","script/check_ci_dependencies.sh"]')
           fi
           python script/check_contribution.py check --delegate-host-suites --files-from "$paths" "${recipes[@]}"
       - name: Report Swift resolution and working tree state
