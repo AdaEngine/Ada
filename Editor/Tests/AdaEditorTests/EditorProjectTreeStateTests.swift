@@ -9,6 +9,24 @@ import Testing
 @MainActor
 @Suite("Project tree expansion", .serialized)
 struct EditorProjectTreeStateTests {
+    @Test("Tree size persists independently of the tool strip icon size")
+    func treeSizePersistence() throws {
+        let suite = "AdaEditor.TreeSizeTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = EditorAppearanceSettings(defaults: defaults)
+        #expect(settings.treeSize == .standard)
+        #expect(settings.treeSize.rowHeight == 26)
+
+        settings.treeSize = .large
+        #expect(settings.sidebarIconSize == 18)
+        settings.largerSidebarIcons = true
+        let reopened = EditorAppearanceSettings(defaults: defaults)
+        #expect(reopened.treeSize == .large)
+        #expect(reopened.treeSize.rowHeight == 34)
+        #expect(reopened.sidebarIconSize == 22)
+    }
+
     @Test("Large project folders skip compressed intermediate rows")
     func largeFolderSettlesImmediately() {
         typealias Item = EditorProjectSidebarViewModel.Item

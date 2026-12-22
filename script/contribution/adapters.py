@@ -1,14 +1,17 @@
 """Small adapters for existing tools. Exit 2 means a required prerequisite is missing."""
 
 import base64
+from collections import Counter
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import runpy
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 
 from .repository import git, safe_path
@@ -193,11 +196,69 @@ def secrets(root, paths):
     return bool(count or contract_errors)
 
 
+def swiftlint_analyzer_environment(compiler_log):
+    if sys.platform != "darwin":
+        return None
+    toolchains = set(re.findall(
+        r"""(?m)^\s*["']?(/[^"'\n]+?\.xctoolchain)/usr/bin/swiftc["']?(?=\s)""", compiler_log,
+    ))
+    if len(toolchains) != 1:
+        return None
+    return {**os.environ, "XCODE_DEFAULT_TOOLCHAIN_OVERRIDE": toolchains.pop()}
+
+
+def swiftlint_compiled_sources(root, compiler_log):
+    if sys.platform == "win32":
+        compiler_log = compiler_log.replace("\\", "/")
+    commands = re.findall(
+        r"""(?m)^[ \t]*["']?(?:(?:/|[A-Za-z]:/)[^"'\n]*/)?swift(?:c|-frontend)(?:\.exe)?["']?[ \t]+(-[^\n]+)""",
+        compiler_log,
+    )
+    source_arguments = "\n".join(command for command in commands if re.search(r"(?<!\S)-(?:c|emit-module)(?=\s|$)", command))
+    prefixes = "|".join(re.escape(path) for path in sorted({root.as_posix(), root.resolve().as_posix()}))
+    return set(re.findall(
+        rf"""(?:{prefixes})(?=/((?:Sources|Tests|Tools|Demos|Plugins|Editor)/[^"'\n]*?\.swift)(?=[\s"']|$))""",
+        source_arguments,
+    ))
+
+
+def swiftlint_analysis_coverage(root, output, changed, context):
+    analyzed = set(re.findall(r"(?m)^Analyzing '([^\n]+)' \(\d+/\d+\)", output))
+    counts = Counter(path.name for path in context)
+    canonical_root = root.resolve()
+    missing = []
+    for path in changed:
+        canonical_path = path.resolve()
+        relative = canonical_path.relative_to(canonical_root)
+        labels = {path.as_posix(), (root / relative).as_posix(), canonical_path.as_posix(), relative.as_posix()}
+        if counts[path.name] == 1:
+            labels.add(path.name)
+        if analyzed.isdisjoint(labels):
+            missing.append(relative.as_posix())
+    if missing:
+        print("SwiftLint did not analyze changed files: " + ", ".join(sorted(missing)))
+    return not missing
+
+
 def swiftlint(root, paths, mode, logs, package="."):
     executable = shutil.which("swiftlint")
     if not executable:
         print("SwiftLint is required; use a supported host/CI runner")
         return 2
+    if mode == "analyze":
+        manifests = [path for path in paths if Path(path).name == "Package.swift"]
+        for manifest in manifests:
+            # SwiftLint has no module compiler arguments for the SwiftPM manifest interpreter.
+            result = subprocess.run(
+                ["swift", "package", "--package-path", str(Path(manifest).parent), "dump-package"],
+                cwd=root, stdout=subprocess.DEVNULL, check=False,
+            )
+            if result.returncode:
+                return result.returncode
+            print(f"SwiftPM validated {manifest}")
+        paths = [path for path in paths if path not in manifests]
+        if not paths:
+            return 0
     original = (root / ".swiftlint.yml").read_text(encoding="utf-8")
     # Preserve project rules, replacing only the path scopes excluded by the parent configuration.
     stripped = re.sub(r"(?m)^(included|excluded):[^\n]*(?:\n(?:[ \t]+[^\n]*|#[^\n]*|[ \t]*))*", "", original)
@@ -209,38 +270,58 @@ def swiftlint(root, paths, mode, logs, package="."):
 
     command = [executable, mode, "--strict"]
     config = configuration("swiftlint.yml", paths)
+    environment = None
     if mode == "analyze":
         compiler_log = Path(logs) / ("editor-build.log" if package == "Editor" else "swift-build.log")
         if not compiler_log.exists():
             print("SwiftLint analyze requires the current compiler log from swift-build")
             return 2
         text = compiler_log.read_text(encoding="utf-8", errors="replace")
-        if not all(Path(p).name in text for p in paths) or not re.search(r"swift(?:c|-frontend).* -", text):
-            print("Compiler log has no compilation commands for all selected files; use a fresh task-local scratch path")
+        compiled = swiftlint_compiled_sources(root, text)
+        missing = sorted(set(paths) - compiled)
+        if missing:
+            print("Compiler log has no compilation commands for changed files: " + ", ".join(missing))
             return 2
         command += ["--compiler-log-path", str(compiler_log)]
-        # The collecting rule needs unchanged files to resolve references to changed declarations.
+        environment = swiftlint_analyzer_environment(text)
+        # Declaration analysis needs the build's unchanged callers before reporting on changed files.
         rules_block = re.search(r"(?m)^analyzer_rules:\s*\n((?:[ \t]+-[^\n]+\n)+)", original)
         rules = re.findall(r"(?m)^[ \t]+-\s+(\w+)", rules_block[1]) if rules_block else []
-        if package == "Editor" and "unused_declaration" in rules:
+        if "unused_declaration" in rules:
             changed = {safe_path(root, path).resolve() for path in paths}
-            sources = git(root, "ls-files", "-z", "--", "Editor/Sources", "Editor/StudioCore", "Editor/Tests").split("\0")
-            context = sorted(set(paths) | {path for path in sources if path.endswith(".swift") and safe_path(root, path).is_file()})
+            directories = ["Editor"] if package == "Editor" else ["Sources", "Tests", "Tools", "Demos", "Plugins"]
+            sources = set(git(root, "ls-files", "-z", "--", *directories).split("\0"))
+            context = sorted(set(paths) | (sources & compiled))
             declaration_config = configuration("swiftlint-declaration-context.yml", context)
             local_rules = [argument for rule in rules if rule != "unused_declaration" for argument in ("--only-rule", rule)]
-            local_status = subprocess.run(command + ["--config", config, *local_rules], cwd=root, check=False).returncode if local_rules else 0
-            declaration_status = swiftlint_declaration_diagnostics(command, declaration_config, changed, root, logs)
+            local_status = 0
+            if local_rules:
+                local_log = Path(logs) / "swiftlint-local-analysis.log"
+                with local_log.open("wb") as output:
+                    local_status = subprocess.run(
+                        command + ["--config", config, *local_rules], cwd=root, env=environment,
+                        stdout=output, stderr=subprocess.STDOUT, check=False,
+                    ).returncode
+                local_output = local_log.read_text(encoding="utf-8", errors="replace")
+                print(local_output, end="")
+                if not swiftlint_analysis_coverage(root, local_output, changed, changed):
+                    local_status = local_status or 2
+            declaration_status = swiftlint_declaration_diagnostics(
+                command, declaration_config, changed, root, logs, environment, context,
+            )
             return local_status or declaration_status
-    return subprocess.run(command + ["--config", config], cwd=root, check=False).returncode
+    return subprocess.run(command + ["--config", config], cwd=root, env=environment, check=False).returncode
 
 
-def swiftlint_declaration_diagnostics(command, config, changed, root, logs):
+def swiftlint_declaration_diagnostics(command, config, changed, root, logs, environment, context):
     output = Path(logs) / "swiftlint-declaration-context.log"
     with output.open("wb") as diagnostics:
         result = subprocess.run(command + ["--config", config, "--only-rule", "unused_declaration", "--reporter", "json"],
-                                cwd=root, stdout=subprocess.PIPE, stderr=diagnostics, text=True, encoding="utf-8", check=False)
+                                cwd=root, env=environment, stdout=subprocess.PIPE, stderr=diagnostics, text=True, encoding="utf-8", check=False)
     (Path(logs) / "swiftlint-declarations.json").write_text(result.stdout, encoding="utf-8")
     coverage = output.read_text(encoding="utf-8", errors="replace")
+    if not swiftlint_analysis_coverage(root, coverage, changed, [safe_path(root, path) for path in context]):
+        return result.returncode or 2
     if not re.search(r"Done analyzing! .* in [1-9]\d* files?\.", coverage):
         print("SwiftLint did not report analyzing Swift files. See " + str(output))
         return result.returncode or 2
@@ -255,7 +336,7 @@ def swiftlint_declaration_diagnostics(command, config, changed, root, logs):
     affected = [entry for entry in violations if (root / entry["file"]).resolve() in changed]
     for entry in affected:
         print(f"{entry['file']}:{entry['line']}:{entry['character']}: {entry['severity']}: {entry['reason']} ({entry['rule_id']})")
-    print(f"SwiftLint found {len(affected)} declaration violations in changed files ({len(violations)} with full Editor context)")
+    print(f"SwiftLint found {len(affected)} declaration violations in changed files ({len(violations)} with compiled reference context)")
     return 2 if affected else 0
 
 

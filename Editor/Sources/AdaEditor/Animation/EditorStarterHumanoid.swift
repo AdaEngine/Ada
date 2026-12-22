@@ -1,4 +1,5 @@
-import AdaEngine
+import AdaAnimation
+import AdaAssets
 import Foundation
 
 struct EditorStarterHumanoid {
@@ -99,17 +100,17 @@ extension EditorAnimationAuthoringService {
         let base = try starterDestination("\(folder)/\(name).\(suffix)", suffix: suffix)
         let parent = base.deletingLastPathComponent()
         if reusesContent, manager.fileExists(atPath: parent.path) {
-            let candidates = try manager.contentsOfDirectory(at: parent, includingPropertiesForKeys: [.fileSizeKey])
+            let candidates = try manager.contentsOfDirectory(at: parent, includingPropertiesForKeys: [.fileSizeKey, .isSymbolicLinkKey])
             for candidate in candidates.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) where candidate.pathExtension == suffix {
                 let stem = candidate.deletingPathExtension().lastPathComponent
                 let prefix = name + " "
                 let number = stem.hasPrefix(prefix) ? Int(stem.dropFirst(prefix.count)) : nil
                 guard stem == name || number.map({ (2...10_000).contains($0) }) == true,
-                      try resolve("\(folder)/\(candidate.lastPathComponent)", extensions: [suffix]) == candidate.standardizedFileURL else {
-                    continue
-                }
-                if try starterContentsMatch(candidate, bytes: bytes) {
-                    return candidate
+                      try candidate.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true
+                else { continue }
+                let resolved = try resolve("\(folder)/\(candidate.lastPathComponent)", extensions: [suffix])
+                if resolved.path == candidate.standardizedFileURL.path, try starterContentsMatch(resolved, bytes: bytes) {
+                    return resolved
                 }
             }
         }

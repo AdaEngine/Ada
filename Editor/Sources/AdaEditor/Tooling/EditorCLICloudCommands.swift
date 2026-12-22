@@ -36,7 +36,8 @@ enum EditorCLICloudCommands {
     }
 
     static func pluginVersion(for listing: EditorAssetStoreClient.Asset, requested: String?) throws -> String {
-        guard listing.category == "tools", listing.bytes <= Int64(EditorStudioPluginInstaller.archiveLimit),
+        guard listing.packageKind == .addon || listing.category == "tools",
+              listing.bytes <= Int64(EditorStudioPluginInstaller.archiveLimit),
               let version = listing.version, version.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil else {
             throw EditorCLIError.project("The Store asset is not a versioned Studio Tool package within the size limit.")
         }

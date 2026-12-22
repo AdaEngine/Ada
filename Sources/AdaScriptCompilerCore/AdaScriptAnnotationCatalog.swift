@@ -21,6 +21,9 @@ public enum AdaScriptAnnotationCatalog {
 
     public static let rules: [String: Rule] = Dictionary(
         uniqueKeysWithValues: [
+            rule("ViewBuilder", [.property], "Accept child views in a typed builder"),
+            rule("State", [.property], "Declare view-owned reactive state"),
+            rule("Binding", [.property], "Bind a view property to its parent"),
             rule("access", [.class], "Declare the components the dynamic world API may read or write"),
             rule("after", [.class], "Run a system after another system"),
             rule("before", [.class], "Run a system before another system"),
@@ -46,6 +49,11 @@ public enum AdaScriptAnnotationCatalog {
             rule("rpc", [.function, .method], "Declare a remote procedure"),
             rule("scriptable", [.class], "Declare a serializable AdaScript object"),
             rule("state", [.property], "Declare view-owned reactive state"),
+            rule("contracts", [.module], "Check contracts for this file"),
+            rule("requires", [.function], "Condition required at each call"),
+            rule("ensures", [.function], "Condition guaranteed at normal returns"),
+            rule("pure", [.function], "Check for external side effects"),
+            rule("noAlloc", [.function], "Check for script heap construction"),
             rule("strict", [.module], "Enable strict type checking for this file"),
             rule("system", [.class], "Declare an AdaEngine ECS system"),
             rule("test", [.function], "Declare an Ada Script test"),

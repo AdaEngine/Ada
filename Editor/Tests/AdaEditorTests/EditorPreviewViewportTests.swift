@@ -61,6 +61,34 @@ struct EditorPreviewViewportTests {
         #expect(forwarded.mousePosition == Point(125, 50))
     }
 
+    @Test
+    func tabTraversesNestedButtonsAndExitsAtTheBoundary() {
+        final class Recorder { var values: [Int] = [] }
+        let recorder = Recorder()
+        let preview = UIContainerView(rootView: HStack {
+            Button("One") { recorder.values.append(1) }
+            Button("Two") { recorder.values.append(2) }
+        })
+        let outer = UIContainerView(rootView: VStack {
+            EditorPreviewSurface(previewView: preview, zoom: 1, isInteractive: true)
+                .frame(width: 300, height: 100)
+            Button("Outside") { recorder.values.append(3) }
+        })
+        outer.frame = Rect(x: 0, y: 0, width: 320, height: 180)
+        outer.bounds.size = outer.frame.size
+        outer.layoutSubviews()
+        for _ in 0..<3 {
+            outer.onKeyEvent(KeyEvent(window: RID(), keyCode: .tab, modifiers: [], status: .down, time: 0, isRepeated: false))
+            outer.onKeyEvent(KeyEvent(window: RID(), keyCode: .enter, modifiers: [], status: .down, time: 0, isRepeated: false))
+        }
+        #expect(recorder.values == [1, 2, 3])
+        for backwards in [true, true, true, false] {
+            outer.onKeyEvent(KeyEvent(window: RID(), keyCode: .tab, modifiers: backwards ? [.shift] : [], status: .down, time: 0, isRepeated: false))
+            outer.onKeyEvent(KeyEvent(window: RID(), keyCode: .enter, modifiers: [], status: .down, time: 0, isRepeated: false))
+        }
+        #expect(recorder.values == [1, 2, 3, 2, 1, 3, 1])
+    }
+
     @Test("keyboard and text input are gated by interactive state")
     func previewSurfaceGatesKeyboardAndTextInput() throws {
         let preview = PreviewSpyView()
@@ -173,6 +201,25 @@ struct EditorPreviewViewportTests {
         )
         Self.sendClick(to: host, at: zoomedButtonCenter)
         #expect(counter.value == 2)
+    }
+
+    @Test
+    func deviceZoomMapsOffCenterAndCancelsAcrossRotation() throws {
+        let preview = PreviewSpyView()
+        let host = try Self.makeHost(preview: preview, zoom: 1, isInteractive: true)
+        host.configure(previewView: preview, zoom: 4, isInteractive: true, contentSize: Size(width: 390, height: 844))
+        host.layoutSubviews()
+        #expect(host.previewPoint(from: Point(140, 50)) == Point(205, 422))
+        host.onMouseEvent(MouseEvent(
+            window: RID(),
+            button: .left,
+            mousePosition: Point(140, 50),
+            phase: .began,
+            modifierKeys: [],
+            time: 0
+        ))
+        host.configure(previewView: preview, zoom: 1, isInteractive: true, contentSize: Size(width: 844, height: 390))
+        #expect(preview.mouseEvents.last?.phase == .cancelled)
     }
 
     private static func makeHost(

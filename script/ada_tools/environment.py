@@ -112,7 +112,7 @@ def system_dependencies(ctx):
             ctx.run(["brew", "install", *packages])
     else:
         if not ctx.which("apt-get") and not ctx.dry:
-            raise ToolError("Automatic system setup supports Debian/Ubuntu; install the packages in Documentation/Linux.md, then use --skip-system")
+            raise ToolError("Automatic system setup supports Debian/Ubuntu; install the packages in https://docs.adaengine.org/adaengine/enginelinux/, then use --skip-system")
         prefix = [] if hasattr(os, "geteuid") and os.geteuid() == 0 else ["sudo"]
         ctx.run([*prefix, "apt-get", "update"])
         ctx.run([*prefix, "apt-get", "install", "-y", "build-essential", "clang", "lld", "cmake", "ninja-build", "pkg-config", "git",
@@ -120,7 +120,7 @@ def system_dependencies(ctx):
                  "libxcb1-dev", "libxcb-randr0-dev", "libxi-dev", "libxext-dev", "libxcursor-dev", "libwayland-dev",
                  "libxkbcommon-dev", "libcairo2-dev", "libasound2-dev", "libpulse0", "libvulkan-dev",
                  "mesa-vulkan-drivers", "vulkan-tools", "libcurl4-openssl-dev", "libicu-dev", "libxml2-dev", "libsqlite3-dev",
-                 "libncurses-dev", "libedit-dev", "libblocksruntime-dev", "libpython3-dev", "zenity"])
+                 "libncurses-dev", "libedit-dev", "libblocksruntime-dev", "libpython3-dev", "zenity", "golang-go"])
 
 
 def prepare_swift(ctx, skip_system=False):
@@ -243,7 +243,9 @@ def native_dependencies(ctx):
         ctx.set(variable, ctx.helper(helper))
         if not ctx.env.get("ADAEDITOR_LORE_PACKAGE_PATH"):
             ctx.set("ADAEDITOR_LORE_PACKAGE_PATH", ctx.helper(helper, "--package"))
-        if not ctx.env.get("ADA_MCP_LOCAL_PATH"):
+        # The saved path can point to an older pin after switching branches or updating Studio.
+        # Only an override from the calling process should skip preparation.
+        if not os.environ.get("ADA_MCP_LOCAL_PATH"):
             ctx.set("ADA_MCP_LOCAL_PATH", ctx.helper("ensure_windows_mcp.py"))
         if ctx.host == "windows":
             ctx.prepend(ctx.env[variable])
@@ -346,7 +348,7 @@ def doctor(ctx, args):
             add("Xcode", ok, output, "Install Xcode and select it with xcode-select")
             add("XcodeGen", ctx.which("xcodegen"), ctx.which("xcodegen") or "missing", "brew install xcodegen")
         else:
-            for tool in ("clang", "pkg-config", "zenity"):
+            for tool in ("clang", "pkg-config", "zenity", "go"):
                 add(tool, ctx.which(tool), ctx.which(tool) or "missing", "python ada_tool.py prepare studio")
             ok, output = ctx.probe(["pkg-config", "--modversion", "x11", "alsa"])
             add("X11/ALSA development libraries", ok, output, "python ada_tool.py prepare studio")

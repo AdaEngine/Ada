@@ -12,6 +12,65 @@ import Testing
 @MainActor
 @Suite("Text interaction performance", .serialized)
 struct EditorTextInteractionPerformanceTests {
+    @Test func editingUnrelatedSourcesDoesNotPublishBreakpoints() throws {
+        let debugger = EditorDebugger()
+        let project = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: project) }
+        let storage = project.appendingPathComponent("breakpoints.json")
+        debugger.configure(projectURL: project, storageURL: storage)
+        debugger.breakpoints = [.init(path: "other.ada", line: 1)]
+        debugger.sourceContents["source.ada"] = "a\nb"
+        let changed = Mutex(false)
+        withObservationTracking {
+            _ = debugger.breakpoints
+        } onChange: {
+            changed.withLock { $0 = true }
+        }
+        debugger.sourceChanged(path: "source.ada", text: "inserted\na\nb")
+        #expect(!changed.withLock { $0 })
+        #expect(!FileManager.default.fileExists(atPath: storage.path))
+        #expect(debugger.sourceContents["source.ada"] == "inserted\na\nb")
+        debugger.breakpoints.append(.init(path: "source.ada", line: 3))
+        debugger.sourceChanged(path: "source.ada", text: "a\nb")
+        #expect(FileManager.default.fileExists(atPath: storage.path))
+        #expect(debugger.breakpoints.map(\.line) == [1, 2])
+        debugger.isBuilding = true
+        debugger.sourceChanged(path: "source.ada", text: "ax\nb")
+        #expect(debugger.modifiedSources.contains("source.ada"))
+        #expect(debugger.breakpoints.map(\.line) == [1, 2])
+    }
+
+    @Test func creatingAnUnlaidOutTextNodeDoesNotParseTheFile() {
+        prepareRenderer()
+        let primitive = TextEditorPrimitive(
+            placeholder: "",
+            text: .constant(String(repeating: "line\n", count: 10_000)),
+            tokenSpans: [],
+            sourceInteraction: nil,
+            showsLineNumbers: true,
+            wrapsLines: false,
+            foldingStyle: .braces,
+            showsIndentationGuides: true,
+            showsTabMarkers: false,
+            showsSpaceMarkers: false,
+            highlightsSelectedIdentifier: false
+        )
+        let node = TextEditorViewNode(inputs: _ViewInputs(parentNode: nil, environment: EnvironmentValues()), content: primitive)
+        #expect(node.lineCacheBuilds == 0)
+        #expect(node.lines().count == 10_001)
+        #expect(node.lineCacheBuilds == 1)
+    }
+
+    @Test func completionTriggerUsesOnlyTheRequestedLine() {
+        let source = "\n👩🏽‍💻e\u{301}.\n\nz"
+        #expect(EditorViewModel.shouldRequestAutomaticCompletion(in: source, at: .init(line: 1, character: 3)))
+        #expect(!EditorViewModel.shouldRequestAutomaticCompletion(in: source, at: .init(line: 1, character: 4)))
+        #expect(!EditorViewModel.shouldRequestAutomaticCompletion(in: source, at: .init(line: 2, character: 1)))
+        #expect(EditorViewModel.shouldRequestAutomaticCompletion(in: source, at: .init(line: 3, character: 1)))
+        #expect(!EditorViewModel.shouldRequestAutomaticCompletion(in: source, at: .init(line: 4, character: 1)))
+    }
+
     @Test("Selection snapshots stay current without publishing document edits")
     func selectionSnapshots() throws {
         let model = makeModel()
@@ -50,8 +109,10 @@ struct EditorTextInteractionPerformanceTests {
     }
 
     @Test("Text edits keep the project tree's active path observation local")
-    func textEditsDoNotPublishActivePath() {
-        let model = makeModel()
+    func textEditsDoNotPublishActivePath() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("text-observation-\(UUID()).ada")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let model = makeModel(absolutePath: file.path)
         let changes = Mutex(0)
         withObservationTracking {
             _ = model.activeDocumentRelativePath
@@ -63,6 +124,7 @@ struct EditorTextInteractionPerformanceTests {
         #expect(changes.withLock { $0 } == 0)
         #expect(model.activeDocumentRelativePath == model.activeDocument?.relativePath)
         model.closeDocument(id: "text")
+        #expect(try String(contentsOf: file, encoding: .utf8).hasSuffix(" inserted"))
         #expect(changes.withLock { $0 } == 1)
         #expect(model.activeDocumentRelativePath == nil)
     }
@@ -185,19 +247,33 @@ struct EditorTextInteractionPerformanceTests {
         let highlight = milliseconds(highlightStart.duration(to: clock.now))
 
         #expect(model.textDocument(id: "text")?.content.contains("let typed = 1234567890 // abc") == true)
-        print("Code editor benchmark: bytes=\(source.utf8.count), open+first draw=\(open) ms, keystroke p50=\(keystrokes[keystrokes.count / 2]) ms, p95=\(keystrokes[Int(Double(keystrokes.count) * 0.95)]) ms, max=\(keystrokes.last ?? 0) ms, synchronous full highlight (old per-keystroke cost)=\(highlight) ms")
-    }
-
-    private func makeModel() -> EditorWorkbenchViewModel {
-        let source = "let value = \"Привет 👩🏽‍💻 e\u{301}\"\nlet other = 2\n" + String(repeating: "let item = 3\n", count: 30)
-        return EditorWorkbenchViewModel(
-            openDocuments: [.text(EditorTextDocument(id: "text", title: "Text.ada", relativePath: "Text.ada", language: .ada, content: source, errorMessage: nil))],
-            activeDocumentID: "text"
+        let median = keystrokes[keystrokes.count / 2]
+        let p95 = keystrokes[Int(Double(keystrokes.count) * 0.95)]
+        print(
+            "Code editor benchmark: bytes=\(source.utf8.count), open+first draw=\(open) ms, "
+                + "keystroke p50=\(median) ms, p95=\(p95) ms, max=\(keystrokes.last ?? 0) ms, "
+                + "synchronous full highlight (old per-keystroke cost)=\(highlight) ms"
         )
     }
 
+    private func makeModel(absolutePath: String? = nil) -> EditorWorkbenchViewModel {
+        let source = "let value = \"Привет 👩🏽‍💻 e\u{301}\"\nlet other = 2\n" + String(repeating: "let item = 3\n", count: 30)
+        let document = EditorTextDocument(
+            id: "text",
+            title: "Text.ada",
+            relativePath: "Text.ada",
+            absolutePath: absolutePath,
+            language: .ada,
+            content: source,
+            errorMessage: nil
+        )
+        return EditorWorkbenchViewModel(openDocuments: [.text(document)], activeDocumentID: "text")
+    }
+
     private func editorNode(in node: ViewNode) -> TextEditorViewNode? {
-        if let editor = node as? TextEditorViewNode { return editor }
+        if let editor = node as? TextEditorViewNode {
+            return editor
+        }
         return node.transientEnvironmentChildren.lazy.compactMap { editorNode(in: $0) }.first
     }
 

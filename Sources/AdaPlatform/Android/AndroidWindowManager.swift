@@ -71,7 +71,9 @@
             window.windowDidAppear()
         }
         override func closeWindow(_ window: UIWindow) {
-            guard window.windowShouldClose() else { return }
+            guard window.windowShouldClose() else {
+                return
+            }
             surfaces[window.id] = nil
             removeWindow(window)
             unsafe ada_android_finish()
@@ -104,7 +106,9 @@
         let pointer: UnsafeMutableRawPointer
         @MainActor
         init?() {
-            guard let pointer = unsafe Self.acquireCurrentWindow() else { return nil }
+            guard let pointer = unsafe Self.acquireCurrentWindow() else {
+                return nil
+            }
             unsafe self.pointer = pointer
         }
 
@@ -112,7 +116,9 @@
         static func acquireCurrentWindow() -> UnsafeMutableRawPointer? {
             #if canImport(Mado)
                 if let host = AndroidMadoHost.current {
-                    guard case .android(let pointer) = host.window?.nativeHandle else { return nil }
+                    guard case .android(let pointer) = host.window?.nativeHandle else {
+                        return nil
+                    }
                     unsafe ada_android_retain_window(pointer)
                     return unsafe pointer
                 }
@@ -128,12 +134,16 @@
         var nativeWindow: UnsafeMutableRawPointer { unsafe lease.pointer }
         var nativeWindowLifetime: any Sendable { lease }
         var matchesCurrentNativeWindow: Bool {
-            guard let current = unsafe AndroidNativeWindowLease.acquireCurrentWindow() else { return false }
+            guard let current = unsafe AndroidNativeWindowLease.acquireCurrentWindow() else {
+                return false
+            }
             defer { unsafe ada_android_release_window(current) }
             return unsafe current == lease.pointer
         }
         init?() {
-            guard let lease = AndroidNativeWindowLease() else { return nil }
+            guard let lease = AndroidNativeWindowLease() else {
+                return nil
+            }
             self.lease = lease
         }
         var scaleFactor: Float { max(unsafe ada_android_scale(), 1) }

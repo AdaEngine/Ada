@@ -5,6 +5,7 @@ import AdaMultiplayer
 import AdaScene
 import AdaScriptCompilerCore
 import AdaTransform
+import AdaUI
 import Foundation
 import Gravity
 import Synchronization
@@ -87,9 +88,10 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
             for source in sources { try AdaScriptCommunityLowerer.validate(source: source.source) }
         }
         let componentConstructors = AdaScriptComponentRuntime.linkedConstructors()
-        let dataSchemas = try AdaScriptSchemaParser.parse(sources: sources)
+        let metadata = try AdaScriptSchemaParser.runtimeMetadata(sources: sources)
+        let dataSchemas = metadata.schemas
         let runtimeComponents = AdaScriptComponentRuntime.runtimeDescriptors(schemas: dataSchemas)
-        let networkCommands = try AdaScriptSchemaParser.parseNetworkCommands(sources: sources)
+        let networkCommands = metadata.networkCommands
         let module = try GravityScriptModuleResolver.resolve(sources, includeTests: includeTests)
         let runtime: AnnotatedGravityRuntime
         do {
@@ -105,9 +107,9 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
             // The compiler's own errors come first; import findings explain a missing name they report.
             throw AdaScriptError.compilation(diagnostics + module.importDiagnostics)
         }
-        let resourceBindings = try AdaScriptSchemaParser.parseResourceBindings(sources: sources)
-        let remoteCommandBindings = try AdaScriptSchemaParser.parseRemoteCommandBindings(sources: sources)
-        let rpcMethodBindings = try AdaScriptSchemaParser.parseRPCMethodBindings(sources: sources)
+        let resourceBindings = metadata.resourceBindings
+        let remoteCommandBindings = metadata.remoteCommandBindings
+        let rpcMethodBindings = metadata.rpcMethodBindings
         let networkCommandNames = Set(networkCommands.map(\.name))
         if let unknownBinding = remoteCommandBindings.first(where: { !networkCommandNames.contains($0.commandName) }) {
             throw AdaScriptError.invalidManifest(
@@ -117,7 +119,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         if !module.importDiagnostics.isEmpty {
             throw AdaScriptError.compilation(module.importDiagnostics)
         }
-        let capabilities = try AdaScriptSchemaParser.parseSystemCapabilities(sources: sources)
+        let capabilities = metadata.systemCapabilities
         var plans = try AdaScriptSystemPlanBuilder.makePlans(
             from: runtime.annotations,
             pathsByFileID: module.pathsByFileID,
@@ -234,7 +236,13 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
             let prepared = try candidate.plans.map { plan in
                 try (plan, Self.prepare(plan, pluginIdentifier: name, world: app.main), candidate.nativeSystemFactories[plan.identifier]?(app.main))
             }
+            let viewSystem = try NativeViewWorldSystem(sources: sources, plugin: name, world: app.main)
+            let snapshots = viewSystem?.snapshots(in: app.main) ?? [:]
+            let updateViews = try app.main.getResource(UIComponentRuntimeResource.self)?.runtime.prepareViews(sources, snapshots: snapshots)
             try app.withExecutionContext { try scriptableObjects?.activate(in: app.main) }
+            updateViews?()
+            app.main.schedulers.removeSystem(NativeViewWorldSystem.self, for: .postUpdate)
+            if let viewSystem { app.main.schedulers.addSystem(viewSystem, for: .postUpdate) }
             for scheduler in Set(plans.map(\.scheduler)) {
                 app.main.schedulers.removeSystem(AnnotatedGravityScriptSystem.self, for: scheduler)
             }
@@ -335,6 +343,14 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
                 return
             }
         }
+        do {
+            if let system = try NativeViewWorldSystem(sources: interfaceSources, plugin: name, world: app.main) {
+                app.main.schedulers.addSystem(system, for: .postUpdate)
+            }
+        } catch {
+            runtime.appendDiagnostic(String(describing: error))
+            return
+        }
         app.main.schedulers.addSystem(AdaScriptTaskPumpSystem(pluginIdentifier: name, runtime: runtime), for: .update)
         for plan in plans {
             do {
@@ -364,13 +380,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
     /// Decodes authored AdaScript component fields without exposing the module's mutable runtime.
     @MainActor
     public func decodeSceneComponent(named name: String, data: Data) throws -> (any Component)? {
-        guard let descriptor = runtimeComponents.first(where: { $0.name == name || $0.stableID == name || $0.aliases.contains(name) }) else {
-            return nil
-        }
-        guard let fields = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw AdaScriptError.invalidManifest("Scene component must be an object: \(name)")
-        }
-        return try AdaScriptSceneComponentDecoder.decode(fields, as: descriptor)
+        try AdaScriptSceneSchema.decode(named: name, data: data, components: runtimeComponents)
     }
     /// Installs authored data in an editor world without starting gameplay systems.
     @MainActor
@@ -1363,8 +1373,11 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
     }
 
     private func callInterface(
-        key: String, implementation: AdaScriptSwiftConformance, method: String,
-        arguments: [ReflectedFieldValue], generation: AdaScriptInterfaceGeneration
+        key: String,
+        implementation: AdaScriptSwiftConformance,
+        method: String,
+        arguments: [ReflectedFieldValue],
+        generation: AdaScriptInterfaceGeneration
     ) throws -> ReflectedFieldValue {
         try AdaScriptRuntimeCoordinator.lock.withLock {
             let id = implementation.id

@@ -35,7 +35,9 @@
 
         @MainActor
         override func run(_ appWorlds: AppWorlds) async throws {
-            guard let windows = windowManager as? WindowsWindowManager else { return }
+            guard let windows = windowManager as? WindowsWindowManager else {
+                return
+            }
             setupInput(for: appWorlds)
             desktopActive = true
             let wake = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
@@ -45,9 +47,14 @@
             let frameTimer = DispatchSource.makeTimerSource(flags: .strict, queue: .global(qos: .userInteractive))
             frameTimer.setEventHandler { wake.continuation.yield(()) }
             frameTimer.activate()
+            var receivedWindowEvent = false
             let events = Task { @MainActor in
                 for await event in windows.eventLoop.events {
-                    if windows.handle(event) { wake.continuation.yield(()) }
+                    guard windows.handle(event) else {
+                        continue
+                    }
+                    receivedWindowEvent = true
+                    wake.continuation.yield(())
                 }
                 desktopActive = false
                 wake.continuation.finish()
@@ -59,6 +66,7 @@
             }
             while desktopActive {
                 try Task.checkCancellation()
+                receivedWindowEvent = false
                 let frameStartedAt = Time.absolute
                 try await appWorlds.update()
                 if let engine = unsafe RenderEngine.shared {
@@ -68,7 +76,9 @@
                     let remaining = max(.zero, ContinuousClock.now.duration(to: deadline)).components
                     let delay = Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18
                     frameTimer.schedule(deadline: .now() + delay)
-                    while desktopActive && deadline > .now {
+                    // Only a native event can end the wait early. A timer signal from a
+                    // previous wait may still be buffered when a new deadline is scheduled.
+                    while desktopActive && !receivedWindowEvent && deadline > .now {
                         guard await wakeIterator.next(isolation: MainActor.shared) != nil else { break }
                     }
                     frameTimer.schedule(deadline: .distantFuture)
@@ -214,6 +224,10 @@
                 return nil
             }
             return window.id
+        }
+
+        func hasVisibleRenderWindow(requests: WindowFrameRequests?) -> Bool {
+            windows.contains { isVisibleRenderWindow($0, requests: requests) }
         }
 
         func retrySkippedPresentations(using engine: RenderEngine) {

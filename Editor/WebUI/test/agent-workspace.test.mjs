@@ -4,6 +4,8 @@ import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { agentResources } from "../scripts/agent-resources.mjs";
+import { starterAssets } from "../scripts/starter-assets.mjs";
+import { starterAssetFile } from "../src/playground-starter.js";
 import { Studio } from "../src/studio.js";
 import {
   Document,
@@ -44,7 +46,7 @@ function harness() {
   globalThis.window = { addEventListener() {} };
   const s = new Studio();
   s.billingMode = "byok";
-  s.apiKey = "fixture-key";
+  s.apiKey = crypto.randomUUID();
   s.document = new Document(template(3));
   s.workspace = { id: "project", revision: 1 };
   s.account = { id: "owner" };
@@ -57,6 +59,8 @@ function harness() {
     { id: "provider", models: [{ id: "model", tools: true, vision: true }] },
   ];
   globalThis.fetch = async (url) => {
+    if (String(url).endsWith(`/${starterAssetFile}`))
+      return Response.json(await starterAssets());
     assert.equal(url, "./agent-resources.json");
     return Response.json(catalog);
   };
@@ -64,6 +68,147 @@ function harness() {
   return s;
 }
 const envelope = (type, value) => ({ version: "v0.9.1", [type]: value });
+for (const format of ["openai", "anthropic"]) {
+  test(
+    "custom endpoint streams an editor tool round trip via " + format,
+    async () => {
+      const s = harness(),
+        fallback = fetch,
+        calls = [];
+      const key = crypto.randomUUID();
+      s.endpoint = {
+        format,
+        key,
+        base: "https://gateway.example.org/acme/v1",
+        accountID: s.account.id,
+        id: "endpoint:" + crypto.randomUUID(),
+        models: [{ id: "team", title: "team", tools: true }],
+      };
+      s.providerID = s.endpoint.id;
+      s.modelID = "team";
+      s.apiKey = "";
+      globalThis.fetch = async (url, opts) => {
+        if (String(url).endsWith("agent-resources.json")) return fallback(url);
+        const body = JSON.parse(opts.body);
+        calls.push({
+          url: String(url),
+          body,
+          headers: new Headers(opts.headers),
+          credentials: opts.credentials,
+        });
+        const tool = calls.length === 1;
+        const chat = format === "openai";
+        const name = "editor_project_context";
+        const events = chat
+          ? [
+              {
+                choices: [
+                  {
+                    delta: tool
+                      ? {
+                          tool_calls: [
+                            {
+                              index: 0,
+                              id: "abc",
+                              type: "function",
+                              function: { name, arguments: "{" },
+                            },
+                          ],
+                        }
+                      : { content: "Finished" },
+                  },
+                ],
+              },
+              {
+                choices: [
+                  {
+                    delta: tool
+                      ? {
+                          tool_calls: [
+                            { index: 0, function: { arguments: "}" } },
+                          ],
+                        }
+                      : {},
+                    finish_reason: tool ? "tool_calls" : "stop",
+                  },
+                ],
+              },
+              "[DONE]",
+            ]
+          : [
+              {
+                type: "message_start",
+                message: { usage: { input_tokens: 5 } },
+              },
+              {
+                type: "content_block_start",
+                index: 0,
+                content_block: tool
+                  ? { type: "tool_use", id: "abc", name, input: {} }
+                  : { type: "text", text: "" },
+              },
+              {
+                type: "content_block_delta",
+                index: 0,
+                delta: tool
+                  ? { type: "input_json_delta", partial_json: "{}" }
+                  : { type: "text_delta", text: "Finished" },
+              },
+              { type: "content_block_stop", index: 0 },
+              {
+                type: "message_delta",
+                delta: { stop_reason: tool ? "tool_use" : "end_turn" },
+                usage: { output_tokens: 3 },
+              },
+              { type: "message_stop" },
+            ];
+        return new Response(
+          events
+            .map(
+              (e) =>
+                "data: " +
+                (typeof e === "string" ? e : JSON.stringify(e)) +
+                "\r\n\r\n",
+            )
+            .join(""),
+          { headers: { "Content-Type": "text/event-stream" } },
+        );
+      };
+      try {
+        await runAgent(s, "Inspect this project");
+        assert.equal(calls.length, 2);
+        for (const { url, body, headers, credentials } of calls) {
+          assert.equal(
+            url,
+            s.endpoint.base +
+              (format === "openai" ? "/chat/completions" : "/messages"),
+          );
+          assert.equal(credentials, "omit");
+          assert.equal(
+            headers.get(format === "openai" ? "authorization" : "x-api-key"),
+            format === "openai" ? "Bearer " + key : key,
+          );
+          assert.equal(body.model, "team");
+          assert.ok(body.tools.length);
+          assert.equal(JSON.stringify(body).includes(key), false);
+        }
+        const last = calls[1].body.messages.at(-1);
+        assert.equal(
+          format === "openai"
+            ? last.tool_call_id
+            : last.content.at(-1).tool_use_id,
+          "abc",
+        );
+        assert.match(JSON.stringify(s.snapshot.messages), /Finished/);
+        assert.equal(JSON.stringify(s.snapshot).includes(key), false);
+        s.resetAssistantForAccount();
+        assert.ok(!s.endpoint);
+      } finally {
+        globalThis.fetch = fallback;
+      }
+    },
+  );
+}
 test("attachments cannot write into another project after asynchronous file reading", async () => {
   for (const text of [true, false]) {
     const s = harness();
@@ -179,6 +324,66 @@ test("web resources export all native workflows, docs and the native A2UI contra
     catalog.examples.find((e) => e.id === "side-scroller-3d").files[
       "Sources/Config.ada"
     ],
+  );
+});
+test("game workflows resolve by topic and link to readable bundled guidance", async () => {
+  const s = harness();
+  const topics = {
+    "vertical slice": "ada-prototype",
+    "game rules": "ada-game-systems",
+    "level design": "ada-level-design",
+    dialogue: "ada-narrative",
+    economy: "ada-balance",
+    "playtest notes": "ada-playtest",
+    regression: "ada-game-qa",
+    "demo polish": "ada-game-polish",
+    "game feel": "ada-game-feel",
+    responsiveness: "ada-game-feel",
+  };
+  const read = (id) => runTool(s, "editor_skills_read", { id });
+  const builder = await read("ada-game-builder");
+  const autonomous = await read("ada-autonomous-studio");
+  const companionTopics = {
+    "music loops": "ada-sound-design",
+    "chain modifiers": "ada-3d-animation",
+    "in-game interface": "ada-game-ui",
+  };
+  for (const [query, id] of Object.entries({ ...topics, ...companionTopics })) {
+    const { skills } = await runTool(s, "editor_skills_list", { query });
+    const matches = skills.filter((skill) => skill.id === id);
+    assert.equal(
+      matches.length,
+      1,
+      `Missing unique workflow ${id} for ${query}`,
+    );
+    assert.ok(matches[0].description?.trim());
+  }
+  const workflows = new Set(Object.values(topics));
+  for (const id of workflows) {
+    const skill = await read(id);
+    assert.equal(skill.authority, "Bundled Studio workflow");
+    if (id === "ada-game-feel") {
+      assert.match(skill.content, /kociden\/sakurai-skill/);
+    } else {
+      assert.match(skill.content, /Donchitos\/Claude-Code-Game-Studios/);
+      assert.match(skill.content, /MIT/);
+    }
+    for (const entry of [builder, autonomous]) {
+      assert.ok(
+        entry.content.includes(id),
+        `${entry.id} should route to ${id}`,
+      );
+    }
+  }
+  const guide = await runTool(s, "editor_docs_read", {
+    id: "AgentGameWorkflows",
+  });
+  for (const id of workflows) assert.ok(guide.content.includes(id));
+  const index = catalog.docs.find((doc) => doc.id === "AgentCatalog");
+  assert.ok(
+    index.blocks.some((block) =>
+      block.links.some((link) => link.destination === guide.articleID),
+    ),
   );
 });
 test("shared knowledge tools and project workflows are readable through production dispatch", async () => {
@@ -670,7 +875,7 @@ test("staged media survive admission and Cloud errors, then reach the agent with
   assert.equal(s.homeAttachments, staged);
   assert.equal(s.document, null);
   assert.ok(s.prompt);
-  s.apiKey = "fixture-key";
+  s.apiKey = crypto.randomUUID();
   s.createSnapshot = async () => {
     throw new Error("Cloud offline");
   };
@@ -802,4 +1007,87 @@ test("sending from Create saves the retained project and creates a separate game
   const content = request.messages.map((message) => message.content).join("\n");
   assert(content.includes("A new 2D adventure"));
   assert(!content.includes("Old project draft"));
+});
+
+test("only fresh 3D single-player Build offers compact adventure examples", async () => {
+  for (const kind of [
+    "byok",
+    "grouped",
+    "old-host",
+    "2D",
+    "multi",
+    "existing",
+    "plan",
+    "skill",
+  ]) {
+    const s = harness();
+    if (kind !== "existing") s.document = null;
+    if (kind === "grouped" || kind === "old-host") {
+      s.billingMode = "ada";
+      s.providers[0].hosted = true;
+      if (kind === "grouped") s.providers[0].toolContract = 2;
+      s.refreshAI = async () => {
+        s.aiCatalog = { enabled: true, capabilities: ["llm"] };
+        s.aiBalance = { allowance: 500, available: 500 };
+      };
+    }
+    s.createSnapshot = async (snapshot) => {
+      s.document = new Document(snapshot);
+      s.updateChat((c) => {
+        if (kind === "plan") c.sessions[0].mode = "plan";
+        if (kind === "skill") c.sessions[0].skills = ["ada-level-design"];
+      });
+    };
+    const fetchResource = globalThis.fetch;
+    const requests = [];
+    globalThis.fetch = async (url, opts) => {
+      if (url !== "/v1/ai/generate") return fetchResource(url, opts);
+      requests.push(JSON.parse(opts.body));
+      const args = { id: "quest3d/collect/forest/4/curve/en" };
+      const grouped = kind === "grouped";
+      const events =
+        requests.length === 1
+          ? [
+              {
+                type: "tool",
+                call: {
+                  id: "inspect",
+                  function: {
+                    name: grouped ? "editor_catalog" : "editor_examples_read",
+                    arguments: JSON.stringify(
+                      grouped
+                        ? { action: "read_example", arguments: args }
+                        : args,
+                    ),
+                  },
+                },
+              },
+            ]
+          : [{ type: "text", text: "Inspected" }];
+      events.push({ type: "complete" });
+      return new Response(
+        events.map((e) => "data: " + JSON.stringify(e) + "\n").join(""),
+      );
+    };
+    await runAgent(s, "Find four glowing lights under trees", {
+      creation: {
+        dimension: kind === "2D" ? 2 : 3,
+        players: kind === "multi" ? "multiplayer" : "single",
+      },
+    });
+    const context = requests[0].messages[0].content;
+    if (kind === "byok" || kind === "grouped") {
+      assert.ok(
+        context.includes("quest3d/"),
+        "fresh 3D must offer quest3d examples",
+      );
+      assert.ok(context.length < 9500);
+      const read = JSON.parse(
+        requests[1].messages.find((m) => m.toolCallID === "inspect").content,
+      );
+      assert.equal(read.recipe.count, 4);
+      assert.equal(read.generation, 0);
+    } else assert.ok(!context.includes("quest3d/"), kind);
+    assert.ok(!file(s.snapshot, "Sources/Adventure.ada"));
+  }
 });

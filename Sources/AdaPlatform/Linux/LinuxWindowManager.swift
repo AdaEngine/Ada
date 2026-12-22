@@ -164,12 +164,22 @@
             guard let native = nativeWindows[window.id] else {
                 return
             }
+            let fullscreen = unsafe XInternAtom(display.pointer, "_NET_WM_STATE_FULLSCREEN", 0)
+            let vertical = unsafe XInternAtom(display.pointer, "_NET_WM_STATE_MAXIMIZED_VERT", 0)
+            let horizontal = unsafe XInternAtom(display.pointer, "_NET_WM_STATE_MAXIMIZED_HORZ", 0)
+            window.isFullscreen = mode == .fullscreen
             var attributes = XWindowAttributes()
             unsafe XGetWindowAttributes(display.pointer, native.handle, &attributes)
             if attributes.map_state == IsUnmapped {
                 let property = unsafe XInternAtom(display.pointer, "_NET_WM_STATE", 0)
-                var fullscreen = unsafe XInternAtom(display.pointer, "_NET_WM_STATE_FULLSCREEN", 0)
-                unsafe withUnsafePointer(to: &fullscreen) { pointer in
+                let states: [Atom]
+                switch mode {
+                case .windowed: states = []
+                case .fullscreen: states = [fullscreen]
+                case .fullScreenWindowed: states = [vertical, horizontal]
+                }
+                unsafe states.withUnsafeBufferPointer { buffer in
+                    let data = unsafe buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) }
                     unsafe XChangeProperty(
                         display.pointer,
                         native.handle,
@@ -177,22 +187,74 @@
                         Atom(XA_ATOM),
                         32,
                         PropModeReplace,
-                        UnsafeRawPointer(pointer).assumingMemoryBound(to: UInt8.self),
-                        mode == .windowed ? 0 : 1
+                        data,
+                        Int32(buffer.count)
                     )
                 }
                 return
             }
+            if mode == .fullscreen {
+                requestWindowState(for: native.handle, adding: false, first: vertical, second: horizontal)
+                requestWindowState(for: native.handle, adding: true, first: fullscreen)
+            } else {
+                requestWindowState(for: native.handle, adding: false, first: fullscreen)
+                requestWindowState(for: native.handle, adding: mode == .fullScreenWindowed, first: vertical, second: horizontal)
+            }
+            unsafe XFlush(display.pointer)
+        }
+
+        override func currentWindowMode(for window: UIWindow) -> UIWindow.Mode {
+            guard let native = nativeWindows[window.id] else {
+                return super.currentWindowMode(for: window)
+            }
+            let state = unsafe XInternAtom(display.pointer, "_NET_WM_STATE", 0)
+            var actualType: Atom = 0
+            var format: Int32 = 0
+            var count: CUnsignedLong = 0
+            var bytesAfter: CUnsignedLong = 0
+            var data: UnsafeMutablePointer<UInt8>?
+            let result = unsafe XGetWindowProperty(
+                display.pointer,
+                native.handle,
+                state,
+                0,
+                32,
+                0,
+                Atom(XA_ATOM),
+                &actualType,
+                &format,
+                &count,
+                &bytesAfter,
+                &data
+            )
+            defer { if let data { unsafe XFree(data) } }
+            guard result == 0, format == 32, actualType == Atom(XA_ATOM), let data else {
+                return .windowed
+            }
+            let states = unsafe UnsafeBufferPointer(
+                start: UnsafeRawPointer(data).assumingMemoryBound(to: Atom.self),
+                count: Int(count)
+            )
+            let fullscreen = unsafe states.contains(XInternAtom(display.pointer, "_NET_WM_STATE_FULLSCREEN", 0))
+            if fullscreen {
+                return .fullscreen
+            }
+            let vertical = unsafe states.contains(XInternAtom(display.pointer, "_NET_WM_STATE_MAXIMIZED_VERT", 0))
+            let horizontal = unsafe states.contains(XInternAtom(display.pointer, "_NET_WM_STATE_MAXIMIZED_HORZ", 0))
+            return vertical && horizontal ? .fullScreenWindowed : .windowed
+        }
+
+        private func requestWindowState(for window: X11.Window, adding: Bool, first: Atom, second: Atom = 0) {
             var event = XEvent()
             event.xclient.type = ClientMessage
-            event.xclient.window = native.handle
+            event.xclient.window = window
             event.xclient.message_type = unsafe XInternAtom(display.pointer, "_NET_WM_STATE", 0)
             event.xclient.format = 32
-            event.xclient.data.l.0 = mode == .windowed ? 0 : 1
-            event.xclient.data.l.1 = unsafe Int(XInternAtom(display.pointer, "_NET_WM_STATE_FULLSCREEN", 0))
+            event.xclient.data.l.0 = adding ? 1 : 0
+            event.xclient.data.l.1 = Int(first)
+            event.xclient.data.l.2 = Int(second)
             event.xclient.data.l.3 = 1
             unsafe XSendEvent(display.pointer, XDefaultRootWindow(display.pointer), 0, SubstructureRedirectMask | SubstructureNotifyMask, &event)
-            unsafe XFlush(display.pointer)
         }
 
         func pollEvents() {

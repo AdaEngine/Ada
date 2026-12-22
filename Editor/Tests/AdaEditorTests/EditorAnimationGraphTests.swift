@@ -55,6 +55,7 @@ struct EditorAnimationGraphTests {
             container.onTextInputEvent(TextInputEvent(window: RID(), text: character, action: .insert, time: 0))
             try await settle()
         }
+        container.onKeyEvent(.init(window: .empty, keyCode: .enter, modifiers: [], status: .down, time: 0, isRepeated: false))
         #expect(author.selectedNode?.inputs[0].weight == 0.25, "Fractional weights must retain intermediate text such as 0.")
         _ = try container.uiScrollToNode(matching: .accessibilityIdentifier("AdaEditor.AnimationGraph.Mask.1"))
         _ = try container.uiTapNode(matching: .accessibilityIdentifier("AdaEditor.AnimationGraph.Mask.1"))

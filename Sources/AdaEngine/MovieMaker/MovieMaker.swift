@@ -87,10 +87,13 @@ public final class MovieMaker {
                         }
                         capture.completion.completed.withLock { $0 = false }
                         try await app.update()
-                        guard capture.activeCameraCount > 0 else { throw MovieMakerError.noActiveCamera }
+                        guard !capture.cameraGraphs.isEmpty else { throw MovieMakerError.noActiveCamera }
+                        guard capture.cameraGraphs.allSatisfy({ graph.wrappedValue.getSubgraph(by: $0) != nil }) else {
+                            throw MovieMakerError.missingRenderWorld
+                        }
                         try await capture.waitForCompletion(timeout: configuration.frameTimeout)
                         // The mixer advances even during warmup and silent takes.
-                        let samples = try audio.render(frameCount: OfflineAudioRenderer.sampleRate / configuration.framesPerSecond)
+                        let samples = try audio.render(frameCount: configuration.audioSampleCount(at: index))
                         if frame.isWarmup { continue }
                         guard let image = unsafe try await RenderEngine.shared.renderDevice.readImage(from: capture.texture),
                               image.width == configuration.width, image.height == configuration.height,
@@ -122,7 +125,7 @@ public final class MovieMaker {
 private final class MovieCaptureTarget: Resource {
     let texture: RenderTexture
     let completion = MovieFrameCompletion()
-    var activeCameraCount = 0
+    var cameraGraphs: Set<RenderGraph.Label> = []
 
     init(configuration: MovieRecordingConfiguration) {
         texture = RenderTexture(
@@ -156,14 +159,14 @@ private struct MovieCaptureCameraSystem: System {
 
     @MainActor
     func update(context: UpdateContext) {
-        target.activeCameraCount = 0
+        target.cameraGraphs.removeAll(keepingCapacity: true)
         var uniforms: [(Entity, GlobalViewUniform)] = []
-        cameras.forEach { entity, camera, transform, _ in
+        cameras.forEach { entity, camera, transform, renderGraph in
             guard camera.isActive else { return }
             camera.renderTarget = .texture(AssetHandle(target.texture))
             let uniform = CameraSystem.refreshView(of: camera, globalTransform: transform, primaryWindow: nil)
             uniforms.append((entity, uniform))
-            target.activeCameraCount += 1
+            target.cameraGraphs.insert(renderGraph.subgraphLabel)
         }
         for (entity, uniform) in uniforms { entity.components += uniform }
     }

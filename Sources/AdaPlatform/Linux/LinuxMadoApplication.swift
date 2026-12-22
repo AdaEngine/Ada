@@ -26,9 +26,17 @@ final class LinuxMadoApplication: Application {
         running = true
         let wake = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         var frames = wake.stream.makeAsyncIterator()
+        var receivedWindowEvent = false
         let events = Task { @MainActor in
             for await event in manager.eventLoop.events {
-                if manager.handle(event) { wake.continuation.yield(()) }
+                guard manager.handle(event) else {
+                    continue
+                }
+                switch event {
+                case .deadline: break
+                default: receivedWindowEvent = true
+                }
+                wake.continuation.yield(())
             }
             running = false
             wake.continuation.finish()
@@ -39,6 +47,7 @@ final class LinuxMadoApplication: Application {
         }
         while running {
             try Task.checkCancellation()
+            receivedWindowEvent = false
             let start = ContinuousClock.now
             try await appWorlds.update()
             if let renderer = unsafe RenderEngine.shared {
@@ -49,7 +58,7 @@ final class LinuxMadoApplication: Application {
             let deadline = start + .seconds(seconds)
             if deadline > .now {
                 manager.eventLoop.submit { $0.loop.controlFlow = .waitUntil(deadline) }
-                while running && deadline > .now {
+                while running && !receivedWindowEvent && deadline > .now {
                     guard await frames.next(isolation: MainActor.shared) != nil else { break }
                 }
             } else {
@@ -108,7 +117,7 @@ final class LinuxMadoApplication: Application {
                 try LinuxMadoWindowInfo(context.makeWindow(attributes: WindowAttributes(isVisible: false)))
             }
             defer { loop.submit { $0.windows[probe.id]?.destroy() } }
-            guard case .wayland(let display, let surface) = probe.handle else {
+            guard case let .wayland(display, surface) = probe.handle else {
                 throw MadoError.operationUnavailable("Wayland surface required")
             }
             unsafe try RenderEngine.shared.validateWaylandPresentation(display: display, surface: surface)

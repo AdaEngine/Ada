@@ -49,7 +49,11 @@ public struct Main2DRenderNode: RenderNode {
                 return
             }
 
-            let clearColor = camera.clearFlags.contains(.solid) ? camera.backgroundColor : .surfaceClearColor
+            var clearColor = camera.clearFlags.contains(.solid) ? camera.backgroundColor : .surfaceClearColor
+            if camera.postEffect != nil {
+                // Source-over blending accumulates associated colour in the scene texture.
+                clearColor = Color(clearColor.red * clearColor.alpha, clearColor.green * clearColor.alpha, clearColor.blue * clearColor.alpha, clearColor.alpha)
+            }
             let commandBuffer = renderContext.commandQueue.makeCommandBuffer()
             commandBuffer.label = "Main 2d Render Pass"
             guard let mainTex = target.mainTexture else {
@@ -69,7 +73,7 @@ public struct Main2DRenderNode: RenderNode {
                         .init(
                             texture: texture,
                             operation: OperationDescriptor(
-                                loadAction: .clear,
+                                loadAction: camera.clearFlags.contains(.loadExistingColor) && texture === target.outputTexture ? .load : .clear,
                                 storeAction: .store
                             ),
                             clearColor: clearColor
@@ -79,10 +83,10 @@ public struct Main2DRenderNode: RenderNode {
                 )
             )
 
-            renderPass.setVertexBuffer(uniform, slot: GlobalBufferIndex.viewUniform)
             renderPass.setViewport(camera.viewport.rect)
 
             if !renderItems.items.items.isEmpty {
+                renderPass.setVertexBuffer(uniform, slot: GlobalBufferIndex.viewUniform)
                 try renderItems.items.render(with: renderPass, world: context.world, view: view)
             }
 

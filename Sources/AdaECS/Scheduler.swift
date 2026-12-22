@@ -42,12 +42,16 @@ extension SchedulerName {
     /// The post-update scheduler.
     public static let postUpdate = SchedulerName(rawValue: "postUpdate")
 
+    /// Updates audio poses and playback after gameplay and transform systems.
+    public static let updateAudio = SchedulerName(rawValue: "updateAudio")
+
     /// The default scheduler order.
     public static var `default`: [SchedulerName] {
         return [
             .preUpdate,
             .update,
             .postUpdate,
+            .updateAudio,
         ]
     }
 }
@@ -226,7 +230,7 @@ public struct ElapsedTime: Resource {
 public struct DefaultSchedulerOrder: Resource {
     public let order: [SchedulerName]
 
-    public init(order: [SchedulerName] = [.preUpdate, .update, .postUpdate]) {
+    public init(order: [SchedulerName] = SchedulerName.default) {
         self.order = order
     }
 }
@@ -284,6 +288,7 @@ public struct Scheduler: Sendable {
 
     /// The last update time of the scheduler.
     @Local private var lastUpdate: LongTimeInterval = 0
+    private var usesPlaytestClock = false
 
     /// Initialize a new scheduler.
     /// - Parameter name: The name of the scheduler.
@@ -301,14 +306,17 @@ public struct Scheduler: Sendable {
         await run(world: world, deltaTime: nil)
     }
 
-    /// Runs systems with an explicit time step, then the task's simulation clock, then wall time.
+    /// Runs systems with an explicit time step, then the offline or playtest simulation clock, then wall time.
     public mutating func run(world: World, deltaTime suppliedDelta: AdaUtils.TimeInterval?) async {
         let now: LongTimeInterval
-        if let suppliedDelta = suppliedDelta ?? SimulationClock.fixedDeltaTime {
+        let playtestFrame = SimulationClock.playtestFrame
+        if let suppliedDelta = suppliedDelta ?? SimulationClock.fixedDeltaTime ?? playtestFrame?.deltaTime {
             now = self.lastUpdate + LongTimeInterval(suppliedDelta.isFinite ? max(0, suppliedDelta) : 0)
         } else {
             now = Time.absolute
+            if usesPlaytestClock { self.lastUpdate = now }
         }
+        usesPlaytestClock = playtestFrame != nil
         let deltaTime = TimeInterval(max(0, now - self.lastUpdate))
         self.lastUpdate = now
 

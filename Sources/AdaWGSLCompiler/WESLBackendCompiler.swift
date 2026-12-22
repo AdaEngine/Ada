@@ -38,33 +38,35 @@ public enum WESLBackendCompiler {
         guard !module.entryPoints.isEmpty else {
             throw ShaderFailure.unsupported("Native WESL output requires at least one entry point")
         }
-        let compiler = IndependentShaderCompiler()
         let output: ShaderOutputFormat = target == .msl ? .msl : .spirv
-        return try module.entryPoints.map { entry in
-            let artifact: ShaderArtifact
-            let reflection: Reflection
-            let emittedEntryPoint: String
-            switch entry.stage {
-            case "vertex", "fragment":
-                let compiled = try compiler.compileRenderStage(.wgsl(module.wgsl), entryPoint: entry.name, to: output)
-                artifact = compiled.artifact
-                reflection = .render(compiled)
-                emittedEntryPoint = compiled.entryPoint
-            case "compute":
-                let compiled = try compiler.compileCompute(.wgsl(module.wgsl), entryPoint: entry.name, to: output)
-                artifact = compiled.artifact
-                reflection = .compute(compiled)
-                emittedEntryPoint = compiled.entryPoint
-            default:
-                throw ShaderFailure.unsupported("WESL backend stage '\(entry.stage)'")
+        return try ShaderCompilerStack.run {
+            let compiler = IndependentShaderCompiler()
+            return try module.entryPoints.map { entry in
+                let artifact: ShaderArtifact
+                let reflection: Reflection
+                let emittedEntryPoint: String
+                switch entry.stage {
+                case "vertex", "fragment":
+                    let compiled = try compiler.compileRenderStage(.wgsl(module.wgsl), entryPoint: entry.name, to: output)
+                    artifact = compiled.artifact
+                    reflection = .render(compiled)
+                    emittedEntryPoint = compiled.entryPoint
+                case "compute":
+                    let compiled = try compiler.compileCompute(.wgsl(module.wgsl), entryPoint: entry.name, to: output)
+                    artifact = compiled.artifact
+                    reflection = .compute(compiled)
+                    emittedEntryPoint = compiled.entryPoint
+                default:
+                    throw ShaderFailure.unsupported("WESL backend stage '\(entry.stage)'")
+                }
+                return Stage(
+                    sourceEntryPoint: entry.name,
+                    entryPoint: emittedEntryPoint,
+                    stage: entry.stage,
+                    reflection: reflection,
+                    data: encode(artifact)
+                )
             }
-            return Stage(
-                sourceEntryPoint: entry.name,
-                entryPoint: emittedEntryPoint,
-                stage: entry.stage,
-                reflection: reflection,
-                data: encode(artifact)
-            )
         }
     }
 
@@ -82,7 +84,9 @@ public enum WESLBackendCompiler {
         _ module: WESLHostCompiler.Artifact,
         entryPoint: WESLHostCompiler.EntryPoint
     ) throws -> [UniformBufferLayout] {
-        let ir = try IndependentShaderCompiler().parseAndValidate(.wgsl(module.wgsl), capabilities: WESLHostCompiler.validationCapabilities).module
+        let ir = try ShaderCompilerStack.run {
+            try IndependentShaderCompiler().parseAndValidate(.wgsl(module.wgsl), capabilities: WESLHostCompiler.validationCapabilities).module
+        }
         guard let entry = ir.entryPoints.first(where: { $0.name == entryPoint.name && $0.stage.rawValue == entryPoint.stage }) else {
             throw ShaderFailure.unsupported("Unknown WESL uniform-reflection entry point '\(entryPoint.name)'")
         }

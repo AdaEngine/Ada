@@ -61,9 +61,10 @@ struct EditorAnimationGraphEditor: View {
                 button("Pan", id: "Pan", selected: model.canvas.panMode) { model.canvas.panMode.toggle() }
                 Spacer(minLength: 0)
             }.frame(height: 32).padding(.horizontal, 6)
+            let content = model.canvasContent
             EditorNodeCanvas(
-                items: model.canvasItems,
-                wires: model.canvasWires,
+                items: content.items,
+                wires: content.wires,
                 selection: model.canvasSelection.isEmpty ? [model.selectedNodeID] : model.canvasSelection,
                 state: model.canvas,
                 revision: model.layoutRevision,

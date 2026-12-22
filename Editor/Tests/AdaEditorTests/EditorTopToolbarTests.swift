@@ -8,14 +8,16 @@ import Testing
 
 @Suite("Editor top toolbar")
 struct EditorTopToolbarTests {
-    @Test("credit counter stays clear of centered search", arguments: [Float(1_024), 1_280, 1_728])
+    @Test("account control stays clear of project search", arguments: [Float(620), 820, 1_024, 1_280, 1_728])
     @MainActor
-    func creditCounterDoesNotOverlapSearch(width: Float) async throws {
+    func accountControlDoesNotOverlapSearch(width: Float) async throws {
         #if os(macOS) && canImport(SAGAMetal)
         let capture = EditorUISnapshot.enabled ? try EditorUISnapshotRenderer() : nil
         #endif
         prepareRendererIfNeeded()
         let size = Size(width: width, height: AdaEngineStyleLayoutSpec.topToolbarHeight)
+        let accountModel = EditorCloudAccount()
+        accountModel.accountID = nil
         let container = UIContainerView(
             rootView: EditorTopToolbar(
                 project: EditorProjectReference(name: "Example", path: "/tmp/Example"),
@@ -30,7 +32,11 @@ struct EditorTopToolbarTests {
                 onRun: {},
                 onStop: {},
                 onDebug: {},
-                interface: EditorInterfaceState(projectPath: "/tmp/ToolbarLayoutTest")
+                cloudAccount: accountModel,
+                interface: EditorInterfaceState(projectPath: "/tmp/ToolbarLayoutTest"),
+                buildTargets: EditorBuildTargetsModel(),
+                onOpenCinematic: {},
+                onMovieSettings: {}
             )
             .environment(\.metrics, AdaEngineStyleLayoutMetrics(size: size))
         )
@@ -39,11 +45,16 @@ struct EditorTopToolbarTests {
         container.layoutIfNeeded()
 
         let search = try container.uiNode(matching: .accessibilityIdentifier(EditorTopToolbar.searchAccessibilityIdentifier))
-        let credits = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Cloud.AICredits.Counter"))
+        let account = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Toolbar.Account"))
         let interface = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.InterfaceMode"))
-        #expect(abs(search.absoluteFrame.midX - width / 2) < 0.5)
+        if width >= 1_280 {
+            #expect(abs(search.absoluteFrame.midX - width / 2) < 0.5)
+        }
+        if width < EditorTopToolbar.overflowBreakpoint {
+            _ = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Toolbar.More"))
+        }
         #expect(search.absoluteFrame.width >= 120)
-        #expect(search.absoluteFrame.maxX + 8 <= credits.absoluteFrame.minX)
+        #expect(search.absoluteFrame.maxX + 8 <= account.absoluteFrame.minX)
         #expect(interface.absoluteFrame.maxX + 8 <= search.absoluteFrame.minX)
         #if os(macOS) && canImport(SAGAMetal)
         if let capture, width == 1_280, let output = ProcessInfo.processInfo.environment["ADAEDITOR_CHAT_SNAPSHOTS_OUTPUT"] {
@@ -115,7 +126,7 @@ struct EditorTopToolbarTests {
         let projectIcon = try container.uiNode(matching: .accessibilityIdentifier(EditorTopToolbar.projectSwitcherIconAccessibilityIdentifier))
 
         #expect(destination.absoluteFrame.width == metrics.toolbarRunDestinationWidth)
-        let expectedButtonWidth: Float = AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 26 : 30
+        let expectedButtonWidth: Float = 30
         #expect(run.absoluteFrame.width == expectedButtonWidth)
         #expect(stop.absoluteFrame.width == expectedButtonWidth)
         #expect(projectIcon.absoluteFrame.minX - projectSwitcher.absoluteFrame.minX <= 12)

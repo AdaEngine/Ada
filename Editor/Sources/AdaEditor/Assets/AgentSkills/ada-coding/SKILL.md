@@ -1,7 +1,7 @@
 ---
 name: ada-coding
 description: Implement and validate Swift, AdaScript, shader, and project-file changes in Ada projects, with a required code layout (one responsibility per file, layers, size limits, balance numbers in Config).
-allowed-tools: files.read, files.write, terminal, editor.gravity.diagnostics, editor.gravity.completion, editor.gravity.hover, editor.gravity.definition
+allowed-tools: editor.adascript.context, editor.adascript.check, files.read, files.write, terminal, editor.gravity.diagnostics, editor.gravity.completion, editor.gravity.hover, editor.gravity.definition
 ---
 
 # Ada Coding
@@ -18,6 +18,39 @@ allowed-tools: files.read, files.write, terminal, editor.gravity.diagnostics, ed
 - For `.ada` and `.gravity` source, use the Gravity LSP skill and editor Gravity tools for diagnostics, completion, hover, and definitions. Keep Swift source on SourceKit-LSP.
 - For Swift, use the project package model and the narrowest applicable build or test.
 - Preserve unrelated edits and report exact validation scope. Build output is not proof of runtime behavior when the change affects rendering or interaction.
+
+## AdaScript rules and contracts
+
+Before the first patch and after a stale response or resumed run, request the exact symbol from
+`editor.adascript.context` (web action `context` under `editor_adascript` when advertised).
+Use the reported policy and compiler support. Never change the project policy or assume a legacy host supports annotations.
+
+- `auto` is the default. Start new gameplay rule files and new callers of contracted rules with `@contracts` before declarations. Keep unrelated code untouched.
+- `project` checks all files. Write the conditions without a redundant marker.
+- `off` overrides file markers. Keep existing annotations, add none and still run ordinary draft checks and tests.
+- If support or policy is unknown, refresh project facts before generating annotations. Strict typing is independent.
+
+List input and output examples first. Express caller obligations with `@requires` and guarantees at every normal return with `@ensures`.
+For damage, test (5, 2) -> 3, (5, 7) -> 0, (5, -1) -> 5 and (0, 1) -> 0. Negative damage is allowed.
+
+~~~ada
+@contracts
+@requires(health >= 0)
+@ensures(result >= 0)
+@ensures(result <= health)
+@pure
+@noAlloc
+func damage(health: Int, amount: Int) -> Int {
+    if (amount <= 0) { return health; }
+    if (amount >= health) { return 0; }
+    return health - amount;
+}
+~~~
+
+Use `@pure` only for helpers independent of external state and effects. Use `@noAlloc` only when helpers also avoid script heap construction.
+Keep ECS writes in the owning loop. Check the full proposed files together with `editor.adascript.check` and the current revision before saving.
+Fix proven violations. For unverified obligations, add a justified guard or report the missing fact. Never weaken a condition just to pass.
+All contract checks happen at compile time. Build and execute the examples separately.
 
 ## Code layout (required for every new game)
 

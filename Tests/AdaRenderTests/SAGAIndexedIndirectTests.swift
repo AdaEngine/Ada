@@ -1,5 +1,6 @@
 #if SAGA_NATIVE || (os(macOS) && SAGA_METAL_NATIVE_PASS)
-@_spi(Internal) @testable import AdaRender
+import AdaECS
+@_spi(AdaEngine) @_spi(Internal) @testable import AdaRender
 #if os(macOS)
 import Metal
 #endif
@@ -54,10 +55,11 @@ struct SAGAIndexedIndirectTests {
             sampler: device.createSampler(from: .init()),
             size: [8, 8]
         )
-        let empty = Texture2D(
+        let empty = RenderTexture(
             gpuTexture: device.createTexture(from: .init(width: 8, height: 8, pixelFormat: .rgba8, textureUsage: [.renderTarget, .read], textureType: .texture2D)),
             sampler: device.createSampler(from: .init()),
-            size: [8, 8]
+            format: .rgba8,
+            scaleFactor: 1
         )
         let stride = MemoryLayout<IndexedIndirectArguments>.stride
         let arguments = try #require(device.createBuffer(label: "Indirect words", length: 2 * stride, options: .storageShared) as? SAGABuffer)
@@ -75,7 +77,10 @@ struct SAGAIndexedIndirectTests {
         context.queue.enqueue { gpu in
             compute.fulfill(try await gpu.createComputePipeline(artifact))
         }
-        let commands = SAGACommandBuffer(context: context)
+        let recorder = PlaytestRenderMetrics.Recorder()
+        let queue = SAGACommandQueue(context: context)
+        queue.playtestRecorder = recorder
+        let commands = try #require(queue.makeCommandBuffer() as? SAGACommandBuffer)
         commands.append {
             .dispatchCompute(pipeline: try compute.get(), bindings: [.init(binding: 0): try arguments.slot.get()], workgroups: .init(x: 1))
         }
@@ -93,12 +98,59 @@ struct SAGAIndexedIndirectTests {
             #expect(acceptedValidOffset)
             pass.endRenderPass()
         }
+        #expect(recorder.snapshot.drawCommands == 0)
         commands.commit()
+        #expect(recorder.snapshot.drawCommands == 2)
+        #expect(recorder.snapshot.submittedTriangles == nil)
+        #expect(recorder.snapshot.submittedVertexReferences == nil)
         let drawn = try #require(try await device.readImage(from: visible))
         let untouched = try #require(try await device.readImage(from: empty))
         #expect(drawn.getPixel(x: 4, y: 4) == .red)
         #expect(untouched.getPixel(x: 4, y: 4) == .black)
+
+        let metrics = PlaytestRenderMetrics()
+        metrics.isEnabled = true
+        let frame = try #require(metrics.beginFrame(for: empty))
+        let world = World(name: "GameRenderWorld")
+        world.insertResource(frame)
+        var graph = RenderGraph(label: "Game")
+        graph.addNode(DirectPlaytestDraws(pipeline: pipeline, index: index, output: empty, clearTarget: visible))
+        try await RenderGraphExecutor().execute(graph, renderDevice: device, in: world)
+
+        let counts = try #require(metrics.snapshot(for: empty))
+        #expect(counts.drawCommands == 2)
+        #expect(counts.submittedTriangles == 2)
+        #expect(counts.submittedVertexReferences == 6)
+        #expect(!counts.hasPartialGeometry)
+        #expect(recorder.snapshot.hasPartialGeometry)
+        let drawnDirect = try #require(try await device.readImage(from: empty))
+        #expect(drawnDirect.getPixel(x: 4, y: 4) == .red)
         #expect(context.errorLog.all.isEmpty)
+    }
+}
+
+private struct DirectPlaytestDraws: RenderNode {
+    let pipeline: AdaRender.RenderPipeline
+    let index: IndexBuffer
+    let output: Texture2D
+    let clearTarget: Texture2D
+
+    func execute(context _: inout Context, renderContext: RenderContext) async throws -> [RenderSlotValue] {
+        let direct = renderContext.commandQueue.makeCommandBuffer()
+        let directPass = direct.beginRenderPass(.init(colorAttachments: [
+            .init(texture: output, operation: .init(loadAction: .clear, storeAction: .store), clearColor: .black)
+        ]))
+        directPass.setRenderPipelineState(pipeline)
+        directPass.setIndexBuffer(index, offset: 0)
+        directPass.draw(type: .triangle, vertexStart: 0, vertexCount: 3, instanceCount: 1)
+        directPass.drawIndexed(indexCount: 3, indexBufferOffset: 0, instanceCount: 1)
+        directPass.endRenderPass()
+        let clearOnly = direct.beginRenderPass(.init(colorAttachments: [
+            .init(texture: clearTarget, operation: .init(loadAction: .clear, storeAction: .store), clearColor: .black)
+        ]))
+        clearOnly.endRenderPass()
+        direct.commit()
+        return []
     }
 }
 #endif

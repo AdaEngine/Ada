@@ -42,7 +42,12 @@ const finite = (value) =>
   Math.abs(value) <= 3.4028234663852886e38;
 const vector = (value, size) =>
   Array.isArray(value) && value.length === size && value.every(finite);
-const at = (value, path) => path.reduce((part, key) => part?.[key], value);
+const at = (value, path) =>
+  path.reduce(
+    (part, key) =>
+      object(part) && Object.hasOwn(part, key) ? part[key] : undefined,
+    value,
+  );
 const assign = (value, path, next) => {
   for (const key of path.slice(0, -1)) value = value[key];
   value[path.at(-1)] = next;
@@ -215,7 +220,9 @@ function fieldValue(value, field, path, snapshot, context) {
     );
   return value;
 }
-function checkKeys(value, fields, defaults, prefix, path, context) {
+// `saved` is the component as the open scene already holds it: engine fields
+// the web schema does not describe stay as they are, but cannot be edited.
+function checkKeys(value, fields, defaults, saved, prefix, path, context) {
   for (const [key, child] of Object.entries(value)) {
     const parts = [...prefix, key];
     if (unsafe.has(key))
@@ -232,7 +239,12 @@ function checkKeys(value, fields, defaults, prefix, path, context) {
     );
     // Some serialized defaults include native, non-editable nested fields (inertia.x/y, LUT intensity).
     if (nested && object(child))
-      checkKeys(child, fields, defaults, parts, path, context);
+      checkKeys(child, fields, defaults, saved, parts, path, context);
+    else if (
+      at(saved, parts) !== undefined &&
+      stringifySceneValue(at(saved, parts)) === stringifySceneValue(child)
+    )
+      continue;
     else if (at(defaults, parts) === undefined)
       reject(
         "component.field",
@@ -249,8 +261,92 @@ function checkKeys(value, fields, defaults, prefix, path, context) {
       );
   }
 }
+function validateGameUI(snapshot, type, input, path, context) {
+  if (type === "AdaScene.ScriptableComponents") {
+    if (
+      !Array.isArray(input.scripts) ||
+      input.scripts.some(
+        (entry) =>
+          !object(entry) ||
+          typeof entry.type !== "string" ||
+          !entry.type.trim() ||
+          !Number.isSafeInteger(entry.version) ||
+          entry.version < 1 ||
+          entry.version > 2147483647 ||
+          !object(entry.payload),
+      )
+    )
+      reject(
+        "component.script",
+        path,
+        new LocalizedError("Invalid script instance"),
+        context,
+      );
+  }
+  if (type !== "AdaUI.UIComponent") return;
+  const script = input.kind === "script";
+  const source = typeof input.path === "string" ? input.path : "";
+  const asset = script
+    ? source
+    : source.startsWith("@res://")
+      ? "Assets/" + source.slice(7)
+      : source.startsWith("Assets/")
+        ? source
+        : "Assets/" + source;
+  if (
+    !validPath(asset) ||
+    !asset.startsWith(script ? "Sources/" : "Assets/") ||
+    !asset.endsWith(script ? ".ada" : ".ui") ||
+    !file(snapshot, asset)
+  )
+    reject(
+      "component.asset",
+      path,
+      new LocalizedError("Missing or invalid UI source"),
+      context,
+    );
+  if (
+    (!script && input.kind !== undefined && input.kind !== "ui") ||
+    (input.behaviour !== undefined && input.behaviour !== "overlay")
+  )
+    reject(
+      "component.value",
+      path,
+      new LocalizedError("Expected an overlay UI source"),
+      context,
+    );
+  for (const key of ["inputs", "scriptBindings", "scriptActions"]) {
+    if (input[key] === undefined) continue;
+    let values;
+    try {
+      values = JSON.parse(input[key]);
+    } catch {
+      values = null;
+    }
+    if (
+      !object(values) ||
+      Object.entries(values).some(
+        ([name, value]) =>
+          unsafe.has(name) ||
+          (key !== "inputs" &&
+            (!object(value) ||
+              typeof value.script !== "string" ||
+              !value.script.trim() ||
+              typeof value[key === "scriptBindings" ? "field" : "method"] !==
+                "string")),
+      )
+    )
+      reject(
+        "component.value",
+        path + "." + key,
+        new LocalizedError("Invalid UI mapping"),
+        context,
+      );
+  }
+}
+
 /** Returns a normalized clone; never changes the candidate or current document. */
-export function normalizeScene(snapshot, contract, schemas = []) {
+export function normalizeScene(snapshot, contract, schemas = [], saved) {
   const value = scene(snapshot);
   const catalog = [
     ...contract.components,
@@ -274,6 +370,7 @@ export function normalizeScene(snapshot, contract, schemas = []) {
       const schema = catalog.find(
         (s) =>
           s.typeName === typeName ||
+          s.nativeTypeName === typeName ||
           s.name === typeName ||
           s.aliases?.includes(typeName),
       );
@@ -294,9 +391,17 @@ export function normalizeScene(snapshot, contract, schemas = []) {
           context,
         );
       const script = schema.kind === "component";
+      validateGameUI(snapshot, typeName, input, path, context);
       context.script = script;
       const defaults = schema.defaultPayload || {};
-      checkKeys(input, schema.fields, defaults, [], path, context);
+      const kept = saved?.entities.find((e) => e.id === entity.id)?.components[
+        typeName
+      ];
+      const fields =
+        typeName === "AdaScene.ScriptableComponents"
+          ? [{ path: ["scripts"] }]
+          : schema.fields;
+      checkKeys(input, fields, defaults, kept, [], path, context);
       const payload = merge(defaults, input);
       for (const field of schema.fields.filter((f) =>
         ["enumCase", "spriteImageMode"].includes(f.coding),
@@ -371,10 +476,13 @@ export function normalizeScene(snapshot, contract, schemas = []) {
           "AdaSprite.Sprite",
           "AdaRender.Environment3D",
           "AdaScene.PointLightComponent",
-        ].includes(typeName)
+          "AdaScene.SpotLightComponent",
+          "AdaScene.ModelAnimationPlayback3DComponent",
+          "AdaPhysics.PhysicsBody3DComponent",
+        ].includes(schema.typeName)
       )
         nativeChecks.push({
-          typeName,
+          typeName: schema.typeName,
           entityID: entity.id,
           payloadJSON: stringifySceneValue(payload),
         });

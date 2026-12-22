@@ -62,11 +62,24 @@ test("scene startup and live status follow the selected app language", () => {
     studio.preview.hasFrame = false;
     let html = renderToString(React.createElement(Workspace));
     assert.ok(html.includes(starting));
+    assert.match(html, /class="startup-world"/);
+    studio.preview.startup = { phase: "resources", completed: 3, total: 14 };
+    html = renderToString(React.createElement(Workspace));
+    assert.ok(html.includes(lang === "ru" ? "3 из 14" : "3 of 14"));
+    assert.match(html, /aria-valuenow="3"/);
+    studio.preview.startup = null;
+    studio.runtime = "error";
+    html = renderToString(React.createElement(Workspace));
+    assert.doesNotMatch(html, /class="startup-world"/);
+    assert.ok(
+      html.includes(lang === "ru" ? "Повторить загрузку" : "Retry loading"),
+    );
     assert.doesNotMatch(html, /class="brand-mark"/);
     studio.runtime = "ready";
     studio.preview.hasFrame = true;
     html = renderToString(React.createElement(Workspace));
     assert.ok(html.includes(ready));
+    assert.doesNotMatch(html, /class="startup-world"/);
   }
 });
 
@@ -124,9 +137,53 @@ test("assistant settings follow the app language throughout the dialog", () => {
     for (const text of [title, provider, placeholder, close])
       assert.ok(html.includes(text), text);
     if (lang === "en") {
-      assert.ok(html.includes("Plain — no tools"));
+      assert.doesNotMatch(
+        html,
+        /Plain — no tools|<option[^>]*>Fixture|>Model</,
+      );
+      assert.match(html, /API endpoint/);
+      assert.match(html, /Test connection/);
+      assert.match(html, /Anthropic/);
       assert.ok(!html.includes("Свой API-ключ"));
       assert.ok(!html.includes("Ключ хранится"));
     }
   }
+});
+
+test("Codex lives inside Your API key and only signs in when selected", () => {
+  const { Settings, studio } = presentation;
+  language = "en";
+  studio.account = { id: "local" };
+  studio.development = { codexDeviceLogin: true };
+  studio.billingMode = "byok";
+  const html = renderToString(React.createElement(Settings));
+  assert.match(html, /<option value="codex">Codex<\/option>/);
+  assert.doesNotMatch(html, /Sign in to Codex by device code|>Local Codex</);
+  studio.billingMode = "codex";
+  const login = renderToString(React.createElement(Settings));
+  assert.match(login, /Sign in to Codex by device code/);
+  assert.doesNotMatch(login, /API endpoint|Test connection|type="password"/);
+  studio.development = null;
+});
+
+test("hosted ChatGPT plan settings depend on Cloud capability and follow locale", () => {
+  const { Settings, studio } = presentation;
+  studio.account = { id: "ada-owner" };
+  studio.config = {};
+  assert.doesNotMatch(
+    renderToString(React.createElement(Settings)),
+    /ChatGPT plan/,
+  );
+  studio.config = { chatGPTPlan: true };
+  studio.billingMode = "chatgpt-plan";
+  language = "en";
+  assert.match(
+    renderToString(React.createElement(Settings)),
+    /Continue with ChatGPT/,
+  );
+  language = "ru";
+  assert.match(
+    renderToString(React.createElement(Settings)),
+    /Продолжить через ChatGPT/,
+  );
 });

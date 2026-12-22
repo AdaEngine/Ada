@@ -80,7 +80,14 @@ struct Temporal3DViews: Resource {
         var inputSize = SizeInt.zero
         var outputSize = SizeInt.zero
         var encoded = false
-        var method: TemporalReconstructionMethod?
+        var preferredMethod: TemporalReconstructionMethod?
+        var resolution: TemporalReconstructionResolution?
+        var method: TemporalReconstructionMethod? { resolution?.method }
+
+        mutating func usePortable(device: RenderDevice, view: Entity.ID, reason: String?) {
+            scaler = PortableTemporal3DUpscaler(device: device, inputSize: inputSize, outputSize: outputSize, view: view)
+            resolution = .init(method: .portable, fallbackReason: reason)
+        }
     }
     var entries: [Entity.ID: Entry] = [:]
     var frame = 0
@@ -112,26 +119,37 @@ struct PrepareTemporal3DSystem {
             let dlss = device.renderDevice.dlssStatus
             guard camera.isActive, camera.rasterizationRateMap == nil, graph.subgraphLabel == .main3D,
                 let settings = camera.temporalUpscaling,
-                case let resolution = settings.method.resolved(dlssAvailable: dlss.isAvailable, unavailableReason: dlss.unavailableReason),
-                resolution.method == .portable || device.renderDevice.supportsTemporalUpscaling,
                 let input = target.mainTexture, let output = target.outputTexture
             else { return }
+            let resolution = settings.method.resolved(
+                dlssAvailable: dlss.isAvailable,
+                unavailableReason: dlss.unavailableReason,
+                metalFXAvailable: device.renderDevice.supportsMetalFXTemporalUpscaling
+            )
             active.append(source.entityId)
             var entry = views.entries.removeValue(forKey: source.entityId) ?? Temporal3DViews.Entry()
-            statuses.statuses[source.entityId] = TemporalReconstructionStatus(settings: settings, resolution: resolution)
-            if entry.inputSize != input.size || entry.outputSize != output.size || entry.method != resolution.method {
-                entry.scaler = resolution.method == .portable
-                    ? PortableTemporal3DUpscaler(device: device.renderDevice, inputSize: input.size, outputSize: output.size, view: source.entityId)
-                    : device.renderDevice.createTemporalUpscaler(inputSize: input.size, outputSize: output.size)
-                entry.method = resolution.method
+            let switchesToMetalFX = resolution.method == .metalFX && entry.preferredMethod != .metalFX
+            if entry.inputSize != input.size || entry.outputSize != output.size || entry.preferredMethod != resolution.method {
+                entry.preferredMethod = resolution.method
                 entry.inputSize = input.size
                 entry.outputSize = output.size
                 entry.encoded = false
+                if resolution.method == .portable {
+                    entry.usePortable(device: device.renderDevice, view: source.entityId, reason: resolution.fallbackReason)
+                } else if let scaler = device.renderDevice.createTemporalUpscaler(inputSize: input.size, outputSize: output.size) {
+                    entry.scaler = scaler
+                    entry.resolution = resolution
+                } else {
+                    let name = resolution.method == .metalFX ? "MetalFX Temporal" : "DLSS"
+                    entry.usePortable(device: device.renderDevice, view: source.entityId, reason: "\(name) could not create a scaler for this size")
+                }
             }
-            guard entry.scaler != nil else {
+            guard entry.scaler != nil, let activeResolution = entry.resolution else {
                 views.entries[source.entityId] = entry
                 return
             }
+            let reportedResolution = resolution.method == .portable ? resolution : activeResolution
+            statuses.statuses[source.entityId] = TemporalReconstructionStatus(settings: settings, resolution: reportedResolution)
             let decision = entry.history.prepare(
                 frame: views.frame,
                 view: uniform.viewMatrix,
@@ -158,13 +176,16 @@ struct PrepareTemporal3DSystem {
                     usesPrivateStorage: true
                 )
             }
-            if target.temporalResolvedTexture?.size != output.size {
+            // A cached portable target may predate MetalFX capability discovery.
+            if target.temporalResolvedTexture?.size != output.size || switchesToMetalFX {
+                let usage: Texture.Usage = reportedResolution.method == .metalFX
+                    ? [.renderTarget, .read, .write, .storage] : [.renderTarget, .read, .write]
                 target.temporalResolvedTexture = RenderTexture(
                     size: output.size,
                     scaleFactor: output.scaleFactor,
                     format: .rgba_16f,
                     debugLabel: "Temporal 3D Resolve",
-                    usage: [.renderTarget, .read, .write],
+                    usage: usage,
                     usesPrivateStorage: true
                 )
                 target.temporalPresentationTexture = RenderTexture(size: output.size, scaleFactor: output.scaleFactor, format: .bgra8, debugLabel: "Temporal 3D Presentation")

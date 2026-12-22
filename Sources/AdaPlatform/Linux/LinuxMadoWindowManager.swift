@@ -31,15 +31,20 @@ final class LinuxMadoWindowManager: UIWindowManager {
     isolated deinit { eventLoop.stop() }
 
     override func createWindow(for window: UIWindow) {
-        guard !exiting else { return }
+        guard !exiting else {
+            return
+        }
         let configuration = window.configuration
         let minSize = configuration.minimumSize
         let size = Size(width: max(window.frame.width, minSize.width, 1), height: max(window.frame.height, minSize.height, 1))
         let popup = configuration.chrome == .borderless && configuration.level == .floating && !configuration.makeKey
         var attributes = WindowAttributes(
-            title: configuration.title ?? "AdaEngine", surfaceSize: .logical(size.madoLogicalSize),
-            minSurfaceSize: .logical(minSize.madoLogicalSize), isVisible: false,
-            isResizable: configuration.isResizable, hasDecorations: configuration.chrome != .borderless
+            title: configuration.title ?? "AdaEngine",
+            surfaceSize: .logical(size.madoLogicalSize),
+            minSurfaceSize: .logical(minSize.madoLogicalSize),
+            isVisible: false,
+            isResizable: configuration.isResizable,
+            hasDecorations: configuration.chrome != .borderless
         )
         attributes.linux.applicationID = "org.adaengine.application"
         attributes.linux.x11OverrideRedirect = popup
@@ -68,7 +73,9 @@ final class LinuxMadoWindowManager: UIWindowManager {
             let drawableSize = native.size.width > 0 && native.size.height > 0 ? native.size : size
             do {
                 let surface = try native.renderSurface { [weak self, weak window] error in
-                    guard let self, let window, windowIDs[snapshot.id] == window.id else { return }
+                    guard let self, let window, windowIDs[snapshot.id] == window.id else {
+                        return
+                    }
                     logger.error("Cannot attach a render surface to the Wayland window: \(error)")
                     retireWindow(window, nativeDestroyed: false)
                 }
@@ -92,11 +99,15 @@ final class LinuxMadoWindowManager: UIWindowManager {
     }
 
     override func showWindow(_ window: UIWindow, isFocused: Bool) {
-        guard let native = window.systemWindow as? LinuxMadoWindow else { return }
+        guard let native = window.systemWindow as? LinuxMadoWindow else {
+            return
+        }
         native.isShown = true
         let id = native.id
         eventLoop.submit { context in
-            guard let native = context.windows[id] else { return }
+            guard let native = context.windows[id] else {
+                return
+            }
             native.setVisible(true)
             if isFocused { try? native.activate() }
             native.requestRedraw()
@@ -105,12 +116,16 @@ final class LinuxMadoWindowManager: UIWindowManager {
     }
 
     override func closeWindow(_ window: UIWindow) {
-        guard window.windowShouldClose() else { return }
+        guard window.windowShouldClose() else {
+            return
+        }
         retireWindow(window, nativeDestroyed: false)
     }
 
     func requestExit() {
-        guard !exiting else { return }
+        guard !exiting else {
+            return
+        }
         exiting = true
         for window in Array(windows) { retireWindow(window, nativeDestroyed: false) }
         stopIfReady()
@@ -148,26 +163,62 @@ final class LinuxMadoWindowManager: UIWindowManager {
     }
 
     override func resizeWindow(_ window: UIWindow, size: Size) {
-        guard !synchronizing.contains(window.id), let native = window.systemWindow as? LinuxMadoWindow else { return }
+        guard !synchronizing.contains(window.id), let native = window.systemWindow as? LinuxMadoWindow else {
+            return
+        }
         native.size = size
     }
 
     override func setMinimumSize(_ size: Size, for window: UIWindow) {
-        guard let native = window.systemWindow as? LinuxMadoWindow else { return }
+        guard let native = window.systemWindow as? LinuxMadoWindow else {
+            return
+        }
         let id = native.id
         let size = size.madoLogicalSize
         eventLoop.submit { $0.windows[id]?.setMinSurfaceSize(.logical(size)) }
     }
 
     override func setWindowMode(_ window: UIWindow, mode: UIWindow.Mode) {
-        guard let id = (window.systemWindow as? LinuxMadoWindow)?.id else { return }
-        let fullscreen = mode != .windowed
+        guard let id = (window.systemWindow as? LinuxMadoWindow)?.id else {
+            return
+        }
+        let fullscreen = mode == .fullscreen
+        let maximized = mode == .fullScreenWindowed
         window.isFullscreen = fullscreen
-        eventLoop.submit { $0.windows[id]?.setFullscreen(fullscreen) }
+        eventLoop.submit { context in
+            guard let native = context.windows[id] else {
+                return
+            }
+            if fullscreen {
+                native.setMaximized(false)
+                native.setFullscreen(true)
+            } else {
+                native.setFullscreen(false)
+                native.setMaximized(maximized)
+            }
+        }
+    }
+
+    override func currentWindowMode(for window: UIWindow) -> UIWindow.Mode {
+        guard let id = (window.systemWindow as? LinuxMadoWindow)?.id,
+              let mode = try? eventLoop.call({ context -> UIWindow.Mode? in
+                  guard let native = context.windows[id] else {
+                      return nil
+                  }
+                  if native.isFullscreen {
+                      return .fullscreen
+                  }
+                  return native.isMaximized ? .fullScreenWindowed : .windowed
+              }) else {
+            return super.currentWindowMode(for: window)
+        }
+        return mode
     }
 
     override func getScreen(for window: UIWindow) -> Screen? {
-        guard let monitor = (window.systemWindow as? LinuxMadoWindow)?.metrics.monitor else { return screens.getMainScreen() }
+        guard let monitor = (window.systemWindow as? LinuxMadoWindow)?.metrics.monitor else {
+            return screens.getMainScreen()
+        }
         return screens.screen(for: monitor)
     }
 
@@ -181,14 +232,18 @@ final class LinuxMadoWindowManager: UIWindowManager {
     }
 
     override func updateCursor() {
-        guard let id = (activeWindow?.systemWindow as? LinuxMadoWindow)?.id else { return }
+        guard let id = (activeWindow?.systemWindow as? LinuxMadoWindow)?.id else {
+            return
+        }
         let visible = mouseMode == .visible || mouseMode == .confined
         let icon = visible ? MadoInput.cursor(cursorShape) : nil
         eventLoop.submit { $0.windows[id]?.setCursor(icon) }
     }
 
     override func setMouseMode(_ mode: Input.MouseMode) {
-        guard let native = activeWindow?.systemWindow as? LinuxMadoWindow else { return }
+        guard let native = activeWindow?.systemWindow as? LinuxMadoWindow else {
+            return
+        }
         let id = native.id
         let grab: CursorGrabMode = switch mode {
         // XInput2 supplies raw motion while the X11 pointer is confined.
@@ -209,7 +264,9 @@ final class LinuxMadoWindowManager: UIWindowManager {
     }
 
     override func textInputFocusDidChange(_ isFocused: Bool) {
-        guard let id = (activeWindow?.systemWindow as? LinuxMadoWindow)?.id else { return }
+        guard let id = (activeWindow?.systemWindow as? LinuxMadoWindow)?.id else {
+            return
+        }
         eventLoop.submit { context in try? context.windows[id]?.setIMEEnabled(isFocused) }
     }
 
@@ -239,14 +296,20 @@ final class LinuxMadoWindowManager: UIWindowManager {
         case .deadline:
             return true
         case .device(let device):
-            guard mouseMode == .captured, let window = activeWindow, let native = window.systemWindow as? LinuxMadoWindow else { return false }
+            guard mouseMode == .captured, let window = activeWindow, let native = window.systemWindow as? LinuxMadoWindow else {
+                return false
+            }
             input.relativeMotion(device, window: window.id, scale: native.scale, input: inputRef)
             return true
-        case .window(let id, let event):
+        case let .window(id, event):
             guard let windowID = windowIDs[id], let window = windows[windowID],
-                  let native = window.systemWindow as? LinuxMadoWindow else { return false }
+                  let native = window.systemWindow as? LinuxMadoWindow else {
+                return false
+            }
             handle(event, window: window, native: native)
-            return true
+            // Wayland redraws replenish drawable permission after a compositor callback.
+            // The application deadline still governs when another update is due.
+            return event != .redrawRequested || native.waylandPermission == nil
         }
     }
 
@@ -282,12 +345,16 @@ final class LinuxMadoWindowManager: UIWindowManager {
 
     private func synchronizeMetrics(_ window: UIWindow, native: LinuxMadoWindow) {
         let id = native.id
-        guard let metrics = try? eventLoop.call({ $0.windows[id].map(LinuxMadoWindowMetrics.init) }) else { return }
+        guard let metrics = try? eventLoop.call({ $0.windows[id].map(LinuxMadoWindowMetrics.init) }) else {
+            return
+        }
         let previousSize = native.size
         let previousScale = native.scale
         native.metrics = metrics
         let size = native.size
-        guard size.width > 0 && size.height > 0, size != previousSize || native.scale != previousScale else { return }
+        guard size.width > 0 && size.height > 0, size != previousSize || native.scale != previousScale else {
+            return
+        }
         updateFrame(window, size: size)
         do {
             unsafe try RenderEngine.shared?.resizeWindow(window.id, newSize: size.toSizeInt(), scaleFactor: native.scale)

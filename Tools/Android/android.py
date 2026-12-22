@@ -2,7 +2,6 @@
 """Build, package and launch a native Swift AdaEngine Android app."""
 from __future__ import annotations
 import argparse
-import json
 import os
 from pathlib import Path
 import re
@@ -77,7 +76,7 @@ def swift_sdk_root(args):
         bundle = root/f"{args.swift_sdk}.artifactbundle"/"swift-android"
         if bundle.is_dir():
             return root, bundle
-    raise AndroidError(f"Swift SDK {args.swift_sdk} is not installed. See Tools/Android/README.md or pass --swift-sdks.")
+    raise AndroidError(f"Swift SDK {args.swift_sdk} is not installed. See https://docs.adaengine.org/adaengine/androidapps/ or pass --swift-sdks.")
 
 def ndk_path(args):
     value=args.ndk or os.environ.get("ANDROID_NDK_HOME") or os.environ.get("ANDROID_NDK_ROOT")
@@ -128,6 +127,8 @@ def write_manifest(path, args):
         for callback in args.callback_url:
             url=urlsplit(callback)
             link=ET.SubElement(activity,"intent-filter")
+            if url.scheme == "https":
+                link.set(ANDROID+"autoVerify", "true")
             ET.SubElement(link,"action",{ANDROID+"name":"android.intent.action.VIEW"})
             for category in ("DEFAULT","BROWSABLE"):
                 ET.SubElement(link,"category",{ANDROID+"name":"android.intent.category."+category})

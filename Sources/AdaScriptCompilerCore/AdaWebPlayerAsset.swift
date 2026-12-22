@@ -27,6 +27,12 @@ public struct AdaWebPlayerMaterial: Codable, Equatable, Sendable {
 
 extension AdaWebPlayerProject {
     public func resourceURL(_ path: String, at directory: URL) throws -> URL {
+        try resourceURL(path, at: directory, requireRegularFile: true)
+    }
+
+    /// Resolves a project resource and checks that it stays inside the project directory.
+    /// Scene audio can opt to report an absent file on its source at runtime.
+    public func resourceURL(_ path: String, at directory: URL, requireRegularFile: Bool) throws -> URL {
         guard Self.isResourcePath(path) || path == ".ada/project.json" else {
             throw AdaWebPlayerProjectError.invalid("Invalid resource path: \(path).")
         }
@@ -34,7 +40,7 @@ extension AdaWebPlayerProject {
         let url = root.appendingPathComponent(path).resolvingSymlinksInPath().standardizedFileURL
         guard
             url.path.hasPrefix(root.path + "/"),
-            (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+            !requireRegularFile || (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
         else {
             throw AdaWebPlayerProjectError.invalid("Missing resource or resource outside project: \(path).")
         }
@@ -70,7 +76,7 @@ extension AdaWebPlayerProject {
             case .texture: supported = ["png"]
             case .font: supported = ["ttf", "otf"]
             case .shader: supported = ["wgsl"]
-            case .audio: supported = ["wav", "mp3", "m4a"]
+            case .audio: supported = ["wav", "mp3", "m4a", "ogg"]
             case .license: supported = ["txt", "md"]
             }
             guard supported.contains(ext) else {

@@ -22,6 +22,16 @@ The runner itself supports Python 3.9 and uses the standard library; it never si
 Older Python runtimes cannot resolve the fixed versions of several analyzer dependencies. Keep their
 core compatibility test separate from the full analyzer environment; do not ignore dependency advisories.
 
+A Python suite that needs a particular host, environment variable, command, Python module or built tool declares
+it in `python_suite_requirements` (`platforms`, `environment`, `commands` on PATH, importable `modules`, built
+`executables`). A nested list in `commands` means any one of its names. Without the prerequisite the suite is blocked,
+or deferred in publication through the `pre_push.ci_checks` entry named by the suite path. That job must
+provide the prerequisite and run the suite with `check`, and the contributor gate must require it.
+When only some test classes need it, name them in `tests`: the rest of the suite still runs locally.
+A job that owns suites may use `check --suites-only`, which runs the selected Python suites and no other check;
+use it when a complete check over their paths needs something that job cannot provide.
+Name a command `validate_*.py` rather than `test_*.py` when it defines no unittest tests.
+
 Ruff checks Python lint; Bandit performs Python AST security analysis. Secret detection is offline
 and redacts values. Dependency auditing may contact advisory/package services and is not a secret upload.
 Each analyzer has limits; no tool proves arbitrary code correct or detects every credential.

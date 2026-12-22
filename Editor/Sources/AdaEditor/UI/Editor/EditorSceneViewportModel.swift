@@ -55,36 +55,87 @@ final class EditorSceneViewportModel {
         let startContent: String
         let startPayload: EditorComponentPayload
     }
-    private var cameraEntityID: Entity.ID?
+    private(set) var cameraEntityID: Entity.ID?
     private var sceneEnvironmentCameraID: Entity.ID?
+    private var cinematicShot: EditorCinematicSequence.Sample?
+    private var cinematicPlaybackID: UUID?
+    private var cinematicCueTime: Double?
+    private var cinematicSound: [String: AudioPlaybackController] = [:]
     var displayMode: EditorSceneViewportDisplayMode = .twoD
     var renderingMode: EditorSceneViewportRenderingMode = .shaded
     var viewportSize: Size = .zero
     var entitiesByEditorID: [String: Entity.ID] = [:]
-    private var editorIDsByEntityID: [Entity.ID: String] = [:]
+    private(set) var editorIDsByEntityID: [Entity.ID: String] = [:]
     var sceneContent = ""
+    private var storedScene: EditorSceneModel?
+    private var entityIndices: [String: Int] = [:]
+    private(set) var previewMatrices: [String: Transform3D] = [:]
+    private var childrenByParent: [String: [String]] = [:]
     var sceneModel: EditorSceneModel? {
-        didSet {
-            markerPositions = sceneModel?.entities.compactMap { entity in
-                guard let payload = entity.components[EditorBuiltInComponentType.transform],
-                      let position = Self.markerPosition(from: payload) else {
-                    return nil
-                }
-                return MarkerPosition(id: entity.id, position: position)
-            } ?? []
+        get { storedScene }
+        set {
+            let changed = storedScene?.entities != newValue?.entities
+            storedScene = newValue
             decalEditing.sync(ownerID: selectedEditorID, model: sceneModel)
-            if oldValue?.entities != sceneModel?.entities {
-                meshEditing.sync(sceneModel)
+            guard changed else {
+                return
             }
+            entityIndices.removeAll(keepingCapacity: true)
+            childrenByParent.removeAll(keepingCapacity: true)
+            previewMatrices.removeAll(keepingCapacity: true)
+            markerPositions = newValue?.entities.enumerated().map { index, entity in
+                if entityIndices[entity.id] == nil { entityIndices[entity.id] = index }
+                if let parent = entity.parent { childrenByParent[parent, default: []].append(entity.id) }
+                return Self.marker(for: entity)
+            } ?? []
+            meshEditing.sync(sceneModel)
             csgPreview.refresh(sceneModel, viewport: self)
         }
+    }
+
+    func indexedEntity(_ id: String) -> EditorSceneEntity? {
+        guard let index = entityIndices[id] else {
+            return nil
+        }
+        return storedScene?.entities[index]
+    }
+
+    func previewMatrix(for id: String) -> Transform3D? {
+        if let matrix = previewMatrices[id] {
+            return matrix
+        }
+        let matrix = gizmoWorldMatrix(for: id)
+        previewMatrices[id] = matrix
+        return matrix
+    }
+
+    private func invalidatePreviewMatrices(under root: String) {
+        guard !previewMatrices.isEmpty else {
+            return
+        }
+        var pending = [root]
+        var visited = Set<String>()
+        while let id = pending.popLast() {
+            guard visited.insert(id).inserted else { continue }
+            if previewMatrices[id] != nil { previewMatrices[id] = nil }
+            if let children = childrenByParent[id] { pending.append(contentsOf: children) }
+        }
+    }
+
+    private static func marker(for entity: EditorSceneEntity) -> MarkerPosition? {
+        guard let payload = entity.components[EditorBuiltInComponentType.transform],
+              let position = markerPosition(from: payload) else {
+            return nil
+        }
+        return MarkerPosition(id: entity.id, position: position)
     }
     private struct MarkerPosition {
         let id: String
         let position: Vector3
     }
-    private var markerPositions: [MarkerPosition] = []
+    private var markerPositions: [MarkerPosition?] = []
     private(set) var sceneSourceURL: URL?
+    var shaderPreview: [URL: Data] = [:]
     private(set) var sceneResourceRootURL: URL?
     var terrainSourceContext: (application: AppWorlds, assetsRoot: URL)? {
         guard let application = sceneApplication, let root = sceneResourceRootURL ?? sceneSourceURL?.deletingLastPathComponent() else {
@@ -151,6 +202,46 @@ final class EditorSceneViewportModel {
     private var presentationPauseTask: Task<Void, Never>?
     private var isPresentationActive = true
     private var sceneLoadGeneration = 0
+    private var previewActiveUntil: ContinuousClock.Instant?
+    private weak var observedGame: SceneViewFrameSource?
+    private var observedGameFrame = 0
+    private var lastGameProgress = ContinuousClock.now
+
+    func invalidatePreviewFrame() {
+        previewActiveUntil = nil
+    }
+
+    func preparePreviewFrame() {
+        // Start the temporal settling interval only when a new render target
+        // has been scheduled. A hidden tab may stay suspended for much longer.
+        if previewActiveUntil == nil {
+            previewActiveUntil = ContinuousClock.now.advanced(by: .milliseconds(500))
+        }
+    }
+
+    var canReusePlayPreview: Bool {
+        guard displayMode == .threeD, sceneLoadTask == nil, loadedSceneAwaitingPresentation == nil,
+              cameraEntityID != nil, transformDrag == nil, spatialEdit == nil,
+              !isCameraOrbiting, !isPerspectiveTransitionActive, pressedKeys.isEmpty,
+              let previewActiveUntil, ContinuousClock.now >= previewActiveUntil,
+              world?.getResource(EditorSkeleton3DOverlay.self)?.isEnabled != true else { return false }
+        #if os(macOS) || os(Windows)
+            if EditorAgentMCPTools.shared.activeViewModel?.windowPlayer?.rendering == true {
+                return true
+            }
+        #endif
+        guard let game = SceneViewFrameRegistry.latest(label: EditorGameFrameCapture.gameLabel),
+              game.frameSequence > 0 else { return false }
+        let now = ContinuousClock.now
+        if observedGame !== game || observedGameFrame != game.frameSequence {
+            observedGame = game
+            observedGameFrame = game.frameSequence
+            lastGameProgress = now
+        }
+        // A minimized player can stay registered without producing any frames.
+        return now < lastGameProgress.advanced(by: .seconds(1))
+    }
+
     private var waitsForLoadedSceneFrame = false
     private var loadedSceneAwaitingPresentation: Int?
     private var onSceneLoadingChanged: ((Bool) -> Void)?
@@ -222,12 +313,12 @@ final class EditorSceneViewportModel {
         guard contentChanged || contextChanged else {
             return nil
         }
-        var previousModel = sceneModel
+        let previousModel = sceneModel
         let incomingModel = preparedModel ?? EditorSceneFileLoader.model(from: sceneContent)
-        previousModel?.editor = nil
-        var runtimeModel = incomingModel
-        runtimeModel?.editor = nil
-        let runtimeChanged = previousModel != runtimeModel || contextChanged
+        let runtimeMatches = previousModel.map { previous in
+            incomingModel.map { previous.hasSameRuntimeContent(as: $0) } ?? false
+        } ?? (incomingModel == nil)
+        let runtimeChanged = !runtimeMatches || contextChanged
         let supersedingHistory = isHistoryChange && !contextChanged && terrainEditing.meshHistoryQueue.isRunning
         // Cancel against the previous document; rollback must never overwrite incoming fields.
         if runtimeChanged {
@@ -251,7 +342,8 @@ final class EditorSceneViewportModel {
         if runtimeChanged && !retainedHistory && supersedingHistory { endTerrainStroke(cancelled: true) }
         var loadResult: EditorSceneRuntimeLoadResult?
         if runtimeChanged && !retainedHistory {
-            if !contextChanged && liveSceneEdits.isReady {
+            // Session updates must go through the full loader's asset scope.
+            if !contextChanged && liveSceneEdits.isReady && world?.getResource(EditorSessionSceneAssets.self) == nil {
                 liveSceneEdits.submit(model, in: self)
             } else {
                 loadResult = reloadSceneRuntimeIfReady()
@@ -334,7 +426,7 @@ final class EditorSceneViewportModel {
     }
 
     @discardableResult
-    func reloadSceneRuntimeIfReady() -> EditorSceneRuntimeLoadResult? {
+    func reloadSceneRuntimeIfReady(refreshesResources: Bool = false) -> EditorSceneRuntimeLoadResult? {
         guard let world, let model = sceneModel else {
             return nil
         }
@@ -350,10 +442,15 @@ final class EditorSceneViewportModel {
                 || $0.components[EditorBuiltInComponentType.sceneInstance] != nil
         }
         // The immersive editor supplies its own world lifecycle rather than a SceneView application.
-        guard !isImmersive && (needsAssets || model.entities.count > 128 || previousLoad != nil) else {
+        guard !isImmersive && (needsAssets || refreshesResources || model.entities.count > 128 || previousLoad != nil) else {
             sceneLoadTask = nil
             onSceneLoadingChanged?(false)
-            let result = installSceneRuntime(model, in: world)
+            let result: EditorSceneRuntimeLoadResult
+            if world.getResource(EditorSessionSceneAssets.self) != nil, let sceneApplication {
+                result = sceneApplication.withExecutionContext { installSceneRuntime(model, in: world) }
+            } else {
+                result = installSceneRuntime(model, in: world)
+            }
             refreshLocomotionInspector()
             onSceneLoaded?(result)
             return result
@@ -362,18 +459,31 @@ final class EditorSceneViewportModel {
         onSceneLoadingProgress?(EditorSceneLoadingProgress())
         let sourceURL = sceneSourceURL
         let rootURL = sceneResourceRootURL
+        let sessionRoot = world.getResource(EditorSessionSceneAssets.self)?.root
+        let sessionApplication = sessionRoot == nil ? nil : sceneApplication
         let previous = world.getResource(EditorSceneAssetCache.self) ?? EditorSceneAssetCache()
         sceneLoadTask = Task { @MainActor [weak self, weak world] in
             do {
-                let assets = try await EditorSceneAssetCache.prepare(
-                    model: model,
-                    sourceURL: sourceURL,
-                    resourceRootURL: rootURL,
-                    reusing: previous,
-                    onProgress: { [weak self] progress in
-                        await self?.reportSceneLoadingProgress(progress, generation: generation)
+                let prepare = { @MainActor in
+                    try await EditorSessionSceneAssets.$activeRoot.withValue(sessionRoot) {
+                        try await EditorSceneAssetCache.prepare(
+                            model: model,
+                            sourceURL: sourceURL,
+                            resourceRootURL: rootURL,
+                            reusing: previous,
+                            refreshesResources: refreshesResources,
+                            onProgress: { [weak self] progress in
+                                await self?.reportSceneLoadingProgress(progress, generation: generation)
+                            }
+                        )
                     }
-                )
+                }
+                let assets: EditorSceneAssetCache
+                if let sessionApplication {
+                    assets = try await sessionApplication.withExecutionContext(prepare)
+                } else {
+                    assets = try await prepare()
+                }
                 // A cancelled install still owns cleanup of the entities it created.
                 await previousLoad?.value
                 guard !Task.isCancelled, let self, let world, self.sceneLoadGeneration == generation else {
@@ -390,7 +500,11 @@ final class EditorSceneViewportModel {
                 // Keep the editor's frames running while this preview's update and
                 // extraction are suspended; its last completed texture stays visible.
                 let result: EditorSceneRuntimeLoadResult?
-                if let application = self.sceneApplication {
+                if let sessionApplication {
+                    result = try await sessionApplication.withHostedUpdatesSuspended {
+                        try await sessionApplication.withExecutionContext(install)
+                    }
+                } else if let application = self.sceneApplication {
                     result = try await application.withHostedUpdatesSuspended(install)
                 } else {
                     result = try await install()
@@ -469,6 +583,7 @@ final class EditorSceneViewportModel {
             return
         }
         isPresentationActive = active
+        invalidatePreviewFrame()
         if !active {
             endTerrainStroke(cancelled: true)
             endTransformDrag(cancelled: true)
@@ -518,14 +633,18 @@ final class EditorSceneViewportModel {
         }
         world.flush()
 
-        let result = EditorSceneFileLoader.load(
-            model: model,
-            into: world,
-            loadsScriptableObjects: false,
-            loadsPhysicsBodies: isImmersive,
-            sourceURL: sceneSourceURL,
-            resourceRootURL: sceneResourceRootURL
-        )
+        let result = EditorSessionSceneAssets.$activeRoot.withValue(world.getResource(EditorSessionSceneAssets.self)?.root) {
+            EditorShaderPreview.$active.withValue(shaderPreview) {
+                EditorSceneFileLoader.load(
+                    model: model,
+                    into: world,
+                    loadsScriptableObjects: false,
+                    loadsPhysicsBodies: isImmersive,
+                    sourceURL: sceneSourceURL,
+                    resourceRootURL: sceneResourceRootURL
+                )
+            }
+        }
         finishSceneRuntime(result, in: world)
         return result
     }
@@ -546,9 +665,13 @@ final class EditorSceneViewportModel {
         }
         world.flush()
         try Task.checkCancellation()
-        let result = try await EditorSceneFileLoader.loadIncrementally(
-            model: model, into: world, sourceURL: sceneSourceURL, resourceRootURL: sceneResourceRootURL
-        )
+        let result = try await EditorSessionSceneAssets.$activeRoot.withValue(world.getResource(EditorSessionSceneAssets.self)?.root) {
+            try await EditorShaderPreview.$active.withValue(shaderPreview) {
+                try await EditorSceneFileLoader.loadIncrementally(
+                    model: model, into: world, sourceURL: sceneSourceURL, resourceRootURL: sceneResourceRootURL
+                )
+            }
+        }
         if Task.isCancelled {
             for id in result.entitiesByEditorID.values {
                 world.removeEntity(id, recursively: true)
@@ -588,6 +711,7 @@ final class EditorSceneViewportModel {
     }
 
     private func publishRuntimeMappings(_ result: EditorSceneRuntimeLoadResult, in world: World, refreshCamera: Bool = true) {
+        invalidatePreviewFrame()
         entitiesByEditorID = result.entitiesByEditorID
         editorIDsByEntityID = result.editorIDsByEntityID
         csgTargets = result.csgTargets
@@ -775,7 +899,7 @@ final class EditorSceneViewportModel {
         if showsEntityMarkers {
             let selectedPoint = selectedEditorID.flatMap { gizmoWorldMatrix(for: $0) }
                 .flatMap { project($0.origin, viewProjection: viewProjection, size: size) }
-            for marker in markerPositions {
+            for case let marker? in markerPositions {
                 let isSelected = marker.id == selectedEditorID
                 guard
                     let point = isSelected ? selectedPoint : project(marker.position, viewProjection: viewProjection, size: size)
@@ -1184,14 +1308,22 @@ extension EditorSceneViewportModel {
     }
 
     private func applyTransformPayload(_ payload: EditorComponentPayload, editorID: String) {
-        guard
-            var model = sceneModel, let index = model.entities.firstIndex(where: { $0.id == editorID }),
-            model.entities[index].components[EditorBuiltInComponentType.transform] != payload
-        else {
+        // A transform sample cannot change entity order, parenting or placement payloads.
+        // Update the backing model in place so the rest of the scene stays shared.
+        guard let index = entityIndices[editorID],
+              storedScene?.entities[index].components[EditorBuiltInComponentType.transform] != payload else {
+                  return
+              }
+        storedScene?.entities[index].components[EditorBuiltInComponentType.transform] = payload
+        guard let entity = storedScene?.entities[index] else {
             return
         }
-        model.entities[index].components[EditorBuiltInComponentType.transform] = payload
-        sceneModel = model
+        markerPositions[index] = Self.marker(for: entity)
+        invalidatePreviewMatrices(under: editorID)
+        if editorID == selectedEditorID { decalEditing.sync(ownerID: selectedEditorID, model: sceneModel) }
+        if entity.components[EditorCSGScene.boxType] != nil, let parent = entity.parent {
+            csgPreview.refresh(sceneModel, viewport: self, changingGroup: parent)
+        }
         syncRuntimeTransform(editorID: editorID, payload: payload)
         onTransformChanged?(editorID, payload)
         scheduleTransformInspectorUpdate(editorID: editorID)
@@ -1262,6 +1394,7 @@ extension EditorSceneViewportModel {
     }
 
     func syncRuntimeTransform(editorID: String, payload: EditorComponentPayload) {
+        invalidatePreviewFrame()
         if terrainEditing.meshGroupDrag?.editorID == editorID {
             return
         }
@@ -1302,6 +1435,7 @@ extension EditorSceneViewportModel {
         }
         if let transform = try? EditorComponentPayloadDecoder.decode(Transform.self, payload: payload) as? Transform {
             // Leave the installed authored record and document history at the committed value.
+            invalidatePreviewFrame()
             entity.components += transform
         }
     }
@@ -1511,6 +1645,7 @@ extension EditorSceneViewportModel {
     }
 
     func applyCamera() {
+        invalidatePreviewFrame()
         guard !isImmersive else {
             return
         }
@@ -1525,13 +1660,40 @@ extension EditorSceneViewportModel {
             return
         }
 
+        if let shot = cinematicShot, let world, let id = entitiesByEditorID[shot.camera],
+           let owner = world.getEntityByID(id), var source = owner.components[Camera.self], var pose = owner.components[Transform.self] {
+            if let key = shot.pose {
+                pose.position = key.position
+                pose.rotation = key.rotation.normalized
+                if let fov = key.fieldOfView { source.fieldOfViewDegrees = fov }
+            }
+            if let parent = sceneModel?.entities.first(where: { $0.id == shot.camera })?.parent,
+               let matrix = previewMatrix(for: parent) { pose = Transform(matrix: matrix * pose.matrix) }
+            source.projection.updateView(width: max(1, viewportSize.width), height: max(1, viewportSize.height))
+            camera.projection = source.projection
+            camera.backgroundColor = source.backgroundColor
+            camera.clearFlags = source.clearFlags
+            try? camera.setPostEffect(source.postEffect)
+            cameraEntity.components += camera
+            cameraEntity.components += pose
+            let graph: RenderGraph.Label = source.fieldOfViewDegrees > 0 ? .main3D : .main2D
+            cameraEntity.components += owner.components[CameraRenderGraph.self] ?? CameraRenderGraph(subgraphLabel: graph, inputSlot: "view")
+            cameraEntity.components += owner.components[Environment3D.self] ?? Environment3D()
+            return
+        }
         let state = cameraState(for: viewportSize)
         camera.projection = state.projection
         transform = state.transform
         let sceneCamera = sceneEnvironmentCameraID.flatMap { world?.getEntityByID($0) }
         camera.backgroundColor = sceneCamera?.components[Camera.self]?.backgroundColor ?? Color.fromHex(0x15181D)
+        let effect = smoothPerspectiveBlend == 0 ? sceneCamera?.components[Camera.self]?.postEffect : nil
+        do {
+            try camera.setPostEffect(effect)
+        } catch {
+            try? camera.setPostEffect(nil)
+        }
         cameraEntity.components += CameraRenderGraph(
-            subgraphLabel: state.renderGraphLabel,
+            subgraphLabel: camera.postEffect == nil ? state.renderGraphLabel : .main2D,
             inputSlot: "view"
         )
 
@@ -1547,6 +1709,45 @@ extension EditorSceneViewportModel {
         cameraEntity.components += environment
         if let world {
             EditorSceneViewportDepthGrid.centerGrid(at: threeDPosition, entityIDs: depthGridEntityIDs, in: world)
+        }
+    }
+
+    func updateCinematicPreview(_ preview: EditorCinematicViewModel.Preview?, assets: URL?) throws {
+        if cinematicPlaybackID != preview?.playbackID {
+            for player in cinematicSound.values { player.stop() }
+            cinematicSound.removeAll()
+            if cinematicPlaybackID != nil { _ = reloadSceneRuntimeIfReady() }
+            cinematicPlaybackID = preview?.playbackID
+            cinematicCueTime = nil
+        }
+        let defaultCamera = sceneModel.flatMap(EditorCinematicSequence.defaultCamera(in:))
+        cinematicShot = preview.flatMap { $0.sequence.sample(at: $0.time, fallbackCamera: defaultCamera) }
+        applyCamera()
+        guard let preview, preview.playbackID != nil, let world else {
+            return
+        }
+        let cues = preview.sequence.cues(after: cinematicCueTime, through: preview.time)
+        cinematicCueTime = preview.time
+        for cue in cues {
+            guard let id = entitiesByEditorID[cue.entity], let entity = world.getEntityByID(id) else { continue }
+            if cue.kind == .sound {
+                guard let assets, let sound = entity.components[AudioSource.self], sound.source.hasPrefix("@res://") else { continue }
+                let root = assets.resolvingSymlinksInPath().standardizedFileURL
+                let url = root.appendingPathComponent(String(sound.source.dropFirst(7))).resolvingSymlinksInPath().standardizedFileURL
+                guard url.path.hasPrefix(root.path + "/") else { throw EditorCinematicSequence.Failure.missingBinding(cue.entity) }
+                cinematicSound[cue.entity]?.stop()
+                let player = try AudioServer.preparePreview(from: Data(contentsOf: url))
+                player.volume = sound.volume
+                player.setLoop(sound.loops)
+                player.play()
+                cinematicSound[cue.entity] = player
+            } else {
+                try EditorCinematicPlayback.perform(cue, on: entity, in: world)
+            }
+        }
+        if preview.ended {
+            for player in cinematicSound.values { player.stop() }
+            cinematicSound.removeAll()
         }
     }
 
@@ -1671,52 +1872,6 @@ extension EditorSceneViewportModel {
 }
 
 extension EditorSceneViewportModel {
-    func pick2D(at screenPoint: Point) -> String? {
-        guard let world else {
-            return nil
-        }
-
-        let state = cameraState(for: viewportSize)
-        let camera = SpritePickingCamera(
-            entityID: cameraEntityID ?? 0,
-            viewport: Rect(origin: .zero, size: viewportSize),
-            projection: state.projection.makeClipView(),
-            worldTransform: state.transform.matrix
-        )
-        guard let segment = camera.ray(at: screenPoint) else {
-            return nil
-        }
-
-        return world.getEntities()
-            .compactMap { entity -> (editorID: String, sortZ: Float)? in
-                guard
-                    entity.id != cameraEntityID,
-                    let editorID = editorIDsByEntityID[entity.id],
-                    entity.isActive,
-                    entity.components[Visibility.self] != .hidden,
-                    let matrix = EditorPicking.worldMatrix(for: entity)
-                else {
-                    return nil
-                }
-
-                if let sprite = entity.components[Sprite.self] {
-                    let candidate = SpritePickingCandidate(entityID: entity.id, sprite: sprite, worldTransform: matrix)
-                    guard SpritePicker.hitTest(candidate, ray: segment.ray, maximumDistance: segment.maximumDistance, cameraID: camera.entityID) != nil else {
-                        return nil
-                    }
-                } else {
-                    // Keep camera/light/tile-map selection through the existing bounds fallback.
-                    guard let distance = EditorPicking.intersectionDistance(ray: segment.ray, matrix: matrix, bounds: entity.components[BoundingComponent.self]),
-                          distance <= segment.maximumDistance else {
-                        return nil
-                    }
-                }
-                return (editorID, matrix.origin.z)
-            }
-            .max { lhs, rhs in lhs.sortZ < rhs.sortZ }?
-            .editorID
-    }
-
     func decalSurface(at screenPoint: Point) -> EditorMeshPicking.DecalHit? {
         guard let world, Decal3D.isSupported else {
             return nil
@@ -1777,30 +1932,6 @@ extension EditorSceneViewportModel {
         let top = (points[2] + points[3]) * 0.5
         let center = (points[0] + points[2]) * 0.5
         context.drawLine(start: top, end: center, lineWidth: 1, color: theme.editorColors.blue)
-    }
-
-    func pick3D(at screenPoint: Point) -> String? {
-        guard let world else {
-            return nil
-        }
-
-        let state = cameraState(for: viewportSize)
-        guard let ray = EditorPicking.ray(
-            point: screenPoint,
-            viewportSize: viewportSize,
-            cameraTransform: state.transform.matrix,
-            projection: state.projection.makeClipView()
-        ) else {
-            return nil
-        }
-
-        return EditorMeshPicking.pick(
-            ray: ray,
-            world: world,
-            authoredEntities: entitiesByEditorID,
-            editorIDs: editorIDsByEntityID.merging(csgPreview.pickingIDs(in: self), uniquingKeysWith: { first, _ in first }),
-            cameraID: cameraEntityID
-        )
     }
 }
 
@@ -1975,12 +2106,21 @@ extension EditorSceneViewportModel {
         } else if typeName == EditorBuiltInComponentType.model3DSource {
             graphFields = EditorShaderGraphFields.modelFields(in: payload)
         } else { graphFields = [] }
-        let inspectedFields = (descriptor.fields + graphFields).compactMap { field -> EditorComponentField? in
+        let shaderFields: [EditorComponentField]
+        if typeName == EditorBuiltInComponentType.sprite || typeName == EditorBuiltInComponentType.camera {
+            shaderFields = EditorShaderFields.parameters(in: payload, root: sceneResourceRootURL, camera: typeName == EditorBuiltInComponentType.camera)
+        } else {
+            shaderFields = []
+        }
+        let inspectedFields = (descriptor.fields + graphFields + shaderFields).compactMap { field -> EditorComponentField? in
             if typeName == EditorBuiltInComponentType.sprite {
                 return EditorSpriteLayoutFields.isVisible(field, in: payload) ? field : nil
             }
             if typeName == EditorBuiltInComponentType.model3DSource {
                 return EditorComponentRegistry.modelFieldForInspector(field, in: payload, supportsStaticMeshCollision: supportsStaticMeshCollision)
+            }
+            if typeName == EditorBuiltInComponentType.globalIlluminationOccluder3D {
+                return EditorComponentRegistry.occluderFieldForInspector(field, in: payload)
             }
             return field
         }

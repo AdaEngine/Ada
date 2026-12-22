@@ -4,6 +4,16 @@ import Testing
 
 @Suite("Studio portable projects")
 struct StudioDocumentTests {
+    @Test func gameUIIsPortable() {
+        for component in ["AdaUI.UIComponent", "AdaScene.ScriptableComponents"] {
+            #expect(StudioRuntimeCapabilities.components.contains(component))
+        }
+        for path in ["Assets/UI/Battle.ui", "Assets/Fonts/Battle.ttf", "Assets/Fonts/Title.otf"] {
+            #expect(StudioSnapshot.validPath(path))
+        }
+        #expect(!StudioSnapshot.validPath("Sources/External.ttf"))
+    }
+
     @Test func fastJSONValuesPreserveCodableSemantics() throws {
         for json in [
             "null", "true", "false", "0", "1", "-1", "1.0", "-0.0", "1.5", "1e30",
@@ -18,6 +28,27 @@ struct StudioDocumentTests {
     @Test func webPlayerAcceptsTheStudio2DMeshComponent() {
         // Studio authors 2D meshes as AdaSprite.Mesh2D; Web Run rejects scene components missing from this set.
         #expect(StudioRuntimeCapabilities.components.contains("AdaSprite.Mesh2D"))
+    }
+
+    @Test func webPlayerAcceptsTheStudioSpotLightAnimationPlaybackAndPhysicsBody3DComponents() {
+        // All are decoded by the Player (spec 020); a capability without a Player decoder must not be listed.
+        for name in ["AdaScene.SpotLightComponent", "AdaScene.ModelAnimationPlayback3DComponent", "AdaPhysics.PhysicsBody3DComponent"] {
+            #expect(StudioRuntimeCapabilities.components.contains(name))
+        }
+    }
+
+    @Test func everyStudioCapabilityHasAWebPlayerDecodeCase() throws {
+        // A capability the Player cannot decode would let the browser menu add a component that fails Play.
+        var directory = URL(fileURLWithPath: #filePath)
+        while !FileManager.default.fileExists(atPath: directory.appendingPathComponent("Tools/AdaWebPlayer/PlayerSceneComponents.swift").path) {
+            let parent = directory.deletingLastPathComponent()
+            try #require(parent != directory, "Tools/AdaWebPlayer was not found above the test file")
+            directory = parent
+        }
+        let source = try String(contentsOf: directory.appendingPathComponent("Tools/AdaWebPlayer/PlayerSceneComponents.swift"), encoding: .utf8)
+        for name in StudioRuntimeCapabilities.components.sorted() {
+            #expect(source.contains("\"\(name)\""), "\(name) has no case in PlayerSceneComponents.prepare")
+        }
     }
 
     @Test func agentProjectSourcePaths() {

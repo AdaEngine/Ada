@@ -56,6 +56,38 @@
         }
 
         #if os(macOS)
+            @Test
+            func metalPresentationLeavesTheBridgeAvailableButHoldsTheBackbuffer() async throws {
+                let capabilities = try DeviceCapabilities(maxBufferSize: 4096, maxTextureDimension2D: 64)
+                let backend = HeldSubmissionBackend(capabilities: capabilities)
+                let context = SAGAContext(
+                    capabilities: capabilities,
+                    supportsPresentation: true,
+                    shaderOutput: .msl,
+                    debugErrors: false,
+                    makeDevice: { try await Device.make(backend: backend) }
+                )
+                let window = SAGAWindow(
+                    context: context,
+                    windowId: WindowID(),
+                    size: SizeInt(width: 16, height: 16),
+                    scaleFactor: 1,
+                    pixelFormat: .bgra8,
+                    waitsForPresentation: true
+                )
+                let backbuffer = try #require(window.currentBackbuffer())
+                window.present(backbuffer)
+                let advanced = BackendCompletion()
+                context.queue.enqueueCleanup { await advanced.finish(.success(())) }
+                let didAdvance: Void? = try? await advanced.wait(timeout: .seconds(1))
+                #expect(didAdvance != nil, "Presentation blocked later queue work")
+                #expect(window.currentBackbuffer() == nil)
+                await backend.release.finish(.success(()))
+                await context.queue.drain()
+                #expect(window.currentBackbuffer() === backbuffer)
+                #expect(context.errorLog.all.isEmpty)
+            }
+
             @MainActor
             @Test
             func metalWindowDoesNotQueueAnotherFrameWhilePresentationIsPending() async throws {
@@ -78,6 +110,36 @@
                     "Metal must apply backpressure while a window presentation is pending"
                 )
 
+                await release.finish(.success(()))
+                await backend.context.queue.drain()
+                #expect(swapchain.getNextDrawable(backend.renderDevice) != nil)
+                try backend.destroyWindow(windowID)
+                await backend.context.queue.drain()
+            }
+
+            @MainActor
+            @Test
+            func metalPlayerCapsOutstandingFramesAtTwo() async throws {
+                let backend = try SAGAMetalRenderBackend()
+                let windowID = WindowID()
+                let size = SizeInt(width: 16, height: 16)
+                let view = MTKView(frame: CGRect(x: 0, y: 0, width: 16, height: 16))
+                do {
+                    let mode = unsafe RenderEngine.presentationMode
+                    defer { unsafe RenderEngine.presentationMode = mode }
+                    unsafe RenderEngine.presentationMode = .synchronizedLatest
+                    try backend.createWindow(windowID, for: view, size: size)
+                }
+                let swapchain = try #require(backend.renderDevice.createSwapchain(from: windowID))
+                let release = BackendCompletion()
+                backend.context.queue.enqueueCleanup {
+                    try await release.wait(timeout: .seconds(5))
+                }
+                for _ in 0..<2 {
+                    let drawable = try #require(swapchain.getNextDrawable(backend.renderDevice))
+                    try drawable.present()
+                }
+                #expect(swapchain.getNextDrawable(backend.renderDevice) == nil)
                 await release.finish(.success(()))
                 await backend.context.queue.drain()
                 #expect(swapchain.getNextDrawable(backend.renderDevice) != nil)

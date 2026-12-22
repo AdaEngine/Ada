@@ -66,6 +66,10 @@ struct MobileEditorAgentSettingsScreen: View {
                 }
                 MobileEditorCard {
                     VStack(alignment: .leading, spacing: 12) {
+                        MobileChatGPTPlanSettings {
+                            switchProvider(to: .chatGPTPlan)
+                            showModelPicker()
+                        }
                         Text(L10n.text("Codex authorization"))
                             .font(MobileEditorFont.navigationFont(size: 20))
                             .foregroundColor(theme.editorColors.text)
@@ -208,7 +212,7 @@ struct MobileEditorAgentSettingsScreen: View {
         switch modelStore.selectedProvider {
         case .codex: .codex
         case .api: URL(string: apiURL)?.host == "api.openai.com" ? .openAI : nil
-        case .ada: nil
+        case .ada, .chatGPTPlan: nil
         }
     }
 

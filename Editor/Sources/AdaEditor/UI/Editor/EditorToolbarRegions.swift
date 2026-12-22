@@ -6,6 +6,8 @@ struct EditorTopToolbarRegion: View {
     let isRunDestinationMenuPresented: Bool
     let onToggleRunDestinationMenu: () -> Void
     let onToggleProjectSwitcher: () -> Void
+    var sessionPanelPresented = false
+    var onToggleSessionPanel: (() -> Void)?
 
     var body: some View {
         EditorTopToolbar(
@@ -14,7 +16,7 @@ struct EditorTopToolbarRegion: View {
             isRunDestinationMenuPresented: isRunDestinationMenuPresented,
             viewModel: viewModel.toolbar,
             runDestination: viewModel.selectedRunDestination,
-            isRunEnabled: canRun,
+            isRunEnabled: viewModel.canRunFromToolbar,
             isStopEnabled: viewModel.isProjectRunning,
             onToggleRunDestinationMenu: onToggleRunDestinationMenu,
             onToggleProjectSwitcher: onToggleProjectSwitcher,
@@ -24,15 +26,34 @@ struct EditorTopToolbarRegion: View {
             onOpenCloud: { viewModel.presentSettings(.general) },
             interface: viewModel.interface,
             buildTargets: viewModel.project == nil ? nil : viewModel.buildTargets,
-            canChangeBuildTarget: viewModel.canChangeBuildTarget
+            canChangeBuildTarget: viewModel.canChangeBuildTarget,
+            sessionPanelPresented: sessionPanelPresented,
+            onToggleSessionPanel: onToggleSessionPanel,
+            cinematicOpen: viewModel.cinematic.isOpen && viewModel.showBottomPanel && viewModel.toolStrip.activeLeftBottomTool == "animator",
+            onOpenCinematic: cinematicAction,
+            onMovieSettings: movieSettingsAction
         )
     }
-    private var canRun: Bool {
-        if viewModel.movieMaker.isBusy { return false }
-        if viewModel.selectedRunDestination == .player {
-            return !viewModel.isAdaPlayerBusy
+    private var canShowCinematic: Bool {
+        #if os(macOS) || os(Windows) || os(Linux)
+        viewModel.project != nil
+        #else
+        false
+        #endif
+    }
+
+    private var cinematicAction: (() -> Void)? {
+        guard canShowCinematic else {
+            return nil
         }
-        return !viewModel.isProjectRunning
+        return { viewModel.openCinematicPanel() }
+    }
+
+    private var movieSettingsAction: (() -> Void)? {
+        guard canShowCinematic else {
+            return nil
+        }
+        return { viewModel.presentSettings(.project, page: EditorSettingsPage.movieMaker) }
     }
 
     private var debugAction: (() -> Void)? {

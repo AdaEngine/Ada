@@ -18,6 +18,7 @@ import Math
 public struct UIViewUniform: Resource {
     public var viewProjectionMatrix: Transform3D = .identity
     private var bufferedViews = FrameUniformCache3D<GlobalViewUniform>()
+    var panelPass = WorldPanelPass()
 
     public init() {}
 
@@ -58,12 +59,14 @@ public struct UIRenderNode: RenderNode {
     @ResMut<GlassBackgroundTexture>
     private var glassBackground
 
+    private let spatialOnly: Bool
     private let isWindowOverlay: Bool
     public let inputResources: [RenderSlot]
 
     public init() { self.init(isWindowOverlay: false) }
 
-    init(isWindowOverlay: Bool) {
+    init(isWindowOverlay: Bool, spatialOnly: Bool = false) {
+        self.spatialOnly = spatialOnly
         self.isWindowOverlay = isWindowOverlay
         self.inputResources = isWindowOverlay ? [] : [RenderSlot(name: InputNode.view, kind: .entity)]
     }
@@ -78,21 +81,87 @@ public struct UIRenderNode: RenderNode {
         var activeViews: [Entity.ID] = []
         query.forEach { _, _, _, _, source in activeViews.append(source.entityId) }
         uiViewUniform.retainViews(activeViews)
+        uiViewUniform.panelPass.uniforms.retainViews(activeViews)
     }
 
     public func execute(
         context: inout Context,
         renderContext: AdaRender.RenderContext
     ) async throws -> [AdaRender.RenderSlotValue] {
+        if spatialOnly, let targets = context.world.getResource(SpatialUITargets.self) {
+            guard !targets.textures.isEmpty || !targets.draws.isEmpty else {
+                return []
+            }
+            var rendered = false
+            try query.forEach { entity, camera, _, _, source in
+                guard camera.isActive, !rendered, !targets.textures.isEmpty else {
+                    return
+                }
+                rendered = true
+                let buffer = renderContext.commandQueue.makeCommandBuffer()
+                var leases: [UIGeometryBufferPool.Lease] = []
+                for (index, target) in targets.textures.enumerated() {
+                    let texture = target.value
+                    let bounds = Rect(x: 0, y: 0, width: Float(texture.width), height: Float(texture.height))
+                    let projection = Transform3D.createUIProjection(
+                        width: bounds.width,
+                        height: bounds.height,
+                        scaleFactor: texture.scaleFactor
+                    )
+                    let constants = uiViewUniform.write(
+                        makeUIViewUniform(projection: projection),
+                        view: source.entityId,
+                        pass: index + 2,
+                        device: renderDevice.renderDevice
+                    )
+                    let clear = OperationDescriptor(loadAction: .clear, storeAction: .store)
+                    let descriptor = RenderPassDescriptor(
+                        label: "Spatial AdaUI",
+                        colorAttachments: [.init(texture: texture, operation: clear, clearColor: .clear)],
+                        depthStencilAttachment: nil
+                    )
+                    let pass = buffer.beginRenderPass(descriptor)
+                    pass.setVertexBuffer(constants, offset: 0, slot: GlobalBufferIndex.viewUniform)
+                    pass.setViewport(bounds)
+                    for item in renderItems.items where item.windowId == target.key {
+                        leases.append(contentsOf: item.drawData.geometryLeases)
+                        try AnyDrawPass(item.drawPass).render(with: pass, world: context.world, view: entity, item: item)
+                    }
+                    pass.endRenderPass()
+                }
+                buffer.retainUIGeometry(leases)
+                buffer.commit()
+            }
+            if !targets.draws.isEmpty {
+                query.forEach { _, camera, target, uniform, source in
+                    guard camera.isActive else {
+                        return
+                    }
+                    uiViewUniform.panelPass.drawPanels(
+                        targets.draws,
+                        target: target,
+                        camera: camera,
+                        uniform: uniform,
+                        view: source.entityId,
+                        context: renderContext,
+                        device: renderDevice.renderDevice
+                    )
+                }
+            }
+            return []
+        }
         let view = context.viewEntity
         guard isWindowOverlay || view != nil else {
             return []
         }
 
         let overlayWindows = isWindowOverlay ? Set(renderItems.items.lazy.filter(\.isWindowOverlay).compactMap(\.windowId)) : []
+        // An offscreen game has no window: its overlay surface stands in for the one that would show the largest camera texture.
+        let viewportWindow = isWindowOverlay ? context.world.getResource(ViewportUIOverlayTarget.self)?.windowID : nil
+        let viewportCamera = viewportWindow == nil ? nil : largestTextureCamera()
         var drawnOverlayWindows: Set<WindowID> = []
         try query.forEach { entity, camera, target, _, source in
-            let targetWindowId = camera.targetWindowId(from: primaryWindowId)
+            let targetWindowId = entity.id == viewportCamera ? viewportWindow : camera.targetWindowId(from: primaryWindowId)
             if isWindowOverlay {
                 guard let targetWindowId, camera.isActive, target.outputTexture != nil, overlayWindows.contains(targetWindowId),
                     drawnOverlayWindows.insert(targetWindowId).inserted
@@ -123,26 +192,6 @@ public struct UIRenderNode: RenderNode {
                 texture = pictures.picture(for: source.entityId, size: SizeInt(width: output.width, height: output.height))
                 uiViewport = Rect(x: 0, y: 0, width: Float(texture.width), height: Float(texture.height))
                 pixelPerfectPresent = (layout, settings, pictures, pipelines)
-            }
-
-            let texWidth = texture.width
-            let texHeight = texture.height
-
-            // Snapshot main target for glass (must complete before glass fragments sample it).
-            if !isWindowOverlay && (glassBackground.texture == nil
-                || glassBackground.texture?.width != texWidth
-                || glassBackground.texture?.height != texHeight) {
-                glassBackground.texture = RenderTexture(
-                    size: SizeInt(width: texWidth, height: texHeight),
-                    scaleFactor: texture.scaleFactor,
-                    format: .bgra8,
-                    debugLabel: "GlassBackground",
-                    samplerDescription: SamplerDescriptor(
-                        minFilter: .linear,
-                        magFilter: .linear,
-                        mipFilter: .notMipmapped
-                    )
-                )
             }
 
             let commandBuffer = renderContext.commandQueue.makeCommandBuffer()
@@ -181,13 +230,7 @@ public struct UIRenderNode: RenderNode {
                 scaleFactor: effectiveScaleFactor
             )
 
-            // Update the UI view uniform buffer
-            let uiViewUniform = makeUIViewUniform(
-                projection: uiProjection
-            )
-            let viewConstants = self.uiViewUniform.write(
-                uiViewUniform, view: source.entityId, pass: isWindowOverlay ? 1 : 0, device: renderDevice.renderDevice
-            )
+            let viewUniform = makeUIViewUniform(projection: uiProjection)
 
             let uiRenderPassDescriptor = RenderPassDescriptor(
                 label: "UI Render Pass",
@@ -212,14 +255,14 @@ public struct UIRenderNode: RenderNode {
             )
 
             func blitMainTargetToGlassBackground(drawData: UIDrawData) {
-                guard let glassTex = glassBackground.texture else {
-                    return
-                }
+                // Only glass batches need a snapshot. An ordinary window must not evict another view's capture.
+                let size = SizeInt(width: texture.width, height: texture.height)
+                let glassTex = glassBackground.captureTarget(size: size, scaleFactor: texture.scaleFactor)
                 let region = GlassBackgroundCapture.region(
                     vertices: drawData.glassVertexBuffer.elements,
                     viewport: uiViewport,
                     scaleFactor: effectiveScaleFactor,
-                    textureSize: SizeInt(width: texWidth, height: texHeight)
+                    textureSize: size
                 )
                 let origin = Origin3D(x: Int(region.minX), y: Int(region.minY), z: 0)
                 let blitEncoder = commandBuffer.beginBlitPass(
@@ -240,6 +283,7 @@ public struct UIRenderNode: RenderNode {
             }
 
             var renderPass: RenderCommandEncoder?
+            var viewConstants: BufferData<GlobalViewUniform>?
             var geometryLeases: [UIGeometryBufferPool.Lease] = []
 
             for item in renderItems.items
@@ -255,8 +299,13 @@ public struct UIRenderNode: RenderNode {
                 }
 
                 if renderPass == nil {
+                    // A camera with no matching UI items needs no GPU view constants.
+                    let constants = viewConstants ?? uiViewUniform.write(
+                        viewUniform, view: source.entityId, pass: isWindowOverlay ? 1 : 0, device: renderDevice.renderDevice
+                    )
+                    viewConstants = constants
                     let activePass = commandBuffer.beginRenderPass(uiRenderPassDescriptor)
-                    activePass.setVertexBuffer(viewConstants, offset: 0, slot: GlobalBufferIndex.viewUniform)
+                    activePass.setVertexBuffer(constants, offset: 0, slot: GlobalBufferIndex.viewUniform)
                     activePass.setViewport(uiViewport)
                     renderPass = activePass
                 }
@@ -276,6 +325,9 @@ public struct UIRenderNode: RenderNode {
                 }
             }
 
+            guard renderPass != nil || pixelPerfectPresent != nil else {
+                return
+            }
             renderPass?.endRenderPass()
             commandBuffer.retainUIGeometry(geometryLeases)
             commandBuffer.commit()
@@ -284,12 +336,24 @@ public struct UIRenderNode: RenderNode {
         return []
     }
 
+    private func largestTextureCamera() -> Entity.ID? {
+        var largest: (camera: Entity.ID, area: Int)?
+        query.forEach { entity, camera, target, _, _ in
+            guard camera.isActive, case .texture = camera.renderTarget, let output = target.outputTexture,
+                output.width * output.height > largest?.area ?? 0
+            else {
+                return
+            }
+            largest = (entity.id, output.width * output.height)
+        }
+        return largest?.camera
+    }
+
     private func makeUIViewUniform(
         projection: Transform3D
     ) -> GlobalViewUniform {
         uiViewUniform.viewProjectionMatrix = projection
 
-        // Update the uniform buffer with UI projection
         let uniform = GlobalViewUniform(
             projectionMatrix: projection,
             viewProjectionMatrix: projection,

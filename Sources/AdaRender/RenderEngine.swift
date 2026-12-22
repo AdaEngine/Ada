@@ -213,7 +213,7 @@ extension RenderDevice {
 }
 
 extension RenderEngine {
-    package static func setupRenderEngine() throws {
+    package static func setupRenderEngine(isolation: isolated (any Actor)? = #isolation) throws {
         // Guard: only the first caller creates the engine; subsequent callers (e.g. SceneView
         // subworld) reuse the existing instance so the main window registration is preserved.
         guard unsafe Self.shared == nil else {
@@ -239,7 +239,7 @@ extension RenderEngine {
             #endif
         case .saga:
             #if SAGA_METAL && canImport(SAGAMetal)
-                renderBackend = try SAGAMetalRenderBackend()
+                renderBackend = try SAGAMetalRenderBackend(isolation: isolation)
             #elseif SAGA_RENDER && SAGA_NATIVE && (os(Windows) || os(Linux) || os(Android)) && canImport(SAGAVulkan) && canImport(SAGACompiler)
                 #if os(Windows)
                     renderBackend = try SAGANativeRenderBackend(windowsRenderer: .configured())

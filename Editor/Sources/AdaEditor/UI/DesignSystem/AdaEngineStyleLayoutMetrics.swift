@@ -75,7 +75,7 @@ struct AdaEngineStyleLayoutMetrics: Hashable {
             return 32
         }
         if isCompact {
-            return 72
+            return AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 136 : 72
         }
         return 200
     }
@@ -148,10 +148,10 @@ struct AdaEngineStyleLayoutMetrics: Hashable {
 
     var outputTabs: [String] {
         if size.width < 620 {
-            return ["Problems", "Output", "Performance"]
+            return ["Problems", "Output", "Performance"] + AdaEngineStyleContent.shaderTabs
         }
         if size.width < 900 {
-            return ["Problems", "Build", "Output", "Performance"]
+            return ["Problems", "Build", "Output", "Performance"] + AdaEngineStyleContent.shaderTabs
         }
         return AdaEngineStyleContent.outputTabs
     }

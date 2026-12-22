@@ -25,9 +25,26 @@ public struct SpatialGrip: Sendable {
 /// Replace before each frame. Missing grips release their objects, including on tracking loss.
 public struct SpatialInput: Resource {
     public var grips: [SpatialGrip]
+    /// Preserve both edges of a system gesture even when it fits between frames.
+    /// A grip that disappears without a terminal sample was interrupted.
+    package var transitions: [(grip: SpatialGrip, phase: SpatialPhase)] = []
 
     public init(grips: [SpatialGrip] = []) {
         self.grips = grips
+    }
+}
+
+/// Once the system has claimed a pinch, do not reacquire its ARKit tail as a new grab.
+package struct SpatialHandFilter {
+    private var claimed = Set<SpatialInteractor>()
+
+    package init() {}
+
+    package mutating func remaining(_ hands: [SpatialGrip], alongside input: SpatialInput) -> [SpatialGrip] {
+        claimed.formUnion(input.grips.map(\.interactor))
+        claimed.formUnion(input.transitions.map { $0.grip.interactor })
+        claimed.formIntersection(hands.map(\.interactor))
+        return hands.filter { !claimed.contains($0.interactor) }
     }
 }
 

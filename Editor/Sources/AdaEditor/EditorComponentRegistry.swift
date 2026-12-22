@@ -33,6 +33,7 @@ enum EditorBuiltInComponentType {
     static let pointLight3D = String(reflecting: PointLightComponent.self)
     static let spotLight3D = String(reflecting: SpotLightComponent.self)
     static let environment3D = String(reflecting: Environment3D.self)
+    static let globalIlluminationOccluder3D = String(reflecting: GlobalIlluminationOccluder3D.self)
     static let tileMap = String(reflecting: TileMapComponent.self)
 }
 
@@ -94,6 +95,7 @@ struct EditorComponentField: Equatable, Identifiable, Sendable {
     var enumerationLabels: [String: String] = [:]
     var minimumValue: Double?
     var numberRule: EditorInspectorNumberRule?
+    var shaderRole: EditorShaderFields.Role?
     var groupPath: [String] = []
 
     init(key: String, label: String, kind: EditorComponentFieldKind, isEditable: Bool = true, groupPath: [String] = []) {
@@ -105,11 +107,17 @@ struct EditorComponentField: Equatable, Identifiable, Sendable {
     }
 
     func displayValue(in payload: EditorComponentPayload) -> String {
+        if shaderRole != nil {
+            return EditorShaderFields.display(self, in: payload)
+        }
         if coding == .shaderGraphValue {
             return EditorShaderGraphFields.display(self, in: payload)
         }
         if coding == .spriteAnchorPreset {
             return EditorSpriteLayoutFields.anchorPreset(in: payload)
+        }
+        if coding == .optionalBool {
+            return optionalBoolDisplayValue(in: payload)
         }
         let value = storedValue(in: payload) ?? defaultValue
         if coding == .spriteSize, case let .object(dimensions) = value {
@@ -141,6 +149,13 @@ struct EditorComponentField: Equatable, Identifiable, Sendable {
         guard isEditable else {
             return
         }
+        if shaderRole != nil {
+            EditorShaderFields.write(rawValue, field: self, to: &payload)
+            return
+        }
+        if coding == .shaderGraphPath, !rawValue.isEmpty, EditorShaderFields.reference(payload) != nil {
+            return
+        }
         if coding == .shaderGraphPath || coding == .shaderGraphValue {
             EditorShaderGraphFields.write(rawValue, field: self, to: &payload)
             return
@@ -151,6 +166,10 @@ struct EditorComponentField: Equatable, Identifiable, Sendable {
         }
         if coding == .spriteImageMode {
             EditorSpriteLayoutFields.writeImageMode(rawValue, to: &payload)
+            return
+        }
+        if coding == .optionalBool {
+            writeOptionalBool(rawValue, to: &payload)
             return
         }
         if key == "anchor" {
@@ -174,7 +193,7 @@ struct EditorComponentField: Equatable, Identifiable, Sendable {
         }
         switch coding {
         case .standard, .spriteSize: break
-        case .spriteImageMode, .spriteAnchorPreset, .shaderGraphPath, .shaderGraphValue: return
+        case .spriteImageMode, .spriteAnchorPreset, .shaderGraphPath, .shaderGraphValue, .optionalBool: return
         case .enumCase: value = .object([value.stringValue: .object([:])])
         case .json:
             guard let decoded = try? JSONDecoder().decode(EditorSceneValue.self, from: Data(rawValue.utf8)) else {
@@ -302,6 +321,7 @@ enum EditorComponentRegistry {
         pointLight3DDescriptor,
         spotLight3DDescriptor,
         environment3DDescriptor,
+        globalIlluminationOccluder3DDescriptor,
         tileMapDescriptor,
         sceneInstanceDescriptor,
         uiComponentDescriptor,
@@ -319,6 +339,7 @@ enum EditorComponentRegistry {
         }
         DisplayLayout.registerRuntimeType()
         Decal3DSource.registerComponent()
+        GlobalIlluminationOccluder3D.registerComponent()
         RuntimeTypeRegistry.registerComponent(ParticleEmitter.self, names: ["ParticleEmitter"])
         RuntimeTypeRegistry.registerComponent(ParticleEmitter3D.self, names: ["ParticleEmitter3D"])
         AssetsManager.registerAssetType(ParticleEffect.self)
@@ -528,6 +549,7 @@ extension EditorComponentRegistry {
                 pixelHeight,
                 pixelMode,
                 pixelBorder,
+                EditorShaderFields.path(camera: true),
             ]
         }(),
         makeDefaultPayload: {
@@ -586,7 +608,7 @@ extension EditorComponentRegistry {
             EditorComponentField(key: "flipY", label: "Flip Y", kind: .bool),
             EditorComponentField(key: "texture", label: "Texture", kind: .assetReference),
             EditorSpriteLayoutFields.sizeField,
-        ] + EditorSpriteLayoutFields.fields + [EditorShaderGraphFields.path],
+        ] + EditorSpriteLayoutFields.fields + [EditorShaderGraphFields.path, EditorShaderFields.path(camera: false)],
         makeDefaultPayload: {
             [
                 "texture": .null,
@@ -731,6 +753,28 @@ extension EditorComponentRegistry {
         }
     )
 
+    static let worldUIFields: [EditorComponentField] = {
+        func number(_ key: String, _ label: String, _ value: Double) -> EditorComponentField {
+            var field = EditorComponentField(key: key, label: label, kind: .float)
+            field.minimumValue = 0.000001
+            field.defaultValue = .double(value)
+            return field
+        }
+        var facing = EditorComponentField(key: "billboard", label: "Billboard", kind: .enumeration(["none", "camera"]))
+        facing.enumerationLabels = ["none": "None", "camera": "Face Camera"]
+        facing.defaultValue = .string("none")
+        var depth = EditorComponentField(key: "depthTest", label: "Depth Test", kind: .bool)
+        depth.defaultValue = .bool(true)
+        var interactive = EditorComponentField(key: "interactive", label: "Interactive", kind: .bool)
+        interactive.defaultValue = .bool(true)
+        return [
+            number("width", "Width (m)", 0.2),
+            number("height", "Height (m)", 0.1),
+            number("pointsPerMeter", "Points per Meter", 1000),
+            facing, depth, interactive
+        ]
+    }()
+
     private static let uiComponentDescriptor = EditorComponentDescriptor(
         typeName: EditorBuiltInComponentType.uiComponent,
         displayName: "UI Component",
@@ -740,12 +784,18 @@ extension EditorComponentRegistry {
         fields: [
             .init(key: "kind", label: "Source", kind: .enumeration(["ui", "script", "swiftView"])),
             .init(key: "path", label: "UI / AdaScript file", kind: .string),
+            {
+                var mode = EditorComponentField(key: "behaviour", label: "Render Mode", kind: .enumeration(["overlay", "default", "worldSpace"]))
+                mode.enumerationLabels = ["overlay": "Overlay", "default": "Default", "worldSpace": "World Space"]
+                mode.defaultValue = .string("overlay")
+                return mode
+            }()
+        ] + worldUIFields + [
             .init(key: "identifier", label: "View identifier", kind: .string),
             .init(key: "contextName", label: "Data context", kind: .string),
             .init(key: "inputs", label: "Inputs (JSON)", kind: .string),
             .init(key: "scriptBindings", label: "Script field bindings", kind: .string),
-            .init(key: "scriptActions", label: "Script action bindings", kind: .string),
-            .init(key: "behaviour", label: "Behaviour", kind: .enumeration(["overlay", "default"])),
+            .init(key: "scriptActions", label: "Script action bindings", kind: .string)
         ],
         makeDefaultPayload: {
             [
@@ -754,20 +804,7 @@ extension EditorComponentRegistry {
             ]
         },
         decode: { payload in
-            let inputsText = payload["inputs"]?.stringValue ?? "{}"
-            let inputs = try JSONDecoder().decode([String: UIValue].self, from: Data(inputsText.utf8))
-            let bindings = try JSONDecoder().decode([String: UIScriptFieldBinding].self, from: Data((payload["scriptBindings"]?.stringValue ?? "{}").utf8))
-            let actions = try JSONDecoder().decode([String: UIScriptActionBinding].self, from: Data((payload["scriptActions"]?.stringValue ?? "{}").utf8))
-            let source = UIComponentSource(
-                kind: UIComponentSource.Kind(rawValue: payload["kind"]?.stringValue ?? "ui") ?? .ui,
-                path: payload["path"]?.stringValue ?? "",
-                identifier: payload["identifier"]?.stringValue ?? "",
-                contextName: payload["contextName"]?.stringValue ?? "",
-                inputs: inputs,
-                scriptBindings: bindings,
-                scriptActions: actions
-            )
-            return UIComponent(source: source, behaviour: UIComponent.Behaviour(rawValue: payload["behaviour"]?.stringValue ?? "overlay") ?? .overlay)
+            try JSONDecoder().decode(UIComponent.self, from: JSONEncoder().encode(payload))
         }
     )
 

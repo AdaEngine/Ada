@@ -19,9 +19,18 @@ enum AdaEngineStyleContent {
         EditorToolStripItem(identifier: "debug", title: "Debug", icon: "\u{E868}"),
         EditorToolStripItem(identifier: "animator", title: "Animator", icon: "\u{E71C}"),
     ]
+    /// Tweaks is a desktop tool.
+    private static var tweakTools: [EditorToolStripItem] {
+        #if os(macOS) || os(Windows) || os(Linux)
+            [EditorToolStripItem(identifier: "tweaks", title: "Tweaks", icon: "\u{E429}")]
+        #else
+            []
+        #endif
+    }
     static let rightSidebarTools = [
         EditorToolStripItem(identifier: "agentChat", title: "Agent Chat", icon: "\u{E65F}"),
         EditorToolStripItem(identifier: "inspector", title: "Inspector", icon: "\u{E88E}"),
+    ] + tweakTools + [
         EditorToolStripItem(
             identifier: "projectDependencies",
             title: "Project Dependencies",
@@ -92,7 +101,12 @@ enum AdaEngineStyleContent {
     static let aiChips = ["Refactor current scene", "Optimize render batches", "Auto-light"]
     static let inspectorScript = "DynamicBouncer.ada"
     static let inspectorScriptDescription = "Object bounces on contact"
-    static let outputTabs = ["Problems", "Build", "Tests", "References", "Output", "Performance"]
+    static let outputTabs = ["Problems", "Build", "Tests", "References", "Output", "Performance"] + shaderTabs
+    #if os(macOS) || os(Windows) || os(Linux)
+        static let shaderTabs = ["Shader Editor"]
+    #else
+        static let shaderTabs: [String] = []
+    #endif
     static let logLines: [String] = []
 }
 
@@ -119,16 +133,10 @@ struct EditorWindowContentView: View {
                     viewModel: viewModel,
                     projectSwitcher: projectSwitcher,
                     isRunDestinationMenuPresented: isRunDestinationMenuPresented,
-                    onToggleRunDestinationMenu: {
-                        projectSwitcher.dismiss()
-                        viewModel.buildTargets.isMenuPresented = false
-                        isRunDestinationMenuPresented.toggle()
-                    },
-                    onToggleProjectSwitcher: {
-                        isRunDestinationMenuPresented = false
-                        viewModel.buildTargets.isMenuPresented = false
-                        projectSwitcher.toggle()
-                    }
+                    onToggleRunDestinationMenu: toggleRunDestinationMenu,
+                    onToggleProjectSwitcher: toggleProjectPicker,
+                    sessionPanelPresented: viewModel.isSessionPanelPresented,
+                    onToggleSessionPanel: sessionPanelAction
                 )
                 .onAppear {
                     viewModel.startEditorSessionIfNeeded()
@@ -168,6 +176,7 @@ struct EditorWindowContentView: View {
             )
             .foregroundColor(theme.editorColors.text)
             .environment(\.metrics, metrics)
+            .environment(\.cinematicPreview, viewModel.cinematic)
             .overlay(anchor: .bottomTrailing) {
                 EditorNotificationOverlay(model: viewModel, size: geometry.size)
             }
@@ -223,6 +232,24 @@ struct EditorWindowContentView: View {
                     onAndroidSettings: { viewModel.presentSettings(.buildExport, page: "ANDROID") }
                 )
             }
+            #if os(macOS) || os(Windows)
+            .overlay(anchor: .topTrailing) {
+                if viewModel.isSessionPanelPresented {
+                    ScrollView(.vertical, showsIndicators: true) {
+                        EditorSessionPanel(
+                            project: viewModel.projectURL,
+                            workbench: viewModel.workbench,
+                            openSignIn: { viewModel.presentSettings(.general) },
+                            close: { viewModel.isSessionPanelPresented = false }
+                        )
+                    }
+                    .frame(width: min(380, max(0, geometry.size.width - 16)))
+                    .frame(maxHeight: max(0, geometry.size.height - metrics.topToolbarHeight - 14))
+                    .offset(x: -8, y: metrics.topToolbarHeight + 4)
+                    .zIndex(29)
+                }
+            }
+            #endif
             .overlay(anchor: .topTrailing) {
                 if viewModel.buildTargets.isMenuPresented {
                     ZStack(anchor: .topTrailing) {
@@ -245,6 +272,31 @@ struct EditorWindowContentView: View {
         .overlay {
             EditorAgentActivityOverlay(state: viewModel.agent.activityState, activityID: viewModel.agent.lastActivityID)
         }
+    }
+
+    private var sessionPanelAction: (() -> Void)? {
+        #if os(macOS) || os(Windows)
+        return {
+            isRunDestinationMenuPresented = false
+            viewModel.buildTargets.isMenuPresented = false
+            projectSwitcher.dismiss()
+            viewModel.isSessionPanelPresented = true
+        }
+        #else
+        return nil
+        #endif
+    }
+
+    private func toggleProjectPicker() {
+        isRunDestinationMenuPresented = false
+        viewModel.buildTargets.isMenuPresented = false
+        projectSwitcher.toggle()
+    }
+
+    private func toggleRunDestinationMenu() {
+        projectSwitcher.dismiss()
+        viewModel.buildTargets.isMenuPresented = false
+        isRunDestinationMenuPresented.toggle()
     }
 
     var body: some View {
@@ -339,6 +391,14 @@ struct EditorWindowContentView: View {
                 viewModel.retireUnavailableStudioToolLaunchers(old, new)
             }
             .keyboardShortcuts(editorKeyboardShortcuts)
+            .onChange(of: viewModel.isSessionPanelPresented) { _, isPresented in
+                guard isPresented else {
+                    return
+                }
+                isRunDestinationMenuPresented = false
+                viewModel.buildTargets.isMenuPresented = false
+                projectSwitcher.dismiss()
+            }
             #if os(macOS) || os(Windows) || os(Linux)
                 .onChange(of: viewModel.settingsPresentationToken) { _, _ in
                     guard let section = viewModel.requestedSettingsSection else {
@@ -379,7 +439,18 @@ struct EditorWindowContentView: View {
                     forward: { [weak viewModel] in viewModel?.navigateForward() }
                 )
             }
+            .onChange(of: viewModel.projectURL) { previous, current in
+                if let previous, previous != current {
+                    EditorSessionController.shared.endHosting(project: previous)
+                }
+            }
             .onDisappear {
+                if let project = viewModel.projectURL {
+                    EditorSessionController.shared.endHosting(project: project)
+                }
+                #if os(macOS) || os(Windows)
+                    if viewModel.buildingWindowPlayer || viewModel.windowPlayer != nil { viewModel.cancelWorkspaceCommand() }
+                #endif
                 viewModel.terminals.stop()
                 viewModel.tests.stopDiscovery()
                 EditorAgentMCPTools.shared.deactivate(viewModel)
@@ -397,20 +468,22 @@ struct EditorWindowContentView: View {
                 EditorNavigationMouseShortcutMonitor.shared.stop()
             }
             .debugOverlay(viewModel.showsDebugOverlay ?? .off)
+            // Last, so panels and dialogs get it too: without it text carets take the system accent colour.
+            .theme(.adaEditor)
     }
 
     private var editorKeyboardShortcuts: [KeyboardShortcutAction] {
-        let shortcuts = EditorHistoryShortcuts.actions { EditorMenuCommandRouter.shared.perform($0) } + [
-            KeyboardShortcutAction(.f, modifiers: .command) {
+        var shortcuts = EditorHistoryShortcuts.actions { EditorMenuCommandRouter.shared.perform($0) } + [
+            KeyboardShortcutAction(.f, modifiers: .command, exactModifiers: true) {
                 _ = viewModel.handleMenuCommand(.findInFile)
             },
-            KeyboardShortcutAction(.s, modifiers: .command) {
+            KeyboardShortcutAction(.s, modifiers: .command, exactModifiers: true) {
                 viewModel.saveActiveDocument()
             },
-            KeyboardShortcutAction(.leftBracket, modifiers: .command) {
+            KeyboardShortcutAction(.leftBracket, modifiers: .command, exactModifiers: true) {
                 viewModel.navigateBack()
             },
-            KeyboardShortcutAction(.rightBracket, modifiers: .command) {
+            KeyboardShortcutAction(.rightBracket, modifiers: .command, exactModifiers: true) {
                 viewModel.navigateForward()
             },
             KeyboardShortcutAction(.plus, modifiers: .command) {
@@ -438,16 +511,55 @@ struct EditorWindowContentView: View {
                 viewModel.workbench.resetCodeFontSize()
             },
         ]
+        #if os(macOS) || os(Windows) || os(Linux)
+            shortcuts += [
+                EditorWorkspaceShortcut.projectPicker.action(toggleProjectPicker),
+                EditorWorkspaceShortcut.mode.action {
+                    viewModel.interface.mode = viewModel.interface.mode == .editor ? .agent : .editor
+                },
+                EditorWorkspaceShortcut.signIn.action {
+                    EditorCloudAccount.shared.openFromToolbar {
+                        viewModel.presentSettings(.general)
+                    }
+                },
+                EditorWorkspaceShortcut.runDestination.action(toggleRunDestinationMenu),
+                EditorWorkspaceShortcut.runTarget.action {
+                    if viewModel.canRunFromToolbar { viewModel.runFromToolbar() }
+                },
+                EditorWorkspaceShortcut.debugTarget.action {
+                    guard viewModel.canRunFromToolbar, viewModel.selectedRunDestination != .player,
+                          viewModel.selectedRunDestination != .android, viewModel.selectedRunDestination != .visionOS else { return }
+                    viewModel.debugSelectedTarget()
+                },
+                EditorWorkspaceShortcut.stopTarget.action {
+                    if viewModel.isProjectRunning { viewModel.stopFromToolbar() }
+                },
+            ]
+            for item in viewModel.toolStrip.leftTopTools {
+                if let shortcut = EditorWorkspaceShortcut.toolStrip[item.identifier] {
+                    shortcuts.append(shortcut.action { viewModel.activateLeftTopTool(item) })
+                }
+            }
+            for item in viewModel.toolStrip.leftBottomTools {
+                if let shortcut = EditorWorkspaceShortcut.toolStrip[item.identifier] {
+                    shortcuts.append(shortcut.action { viewModel.activateLeftBottomTool(item) })
+                }
+            }
+            for item in viewModel.toolStrip.rightTools {
+                if let shortcut = EditorWorkspaceShortcut.toolStrip[item.identifier] {
+                    shortcuts.append(shortcut.action { viewModel.activateRightTool(item) })
+                }
+            }
+        #endif
         #if os(Windows)
-            // Shortcut matching accepts extra modifiers, so handle the more specific close commands first.
             return shortcuts + [
-                KeyboardShortcutAction(.w, modifiers: [.control, .shift]) {
+                KeyboardShortcutAction(.w, modifiers: [.control, .shift], exactModifiers: true) {
                     EditorMenuCommandRouter.shared.perform(.closeEditor)
                 },
-                KeyboardShortcutAction(.w, modifiers: [.control, .alt]) {
+                KeyboardShortcutAction(.w, modifiers: [.control, .alt], exactModifiers: true) {
                     viewModel.handleMenuCommand(.closeAllEditorTabs)
                 },
-                KeyboardShortcutAction(.w, modifiers: .control) {
+                KeyboardShortcutAction(.w, modifiers: .control, exactModifiers: true) {
                     viewModel.handleMenuCommand(.closeEditorTab)
                 },
             ]
@@ -591,6 +703,13 @@ struct EditorRightSidebarContent: View {
             EditorStudioToolDestinationView(model: viewModel, launcher: launcher).id(launcher.id)
         } else if viewModel.toolStrip.activeRightTool == "agentChat" {
             EditorAgentSidebar(viewModel: viewModel.agent, onOpenCatalog: { viewModel.presentSettings(.agent) })
+        } else if viewModel.toolStrip.activeRightTool == "tweaks" {
+            EditorTweaksSidebar(
+                model: viewModel.tweaks,
+                isPlaying: viewModel.playModeState.isPlaying,
+                onAskAgent: { viewModel.draftAgentRequest($0) },
+                onOpenScene: { viewModel.openScene(atRelativePath: $0) }
+            )
         } else if viewModel.toolStrip.activeRightTool == "studioTools" {
             EditorStudioToolsSidebar(
                 host: viewModel.studioTools,

@@ -25,8 +25,8 @@ enum CortaoOccluderTable {
         let angle: Float = Float(index) * 2.3999632
         let fraction: Float = (Float(index) + 0.5) / Float(rayCount)
         let radius: Float = fraction.squareRoot()
-        let x = Math.cos(angle) * radius
-        let y = Math.sin(angle) * radius
+        let x: Float = Math.cos(angle) * radius
+        let y: Float = Math.sin(angle) * radius
         let z: Float = (1 - fraction).squareRoot()
         return SIMD3<Float>(x, y, z)
     }

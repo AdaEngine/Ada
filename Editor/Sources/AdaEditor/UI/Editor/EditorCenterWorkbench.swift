@@ -50,7 +50,7 @@ struct EditorCenterWorkbench: View {
         return EditorStudioToolsPlatform.usesTouchLayout && studioTools?.pluginLibraries.isEmpty == false ? max(44, height) : height
     }
 
-    @State private var previewResizeState = EditorPreviewResizeState()
+    private var previewResizeState: EditorPreviewResizeState { viewModel.previewCanvas.settings.split }
     @State private var draggedTabID: String?
     @State private var dropTargetTabID: String?
     @State private var studioToolFocusTarget: String?
@@ -770,33 +770,34 @@ extension EditorCenterWorkbench {
         case .hidden:
             codeFileView(document: document)
         default:
-            GeometryReader { geometry in
-                EditorPreviewPanelsLayout(state: previewResizeState) {
-                    codeFileView(document: document)
-                        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-                    EditorPreviewPanel(
-                        status: viewModel.previewStatus,
-                        selectedPreviewID: viewModel.selectedPreviewID,
-                        retainedPreviewView: viewModel.loadedPreview?.view,
-                        onSelectPreview: { declaration in
-                            onSelectPreview?(declaration)
-                        },
-                        onRebuild: {
-                            onRebuildPreview?()
-                        },
-                        onHide: {
-                            onHidePreview?()
-                        },
-                        onShowBuildOutput: {
-                            onShowPreviewBuildOutput?()
-                        }
-                    )
-                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-                    previewResizeHandle(availableWidth: geometry.size.width)
+            switch viewModel.previewCanvas.placement {
+            case .detached:
+                codeFileView(document: document)
+            case .expanded:
+                previewPanel
+            case .inline:
+                GeometryReader { geometry in
+                    EditorPreviewPanelsLayout(state: previewResizeState) {
+                        codeFileView(document: document)
+                            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+                        previewPanel
+                            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+                        previewResizeHandle(availableWidth: geometry.size.width)
+                    }
+                    .frame(width: geometry.size.width, height: geometry.size.height, alignment: .leading)
                 }
-                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .leading)
             }
         }
+    }
+
+    private var previewPanel: some View {
+        EditorPreviewPanel(
+            workbench: viewModel,
+            onSelectPreview: { onSelectPreview?($0) },
+            onRebuild: { onRebuildPreview?() },
+            onHide: { onHidePreview?() },
+            onShowBuildOutput: { onShowPreviewBuildOutput?() }
+        )
     }
 
     private func previewResizeHandle(availableWidth: Float) -> some View {
@@ -809,8 +810,12 @@ extension EditorCenterWorkbench {
     }
 
     private func codeFileView(document: EditorTextDocument) -> some View {
-        EditorCodeFileView(
-            document: document,
+        let session = EditorSessionController.shared
+        let sharedFile = session.sharesHostText(path: document.relativePath, workbench: viewModel)
+        let draftPath = document.absolutePath
+        let pendingDrafts = draftPath.flatMap { session.hostTextDrafts[$0] } ?? []
+        return EditorCodeFileView(
+            document: sharedCodeDocument(document, session: session, sharedFile: sharedFile),
             text: viewModel.textDocumentBinding(documentID: document.id),
             fontSize: viewModel.codeFontSize,
             fontFamily: viewModel.codeFontFamily,
@@ -839,8 +844,35 @@ extension EditorCenterWorkbench {
             onDismissFileSearch: { documentID in
                 viewModel.dismissFileSearch(documentID: documentID)
             },
-            debugger: debugger
+            debugger: debugger,
+            sessionEditText: sharedFile ? { base, replacements in
+                session.editHostText(
+                    document,
+                    in: viewModel,
+                    base: base,
+                    changes: replacements.map { .init(from: $0.range.lowerBound, to: $0.range.upperBound, insert: $0.text) }
+                )
+            } : nil,
+            sessionUndoText: sharedFile ? { undo in
+                session.undoHostText(path: document.relativePath, workbench: viewModel, undo: undo) != nil
+            } : nil,
+            sessionDrafts: pendingDrafts,
+            sessionDismissDrafts: {
+                if let draftPath { session.dismissHostTextDrafts(path: draftPath) }
+            }
         )
+    }
+
+    private func sharedCodeDocument(
+        _ document: EditorTextDocument, session: EditorSessionController, sharedFile: Bool
+    ) -> EditorTextDocument {
+        guard sharedFile, session.sharedTextLocked(path: document.relativePath, workbench: viewModel) else {
+            return document
+        }
+        var locked = document
+        locked.isReadOnly = true
+        locked.statusMessage = L10n.tr("An agent is editing this file. You can edit other files.")
+        return locked
     }
 
     private var emptyWorkbench: some View {
@@ -859,6 +891,7 @@ extension EditorCenterWorkbench {
             document: document,
             workbench: viewModel,
             resourceRootURL: sceneResourceRootURL,
+            projectRootURL: editor?.projectURL,
             uiCatalog: viewModel.uiCatalog,
             inspectorViewModel: inspectorViewModel,
             playModeState: playModeState,
@@ -878,10 +911,11 @@ extension EditorCenterWorkbench {
 }
 
 private struct EditorPreviewPanel: View {
-    @State private var previewControls = EditorPreviewControls()
-    let status: EditorPreviewStatus
-    let selectedPreviewID: String?
-    let retainedPreviewView: UIView?
+    let workbench: EditorWorkbenchViewModel
+    private var canvas: EditorPreviewCanvas { workbench.previewCanvas }
+    private var status: EditorPreviewStatus { workbench.previewStatus }
+    private var selectedPreviewID: String? { workbench.selectedPreviewID }
+    private var retainedPreviewView: UIView? { workbench.loadedPreview?.view }
     let onSelectPreview: (EditorPreviewDeclaration) -> Void
     let onRebuild: () -> Void
     let onHide: () -> Void
@@ -901,33 +935,61 @@ private struct EditorPreviewPanel: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
-            Text(L10n.text("Preview"))
-                .font(.system(size: 12))
-                .foregroundColor(theme.editorColors.text)
-            previewSelector
-            Spacer()
-            Button(action: onRebuild) {
-                Text(L10n.text("Refresh"))
-                    .font(.system(size: 10))
-                    .foregroundColor(theme.editorColors.text)
-                    .padding(.horizontal, 8)
-                    .frame(height: 22)
-                    .background(RoundedRectangleShape(cornerRadius: 5).fill(theme.editorColors.surfaceElevated))
+        GeometryReader { proxy in
+            let compact = proxy.size.width < 405
+            HStack(spacing: 4) {
+                if !compact {
+                    Text(L10n.text("Preview"))
+                        .font(.system(size: 12))
+                        .foregroundColor(theme.editorColors.text)
+                }
+                previewSelector
+                Spacer(minLength: 0)
+                let live = canvas.settings.isInteractive
+                Button(action: canvas.toggleInteraction) {
+                    HStack(spacing: 3) {
+                        Text(verbatim: live ? "\u{E034}" : "\u{E037}")
+                            .font(AdaEditorMaterialSymbolFont.font(size: 15))
+                        if proxy.size.width >= 300 {
+                            Text(L10n.tr(live ? "Interactive" : "Static"))
+                                .font(.system(size: 11))
+                        }
+                    }
+                    .padding(.horizontal, 5)
+                    .frame(height: 26)
+                    .foregroundColor(live ? theme.editorColors.controlPositive : theme.editorColors.text)
+                    .background(RoundedRectangleShape(cornerRadius: 4).fill(live ? theme.editorColors.controlPositive.opacity(0.13) : .clear))
+                }
+                .buttonStyle(EditorFieldButtonStyle(theme: theme))
+                .accessibilityLabel(L10n.tr(live ? "Static" : "Interactive"))
+                .accessibilityIdentifier("AdaEditor.PreviewViewport.Interactive")
+                .editorCommandHelp(live ? "Static" : "Interactive")
+                .disabled(retainedPreviewView == nil)
+                EditorCanvasButton(symbol: "\u{E042}", title: "Reset preview", action: canvas.reset)
+                    .disabled(!live)
+                EditorCanvasButton(symbol: "\u{E5D5}", title: "Rebuild Preview", shortcut: EditorWorkspaceShortcut.rebuildPreview.label, action: onRebuild)
+                if canvas.placement == .detached {
+                    EditorCanvasButton(symbol: "\u{E5C4}", title: "Dock preview", action: canvas.dock)
+                } else {
+                    EditorCanvasButton(
+                        symbol: canvas.placement == .expanded ? "\u{E5D1}" : "\u{E5D0}",
+                        title: "Expand preview",
+                        selected: canvas.placement == .expanded,
+                        action: canvas.expand
+                    )
+                    #if !os(iOS)
+                    EditorCanvasButton(symbol: "\u{E89E}", title: "Detach preview") {
+                        canvas.detach(owner: workbench) { self }
+                    }
+                    #endif
+                    EditorCanvasButton(symbol: "\u{E5CD}", title: "Close Preview", action: onHide)
+                        .accessibilityIdentifier("AdaEditor.PreviewPanel.Close")
+                }
             }
-            .buttonStyle(DefaultButtonStyle())
-            Button(action: onHide) {
-                Text("\u{E5CD}")
-                    .font(AdaEditorMaterialSymbolFont.font(size: 14))
-                    .foregroundColor(theme.editorColors.muted)
-                    .frame(width: 22, height: 22)
-                    .background(RoundedRectangleShape(cornerRadius: 5).fill(theme.editorColors.surfaceElevated))
-            }
-            .buttonStyle(DefaultButtonStyle())
-            .accessibilityIdentifier("AdaEditor.PreviewPanel.Close")
+            .padding(.horizontal, 6)
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .background(theme.editorColors.surface)
         }
-        .padding(.horizontal, 12)
-        .background(theme.editorColors.surface)
     }
 
     @ViewBuilder
@@ -972,8 +1034,7 @@ private struct EditorPreviewPanel: View {
                 progressView(title: declaration.title, message: message)
             }
         case .loaded(_, let view):
-            EditorPreviewViewport(previewView: view, settings: previewControls)
-                .padding(12)
+            EditorDeviceCanvas(canvas: canvas, view: view)
         case let .failed(declaration, message, hasBuildOutput):
             if let retainedPreviewView {
                 retainedPreviewContent(retainedPreviewView) {
@@ -1039,8 +1100,7 @@ private struct EditorPreviewPanel: View {
         @ViewBuilder overlay: @escaping () -> Overlay
     ) -> some View {
         ZStack(anchor: .topLeading) {
-            EditorPreviewViewport(previewView: view, settings: previewControls)
-                .padding(12)
+            EditorDeviceCanvas(canvas: canvas, view: view)
             overlay()
                 .padding(12)
         }

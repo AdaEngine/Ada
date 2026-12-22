@@ -6,6 +6,88 @@ enum EditorMovieMakerTarget: String, Codable, CaseIterable, Sendable {
     var title: String { self == .project ? "Project" : "Current Scene" }
 }
 
+public struct EditorMovieProfiles: Codable, Equatable, Sendable {
+    enum Preset: String, CaseIterable, Sendable { case draft, final }
+
+    struct Profile: Codable, Equatable, Sendable {
+        enum Format: String, Codable, CaseIterable, Sendable {
+            case mp4, avi, png
+
+            var title: String {
+                switch self {
+                case .mp4: "MP4 · H.264 + AAC"
+                case .avi: "AVI · MJPEG + PCM"
+                case .png: "PNG + WAV"
+                }
+            }
+        }
+
+        enum Quality: String, Codable, CaseIterable, Sendable {
+            case standard, high
+        }
+
+        var format: Format = .mp4
+        var width: Int
+        var height: Int
+        var fps: Int
+        var quality: Quality = .high
+        var audio = true
+        var keepFrames = false
+        var outputFolder = "Movies"
+
+        func configuration(in project: URL, name: String, duration: Double) throws -> MovieRecordingConfiguration {
+            let folder = outputFolder.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !folder.isEmpty, !EditorHostTools.isAbsolutePath(folder), !name.isEmpty, name != ".", name != "..",
+                  name.rangeOfCharacter(from: CharacterSet(charactersIn: "/\\<>:\"|?*").union(.controlCharacters)) == nil else {
+                throw EditorMovieMakerError.invalidPath
+            }
+            let root = project.resolvingSymlinksInPath().standardizedFileURL
+            let directory = root.appendingPathComponent(folder, isDirectory: true).resolvingSymlinksInPath().standardizedFileURL
+            let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
+            guard directory.path == root.path || directory.path.hasPrefix(prefix) else { throw EditorMovieMakerError.invalidPath }
+            let count = (duration * Double(fps)).rounded(.up)
+            guard count.isFinite, count >= 1, count < Double(Int.max) else { throw EditorMovieMakerError.invalidDuration }
+            let config = MovieRecordingConfiguration(
+                outputURL: directory.appendingPathComponent(name).appendingPathExtension("png"),
+                framesPerSecond: fps, width: width, height: height, frameCount: Int(count), includesAudio: audio
+            )
+            try config.validate()
+            return config
+        }
+    }
+
+    var draft = Profile(width: 1280, height: 720, fps: 30, quality: .standard)
+    var final = Profile(width: 3840, height: 2160, fps: 60)
+
+    public init() {}
+
+    subscript(preset: Preset) -> Profile {
+        get { preset == .draft ? draft : final }
+        set {
+            switch preset {
+            case .draft: draft = newValue
+            case .final: final = newValue
+            }
+        }
+    }
+
+    static func resolve(_ project: AdaProject, at root: URL) -> Self {
+        if let profiles = project.editor.movieProfiles { return profiles }
+        var profiles = Self()
+        guard FileManager.default.fileExists(atPath: EditorMovieMakerSettings.settingsURL(in: root).path),
+              let legacy = try? EditorMovieMakerSettings.load(in: root), let config = try? legacy.configuration(in: root) else { return profiles }
+        profiles.final.width = config.width
+        profiles.final.height = config.height
+        profiles.final.fps = config.framesPerSecond
+        profiles.final.audio = config.includesAudio
+        let parent = config.outputURL.deletingLastPathComponent().standardizedFileURL.path
+        let rootPath = root.standardizedFileURL.path
+        if parent == rootPath { profiles.final.outputFolder = "." }
+        else if parent.hasPrefix(rootPath + "/") { profiles.final.outputFolder = String(parent.dropFirst(rootPath.count + 1)) }
+        return profiles
+    }
+}
+
 /// Project-local capture preferences retain editable text, including custom resolutions.
 struct EditorMovieMakerSettings: Codable, Equatable, Sendable {
     var target: EditorMovieMakerTarget = .project
@@ -35,7 +117,7 @@ struct EditorMovieMakerSettings: Codable, Equatable, Sendable {
     }
 
     func configuration(in project: URL) throws -> MovieRecordingConfiguration {
-        guard let fps = Int(framesPerSecond), (1...1000).contains(fps), 48_000 % fps == 0 else {
+        guard let fps = Int(framesPerSecond), (1...1000).contains(fps) else {
             throw EditorMovieMakerError.invalidFPS
         }
         guard let width = Int(width), let height = Int(height), (1...8192).contains(width), (1...8192).contains(height) else {
@@ -72,7 +154,7 @@ enum EditorMovieMakerError: LocalizedError {
 
     var key: String {
         switch self {
-        case .invalidFPS: "Choose an FPS that divides 48000, such as 24, 30 or 60."
+        case .invalidFPS: "Choose a frame rate from 1 to 1000 FPS."
         case .invalidResolution: "Width and height must be between 1 and 8192 pixels."
         case .invalidDuration: "Enter a recording duration greater than zero."
         case .invalidPath: "Enter a PNG output path, such as Movies/clip.png."

@@ -11,6 +11,7 @@ import Math
 
 @MainActor
 protocol FocusedInputContainer: AnyObject {
+    var focusManager: UIFocusManager { get }
     var hasFocusedInputNode: Bool { get }
 }
 
@@ -173,6 +174,8 @@ public final class UIContainerView<Content: View>: UIView, ViewOwner {
     private weak var hoveredModifier: HoverViewModifierNode?
     /// Mouse-down capture target. Subsequent changed/ended events are routed here.
     private weak var activeMouseEventNode: ViewNode?
+    private weak var activeWheelEventNode: ViewNode?
+    private var pendingWheelBegin: MouseEvent?
 
     var isSelectingTextWithMouse: Bool {
         (activeMouseEventNode as? TextEditorViewNode)?.isSelectingWithMouse == true
@@ -206,10 +209,12 @@ public final class UIContainerView<Content: View>: UIView, ViewOwner {
         }
         let wasFocused = belongsToSubtree(focusManager.focusedNode)
         let hadMouseCapture = belongsToSubtree(activeMouseEventNode)
+        let hadWheelCapture = belongsToSubtree(activeWheelEventNode)
         let hadPinchCapture = belongsToSubtree(activePinchEventNode)
         let previousTouchCount = activeTouchEventNodes.count
         if wasFocused { focusManager.focus(nil) }
         if hadMouseCapture {
+            (activeMouseEventNode as? ScrollViewNode)?.cancelIndicatorDrag()
             activeMouseEventNode?.onMouseLeave()
             activeMouseEventNode = nil
         }
@@ -222,8 +227,12 @@ public final class UIContainerView<Content: View>: UIView, ViewOwner {
             lastOnMouseEventNode = nil
         }
         activeTouchEventNodes = activeTouchEventNodes.filter { !belongsToSubtree($0.value.value) }
+        if hadWheelCapture {
+            (activeWheelEventNode as? ScrollViewNode)?.cancelCapturedWheel()
+            activeWheelEventNode = nil
+        }
         if hadPinchCapture { activePinchEventNode = nil }
-        return wasFocused || hadMouseCapture || hadPinchCapture || activeTouchEventNodes.count != previousTouchCount
+        return wasFocused || hadMouseCapture || hadWheelCapture || hadPinchCapture || activeTouchEventNodes.count != previousTouchCount
     }
     var hasFocusedInputNode: Bool {
         self.focusManager.focusedNode != nil
@@ -246,16 +255,23 @@ public final class UIContainerView<Content: View>: UIView, ViewOwner {
     /// - Parameter event: The mouse event to handle.
     override public func onMouseEvent(_ event: MouseEvent) {
         let localPoint = self.convert(event.mousePosition, from: self.window)
+        if event.button == .scrollWheel {
+            routeWheelEvent(event, at: localPoint)
+            return
+        }
+
         switch event.phase {
         case .began:
             let viewNode = self.viewTree.rootNode.hitTest(localPoint, with: event)
             self.inspectionLastHitTestNode = viewNode
             self.activeMouseEventNode = viewNode
-            self.updateFocusedNode(with: viewNode)
+            if !(viewNode is ScrollViewNode) {
+                self.updateFocusedNode(with: viewNode)
+            }
             self.routeMouseEvent(event, to: viewNode)
             self.invalidateInspectionOverlayIfNeeded()
         case .changed:
-            if event.button != .scrollWheel, let activeMouseEventNode {
+            if let activeMouseEventNode {
                 self.routeMouseEvent(event, to: activeMouseEventNode)
             } else if let viewNode = self.viewTree.rootNode.hitTest(localPoint, with: event) {
                 self.inspectionLastHitTestNode = viewNode
@@ -279,20 +295,63 @@ public final class UIContainerView<Content: View>: UIView, ViewOwner {
         }
     }
 
+    private func routeWheelEvent(_ event: MouseEvent, at point: Point) {
+        let captured = event.phase == .began ? nil : activeWheelEventNode
+        let viewNode = captured ?? viewTree.rootNode.hitTest(point, with: event)
+        switch event.phase {
+        case .began:
+            // A trackpad can start with zero delta over a nested view that scrolls on a different axis.
+            if event.scrollDelta == .zero, viewNode is ScrollViewNode {
+                pendingWheelBegin = event
+                activeWheelEventNode = nil
+                return
+            }
+            pendingWheelBegin = nil
+            activeWheelEventNode = viewNode
+        case .changed:
+            if let begin = pendingWheelBegin {
+                guard event.scrollDelta != .zero else {
+                    return
+                }
+                pendingWheelBegin = nil
+                activeWheelEventNode = viewNode
+                viewNode?.onMouseEvent(begin)
+            }
+        case .ended, .cancelled:
+            if pendingWheelBegin != nil {
+                pendingWheelBegin = nil
+                return
+            }
+            activeWheelEventNode = nil
+        }
+        inspectionLastHitTestNode = viewNode
+        viewNode?.onMouseEvent(event)
+        invalidateInspectionOverlayIfNeeded()
+    }
+
     private func routeMouseEvent(_ event: MouseEvent, to viewNode: ViewNode?) {
-        if event.button != .scrollWheel {
-            var current = viewNode
-            while let node = current, !(node is HoverViewModifierNode) { current = node.parent }
-            var nextHover = current as? HoverViewModifierNode
-            if let capture = nextHover, event.button != .none {
-                let position = convert(event.mousePosition, from: window)
-                let local = position - capture.visualAbsoluteFrame().origin
-                if !capture.point(inside: local, with: event) { nextHover = nil }
+        var current = viewNode
+        while let node = current, !(node is HoverViewModifierNode) { current = node.parent }
+        var nextHover = current as? HoverViewModifierNode
+        if let capture = nextHover, event.button != .none {
+            let position = convert(event.mousePosition, from: window)
+            let local = position - capture.visualAbsoluteFrame().origin
+            if !capture.point(inside: local, with: event) { nextHover = nil }
+        }
+        if hoveredModifier !== nextHover {
+            if let previous = hoveredModifier {
+                var capture = activeMouseEventNode
+                while let node = capture, node !== previous {
+                    capture = node.parent
+                }
+                if capture != nil {
+                    // This subtree still owns the drag after the pointer has left its hover area.
+                    previous.clearHover()
+                } else {
+                    previous.onMouseLeave()
+                }
             }
-            if hoveredModifier !== nextHover {
-                hoveredModifier?.onMouseLeave()
-                hoveredModifier = nextHover
-            }
+            hoveredModifier = nextHover
         }
         if lastOnMouseEventNode !== viewNode {
             forEachInteractiveGlassAncestor(of: lastOnMouseEventNode) { $0.cancelObservedMouseInteraction() }
@@ -316,15 +375,23 @@ public final class UIContainerView<Content: View>: UIView, ViewOwner {
 
     override public func onKeyEvent(_ event: KeyEvent) {
         if event.keyCode == .tab, event.status == .down {
+            if let viewport = focusManager.focusedNode as? any ViewportTabTarget, viewport.offerTab(event) {
+                return
+            }
             if let focusedNode = focusManager.focusedNode as? TextEditorViewNode {
                 focusedNode.onKeyEvent(event)
                 return
             }
 
+            let previous = focusManager.focusedNode
             if event.modifiers.contains(.shift) {
                 focusManager.focusPrevious()
             } else {
                 focusManager.focusNext()
+            }
+            if let viewport = focusManager.focusedNode as? any ViewportTabTarget,
+                viewport is any NestedTabTarget || previous === focusManager.focusedNode || previous == nil {
+                _ = viewport.offerTab(event)
             }
             self.invalidateInspectionOverlayIfNeeded()
             return

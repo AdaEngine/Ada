@@ -46,8 +46,12 @@ struct EditorPhysicsInspectorTests {
             )
         } else {
             result = EditorSceneFileLoader.load(
-                content: content, into: app.main, loadsScriptableObjects: false, loadsPhysicsBodies: false,
-                sourceURL: url, resourceRootURL: root
+                content: content,
+                into: app.main,
+                loadsScriptableObjects: false,
+                loadsPhysicsBodies: false,
+                sourceURL: url,
+                resourceRootURL: root
             )
         }
         #expect(result.warnings.isEmpty)
@@ -219,5 +223,6 @@ struct EditorPhysicsInspectorTests {
             container.update(1.0 / 60.0)
             container.layoutIfNeeded()
         }
+        container.onKeyEvent(.init(window: .empty, keyCode: .enter, modifiers: [], status: .down, time: 0, isRepeated: false))
     }
 }

@@ -57,8 +57,18 @@ final class MobileEditorProviderModelStore {
         return save()
     }
     func reportCloudError(_ message: String) { errorMessage = message }
-    var providerTitle: String { provider == .ada ? "Ada AI · Cloud Pro" : provider == .codex ? "Codex" : "API key" }
-    var selectedProviderTitle: String { selectedProvider == .ada ? "Ada AI · Cloud Pro" : selectedProvider == .codex ? "Codex" : "API key" }
+    var providerTitle: String { title(for: provider) }
+    var selectedProviderTitle: String { title(for: selectedProvider) }
+
+    private func title(for provider: MobileAgentProvider) -> String {
+        switch provider {
+        case .ada: "Ada AI · Cloud Pro"
+        case .chatGPTPlan: "ChatGPT plan"
+        case .codex: "Codex"
+        case .api: "API key"
+        }
+    }
+
     var isCodexConnected: Bool { MobileCodexCredentialStore.load() != nil }
 
     func switchProvider(to selected: MobileAgentProvider) {
@@ -120,16 +130,26 @@ final class MobileEditorProviderModelStore {
     }
 
     func reload() {
-        if provider == .ada { models = [Self.cloudModel]; modelID = Self.cloudModel.id; errorMessage = ""; return }
+        if provider == .ada {
+            models = [Self.cloudModel]
+            modelID = Self.cloudModel.id
+            errorMessage = ""
+            return
+        }
         cancel()
         let generation = requestID
         let providerForRequest = provider
         let key = apiKey
         let baseURL = apiURL
         errorMessage = ""
-        guard providerForRequest == .codex ? isCodexConnected : !key.isEmpty else {
+        guard providerForRequest != .api || !key.isEmpty else {
             models = []
-            errorMessage = providerForRequest == .codex ? "Connect Codex in Providers to load models." : "Add an API key in Providers to load models."
+            errorMessage = "Add an API key in Providers to load models."
+            return
+        }
+        if providerForRequest == .codex, !isCodexConnected {
+            models = []
+            errorMessage = "Connect Codex in Providers to load models."
             return
         }
         isLoading = true
@@ -145,6 +165,8 @@ final class MobileEditorProviderModelStore {
                         try await MobileCodexOAuth.refresh(force: true)
                         available = try await loadCodexModels()
                     }
+                } else if providerForRequest == .chatGPTPlan {
+                    available = try await EditorCloudAccount.shared.chatGPTPlanModels()
                 } else {
                     let request = try EditorProviderModelCatalog.apiRequest(baseURL: baseURL, apiKey: key)
                     available = try await EditorProviderModelCatalog.fetch(request)

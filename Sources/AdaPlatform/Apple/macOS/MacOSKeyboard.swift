@@ -128,7 +128,7 @@
             keycodes[0x74] = KeyCode.pageUp
             keycodes[0x75] = KeyCode.delete
             keycodes[0x76] = KeyCode.f4
-            //        keycodes[0x77] = KeyCode.END
+            keycodes[0x77] = KeyCode.end
             keycodes[0x78] = KeyCode.f2
             keycodes[0x79] = KeyCode.pageDown
             keycodes[0x7a] = KeyCode.f1

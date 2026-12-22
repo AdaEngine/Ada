@@ -32,8 +32,8 @@ extension EditorSceneModel {
                 bytes.append(contentsOf: try encoder.encode([entity]).utf8)
             }
         }
-        if animations != nil || editor != nil {
-            bytes.append(contentsOf: try encoder.encode(SceneEntityYAMLTail(animations: animations, editor: editor)).utf8)
+        if animations != nil || cinematics != nil || editor != nil {
+            bytes.append(contentsOf: try encoder.encode(SceneEntityYAMLTail(animations: animations, cinematics: cinematics, editor: editor)).utf8)
         }
         return try String(bytes: bytes, encoding: .utf8) ?? encodedYAML()
     }
@@ -57,6 +57,7 @@ extension EditorSceneModel {
 
 private struct SceneEntityYAMLTail: Encodable {
     let animations: [EditorAnimationClip]?
+    let cinematics: [EditorCinematicSequence]?
     let editor: EditorSceneState?
 }
 
@@ -80,7 +81,7 @@ private struct SceneEntityYAMLBlocks {
             return nil
         }
         let entityStart = Data("\n- id: ".utf8)
-        let tailStart = ["\nanimations:", "\neditor:", "\n..."].compactMap {
+        let tailStart = ["\nanimations:", "\ncinematics:", "\neditor:", "\n..."].compactMap {
             data.range(of: Data($0.utf8), in: start.upperBound..<data.endIndex)?.lowerBound
         }.min().map { $0 + 1 } ?? data.endIndex
         var cursor = start.upperBound

@@ -1,4 +1,7 @@
 @_spi(AdaEngine) import AdaEngine
+#if os(Android)
+import Android
+#endif
 import Foundation
 
 /// The representable receives canvas-local events, independent of window and sidebar offsets.
@@ -34,7 +37,12 @@ final class EditorNodeCanvasInputView: UIView {
         defer { setNeedsDisplay() }
         let point = Vector2(event.mousePosition.x, event.mousePosition.y)
         if event.button == .scrollWheel {
-            input.state.zoom(by: pow(1.1, event.scrollDelta.y), around: point)
+            #if os(Android)
+            let scale = Android.powf(1.1, event.scrollDelta.y)
+            #else
+            let scale: Float = pow(1.1, event.scrollDelta.y)
+            #endif
+            input.state.zoom(by: scale, around: point)
             return
         }
         switch event.phase {
@@ -44,7 +52,7 @@ final class EditorNodeCanvasInputView: UIView {
             }
             start = point
             button = event.button
-            drag(to: point)
+            drag(to: point, beginning: true)
         case .changed:
             if event.button == .none {
                 finish(at: point)
@@ -72,7 +80,7 @@ final class EditorNodeCanvasInputView: UIView {
         switch touch.phase {
         case .began:
             start = point
-            drag(to: point)
+            drag(to: point, beginning: true)
         case .moved: drag(to: point)
         case .ended:
             drag(to: point)
@@ -84,8 +92,14 @@ final class EditorNodeCanvasInputView: UIView {
         }
     }
 
-    private func drag(to point: Vector2) {
+    private func drag(to point: Vector2, beginning: Bool = false) {
         guard let start, let input else {
+            return
+        }
+        // A cancelled drag must not restart on a subsequent move or release.
+        guard beginning || input.interaction?.hasPointerCapture == true else {
+            self.start = nil
+            button = nil
             return
         }
         input.interaction?.drag(

@@ -3,6 +3,7 @@
 struct EditorTopToolbar: View {
     static let searchAccessibilityIdentifier = "AdaEditor.ProjectSearch"
     static let projectSwitcherAccessibilityIdentifier = "AdaEditor.ProjectSwitcher.Button"
+    static let overflowBreakpoint: Float = 900
     static let projectSwitcherIconAccessibilityIdentifier = "AdaEditor.ProjectSwitcher.Icon"
 
     let project: EditorProjectReference?
@@ -18,13 +19,27 @@ struct EditorTopToolbar: View {
     let onStop: () -> Void
     var onDebug: (() -> Void)?
     var onOpenCloud: (() -> Void)?
+    var cloudAccount = EditorCloudAccount.shared
     var interface: EditorInterfaceState?
     var buildTargets: EditorBuildTargetsModel?
     var canChangeBuildTarget = true
+    var sessionPanelPresented = false
+    var onToggleSessionPanel: (() -> Void)?
+    var cinematicOpen = false
+    var onOpenCinematic: (() -> Void)?
+    var onMovieSettings: (() -> Void)?
 
     @Environment(\.metrics) private var metrics
     @Environment(\.theme) private var theme
     private var compact: Bool { AdaEngineStyleLayoutSpec.usesCompactWorkspace }
+    private var usesOverflow: Bool { compact && metrics.size.width < Self.overflowBreakpoint }
+    private var projectSwitcherWidth: Float { max(42, metrics.toolbarProjectSwitcherWidth) }
+    private var projectSwitcherTitle: String {
+        guard let project else {
+            return L10n.tr("Switch Project")
+        }
+        return L10n.text("Switch Project: \(project.name)")
+    }
 
     var body: some View {
         EditorToolbarLayout(searchWidth: metrics.toolbarSearchWidth) {
@@ -43,16 +58,58 @@ struct EditorTopToolbar: View {
 
             SearchBar(text: viewModel.searchTextBinding, prompt: viewModel.searchPrompt)
                 .searchBarStyle(EditorToolbarSearchBarStyle(theme: theme))
+                .editorCommandHelp("Search Project Files", shortcut: L10n.text("Double Shift"))
                 .accessibilityIdentifier(Self.searchAccessibilityIdentifier)
 
             HStack(spacing: compact ? 4 : 12) {
-                EditorAICreditsBadge(compact: true, onOpen: onOpenCloud)
-                EditorUpdateButton()
-                if let buildTargets {
-                    EditorBuildTargetButton(model: buildTargets, enabled: canChangeBuildTarget)
+                if !compact {
+                    EditorAICreditsBadge(compact: true, onOpen: onOpenCloud)
                 }
-                runDestinationControls
+                EditorUpdateButton()
+                if usesOverflow {
+                    toolbarOverflow
+                } else if let buildTargets {
+                    EditorBuildTargetButton(model: buildTargets, enabled: canChangeBuildTarget)
+                        .editorCommandHelp("Build Target")
+                }
+                if !compact, let onToggleSessionPanel {
+                    EditorSceneToolbarButton(
+                        title: "Session",
+                        symbol: "\u{E157}",
+                        identifier: "AdaEditor.Session.ToolbarButton",
+                        isSelected: sessionPanelPresented,
+                        restingFill: theme.editorColors.surfaceElevated,
+                        action: onToggleSessionPanel
+                    )
+                }
+                if !usesOverflow {
+                    runDestinationControls
+                }
                 runStopControls
+                if !usesOverflow, let onOpenCinematic, let onMovieSettings {
+                    toolbarGroup {
+                        EditorSceneToolbarButton(
+                            title: "Animation",
+                            symbol: "\u{E02C}",
+                            identifier: "AdaEditor.Toolbar.Animation",
+                            isSelected: cinematicOpen,
+                            size: 30,
+                            emphasized: true,
+                            action: onOpenCinematic
+                        )
+                        EditorSceneToolbarButton(
+                            title: "Movie Settings",
+                            symbol: "\u{E8B8}",
+                            identifier: "AdaEditor.Toolbar.MovieSettings",
+                            size: 30,
+                            emphasized: true,
+                            action: onMovieSettings
+                        )
+                    }
+                }
+                if compact {
+                    accountControl
+                }
             }
             .padding(.trailing, compact ? 8 : 16)
         }
@@ -60,25 +117,141 @@ struct EditorTopToolbar: View {
     }
 
     private var projectSwitcherButton: some View {
-        Button(action: onToggleProjectSwitcher) {
+        let showsName = metrics.toolbarProjectSwitcherWidth > 32
+        let disclosureWidth: Float = compact ? 12 : 15
+        return Button(action: onToggleProjectSwitcher) {
             HStack(spacing: 6) {
                 Text("\u{E2C7}")
                     .font(AdaEditorMaterialSymbolFont.font(size: compact ? AdaEngineStyleLayoutSpec.workspaceIconSize : 16))
+                    .frame(width: 18)
                     .accessibilityIdentifier(Self.projectSwitcherIconAccessibilityIdentifier)
-                if metrics.toolbarProjectSwitcherWidth > 32 {
+                if showsName {
                     Text(project?.name ?? L10n.text("Projects"))
                         .font(.system(size: 12))
                         .lineLimit(1)
+                        .frame(width: projectSwitcherWidth - disclosureWidth - 46, alignment: .leading)
                 }
                 Text(isProjectSwitcherPresented ? "\u{E5CE}" : "\u{E5CF}")
-                    .font(AdaEditorMaterialSymbolFont.font(size: compact ? 12 : 15))
+                    .font(AdaEditorMaterialSymbolFont.font(size: Double(disclosureWidth)))
+                    .frame(width: disclosureWidth)
             }
             .foregroundColor(theme.editorColors.text)
-            .padding(.horizontal, metrics.toolbarProjectSwitcherWidth > 32 ? 8 : 0)
-            .frame(width: metrics.toolbarProjectSwitcherWidth, height: 30, alignment: .leading)
+            .padding(.horizontal, showsName ? 8 : 0)
+            .frame(width: projectSwitcherWidth, height: 30)
         }
         .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
+        .background {
+            if compact {
+                RoundedRectangleShape(cornerRadius: 4).fill(theme.editorColors.surfaceElevated)
+            }
+        }
+        .overlay {
+            if compact { adaEditorPanelBorder(theme: theme, cornerRadius: 4) }
+        }
+        .editorCommandHelp(projectSwitcherTitle, shortcut: EditorWorkspaceShortcut.projectPicker.label, localizesTitle: false, anchor: .topLeading)
+        .accessibilityLabel(projectSwitcherTitle)
         .accessibilityIdentifier(Self.projectSwitcherAccessibilityIdentifier)
+    }
+
+    private var accountMenuItems: [ContextMenuCommand] {
+        let creditsTitle: String
+        if let balance = cloudAccount.aiCredits.balance {
+            creditsTitle = "\(L10n.tr("AI credits")) · \(EditorAICreditAmount.text(balance.available))"
+        } else {
+            creditsTitle = L10n.text("AI credits")
+        }
+        var items = [
+            ContextMenuCommand(title: "Ada Cloud", isHeading: true),
+            accountMenuItem(creditsTitle, glyph: "\u{E65F}", action: onOpenCloud),
+        ]
+        if let interface {
+            items.append(accountMenuItem(L10n.text("Open Agent"), glyph: "\u{E65F}") {
+                interface.mode = .agent
+            })
+        }
+        if let onToggleSessionPanel {
+            items.append(accountMenuItem(
+                L10n.text("Share Session…"),
+                glyph: "\u{E157}",
+                shortcut: EditorWorkspaceShortcut.shareSession.label,
+                action: onToggleSessionPanel
+            ))
+        }
+        items.append(accountMenuItem(L10n.text("Ada Cloud Account"), glyph: "\u{E8B8}", action: onOpenCloud))
+        return items
+    }
+
+    @ViewBuilder
+    private var accountControl: some View {
+        if cloudAccount.accountID != nil {
+            ContextMenuButton(items: accountMenuItems, workbenchStyle: true) {
+                Text("\u{E853}")
+                    .font(AdaEditorMaterialSymbolFont.font(size: 24))
+                    .foregroundColor(theme.editorColors.controlInfo)
+                    .frame(width: 34, height: 34)
+            }
+            .buttonStyle(EditorChromeHoverButtonStyle(theme: theme, cornerRadius: 17))
+            .editorCommandHelp("Ada Cloud Account")
+            .accessibilityLabel(L10n.text("Ada Cloud Account"))
+            .accessibilityIdentifier("AdaEditor.Toolbar.Account")
+            .task { await cloudAccount.refreshAICredits() }
+        } else {
+            Button { cloudAccount.openFromToolbar(onAccountSettings: onOpenCloud) } label: {
+                HStack(spacing: 5) {
+                    Text("\u{E853}").font(AdaEditorMaterialSymbolFont.font(size: 18))
+                        .foregroundColor(theme.editorColors.controlInfo)
+                    Text(L10n.text("Sign in")).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                }
+                .padding(.horizontal, 8)
+                .frame(height: 30)
+            }
+            .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
+            .background { RoundedRectangleShape(cornerRadius: 4).fill(theme.editorColors.surfaceElevated) }
+            .overlay { adaEditorPanelBorder(theme: theme, cornerRadius: 4) }
+            .disabled(cloudAccount.busy)
+            .editorCommandHelp("Sign in to Ada Cloud", shortcut: EditorWorkspaceShortcut.signIn.label)
+            .accessibilityIdentifier("AdaEditor.Toolbar.Account")
+        }
+    }
+
+    private func accountMenuItem(
+        _ title: String, glyph: String, shortcut: String? = nil, action: (() -> Void)?
+    ) -> ContextMenuCommand {
+        ContextMenuCommand(
+            title: title,
+            symbol: AdaEditorMaterialSymbolFont.menuSymbol(glyph),
+            shortcutLabel: shortcut,
+            isEnabled: action != nil,
+            action: action
+        )
+    }
+
+    private var toolbarOverflow: some View {
+        var items: [ContextMenuCommand] = []
+        if let buildTargets {
+            let openTarget: (() -> Void)? = canChangeBuildTarget ? { buildTargets.isMenuPresented.toggle() } : nil
+            items.append(accountMenuItem(L10n.tr("Build Target"), glyph: "\u{E869}", action: openTarget))
+        }
+        items.append(accountMenuItem(
+            L10n.tr("Run Destination"),
+            glyph: "\u{E30C}",
+            shortcut: EditorWorkspaceShortcut.runDestination.label,
+            action: onToggleRunDestinationMenu
+        ))
+        if let onOpenCinematic, let onMovieSettings {
+            items.append(accountMenuItem(L10n.tr("Animation"), glyph: "\u{E02C}", action: onOpenCinematic))
+            items.append(accountMenuItem(L10n.tr("Movie Settings"), glyph: "\u{E8B8}", action: onMovieSettings))
+        }
+        return ContextMenuButton(items: items, workbenchStyle: true) {
+            Text("\u{E5D4}")
+                .font(AdaEditorMaterialSymbolFont.font(size: 18))
+                .foregroundColor(theme.editorColors.text)
+                .frame(width: 30, height: 30)
+        }
+        .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
+        .editorCommandHelp("More Toolbar Actions")
+        .accessibilityLabel(L10n.tr("More Toolbar Actions"))
+        .accessibilityIdentifier("AdaEditor.Toolbar.More")
     }
 
     private var runDestinationControls: some View {
@@ -106,35 +279,85 @@ struct EditorTopToolbar: View {
                     .stroke(theme.editorColors.border.opacity(0.72), lineWidth: 1)
             }
         }
+        .editorCommandHelp("Run Destination", shortcut: EditorWorkspaceShortcut.runDestination.label)
+        .accessibilityLabel(L10n.text("Run Destination"))
         .accessibilityIdentifier("AdaEditor.RunDestination.Button")
     }
 
     private var runStopControls: some View {
-        HStack(spacing: compact ? 2 : 4) {
+        toolbarGroup {
             if let onDebug {
-                toolbarActionButton(title: "Debug", symbol: "\u{E868}", color: Color(red: 110 / 255, green: 205 / 255, blue: 126 / 255), action: onDebug)
+                toolbarActionButton(
+                    title: "Debug Selected Target",
+                    identifier: "Debug",
+                    shortcut: EditorWorkspaceShortcut.debugTarget.label,
+                    symbol: "\u{E868}",
+                    color: Color(red: 110 / 255, green: 205 / 255, blue: 126 / 255),
+                    action: onDebug
+                )
                     .disabled(!isRunEnabled)
                     .opacity(isRunEnabled ? 1 : 0.45)
             }
-            toolbarActionButton(title: "Run", symbol: "\u{E037}", color: Color(red: 110 / 255, green: 205 / 255, blue: 126 / 255), action: onRun)
+            toolbarActionButton(
+                title: "Run Selected Target",
+                identifier: "Run",
+                shortcut: EditorWorkspaceShortcut.runTarget.label,
+                symbol: "\u{E037}",
+                color: Color(red: 110 / 255, green: 205 / 255, blue: 126 / 255),
+                action: onRun
+            )
                 .disabled(!isRunEnabled)
                 .opacity(isRunEnabled ? 1 : 0.45)
-            toolbarActionButton(title: "Stop", symbol: "\u{E047}", color: Color(red: 232 / 255, green: 96 / 255, blue: 96 / 255), action: onStop)
+            toolbarActionButton(
+                title: "Stop",
+                identifier: "Stop",
+                shortcut: EditorWorkspaceShortcut.stopTarget.label,
+                symbol: "\u{E047}",
+                color: Color(red: 232 / 255, green: 96 / 255, blue: 96 / 255),
+                action: onStop
+            )
                 .disabled(!isStopEnabled)
                 .opacity(isStopEnabled ? 1 : 0.45)
         }
-        .frame(width: compact ? nil : metrics.toolbarRunControlsWidth)
     }
 
-    private func toolbarActionButton(title: String, symbol: String, color: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(symbol)
-                .font(AdaEditorMaterialSymbolFont.font(size: compact ? AdaEngineStyleLayoutSpec.workspaceIconSize : 20))
-                .frame(width: compact ? 26 : 30, height: compact ? 26 : 30)
+    private func toolbarGroup<Content: View>(@ViewBuilder _ content: @escaping () -> Content) -> some View {
+        HStack(spacing: 2, content: content)
+            .padding(.horizontal, 2)
+            .background { RoundedRectangleShape(cornerRadius: 4).fill(theme.editorColors.surfaceElevated) }
+            .overlay { adaEditorPanelBorder(theme: theme, cornerRadius: 4) }
+    }
+
+    private func toolbarActionButton(
+        title: String, identifier: String, shortcut: String, symbol: String, color: Color, action: @escaping () -> Void
+    ) -> some View {
+        EditorSceneToolbarButton(
+            title: title,
+            symbol: symbol,
+            identifier: "AdaEditor.Toolbar.\(identifier)",
+            tint: color,
+            size: 30,
+            emphasized: true,
+            shortcut: shortcut,
+            action: action
+        )
+    }
+}
+
+extension EditorCloudAccount {
+    func openFromToolbar(onAccountSettings: (() -> Void)?) {
+        guard Self.supportsSignIn, accountID == nil else {
+            onAccountSettings?()
+            return
         }
-        .foregroundColor(color)
-        .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
-        .accessibilityIdentifier("AdaEditor.Toolbar.\(title)")
+        perform {
+            do {
+                try await self.signInOnWebsite()
+            } catch {
+                onAccountSettings?()
+                throw error
+            }
+        }
     }
 }
 

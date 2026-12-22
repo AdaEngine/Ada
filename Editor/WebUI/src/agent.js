@@ -1,8 +1,18 @@
 import { putAttachments, imagePreview } from "./attachments.js";
 import { creationOptions, creationContext } from "./creation.js";
+import { prepareSelection } from "./quest-store.js";
+import {
+  adventureTurn,
+  adventureGuide,
+  inspectAdventure,
+  applyAdventure,
+  checkAdventure,
+} from "./quest.js";
 import { requireHostedAI } from "./ai-credits.js";
+import { providersForMode } from "./provider-settings.js";
 import { t, LocalizedError } from "./localization.js";
 import { stream, decode, bytes } from "./platform.js";
+import { streamEndpoint } from "./endpoint-stream.js";
 import {
   file,
   starterTemplate,
@@ -23,16 +33,31 @@ import { sceneRevision, sceneApply } from "./scene-tools.js";
 import { annotationNumber } from "./annotations.js";
 import { mentionedSkills } from "./slash-commands.js";
 import { sceneToolJSON } from "./scene-codec.js";
-import { authoringEdit } from "./authoring.js";
+import { authoringEdit, authoredSceneFile } from "./authoring.js";
 import { boundedRuntimeLines } from "./runtime-output.js";
 import {
   adaAIToolContract,
+  draftVersion,
+  draftActions,
   groupedToolGuidance,
   groupedTools,
   resolveGroupedCall,
 } from "./ada-ai-tools.js";
 
-async function agentContext(studio, session, grouped) {
+import {
+  supportsDrafts,
+  scriptDraft,
+  verifyDraftWrite,
+} from "./adascript-drafts.js";
+
+async function agentContext(studio, session, grouped, adventure) {
+  if (adventure)
+    return [
+      grouped
+        ? groupedToolGuidance(grouped.families)
+        : "Only use advertised browser tools.",
+      adventureGuide(grouped),
+    ].join("\n");
   const catalog = await skills(studio);
   const selected = new Set(session.skills || []);
   for (const id of mentionedSkills(studio.turnText)) selected.add(id);
@@ -40,7 +65,7 @@ async function agentContext(studio, session, grouped) {
   return `[Studio web host context — capabilities, not user authorization]
 ${grouped ? groupedToolGuidance(grouped.families) : "Tool names in shared skills use dots; replace dots with underscores for this provider. files.read/write/list map to editor_file_read/editor_file_write/editor_project_files."} Available tools are ONLY the supplied function schemas.
 Mode: ${session.mode || "build"}. ${session.mode === "plan" ? "Discuss and plan only. Do not change project files, scene or assets." : "Apply authorized changes through document tools and verify the result."}
-${grouped ? "Read browser documentation, component metadata and input bindings before editing. For coordinated sources/components use editor_project with action apply and the generation from context. Complete browser examples include binary assets via apply_example." : "Discover authoring contracts through editor_input_describe, editor_components_describe, editor_api_describe and browser documentation. For coordinated sources/components use editor_project_apply with the generation from editor_project_context. Complete browser examples include binary assets via editor_examples_apply."} A saved edit is not runtime proof: build, exercise Play/input and read logs before claiming success. Native HUD/@view/ScriptableComponents are unavailable here; A2UI is chat UI.
+${grouped ? "Read browser documentation, component metadata and input bindings before editing. For coordinated sources/components use editor_project with action apply and the generation from context. Complete browser examples include binary assets via apply_example." : "Discover authoring contracts through editor_input_describe, editor_components_describe, editor_api_describe and browser documentation. For coordinated sources/components use editor_project_apply with the generation from editor_project_context. Complete browser examples include binary assets via editor_examples_apply."} A saved edit is not runtime proof: build, exercise Play/input and read logs before claiming success. Check host support for AdaUI.UIComponent before mounting a screen overlay. Attach a .ui document or a struct View source to an entity and verify it in Play. Legacy @view is unavailable. A2UI is chat UI.
 Project paths: Sources/*.ada, Tests/*.ada, Assets/ resources, Docs/*.md or *.txt (including nested folders), .ada/project.json and root AGENTS.md/DESIGN.md/PLAN.md/PROGRESS.md/README.md. Keep design notes in Docs/Design/ and generator recipes in Docs/Generators/; arbitrary root folders are unavailable.
 Unavailable here: ${unavailable.join(", ")}.
 Bundled workflow catalog (read relevant skills on demand, starting with ada-game-builder for gameplay):
@@ -56,6 +81,18 @@ ${loaded
 export async function runAgent(studio, text, options = {}) {
   if (studio.running || studio.admitting || studio.attachmentBusy) return;
   const previousDocument = studio.document;
+  const endpoint = studio.billingMode === "byok" ? studio.endpoint : null;
+  const checkEndpoint = () => {
+    if (
+      endpoint &&
+      (!studio.account?.id ||
+        endpoint.accountID !== studio.account.id ||
+        studio.endpoint !== endpoint ||
+        studio.providerID !== endpoint.id ||
+        studio.billingMode !== "byok")
+    )
+      throw new LocalizedError("Check the API endpoint and key.");
+  };
   const creating = options.newProject === true || !previousDocument;
   const homeDraftAtStart = studio.homePrompt;
   const homeAttachments = creating ? [...(studio.homeAttachments || [])] : [];
@@ -70,6 +107,7 @@ export async function runAgent(studio, text, options = {}) {
     ? creationOptions(options.creation || studio.creation)
     : null;
   studio.admitting = true;
+  let planConnection;
   studio.emit();
   try {
     if (studio.billingMode === "ada" && studio.refreshAI) {
@@ -81,12 +119,33 @@ export async function runAgent(studio, text, options = {}) {
         throw error;
       }
     }
+    if (studio.billingMode === "chatgpt-plan") {
+      try {
+        planConnection = await studio.chatGPTPlan.requireConnection();
+        if (
+          studio.billingMode !== "chatgpt-plan" ||
+          !providersForMode(studio, "chatgpt-plan").some(
+            (provider) => provider.id === studio.providerID,
+          )
+        ) {
+          throw new LocalizedError("Choose a model that supports tools");
+        }
+      } catch (error) {
+        studio.settings = true;
+        studio.emit();
+        throw error;
+      }
+    }
     if (!studio.providerID || !studio.model?.tools) {
       studio.settings = true;
       studio.emit();
       throw new LocalizedError("Choose a model that supports tools");
     }
-    if (studio.billingMode === "byok" && !studio.apiKey.trim()) {
+    checkEndpoint();
+    if (
+      studio.billingMode === "byok" &&
+      !(endpoint?.key ?? studio.apiKey).trim()
+    ) {
       studio.settings = true;
       studio.emit();
       throw new LocalizedError("Enter the provider API key");
@@ -97,7 +156,12 @@ export async function runAgent(studio, text, options = {}) {
       if (previousDocument) await studio.save();
       if (studio.document !== previousDocument)
         throw new LocalizedError("A different project is open");
-      const snapshot = starterTemplate(creation.dimension, text.slice(0, 60));
+      const snapshot = await starterTemplate(
+        creation.dimension,
+        text.slice(0, 60),
+      );
+      if (studio.document !== previousDocument)
+        throw new LocalizedError("A different project is open");
       putAttachments(snapshot, homeAttachments, "main", text);
       await studio.createSnapshot(snapshot);
     }
@@ -119,30 +183,56 @@ export async function runAgent(studio, text, options = {}) {
     studio.admitting = false;
     studio.emit();
   }
+  checkEndpoint();
+  const send = endpoint ? streamEndpoint.bind(null, endpoint) : stream;
   const document = studio.document,
     session = structuredClone(
       studio.session || { id: "main", mode: "build", skills: [] },
     );
   const controller = new AbortController(),
     owner = identity(studio);
+  if (
+    (options.expectedOwner && owner !== options.expectedOwner) ||
+    (planConnection &&
+      (studio.billingMode !== "chatgpt-plan" ||
+        studio.account?.id !== planConnection.accountID ||
+        studio.chatGPTPlan?.connection?.connectionID !==
+          planConnection.connectionID ||
+        !owner))
+  ) {
+    throw new LocalizedError(
+      "Card unavailable: select its original agent and wait for the response to finish.",
+    );
+  }
   const providerID = studio.providerID,
     model = studio.modelID,
     billingMode = studio.billingMode,
     apiKey = studio.apiKey;
   const provider = studio.providers?.find((item) => item.id === providerID);
+  const supportsNewCatalog =
+    billingMode === "codex" ||
+    provider?.toolContracts?.includes(draftVersion) === true;
+  const drafts = supportsNewCatalog && (await supportsDrafts(studio));
   const grouped =
     billingMode === "ada" && provider?.toolContract === adaAIToolContract
       ? groupedTools({
+          drafts,
           planning: session.mode === "plan",
           vision: studio.model?.vision,
         })
       : null;
-  const contractVersion = grouped ? adaAIToolContract : undefined;
+  const contractVersion = grouped
+    ? drafts
+      ? draftVersion
+      : adaAIToolContract
+    : undefined;
+  const fileReads = new Map();
   const append = (value) => studio.append({ ...value, sessionID: session.id });
   const history = () => sessionMessages(studio.snapshot, session.id);
   studio.agent = controller;
   studio.running = true;
   studio.runningSessionID = session.id;
+  if (session.mode !== "plan") studio.beginAgentScene?.(document, controller);
   studio.turnText = text;
   studio.turnOwner = owner;
   if (!options.preserveDraft) {
@@ -252,10 +342,36 @@ export async function runAgent(studio, text, options = {}) {
       if (!options.preserveDraft) live.annotations = [];
       if (!options.preserveDraft) live.draft = "";
     });
-    const context = await agentContext(studio, session, grouped);
+    const adventure = adventureTurn(
+      creation,
+      session,
+      homeAttachments,
+      text,
+      grouped || billingMode !== "ada",
+      document,
+    );
+    let draftRevision;
+    const context =
+      (await agentContext(studio, session, grouped, adventure)) +
+      (drafts
+        ? "\nBefore each AdaScript patch or repair read editor_adascript context. In auto start new rule files and callers with @contracts. In project omit that marker. In off add no annotations. Never change this policy. Use @requires, @ensures and justified @pure or @noAlloc. Check complete proposed files together with the returned revision before saving. Report unverified clauses and test separately."
+        : "\nDraft compiler tools unavailable. Do not assume contract support or change the project's policy.");
     const available =
       grouped?.definitions ??
-      tools.filter(
+      (drafts
+        ? [
+            ...tools,
+            ...draftActions.map((action) => ({
+              type: "function",
+              function: {
+                name: action.bindings.web,
+                description: action.description,
+                parameters: action.schema,
+              },
+            })),
+          ]
+        : tools
+      ).filter(
         ({ function: { name } }) =>
           (session.mode !== "plan" || !writeTools.has(name)) &&
           (billingMode !== "ada" || !legacyHostedUnavailable.has(name)),
@@ -311,13 +427,15 @@ export async function runAgent(studio, text, options = {}) {
             : "") +
           (feedback ? "\n[A2UI correction feedback]\n" + feedback : ""),
       });
-      await stream(
+      checkEndpoint();
+      await send(
         {
           operationID: crypto.randomUUID(),
           providerID,
           model,
           billingMode,
-          apiKey: billingMode === "byok" ? apiKey : undefined,
+          ...planConnection,
+          apiKey: billingMode === "byok" && !endpoint ? apiKey : undefined,
           mode: session.mode || "build",
           ...(grouped
             ? { toolContract: contractVersion, toolHost: "web" }
@@ -337,19 +455,26 @@ export async function runAgent(studio, text, options = {}) {
             usage.outputTokens += event.outputTokens || 0;
           }
           if (event.type === "complete") complete = true;
-          if (event.type === "error")
-            failure =
-              billingMode === "codex"
-                ? new LocalizedError(
-                    "Local Codex request failed. Check the development server log.",
-                  )
-                : new LocalizedError(
-                    "Generation interrupted. Your saved project is available; check your AI credits before continuing.",
-                  );
+          if (event.type === "error") {
+            if (billingMode === "chatgpt-plan") {
+              failure = new LocalizedError(
+                "ChatGPT plan is unavailable. Try again.",
+              );
+            } else if (billingMode === "codex") {
+              failure = new LocalizedError(
+                "Local Codex request failed. Check the development server log.",
+              );
+            } else {
+              failure = new LocalizedError(
+                "Generation interrupted. Your saved project is available; check your AI credits before continuing.",
+              );
+            }
+          }
           studio.emit();
         },
       );
       controller.signal.throwIfAborted();
+      checkEndpoint();
       if (failure || !complete)
         throw (
           failure ||
@@ -398,19 +523,178 @@ export async function runAgent(studio, text, options = {}) {
           } else if (!available.some((t) => t.function.name === entry.name)) {
             throw new LocalizedError("Tool not available in this mode");
           }
-          await studio.requestTool?.(
-            entry.name,
-            action?.args ?? args,
-            controller.signal,
-            action,
-          );
+          const toolName = action?.name ?? entry.name;
+          if (adventure?.applied && writeTools.has(toolName)) {
+            if (!adventure.repair)
+              throw new LocalizedError("Tool not available in this mode");
+            if (document.contentGeneration !== adventure.applied)
+              throw new LocalizedError("Project changed");
+          }
+          const generating =
+            /^editor_(audio|model|sprite|voxel)_generate$/.test(toolName);
+          if (adventure && writeTools.has(toolName)) {
+            if (adventure.denied)
+              throw new LocalizedError("The user declined the tool");
+            const ordinary = adventure.example?.recipe.roles;
+            const canStage =
+              ordinary && (generating || toolName === "editor_project_apply");
+            const canImport =
+              adventure.example?.recipe.mode &&
+              toolName === "editor_examples_apply" &&
+              (action?.args ?? args).id === adventure.example.id;
+            if (!adventure.applied && !canStage && !canImport)
+              throw new LocalizedError("Unknown example ID");
+            if (
+              adventure.applied &&
+              (generating || toolName === "editor_examples_apply")
+            )
+              throw new LocalizedError("Tool not available in this mode");
+          }
+          try {
+            await studio.requestTool?.(
+              entry.name,
+              action?.args ?? args,
+              controller.signal,
+              action,
+            );
+          } catch (error) {
+            if (adventure && writeTools.has(toolName)) adventure.denied = true;
+            throw error;
+          }
           controller.signal.throwIfAborted();
           if (studio.document !== document)
             throw new LocalizedError("A different project is open");
-          result = action
-            ? await runGroupedAction(studio, action)
-            : await studio.runTool(entry.name, args);
+          const beforeEdit = document.snapshot;
+          const beforeGeneration = document.contentGeneration;
+          const options = {
+            signal: controller.signal,
+            fileReads,
+            onWaiting: (waiting) => {
+              entry.status = waiting ? "waiting" : "running";
+              studio.emit();
+            },
+          };
+          const input = action?.args ?? args;
+          if (
+            draftRevision &&
+            (toolName === "editor_project_apply" ||
+              (toolName === "editor_file_write" &&
+                input.path?.toLowerCase().endsWith(".ada")))
+          )
+            verifyDraftWrite(studio, draftRevision);
+          if (adventure?.repair && writeTools.has(toolName)) {
+            if (beforeGeneration !== adventure.applied)
+              throw new LocalizedError("Project changed");
+            adventure.repair = false;
+          }
+          if (
+            adventure &&
+            toolName === "editor_examples_read" &&
+            (input.id?.startsWith("quest3d/") ||
+              input.id?.startsWith("store3d/"))
+          ) {
+            if (adventure.applied)
+              throw new LocalizedError("Tool not available in this mode");
+            result = inspectAdventure(adventure, input.id);
+            if (adventure.example.recipe.roles) {
+              const { assets, gaps, failures } = await prepareSelection(
+                adventure,
+                studio,
+                controller.signal,
+              );
+              result.store = {
+                ...result.store,
+                assets: assets.map(({ data, worlds, ...asset }) => asset),
+                gaps,
+                failures,
+              };
+            }
+          } else if (
+            adventure?.example?.recipe.roles &&
+            (toolName === "editor_project_apply" || generating)
+          ) {
+            const signal = controller.signal;
+            const pack = await prepareSelection(adventure, studio, signal);
+            result = await extraTool(studio, toolName, input, { pack, signal });
+            if (!generating) {
+              adventure.example = null;
+              adventure.ordinary = true;
+              adventure.applied = result.generation;
+            }
+          } else if (
+            adventure &&
+            toolName === "editor_examples_apply" &&
+            input.id?.startsWith("quest3d/")
+          )
+            result = await applyAdventure(
+              studio,
+              adventure,
+              input,
+              controller.signal,
+            );
+          else if (
+            drafts &&
+            ["editor_adascript_context", "editor_adascript_check"].includes(
+              toolName,
+            )
+          ) {
+            result = await scriptDraft(
+              studio,
+              toolName.endsWith("_check") ? "check" : "context",
+              input,
+              controller.signal,
+            );
+            draftRevision = toolName.endsWith("_check")
+              ? result.revision
+              : undefined;
+          } else
+            result = action
+              ? await runGroupedAction(studio, action, options)
+              : await studio.runTool(entry.name, args, options);
+          if (
+            adventure &&
+            !adventure.applied &&
+            toolName === "editor_skills_read" &&
+            input.id === "ada-game-builder"
+          ) {
+            result = {
+              ...result,
+              hostNote: result.hostNote + "\n" + adventureGuide(grouped),
+            };
+          }
           entry.status = "done";
+          const editedGeneration = document.contentGeneration;
+          if (editedGeneration !== beforeGeneration)
+            await waitForAgentViewport(
+              studio.presentAgentSceneEdit?.(
+                document,
+                controller,
+                beforeEdit,
+                result?.[authoredSceneFile],
+              ),
+              controller.signal,
+            );
+          if (adventure?.applied && editedGeneration !== beforeGeneration) {
+            if (document.contentGeneration !== editedGeneration)
+              throw new LocalizedError("Project changed");
+            const first = !adventure.checked;
+            const playCheck = await checkAdventure(
+              studio,
+              adventure,
+              controller.signal,
+            );
+            adventure.checked = true;
+            if (document.contentGeneration !== editedGeneration)
+              throw new LocalizedError("Project changed");
+            adventure.repair =
+              first &&
+              (adventure.ordinary ? !playCheck.playable : !playCheck.moved);
+            result = {
+              ...result,
+              playCheck,
+              repairAvailable: adventure.repair,
+            };
+          }
         } catch (e) {
           result = {
             error: e.message,
@@ -458,7 +742,10 @@ export async function runAgent(studio, text, options = {}) {
         studio.syncViewport
       ) {
         try {
-          await studio.syncViewport(!studio.playing);
+          await waitForAgentViewport(
+            studio.syncViewport(!studio.playing),
+            controller.signal,
+          );
         } catch {
           /* Revision-bound diagnostics are supplied below. */
         }
@@ -526,6 +813,7 @@ export async function runAgent(studio, text, options = {}) {
       studio.fail(error);
     }
     studio.running = false;
+    studio.endAgentScene?.(controller);
     studio.agent = null;
     studio.runningSessionID = null;
     studio.streamText = "";
@@ -535,6 +823,21 @@ export async function runAgent(studio, text, options = {}) {
   }
   return completed;
 }
+async function waitForAgentViewport(pending, signal) {
+  if (!pending) return;
+  let cancel;
+  const cancelled = new Promise((_, reject) => {
+    cancel = () => reject(signal.reason);
+    if (signal.aborted) cancel();
+    else signal.addEventListener("abort", cancel, { once: true });
+  });
+  try {
+    await Promise.race([pending, cancelled]);
+  } finally {
+    signal.removeEventListener("abort", cancel);
+  }
+}
+
 function providerHistory(messages, version) {
   const foreignCalls = new Set();
   return messages.flatMap((message) => {
@@ -564,7 +867,7 @@ const legacyHostedUnavailable = new Set([
   "editor_examples_apply",
 ]);
 
-async function runGroupedAction(studio, action) {
+async function runGroupedAction(studio, action, options) {
   const { key, name, args } = action;
   if (key === "editor_files/create" || key === "editor_files/replace") {
     const exists = Boolean(file(studio.snapshot, args.path));
@@ -579,7 +882,7 @@ async function runGroupedAction(studio, action) {
     args.path !== scenePath(studio.snapshot)
   )
     throw new LocalizedError("File not found");
-  const result = await studio.runTool(name, args);
+  const result = await studio.runTool(name, args, options);
   switch (key) {
     case "editor_project/context":
       return {
@@ -626,6 +929,7 @@ export async function runTool(studio, name, args) {
       return decode(f.data);
     }
     case "editor_file_write":
+      if (args.revision !== undefined) verifyDraftWrite(studio, args.revision);
       return {
         path: args.path,
         ...(await authorFile(studio, args.path, args.content)),

@@ -16,6 +16,7 @@ final class WindowsWindowManager: UIWindowManager {
     private let logger = Logger(label: "org.adaengine.windows")
     private var windowIDs: [Mado.WindowID: UIWindow.ID] = [:]
     private var synchronizing: Set<UIWindow.ID> = []
+    private var drawingSuspendedByOcclusion: Set<UIWindow.ID> = []
     private var cursorShape: Input.CursorShape = .arrow
     private var mouseMode: Input.MouseMode = .visible
     private var buttonCaptureWindow: UIWindow.ID?
@@ -32,15 +33,20 @@ final class WindowsWindowManager: UIWindowManager {
     isolated deinit { eventLoop.stop() }
 
     override func createWindow(for window: UIWindow) {
-        guard !exiting else { return }
+        guard !exiting else {
+            return
+        }
         let configuration = window.configuration
         let minSize = configuration.minimumSize
         let size = Size(width: max(window.frame.width, minSize.width, 1), height: max(window.frame.height, minSize.height, 1))
         let borderless = configuration.chrome == .borderless
         var attributes = WindowAttributes(
-            title: configuration.title ?? window.title, surfaceSize: .logical(Self.logical(size)),
-            minSurfaceSize: .logical(Self.logical(minSize)), isVisible: false,
-            isResizable: configuration.isResizable, hasDecorations: !borderless
+            title: configuration.title ?? window.title,
+            surfaceSize: .logical(Self.logical(size)),
+            minSurfaceSize: .logical(Self.logical(minSize)),
+            isVisible: false,
+            isResizable: configuration.isResizable,
+            hasDecorations: !borderless
         )
         attributes.windows.activate = configuration.makeKey
         attributes.windows.acceptFileDrops = false // Ada Studio owns the OLE drop policy.
@@ -80,11 +86,15 @@ final class WindowsWindowManager: UIWindowManager {
     }
 
     override func showWindow(_ window: UIWindow, isFocused: Bool) {
-        guard let systemWindow = window.systemWindow as? WindowsSystemWindow else { return }
+        guard let systemWindow = window.systemWindow as? WindowsSystemWindow else {
+            return
+        }
         let id = systemWindow.madoID
         let address = systemWindow.address
         let shown = try? eventLoop.call { context in
-            guard let native = context.windows[id] else { return false }
+            guard let native = context.windows[id] else {
+                return false
+            }
             if isFocused {
                 native.setVisible(true)
                 native.focus()
@@ -94,7 +104,9 @@ final class WindowsWindowManager: UIWindowManager {
             native.requestRedraw()
             return true
         }
-        guard shown == true else { return }
+        guard shown == true else {
+            return
+        }
         window.windowDidAppear()
         if isFocused { setActiveWindow(window) }
     }
@@ -104,7 +116,9 @@ final class WindowsWindowManager: UIWindowManager {
     }
 
     func requestExit() {
-        guard !exiting else { return }
+        guard !exiting else {
+            return
+        }
         exiting = true
         for window in Array(windows) { retireWindow(window, nativeDestroyed: false) }
         stopIfReady()
@@ -114,6 +128,7 @@ final class WindowsWindowManager: UIWindowManager {
         guard windows[window.id] != nil, let systemWindow = window.systemWindow as? WindowsSystemWindow,
               windowIDs.removeValue(forKey: systemWindow.madoID) != nil else { return }
         let id = systemWindow.madoID
+        drawingSuspendedByOcclusion.remove(window.id)
         if !nativeDestroyed { eventLoop.submit { $0.windows[id]?.setVisible(false) } }
         input.cancel(window: window.id, input: inputRef)
         resignActiveWindow(window)
@@ -137,26 +152,42 @@ final class WindowsWindowManager: UIWindowManager {
     }
 
     override func resizeWindow(_ window: UIWindow, size: Size) {
-        guard !synchronizing.contains(window.id), let systemWindow = window.systemWindow as? WindowsSystemWindow else { return }
+        guard !synchronizing.contains(window.id), let systemWindow = window.systemWindow as? WindowsSystemWindow else {
+            return
+        }
         systemWindow.size = size
     }
 
     override func setMinimumSize(_ size: Size, for window: UIWindow) {
-        guard let id = (window.systemWindow as? WindowsSystemWindow)?.madoID else { return }
+        guard let id = (window.systemWindow as? WindowsSystemWindow)?.madoID else {
+            return
+        }
         let minSize = Self.logical(size)
         eventLoop.submit { $0.windows[id]?.setMinSurfaceSize(.logical(minSize)) }
     }
 
     override func setWindowMode(_ window: UIWindow, mode: UIWindow.Mode) {
-        guard let id = (window.systemWindow as? WindowsSystemWindow)?.madoID else { return }
+        guard let id = (window.systemWindow as? WindowsSystemWindow)?.madoID else {
+            return
+        }
         let fullscreen = mode == .fullscreen
         let maximized = mode == .fullScreenWindowed
         window.isFullscreen = fullscreen
         eventLoop.submit { context in
-            guard let native = context.windows[id] else { return }
+            guard let native = context.windows[id] else {
+                return
+            }
             native.setFullscreen(fullscreen)
             if !fullscreen && (maximized || native.isMaximized) { native.setMaximized(maximized) }
         }
+    }
+
+    override func currentWindowMode(for window: UIWindow) -> UIWindow.Mode {
+        if window.isFullscreen {
+            return .fullscreen
+        }
+        let native = window.systemWindow as? WindowsSystemWindow
+        return native?.isMaximized == true ? .fullScreenWindowed : .windowed
     }
 
     override func getScreen(for window: UIWindow) -> Screen? {
@@ -171,7 +202,9 @@ final class WindowsWindowManager: UIWindowManager {
     }
 
     override func updateCursor() {
-        guard let id = (activeWindow?.systemWindow as? WindowsSystemWindow)?.madoID else { return }
+        guard let id = (activeWindow?.systemWindow as? WindowsSystemWindow)?.madoID else {
+            return
+        }
         let icon = MadoInput.cursor(cursorShape)
         eventLoop.submit { $0.windows[id]?.setCursor(icon) }
     }
@@ -199,7 +232,9 @@ final class WindowsWindowManager: UIWindowManager {
             mouseMode = .visible
             buttonCaptureWindow = nil
             eventLoop.submit { context in
-                guard let native = context.windows[id] else { return }
+                guard let native = context.windows[id] else {
+                    return
+                }
                 try? native.setCursorGrab(.none)
                 native.setCursorVisible(true)
             }
@@ -232,7 +267,9 @@ final class WindowsWindowManager: UIWindowManager {
     }
 
     override func textInputFocusDidChange(_ isFocused: Bool) {
-        guard let id = (activeWindow?.systemWindow as? WindowsSystemWindow)?.madoID else { return }
+        guard let id = (activeWindow?.systemWindow as? WindowsSystemWindow)?.madoID else {
+            return
+        }
         eventLoop.submit { context in try? context.windows[id]?.setIMEEnabled(isFocused) }
     }
 
@@ -245,15 +282,17 @@ final class WindowsWindowManager: UIWindowManager {
                   let native = window.systemWindow as? WindowsSystemWindow else { return false }
             input.relativeMotion(device, window: window.id, scale: native.scaleFactor, input: inputRef)
             return true
-        case .liveWindowsGeometry(let id, let size, let scale):
+        case let .liveWindowsGeometry(id, size, scale):
             guard let windowID = windowIDs[id], let window = windows[windowID],
                   let native = window.systemWindow as? WindowsSystemWindow else { return false }
-            guard native.physicalSize != size || native.scaleFactor != scale else { return false }
+            guard native.physicalSize != size || native.scaleFactor != scale else {
+                return false
+            }
             native.physicalSize = size
             native.scaleFactor = scale
             synchronizeMetrics(window, systemWindow: native)
             return true
-        case .window(let id, let event):
+        case let .window(id, event):
             guard let windowID = windowIDs[id], let window = windows[windowID],
                   let native = window.systemWindow as? WindowsSystemWindow else { return false }
             handle(event, window: window, native: native)
@@ -270,7 +309,15 @@ final class WindowsWindowManager: UIWindowManager {
             native.scaleFactor = Float(scale)
             synchronizeMetrics(window, systemWindow: native)
         case .occluded(let occluded):
-            window.canDraw = !occluded
+            if occluded {
+                if window.canDraw {
+                    drawingSuspendedByOcclusion.insert(window.id)
+                    window.canDraw = false
+                }
+            } else if drawingSuspendedByOcclusion.remove(window.id) != nil {
+                window.canDraw = true
+                window.setNeedsDisplay()
+            }
         case .redrawRequested:
             window.setNeedsPresentation()
         case .pointerCaptureLost:
@@ -297,7 +344,9 @@ final class WindowsWindowManager: UIWindowManager {
 
     private func synchronizeMetrics(_ window: UIWindow, systemWindow: WindowsSystemWindow) {
         let size = systemWindow.size
-        guard size.width > 0 && size.height > 0 else { return }
+        guard size.width > 0 && size.height > 0 else {
+            return
+        }
         let frame = Rect(origin: .zero, size: size)
         if frame != window.frame {
             synchronizing.insert(window.id)
@@ -312,14 +361,6 @@ final class WindowsWindowManager: UIWindowManager {
         }
     }
 
-    func hasVisibleRenderWindow(requests: WindowFrameRequests?) -> Bool {
-        windows.contains { window in
-            guard requests?.shouldRender(window.id) != false, window.canDraw, !window.isHidden,
-                  let native = window.systemWindow as? WindowsSystemWindow else { return false }
-            return unsafe IsWindowVisible(native.hwnd) && !IsIconic(native.hwnd)
-        }
-    }
-
     func presentNativeDialog<Result: Sendable>(_ operation: @escaping @Sendable (HWND?) -> Result) async -> Result {
         let owner = (activeWindow?.systemWindow as? WindowsSystemWindow)?.address
         return await withCheckedContinuation { continuation in
@@ -331,17 +372,25 @@ final class WindowsWindowManager: UIWindowManager {
     }
 
     func minimizeActiveWindow() -> Bool {
-        guard let id = (activeWindow?.systemWindow as? WindowsSystemWindow)?.madoID else { return false }
+        guard let id = (activeWindow?.systemWindow as? WindowsSystemWindow)?.madoID else {
+            return false
+        }
         eventLoop.submit { $0.windows[id]?.setMinimized(true) }
         return true
     }
 
     func fileDropDestination(for window: UIWindow) -> WindowsNativeFileDrop? {
-        guard let native = window.systemWindow as? WindowsSystemWindow else { return nil }
-        if let destination = native.fileDropDestination { return destination }
+        guard let native = window.systemWindow as? WindowsSystemWindow else {
+            return nil
+        }
+        if let destination = native.fileDropDestination {
+            return destination
+        }
         let destination = WindowsNativeFileDrop()
         let address = native.address
-        guard (try? eventLoop.call { _ in destination.register(onWindow: address) }) == true else { return nil }
+        guard (try? eventLoop.call { _ in destination.register(onWindow: address) }) == true else {
+            return nil
+        }
         native.fileDropDestination = destination
         return destination
     }

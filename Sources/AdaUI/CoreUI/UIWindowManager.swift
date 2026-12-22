@@ -74,7 +74,9 @@ open class UIWindowManager: InputPointerDriver {
 
     public func requestMouseMode(_ mode: Input.MouseMode, owner: UUID, window: RID?) {
         let window = window ?? activeWindow?.id
-        guard let window, window != .empty, activeWindow?.id == window else { return }
+        guard let window, window != .empty, activeWindow?.id == window else {
+            return
+        }
         if relativeCaptureEnded != nil, let pointerOwner, pointerOwner != owner {
             releaseMouseMode(owner: pointerOwner)
         }
@@ -108,7 +110,9 @@ open class UIWindowManager: InputPointerDriver {
     }
 
     public func releaseMouseMode(owner: UUID) {
-        guard pointerOwner == owner else { return }
+        guard pointerOwner == owner else {
+            return
+        }
         let onEnd = relativeCaptureEnded
         relativeCaptureEnded = nil
         pointerOwner = nil
@@ -120,7 +124,9 @@ open class UIWindowManager: InputPointerDriver {
     }
 
     public func mouseMode(owner: UUID) -> Input.MouseMode {
-        guard pointerOwner == owner else { return .visible }
+        guard pointerOwner == owner else {
+            return .visible
+        }
         return getMouseMode()
     }
 
@@ -150,6 +156,11 @@ open class UIWindowManager: InputPointerDriver {
     /// Set window mode for window.
     open func setWindowMode(_: UIWindow, mode _: UIWindow.Mode) {
         fatalErrorMethodNotImplemented()
+    }
+
+    /// Reports the current native presentation rather than the last requested mode.
+    open func currentWindowMode(for window: UIWindow) -> UIWindow.Mode {
+        window.isFullscreen ? .fullscreen : .windowed
     }
 
     /// Set minimum size for window.

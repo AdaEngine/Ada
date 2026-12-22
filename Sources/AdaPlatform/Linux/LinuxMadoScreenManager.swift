@@ -20,7 +20,9 @@ final class LinuxMadoScreenManager: ScreenManager {
 
     func screen(for monitor: Monitor) -> Screen {
         let native = screens.withLock { screens in
-            if let screen = screens.first(where: { $0.monitor == monitor }) { return screen }
+            if let screen = screens.first(where: { $0.monitor == monitor }) {
+                return screen
+            }
             let screen = LinuxMadoScreen(monitor)
             screens.append(screen)
             return screen
@@ -33,7 +35,9 @@ final class LinuxMadoScreenManager: ScreenManager {
     }
 
     func getSize(for screen: Screen) -> Size {
-        guard let monitor = (screen.systemScreen as? LinuxMadoScreen)?.monitor else { return .zero }
+        guard let monitor = (screen.systemScreen as? LinuxMadoScreen)?.monitor else {
+            return .zero
+        }
         return Size(width: Float(monitor.size.width), height: Float(monitor.size.height))
     }
 

@@ -64,6 +64,7 @@ public final class StudioActivity extends NativeActivity {
     private long speechRequest;
     private String speechText;
     private long authRequest;
+    private String chatGPTCallbackHost;
 
     private static native void deliver(long request, String payload);
 
@@ -212,14 +213,22 @@ public final class StudioActivity extends NativeActivity {
                 case "copy":
                     ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Ada Studio", text));
                     break;
+                case "open.url":
+                    Uri external = Uri.parse(text);
+                    if (!"https".equals(external.getScheme())) throw new Exception("Invalid external link.");
+                    startActivity(new Intent(Intent.ACTION_VIEW, external));
+                    break;
                 case "authenticate":
+                case "authenticate.chatgpt-plan":
                     if (authRequest != 0) throw new Exception("Sign-in is already in progress.");
                     authRequest = request;
-                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(text))); }
+                    Uri authorization = Uri.parse(text);
+                    chatGPTCallbackHost = action.equals("authenticate.chatgpt-plan") ? authorization.getHost() : null;
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, authorization)); }
                     catch (Exception error) { authRequest = 0; throw error; }
                     break;
                 case "auth.cancel":
-                    long cancelled = authRequest; authRequest = 0;
+                    long cancelled = authRequest; authRequest = 0; chatGPTCallbackHost = null;
                     if (cancelled != 0) complete(cancelled, object("cancelled", true));
                     break;
                 case "credential.read": return encode(object("text", readCredential(key)));
@@ -350,9 +359,13 @@ public final class StudioActivity extends NativeActivity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         Uri url = intent.getData();
-        if (authRequest != 0 && url != null && "adaeditor".equals(url.getScheme())
-                && "cloud".equals(url.getHost()) && "/callback".equals(url.getPath())) {
-            long request = authRequest; authRequest = 0;
+        if (authRequest == 0 || url == null) return;
+        boolean matching = chatGPTCallbackHost == null
+                ? "adaeditor".equals(url.getScheme()) && "cloud".equals(url.getHost()) && "/callback".equals(url.getPath())
+                : "https".equals(url.getScheme()) && chatGPTCallbackHost.equals(url.getHost())
+                    && "/v1/ai/chatgpt-plan/mobile-return".equals(url.getPath());
+        if (matching) {
+            long request = authRequest; authRequest = 0; chatGPTCallbackHost = null;
             // Swift validates the PKCE state and code before exchanging credentials.
             complete(request, object("text", url.toString()));
         }

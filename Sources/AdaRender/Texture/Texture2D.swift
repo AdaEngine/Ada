@@ -15,6 +15,13 @@ import Synchronization
 /// If the texture isn't held by any object, then the GPU resource will freed immediately.
 open class Texture2D: Texture, @unchecked Sendable {
     private let alphaMaskStorage = Mutex<TextureAlphaMask?>(nil)
+    private let colourThumbnailStorage = Mutex<ColourThumbnail?>(nil)
+
+    /// A CPU colour thumbnail of at most 16x16 texels captured next to the alpha, for baking surface colour.
+    /// GPU-only textures and render targets have none.
+    package var colourThumbnail: ColourThumbnail? {
+        colourThumbnailStorage.withLock { $0 }
+    }
 
     /// CPU alpha captured when uploading an image. GPU-only/dynamically modified textures may return nil.
     /// Atlas slices and proxies share their backing texture's mask, sampled using their GPU UVs.
@@ -25,6 +32,7 @@ open class Texture2D: Texture, @unchecked Sendable {
     /// Discards stale CPU alpha after an external GPU write. Picking may then use its configured fallback.
     open func invalidatePickingAlphaMask() {
         alphaMaskStorage.withLock { $0 = nil }
+        colourThumbnailStorage.withLock { $0 = nil }
     }
     /// The width of the texture.
     public private(set) var width: Int
@@ -79,6 +87,7 @@ open class Texture2D: Texture, @unchecked Sendable {
         super.init(gpuTexture: gpuTexture, sampler: sampler, textureType: descriptor.textureType)
         self.assetMetaInfo = image.assetMetaInfo
         alphaMaskStorage.withLock { $0 = TextureAlphaMask(image: image) }
+        colourThumbnailStorage.withLock { $0 = ColourThumbnail(image: image) }
     }
 
     /// Initialize a new texture from a descriptor.
@@ -99,6 +108,7 @@ open class Texture2D: Texture, @unchecked Sendable {
         if let image = descriptor.image, descriptor.pixelFormat == image.format.toPixelFormat,
             descriptor.width == image.width, descriptor.height == image.height {
             alphaMaskStorage.withLock { $0 = TextureAlphaMask(image: image) }
+            colourThumbnailStorage.withLock { $0 = ColourThumbnail(image: image) }
         }
     }
 

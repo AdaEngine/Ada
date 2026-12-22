@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Ada Playground · Assistant preview</title>
+<style>
+:root{color-scheme:dark;font:101.5625% Inter,"Segoe UI",Arial,sans-serif;--fg:#e9e9ed;--muted:#a7aab2;--accent:#688bff;--hover:#8fa8ff;--line:#ffffff12;--field:#151619;color:var(--fg);background:#101112}
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:16px}
+main{width:min(32.30769rem,100%);min-width:0}
+section{background:#1b1c1f;border:1px solid var(--line);border-radius:1.23rem;box-shadow:0 14px 50px #0005;overflow:hidden}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{height:4rem;padding:0 1rem 0 1.65rem;border-bottom:1px solid var(--line)}
+h1{font-size:1.08rem;font-weight:600;margin:0}
+button,input,select{font:inherit;color:inherit;cursor:pointer;border:1px solid transparent;border-radius:.48rem;background:#ffffff0b;min-height:44px;padding:0 13px;font-size:.92rem;max-width:100%}
+button{font-weight:550;transition:background .12s}
+button:disabled{opacity:.42;cursor:default}
+button:hover:enabled{background:#ffffff17}
+button:active:enabled{background:#ffffff24}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.close{width:44px;padding:0;color:var(--muted);background:none;display:grid;place-content:center}
+svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.body,.stack{display:grid;gap:1.05rem;grid-template-columns:minmax(0,1fr)}
+.body{padding:1.5rem 1.65rem 1.65rem}
+label{display:grid;gap:.45rem;min-width:0;font-size:.85rem;color:var(--muted)}
+input,select{background:var(--field);color:#e1e2e8;width:100%;border-color:#ffffff12;min-width:0}
+input{cursor:text;caret-color:white}
+input::placeholder{color:#8e919c}
+select{appearance:none;padding-right:46px;text-overflow:ellipsis}
+.pick{position:relative;display:block}
+.pick svg{width:17px;height:17px;position:absolute;right:16px;top:50%;transform:translateY(-50%);pointer-events:none;color:#cdd0d3}
+.pick:is(:focus-within,:hover) svg{color:var(--hover)}
+input:hover,select:hover{border-color:#ffffff38}
+.tabs{display:flex;gap:3px;padding:3px;border-radius:.54rem;background:#121315}
+.tabs button{flex:1;background:transparent;color:var(--muted);font-size:.87rem;font-weight:500;min-height:40px;padding:5px}
+.tabs button[aria-pressed=true]{color:#ded9fa;background:#33303f}
+.tabs button[aria-pressed=true]:hover{background:#403b50}
+p{margin:0;color:var(--muted);font-size:.8rem;line-height:1.5;overflow-wrap:anywhere}
+.primary{background:var(--accent);color:#10192b;width:100%}
+.primary:hover:enabled{background:var(--hover)}
+.primary:active:enabled{background:#5979df}
+#status{display:flex;align-items:center;gap:7px;min-width:0}
+#status.good{color:#99d9b1}#status.bad{color:#ffaaa8}
+#status svg{flex:none}
+#action{flex-shrink:0;max-width:100%;border-color:var(--line)}
+.row{flex-wrap:wrap}
+.row:has(#status:empty) #action{width:100%}
+#status:empty{display:none}
+footer{padding:10px 4px;flex-wrap:wrap;justify-content:center;gap:4px 10px}
+footer button{font-weight:400;background:none;font-size:.8rem;color:var(--hover);padding:4px 8px}
+footer p{width:100%;text-align:center}
+@media (max-width:520px){body{padding:10px}.body{padding:18px;gap:14px}header{padding-left:18px}.tabs button{min-height:44px}input,select{font-size:16px}}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+</style></head>
+<body><main>
+<section aria-labelledby="title" id="panel">
+<header><h1 id="title" data-label="title"></h1><button id="close" class="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></header>
+<div class="body">
+<label><span data-label="lang"></span><select id="lang"><option value="sys" data-label="sys"></option><option value="en" selected>English</option><option value="ru">Русский</option></select></label>
+<div class="tabs"><button id="ada" aria-pressed="false">Ada AI</button><button id="own" aria-pressed="true" data-label="own"></button></div>
+<div class="stack" id="setup">
+<label><span data-label="provider"></span><select id="provider"><option value="openai" data-label="openai"></option><option value="anthropic" data-label="anthropic"></option><option value="codex">Codex</option></select></label>
+<div id="fields" class="stack">
+<label><span data-label="url"></span><input id="url" type="url" autocomplete="off" spellcheck="false" placeholder="https://gateway.example.com/v1"></label>
+<label><span data-label="key"></span><input id="key" type="password" autocomplete="off" spellcheck="false"></label>
+<p data-label="privacy"></p>
+</div>
+<p id="codexInfo" data-label="codexInfo" hidden></p>
+<div class="row"><p id="status" role="status"></p><button id="action" disabled></button></div>
+</div>
+<label id="models" hidden><span data-label="model"></span><select id="model"></select></label>
+<button id="go" class="primary" data-label="go" disabled></button>
+</div>
+</section>
+<footer><p id="note" data-label="demo"></p><button id="fill" data-label="example"></button><button id="fail" data-label="fail"></button><button id="reset" data-label="reset"></button></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const labels={
+title:["Your assistant","Ваш ассистент"],lang:["Interface language","Язык интерфейса"],sys:["System language","Язык системы"],own:["Your API key","Свой API-ключ"],provider:["Provider","Провайдер"],
+openai:["OpenAI compatible","Совместимый с OpenAI"],anthropic:["Anthropic compatible","Совместимый с Anthropic"],url:["API endpoint","Адрес API"],key:["API key","API-ключ"],privacy:["The key stays in this tab and is sent only to the endpoint above.","Ключ хранится в этой вкладке и отправляется только по указанному адресу."],
+keyHint:["Enter your API key","Введите API-ключ"],codexInfo:["Use your local Codex sign-in. No API key required.","Войдите в локальный Codex. API-ключ не нужен."],sign:["Sign in to Codex by device code","Войти в Codex по коду устройства"],test:["Test connection","Проверить подключение"],wait:["Connecting…","Подключение…"],model:["Model","Модель"],go:["Continue","Продолжить"],choose:["Choose a model","Выберите модель"],ok:["Connected","Подключено"],error:["Key rejected. Check your key and try again.","Сервер отклонил ключ. Проверьте его и повторите попытку."],
+demo:["Interactive preview · Use sample data only","Интерактивный макет · Используйте тестовые данные"],example:["Fill example","Заполнить пример"],fail:["Simulate error","Показать ошибку"],reset:["Reset","Сбросить"],done:["Selected","Выбрано"],close:["Close","Закрыть"],cancel:["Cancel","Отмена"],again:["Test again","Проверить снова"],retry:["Try again","Повторить"],show:["Open settings","Открыть настройки"]}
+let mode="own",phase="idle",timer
+const tr=k=>labels[k][$("lang").value==="ru"||($("lang").value==="sys"&&navigator.language.startsWith("ru"))?1:0]
+const codex=()=>$("provider").value==="codex"
+const icon=d=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+d+'"/></svg>'
+document.querySelectorAll("select").forEach(s=>{const span=document.createElement("span");span.className="pick";s.replaceWith(span);span.append(s);span.insertAdjacentHTML("beforeend",icon("m6 9 6 6 6-6"))})
+function draw(){
+ const own=mode==="own", good=phase==="ok", busy=phase==="wait", local=codex(), selected=$("model").value
+ document.querySelectorAll("[data-label]").forEach(el=>el.textContent=tr(el.dataset.label))
+ $("close").ariaLabel=$("close").title=tr("close")
+ $("key").placeholder=tr("keyHint")
+ $("ada").setAttribute("aria-pressed",!own);$("own").setAttribute("aria-pressed",own)
+ $("setup").hidden=!own;$("fields").hidden=local;$("codexInfo").hidden=!local
+ $("status").className=good?"good":phase==="error"?"bad":""
+ $("status").innerHTML=good?icon("M4 12l5 5L20 6")+tr("ok"):busy?tr("wait"):phase==="error"?tr("error"):""
+ $("action").hidden=good&&local
+ $("action").textContent=tr(busy?"cancel":local?"sign":good?"again":phase==="error"?"retry":"test")
+ $("action").disabled=!local&&(!$("key").value.trim()||!/^https:\/\/[^/\s]+/.test($("url").value.trim()))
+ $("models").hidden=own&&!good
+ const list=!own?["Qwen3 Coder Next"]:!good?[]:local?["Codex Demo"]:[$("provider").value==="openai"?"team-coder":"team-claude","team-reasoning"]
+ $("model").replaceChildren(...(own?[new Option(tr("choose"),"")]:[]),...list.map(m=>new Option(m,m)))
+ if(list.includes(selected))$("model").value=selected
+ $("go").disabled=own&&(!good||!$("model").value)
+ $("fill").hidden=$("fail").hidden=!own||local||$("panel").hidden
+ if($("panel").hidden)$("reset").textContent=tr("show")
+}
+function invalidate(){clearTimeout(timer);phase="idle";$("model").replaceChildren();draw()}
+function reset(){mode="own";$("panel").hidden=false;$("provider").value="openai";$("url").value=$("key").value="";invalidate()}
+function test(error){invalidate();phase="wait";draw();timer=setTimeout(()=>{phase=error?"error":"ok";draw()},650)}
+function fill(){reset();$("url").value="https://gateway.example.com/v1";$("key").value="sample-only";draw()}
+$("fill").onclick=()=>{const format=$("provider").value;fill();$("provider").value=format;draw()}
+$("fail").onclick=()=>{$("fill").click();test(true)}
+$("action").onclick=()=>phase==="wait"?invalidate():test(false)
+$("model").onchange=$("lang").onchange=draw
+$("provider").onchange=()=>{$("url").value=$("key").value="";invalidate()}
+$("url").oninput=()=>{$("key").value="";invalidate()};$("key").oninput=invalidate
+$("own").onclick=$("ada").onclick=e=>{if(mode===e.target.id)return;mode=e.target.id;$("key").value="";invalidate()}
+$("close").onclick=()=>{reset();$("panel").hidden=true;draw()}
+$("go").onclick=()=>{const selected=$("model").value;$("close").click();$("note").textContent=tr("done")+" · "+selected}
+$("reset").onclick=reset
+document.onkeydown=e=>{if(e.key==="Escape")$("close").click()}
+reset()
+</script></body></html>

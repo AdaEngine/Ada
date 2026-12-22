@@ -10,6 +10,8 @@ import {
 } from "../src/documents.js";
 import { normalizeScene } from "../src/authoring-validation.js";
 import { runTool } from "../src/agent.js";
+import { authoredSceneFile } from "../src/authoring.js";
+import { Studio } from "../src/studio.js";
 import { sceneRevision } from "../src/scene-tools.js";
 import { decode } from "../src/platform.js";
 
@@ -80,6 +82,51 @@ test("builtin fields, dependencies, resource paths, enum cases and vector length
     assert.equal(s.document.undoStack.length, 0);
   }
 });
+test("the native environment spelling still accepts ordinary agent scene edits", async () => {
+  const s = studio();
+  const canonical = "AdaRender.Environment3D";
+  const native = "AdaCorePipelines.Environment3D";
+  s.document.scene((value) => {
+    value.entities[0].components[native] = contract.components.find(
+      (schema) => schema.typeName === canonical,
+    ).defaultPayload;
+  });
+  let nativeChecks;
+  s.preview.message = async (_, args) => {
+    nativeChecks = args.components;
+    return { valid: true };
+  };
+  const previous = s.snapshot;
+  const controller = new AbortController();
+  Studio.prototype.beginAgentScene.call(s, s.document, controller);
+  const arch = crypto.randomUUID();
+  const result = await runTool(s, "editor_scene_apply", {
+    expectedRevision: await sceneRevision(s.snapshot),
+    operations: [
+      {
+        op: "createEntity",
+        id: arch,
+        name: "Arch",
+        components: {},
+      },
+    ],
+  });
+  assert.ok(s.scene.entities[0].components[native]);
+  assert.ok(s.scene.entities.some((e) => e.name === "Arch"));
+  assert.deepEqual(
+    nativeChecks.map((item) => item.typeName),
+    [canonical],
+  );
+  Studio.prototype.presentAgentSceneEdit.call(
+    s,
+    s.document,
+    controller,
+    previous,
+    result[authoredSceneFile],
+  );
+  assert.deepEqual(s.agentScene.targets, [arch]);
+});
+
 test("existing texture paths normalize to the native resource root without admitting missing or escaping files", async () => {
   for (const texture of [
     "Sprites/player.png",
@@ -219,6 +266,80 @@ test("native 64-bit values and enum spellings normalize losslessly and round-tri
   assert.throws(
     () => normalizeScene(d.snapshot, contract),
     (e) => e.code === "component.integer",
+  );
+});
+test("the native contract offers the spot light, model animation and 3D physics components and the browser stores them with Player validation", async () => {
+  for (const name of [
+    "AdaScene.SpotLightComponent",
+    "AdaScene.ModelAnimationPlayback3DComponent",
+    "AdaPhysics.PhysicsBody3DComponent",
+  ]) {
+    const schema = contract.components.find((c) => c.typeName === name);
+    assert.ok(schema, `${name} is missing from the contract`);
+    assert.deepEqual(schema.platforms, ["web"]);
+    assert.ok(Object.keys(schema.defaultPayload).length > 0);
+  }
+  const spot = contract.components.find(
+    (c) => c.typeName === "AdaScene.SpotLightComponent",
+  );
+  // Fields the Player ignores must not be advertised as browser features.
+  assert.deepEqual(spot.fields.map((f) => f.name).sort(), [
+    "castShadows",
+    "innerConeAngle",
+    "intensity",
+    "outerConeAngle",
+    "radiance",
+    "range",
+  ]);
+  const s = studio(3);
+  const native = [];
+  s.preview.message = async (_, payload) => {
+    assert.equal(payload.name, "validate-component-values");
+    native.push(...payload.components.map((c) => c.typeName));
+    return { valid: true };
+  };
+  await runTool(s, "editor_scene_apply", {
+    expectedRevision: await sceneRevision(s.snapshot),
+    operations: [
+      {
+        op: "createEntity",
+        name: "Lamp",
+        components: {
+          "AdaTransform.Transform": contract.components.find(
+            (c) => c.typeName === "AdaTransform.Transform",
+          ).defaultPayload,
+          "AdaScene.SpotLightComponent": spot.defaultPayload,
+          "AdaScene.ModelAnimationPlayback3DComponent":
+            contract.components.find(
+              (c) =>
+                c.typeName === "AdaScene.ModelAnimationPlayback3DComponent",
+            ).defaultPayload,
+          "AdaPhysics.PhysicsBody3DComponent": contract.components.find(
+            (c) => c.typeName === "AdaPhysics.PhysicsBody3DComponent",
+          ).defaultPayload,
+        },
+      },
+    ],
+  });
+  const lamp = s.scene.entities.find((e) => e.name === "Lamp");
+  assert.equal(
+    lamp.components["AdaScene.SpotLightComponent"].outerConeAngle,
+    35,
+  );
+  assert.equal(
+    lamp.components["AdaScene.ModelAnimationPlayback3DComponent"].speed,
+    1,
+  );
+  assert.deepEqual(native.sort(), [
+    "AdaPhysics.PhysicsBody3DComponent",
+    "AdaScene.ModelAnimationPlayback3DComponent",
+    "AdaScene.SpotLightComponent",
+  ]);
+  assert.equal(s.document.undoStack.length, 1);
+  s.document.undo();
+  assert.equal(
+    s.scene.entities.find((e) => e.name === "Lamp"),
+    undefined,
   );
 });
 test("new sources and component attachment validate the proposed source set, commit one Undo and reject stale responses", async () => {

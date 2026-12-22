@@ -55,6 +55,9 @@ final class EditorProjectOpenURLRouter {
     }
 
     func receive(_ url: URL) {
+        #if os(macOS) || os(Windows)
+        if EditorSessionRouter.receive(url) { return }
+        #endif
         if EditorCommunityLinkRouter.receive(url) { return }
         #if os(macOS)
         if EditorAssetStoreRouter.shared.receive(url) { return }

@@ -1,28 +1,44 @@
 import Math
 
 public enum TemporalReconstructionMethod: String, Codable, Sendable {
-    /// DLSS when it is available, otherwise the vendor-independent `.portable` reconstruction.
+    /// The native MetalFX or DLSS reconstruction when available, otherwise `.portable`.
     case automatic
     /// Vendor-independent shader reconstruction (TAA at scale 1, temporal upscaling below 1).
     case portable
     /// NVIDIA DLSS Super Resolution. Falls back to ``portable`` with a reason when DLSS is unavailable.
     case dlss
+    /// Apple MetalFX Temporal. Falls back to `.portable` when MetalFX is unavailable.
+    case metalFX
 }
 
 /// The method that actually runs for a camera, and why a requested method was not used.
 public struct TemporalReconstructionResolution: Equatable, Sendable {
     public var method: TemporalReconstructionMethod
     public var fallbackReason: String?
+
+    package init(method: TemporalReconstructionMethod, fallbackReason: String?) {
+        self.method = method
+        self.fallbackReason = fallbackReason
+    }
 }
 
 extension TemporalReconstructionMethod {
-    /// Applies DLSS availability to the requested method.
-    ///
-    /// `.automatic` uses DLSS when available and otherwise the builtin `.portable` reconstruction.
-    /// `.dlss` uses DLSS when available and otherwise falls back to ``portable`` with `unavailableReason`.
+    /// Resolves the request for a renderer that may support DLSS.
     public func resolved(dlssAvailable: Bool, unavailableReason: String?) -> TemporalReconstructionResolution {
+        resolved(dlssAvailable: dlssAvailable, unavailableReason: unavailableReason, metalFXAvailable: false)
+    }
+
+    /// Resolves the camera's request against the renderer's native reconstruction capabilities.
+    public func resolved(
+        dlssAvailable: Bool,
+        unavailableReason: String?,
+        metalFXAvailable: Bool
+    ) -> TemporalReconstructionResolution {
         switch self {
         case .automatic:
+            if metalFXAvailable {
+                return TemporalReconstructionResolution(method: .metalFX, fallbackReason: nil)
+            }
             return TemporalReconstructionResolution(method: dlssAvailable ? .dlss : .portable, fallbackReason: nil)
         case .portable:
             return TemporalReconstructionResolution(method: .portable, fallbackReason: nil)
@@ -30,6 +46,10 @@ extension TemporalReconstructionMethod {
             return dlssAvailable
                 ? TemporalReconstructionResolution(method: .dlss, fallbackReason: nil)
                 : TemporalReconstructionResolution(method: .portable, fallbackReason: unavailableReason ?? "DLSS is unavailable")
+        case .metalFX:
+            return metalFXAvailable
+                ? TemporalReconstructionResolution(method: .metalFX, fallbackReason: nil)
+                : TemporalReconstructionResolution(method: .portable, fallbackReason: "MetalFX Temporal is unavailable")
         }
     }
 }

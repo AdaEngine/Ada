@@ -9,6 +9,7 @@ public struct AdaWebPlayerProject: Codable, Equatable, Sendable {
     public var entryScene: String?
     public var moduleName: String?
     public var startupSystem: String?
+    public var adaScriptContracts: AdaScriptContractMode?
     public var sources: [String]
     /// Scene and runtime metadata files loaded from the Web Player's virtual filesystem.
     public var files: [String]?
@@ -145,6 +146,7 @@ public struct AdaWebPlayerProject: Codable, Equatable, Sendable {
             throw AdaWebPlayerProjectError.invalid("AdaScript Web project requires an entry scene or view.")
         }
         var result = project
+        result.adaScriptContracts = metadata.build.adaScriptContracts
         result.files = assets
         try result.validate()
         return result
@@ -179,18 +181,22 @@ public struct AdaWebPlayerProject: Codable, Equatable, Sendable {
     public func loadSources(at directory: URL) throws -> [AdaScriptCompilerSource] {
         try validate()
         let root = directory.resolvingSymlinksInPath().standardizedFileURL
-        return try sources.map { path in
+        let inputs = try sources.map { path in
             let url = root.appendingPathComponent(path).resolvingSymlinksInPath().standardizedFileURL
             guard url.path.hasPrefix(root.path.hasSuffix("/") ? root.path : root.path + "/") else {
                 throw AdaWebPlayerProjectError.invalid("Source escapes the Web Player project: \(path).")
             }
             return try AdaScriptCompilerSource(path: path, source: String(contentsOf: url, encoding: .utf8))
         }
+        return try AdaScriptContractReport.prepare(inputs, mode: adaScriptContracts ?? .auto)
     }
 }
 
 private struct AdaProjectMetadata: Decodable {
-    struct Build: Decodable { let system: String }
+    struct Build: Decodable {
+        let system: String
+        let adaScriptContracts: AdaScriptContractMode?
+    }
     struct Details: Decodable { let displayName: String?; let name: String? }
     struct Entry: Decodable { let scene: String?; let startupSystem: String?; let view: String? }
     struct Paths: Decodable { let assets: String?; let sources: String? }

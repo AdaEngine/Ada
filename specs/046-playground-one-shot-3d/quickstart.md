@@ -1,0 +1,2 @@
+# Validation
+From Create choose 3D single player. Send one brief from briefs.json without its check text. In Play test movement, a near miss, success and retry, then reopen and repeat after moving an item. Repeat the six settings in both languages on the baseline and candidate, keeping cold starts separate. Keep recordings, audio, HUD sizes, revisions and elapsed times as required in SC-001–005. Never count fixture streams as live trials.

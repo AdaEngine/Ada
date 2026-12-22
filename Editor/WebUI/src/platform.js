@@ -42,7 +42,12 @@ export async function api(
       value?.error?.message || value?.reason
         ? new Error(value?.error?.message || value?.reason)
         : new LocalizedError("Server error: {0}", response.status);
-    if (path.startsWith("/v1/ai/")) {
+    if (path === "/v1/ai/chatgpt-plan/generate" && response.status === 429) {
+      error = new LocalizedError("This app reached a ChatGPT usage limit.");
+    } else if (
+      path.startsWith("/v1/ai/") &&
+      !path.startsWith("/v1/ai/chatgpt-plan/")
+    ) {
       if (response.status === 402)
         error = new LocalizedError(
           "Not enough AI credits for this request. Check your balance in Cloud settings.",
@@ -56,6 +61,8 @@ export async function api(
         );
     }
     error.status = response.status;
+    if (response.status === 401 && path.startsWith("/v1/workspaces"))
+      error.workspaceSessionExpired = true;
     throw error;
   }
   return response;
@@ -65,7 +72,11 @@ export async function json(path, body, method, signal) {
   return response.status === 204 ? null : response.json();
 }
 export async function stream(body, signal, event) {
-  const response = await api("/v1/ai/generate", body, "POST", signal),
+  const endpoint =
+    body.billingMode === "chatgpt-plan"
+      ? "/v1/ai/chatgpt-plan/generate"
+      : "/v1/ai/generate";
+  const response = await api(endpoint, body, "POST", signal),
     reader = response.body.getReader(),
     decoder = new TextDecoder();
   let pending = "";

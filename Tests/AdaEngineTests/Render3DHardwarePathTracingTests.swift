@@ -708,3 +708,56 @@
         }
     }
 #endif
+
+#if os(macOS)
+@testable import AdaCorePipelines
+import AdaECS
+@_spi(Internal) import AdaRender
+import AdaUtils
+import Metal
+import Testing
+
+extension Render3DGPUTests {
+    @Suite("Metal hardware path tracing")
+    @MainActor
+    struct MetalHardwarePathTracing {
+        @Test(.enabled(if: GoldenFrame.activeBackend == .saga))
+        func hardwareTraversalMatchesSoftwareOnMetal() async throws {
+            let native = try #require(MTLCreateSystemDefaultDevice())
+            let scene = try await DebugViews.makeScene(pathTracingPresentation: true)
+            #expect(scene.device.supportsRayQueries == native.supportsRaytracingFromRender)
+            guard native.supportsRaytracingFromRender else {
+                return
+            }
+            try scene.configure {
+                $0.imageBasedLighting = nil
+                $0.fog.isEnabled = false
+                $0.localShadows.isEnabled = false
+                $0.pathTracing = .init(isEnabled: true, samplesPerPixel: 2, maximumBounces: 2, resolutionScale: 1, historyLimit: 16)
+                $0.pathTracing.intersection = .software
+            }
+            let world = try #require(scene.app.getSubworldBuilder(by: .renderWorld))
+            let statistics = try #require(world.getResource(Render3DPathTracingStatistics.self))
+            let software = try await scene.render(.none, frames: 24)
+            let id = String(scene.camera.id)
+            #expect(statistics.snapshots[id]?.implementation == "portable-shader-bvh")
+            try scene.configure { $0.pathTracing.intersection = .automatic }
+            let hardware = try await scene.render(.none, frames: 24)
+            let status = try #require(statistics.snapshots[id])
+            #expect(status.implementation == "metal-ray-query", "\(status.implementation): \(status.intersectionFallback ?? "no fallback")")
+            #expect(status.intersectionFallback == nil && status.failure == nil)
+            var error: Float = 0
+            var channels: Float = 0
+            for y in stride(from: 0, to: software.height, by: 4) {
+                for x in stride(from: 0, to: software.width, by: 4) {
+                    let a = software.getPixel(x: x, y: y)
+                    let b = hardware.getPixel(x: x, y: y)
+                    error += abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue)
+                    channels += 3
+                }
+            }
+            #expect(error / channels < 0.005)
+        }
+    }
+}
+#endif

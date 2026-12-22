@@ -196,6 +196,15 @@ public class PBRMaterial: Material, @unchecked Sendable {
         public static let pathTracingSurface = Self(rawValue: 1 << 18)
         /// The draw has receiver-local surface decals.
         package static let decals = Self(rawValue: 1 << 19)
+        /// Environment diffuse light is attenuated by the traced sky visibility of the view.
+        package static let skyVisibility = Self(rawValue: 1 << 20)
+        /// The half-resolution prepass of dynamic global illumination also writes the surface normal.
+        package static let depthNormal = Self(rawValue: 1 << 21)
+        /// A Fresnel shell writes far depth so it cannot hide the opaque planet.
+        package static let atmosphere = Self(rawValue: 1 << 22)
+
+        /// Forward pass specialization for a view with only directional PCF shadows.
+        package static let directPCF = Self(rawValue: 1 << 23)
 
         /// Every layer, without textures.
         public static let all: ShaderFeatures = [.clearcoat, .sheen, .anisotropy]
@@ -215,6 +224,10 @@ public class PBRMaterial: Material, @unchecked Sendable {
             if contains(.wireframe) { macros.append("ADA_WIREFRAME") }
             if contains(.pathTracingSurface) { macros.append("ADA_PATH_TRACING_SURFACE") }
             if contains(.decals) { macros.append("ADA_DECALS") }
+            if contains(.skyVisibility) { macros.append("ADA_SKY_VISIBILITY") }
+            if contains(.depthNormal) { macros.append("ADA_DEPTH_NORMAL") }
+            if contains(.atmosphere) { macros.append("ADA_ATMOSPHERE") }
+            if contains(.directPCF) { macros.append("ADA_DIRECT_PCF") }
             for texture in PBRLayerTexture.allCases where contains(texture.feature) {
                 macros.append(texture.macro)
             }
@@ -225,6 +238,7 @@ public class PBRMaterial: Material, @unchecked Sendable {
     /// The layers and textures this material currently uses, from its factor values and textures.
     public var shaderFeatures: ShaderFeatures {
         var features: ShaderFeatures = []
+        if self is AtmosphereMaterial { features.insert(.atmosphere) }
         if lightmapTexture != nil { features.insert(.lightmap) }
         if terrainBindings != nil { features.insert(.terrain) }
         if clearcoatFactor > 0 { features.insert(.clearcoat) }

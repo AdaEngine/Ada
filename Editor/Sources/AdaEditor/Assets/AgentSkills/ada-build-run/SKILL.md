@@ -24,7 +24,7 @@ Read `.ada/project.json`: `buildTargets` contains named configurations and `acti
 - Source include/exclude entries are project-relative file or directory prefixes, not glob patterns. An empty include list includes all project sources; exclusions win. Keep imported project sources included. Library dependencies remain available; source filtering does not remove scene/assets from export. Resource roots are shared through the active target's projection.
 - Project identity, input actions, engine paths and AI settings remain shared. Host compiler/SDK paths belong to **Settings → Build & Export**, separately from named project targets. Selecting a platform does not add export support to the installed Studio.
 
-For the full workflow and direct-file editing invariants, read `editor.docs.read` with `id: "BuildExport"` (repository source: `Editor/Documentation/BuildExport.md`). Browser and dedicated phone screens do not expose the target editor; use the host's actual capabilities. Older Studio bundles may lack this article or named-target support.
+For the full workflow and direct-file editing invariants, read `editor.docs.read` with `id: "BuildExport"` (repository source: `Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioBuildExport.md`). Browser and dedicated phone screens do not expose the target editor; use the host's actual capabilities. Older Studio bundles may lack this article or named-target support.
 
 Validate the saved project with the installed `adastudio validate --project <path> --format json`, or the editor build flow. The CLI's `--target` option chooses an export platform, not a named target. Then run the product and inspect its startup scene/output. Report configuration validation and actual runtime verification separately.
 

@@ -49,7 +49,7 @@ struct AdaScriptProjectRuntimeTests {
         #expect(UIWindow.Configuration().scenePresentation == .current)
     }
 
-    @Test("Run opens an AdaScript project in a separate window scene")
+    @Test("In-process Run opens an AdaScript project in a separate window scene")
     @MainActor
     func runOpensSeparateWindowScene() async throws {
         if unsafe RenderEngine.shared == nil {
@@ -81,7 +81,8 @@ struct AdaScriptProjectRuntimeTests {
             }
         }
 
-        let viewModel = EditorViewModel(project: project)
+        // The Windows destination launches a player process, covered by test_windows_window_play.py.
+        let viewModel = EditorViewModel(project: project, selectedRunDestination: .macOS)
         viewModel.runSelectedTarget()
         #expect(viewModel.workspaceStatus == .running("Build AdaScript Project"))
 

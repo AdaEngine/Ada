@@ -271,7 +271,6 @@ int wmain(int argc, wchar_t **argv) {
 #include <unistd.h>
 
 int main(int argc, char **argv) {
-    (void)argc;
     char launcher[PATH_MAX];
     char editor[PATH_MAX];
     uint32_t length = sizeof(launcher);
@@ -285,16 +284,32 @@ int main(int argc, char **argv) {
     }
     char *filename = strrchr(editor, '/') + 1;
     size_t capacity = sizeof(editor) - (filename - editor);
-    if (sizeof(ADA_STUDIO_EXECUTABLE) > capacity) {
+    // The PATH wrapper may already have supplied the internal CLI marker.
+    int first = argc > 1 && strcmp(argv[1], "--ada-studio-cli") == 0 ? 2 : 1;
+    int installing = argc > first && strcmp(argv[first], "install") == 0;
+    const char *target = installing ? "adastudio-install" : ADA_STUDIO_EXECUTABLE;
+    if (strlen(target) >= capacity) {
         fputs("adastudio: editor path is too long.\n", stderr);
         return 4;
     }
-    memcpy(filename, ADA_STUDIO_EXECUTABLE, sizeof(ADA_STUDIO_EXECUTABLE));
+    memcpy(filename, target, strlen(target) + 1);
+    if (installing && first == 2) {
+        ++argv;
+        --argc;
+    }
 
     // Preserve the CLI entry point and let exec preserve signals and exit status.
     argv[0] = "adastudio";
     execv(editor, argv);
-    perror("adastudio: cannot run Ada Studio");
+    if (installing) {
+        for (int i = 1; i + 1 < argc; ++i) {
+            if (strcmp(argv[i], "--format") == 0 && strcmp(argv[i + 1], "json") == 0) {
+                puts("{\"ok\":false,\"command\":\"install\",\"error\":\"Cannot run adastudio-install. Use the portable release installer.\"}");
+                return 4;
+            }
+        }
+    }
+    perror(installing ? "adastudio: cannot run adastudio-install, use the portable release installer" : "adastudio: cannot run Ada Studio");
     return 4;
 }
 #endif

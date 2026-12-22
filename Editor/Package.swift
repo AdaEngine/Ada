@@ -55,7 +55,7 @@ let sloppyRuntimeTarget: [Target.Dependency] = hasSloppyRuntime
 // AdaMCP's dependency graph includes Git revisions, so SwiftPM requires a revision here.
 let adaMCPPackage: Package.Dependency = adaMCPURL.map {
     .package(name: "AdaMCP", path: $0.path)
-} ?? .package(url: "https://github.com/AdaEngine/AdaMCP.git", revision: "ed7bb9076f9f8c91e2584ca9b7201df0e03defb1")
+} ?? .package(url: "https://github.com/AdaEngine/AdaMCP.git", revision: "f6ebe0e9929f6134a585a354fac8b349dce6f043")
 
 let engineSourceURL = URL(fileURLWithPath: adaEngineLocalPath, relativeTo: URL(fileURLWithPath: #filePath).deletingLastPathComponent()).standardizedFileURL
 let gravityAOTPath = ProcessInfo.processInfo.environment["ADAENGINE_GRAVITY_PACKAGE_PATH"]
@@ -97,7 +97,7 @@ let package = Package(
         .package(name: "AdaDebugging", path: "Debugging"),
         .package(name: "AdaPlayerConnect", path: "PlayerConnect"),
         adaMCPPackage,
-        .package(url: "https://github.com/SpectralDragon/Yams.git", revision: "fb676da"),
+        .package(url: "https://github.com/SpectralDragon/Yams.git", revision: "3709e2865e029167c701fc5a8189560a0d855ddf"),
         .package(url: "https://github.com/TeamSloppy/swift-acp", branch: "main"),
         .package(url: "https://github.com/swiftlang/swift-syntax", "602.0.0"..<"604.0.0"),
         .package(url: "https://github.com/tree-sitter/swift-tree-sitter", from: "0.9.0"),

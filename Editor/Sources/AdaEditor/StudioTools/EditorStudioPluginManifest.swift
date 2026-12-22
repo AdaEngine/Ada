@@ -100,8 +100,9 @@ struct EditorStudioPluginManifest: Decodable, Sendable {
         guard let workbench else {
             return nil
         }
-        let url = directory.appendingPathComponent(workbench)
-        guard url.deletingLastPathComponent().resolvingSymlinksInPath().pathComponents == url.deletingLastPathComponent().pathComponents else {
+        let url = directory.appendingPathComponent(workbench).standardizedFileURL
+        let parent = url.deletingLastPathComponent()
+        guard parent.resolvingSymlinksInPath().standardizedFileURL.pathComponents == parent.pathComponents else {
             throw Failure.manifest
         }
         return url

@@ -39,7 +39,11 @@ struct MobileEditorCodeEditor: View {
         )
         .onAppear {
             workbench.setDocumentEditedHandler { [weak workbench] documentID in
-                _ = workbench?.saveTextDocument(id: documentID)
+                guard let workbench else {
+                    return
+                }
+                let saved = workbench.saveTextDocument(id: documentID)
+                EditorMobileDraftBuffers.update(workbench, id: documentID, saved: saved)
             }
         }
         .accessibilityIdentifier("AdaEditor.Mobile.Code.Editor")

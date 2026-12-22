@@ -43,6 +43,11 @@ public struct CameraPlugin: Plugin, DeferredRenderSnapshotPlugin {
 public struct RenderViewTarget: @unchecked Sendable {
     public var mainTexture: RenderTexture?
     public var outputTexture: RenderTexture?
+    /// Presentation coordinates in the drawable. All earlier passes operate in local coordinates.
+    package var presentationViewport: Rect?
+    package var postEffectResolved: RenderTexture?
+    package var postEffectOutput: RenderTexture?
+    package var postEffectScene: RenderTexture?
     /// Depth-stencil target allocated lazily by render pipelines that require depth testing.
     public var depthTexture: RenderTexture?
     var retiredFrameTextures: [RetiredFrameTexture] = []
@@ -105,6 +110,12 @@ public struct RenderViewTarget: @unchecked Sendable {
     var cacheableCopy: Self {
         var copy = self
         copy.outputTexture = nil
+        copy.presentationViewport = nil
+        // The effect node exposes its result as mainTexture to UI, including its clip and glass passes.
+        if let scene = copy.postEffectScene {
+            copy.mainTexture = scene
+            copy.postEffectScene = nil
+        }
         return copy
     }
 }
@@ -166,12 +177,17 @@ func ConfigurateRenderViewTarget(
         // A drawable belongs to this frame only, including frames we cannot render.
         renderViewTarget.outputTexture = nil
         ageRetiredFrameTextures(renderViewTarget)
+        if camera.postEffect == nil && renderViewTarget.postEffectOutput != nil {
+            renderViewTarget.postEffectOutput = nil
+            renderViewTarget.postEffectResolved = nil
+            cachedViewTargets.targets[source.entityId] = renderViewTarget.wrappedValue.cacheableCopy
+        }
         guard camera.isActive else {
             return
         }
 
-        let outputViewport = camera.viewport.rect
-        let outputSize = outputViewport.size.toSizeInt()
+        var outputViewport = camera.viewport.rect
+        var outputSize = outputViewport.size.toSizeInt()
 
         guard outputSize.width > 0 && outputSize.height > 0 else {
             camera.isActive = false
@@ -183,8 +199,14 @@ func ConfigurateRenderViewTarget(
             settings.isValid && camera.temporalUpscaling == nil && camera.rasterizationRateMap == nil ? settings : nil
         }
 
+        // A whole-surface presenter cannot safely draw a partial viewport.
+        if camera.windowViewport != nil && !camera.wrappedValue.supportsPostEffect {
+            camera.isActive = false
+            return
+        }
+
         // A pixel-perfect camera always renders into its own low-resolution target, even when it draws to a texture.
-        if case let .texture(asset) = camera.renderTarget, camera.temporalUpscaling == nil, pixelPerfect == nil {
+        if case let .texture(asset) = camera.renderTarget, camera.temporalUpscaling == nil, pixelPerfect == nil, camera.postEffect == nil {
             let outputTexture = asset.asset
             renderViewTarget.outputTexture = outputTexture
             renderViewTarget.mainTexture = outputTexture
@@ -214,6 +236,23 @@ func ConfigurateRenderViewTarget(
                 camera.isActive = false
                 return
             }
+            if camera.postEffect != nil || camera.windowViewport != nil {
+                // Drawable size can change after the main world updates its viewport.
+                let bounds = Rect(origin: .zero, size: drawable.texture.size.toSize())
+                outputViewport = outputViewport.intersection(bounds)
+                outputSize = outputViewport.size.toSizeInt()
+                guard outputSize.width > 0, outputSize.height > 0 else {
+                    camera.isActive = false
+                    return
+                }
+            }
+            if let effect = camera.postEffect,
+                swapchain.drawablePixelFormat != .bgra8 && swapchain.drawablePixelFormat != .rgba8 {
+                effect.report("Post-effects require an SDR unorm window.")
+                camera.postEffect = nil
+                renderViewTarget.postEffectOutput = nil
+                renderViewTarget.postEffectResolved = nil
+            }
             renderViewTarget.outputTexture = RenderTexture(
                 gpuTexture: drawable.texture,
                 sampler: cachedViewTargets.wrappedValue.drawableSampler(for: renderDevice.renderDevice),
@@ -228,15 +267,13 @@ func ConfigurateRenderViewTarget(
             outputSize: outputSize,
             mode: camera.rasterizationRateMap != nil ? .disabled : camera.temporalUpscaling.map { .spatial(renderScale: $0.renderScale) } ?? (unsafe RenderEngine.configurations.upscaling),
             // The portable temporal method needs no vendor SDK, so it can lower the render size on every device.
-            supportsSpatialUpscaling: renderDevice.renderDevice.supportsSpatialUpscaling
-                || (camera.temporalUpscaling.map { settings in
-                    let status = renderDevice.renderDevice.dlssStatus
-                    let method = settings.method.resolved(dlssAvailable: status.isAvailable, unavailableReason: status.unavailableReason).method
-                    return method == .portable || renderDevice.renderDevice.supportsTemporalUpscaling
-                } ?? false)
+            supportsSpatialUpscaling: renderDevice.renderDevice.supportsSpatialUpscaling || camera.temporalUpscaling != nil
         )
         let viewportScale = Float(viewportSize.width) / Float(outputSize.width)
-        camera.viewport.rect = pixelPerfect != nil
+        if camera.postEffect != nil || camera.windowViewport != nil {
+            renderViewTarget.presentationViewport = outputViewport
+        }
+        camera.viewport.rect = pixelPerfect != nil || renderViewTarget.presentationViewport != nil
             ? Rect(x: 0, y: 0, width: Float(viewportSize.width), height: Float(viewportSize.height))
             : Rect(
                 x: outputViewport.origin.x * viewportScale,
@@ -248,6 +285,7 @@ func ConfigurateRenderViewTarget(
         let mainScale: Float = pixelPerfect != nil ? 1 : scale
 
         if renderViewTarget.mainTexture == nil
+            || renderViewTarget.mainTexture?.isSceneViewSurface == true
             || renderViewTarget.mainTexture?.size != viewportSize
             || renderViewTarget.mainTexture?.scaleFactor != mainScale
             || (camera.temporalUpscaling == nil && renderViewTarget.mainTexture?.pixelFormat != .bgra8) {
@@ -310,8 +348,31 @@ func ConfigurateRenderViewTarget(
             renderViewTarget.temporalOutputDepthTexture = nil
         }
 
+        if camera.postEffect != nil {
+            renderViewTarget.postEffectOutput = effectTexture(
+                reusing: renderViewTarget.postEffectOutput, size: outputSize, scale: scale, resolve: false
+            )
+            renderViewTarget.postEffectResolved = viewportSize == outputSize ? nil : effectTexture(
+                reusing: renderViewTarget.postEffectResolved, size: outputSize, scale: scale, resolve: true
+            )
+        }
+
         cachedViewTargets.targets[source.entityId] = renderViewTarget.wrappedValue.cacheableCopy
     }
+}
+
+private func effectTexture(reusing texture: RenderTexture?, size: SizeInt, scale: Float, resolve: Bool) -> RenderTexture {
+    if let texture, texture.size == size, texture.scaleFactor == scale {
+        return texture
+    }
+    return RenderTexture(
+        size: size,
+        scaleFactor: scale,
+        format: .bgra8,
+        debugLabel: resolve ? "Camera Resolved Scene" : "Camera Effect Output",
+        usage: resolve ? [.renderTarget, .read, .write] : [.renderTarget, .read],
+        usesPrivateStorage: resolve
+    )
 }
 
 func resolveRenderSize(
@@ -400,6 +461,10 @@ extension RenderNodeLabel {
     package static var cameraRender: Self { CameraRenderNode.name }
 }
 
+extension RenderGraph.Label {
+    package static let camera2D: RenderGraph.Label = "Scene 2D Render Graph"
+}
+
 @Component
 public struct CameraRenderGraph {
     public let subgraphLabel: RenderGraph.Label
@@ -445,8 +510,18 @@ public func ExtractCamera(
             return
         }
         let renderViewTarget = cachedViewTargets.targets[entity.id]?.cacheableCopy ?? RenderViewTarget()
+        var extracted = camera
+        if let effect = camera.postEffect {
+            if graph.subgraphLabel == .camera2D && camera.supportsPostEffect {
+                extracted.postEffect = effect.snapshot()
+            } else {
+                effect.report("Post-effects require a window-backed 2D camera without Pixel Perfect, temporal upscaling or rate mapping.")
+                extracted.postEffect = nil
+            }
+        }
+        let frameCamera = extracted
         commands.spawn("ExtractedCameraEntity") {
-            camera
+            frameCamera
             transform
             visibleEntities
             uniform

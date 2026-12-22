@@ -42,7 +42,7 @@ struct EditorSceneViewportControls: View {
             .overlay(anchor: .topLeading) { toolTooltip }
             .padding(.top, displayMode == .twoD ? 38 : 24)
             #else
-            if compact && size.width < 230 {
+            if compact && size.width < 260 {
                 ScrollView(.horizontal, showsIndicators: true) {
                     controlsPill.fixedSize(horizontal: true, vertical: false)
                 }
@@ -134,9 +134,12 @@ struct EditorSceneViewportControls: View {
     @ViewBuilder
     private var toolTooltip: some View {
         if showsEditingTools, !isPlaying, let tool = hoveredTool ?? focusedTool {
-            Text(L10n.text("\(L10n.tr(tool.rawValue)) (\(tool.shortcut.rawValue))"))
-                .font(.system(size: 11))
-                .foregroundColor(theme.editorColors.text)
+            HStack(spacing: 8) {
+                Text(L10n.tr(tool.rawValue)).foregroundColor(theme.editorColors.text)
+                Text(verbatim: MenuItem.shortcutLabel(for: tool.shortcut)).foregroundColor(theme.editorColors.muted)
+                Text(L10n.tr("Viewport focus")).foregroundColor(theme.editorColors.muted)
+            }
+                .font(.system(size: 12))
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 9)
@@ -179,7 +182,9 @@ struct EditorSceneViewportControls: View {
                 isSelected: active,
                 compact: true,
                 tint: color ?? (active ? theme.editorColors.text : theme.editorColors.muted),
+                size: 30,
                 showsTooltip: showsTooltip,
+                emphasized: true,
                 action: action
             )
         } else {

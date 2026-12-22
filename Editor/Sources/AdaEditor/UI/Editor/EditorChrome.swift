@@ -1,4 +1,5 @@
 @_spi(AdaEngine) import AdaEngine
+@_spi(Internal) import AdaUI
 
 @MainActor
 @ViewBuilder
@@ -182,6 +183,7 @@ private struct EditorToolStripButton: View {
     let action: () -> Void
 
     @State private var isHovered = false
+    @State private var isFocused = false
 
     var body: some View {
         let compact = AdaEngineStyleLayoutSpec.usesCompactWorkspace
@@ -200,7 +202,7 @@ private struct EditorToolStripButton: View {
             )
         )
         .overlay {
-            if isHovered {
+            if isHovered || isFocused {
                 HStack(spacing: 8) {
                     if tooltipEdge == .left {
                         tooltipLabel
@@ -217,14 +219,19 @@ private struct EditorToolStripButton: View {
             }
         }
         .onHover { isHovered = $0 }
-        .accessibilityLabel(item.title)
+        .onContainedFocusChange { isFocused = $0 }
+        .accessibilityLabel(L10n.tr(item.title))
         .accessibilityIdentifier("AdaEditor.ToolStrip.\(item.identifier)")
     }
 
     private var tooltipLabel: some View {
-        Text(item.title)
+        HStack(spacing: 8) {
+            Text(L10n.tr(item.title)).foregroundColor(theme.editorColors.text)
+            if AdaEngineStyleLayoutSpec.usesCompactWorkspace, let shortcut = EditorWorkspaceShortcut.toolStrip[item.identifier] {
+                Text(verbatim: shortcut.label).foregroundColor(theme.editorColors.muted)
+            }
+        }
             .font(.system(size: 13))
-            .foregroundColor(theme.editorColors.text)
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 9)
@@ -247,15 +254,21 @@ enum AdaEditorMaterialSymbolFont {
         0xE7F4,
         0xE001,
         0xE029,
+        0xE02C,
         0xE034,
         0xE037,
+        0xE042, 0xE1C1, 0xE30A, 0xE32C, 0xE5C4, 0xE5D1,
+        0xE044,
         0xE045,
         0xE047,
+        0xE04F,
+        0xE050,
         0xE0CA,
         0xE0F0,
         0xE145,
         0xE14C,
         0xE14D,
+        0xE150,
         0xE14F,
         0xE15A,
         0xE15B,
@@ -265,6 +278,7 @@ enum AdaEditorMaterialSymbolFont {
         0xE166,
         0xE167,
         0xE256,
+        0xE2C4,
         0xE258,
         0xE25A,
         0xE264,
@@ -272,6 +286,7 @@ enum AdaEditorMaterialSymbolFont {
         0xE24D,
         0xE2C7,
         0xE2C8,
+        0xE30C,
         0xE30F,
         0xE312,
         0xE322,
@@ -292,6 +307,7 @@ enum AdaEditorMaterialSymbolFont {
         0xE55B,
         0xE55C,
         0xE564,
+        0xE56B,
         0xE5CA,
         0xE5CB,
         0xE5CC,
@@ -301,6 +317,7 @@ enum AdaEditorMaterialSymbolFont {
         0xE5CF,
         0xE5D0,
         0xE5D2,
+        0xE5D3,
         0xE5D4,
         0xE5D5,
         0xE5D6,
@@ -312,6 +329,7 @@ enum AdaEditorMaterialSymbolFont {
         0xE6D0,
         0xE71C,
         0xE80B,
+        0xE853,
         0xE863,
         0xE868,
         0xE869,
@@ -322,7 +340,9 @@ enum AdaEditorMaterialSymbolFont {
         0xE873,
         0xE87B,
         0xE88E,
+        0xE896,
         0xE897,
+        0xE89E,
         0xE89F,
         0xE8B5,
         0xE8B6,
@@ -339,11 +359,13 @@ enum AdaEditorMaterialSymbolFont {
         0xE949,
         0xE97A,
         0xE9C9,
+        0xEA0B,
         0xEA23,
         0xEAD5,
         0xEB82,
         0xEB8E,
         0xEF42,
+        0xEF4F,
         0xEFC9,
         0xF0D3,
         0xF1C4,
@@ -376,6 +398,37 @@ enum AdaEditorMaterialSymbolFont {
         }
 
         return Font(fontResource: resource, pointSize: size)
+    }
+
+    private static let boldCodepoints: [UInt32] = [
+        0xE034, 0xE037, 0xE045, 0xE047, 0xE145, 0xE256, 0xE3A5, 0xE3AF,
+        0xE2C7, 0xE2C8, 0xE429, 0xE5CF, 0xE868, 0xE863, 0xE873, 0xE87B, 0xE89F, 0xE8B8
+    ]
+
+    private static let boldResource = Foundation.Bundle.editor.url(
+        forResource: "MaterialSymbolsRounded-Bold", withExtension: "ttf", subdirectory: "Assets/Fonts"
+    ).flatMap {
+        FontResource.custom(fontPath: $0, emFontScale: 96, includeDefaultCharset: false, additionalCodepoints: boldCodepoints)
+    }
+
+    static func menuSymbol(_ glyph: String) -> MenuItem.Symbol {
+        MenuItem.Symbol(glyph: glyph, font: font(size: 16), fontURL: fontURL)
+    }
+
+    static func projectFileFont(for symbol: String, size: Double) -> Font {
+        switch symbol {
+        case EditorProjectTreeIcon.folder, EditorProjectTreeIcon.folderOpen, EditorProjectTreeIcon.description:
+            toolbarFont(for: symbol, size: size)
+        default:
+            font(size: size)
+        }
+    }
+
+    static func toolbarFont(for symbol: String, size: Double = 18) -> Font {
+        guard let code = symbol.unicodeScalars.first?.value, boldCodepoints.contains(code), let boldResource else {
+            return font(size: size)
+        }
+        return Font(fontResource: boldResource, pointSize: size)
     }
 }
 

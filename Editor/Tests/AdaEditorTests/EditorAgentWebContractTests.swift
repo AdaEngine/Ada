@@ -1,4 +1,5 @@
 @_spi(AdaEngine) import AdaEngine
+import AdaScriptCompilerCore
 import AdaStudioCore
 import Foundation
 import Testing
@@ -49,6 +50,71 @@ struct EditorAgentWebContractTests {
             guard case let .array(position) = payload else { Issue.record("Missing camera position"); continue }
             #expect((position[2].doubleValue ?? 0) < 0, "Identity camera looks toward +Z; scene objects must be in front.")
         }
+    }
+
+    @Test func spotLightAndAnimationPlaybackDefaultsSatisfyThePlayerValidation() throws {
+        let data = try EditorAgentWebContract.encoded()
+        let value = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let components = try #require(value["components"] as? [[String: Any]])
+        func payload(_ name: String) throws -> [String: Any] {
+            let component = try #require(components.first { $0["typeName"] as? String == name })
+            return try #require(component["defaultPayload"] as? [String: Any])
+        }
+        func number(_ payload: [String: Any], _ key: String) -> Double? {
+            payload[key] as? Double
+        }
+        func xyz(_ value: Any?) -> [Double]? {
+            guard let value = value as? [String: Any] else {
+                return nil
+            }
+            return ["x", "y", "z"].compactMap { value[$0] as? Double }
+        }
+
+        let spot = try payload("AdaScene.SpotLightComponent")
+        _ = try AdaWebPlayerSpotLight(
+            radiance: spot["radiance"] as? [Double],
+            intensity: number(spot, "intensity"),
+            range: number(spot, "range"),
+            innerConeAngle: number(spot, "innerConeAngle"),
+            outerConeAngle: number(spot, "outerConeAngle")
+        )
+        let spotComponent = try #require(components.first { $0["typeName"] as? String == "AdaScene.SpotLightComponent" })
+        let ignored = try #require(spotComponent["ignoredNativeFields"] as? [String])
+        #expect(Set(ignored).isSuperset(of: ["shadowBias", "shadowSlopeBias", "shadowPriority"]))
+        _ = try JSONDecoder().decode(SpotLightComponent.self, from: JSONSerialization.data(withJSONObject: spot))
+
+        let playback = try payload("AdaScene.ModelAnimationPlayback3DComponent")
+        _ = try AdaWebPlayerModelAnimationPlayback(
+            clip: playback["clip"] as? String,
+            speed: number(playback, "speed"),
+            transitionDuration: number(playback, "transitionDuration")
+        )
+        _ = try JSONDecoder().decode(ModelAnimationPlayback3DComponent.self, from: JSONSerialization.data(withJSONObject: playback))
+
+        let body = try payload("AdaPhysics.PhysicsBody3DComponent")
+        let material = try #require(body["material"] as? [String: Any])
+        let mass = try #require(body["massProperties"] as? [String: Any])
+        let shapes = ((body["shapes"] as? [[String: Any]]) ?? []).compactMap { shape -> AdaWebPlayerPhysicsBody3D.Shape? in
+            let box = (shape["fixture"] as? [String: Any])?["box"] as? [String: Any]
+            let extents = xyz((box?["_0"] as? [String: Any])?["halfExtents"])
+            guard let extents else {
+                return nil
+            }
+            return .box(halfExtents: extents)
+        }
+        #expect(shapes.count == 1)
+        _ = try AdaWebPlayerPhysicsBody3D(
+            mode: "dynamic",
+            gravityScale: number(body, "gravityScale"),
+            linearVelocity: xyz(body["linearVelocity"]),
+            angularVelocity: xyz(body["angularVelocity"]),
+            friction: number(material, "friction"),
+            restitution: number(material, "restitution"),
+            density: number(material, "density"),
+            mass: number(mass, "mass"),
+            shapes: shapes
+        )
+        _ = try JSONDecoder().decode(PhysicsBody3DComponent.self, from: JSONSerialization.data(withJSONObject: body))
     }
 
     #if os(macOS)

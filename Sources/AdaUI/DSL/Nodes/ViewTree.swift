@@ -140,15 +140,12 @@ final class ViewRootNode: ViewNode {
     }
 
     override func hitTest(_ point: Point, with event: any InputEvent) -> ViewNode? {
-        let newPoint = contentNode.convert(point, from: self)
-        return contentNode.hitTest(newPoint, with: event)
+        return contentNode.hitTest(point - contentNode.frame.origin, with: event)
     }
 
     override func point(inside point: Point, with event: any InputEvent) -> Bool {
-        // Must match ``hitTest``: `contentNode` is placed with a non-zero origin (centered in
-        // the safe area), so root-local points must be converted before testing the subtree.
-        let newPoint = contentNode.convert(point, from: self)
-        return contentNode.point(inside: newPoint, with: event)
+        // The root owns the content frame even when its parent link is detached off-window.
+        return contentNode.point(inside: point - contentNode.frame.origin, with: event)
     }
 
     override func onMouseEvent(_ event: MouseEvent) {

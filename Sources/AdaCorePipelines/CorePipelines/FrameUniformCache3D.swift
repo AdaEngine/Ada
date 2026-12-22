@@ -42,3 +42,47 @@ package struct FrameUniformCache3D<Value: Sendable>: Sendable {
         return output
     }
 }
+
+/// Storage buffers that are written every frame. Each view and pass has one per frame in flight, so that a frame never
+/// overwrites what an earlier one still reads; a buffer grows when the values outgrow it.
+package struct FrameStorageCache3D: Sendable {
+    private struct Key: Hashable { var view: Entity.ID; var pass: Int }
+    private struct Entry: Sendable { var buffers: [(any Buffer)?]; var index: Int }
+    private var entries: [Key: Entry] = [:]
+    private let frames = max(1, unsafe RenderEngine.configurations.maxFramesInFlight)
+
+    package init() {}
+
+    package mutating func retainViews(_ views: [Entity.ID]) {
+        for key in entries.keys where !views.contains(key.view) {
+            entries.removeValue(forKey: key)
+        }
+    }
+
+    /// A buffer holding the values; never empty, because a binding needs storage.
+    package mutating func write<Element>(_ values: [Element], view: Entity.ID, pass: Int = 0, label: String, device: RenderDevice) -> any Buffer {
+        let key = Key(view: view, pass: pass)
+        var entry = entries.removeValue(forKey: key) ?? Entry(buffers: Array(repeating: nil, count: frames), index: 0)
+        entry.index = (entry.index + 1) % frames
+        let length = max(values.count * MemoryLayout<Element>.stride, 256)
+        let buffer: any Buffer
+        if let existing = entry.buffers[entry.index], existing.length >= length {
+            buffer = existing
+        } else {
+            var capacity = 256
+            while capacity < length {
+                capacity *= 2
+            }
+            buffer = device.createBuffer(label: label, length: capacity, options: .storageShared)
+            entry.buffers[entry.index] = buffer
+        }
+        var copy = values
+        unsafe copy.withUnsafeMutableBytes { bytes in
+            if !values.isEmpty, let base = bytes.baseAddress {
+                unsafe buffer.setData(base, byteCount: bytes.count, offset: 0)
+            }
+        }
+        entries[key] = entry
+        return buffer
+    }
+}

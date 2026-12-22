@@ -10,7 +10,9 @@ enum LinuxMadoHandle: Sendable {
     case wayland(display: UInt, surface: UInt)
 
     var isWayland: Bool {
-        if case .wayland = self { return true }
+        if case .wayland = self {
+            return true
+        }
         return false
     }
 }
@@ -23,9 +25,9 @@ struct LinuxMadoWindowInfo: Sendable {
     init(_ window: LinuxThreadWindow) throws {
         id = window.id
         switch window.nativeHandle {
-        case .x11(let display, let window):
+        case let .x11(display, window):
             handle = .x11(display: UInt(bitPattern: display), window: window)
-        case .wayland(let display, let surface):
+        case let .wayland(display, surface):
             handle = .wayland(display: UInt(bitPattern: display), surface: UInt(bitPattern: surface))
         default:
             window.destroy()
@@ -81,7 +83,9 @@ final class WaylandFramePermission: Sendable {
 
     func beginRequest() -> Bool {
         state.withLock {
-            guard !$0.ready && !$0.requested else { return false }
+            guard !$0.ready && !$0.requested else {
+                return false
+            }
             $0.requested = true
             return true
         }
@@ -143,7 +147,9 @@ final class LinuxMadoWindow: SystemWindow {
     func performCaptionAction(_ action: WindowCaptionAction) {
         let id = self.id
         eventLoop.submit { context in
-            guard let window = context.windows[id] else { return }
+            guard let window = context.windows[id] else {
+                return
+            }
             switch action {
             case .minimize: window.setMinimized(true)
             case .toggleMaximize: window.setMaximized(!window.isMaximized)
@@ -154,20 +160,26 @@ final class LinuxMadoWindow: SystemWindow {
 
     func renderSurface(onAttachmentFailure: @escaping @MainActor @Sendable (any Error) -> Void) throws -> any RenderSurface {
         switch handle {
-        case .x11(let display, let window):
+        case let .x11(display, window):
             guard let pointer = unsafe UnsafeMutableRawPointer(bitPattern: display) else {
                 throw MadoError.operationUnavailable("Xlib display")
             }
             return unsafe LinuxMadoXlibSurface(xlibDisplay: pointer, window: window, scaleFactor: scale, lifetime: eventLoop)
-        case .wayland(let display, let surface):
+        case let .wayland(display, surface):
             guard let waylandPermission else { throw MadoError.operationUnavailable("Wayland frame permission") }
             return LinuxMadoWaylandSurface(
-                display: display, surface: surface, scaleFactor: scale,
+                display: display,
+                surface: surface,
+                scaleFactor: scale,
                 canAcquireDrawable: { waylandPermission.isReady },
                 preparePresentation: { [id, eventLoop] in
-                    guard waylandPermission.consume() else { return false }
+                    guard waylandPermission.consume() else {
+                        return false
+                    }
                     return (try? eventLoop.call { context in
-                        guard let native = context.windows[id], native.isVisible else { return false }
+                        guard let native = context.windows[id], native.isVisible else {
+                            return false
+                        }
                         native.prePresentNotify()
                         return true
                     }) == true

@@ -162,7 +162,9 @@ private protocol _FileWatcher {
         class Watch: @unchecked Sendable {
             var hDirectory: HANDLE
             let path: String
-            var overlapped: OVERLAPPED
+            // Windows writes here while a read is pending, so the address must not move.
+            // `&` on a stored property does not promise that, and optimized builds lost every event.
+            let overlapped: UnsafeMutablePointer<OVERLAPPED>
             var terminate: HANDLE
             var buffer: UnsafeMutableBufferPointer<DWORD>  // buffer must be DWORD-aligned
             var thread: TSCBasic.Thread?
@@ -170,8 +172,9 @@ private protocol _FileWatcher {
             public init(directory handle: HANDLE, _ path: String) {
                 unsafe self.hDirectory = handle
                 self.path = path
-                unsafe self.overlapped = OVERLAPPED()
-                unsafe self.overlapped.hEvent = CreateEventW(nil, false, false, nil)
+                unsafe self.overlapped = UnsafeMutablePointer<OVERLAPPED>.allocate(capacity: 1)
+                unsafe self.overlapped.initialize(to: OVERLAPPED())
+                unsafe self.overlapped.pointee.hEvent = CreateEventW(nil, false, false, nil)
                 unsafe self.terminate = CreateEventW(nil, true, false, nil)
 
                 unsafe self.buffer =
@@ -181,9 +184,10 @@ private protocol _FileWatcher {
             deinit {
                 unsafe SetEvent(self.terminate)
                 unsafe CloseHandle(self.terminate)
-                unsafe CloseHandle(self.overlapped.hEvent)
+                unsafe CloseHandle(self.overlapped.pointee.hEvent)
                 unsafe CloseHandle(hDirectory)
                 unsafe self.buffer.deallocate()
+                unsafe self.overlapped.deallocate()
             }
         }
 
@@ -251,34 +255,37 @@ private protocol _FileWatcher {
                             DWORD(watch.buffer.count * MemoryLayout<DWORD>.stride),
                             true,
                             dwNotifyFilter,
-                            &dwBytesReturned,
-                            &watch.overlapped,
+                            nil,
+                            watch.overlapped,
                             nil
                         ) {
                             return
                         }
 
-                        var handles: (HANDLE?, HANDLE?) = unsafe (watch.terminate, watch.overlapped.hEvent)
-                        switch unsafe WaitForMultipleObjects(2, &handles.0, false, INFINITE) {
+                        let handles: [HANDLE?] = unsafe [watch.terminate, watch.overlapped.pointee.hEvent]
+                        let signaled = unsafe handles.withUnsafeBufferPointer {
+                            unsafe WaitForMultipleObjects(DWORD($0.count), $0.baseAddress, false, INFINITE)
+                        }
+                        switch signaled {
                         case WAIT_OBJECT_0 + 1:
                             break
                         case DWORD(WAIT_TIMEOUT):  // Spurious Wakeup?
                             continue
                         case WAIT_FAILED, WAIT_OBJECT_0:  // Terminate Request
-                            unsafe CancelIoEx(watch.hDirectory, &watch.overlapped)
-                            unsafe GetOverlappedResult(watch.hDirectory, &watch.overlapped, &dwBytesReturned, true)
+                            unsafe CancelIoEx(watch.hDirectory, watch.overlapped)
+                            unsafe GetOverlappedResult(watch.hDirectory, watch.overlapped, &dwBytesReturned, true)
                             unsafe CloseHandle(watch.hDirectory)
                             unsafe watch.hDirectory = INVALID_HANDLE_VALUE
                             return
                         default:
-                            unsafe CancelIoEx(watch.hDirectory, &watch.overlapped)
-                            unsafe GetOverlappedResult(watch.hDirectory, &watch.overlapped, &dwBytesReturned, true)
+                            unsafe CancelIoEx(watch.hDirectory, watch.overlapped)
+                            unsafe GetOverlappedResult(watch.hDirectory, watch.overlapped, &dwBytesReturned, true)
                             unsafe CloseHandle(watch.hDirectory)
                             unsafe watch.hDirectory = INVALID_HANDLE_VALUE
                             return
                         }
 
-                        if unsafe !GetOverlappedResult(watch.hDirectory, &watch.overlapped, &dwBytesReturned, false) {
+                        if unsafe !GetOverlappedResult(watch.hDirectory, watch.overlapped, &dwBytesReturned, false) {
                             queue.async {
                                 delegate?.pathsDidReceiveEvent([AbsolutePath(watch.path)])
                             }
@@ -294,7 +301,9 @@ private protocol _FileWatcher {
 
                         var paths: [AbsolutePath] = []
                         let byteCount = min(Int(dwBytesReturned), watch.buffer.count * MemoryLayout<DWORD>.stride)
-                        guard let baseAddress = unsafe watch.buffer.baseAddress else { return }
+                        guard let baseAddress = unsafe watch.buffer.baseAddress else {
+                            return
+                        }
                         let bytes = unsafe UnsafeRawPointer(baseAddress)
                         var offset = 0
                         // FILE_NOTIFY_INFORMATION has three DWORDs followed by a variable UTF-16 name.

@@ -70,6 +70,10 @@ public struct Mesh3DRenderSource: Sendable {
     public var receiveShadows: Bool
     /// The resolved ``PathTracingGeometry3D`` of the mesh entity or its nearest ancestor.
     public var pathTracing: PathTracingGeometry3D?
+    /// False for terrain and for entities opted out through ``GlobalIlluminationOccluder3D``.
+    package var occludes = true
+    /// False for entities opted out through ``GlobalIlluminationOccluder3D/contributesLight``.
+    package var contributesLight = true
     public var skinningBuffer: (any UniformBuffer)?
     /// First joint of this instance inside a packed GPU palette.
     public var skinningOffset: Int

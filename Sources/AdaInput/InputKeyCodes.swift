@@ -41,6 +41,7 @@ public enum KeyCode: String, Codable, Hashable, CaseIterable, Sendable {
     case meta
 
     case home
+    case end
     case pageUp
     case pageDown
     case delete

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { StudioEditor } from "../../../Plugins/AdaWebExportPlugin/Runtime/studio-editor.js";
 import { Document, template } from "../src/documents.js";
 import { Studio } from "../src/studio.js";
 function harness() {
@@ -56,6 +57,103 @@ test("late success and error responses cannot overwrite diagnostics for a newer 
       assert.equal(s.viewportError, "Current diagnostics");
     }
   }
+});
+
+test("an older Edit request still computing its revision cannot replace Play", async (t) => {
+  const studio = harness();
+  studio.navigate = () => {};
+  const loads = [];
+  studio.preview.load = async (_snapshot, _config, editMode) =>
+    loads.push(editMode);
+  const digest = crypto.subtle.digest.bind(crypto.subtle);
+  let released;
+  const hold = new Promise((resolve) => {
+    released = resolve;
+  });
+  let first = true;
+  t.mock.method(crypto.subtle, "digest", async (...args) => {
+    if (first) {
+      first = false;
+      await hold;
+    }
+    return digest(...args);
+  });
+  const edit = studio.syncViewport(true);
+  await studio.play();
+  released();
+  await edit;
+  assert.deepEqual(loads, [false]);
+  assert.equal(studio.runtimeValidation.editMode, false);
+});
+
+test("native integer values retain their identity while locating an agent's scene edit", () => {
+  const studio = harness();
+  const controller = new AbortController();
+  studio.document.scene((value) => {
+    value.entities[0].components["Fixture.Mask"] = {
+      mask: 18_446_744_073_709_551_615n,
+    };
+  });
+  const before = studio.snapshot;
+  const edited = studio.scene.entities[1].id;
+  studio.document.scene((value) => {
+    value.entities[1].name = "Edited light";
+  });
+  studio.beginAgentScene(studio.document, controller);
+  studio.presentAgentSceneEdit(studio.document, controller, before);
+  assert.deepEqual(studio.agentScene.targets, [edited]);
+  assert.equal(
+    studio.scene.entities[0].components["Fixture.Mask"].mask,
+    18_446_744_073_709_551_615n,
+  );
+});
+
+test("the live marker reaches a visible edit even when later edits are off screen", () => {
+  const studio = harness();
+  const controller = new AbortController();
+  const before = studio.snapshot;
+  const visible = "visible-object-".repeat(10);
+  const ids = [
+    visible,
+    ...Array.from({ length: 39 }, () => crypto.randomUUID()),
+  ];
+  studio.document.scene((scene) => {
+    for (const id of ids) {
+      scene.entities.push({ name: "New object", id, components: {} });
+    }
+  });
+  studio.beginAgentScene(studio.document, controller);
+  studio.presentAgentSceneEdit(studio.document, controller, before);
+
+  const editor = Object.create(StudioEditor.prototype);
+  const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  Object.assign(editor, {
+    enabled: true,
+    revision: "frame",
+    geometry: () => ({ vp: identity, size: [800, 600] }),
+    state: {
+      entities: ids.map((id, index) => {
+        const matrix = [...identity];
+        matrix[12] = index === 0 ? 0 : 4;
+        return {
+          id,
+          matrix,
+          min: [-0.1, -0.1, 0.2],
+          max: [0.1, 0.1, 0.4],
+          visible: true,
+          agentGeometry: true,
+        };
+      }),
+    },
+  });
+  let marker;
+  editor.notify = (_, anchor) => (marker = anchor);
+  editor.command({
+    action: "agentProgress",
+    revision: "frame",
+    targets: studio.agentScene.targets,
+  });
+  assert.equal(marker?.id, visible);
 });
 
 test("gameplay input reports revision and rejects a late result after source edits", async () => {

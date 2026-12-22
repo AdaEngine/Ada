@@ -37,7 +37,7 @@
         let type: RenderBackendType = .saga
         var renderDevice: RenderDevice { device }
 
-        init() throws {
+        init(isolation: isolated (any Actor)? = #isolation) throws {
             let metal = try MetalBackend.makePresentableDevice()
             self.metal = metal
             context = SAGAContext(
@@ -46,6 +46,19 @@
                 shaderOutput: .msl,
                 makeDevice: { try await Device.make(backend: metal) }
             )
+            #if SAGA_METAL_NATIVE_PASS && canImport(MetalFX) && (os(macOS) || os(iOS))
+            let prepareMetalFX: @MainActor @Sendable () -> Void = { [context, metal] in
+                let session = SAGAMetalFX(device: metal.metalDevice)
+                context.metalFXSession.withLock { $0 = session }
+            }
+            // UI startup is synchronous on the main actor. Off-main device creation can render
+            // with the portable paths until it has fetched the native device from SAGA.
+            if let isolation, isolation === MainActor.shared {
+                MainActor.assumeIsolated(prepareMetalFX)
+            } else {
+                Task { @MainActor in prepareMetalFX() }
+            }
+            #endif
             device = SAGARenderDevice(context: context)
             device.windows = self
         }
@@ -83,9 +96,12 @@
             layer.isOpaque = view.isOpaque
             let id = try metal.addSurface(MetalPresentationSurface(layer: layer, onPresented: onPresented))
             #if os(macOS)
-                // Display-linked updates can outpace Metal's presentation queue.
-                let waitsForPresentation = true
+                // The ordered Metal queue copies the backbuffer before the next write.
+                // Bound outstanding presents without stalling on every drawable.
+                let limitsQueuedPresentations = (unsafe RenderEngine.presentationMode) == .synchronizedLatest
+                let waitsForPresentation = !limitsQueuedPresentations
             #else
+                let limitsQueuedPresentations = false
                 let waitsForPresentation = false
             #endif
             let window = SAGAWindow(
@@ -95,7 +111,8 @@
                 scaleFactor: surface.scaleFactor,
                 pixelFormat: surface.prefferedPixelFormat,
                 surfaceID: id,
-                waitsForPresentation: waitsForPresentation
+                waitsForPresentation: waitsForPresentation,
+                limitsQueuedPresentations: limitsQueuedPresentations
             )
             windows.withLock {
                 $0[windowId] = WindowBinding(window: window, scaleFactor: { [weak view] in view?.scaleFactor ?? 1 })

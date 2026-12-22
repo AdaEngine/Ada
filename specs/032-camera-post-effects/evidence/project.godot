@@ -1,0 +1,8 @@
+config_version=5
+[application]
+config/name="Pixelate reference"
+[display]
+window/size/viewport_width=67
+window/size/viewport_height=35
+[rendering]
+environment/defaults/default_clear_color=Color(0,0,0,1)

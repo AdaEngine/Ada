@@ -1,0 +1,2 @@
+# Game data
+A turn owns the document generation and the last validated example ID. A recipe selects rules, setting, count, route, checkpoint, lock, locale and audio. Generated scenes own stable player, camera and environment groups plus editable interaction transforms. Each Play session owns movement, checkpoint, collection, pursuit, outcome and effects. Retry clears transient values. Only project files persist.

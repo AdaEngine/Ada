@@ -31,6 +31,11 @@ extension EditorViewModel {
                 return
             }
             self.autosaveTasks[documentID] = nil
+            // Saving would end a drag that is still running and split it into several Undo steps.
+            if self.workbench.scenePreview?.original.id == documentID {
+                self.scheduleAutosave(documentID: documentID)
+                return
+            }
             guard let document = self.workbench.openDocuments.first(where: { $0.id == documentID }), document.isDirty else {
                 return
             }
@@ -362,6 +367,7 @@ extension EditorViewModel {
         runtime: AdaProjectRuntime? = nil,
         inputActions: [InputAction]? = nil,
         adaScriptTypeChecking: AdaScriptTypeCheckingMode? = nil,
+        adaScriptContracts: AdaScriptContractMode? = nil,
         buildSystem: AdaProjectBuildSystem? = nil
     ) {
         guard let projectURL else {
@@ -375,6 +381,7 @@ extension EditorViewModel {
             if let inputActions {
                 settings.inputActions = inputActions
             }
+            if let adaScriptContracts { settings.build.adaScriptContracts = adaScriptContracts }
             if let adaScriptTypeChecking {
                 settings.build.adaScriptTypeChecking = adaScriptTypeChecking
             }

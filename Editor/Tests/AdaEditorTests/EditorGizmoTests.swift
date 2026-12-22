@@ -206,6 +206,24 @@ struct EditorGizmoTests {
         #expect(byID["custom"]?.sideLength == 72)
     }
 
+    @Test("Child light icons project the propagated world position")
+    func lightIconUsesWorldPosition() async {
+        let world = World(name: "GizmoWorldSpace")
+        world.addSystem(TransformSystem.self, on: .postUpdate)
+        world.addSystem(ChildTransformSystem.self, on: .postUpdate)
+        let root = Transform(position: [0, 1.5, -13.6])
+        let local = Transform(position: [2, 3, 5])
+        let parent = world.spawn("Courtyard") { root }
+        let lamp = world.spawn("Lamp") {
+            local
+            PointLightComponent()
+        }
+        parent.addChild(lamp)
+        await world.runScheduler(.postUpdate, deltaTime: 1.0 / 60)
+        let icons = EditorGizmoOverlayModel.icons(in: world, editorIDsByEntityID: [lamp.id: "lamp"])
+        #expect(icons.first?.position == root.position + local.position)
+    }
+
     @Test("light entity receives default gizmo without explicit component")
     func defaultLightGizmoIsCreated() {
         let world = World(name: "EditorGizmoOverlayLight")

@@ -83,7 +83,17 @@ class ProfileTests(unittest.TestCase):
             self.assertIn("--no-parallel", commands[prefix + "-tests"])
             self.assertIn("--skip-build", commands[prefix + "-tests"])
 
-    def test_windows_gives_swift_compilation_thirty_minutes(self):
+    def test_windows_gpu_timeout_keeps_the_full_validation_command(self):
+        for platform, seconds in (("win32", 4500), ("linux", 900), ("darwin", 3600)):
+            with self.subTest(platform=platform), patch.object(sys, "platform", platform):
+                checks = build_checks(REPO, ["Sources/AdaRender/RenderEngine.swift"], CONFIG, REPO / "files.json", REPO)
+                gpu = next(check for check in checks if check.name == "gpu")
+                self.assertEqual(gpu.timeout, seconds)
+                self.assertEqual(gpu.argv, ["bash", "script/validate_gpu.sh"])
+                self.assertEqual(gpu.env["ADAENGINE_GPU_TEST_FILTER"], "")
+                self.assertTrue(gpu.required_output)
+
+    def test_windows_extends_swift_builds_and_editor_tests(self):
         for platform, build_timeout in (("win32", 1800), ("linux", 900)):
             with self.subTest(platform=platform), patch.object(sys, "platform", platform):
                 checks = build_checks(REPO, ["Sources/AdaUI/View.swift"], CONFIG, REPO / "files.json", REPO)
@@ -91,7 +101,8 @@ class ProfileTests(unittest.TestCase):
                 for prefix in ("swift", "editor"):
                     self.assertEqual(timeouts[prefix + "-build"], build_timeout)
                     self.assertEqual(timeouts[prefix + "-analysis"], 900)
-                    self.assertEqual(timeouts[prefix + "-tests"], 900)
+                self.assertEqual(timeouts["swift-tests"], 900)
+                self.assertEqual(timeouts["editor-tests"], 1200 if platform == "win32" else 900)
 
     def test_macos_editor_has_time_to_finish_a_cold_build_and_analysis(self):
         with patch.object(sys, "platform", "darwin"):
@@ -102,6 +113,18 @@ class ProfileTests(unittest.TestCase):
         for name in ("editor-build", "editor-analysis", "editor-tests"):
             self.assertEqual(timeouts[name], 1800)
         self.assertEqual(timeouts["platform-matrix"], 3600)
+
+    def test_macos_full_analyzer_and_gpu_suite_keep_their_coverage_and_time_budget(self):
+        with patch.object(sys, "platform", "darwin"):
+            checks = build_checks(
+                REPO, ["Sources/AdaRender/RenderEngine.swift"], CONFIG, REPO / "files.json", REPO,
+            )
+        by_name = {check.name: check for check in checks}
+        self.assertEqual(by_name["swift-analysis"].timeout, 3600)
+        self.assertEqual(by_name["swift-build"].timeout, 900)
+        self.assertEqual(by_name["gpu"].timeout, 3600)
+        self.assertEqual(by_name["gpu"].env.get("ADAENGINE_GPU_TEST_FILTER"), "")
+        self.assertTrue(by_name["gpu"].required_output)
 
     def test_document_change_does_not_build_engine(self):
         checks = build_checks(REPO, ["Documentation/Designs/example.md"], CONFIG, REPO / "files.json", REPO)
@@ -136,6 +159,8 @@ class RepositoryFixture(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        # Git for Windows enables the file system monitor system-wide. Its daemon can keep a test's pipes open.
+        git(self.root, "config", "core.fsmonitor", "false")
         git(self.root, "config", "user.name", "Workflow Test")
         git(self.root, "config", "user.email", "workflow@example.invalid")
         git(self.root, "config", "core.autocrlf", "false")
@@ -593,6 +618,83 @@ class HookTests(RepositoryFixture):
 
 
 class AdapterTests(RepositoryFixture):
+
+    def test_root_swiftlint_uses_build_toolchain_and_declared_reference_context(self):
+        changed = "Sources/Library/Changed.swift"
+        caller = "Tests/LibraryTests/Caller.swift"
+        inactive = "Sources/Library/Inactive.swift"
+        for name in (changed, caller, inactive):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("func sample() {}\n")
+        git(self.root, "add", "Sources", "Tests")
+        (self.root / ".swiftlint.yml").write_text(
+            "analyzer_rules:\n  - capture_variable\n  - unused_declaration\n  - unused_import\n"
+        )
+        logs = self.root / "logs"
+        logs.mkdir()
+        toolchain = "/Applications/Swift Test.xctoolchain"
+        compiler = f"{toolchain}/usr/bin/swiftc"
+        (logs / "swift-build.log").write_text(
+            f'"{compiler}" -c "{(self.root / changed).as_posix()}" "{(self.root / caller).as_posix()}"\n'
+        )
+        calls = []
+
+        def run(command, **kwargs):
+            if command[0] == "git":
+                return real_run(command, **kwargs)
+            calls.append((command, kwargs))
+            if kwargs.get("stdout") == subprocess.PIPE:
+                kwargs["stderr"].write(b"Analyzing 'Caller.swift' (1/2)\nAnalyzing 'Changed.swift' (2/2)\n"
+                                       b"Done analyzing! Found 1 violation in 2 files.\n")
+                outside = {"file": str(self.root / caller), "line": 1, "character": 1, "severity": "error",
+                           "reason": "unused", "rule_id": "unused_declaration"}
+                return subprocess.CompletedProcess(command, 2, stdout=json.dumps([outside]))
+            kwargs["stdout"].write(b"Analyzing 'Changed.swift' (1/1)\n")
+            return subprocess.CompletedProcess(command, 0)
+
+        real_run = subprocess.run
+        with patch.object(adapters.shutil, "which", return_value="/mock/swiftlint"), \
+                patch("sys.platform", "darwin"), patch.object(adapters.subprocess, "run", side_effect=run):
+            self.assertEqual(adapters.swiftlint(self.root, [changed], "analyze", logs), 0)
+
+        self.assertEqual(len(calls), 2)
+        for _, options in calls:
+            self.assertEqual(options["env"]["XCODE_DEFAULT_TOOLCHAIN_OVERRIDE"], toolchain)
+        local, _ = calls[0]
+        self.assertIn("unused_import", local)
+        self.assertIn("capture_variable", local)
+        self.assertNotIn("unused_declaration", local)
+        declarations, _ = calls[1]
+        configuration = Path(declarations[declarations.index("--config") + 1]).read_text(encoding="utf-8")
+        included = json.loads(configuration.split("included: ", 1)[1].splitlines()[0])
+        self.assertIn(str((self.root / changed).resolve()), included)
+        self.assertIn(str((self.root / caller).resolve()), included)
+        self.assertNotIn(str((self.root / inactive).resolve()), included)
+
+    def test_swiftlint_does_not_accept_same_basename_as_compiler_evidence(self):
+        changed = "Sources/Inactive/Changed.swift"
+        active = "Sources/Probe/Changed.swift"
+        note = f"warning: no compiler arguments for {self.root / changed}\n"
+        command = f'swiftc -c "{self.root / active}"\n'
+        self.assertEqual(adapters.swiftlint_compiled_sources(self.root, note + command), {active})
+
+    def test_swiftlint_coverage_requires_each_changed_file(self):
+        changed = {self.root / "Sources/Changed.swift", self.root / "Sources/New.swift"}
+        output = "Analyzing 'Changed.swift' (1/1)\nDone analyzing! Found 0 violations, 0 serious in 1 file.\n"
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            self.assertFalse(adapters.swiftlint_analysis_coverage(self.root, output, changed, changed))
+        self.assertIn("New.swift", log.getvalue())
+
+
+    def test_swiftlint_coverage_handles_duplicate_basenames(self):
+        changed = self.root / "Sources/Probe/Changed.swift"
+        sibling = self.root / "Sources/Other/Changed.swift"
+        output = "Analyzing 'Sources/Probe/Changed.swift' (2/2)\n"
+        self.assertTrue(adapters.swiftlint_analysis_coverage(self.root, output, {changed}, {changed, sibling}))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertFalse(adapters.swiftlint_analysis_coverage(self.root, output, {sibling}, {changed, sibling}))
+
     def test_secret_exception_matches_one_exact_fingerprint_only(self):
         name = str(self.root / "sample.py")
         fingerprint_key = "_".join(("hashed", "secret"))

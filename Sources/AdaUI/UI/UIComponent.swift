@@ -20,10 +20,52 @@ public struct UIComponent: Sendable, Codable {
 
         /// Render UI elements in camera
         case `default`
+        /// A live surface in the scene, measured in metres.
+        case worldSpace
     }
 
     private let storage: UIComponentStorage
+    public var placement = WorldSpaceUI()
+    package var instanceID: ObjectIdentifier { ObjectIdentifier(storage) }
     public var source: UIComponentSource? { storage.source }
+
+    /// Resolve once per component instance. Script roots may expand to multiple local panels.
+    @MainActor
+    package func panelBuilder(runtime: UIComponentRuntime?, owner: Entity) throws -> @MainActor (WorldSpaceUI) throws -> [Attachment] {
+        let view: AnyView
+        if let source {
+            guard let runtime else { throw UIDiagnostic("World Space requires a UI runtime for file sources.") }
+            view = try runtime.makeView(source: source, context: scriptBindingContext)
+        } else {
+            view = AnyView(EmptyView())
+        }
+        return { placement in
+            guard placement.isValid else { throw UIDiagnostic("Invalid physical UI dimensions.") }
+            let generation = view.panelGeneration
+            if let group = view.spatialGroup {
+                return try group.make().map { child in
+                    var item = child.parent(owner)
+                    item.generation = generation
+                    item.sourceID = instanceID
+                    item.testsDepth = placement.depthTest && child.testsDepth
+                    item.interactive = placement.interactive && child.interactive
+                    if placement.billboard == .camera { item.facing = .camera }
+                    return item
+                }
+            }
+            var item = Attachment(id: owner.id) { view }
+                .parent(owner)
+                .frame(width: placement.width, height: placement.height)
+                .pointsPerMeter(placement.pointsPerMeter)
+                .billboard(placement.billboard)
+                .depthTest(placement.depthTest)
+                .allowsHitTesting(placement.interactive)
+            item.supplied = storage.suppliedView
+            item.sourceID = instanceID
+            item.generation = generation
+            return [item]
+        }
+    }
 
     /// Entity-owned data for source-backed script bindings, including binding diagnostics.
     @MainActor public var scriptBindingContext: UIBindingContext? { storage.bindingData()?.context }
@@ -42,7 +84,9 @@ public struct UIComponent: Sendable, Codable {
         owner: (UIScriptActionBinding) throws -> UIScriptActionOwner,
         invoke: (UIScriptActionBinding, [String: UIValue]) throws -> Void
     ) {
-        guard let source else { return }
+        guard let source else {
+            return
+        }
         storage.bindingData()?.dispatch(mappings: source.scriptActions, owner: owner, invoke: invoke)
     }
 
@@ -83,7 +127,7 @@ public struct UIComponent: Sendable, Codable {
 
 extension UIComponent {
     public init(source: UIComponentSource, behaviour: Behaviour = .overlay, windowRef: WindowRef = .primary) {
-        storage = UIComponentStorage(source: source)
+        storage = UIComponentStorage(source: source, worldSpace: behaviour == .worldSpace)
         self.behaviour = behaviour
         self.windowRef = windowRef
     }
@@ -93,10 +137,13 @@ extension UIComponent {
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
-            source: try container.decode(UIComponentSource.self, forKey: .source),
+            source: try container.decodeIfPresent(UIComponentSource.self, forKey: .source) ?? UIComponentSource(from: decoder),
             behaviour: try container.decodeIfPresent(Behaviour.self, forKey: .behaviour) ?? .overlay,
             windowRef: try container.decodeIfPresent(WindowRef.self, forKey: .windowRef) ?? .primary
         )
+        if behaviour == .worldSpace {
+            placement = try WorldSpaceUI(from: decoder)
+        }
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -107,5 +154,6 @@ extension UIComponent {
         try container.encode(source, forKey: .source)
         try container.encode(behaviour, forKey: .behaviour)
         try container.encode(windowRef, forKey: .windowRef)
+        if behaviour == .worldSpace { try placement.encode(to: encoder) }
     }
 }

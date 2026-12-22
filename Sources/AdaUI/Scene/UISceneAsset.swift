@@ -1,5 +1,6 @@
 import AdaAssets
 import AdaRender
+import AdaText
 import AdaUIDescription
 import AdaUtils
 import Foundation
@@ -26,6 +27,7 @@ public final class UISceneResources {
     public let rootURL: URL
     private let verifiedFiles: [String: Data]?
     private var images: [URL: Image] = [:]
+    private var fonts: [URL: Font] = [:]
     private var documents: [URL: UISceneDocument] = [:]
     public private(set) var dependencies: Set<URL> = []
 
@@ -69,6 +71,20 @@ public final class UISceneResources {
         return image
     }
 
+    public func font(_ path: String, size: Double, relativeTo source: URL? = nil) throws -> Font {
+        let url = try resolve(path, relativeTo: source)
+        guard verifiedFiles == nil, ["ttf", "otf"].contains(url.pathExtension.lowercased()),
+            size.isFinite, size > 0, size <= 512 else { throw UIDiagnostic("Unsupported project font or size") }
+        dependencies.insert(url)
+        guard unsafe RenderEngine.shared != nil else { throw UIDiagnostic("Project fonts require an initialized render device") }
+        guard var font = fonts[url] ?? Font.dynamic(fontPath: url, size: size) else {
+            throw UIDiagnostic("Unable to load project font '\(path)'")
+        }
+        fonts[url] = font
+        font.pointSize = size
+        return font
+    }
+
     public func load(_ url: URL) throws -> UISceneDocument {
         dependencies.insert(url)
         if let document = documents[url] {
@@ -107,6 +123,7 @@ public final class UISceneResources {
         let url = url.resolvingSymlinksInPath().standardizedFileURL
         documents.removeValue(forKey: url)
         images.removeValue(forKey: url)
+        fonts.removeValue(forKey: url)
     }
 }
 

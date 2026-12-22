@@ -20,6 +20,16 @@ struct ContextMenuLayoutTests {
         #expect(ContextMenuMetrics.titleWidth(menuWidth: ContextMenuMetrics.minimumWidth, hasSubmenu: false) == 164)
     }
 
+    @Test("Studio context menus reserve the shortcut column and taller command rows")
+    func workbenchMetrics() {
+        let compact = ContextMenuPresentation.Item(id: 1, title: "Open")
+        let studio = ContextMenuPresentation.Item(id: 2, title: "Rename", shortcutLabel: "F2", workbenchStyle: true)
+        #expect(ContextMenuMetrics.height(for: compact) == ContextMenuMetrics.rowHeight)
+        #expect(ContextMenuMetrics.height(for: studio) == 32)
+        #expect(ContextMenuMetrics.shortcutWidth(for: [compact]) == 0)
+        #expect(ContextMenuMetrics.shortcutWidth(for: [studio]) == 22)
+    }
+
     @MainActor
     @Test("keyboard selection starts at the current choice and reaches options below the viewport")
     func keyboardSelection() {
@@ -124,6 +134,50 @@ struct ContextMenuLayoutTests {
             ))
             #expect(window.subviews.count == 1, "The menu remains visible while scrolling its own list")
             ContextMenuPresentationCenter.dismissForViewportChange?(window)
+            #expect(window.subviews.isEmpty)
+
+            ContextMenuPresentationCenter.present?(.init(
+                sourceWindow: window,
+                location: Point(110, 75),
+                items: presentation.items,
+                isSelectionMenu: true
+            ))
+            func press(_ key: KeyCode) -> Bool {
+                let keyEvent = KeyEvent(window: window.id, keyCode: key, modifiers: [], status: .down, time: 0, isRepeated: false)
+                return ContextMenuPresentationCenter.handleSelectionKey?(keyEvent, window) ?? false
+            }
+            #expect(press(.arrowDown))
+            #expect(press(.arrowRight))
+            #expect(window.subviews.count == 2)
+            #expect(press(.arrowLeft))
+            #expect(window.subviews.count == 1)
+            #expect(press(.enter))
+            #expect(press(.enter))
+            #expect(selectionCount == 21)
+            #expect(window.subviews.isEmpty)
+
+            let submenu = [ContextMenuPresentation.Item(id: 5, title: "Child", action: { selectionCount += 10 })]
+            for key in [KeyCode.arrowRight, .enter, .space] {
+                ContextMenuPresentationCenter.present?(.init(
+                    sourceWindow: window,
+                    location: Point(110, 75),
+                    items: [.init(id: 4, title: "Disabled", submenu: submenu, isEnabled: false)],
+                    isSelectionMenu: true
+                ))
+                _ = press(key)
+                #expect(window.subviews.count == 1)
+                _ = ContextMenuPresentationCenter.dismissAll?()
+            }
+            ContextMenuPresentationCenter.present?(.init(
+                sourceWindow: window,
+                location: Point(110, 75),
+                items: presentation.items,
+                isSelectionMenu: true
+            ))
+            sendMouse(at: Point(120, 120), button: .none, phase: .changed)
+            #expect(window.subviews.count == 2)
+            #expect(press(.enter))
+            #expect(selectionCount == 31)
             #expect(window.subviews.isEmpty)
 
             ContextMenuPresentationCenter.present?(presentation)

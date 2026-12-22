@@ -116,7 +116,7 @@ private struct SelectionHintCodeView: View {
                 onMoveCompletionSelection: nil,
                 onAcceptCompletion: nil,
                 onTextSelection: nil,
-                onChatSelection: nil,
+                onChatSelection: { _, _, _ in },
                 sourceContextMenuItems: nil
             )
         }

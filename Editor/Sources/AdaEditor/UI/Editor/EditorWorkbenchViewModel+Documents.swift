@@ -246,7 +246,8 @@ extension EditorWorkbenchViewModel {
         return didSave
     }
 
-    func replaceSceneDocument(_ document: EditorSceneDocument) {
+    func replaceSceneDocument(_ replacement: EditorSceneDocument) {
+        let document = endScenePreview(replacedBy: replacement)
         guard let index = openDocuments.firstIndex(where: { $0.id == document.id }) else {
             return
         }
@@ -572,6 +573,9 @@ extension EditorWorkbenchViewModel {
     }
 
     func updateSceneDocument(id documentID: String, update: (inout EditorSceneDocument) -> Void) {
+        if scenePreview?.original.id == documentID {
+            endScenePreview()
+        }
         guard let index = openDocuments.firstIndex(where: { $0.id == documentID }) else {
             return
         }

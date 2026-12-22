@@ -28,7 +28,9 @@ open class UIWindow: UIView {
 
     override public var deviceHinge: DeviceHinge? {
         didSet {
-            guard oldValue != deviceHinge else { return }
+            guard oldValue != deviceHinge else {
+                return
+            }
             EventManager.default.send(WindowHingeChanged(windowID: id, previousHinge: oldValue, hinge: deviceHinge))
         }
     }
@@ -167,9 +169,12 @@ open class UIWindow: UIView {
     open func windowDidResignActive() {
     }
 
+    /// Optional host policy for documents that need a save decision before a native close.
+    @_spi(Internal) public var allowsDocumentClose: (@MainActor () -> Bool)?
+
     /// Called when user did press `Close` button
     open func windowShouldClose() -> Bool {
-        return true
+        return allowsDocumentClose?() ?? true
     }
 
     func markDirty(_ rect: Rect) {
@@ -583,4 +588,5 @@ extension UIWindow {
 extension Notification.Name {
     public static let adaEngineWindowDidMiniaturize = Notification.Name("AdaEngine.WindowDidMiniaturize")
     public static let adaEngineWindowDidDeminiaturize = Notification.Name("AdaEngine.WindowDidDeminiaturize")
+    public static let adaEngineWindowDidExitFullScreen = Notification.Name("AdaEngine.WindowDidExitFullScreen")
 }

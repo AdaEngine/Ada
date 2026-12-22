@@ -140,6 +140,8 @@ func ExtractModel3D(
     MorphWeights3DComponent>>,
     _ terrainMasks: Extract<Query<Entity, MeshTerrain3DSourceMask>>,
     _ pathTracingRoles: Extract<Query<Entity, PathTracingGeometry3D>>,
+    _ occluders: Extract<Query<Entity, GlobalIlluminationOccluder3D>>,
+    _ terrainTiles: Extract<Query<Entity, TerrainTile3DComponent>>,
     _ morphUniforms: ResMut<Morph3DUniforms>,
     _ sources: ResMut<ExtractedMesh3DSources>,
     _ animatedBounds: ResMut<AnimatedBounds3D>,
@@ -167,6 +169,8 @@ func ExtractModel3D(
         morphs: morphs.wrappedValue,
         terrainMasks: terrainMasks.wrappedValue,
         pathTracingRoles: pathTracingRoles.wrappedValue,
+        occluders: occluders.wrappedValue,
+        terrainTiles: terrainTiles.wrappedValue,
         sources: &sources.wrappedValue,
         animatedBounds: &animatedBounds.wrappedValue,
         skinning: &skinningUniforms.wrappedValue,
@@ -220,7 +224,9 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
         }
 
         let isMotion = world.getResource(ActiveMotion3DPass.self)?.isEnabled == true
-        let isContact = world.getResource(ActiveContactDepth3DPass.self)?.isEnabled == true
+        // The prepass of dynamic global illumination draws what the contact prepass draws, and its normals.
+        let isDepthNormal = world.getResource(ActiveGIDepthNormal3DPass.self)?.isEnabled == true
+        let isContact = world.getResource(ActiveContactDepth3DPass.self)?.isEnabled == true || isDepthNormal
         let edges = !isMotion && !isContact && world.getResource(Wireframe3DResources.self)?.drawingEdges == true
         let pbrMaterial = item.material as? PBRMaterial
         let decals = !isMotion && !isContact && !edges && pbrMaterial.map(Decal3D.supports) == true
@@ -235,7 +241,11 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
         }
         let morphed = item.morphBuffer != nil && part.morphTargets != nil
         let hasLightmapUV = part.vertexDescriptor.attributes.containsAttribute(by: MeshDescriptor.textureCoordinates1.id.name)
-        let shadingFeatures = pbrMaterial?.shaderFeatures ?? []
+        let active = world.getResource(Active3DInstanceBuffers.self)
+        var shadingFeatures = pbrMaterial?.shaderFeatures ?? []
+        if active?.supportsDirectPCF == true, let pbrMaterial, pbrMaterial.heightTexture == nil {
+            shadingFeatures.insert(.directPCF)
+        }
         let configuration = PBR3DConfiguration(
             vertex: part.vertexDescriptor,
             blended: (item.material as? PBRMaterial)?.effectiveAlphaMode == .blend,
@@ -249,16 +259,38 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
                 .union(edges ? .wireframe : [])
                 .union(decals == nil ? [] : .decals)
         )
+        var drawConfiguration = configuration
+        // Blended surfaces are not in the depth prepass, so they keep unattenuated sky light.
+        if !isMotion && !isContact && !edges && !configuration.blended && world.getResource(ActiveSkyVisibility3DPass.self)?.isEnabled == true {
+            drawConfiguration = PBR3DConfiguration(
+                vertex: configuration.vertex,
+                blended: false,
+                temporalDepth: configuration.temporalDepth,
+                features: configuration.features.union(.skyVisibility)
+            )
+        }
         var pipeline: any RenderPipeline
-        if isContact {
-            let pipelines = world.getRefResource(RenderPipelines<ContactDepth3DPipeline>.self)
+        if isDepthNormal {
+            let pipelines = world.getRefResource(RenderPipelines<GlobalIlluminationDepthNormal3DPipeline>.self)
             pipeline = pipelines.wrappedValue.pipeline(for: Shadow3DConfiguration(vertex: part.vertexDescriptor, morph: morphed), device: renderDevice)
+        } else if isContact {
+            let layout = Shadow3DConfiguration(vertex: part.vertexDescriptor, morph: morphed)
+            // The prepass draws source indices and the entire batch. Only trust depth when
+            // the main draw uses the same geometry, instances and standard depth output.
+            if let pbrMaterial, pbrMaterial.graphMaterial == nil, !(pbrMaterial is AtmosphereMaterial),
+               item.meshletOverride == nil, item.indirectArgumentOffset == nil, item.decals == nil {
+                let pipelines = world.getRefResource(RenderPipelines<ContactDepth3DPipeline>.self)
+                pipeline = pipelines.wrappedValue.pipeline(for: layout, device: renderDevice)
+            } else {
+                let pass = world.getRefResource(ActiveContactDepth3DPass.self)
+                pipeline = pass.wrappedValue.shadowOnly.pipeline(for: layout, device: renderDevice)
+            }
         } else if isMotion {
             let pipelines = world.getRefResource(RenderPipelines<Motion3DPipeline>.self)
             pipeline = pipelines.wrappedValue.pipeline(for: configuration, device: renderDevice)
         } else {
             let pipelines = world.getRefResource(RenderPipelines<PBR3DPipeline>.self)
-            pipeline = pipelines.wrappedValue.pipeline(for: configuration, device: renderDevice)
+            pipeline = pipelines.wrappedValue.pipeline(for: drawConfiguration, device: renderDevice)
         }
         let usesGraph = (!isMotion && !isContact) || (item.material as? PBRMaterial)?.effectiveAlphaMode != .opaque
         if usesGraph, let graph = (item.material as? PBRMaterial)?.graphMaterial {
@@ -267,8 +299,8 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
                     material: graph,
                     base: pipeline,
                     device: renderDevice,
-                    variant: "pbr:\(isMotion):\(isContact):\(configuration.blended):\(configuration.temporalDepth):\(configuration.features.rawValue)",
-                    features: configuration.features,
+                    variant: "pbr:\(isMotion):\(isContact):\(isDepthNormal):\(drawConfiguration.blended):\(drawConfiguration.temporalDepth):\(drawConfiguration.features.rawValue)",
+                    features: isDepthNormal ? drawConfiguration.features.union(.depthNormal) : drawConfiguration.features,
                     template: ShaderGraph3DPipeline.surfaceTemplatePath(isContact ? "directional_shadow_3d" : (isMotion ? "motion_3d" : "flat3d"))
                 )
             } catch {
@@ -277,7 +309,6 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
             }
         }
         // Instance data of the view being drawn, written by VisibleMesh3DLists and activated by the render node.
-        let active = world.getResource(Active3DInstanceBuffers.self)
         guard
             let batchRange = item.batchRange,
             let instances = active?.instances,
@@ -426,9 +457,17 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
                 instanceCount: Int(batchRange.count)
             )
         }
-        let canGroupDraw = decals == nil && !isMotion && !isContact && normalTexture === Self.flatNormalTexture
-            && pbrMaterial.map {
-                $0.graphMaterial == nil && $0.heightTexture == nil && $0.shaderFeatures.isEmpty && $0.effectiveAlphaMode != .blend
+        let canGroupDraw = decals == nil && !isContact && normalTexture === Self.flatNormalTexture
+            && pbrMaterial.map { material in
+                guard material.heightTexture == nil, material.shaderFeatures.isEmpty else {
+                    return false
+                }
+                guard let graph = material.graphMaterial else {
+                    return material.effectiveAlphaMode != .blend
+                }
+                // Graph time is a uniform. Each draw keeps its own bindings and pipeline
+                // (including alpha mask or blend), in the original transparent sort order.
+                return !edges && graph.program.textures.isEmpty
             } == true
         if canGroupDraw { renderEncoder.allowIndexedDrawGrouping(.geometry) }
         drawSurface()

@@ -6,6 +6,7 @@
 //
 
 import AdaApp
+import AdaAssets
 import AdaECS
 import AdaUtils
 import Foundation
@@ -127,12 +128,6 @@ public struct RenderSystem {
             for window in windows {
                 try window.currentDrawable?.present()
             }
-            #if os(macOS) && SAGA_METAL && canImport(SAGACompiler)
-                // Finish this frame before the next update generates more GPU work.
-                if let drawable = windows.lazy.compactMap({ $0.currentDrawable as? SAGADrawable }).first {
-                    await drawable.waitForPresentation()
-                }
-            #endif
         } catch {
             assertionFailure("Failed to execute render graph \(error)")
         }
@@ -176,16 +171,23 @@ public struct RenderSystem {
 struct RenderWorldExctractor: FrameDeferringWorldExtractor {
     @MainActor
     func needsUpdate(from main: World, to subworld: AppWorlds) -> Bool {
+        if main.getResource(OffscreenRenderWorld.self)?.isWaitingForTarget == true {
+            // The previous pipelined frame has joined. Preserve its camera caches
+            // but advance material time together with the simulation.
+            Self.advanceClock(from: main, to: subworld.main)
+            return false
+        }
         #if os(macOS) && SAGA_METAL && canImport(SAGACompiler)
-        OnDemandRenderWorld.needsUpdate(from: main, to: subworld)
+        return OnDemandRenderWorld.needsUpdate(from: main, to: subworld)
         #else
-        true
+        return true
         #endif
     }
 
     func exctract(from mainWorld: World, to renderWorld: World) async {
         renderWorld.clear()
         renderWorld.insertResource(MainWorld(world: mainWorld))
+        Self.extractPlaytestFrame(from: mainWorld, to: renderWorld)
         Self.advanceClock(from: mainWorld, to: renderWorld)
         if let primaryWindow = mainWorld.getResource(PrimaryWindowId.self) {
             renderWorld.insertResource(primaryWindow)
@@ -206,6 +208,24 @@ struct RenderWorldExctractor: FrameDeferringWorldExtractor {
         // Reading the main world after extraction would race, so the reference ends here.
         if RenderPipelining.isActive(in: renderWorld) {
             renderWorld.removeResource(MainWorld.self)
+        }
+    }
+
+    private static func extractPlaytestFrame(from main: World, to render: World) {
+        if let metrics = main.getResource(PlaytestRenderMetrics.self), metrics.isEnabled || metrics.recordsCameraOrder {
+            for entity in main.performQuery(EntityQuery(where: .has(Camera.self))) {
+                guard let camera = entity.components[Camera.self], camera.isActive,
+                    case let .texture(handle) = camera.renderTarget,
+                    let texture = handle.asset, texture.isSceneViewSurface else { continue }
+                if let frame = metrics.beginFrame(for: texture) {
+                    render.insertResource(frame)
+                    return
+                }
+                break
+            }
+        }
+        if render.getResource(PlaytestRenderMetrics.Frame.self) != nil {
+            render.removeResource(PlaytestRenderMetrics.Frame.self)
         }
     }
 
@@ -289,6 +309,12 @@ public func CreateWindowSurfaces(
                 } else {
                     .windowId(windowId)
                 }
+            #if os(macOS) && SAGA_METAL && canImport(SAGACompiler)
+                // Let simulation overlap the previous frame, without acquiring a busy backbuffer.
+                if let swapchain = swapchain as? SAGASwapchain {
+                    _ = await swapchain.window.pacePendingPresentation()
+                }
+            #endif
             let drawable = swapchain.getNextDrawable(device)
             if drawable != nil { surfaces.wrappedValue.pendingFrameRequests.didAcquireDrawable(for: windowId) }
             surfaces.windows[ref] = WindowSurface(
@@ -311,6 +337,8 @@ public struct RenderWindowScope: Resource {
 /// Insert before building plugins to render only into textures, without presenting windows.
 @_spi(Internal)
 public struct OffscreenRenderWorld: Resource {
+    package var isWaitingForTarget = false
+
     public init() {}
 }
 

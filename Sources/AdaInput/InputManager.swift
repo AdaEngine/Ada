@@ -49,6 +49,8 @@ public struct Input: Resource, Sendable {
     var mouseWindow: RID?
     private let pointerOwner = UUID()
     private weak var pointerDriver: (any InputPointerDriver)?
+    private var gameplayInputEnabled = true
+    private var gameplayPointerCaptureSuspended = false
     var actionTouchPhases: Set<InputTouchPhase> = []
 
     var gamepads: [Int: Gamepad] = [:]
@@ -144,6 +146,49 @@ public struct Input: Resource, Sendable {
     @MainActor
     public func releasePointerCapture() { pointerDriver?.releaseMouseMode(owner: pointerOwner) }
 
+    /// Releases the game's pointer lease until the next primary press in its canvas.
+    @_spi(Internal) @MainActor
+    public mutating func suspendGameplayPointerCapture() {
+        gameplayPointerCaptureSuspended = true
+        releasePointerCapture()
+    }
+
+    @_spi(Internal)
+    public var isGameplayInputEnabled: Bool { gameplayInputEnabled }
+
+    /// Gates input and clears held state at the host's world access boundary.
+    @_spi(Internal) @MainActor
+    public mutating func setGameplayInputEnabled(_ enabled: Bool) {
+        guard gameplayInputEnabled != enabled else {
+            return
+        }
+        gameplayInputEnabled = enabled
+        guard !enabled else {
+            return
+        }
+
+        suspendGameplayPointerCapture()
+        keyEvents.removeAll(keepingCapacity: true)
+        mouseEvents.removeAll(keepingCapacity: true)
+        touches.removeAll(keepingCapacity: true)
+        pointerLocations.removeAll(keepingCapacity: true)
+        scenePickingBlockedPointers.removeAll(keepingCapacity: true)
+        scenePickingBlockedEvents.removeAll(keepingCapacity: true)
+        pendingEventsPool.removeAll { !($0 is GamepadConnectionEvent) }
+        eventsPool.removeAll(keepingCapacity: true)
+        mouseDelta = .zero
+        mouseWindow = nil
+        keyboardState = KeyboardState()
+        gamepads = gamepads.mapValues {
+            var gamepad = $0
+            gamepad.buttonsPressed.removeAll(keepingCapacity: true)
+            gamepad.axisValues.removeAll(keepingCapacity: true)
+            return gamepad
+        }
+        actionStrengths.removeAll(keepingCapacity: true)
+        beginActionFrame()
+    }
+
     /// Get mouse mode for active window.
     @MainActor
     public func getMouseMode() -> MouseMode {
@@ -153,8 +198,11 @@ public struct Input: Resource, Sendable {
     /// Set mouse mode for active window.
     @MainActor
     public mutating func setMouseMode(_ mode: MouseMode) {
-        if mode == .visible { releasePointerCapture() }
-        else { pointerDriver?.requestMouseMode(mode, owner: pointerOwner, window: mouseWindow) }
+        if mode == .visible {
+            releasePointerCapture()
+        } else if gameplayInputEnabled && !gameplayPointerCaptureSuspended {
+            pointerDriver?.requestMouseMode(mode, owner: pointerOwner, window: mouseWindow)
+        }
     }
 
     /// Set current cursor shape.
@@ -219,6 +267,12 @@ public struct Input: Resource, Sendable {
 
     @MainActor
     @_spi(Internal) public mutating func receiveEvent<T: InputEvent>(_ event: T) {
+        guard gameplayInputEnabled || event is GamepadConnectionEvent else {
+            return
+        }
+        if let mouse = event as? MouseEvent, mouse.button == .left, mouse.phase == .began {
+            gameplayPointerCaptureSuspended = false
+        }
         self.pendingEventsPool.append(event)
     }
 

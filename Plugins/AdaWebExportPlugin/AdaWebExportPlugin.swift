@@ -13,7 +13,11 @@ struct AdaWebExportPlugin: CommandPlugin {
     private static let renderBundle = "AdaEngine_AdaRender.resources"
     private static let flat3DBundle = "AdaEngine_AdaCorePipelines.resources"
     private static let legacyShaderExtensions: Set<String> = ["glsl", "vert", "frag", "comp", "geom", "tesc", "tese"]
-    private static let flat3DVariants = [["ADA_TERRAIN"], ["ADA_WIREFRAME"], ["ADA_TERRAIN", "ADA_WIREFRAME"]]
+    private static let flat3DVariants = [
+        ["ADA_TERRAIN"], ["ADA_WIREFRAME"], ["ADA_TERRAIN", "ADA_WIREFRAME"],
+        ["ADA_ATMOSPHERE"], ["ADA_ATMOSPHERE", "ADA_TERRAIN"], ["ADA_ATMOSPHERE", "ADA_WIREFRAME"],
+        ["ADA_ATMOSPHERE", "ADA_TERRAIN", "ADA_WIREFRAME"],
+    ]
     /// Vertex layouts a 2D mesh can have, in the sorted order the runtime uses to name a shipped variant.
     private static let canvasMeshVariants = [
         ["VERTEX_POSITIONS"],
@@ -160,8 +164,7 @@ struct AdaWebExportPlugin: CommandPlugin {
             .flatMap({ line -> [String] in
                 line.split(whereSeparator: \.isWhitespace).map(String.init)
             })
-            .first(where: { $0.contains("_wasm") && !$0.contains("embedded") })
-        {
+            .first(where: { $0.contains("_wasm") && !$0.contains("embedded") }) {
             return sdk
         }
 
@@ -202,7 +205,7 @@ struct AdaWebExportPlugin: CommandPlugin {
             return url
         }
 
-        guard let wasm = candidates.sorted(by: { $0.path.count < $1.path.count }).last else {
+        guard let wasm = candidates.max(by: { $0.path.count < $1.path.count }) else {
             throw ExportError.wasmNotFound(product, buildDirectory.path(percentEncoded: false))
         }
 
@@ -225,7 +228,9 @@ struct AdaWebExportPlugin: CommandPlugin {
         let fileManager = FileManager.default
         let checkouts = buildDirectory.appending(component: "checkouts", directoryHint: .isDirectory)
         let source = checkouts.appending(components: "Yams", "Sources", "Yams", "Representer.swift")
-        guard fileManager.fileExists(atPath: source.path(percentEncoded: false)) else { return }
+        guard fileManager.fileExists(atPath: source.path(percentEncoded: false)) else {
+            return
+        }
         let original = try String(contentsOf: source, encoding: .utf8)
         let expression = "String(format: \"%.*g\", DBL_DECIMAL_DIG, value)"
 
@@ -249,7 +254,9 @@ struct AdaWebExportPlugin: CommandPlugin {
             Diagnostics.remark("Applied portable floating-point precision to the isolated Yams web-build checkout")
         }
         let vmSource = checkouts.appending(components: "gravity-lang", "binding", "GravitySwift", "GravityVirtualMachine.swift")
-        guard fileManager.fileExists(atPath: vmSource.path(percentEncoded: false)) else { return }
+        guard fileManager.fileExists(atPath: vmSource.path(percentEncoded: false)) else {
+            return
+        }
         let vmOriginal = try String(contentsOf: vmSource, encoding: .utf8)
         // Corelibs Foundation takes unsigned byte buffers, unlike Darwin's C-imported initializer.
         let vmUpdated = vmOriginal
@@ -269,7 +276,9 @@ struct AdaWebExportPlugin: CommandPlugin {
     private func restorePortableDependencyPatches(in buildDirectory: URL) throws {
         let checkouts = buildDirectory.appending(component: "checkouts", directoryHint: .isDirectory)
         let base = buildDirectory.resolvingSymlinksInPath().standardizedFileURL.path + "/"
-        guard checkouts.resolvingSymlinksInPath().standardizedFileURL.path.hasPrefix(base) else { return }
+        guard checkouts.resolvingSymlinksInPath().standardizedFileURL.path.hasPrefix(base) else {
+            return
+        }
         let replacements = [
             ("Yams/Sources/Yams/Representer.swift",
              "String(format: \"%.*g\", Int32(ceil(1 + Double(Double.significandBitCount + 1) * log10(2))), value)",
@@ -329,6 +338,10 @@ struct AdaWebExportPlugin: CommandPlugin {
             at: options.outputDirectory.appending(component: "engine-audio.js"),
             with: Self.assetsDirectory.appending(components: "Runtime", "engine-audio.js")
         )
+        try replaceItem(
+            at: options.outputDirectory.appending(component: "startup.mjs"),
+            with: Self.assetsDirectory.appending(components: "Runtime", "startup.mjs")
+        )
         if options.product == "AdaWebPlayer" {
             try replaceItem(
                 at: options.outputDirectory.appending(component: "player-audio.js"),
@@ -356,7 +369,9 @@ struct AdaWebExportPlugin: CommandPlugin {
             let roots = try regularFiles(in: bundle.destination)
                 .filter { try WebExportSupport.needsShaderGraphBaker($0) }
                 .compactMap { file -> URL? in
-                    guard let range = file.path.range(of: "/GameAssets/") else { return nil }
+                    guard let range = file.path.range(of: "/GameAssets/") else {
+                        return nil
+                    }
                     return URL(fileURLWithPath: String(file.path[..<range.upperBound]))
                 }
             for root in Set(roots) {
@@ -545,7 +560,10 @@ struct AdaWebExportPlugin: CommandPlugin {
         let data = output.fileHandleForReading.readDataToEndOfFile()
         query.waitUntilExit()
         guard query.terminationStatus == 0 else { throw ExportError.commandFailed("Shader Graph host baker path unavailable", query.terminationStatus) }
-        let directory = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let path = String(bytes: data, encoding: .utf8) else {
+            throw ExportError.commandFailed("Invalid shader baker path", 1)
+        }
+        let directory = path.trimmingCharacters(in: .whitespacesAndNewlines)
         return URL(fileURLWithPath: directory).appendingPathComponent("AdaShaderGraphBaker")
     }
 
@@ -687,7 +705,11 @@ struct AdaWebExportPlugin: CommandPlugin {
         let candidates = [
             bundled,
             packageDirectory.appending(
-                components: "Sources", "AdaRender", "Assets", "Shaders", "WESL",
+                components: "Sources",
+                "AdaRender",
+                "Assets",
+                "Shaders",
+                "WESL",
                 directoryHint: .isDirectory
             )
         ]
@@ -775,11 +797,19 @@ struct AdaWebExportPlugin: CommandPlugin {
     private func javascriptKitRuntime(checkouts: URL) throws -> URL {
         let candidates = [
             checkouts.appending(
-                components: "JavaScriptKit", "Plugins", "PackageToJS", "Templates", "runtime.mjs",
+                components: "JavaScriptKit",
+                "Plugins",
+                "PackageToJS",
+                "Templates",
+                "runtime.mjs",
                 directoryHint: .notDirectory
             ),
             checkouts.appending(
-                components: "javascriptkit", "Plugins", "PackageToJS", "Templates", "runtime.mjs",
+                components: "javascriptkit",
+                "Plugins",
+                "PackageToJS",
+                "Templates",
+                "runtime.mjs",
                 directoryHint: .notDirectory
             )
         ]
@@ -837,13 +867,14 @@ struct AdaWebExportPlugin: CommandPlugin {
         try process.run()
         process.waitUntilExit()
         let data = try Data(contentsOf: outputURL)
-        let output = String(decoding: data, as: UTF8.self)
         guard process.terminationStatus == 0 else {
             throw ExportError.commandFailed(arguments.joined(separator: " "), process.terminationStatus)
         }
+        guard let output = String(bytes: data, encoding: .utf8) else {
+            throw ExportError.commandFailed("Invalid UTF-8 output from " + executable, 1)
+        }
         return output
     }
-
 }
 
 private struct ExportOptions {
@@ -987,7 +1018,8 @@ private enum ExportError: LocalizedError, CustomStringConvertible {
         case .help:
             return """
             Usage:
-              swift package plugin --allow-writing-to-package-directory --allow-network-connections all export-web --product <ProductName> [--output dist/web] [--scratch-path .build-web-ProductName] [--swift-sdk <sdk-id>] [--debug|--release] [--serve]
+              swift package plugin --allow-writing-to-package-directory --allow-network-connections all export-web --product <ProductName> \
+            [--output dist/web] [--scratch-path .build-web-ProductName] [--swift-sdk <sdk-id>] [--debug|--release] [--serve]
             """
         case .unsafeScratchDirectory:
             return "Web export requires an isolated --scratch-path; the shared .build directory cannot be used."
@@ -1011,9 +1043,9 @@ private enum ExportError: LocalizedError, CustomStringConvertible {
             return message
         case .unknownArgument(let argument):
             return "Unknown argument: \(argument)"
-        case .commandFailed(let command, let status):
+        case let .commandFailed(command, status):
             return "Command failed with exit code \(status): \(command)"
-        case .wasmNotFound(let product, let buildDirectory):
+        case let .wasmNotFound(product, buildDirectory):
             return "Could not find built \(product).wasm under \(buildDirectory)."
         case .javascriptKitRuntimeNotFound:
             return "Could not find JavaScriptKit runtime.mjs under .build/checkouts/JavaScriptKit."
@@ -1182,6 +1214,7 @@ private func indexHTML(product: String) -> String {
 
 private func mainJS(product: String) -> String {
     """
+    import { compileEngine, fetchResources } from "./startup.mjs";
     import './engine-audio.js';
     \(product == "AdaWebPlayer" ? "import './player-audio.js';" : "")
     import { WASI, File, OpenFile, ConsoleStdout, PreopenDirectory, Directory } from "./browser-wasi-shim/dist/index.js";
@@ -1214,59 +1247,29 @@ private func mainJS(product: String) -> String {
     }
 
     function failLoader(error) {
-      console.error(error);
+      console.error("[AdaWebPlayer] Startup failed:", error);
       loader?.setAttribute("data-state", "error");
       updateLoader(100, `Unable to start: ${error instanceof Error ? error.message : String(error)}`);
-    }
-
-    async function fetchArrayBufferWithProgress(url, start, end, status) {
-      const response = await fetch(url);
-      if (!response.ok) {
-        throw new Error(`Failed to fetch ${url}: ${response.status} ${response.statusText}`);
-      }
-
-      const contentLength = Number(response.headers.get("content-length"));
-      if (!response.body || !Number.isFinite(contentLength) || contentLength <= 0) {
-        updateLoader(start, status, { indeterminate: true });
-        const buffer = await response.arrayBuffer();
-        updateLoader(end, status);
-        return buffer;
-      }
-
-      const reader = response.body.getReader();
-      const chunks = [];
-      let received = 0;
-      updateLoader(start, status);
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value);
-        received += value.byteLength;
-        updateLoader(start + ((end - start) * received / contentLength), status);
-      }
-
-      const bytes = new Uint8Array(received);
-      let offset = 0;
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.byteLength;
-      }
-      updateLoader(end, status);
-      return bytes.buffer;
     }
 
     async function run() {
       updateLoader(2, "Loading WebAssembly…", { indeterminate: true });
       const wasmURL = new URL("./\(product).wasm", import.meta.url);
-      const wasmBytes = await fetchArrayBufferWithProgress(wasmURL, 5, 48, "Loading WebAssembly…");
-      updateLoader(52, "Preparing Swift runtime…");
-      const swift = new SwiftRuntime();
-
       if (!navigator.gpu) {
         throw new Error("WebGPU is not supported in this browser.");
       }
-      updateLoader(58, "Requesting WebGPU adapter…");
-      const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+      const startup = globalThis.__adaStudioStartup;
+      startup?.("engine");
+      const [wasmModule, adapter] = await Promise.all([
+        fetch(wasmURL).then(response => compileEngine(response, (received, total) => {
+          updateLoader(5 + 43 * received / total, "Loading WebAssembly…");
+          startup?.("engine", received, total);
+        })),
+        navigator.gpu.requestAdapter({ powerPreference: "high-performance" }),
+      ]);
+      updateLoader(52, "Preparing Swift runtime…");
+      startup?.("graphics");
+      const swift = new SwiftRuntime();
       if (!adapter) {
         throw new Error("Failed to acquire WebGPU adapter.");
       }
@@ -1320,13 +1323,21 @@ private func mainJS(product: String) -> String {
 
       async function makeResourcePreopenDirectories() {
         updateLoader(68, "Loading resources…");
+        startup?.("resources");
         const response = await fetch(new URL("./ada-resource-manifest.json", import.meta.url));
         const manifest = response.ok ? await response.json() : [];
         installResourceFetchResolver(manifest);
         const root = new Map();
 
-        let loadedResources = 0;
-        for (const entry of manifest) {
+        const resources = await fetchResources(
+          manifest,
+          (url, options) => fetch(new URL(url, import.meta.url), options),
+          (done, total) => {
+            updateLoader(68 + 10 * done / total, "Loading resources…");
+            startup?.("resources", done, total);
+          }
+        );
+        for (const [index, entry] of manifest.entries()) {
           const parts = entry.path.split("/").filter(Boolean);
           let directory = root;
           for (const part of parts.slice(0, -1)) {
@@ -1338,9 +1349,7 @@ private func mainJS(product: String) -> String {
             directory = child;
           }
 
-          const resourceResponse = await fetch(new URL(entry.url, import.meta.url));
-          if (!resourceResponse.ok) throw new Error(`Missing resource ${entry.url}: HTTP ${resourceResponse.status}`);
-          const bytes = new Uint8Array(await resourceResponse.arrayBuffer());
+          const bytes = resources[index];
           if (entry.path.startsWith("game/") && entry.path.endsWith(".wgsl")) {
             const shader = device.createShaderModule({label: entry.path, code: new TextDecoder().decode(bytes)});
             const info = await shader.getCompilationInfo();
@@ -1348,8 +1357,6 @@ private func mainJS(product: String) -> String {
             if (errors.length) throw new Error(errors.map(message => `${entry.path}:${message.lineNum}:${message.linePos}: ${message.message}`).join("\\n"));
           }
           directory.set(parts[parts.length - 1], new File(bytes, { readonly: true }));
-          loadedResources += 1;
-          updateLoader(68 + (manifest.length > 0 ? (10 * loadedResources / manifest.length) : 10), "Loading resources…");
         }
 
         // SwiftPM incremental resource accessors can retain macOS's /tmp or /var
@@ -1434,6 +1441,7 @@ private func mainJS(product: String) -> String {
       }
 
       const resourcePreopens = await makeResourcePreopenDirectories();
+      startup?.("frame");
       updateLoader(82, "Configuring WASI…");
       const wasi = new WASI(["\(product).wasm"], [], [
         new OpenFile(new File([])),
@@ -1465,7 +1473,6 @@ private func mainJS(product: String) -> String {
       };
 
       updateLoader(90, "Instantiating WebAssembly…", { indeterminate: true });
-      const wasmModule = await WebAssembly.compile(wasmBytes);
       let madoHost;
       if (WebAssembly.Module.imports(wasmModule).some(({module}) => module === "mado")) {
         const { createMadoHost } = await import("./mado-runtime.js");

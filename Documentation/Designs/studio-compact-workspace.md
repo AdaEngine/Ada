@@ -12,7 +12,7 @@ The desktop workspace retains the project navigator, scene hierarchy, document a
 
 ## Controls
 
-- Use 13–14 pt Material Symbols on desktop workbench tool strips, viewport tools, tabs and tree rows. Keep a 26–28 pt target for toolbar icon buttons. Preserve each file, entity, selection and command color at its existing site, including Run, Debug and Stop. Retain the original disabled emphasis and colored Inspector axis badges.
+- Use 18 pt Material Symbols for the desktop toolbar and workbench tools. The desktop trees and tool strips use their independent appearance preferences. Use filled blue folders, solid neutral generic files, and preserve meaningful scene, entity, selection and command colors, including Run, Debug and Stop. Retain disabled emphasis and the Inspector axis badges.
 - Make document and dock tabs rectangular. Use an edge and the existing accent to identify the active tab. Render tree selection as a full-width row. Keep selection visible when the pointer leaves.
 - Use a 3 pt radius for compact toolbar controls and themed search and numeric fields. Preserve visible borders for fields and command buttons that need a resting surface. Show hover, pressed and keyboard focus through the existing theme. Keep the white insertion caret in the dark theme. The New File button beside Targets shows its blue plus directly on the header in the resting state and uses the standard hover and focus feedback.
 - Leave room for text, close buttons, tooltips and scroll indicators. Resizing and collapsing panes must continue to work with long English and Russian labels.

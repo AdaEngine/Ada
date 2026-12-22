@@ -27,7 +27,8 @@ enum EditorStudioToolDiscovery {
         try EditorStudioPluginInstaller.recoverInterruptedUpdates(in: tools)
         let folders = try FileManager.default.contentsOfDirectory(at: tools, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: .skipsHiddenFiles)
         var result: [EditorStudioToolDefinition] = []
-        for folder in folders.sorted(by: { $0.path < $1.path }) {
+        for entry in folders.sorted(by: { $0.path < $1.path }) {
+            let folder = entry.standardizedFileURL
             let properties = try folder.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             guard properties.isDirectory == true, properties.isSymbolicLink != true else { continue }
             guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isSymbolicLinkKey], options: .skipsHiddenFiles) else { continue }
@@ -38,10 +39,11 @@ enum EditorStudioToolDiscovery {
                     enumerator.skipDescendants()
                     continue
                 }
-                let kind = file.pathExtension.lowercased()
-                guard ["ada", "ui"].contains(kind) else { continue }
-                let relative = String(file.path.dropFirst(root.path.count + 1))
-                let local = String(file.path.dropFirst(folder.path.count + 1))
+                let standardized = file.standardizedFileURL
+                let kind = standardized.pathExtension.lowercased()
+                guard ["ada", "ui"].contains(kind), standardized.path.hasPrefix(folder.path + "/") else { continue }
+                let relative = String(standardized.path.dropFirst(root.path.count + 1))
+                let local = String(standardized.path.dropFirst(folder.path.count + 1))
                 sourcePaths.append(local)
                 guard kind == "ada" else { continue }
                 sources.append(.init(path: local, source: try overrides[relative] ?? String(contentsOf: file, encoding: .utf8)))

@@ -6,11 +6,11 @@
 //
 
 import AdaInput
+@testable import AdaPlatform
 import AdaText
+@_spi(Internal) @testable import AdaUI
 import Math
 import Testing
-@testable import AdaPlatform
-@_spi(Internal) @testable import AdaUI
 
 @MainActor
 struct TextEditorTests {
@@ -44,7 +44,9 @@ struct TextEditorTests {
         let context = UIGraphicsContext()
         tester.containerView.viewTree.rootNode.draw(with: context)
         #expect(context.getDrawCommands().contains { command in
-            if case .drawGlyph = command { return true }
+            if case .drawGlyph = command {
+                return true
+            }
             return false
         })
     }
@@ -103,6 +105,60 @@ struct TextEditorTests {
 
         tester.sendKeyEvent(.y, modifiers: [.control], time: 0.07)
         #expect(model.text == "one\ntwo")
+    }
+
+    @Test
+    func collaborativeEditorReportsExactRangesAndKeepsMarkedTextLocal() throws {
+        var text = "😀aa"
+        var changes: [TextEditorReplacement] = []
+        var undo: [Bool] = []
+        var interaction = TextEditorSourceInteraction()
+        interaction.onEditText = { base, replacements in
+            guard base.utf8.elementsEqual(text.utf8) else {
+                return false
+            }
+            changes.append(contentsOf: replacements)
+            var units = Array(base.utf16)
+            for replacement in replacements.reversed() {
+                units.replaceSubrange(replacement.range, with: replacement.text.utf16)
+            }
+            text = String(decoding: units, as: UTF16.self)
+            return true
+        }
+        interaction.onUndoText = { undo.append($0); return true }
+        let tester = ViewTester {
+            TextEditor(text: Binding(get: { text }, set: { text = $0 }), sourceInteraction: interaction)
+                .frame(width: 360, height: 160)
+        }
+        .setSize(Size(width: 380, height: 180))
+        .performLayout()
+        let node = try #require(tester.sendMouseEvent(at: Point(100, 28), phase: .began) as? TextEditorViewNode)
+        tester.sendMouseEvent(at: Point(100, 28), phase: .ended)
+        node.setSelection(to: 2)
+        tester.sendKeyEvent(.delete, time: 0.1)
+        #expect(changes.first?.range == 3..<4)
+        #expect(text == "😀a")
+        tester.sendKeyEvent(.z, modifiers: .control, time: 0.2)
+        #expect(undo == [true])
+        #expect(text == "😀a")
+
+        tester.containerView.onTextInputEvent(.init(window: .empty, text: "か", action: .setComposingText, time: 0.3))
+        #expect(changes.count == 1)
+        #expect(text == "😀a")
+        #expect(node.text == "😀aか")
+        tester.containerView.onTextInputEvent(.init(window: .empty, text: "漢", action: .commitText, time: 0.4))
+        #expect(changes.count == 2)
+        #expect(changes.last?.range == 3..<3)
+        #expect(changes.last?.text == "漢")
+        #expect(text == "😀a漢")
+
+        tester.containerView.onTextInputEvent(.init(window: .empty, text: "仮文字", action: .setComposingText, time: 0.5))
+        #expect(node.text == "😀a漢仮文字")
+        tester.containerView.onTextInputEvent(.init(window: .empty, text: "!", action: .insert, time: 0.6))
+        #expect(changes.count == 3)
+        #expect(changes.last?.range == 4..<4)
+        #expect(text == "😀a漢!")
+        #expect(node.text == text)
     }
 
     @Test

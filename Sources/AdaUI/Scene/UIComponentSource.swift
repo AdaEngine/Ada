@@ -3,6 +3,7 @@ import AdaRender
 import AdaUIDescription
 import AdaUtils
 import Foundation
+import Observation
 
 /// Serializable source of an ECS UI. Native closures and live View instances are never encoded.
 public struct UIComponentSource: Codable, Hashable, Sendable {
@@ -38,14 +39,21 @@ public struct UIComponentSource: Codable, Hashable, Sendable {
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        // Studio stores mappings as editable JSON strings in flat component fields.
+        func mapping<Value: Decodable>(_ key: CodingKeys, _: Value.Type) throws -> [String: Value] {
+            if let text = try? container.decode(String.self, forKey: key) {
+                return try JSONDecoder().decode([String: Value].self, from: Data(text.utf8))
+            }
+            return try container.decodeIfPresent([String: Value].self, forKey: key) ?? [:]
+        }
         self.init(
             kind: try container.decodeIfPresent(Kind.self, forKey: .kind) ?? .ui,
             path: try container.decodeIfPresent(String.self, forKey: .path) ?? "",
             identifier: try container.decodeIfPresent(String.self, forKey: .identifier) ?? "",
             contextName: try container.decodeIfPresent(String.self, forKey: .contextName) ?? "",
-            inputs: try container.decodeIfPresent([String: UIValue].self, forKey: .inputs) ?? [:],
-            scriptBindings: try container.decodeIfPresent([String: UIScriptFieldBinding].self, forKey: .scriptBindings) ?? [:],
-            scriptActions: try container.decodeIfPresent([String: UIScriptActionBinding].self, forKey: .scriptActions) ?? [:]
+            inputs: try mapping(.inputs, UIValue.self),
+            scriptBindings: try mapping(.scriptBindings, UIScriptFieldBinding.self),
+            scriptActions: try mapping(.scriptActions, UIScriptActionBinding.self)
         )
     }
 }
@@ -81,6 +89,10 @@ public final class UIComponentRuntime {
     public var contexts: [String: UIBindingContext] = [:]
     public var scriptFactory: (@MainActor (UIComponentSource, UIBindingContext, UISceneResources) throws -> AnyView)?
     private var sessions: [WeakUISession] = []
+    package var scriptProjectRoot: URL?
+    package typealias CommitScript = @MainActor () -> AnyView
+    package var prepareFile: (@MainActor (UIComponentSource, UIBindingContext, UISceneResources) throws -> CommitScript)?
+    private var scripts: [WeakScriptMount] = []
 
     public init(resourceRoot: URL, catalog: UICatalog = .standard) {
         self.resources = UISceneResources(rootURL: resourceRoot)
@@ -92,11 +104,14 @@ public final class UIComponentRuntime {
         guard !source.scriptBindings.isEmpty || !source.scriptActions.isEmpty else {
             return
         }
-        guard source.kind == .ui else {
-            throw UIDiagnostic("Script field bindings require a .ui source.")
-        }
         guard source.contextName.isEmpty else {
             throw UIDiagnostic("Script field bindings use an entity-owned context. Clear Data context.")
+        }
+        if source.kind == .script, scriptFactory != nil {
+            return
+        }
+        guard source.kind == .ui else {
+            throw UIDiagnostic("Script field bindings require a .ui source.")
         }
         let document = try resources.load(resources.resolve(source.path))
         if let name = source.scriptBindings.keys.first(where: { name in !document.inputs.contains { $0.name == name } }) {
@@ -130,15 +145,50 @@ public final class UIComponentRuntime {
             guard let scriptFactory else {
                 throw UIDiagnostic("This host has no AdaScript UI source provider.")
             }
-            return try scriptFactory(source, context, resources)
+            let root = try scriptFactory(source, context, resources)
+            let mount = ScriptMount(source: source, context: context, root: root)
+            scripts.removeAll { $0.value == nil }
+            scripts.append(WeakScriptMount(mount))
+            return AnyView(MountedScriptView(mount: mount))
         case .swiftView:
             let node = UINodeDescription(type: source.identifier, arguments: source.inputs.mapValues { .init(value: $0) })
             return AnyView(UISceneView(session: try UISceneInstance(document: .init(root: node), context: context, catalog: catalog, resources: resources)))
         }
     }
 
+    /// Prepare all affected mounts before the gameplay host retires the previous generation.
+    package func prepareScriptReload(
+        _ build: (UIComponentSource, UIBindingContext) throws -> CommitScript?
+    ) throws -> @MainActor () -> Void {
+        scripts.removeAll { $0.value == nil }
+        let candidates = try scripts.compactMap(\.value).compactMap { mount -> (ScriptMount, CommitScript)? in
+            guard let root = try build(mount.source, mount.context) else {
+                return nil
+            }
+            return (mount, root)
+        }
+        return {
+            for (mount, root) in candidates {
+                mount.context.invalidate()
+                mount.root = root()
+            }
+        }
+    }
+
     /// Revalidates mounted scenes after a file watcher reports a resource change.
     public func reload(_ url: URL, document: UISceneDocument? = nil) throws {
+        if url.pathExtension.lowercased() == "ada", let prepareFile {
+            let directory = url.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath()
+            let commit = try prepareScriptReload { source, context in
+                let file = (scriptProjectRoot ?? resources.rootURL.deletingLastPathComponent()).appendingPathComponent(source.path)
+                guard file.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath().path == directory.path else {
+                    return nil
+                }
+                return try prepareFile(source, context, resources)
+            }
+            commit()
+            return
+        }
         if let document {
             try resources.publish(document, at: url)
         } else {
@@ -151,6 +201,44 @@ public final class UIComponentRuntime {
             session.context.invalidate()
         }
     }
+}
+
+@MainActor @Observable
+private final class ScriptMount {
+    let source: UIComponentSource
+    let context: UIBindingContext
+    var generation: UInt64 = 0
+    var root: AnyView { didSet { generation &+= 1 } }
+
+    init(source: UIComponentSource, context: UIBindingContext, root: AnyView) {
+        self.source = source
+        self.context = context
+        self.root = root
+    }
+}
+
+extension AnyView {
+    @MainActor var panelGeneration: UInt64 {
+        if let script = content as? MountedScriptView {
+            return script.mount.generation
+        }
+        return (content as? UISceneView)?.session.contentRevision ?? 0
+    }
+
+    @MainActor package var spatialGroup: SpatialGroup? {
+        let root = (content as? MountedScriptView)?.mount.root ?? self
+        return root.content as? SpatialGroup
+    }
+}
+
+private struct MountedScriptView: View {
+    let mount: ScriptMount
+    var body: some View { mount.root }
+}
+
+private final class WeakScriptMount {
+    weak var value: ScriptMount?
+    init(_ value: ScriptMount) { self.value = value }
 }
 
 private final class WeakUISession {
@@ -169,10 +257,11 @@ final class UIComponentStorage: Sendable {
     let suppliedView: UIView?
     @MainActor private var resolvedView: UIView?
     @MainActor private var runtime: UIComponentRuntime?
+    private let worldSpace: Bool
     @MainActor var scriptData: UIScriptBindingData?
 
     @MainActor func bindingData() -> UIScriptBindingData? {
-        guard let source, !source.scriptBindings.isEmpty || !source.scriptActions.isEmpty else {
+        guard let source, ((worldSpace || source.kind == .script) && source.contextName.isEmpty) || !source.scriptBindings.isEmpty || !source.scriptActions.isEmpty else {
             return nil
         }
         if let scriptData {
@@ -184,10 +273,12 @@ final class UIComponentStorage: Sendable {
     }
 
     init(view: UIView) {
+        worldSpace = false
         suppliedView = view
         source = nil
     }
-    init(source: UIComponentSource) {
+    init(source: UIComponentSource, worldSpace: Bool) {
+        self.worldSpace = worldSpace
         suppliedView = nil
         self.source = source
     }

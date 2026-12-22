@@ -1,5 +1,5 @@
-# Визуальный стиль Ada
+# Ada Visual Identity
 
-- [Робот-проводник Playground](PlaygroundMascot.md) — подробный паспорт маскота, ракурсы, материалы и промпты.
-- [Галерея ракурсов](PlaygroundMascot.html) — локальная HTML-страница с отдельными изображениями и ссылками на полные PNG.
+- [Playground guide robot](PlaygroundMascot.md) documents the mascot's design, reference views, materials, and prompts.
+- [Reference view gallery](PlaygroundMascot.html) is a local HTML page with individual images and links to the full PNGs.
 

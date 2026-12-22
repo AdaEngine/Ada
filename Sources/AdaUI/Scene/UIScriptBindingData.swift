@@ -1,5 +1,6 @@
 import Foundation
 import Logging
+import Observation
 
 package struct UIScriptFieldSnapshot {
     package let owner: ObjectIdentifier
@@ -40,7 +41,9 @@ final class UIScriptBindingData {
         context = UIBindingContext(values: values)
         for name in actions.keys {
             context.on(name) { [weak self] arguments in
-                guard let self, let owner = self.actionOwners[name] else { return }
+                guard let self, let owner = self.actionOwners[name] else {
+                    return
+                }
                 self.actions.append(QueuedAction(name: name, owner: owner, arguments: arguments))
             }
         }
@@ -77,7 +80,9 @@ final class UIScriptBindingData {
 
     private func reportAction(_ name: String, error: any Error) {
         let message = "UI action '\(name)': \(error.localizedDescription)"
-        guard actionErrors[name] != message else { return }
+        guard actionErrors[name] != message else {
+            return
+        }
         actionErrors[name] = message
         context.report(UIDiagnostic(message))
     }
@@ -105,6 +110,7 @@ final class UIScriptBindingData {
                             }
                         )
                     )
+                    context.scriptSlots[name] = slot
                 }
                 // Validate that the target still exists before consuming a queued UI edit.
                 let snapshot = try read(mapping)
@@ -121,8 +127,13 @@ final class UIScriptBindingData {
                     value = snapshot.value
                 }
                 if slot.value != value {
+                    let textUpdate = slot.value.string != nil && value.string != nil
                     slot.value = value
-                    context.invalidate()
+                    if textUpdate {
+                        context.scriptTextChanged()
+                    } else {
+                        context.invalidate()
+                    }
                 }
                 slot.lastError = nil
             } catch {
@@ -143,8 +154,19 @@ final class UIScriptBindingData {
         }
     }
 
-    private final class Slot {
-        var value: UIValue = .null
+    @Observable
+    final class Slot {
+        @ObservationIgnored private(set) var hasString = false
+        // Keep mounted labels readable if a script temporarily fails validation.
+        private(set) var lastText = ""
+        var value: UIValue = .null {
+            didSet {
+                hasString = value.string != nil
+                if let text = value.string {
+                    lastText = text
+                }
+            }
+        }
         var pending: UIValue?
         var owner: ObjectIdentifier?
         var lastError: String?

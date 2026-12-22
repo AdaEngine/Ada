@@ -186,7 +186,10 @@ enum EditorCLIResources {
                 throw EditorCLIError.project("Could not read the project directory.")
             }
             var bytes = 0
-            for case let file as URL in files {
+            while let item = files.nextObject() {
+                guard let file = item as? URL else {
+                    continue
+                }
                 let values = try file.resourceValues(forKeys: Set(keys))
                 if values.isSymbolicLink == true {
                     files.skipDescendants()

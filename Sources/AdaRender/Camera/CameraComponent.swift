@@ -64,6 +64,10 @@ public struct CameraClearFlags: OptionSet, Codable, Sendable {
 
     /// The nothing flag.
     public static let nothing: CameraClearFlags = []
+
+    /// Preserves the color attachment when a 2D camera composites directly over another camera's target.
+    @_spi(Internal)
+    public static let loadExistingColor = Self(rawValue: 1 << 2)
 }
 
 // TODO: We should translate mouse coordinate space to scene coordinate space
@@ -89,11 +93,15 @@ public struct Camera: Sendable {
     /// projections; writes to them are ignored. Finite values clamp to 1...179.
     public var fieldOfViewDegrees: Float {
         get {
-            guard case let .perspective(value) = projection else { return 0 }
+            guard case let .perspective(value) = projection else {
+                return 0
+            }
             return value.fieldOfView.degrees
         }
         set {
-            guard newValue.isFinite, case var .perspective(value) = projection else { return }
+            guard newValue.isFinite, case var .perspective(value) = projection else {
+                return
+            }
             value.fieldOfView = .degrees(min(max(newValue, 1), 179))
             projection = .perspective(value)
         }
@@ -102,7 +110,18 @@ public struct Camera: Sendable {
     /// Physical viewport (logicalViewport * scale)
     public var viewport: Viewport = Viewport()
 
-    /// Locial viewport
+    /// Optional region in physical window pixels for a 2D camera. Nil follows the entire window.
+    /// The region is clipped to the window. An empty intersection suspends drawing.
+    public var windowViewport: Rect? {
+        didSet {
+            if oldValue != nil && windowViewport == nil { viewport.rect.origin = .zero }
+        }
+    }
+
+    /// The effect applied after lighting and before the camera's UI.
+    public internal(set) var postEffect: CameraPostEffect?
+
+    /// Logical viewport
     public var logicalViewport: Viewport = Viewport()
 
     /// Set camera is active
@@ -172,6 +191,25 @@ public struct Camera: Sendable {
 }
 
 extension Camera {
+    /// Assigns a single post-effect to a window-backed orthographic camera.
+    /// Pass nil to restore the normal rendering path, including after a camera mode change.
+    public mutating func setPostEffect(_ effect: CameraPostEffect?) throws {
+        if effect != nil && !supportsPostEffect {
+            throw CameraEffectError.unsupportedCamera
+        }
+        postEffect = effect
+    }
+
+    var supportsPostEffect: Bool {
+        if case let .texture(handle) = renderTarget, !handle.asset.isSceneViewSurface {
+            return false
+        }
+        guard case .orthographic = projection else {
+            return false
+        }
+        return pixelPerfect == nil && temporalUpscaling == nil && rasterizationRateMap == nil
+    }
+
     public func targetWindowId(from primary: PrimaryWindowId) -> WindowID? {
         switch renderTarget {
         case let .window(windowRef):

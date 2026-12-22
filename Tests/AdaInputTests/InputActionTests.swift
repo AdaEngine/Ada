@@ -48,6 +48,37 @@ struct InputActionTests {
         #expect(input.getActionStrength("Missing") == 0)
     }
 
+    @Test func focusedButtonIgnoresAxisNoiseButPreservesIndependentTap() async throws {
+        let world = try makeWorld([
+            InputAction(name: "Fire", bindings: [.key(.space), .gamepadAxis(.leftStickX, .positive)])
+        ])
+        let connect = GamepadConnectionEvent(gamepadId: 1, isConnected: true, gamepadInfo: nil, window: .empty, time: 0)
+        _ = try await frame(world, events: [connect])
+        for value: Float in [0.1, -0.8, 0.8] {
+            var input = try await frame(world, events: [
+                key(.space, .down), key(.space, .up),
+                GamepadAxisEvent(gamepadId: 1, axis: .leftStickX, value: value, window: .empty, time: 0),
+                GamepadAxisEvent(gamepadId: 1, axis: .leftStickX, value: 0, window: .empty, time: 0)
+            ])
+            input.consumeUIActions(modal: false, textInput: false, focusedButton: true)
+            #expect(input.isActionJustPressed("Fire") == (value > 0.2))
+            #expect(input.isActionJustReleased("Fire") == (value > 0.2))
+        }
+    }
+
+    @Test func focusedButtonPreservesGamepadRelease() async throws {
+        let world = try makeWorld([InputAction(name: "Fire", bindings: [.key(.space), .gamepadButton(.a)])])
+        let connect = GamepadConnectionEvent(gamepadId: 1, isConnected: true, gamepadInfo: nil, window: .empty, time: 0)
+        let down = GamepadButtonEvent(gamepadId: 1, button: .a, isPressed: true, pressure: 1, window: .empty, time: 0)
+        let up = GamepadButtonEvent(gamepadId: 1, button: .a, isPressed: false, pressure: 0, window: .empty, time: 1)
+        var input = try await frame(world, events: [connect, down])
+        input.consumeUIActions(modal: false, textInput: false, focusedButton: true)
+        #expect(input.isActionJustPressed("Fire"))
+        input = try await frame(world, events: [up])
+        input.consumeUIActions(modal: false, textInput: false, focusedButton: true)
+        #expect(input.isActionJustReleased("Fire"))
+    }
+
     @Test func gamepadDirectionDeadZoneAndDisconnect() async throws {
         let world = try makeWorld([
             InputAction(name: "Left", bindings: [.gamepadAxis(.leftStickX, .negative)]),

@@ -170,8 +170,28 @@ public struct Flat3DPipeline: RenderPipelineConfigurator {
         #endif
     }
 
+    /// Match the values actually bound by Main3DRenderNode. Other passes and backends
+    /// retain the full shader, including prelinked web variants.
+    static func supportsDirectPCF(
+        filter: ShadowFilter3D, contact: Bool, distanceField: Bool, localShadowSlots: Bool, environmentMap: Bool
+    ) -> Bool {
+        #if os(macOS) && SAGA_METAL
+        filter == .pcf && !contact && !distanceField && !localShadowSlots && !environmentMap
+        #else
+        false
+        #endif
+    }
+
+    static func defines(for path: String, features: PBRMaterial.ShaderFeatures = []) -> [String] {
+        var defines = features.enablingMacros
+        #if os(macOS) && SAGA_METAL
+            if path == shaderPath { defines.append("ADA_GATHER_SHADOWS") }
+        #endif
+        return defines
+    }
+
     public init() {
-        self.shader = ShaderModule.loadRequiredBuiltinVariant(at: Self.shaderPath, from: .adaModule)
+        self.shader = ShaderModule.loadRequiredBuiltinVariant(at: Self.shaderPath, from: .adaModule, defines: Self.defines(for: Self.shaderPath))
     }
 
     public func configurate(with configuration: VertexDescriptor) -> RenderPipelineDescriptor {
@@ -181,8 +201,8 @@ public struct Flat3DPipeline: RenderPipelineConfigurator {
     /// A pipeline whose fragment shader only contains the shading layers in `features`.
     public func configurate(with configuration: VertexDescriptor, features: PBRMaterial.ShaderFeatures) -> RenderPipelineDescriptor {
         #if SAGA_WEBGPU
-            // The web exporter prelinks the terrain and wireframe variants.
-            let shaderFeatures = features.intersection([.terrain, .wireframe])
+            // Keep these in sync with the web exporter's prelinked variants.
+            let shaderFeatures = features.intersection([.terrain, .wireframe, .atmosphere])
         #else
             let shaderFeatures = features
         #endif
@@ -261,13 +281,14 @@ final class PBR3DShaderVariants: @unchecked Sendable {
         }
         let variant: AssetHandle<ShaderModule>
         do {
-            variant = AssetHandle(try ShaderModule.createBuiltinVariant(at: path, from: .adaModule, defines: features.enablingMacros))
+            variant = AssetHandle(try ShaderModule.createBuiltinVariant(at: path, from: .adaModule, defines: Flat3DPipeline.defines(for: path, features: features)))
         } catch {
             assertionFailure("Shader variant \(features.rawValue) of \(path) failed to compile: \(error)")
             // A plain shader has no fifth fragment output and cannot safely write a hybrid render pass.
             // Morph changes the vertex contract too. These defines remain mandatory even when a layer fails.
             let required = features.intersection([
                 .hybridReflection, .morph, .diffuseSurface, .lightmap, .irradianceGrid, .terrain, .wireframe, .pathTracingSurface, .decals,
+                .skyVisibility, .atmosphere,
             ])
             if required.isEmpty {
                 variant = fallback
@@ -276,7 +297,7 @@ final class PBR3DShaderVariants: @unchecked Sendable {
                 if let compatible = variants[requiredKey] {
                     variant = compatible
                 } else {
-                    variant = ShaderModule.loadRequiredBuiltinVariant(at: path, from: .adaModule, defines: required.enablingMacros)
+                    variant = ShaderModule.loadRequiredBuiltinVariant(at: path, from: .adaModule, defines: Flat3DPipeline.defines(for: path, features: required))
                     variants[requiredKey] = variant
                 }
             }

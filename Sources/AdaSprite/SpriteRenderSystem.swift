@@ -52,6 +52,8 @@ public struct ExtractedSprites: Resource {
 
 /// Sprite data contributed by render features that do not materialize one ECS entity per sprite.
 public struct AdditionalExtractedSprites: Resource {
+    /// Ordered, already culled groups shared by all camera views. Replace or clear every frame.
+    public var runs: [SpriteRun] = []
     /// Extracted sprites keyed by their frame-local render identifier.
     public var sprites: [Entity.ID: ExtractedSprite]
 
@@ -166,8 +168,27 @@ public func ExtractSprite(
             anchor: sprite.anchor,
             imageMode: sprite.imageMode
         )
-        sprite.graphMaterial?.updateAutomaticTime(world.getResource(ShaderGraphClock.self)?.elapsed ?? 0)
-        extractedSprite.graphMaterial = sprite.graphMaterial
+        if let canvas = sprite.canvasMaterial {
+            do {
+                try sprite.validateMaterials()
+                var region: [Float] = [0, 0, 1, 1]
+                if let coords = extractedSprite.texture?.textureCoordinates, coords.count == 4 {
+                    let first = coords[0]
+                    let last = coords[2]
+                    region = [
+                        min(first.x, last.x), min(first.y, last.y),
+                        abs(last.x - first.x), abs(last.y - first.y)
+                    ]
+                }
+                let seconds = world.getResource(ShaderGraphClock.self)?.elapsed ?? 0
+                extractedSprite.graphMaterial = try canvas.prepare(region: region, seconds: seconds)
+            } catch {
+                canvas.binding.reportCompilationError(error)
+            }
+        } else {
+            sprite.graphMaterial?.updateAutomaticTime(world.getResource(ShaderGraphClock.self)?.elapsed ?? 0)
+            extractedSprite.graphMaterial = sprite.graphMaterial
+        }
         extracted[entity.id] = extractedSprite
     }
     swap(&extracted, &extractedSprites.wrappedValue.sprites)
@@ -234,7 +255,9 @@ package func PrepareSprites(
     // dynamic member cost allocations and retains for every render item.
     var items: [Transparent2DRenderItem] = []
     swap(&items, &renderItems.wrappedValue.items)
+    var hasView = false
     camera.forEach { _, entities in
+        hasView = true
         for sprite in extractedSprites.wrappedValue.sprites {
             if !entities.entityIds.contains(sprite.entityId) {
                 continue
@@ -268,6 +291,15 @@ package func PrepareSprites(
         }
         additionalSprites.wrappedValue.sprites.values.forEach(prepareAdditionalSprite)
         particleSprites.wrappedValue?.sprites.values.forEach(prepareAdditionalSprite)
+    }
+    // Every view consumes the shared sorted list. Submit a global group only once.
+    if hasView {
+        for (index, run) in additionalSprites.wrappedValue.runs.enumerated() where !run.quads.isEmpty {
+            // A nil range prevents the generic sorter from coalescing placeholder IDs.
+            items.append(Transparent2DRenderItem(
+                entity: 0, drawPass: SpriteDrawPass(runIndex: index), renderPipeline: pipeline, sortKey: run.layer
+            ))
+        }
     }
     swap(&items, &renderItems.wrappedValue.items)
 }
@@ -351,7 +383,34 @@ public struct SpriteRenderSystem {
             }
         }
 
+        let runs = additionalSprites.runs
+        var runID = -1
+        let occupied = runs.isEmpty ? Set<Entity.ID>() : Set(renderItems.items.items.lazy.map(\.entity))
         for index in renderItems.items.items.indices {
+            if !runs.isEmpty, let offset = (renderItems.items.items[index].drawPass as? SpriteDrawPass)?.runIndex {
+                finishCurrentBatch()
+                currentTexture = nil
+                batchEntityId = nil
+                batchItemIndex = nil
+                currentMaterial = nil
+                while occupied.contains(runID) { runID -= 1 }
+                let run = runs[offset].drawable
+                guard !run.quads.isEmpty else {
+                    renderItems.items.items[index].batchRange = 0..<0
+                    continue
+                }
+                appendRun(run, instanced: usesInstancing)
+                let end = instanceCount + Int32(run.quads.count)
+                let range = instanceCount..<end
+                spriteBatches.batches[runID] = SpriteBatch(texture: run.texture, range: range, graphMaterial: nil)
+                renderItems.items.items[index].entity = runID
+                renderItems.items.items[index].batchRange = range
+                renderItems.items.items[index].renderPipeline = pipeline
+                runID -= 1
+                instanceCount = end
+                batchStartIndex = end
+                continue
+            }
             let renderEntityID = renderItems.items.items[index].entity
             guard renderItems.items.items[index].drawPass is SpriteDrawPass,
                 let sprite = extractedSprites.sprites[renderEntityID] ?? additionalSprites.sprites[renderEntityID] ?? particleSprites?.sprites[renderEntityID] else {
@@ -445,6 +504,33 @@ public struct SpriteRenderSystem {
     }
 
     // MARK: - Private
+
+    private func appendRun(_ run: SpriteRun, instanced: Bool) {
+        let coords = run.texture.textureCoordinates
+        if instanced {
+            SpriteRun.write(run.quads, layer: run.layer, uv: coords, into: &spriteData.instancing.instances.elements)
+            return
+        }
+        for quad in run.quads {
+            let position = Vector3(quad.x, quad.y, run.layer)
+            let sprite = ExtractedSprite(
+                entityId: 0,
+                texture: run.texture,
+                size: nil,
+                flipX: false,
+                flipY: false,
+                tintColor: quad.tint,
+                transform: Transform(position: position),
+                worldTransform: Transform3D(translation: position)
+            )
+            appendQuad(
+                destination: Rect(x: -quad.width / 2, y: -quad.height / 2, width: quad.width, height: quad.height),
+                source: Rect(x: 0, y: 0, width: 1, height: 1),
+                textureCoords: coords,
+                sprite: sprite
+            )
+        }
+    }
 
     private func appendQuad(destination: Rect, source: Rect, textureCoords: [Vector2], sprite: ExtractedSprite) {
         let vertexOffset = UInt32(spriteData.vertexBuffer.count)

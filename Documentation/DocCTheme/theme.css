@@ -573,3 +573,56 @@ body[data-color-scheme] :is(.tutorial, .tutorials-overview) .button-cta:not(:dis
     transition: none;
   }
 }
+
+/* Compact, native version picker beside DocC's title. */
+.nav-content .ada-edition {
+  align-self: center;
+  flex: 0 1 auto;
+  max-width: min(36vw, 22rem);
+  min-width: 0;
+  height: 34px;
+  margin-inline: 12px;
+  padding-inline: 10px;
+  border: 1px solid var(--ada-theme-border);
+  border-radius: 6px;
+  background: var(--ada-theme-surface);
+  color: var(--ada-theme-text);
+  font: 600 14px var(--ada-theme-font);
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.nav-content .ada-edition:hover { border-color: var(--ada-theme-link); }
+.nav-content .ada-edition:focus-visible,
+.ada-edition-status button:focus-visible { outline: 2px solid var(--ada-theme-focus); outline-offset: 2px; }
+.nav-content .ada-edition:disabled { opacity: .65; cursor: progress; }
+.ada-edition-status {
+  position: fixed;
+  inset: auto 16px 16px;
+  z-index: 1100;
+  margin: auto;
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  box-sizing: border-box;
+  padding: 8px 16px;
+  background: var(--ada-theme-surface);
+  color: var(--ada-theme-text);
+  border: 1px solid var(--ada-theme-border);
+  box-shadow: 0 4px 20px rgb(0 0 0 / 15%);
+}
+.ada-edition-status button { color: var(--ada-theme-link); margin-left: 12px; min-height: 44px; }
+@media (max-width: 735px), (pointer: coarse) {
+  .nav-content .ada-edition { height: 44px; margin-inline: 6px; padding-inline: 4px; }
+}
+.nav .nav-title:has(.ada-edition) { overflow: visible; }
+.nav .nav-title:has(.ada-edition), .nav .nav-title:has(.ada-edition) a,
+.nav:has(.ada-edition) .nav-menu-tray button { color: var(--ada-theme-text); }
+@media (max-width: 375px) {
+  .nav .nav-title:has(.ada-edition) { font-size: 14px; }
+  .nav-content .ada-edition { font-size: 13px; max-width: 39vw; }
+}
+.documentation-nav .nav-title .ada-edition { margin-block-end: 11px; }
+.tutorials-overview .nav:has(.ada-edition) .nav-title *,
+.tutorial .nav:has(.ada-edition) .nav-title *,
+.nav:has(.ada-edition) .nav-actions button { color: var(--ada-theme-text); }
+.nav:has(.ada-edition) .nav-actions .nav-menucta-chevron::before,
+.nav:has(.ada-edition) .nav-actions .nav-menucta-chevron::after { background: var(--ada-theme-text); }

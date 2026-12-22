@@ -112,6 +112,63 @@ final class EditorPerformanceModel {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var presentations: Set<Presentation> = []
 
+    #if os(macOS)
+        @ObservationIgnored private weak var player: WindowPlaySession?
+        @ObservationIgnored private var remote: WindowProfileSnapshot?
+        @ObservationIgnored private var subscribed = false
+
+        func receivePlayerProfile(_ data: Data, from player: WindowPlaySession) throws {
+            let update = try JSONDecoder().decode(WindowProfileSnapshot.self, from: data)
+            if self.player !== player { subscribed = false }
+            self.player = player
+            remote = update
+            refresh()
+        }
+
+        func playerStopped(_ session: WindowPlaySession) {
+            guard player === session else {
+                return
+            }
+            if target?.id == remote?.target.id {
+                target?.isRunning = false
+                activeCapture = nil
+                scheduledStart = nil
+                scheduledTargetID = nil
+            }
+            player = nil
+            subscribed = false
+        }
+
+        private func subscribeToPlayer(_ enabled: Bool) {
+            guard subscribed != enabled else {
+                return
+            }
+            subscribed = enabled
+            player?.profile(enabled ? .subscribe : .unsubscribe)
+        }
+
+        private func showPlayerProfile(_ snapshot: WindowProfileSnapshot) {
+            lease = nil
+            leasedTargetID = nil
+            subscribeToPlayer(isVisible && player != nil)
+            if player == nil {
+                return
+            }
+            target = snapshot.target
+            physicsSnapshots = snapshot.physics
+            scheduledStart = snapshot.scheduledStart
+            scheduledTargetID = scheduledStart == nil ? nil : snapshot.target.id
+            activeCapture = snapshot.active
+            captures = snapshot.captures
+            if selectedCaptureID != snapshot.selected || (capture == nil && snapshot.capture != nil) {
+                selectedCaptureID = snapshot.selected
+                capture = snapshot.capture
+                timeline = EditorPerformanceTimeline(trace: capture?.objectValue?["trace"])
+            }
+            errorMessage = snapshot.error
+        }
+    #endif
+
     var samples: [AdaMCPPerformanceSample] { target?.samples ?? [] }
     var latest: AdaMCPPerformanceSample? { samples.last }
     var status: String {
@@ -124,6 +181,11 @@ final class EditorPerformanceModel {
         if target?.isRunning == false {
             return "Stopped"
         }
+        #if os(macOS)
+            if player != nil, target?.id == remote?.target.id, subscribed {
+                return "Live · 4 Hz"
+            }
+        #endif
         return lease == nil ? "No data" : "Live · 4 Hz"
     }
     var systems: [AdaMCPPerformanceHotspot] { latest?.systems ?? [] }
@@ -147,6 +209,9 @@ final class EditorPerformanceModel {
         presentations.remove(presentation)
         guard presentations.isEmpty else { return }
         isVisible = false
+        #if os(macOS)
+            subscribeToPlayer(false)
+        #endif
         task?.cancel()
         task = nil
         lease = nil
@@ -166,6 +231,12 @@ final class EditorPerformanceModel {
             return
         }
         targets = profiler.performance.sessions
+        #if os(macOS)
+            if var entry = remote?.target {
+                entry.isRunning = player != nil
+                targets.append(entry)
+            }
+        #endif
         // Follow new runs automatically until the user explicitly chooses a session.
         let id = selectedTargetID ?? targets.last?.id
         if target?.id != id {
@@ -173,6 +244,16 @@ final class EditorPerformanceModel {
             capture = nil
             timeline = nil
         }
+        #if os(macOS)
+            if let remote, id == remote.target.id, player != nil {
+                showPlayerProfile(remote)
+                return
+            }
+            subscribeToPlayer(false)
+            if let remote, id == remote.target.id, target?.id == id {
+                return
+            }
+        #endif
         target = id.flatMap { profiler.performance.target($0) }
         physicsSnapshots = EditorPhysicsPerformanceRegistry.shared.snapshots(targetID: id)
         if leasedTargetID != id || target?.isRunning != true || !isVisible {
@@ -222,6 +303,13 @@ final class EditorPerformanceModel {
             errorMessage = "Choose a delay of 0–300 s and a duration of 1–120 s."
             return
         }
+        #if os(macOS)
+            if let player, target.id == remote?.target.id {
+                player.profile(.record(delay: recordingDelaySeconds, duration: recordingDurationSeconds))
+                displayMode = .timeline
+                return
+            }
+        #endif
         let durationMs = recordingDurationSeconds * 1000
         errorMessage = nil
         if recordingDelaySeconds == 0 {
@@ -242,6 +330,12 @@ final class EditorPerformanceModel {
     }
 
     func cancelScheduledRecording() {
+        #if os(macOS)
+            if let player, target?.id == remote?.target.id {
+                player.profile(.cancel)
+                return
+            }
+        #endif
         recordingTask?.cancel()
         recordingTask = nil
         scheduledTargetID = nil
@@ -263,6 +357,12 @@ final class EditorPerformanceModel {
         } catch { errorMessage = error.localizedDescription }
     }
     func stopRecording() {
+        #if os(macOS)
+            if let player, target?.id == remote?.target.id {
+                player.profile(.stop)
+                return
+            }
+        #endif
         guard let profiler else {
             return
         }
@@ -274,6 +374,12 @@ final class EditorPerformanceModel {
         } catch { errorMessage = error.localizedDescription }
     }
     func selectCapture(_ id: String?) {
+        #if os(macOS)
+            if let player, target?.id == remote?.target.id {
+                player.profile(.select(id))
+                return
+            }
+        #endif
         selectedCaptureID = id
         capture = nil
         timeline = nil

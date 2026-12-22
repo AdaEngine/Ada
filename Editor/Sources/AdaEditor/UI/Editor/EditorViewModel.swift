@@ -13,11 +13,15 @@ enum EditorAdaScriptProjectBuildOutcome: Sendable {
 @Observable
 @MainActor
 final class EditorViewModel {
+    #if os(macOS) || os(Windows) || os(Linux)
+        let shaderSession = EditorShaderSession()
+    #endif
     let studioTools = EditorStudioToolHost()
     var studioToolTabs: [EditorStudioToolLauncher] = []
     var activeStudioToolTab: EditorStudioToolLauncher?
     let performance = EditorPerformanceModel()
     let movieMaker: EditorMovieMakerModel
+    let cinematic = EditorCinematicViewModel()
     let tests = EditorTestExplorer()
     let terminals = EditorTerminalWorkspace()
     #if canImport(Network) || os(Windows)
@@ -115,6 +119,8 @@ final class EditorViewModel {
     var showLeftPanel = true
     var showRightPanel = false
     var showBottomPanel = false
+    var isSessionPanelPresented = false
+    @ObservationIgnored var tweaksStorage: EditorTweaksViewModel?
 
     @ObservationIgnored
     let workspaceService: any SwiftPMWorkspaceServicing
@@ -145,6 +151,11 @@ final class EditorViewModel {
     var previewTask: Task<Void, Never>?
     @ObservationIgnored
     var previewBuildGeneration = 0
+    #if os(macOS) || os(Windows)
+        var windowPlayer: WindowPlaySession?
+        @ObservationIgnored var buildingWindowPlayer = false
+        @ObservationIgnored var reloadAfterPlayerBuild = false
+    #endif
     @ObservationIgnored
     var adaScriptRuntimeWindow: UIWindow?
     @ObservationIgnored
@@ -324,6 +335,10 @@ final class EditorViewModel {
         self.inspectorSidebar.textureAssets = Self.textureAssets(from: self.projectSidebar.items)
         self.inspectorSidebar.tileMapAssets = Self.tileMapAssets(from: self.projectSidebar.items)
         self.inspectorSidebar.modelAssets = Self.modelAssets(from: self.projectSidebar.items)
+        self.inspectorSidebar.shaderAssets = Self.shaderAssets(from: self.projectSidebar.items)
+        #if os(macOS) || os(Windows) || os(Linux)
+            self.configureShaderEditor()
+        #endif
         self.inspectorSidebar.shaderGraphAssets = Self.shaderGraphAssets(from: self.projectSidebar.items)
         self.inspectorSidebar.sceneAssets = Self.sceneAssets(from: self.projectSidebar.items)
         self.inspectorSidebar.uiSourcePaths = Self.uiSourcePaths(from: self.projectSidebar.items)

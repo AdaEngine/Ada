@@ -128,6 +128,7 @@ struct EditorSpriteLayoutTests {
                 container.update(1.0 / 60)
                 container.layoutIfNeeded()
             }
+            container.onKeyEvent(.init(window: .empty, keyCode: .enter, modifiers: [], status: .down, time: 0, isRepeated: false))
         }
         let tiled = try container()
         try await enter("0.25", id: "AdaEditor.Inspector.Axis.\(type).anchor.X", in: tiled)

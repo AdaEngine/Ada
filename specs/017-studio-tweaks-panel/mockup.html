@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Ada Studio Tweaks, mockup revision 1</title>
+<style>
+:root{--bg:#1e1f22;--surface:#27292e;--input:#18191d;--border:#42464e;--text:#dfe1e5;--muted:#8b919b;--blue:#3574f0;--purple:#b162f1;--danger:#f05c63}
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:#111215;color:var(--text);font:12px/1.4 "Open Sans",system-ui,sans-serif}
+.board{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+figure{margin:0}
+figcaption{color:var(--muted);margin-bottom:6px}
+.panel{width:320px;background:var(--bg);border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.narrow{width:240px}
+.bar{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:var(--surface);border-bottom:1px solid var(--border);font-weight:600;font-size:13px}
+.group{padding:10px 12px;border-bottom:1px solid var(--border)}
+.group:last-child{border-bottom:0}
+.head{display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:13px}
+.muted{color:var(--muted);font-size:11px}
+.row{display:grid;grid-template-columns:84px minmax(0,1fr) 64px;gap:8px;align-items:center;margin-top:9px}
+.narrow .row{grid-template-columns:minmax(0,1fr) 64px}
+.narrow .row>.label{grid-column:1/-1}
+.track{height:4px;background:var(--border);border-radius:2px;position:relative}
+.track i{position:absolute;left:0;top:0;height:4px;background:var(--blue);border-radius:2px}
+.track b{position:absolute;top:-4px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--text)}
+.field{background:var(--input);border:1px solid var(--border);border-radius:5px;height:24px;padding:0 7px;display:flex;align-items:center;justify-content:space-between;gap:6px;white-space:nowrap}
+.hover{border-color:var(--muted)}
+.focus{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
+.caret{display:inline-block;width:1px;height:14px;background:#fff;vertical-align:middle}
+.button{display:inline-flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--border);border-radius:5px;padding:4px 9px}
+.icon{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:5px;color:var(--muted)}
+.icon.on{background:var(--surface);border:1px solid var(--border);color:var(--text)}
+.swatch{width:14px;height:14px;border-radius:3px;background:#ff8c38}
+.toggle{width:30px;height:16px;border-radius:8px;background:var(--blue);position:relative}
+.toggle:after{content:"";position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff}
+.disabled{opacity:.45}
+.error{color:var(--danger)}
+.notice{padding:7px 12px;border-bottom:1px solid var(--border);border-left:3px solid var(--blue);background:var(--surface)}
+.strip{width:36px;background:var(--surface);border-left:1px solid var(--border);display:flex;flex-direction:column;align-items:center;gap:8px;padding-top:8px}
+.strip .on{background:var(--blue);border:0;color:#fff}
+.dot{position:relative}
+.dot:after{content:"";position:absolute;right:2px;top:2px;width:7px;height:7px;border-radius:50%;background:var(--purple)}
+svg{width:16px;height:16px;fill:currentColor}
+</style>
+</head>
+<body>
+<svg style="display:none">
+<symbol id="more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></symbol>
+<symbol id="add" viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></symbol>
+<symbol id="tune" viewBox="0 0 24 24"><path d="M3 17h6v2H3zM3 5h10v2H3zm10 16v-2h8v-2h-8v-2h-2v6zM7 9v2H3v2h4v2h2V9zm14 4v-2H11v2zm-6-4h2V7h4V5h-4V3h-2z"/></symbol>
+<symbol id="chat" viewBox="0 0 24 24"><path d="M4 4h16v13H8l-4 4z"/></symbol>
+<symbol id="info" viewBox="0 0 24 24"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm1 15h-2v-6h2zm0-8h-2V7h2z"/></symbol>
+<symbol id="warn" viewBox="0 0 24 24"><path d="M12 2l11 20H1zm1 14h-2v2h2zm0-7h-2v5h2z"/></symbol>
+<symbol id="spark" viewBox="0 0 24 24"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></symbol>
+</svg>
+
+<div class="board">
+
+<figure><figcaption>Основной вид: правая панель</figcaption>
+<div class="panel" style="width:360px;display:flex">
+<div style="flex:1;min-width:0">
+<div class="bar"><span>Tweaks</span><span class="icon" title="Попросить агента добавить настройку"><svg><use href="#add"/></svg></span></div>
+<div class="group">
+<div class="head"><span>Факелы</span><span class="icon" title="Действия с группой"><svg><use href="#more"/></svg></span></div>
+<div class="muted">Объекты Torch* · 12 · Выбрать в сцене</div>
+<div class="row"><span>Яркость</span><div class="track"><i style="width:45%"></i><b style="left:45%"></b></div><div class="field">3.6</div></div>
+<div class="row"><span>Радиус</span><div class="track"><i style="width:62%"></i><b style="left:62%"></b></div><div class="field"><span>9.5</span><span class="muted">м</span></div></div>
+<div class="row"><span>Цвет</span><div class="field" style="grid-column:2/4;justify-content:flex-start"><span class="swatch"></span>#FF8C38</div></div>
+<div class="row"><span>Тени</span><div class="toggle"></div></div>
+<div class="row"><span>Приоритет</span><div class="field" style="grid-column:2/4">Обычный <svg><use href="#down"/></svg></div></div>
+</div>
+<div class="group">
+<div class="head"><span>Подкат</span><span class="icon"><svg><use href="#more"/></svg></span></div>
+<div class="muted">Player · скрипт SlideController</div>
+<div class="row"><span>Перезарядка</span><div class="track"><i style="width:18%"></i><b style="left:18%"></b></div><div class="field"><span>3.5</span><span class="muted">с</span></div></div>
+</div>
+<div class="group"><span class="button"><svg style="color:var(--purple)"><use href="#spark"/></svg>Попросить агента</span></div>
+</div>
+<div class="strip">
+<span class="icon" title="Agent Chat"><svg><use href="#chat"/></svg></span>
+<span class="icon" title="Inspector"><svg><use href="#info"/></svg></span>
+<span class="icon on" title="Tweaks"><svg><use href="#tune"/></svg></span>
+</div>
+</div>
+</figure>
+
+<figure><figcaption>Наведение, фокус, ввод, разные значения</figcaption>
+<div class="panel">
+<div class="group"><div class="muted">Наведение</div><div class="row"><span>Радиус</span><div class="track"><i style="width:62%"></i><b style="left:62%"></b></div><div class="field hover">9.5</div></div></div>
+<div class="group"><div class="muted">Фокус клавиатуры на слайдере</div><div class="row"><span>Яркость</span><div class="track"><i style="width:45%"></i><b style="left:45%;box-shadow:0 0 0 3px var(--blue)"></b></div><div class="field">3.6</div></div></div>
+<div class="group"><div class="muted">Ввод числа</div><div class="row"><span>Яркость</span><div class="track"><i style="width:45%"></i><b style="left:45%"></b></div><div class="field focus"><span>4.2<span class="caret"></span></span></div></div></div>
+<div class="group"><div class="muted">Значения у объектов различаются</div><div class="row"><span>Яркость</span><div class="track"></div><div class="field"><span class="muted">разные</span></div></div><div class="muted" style="margin-top:8px">Изменение задаст всем одно значение.</div></div>
+</div>
+</figure>
+
+<figure><figcaption>Идёт Play, другая сцена, сломанная привязка, ошибка файла</figcaption>
+<div class="panel">
+<div class="notice">Идёт Play. Изменения применятся после перезапуска.</div>
+<div class="group"><div class="head"><span>Туман в лесу</span><span class="muted">Forest.ascn</span></div><div style="margin-top:8px"><span class="button">Открыть сцену</span></div></div>
+<div class="group">
+<div class="head"><span>Светлячки</span><svg class="error"><use href="#warn"/></svg></div>
+<div class="error">Объекты Firefly* не найдены в сцене</div>
+<div class="row disabled"><span>Свечение</span><div class="track"></div><div class="field">—</div></div>
+<div style="display:flex;gap:6px;margin-top:8px"><span class="button">Починить с агентом</span><span class="button">Удалить</span></div>
+</div>
+<div class="group"><div class="head"><span>water.tweak</span><svg class="error"><use href="#warn"/></svg></div><div class="error">Версия формата 2 не поддерживается. Файл не изменён.</div></div>
+</div>
+</figure>
+
+<figure><figcaption>Пусто и значок новой группы</figcaption>
+<div class="panel" style="display:flex">
+<div style="flex:1;text-align:center;padding:28px 14px">
+<svg style="width:24px;height:24px;color:var(--muted)"><use href="#tune"/></svg>
+<div style="font-weight:600;margin-top:6px">Пока нет настроек</div>
+<div class="muted" style="margin:4px 0 10px">Опишите агенту, что хотите регулировать.</div>
+<span class="button"><svg style="color:var(--purple)"><use href="#spark"/></svg>Попросить агента</span>
+</div>
+<div class="strip" style="padding-bottom:8px">
+<span class="icon on"><svg><use href="#chat"/></svg></span>
+<span class="icon"><svg><use href="#info"/></svg></span>
+<span class="icon dot" title="Tweaks: новая группа"><svg><use href="#tune"/></svg></span>
+</div>
+</div>
+</figure>
+
+<figure><figcaption>Узкая панель, длинные подписи</figcaption>
+<div class="panel narrow">
+<div class="group">
+<div class="head"><span>Освещение пещеры и тоннелей</span><span class="icon"><svg><use href="#more"/></svg></span></div>
+<div class="muted">Все точечные источники · 24</div>
+<div class="row"><span class="label">Интенсивность на расстоянии одного метра</span><div class="track"><i style="width:30%"></i><b style="left:30%"></b></div><div class="field">2.4</div></div>
+</div>
+</div>
+</figure>
+
+</div>
+</body>
+</html>

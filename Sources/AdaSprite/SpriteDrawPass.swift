@@ -29,13 +29,16 @@ public struct SpriteVertexData: Sendable {
 /// and drawing contiguous quads with one draw. Capable devices use a shared quad
 /// and per-instance data; other devices retain pre-transformed vertices.
 public struct SpriteDrawPass: DrawPass {
+    let runIndex: Int?
     enum ShaderSlots {
         static let texture = 0
         static let sampler = 1
         static let vertexBuffer = 0
     }
 
-    public init() {}
+    public init() { runIndex = nil }
+
+    init(runIndex: Int) { self.runIndex = runIndex }
 
     public func render(
         with renderEncoder: RenderCommandEncoder,

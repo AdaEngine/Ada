@@ -7,7 +7,9 @@ runs:
     - id: pin
       shell: bash
       run: |
-        version=$(python3 -c 'import json; print(json.load(open("Tools/ada-toolchain.json"))["swift"]["linux"])')
+        # Callers may check the repository out into a subdirectory, so locate the pin from this action.
+        pins="$GITHUB_ACTION_PATH/../../../Tools/ada-toolchain.json"
+        version=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["swift"]["linux"])' "$pins")
         printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
     - name: Import Swift release signing keys
       shell: bash

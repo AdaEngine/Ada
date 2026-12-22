@@ -45,6 +45,7 @@ public struct Main3DRenderNode: RenderNode {
     @Res<ExtractedEnvironment3D> private var environments
     @ResMut<IBL3DScratch> private var ibl
     @ResMut<SurfaceLighting3DViews> private var surfaceLighting
+    @ResMut<SkyVisibility3DViews> private var sky
 
     @ResMut<LocalLighting3DGPUScratch> private var localUniforms
 
@@ -90,6 +91,7 @@ public struct Main3DRenderNode: RenderNode {
         _environments.update(from: world)
         _ibl.update(from: world)
         _surfaceLighting.update(from: world)
+        _sky.update(from: world)
         _renderDevice.update(from: world)
         let activeViews = Array(cameraTargets.activeCameraIDs)
         lightingScratch.cache.retainViews(activeViews)
@@ -120,6 +122,8 @@ public struct Main3DRenderNode: RenderNode {
 
         var submitted: CommandBuffer?
         var visibilityCommand: CommandBuffer?
+        // Submitted before the main pass when the sky trace is timed on its own.
+        var precedingCommands: [any CommandBuffer] = []
         try query.forEach { entity, camera, target, uniform, source in
             if entity != view {
                 return
@@ -258,7 +262,7 @@ public struct Main3DRenderNode: RenderNode {
             }
             let tileMaskBuffer = lightTiles.write(view: source.entityId, masks: tileMasks, device: renderDevice.renderDevice)
 
-            let commandBuffer = renderContext.commandQueue.makeCommandBuffer()
+            var commandBuffer = renderContext.commandQueue.makeCommandBuffer()
             if !pathTracingOverlaysOnly && !tracingRequested {
                 var meshletSettings = environments.environments[source.entityId]?.meshVisibility ?? .init()
                 if showsWireframe { meshletSettings.meshlets = .cpuReference; meshletSettings.gpuOcclusion = false }
@@ -274,9 +278,13 @@ public struct Main3DRenderNode: RenderNode {
             commandBuffer.label = "Main 3d Render Pass"
 
             let environmentSettings = environments.environments[source.entityId] ?? Environment3D()
+            let distanceField = DistanceField3DUniform(settings: environmentSettings.distanceField)
             let distanceFieldConstants = surfaceLighting.distanceFields.write(
-                DistanceField3DUniform(settings: environmentSettings.distanceField),
-                view: source.entityId, pass: uniformPass, device: renderDevice.renderDevice)
+                distanceField,
+                view: source.entityId,
+                pass: uniformPass,
+                device: renderDevice.renderDevice
+            )
             let contact = environmentSettings.contactShadows.sanitized
             let contactEnabled = !pathTracingOverlaysOnly && contact.isEnabled && camera.rasterizationRateMap == nil
                 && environmentSettings.debugView == .none
@@ -306,6 +314,33 @@ public struct Main3DRenderNode: RenderNode {
                 encoder.endRenderPass()
             } else if !pathTracingOverlaysOnly {
                 surfaceLighting.textures.removeValue(forKey: source.entityId)
+            }
+            // The visibility of the sky is traced from its own depth before the surfaces are shaded.
+            var skyTraced = false
+            if !pathTracingOverlaysOnly && !tracingRequested && !showsWireframe && environmentSettings.debugView != .meshlets
+                && camera.rasterizationRateMap == nil {
+                let skyView = SkyVisibility3DViews.View(
+                    camera: source.entityId,
+                    entity: view,
+                    size: sceneColor.size,
+                    viewport: camera.viewport.rect,
+                    uniform: uniform,
+                    drawUniform: drawUniform,
+                    sun: directionalLight.intensity > 0 ? directionalLight.directionToLight : nil,
+                    // In the order of the additional lights that the surfaces are drawn with.
+                    additional: lighting.directionalLights.dropFirst().prefix(3).map { $0.intensity > 0 ? $0.directionToLight : nil },
+                    probeEvaluation: Self.probeEvaluation(for: environmentSettings.globalIlluminationDebugView)
+                )
+                skyTraced = try sky.encode(
+                    view: skyView,
+                    items: visibleItems,
+                    world: context.world,
+                    queue: renderContext.commandQueue,
+                    metrics: metrics,
+                    command: &commandBuffer,
+                    preceding: &precedingCommands,
+                    device: renderDevice.renderDevice
+                )
             }
             let shadowSettings = environmentSettings.shadows
             let surfaceConstants = surfaceLighting.uniforms.write(SurfaceLighting3DUniform(
@@ -450,33 +485,29 @@ public struct Main3DRenderNode: RenderNode {
             wireframe.isEnabled = showsWireframe && !pathTracingOverlaysOnly
             defer { wireframe.isEnabled = false; wireframe.drawingEdges = false }
 
+            let skyPass = context.world.getRefResource(ActiveSkyVisibility3DPass.self)
+            let probes = skyTraced ? sky.latestProbes(view: source.entityId) : nil
+            skyPass.wrappedValue.isEnabled = probes != nil
+            defer { skyPass.wrappedValue.isEnabled = false }
+            if let probes {
+                sky.viewsUsingResolvedLight.insert(source.entityId)
+                bindGlobalIllumination(probes: probes, view: source.entityId, renderPass: renderPass)
+            }
+
+            activeInstances.supportsDirectPCF = Flat3DPipeline.supportsDirectPCF(
+                filter: shadowSettings.filter,
+                contact: contactEnabled,
+                distanceField: distanceField.trace.w > 0.5,
+                localShadowSlots: localShadows?.allocator.slots.isEmpty == false,
+                environmentMap: environment != nil
+            )
+            defer { activeInstances.supportsDirectPCF = false }
+
             let drawStall = PerformanceStallProbe.begin()
             defer { PerformanceStallProbe.end("Main3D.EncodeDraws", since: drawStall, count: visibleItems.count) }
             if !visibleItems.isEmpty {
-                // Resolve blend state and view depth once per item instead of inside the comparator.
-                let blendFlags = visibleItems.map { ($0.material as? PBRMaterial)?.effectiveAlphaMode == .blend }
-                if blendFlags.contains(true) {
-                    let viewMatrix = uniform.viewMatrix
-                    let materialGroups = Self.materialGroups(visibleItems)
-                    let keys: [(isBlend: Bool, depth: Float)] = visibleItems.indices.map { index in
-                        blendFlags[index] ? (true, (viewMatrix * visibleItems[index].worldTransform.w).z) : (false, 0)
-                    }
-                    let sorted = visibleItems.indices.sorted { left, right in
-                        let leftKey = keys[left]
-                        let rightKey = keys[right]
-                        if leftKey.isBlend != rightKey.isBlend {
-                            return !leftKey.isBlend
-                        }
-                        if !leftKey.isBlend {
-                            // Opaque draws are grouped by material; see groupedByMaterial(_:).
-                            return materialGroups[left] != materialGroups[right] ? materialGroups[left] < materialGroups[right] : left < right
-                        }
-                        return leftKey.depth == rightKey.depth ? left < right : leftKey.depth > rightKey.depth
-                    }.map { visibleItems[$0] }
-                    try RenderItems<Opaque3DRenderItem>(items: sorted).render(with: renderPass, world: context.world, view: view)
-                } else {
-                    try RenderItems<Opaque3DRenderItem>(items: Self.groupedByMaterial(visibleItems)).render(with: renderPass, world: context.world, view: view)
-                }
+                let ordered = Self.forwardDrawOrder(visibleItems, viewMatrix: uniform.viewMatrix)
+                try RenderItems<Opaque3DRenderItem>(items: ordered).render(with: renderPass, world: context.world, view: view)
             }
 
             if meshletMap.isEnabled { meshlets.recordMapCut(meshletMap.acceptedCut(for: source.entityId), view: source.entityId) }
@@ -492,10 +523,64 @@ public struct Main3DRenderNode: RenderNode {
         if let visibilityCommand {
             if let metrics { await metrics.commit(visibilityCommand) } else { visibilityCommand.commit() }
         }
+        for command in precedingCommands {
+            if let metrics { await metrics.commit(command) } else { command.commit() }
+        }
         if let submitted {
             if let metrics { await metrics.commit(submitted) } else { submitted.commit() }
         }
         return []
+    }
+
+    /// Binds the visibility of the directional lights (the sun in alpha), the prepass normals that its upsampling
+    /// weighs texels by, and the screen probe light resolved at every pixel that carries the sky and the bounced light.
+    private func bindGlobalIllumination(probes: ScreenProbeSet3D, view: Entity.ID, renderPass: RenderCommandEncoder) {
+        renderPass.setResourceSet(.init(bindings: [
+            .init(binding: 63, shaderStages: .fragment, resource: .texture(sky.latestDirectionalVisibility(view: view) ?? Self.unblockedLights)),
+            .init(binding: 64, shaderStages: .fragment, resource: .texture(sky.latestNormals(view: view) ?? Self.noSurface)),
+            .init(binding: 65, shaderStages: .fragment, resource: .texture(probes.pixels?.light[probes.index] ?? Self.noProbeLight))
+        ]), index: 0)
+    }
+
+    /// What the probe evaluation pass writes for a debug view, if the view shows the probes.
+    private static func probeEvaluation(for view: GlobalIlluminationDebugView3D) -> ScreenProbeEvaluation3D? {
+        switch view {
+        case .skyVisibility, .indirectLight: .light
+        case .screenProbes: .markers
+        case .none, .distanceField, .surfaceColor, .surfaceLight: nil
+        }
+    }
+
+    /// As normals, no surface, so that upsampling falls back to bilinear weights.
+    private static let noSurface = Texture2D(image: Image(width: 1, height: 1, color: .black))
+
+    /// No probe light: zero harmonics, so no sky and no bounced light, until the probes have resolved a frame.
+    private static let noProbeLight = Texture2D(image: Image(width: 1, height: 1, color: .clear))
+
+    /// No directional light is blocked.
+    private static let unblockedLights = Texture2D(image: Image(width: 1, height: 1, color: .white))
+
+    /// Keep pipeline specialization independent of material ordering and transparent depth order.
+    private static func forwardDrawOrder(_ items: [Opaque3DRenderItem], viewMatrix: Transform3D) -> [Opaque3DRenderItem] {
+        let blendFlags = items.map { ($0.material as? PBRMaterial)?.effectiveAlphaMode == .blend }
+        guard blendFlags.contains(true) else {
+            return groupedByMaterial(items)
+        }
+        let groups = materialGroups(items)
+        let keys: [(isBlend: Bool, depth: Float)] = items.indices.map { index in
+            blendFlags[index] ? (true, (viewMatrix * items[index].worldTransform.w).z) : (false, 0)
+        }
+        return items.indices.sorted { left, right in
+            let leftKey = keys[left]
+            let rightKey = keys[right]
+            if leftKey.isBlend != rightKey.isBlend {
+                return !leftKey.isBlend
+            }
+            if !leftKey.isBlend {
+                return groups[left] != groups[right] ? groups[left] < groups[right] : left < right
+            }
+            return leftKey.depth == rightKey.depth ? left < right : leftKey.depth > rightKey.depth
+        }.map { items[$0] }
     }
 
     /// Orders opaque draws so items sharing a material are consecutive, keeping the first-appearance order of

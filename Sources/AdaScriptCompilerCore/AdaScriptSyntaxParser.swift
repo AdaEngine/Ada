@@ -10,9 +10,14 @@ struct AdaScriptParsedFunction: Sendable {
 }
 
 struct AdaScriptParsedType: Sendable {
+    var offsets: Range<Int>
     var bindings: [AdaScriptParsedBinding]
     var functions: [AdaScriptParsedFunction]
     var syntax: AdaScriptTypeSyntax
+    /// Token ranges exclude the outer braces. Preserve duplicates for source diagnostics.
+    var viewBodyRanges: [Range<Int>] = []
+    var conformsToView = false
+    var viewBodyRange: Range<Int>? { viewBodyRanges.count == 1 ? viewBodyRanges.first : nil }
 }
 
 struct AdaScriptParsedDocument: Sendable {
@@ -83,7 +88,7 @@ struct AdaScriptSyntaxParser {
         return false
     }
 
-    private func parseDeclarations(in range: Range<Int>) -> ParsedDeclarations {
+    private func parseDeclarations(in range: Range<Int>, viewMembers: Bool = false) -> ParsedDeclarations {
         var result = ParsedDeclarations()
         var index = range.lowerBound
         while index < range.upperBound {
@@ -93,10 +98,16 @@ struct AdaScriptSyntaxParser {
                 break
             }
 
+            if viewMembers, let body = viewBody(at: declarationIndex, upperBound: range.upperBound) {
+                result.viewBodyRanges.append(body)
+                index = body.upperBound + 1
+                continue
+            }
             switch tokens[declarationIndex].text {
             case "class", "enum", "struct":
                 guard let parsed = parseType(
                     at: declarationIndex,
+                    start: prefix.startIndex,
                     annotations: prefix.annotations,
                     visibility: prefix.isPrivate ? .private : .public,
                     upperBound: range.upperBound
@@ -130,13 +141,18 @@ struct AdaScriptSyntaxParser {
                     )
                 }
                 index = parsed.nextIndex
-            case "const", "var":
+            case "const", "var", "let":
+                guard viewMembers || tokens[declarationIndex].text != "let" else {
+                    index = declarationIndex + 1
+                    continue
+                }
                 guard let parsed = parseBinding(
                     at: declarationIndex,
                     annotations: prefix.annotations,
                     isStatic: prefix.isStatic,
                     visibility: prefix.isPrivate ? .private : .public,
-                    upperBound: range.upperBound
+                    upperBound: range.upperBound,
+                    viewMember: viewMembers
                 ) else {
                     index += 1
                     continue
@@ -148,6 +164,16 @@ struct AdaScriptSyntaxParser {
             }
         }
         return result
+    }
+
+    private func viewBody(at index: Int, upperBound: Int) -> Range<Int>? {
+        let header = ["var", "body", ":", "some", "View", "{"]
+        let start = index + header.count
+        guard start <= upperBound, tokens[index..<start].lazy.map(\.text).elementsEqual(header),
+            let close = matchingIndex(openingAt: start - 1, opening: "{", closing: "}", upperBound: upperBound) else {
+            return nil
+        }
+        return start..<close
     }
 
     private func testSyntax(
@@ -224,7 +250,7 @@ struct AdaScriptSyntaxParser {
                 var valueParser = AdaScriptAnnotationValueParser(annotation: nameToken.text, tokens: tokens, range: (index + 3)..<closeIndex)
                 let parsed = valueParser.parse()
                 values = parsed.values
-                problem = parsed.problem
+                problem = ["requires", "ensures"].contains(nameToken.text) ? nil : parsed.problem
                 endIndex = closeIndex
             } else {
                 problem = "unterminated @\(nameToken.text) annotation"
@@ -291,6 +317,7 @@ struct AdaScriptSyntaxParser {
 
     private func parseType(
         at index: Int,
+        start: Int,
         annotations: [AdaScriptAnnotationSyntax],
         visibility: AdaScriptDeclarationVisibility,
         upperBound: Int
@@ -304,7 +331,9 @@ struct AdaScriptSyntaxParser {
             return nil
         }
         let name = tokens[index + 1].text
-        let members = parseDeclarations(in: (openIndex + 1)..<closeIndex)
+        let isView = tokens[index].text == "struct" && openIndex >= index + 4
+            && tokens[openIndex - 2].text == ":" && tokens[openIndex - 1].text == "View"
+        let members = parseDeclarations(in: (openIndex + 1)..<closeIndex, viewMembers: isView)
         let kind: AdaScriptTypeSyntax.Kind =
             switch tokens[index].text {
             case "class": .class
@@ -322,9 +351,12 @@ struct AdaScriptSyntaxParser {
         )
         return (
             AdaScriptParsedType(
+                offsets: tokens[start].startOffset..<tokens[closeIndex].endOffset,
                 bindings: members.bindings,
                 functions: members.functions,
-                syntax: syntax
+                syntax: syntax,
+                viewBodyRanges: members.viewBodyRanges,
+                conformsToView: isView
             ),
             closeIndex + 1
         )
@@ -428,7 +460,8 @@ struct AdaScriptSyntaxParser {
         annotations: [AdaScriptAnnotationSyntax],
         isStatic: Bool = false,
         visibility: AdaScriptDeclarationVisibility,
-        upperBound: Int
+        upperBound: Int,
+        viewMember: Bool = false
     ) -> (value: AdaScriptParsedBinding, nextIndex: Int)? {
         guard index + 1 < upperBound, tokens[index + 1].kind == .identifier else {
             return nil
@@ -438,13 +471,17 @@ struct AdaScriptSyntaxParser {
         var declaredType: AdaScriptType?
         if cursor < upperBound, tokens[cursor].text == ":" {
             cursor += 1
-            if let parsedType = parseTypeReference(at: cursor, upperBound: upperBound) {
+            if viewMember, annotations.contains(where: { $0.name == "ViewBuilder" }),
+                let builder = parseBuilderType(at: cursor, upperBound: upperBound) {
+                declaredType = builder.value
+                cursor = builder.nextIndex
+            } else if let parsedType = parseTypeReference(at: cursor, upperBound: upperBound) {
                 declaredType = parsedType.value
                 cursor = parsedType.nextIndex
             }
         }
 
-        let endIndex = bindingEndIndex(from: cursor, upperBound: upperBound)
+        let endIndex = bindingEndIndex(from: cursor, upperBound: upperBound, viewMember: viewMember)
         var initializerRange: Range<Int>?
         if cursor < endIndex, tokens[cursor].text == "=" {
             initializerRange = (cursor + 1)..<endIndex
@@ -452,13 +489,38 @@ struct AdaScriptSyntaxParser {
         let syntax = AdaScriptBindingSyntax(
             annotations: annotations,
             declaredType: declaredType,
-            isConstant: tokens[index].text == "const",
+            isConstant: tokens[index].text == "const" || tokens[index].text == "let",
             isStatic: isStatic,
             name: nameToken.text,
             range: AdaScriptSourceRange(start: tokens[index].range.start, end: tokens[max(index + 1, endIndex - 1)].range.end),
             visibility: visibility
         )
-        return (AdaScriptParsedBinding(initializerRange: initializerRange, syntax: syntax), max(index + 2, endIndex + 1))
+        let next = viewMember && endIndex < upperBound && tokens[endIndex].text != ";" ? endIndex : endIndex + 1
+        return (AdaScriptParsedBinding(initializerRange: initializerRange, syntax: syntax), max(index + 2, next))
+    }
+
+    private func parseBuilderType(at index: Int, upperBound: Int) -> (value: AdaScriptType, nextIndex: Int)? {
+        guard index < upperBound, tokens[index].text == "(",
+            let close = matchingIndex(openingAt: index, opening: "(", closing: ")", upperBound: upperBound),
+            close + 3 < upperBound, tokens[close + 1].text == "-", tokens[close + 2].text == ">",
+            let result = parseTypeReference(at: close + 3, upperBound: upperBound) else {
+            return nil
+        }
+        var parameters: [AdaScriptType] = []
+        var cursor = index + 1
+        while cursor < close {
+            guard let parameter = parseTypeReference(at: cursor, upperBound: close) else {
+                return nil
+            }
+            parameters.append(parameter.value)
+            cursor = parameter.nextIndex
+            if cursor == close { break }
+            guard tokens[cursor].text == ",", cursor + 1 < close else {
+                return nil
+            }
+            cursor += 1
+        }
+        return (.viewBuilder(parameters: parameters, result: result.value), result.nextIndex)
     }
 
     private func parseTypeReference(at index: Int, upperBound: Int) -> (value: AdaScriptType, nextIndex: Int)? {
@@ -496,7 +558,7 @@ struct AdaScriptSyntaxParser {
         return (AdaScriptType(spelling: name), index + 1)
     }
 
-    private func bindingEndIndex(from index: Int, upperBound: Int) -> Int {
+    private func bindingEndIndex(from index: Int, upperBound: Int, viewMember: Bool) -> Int {
         guard index < upperBound else {
             return upperBound
         }
@@ -508,6 +570,11 @@ struct AdaScriptSyntaxParser {
         var cursor = index
         while cursor < upperBound {
             let token = tokens[cursor]
+            if viewMember, depths.isTopLevel, cursor > 0, token.range.start.line > tokens[cursor - 1].range.start.line {
+                if token.text == "@" || token.text == "let" || Self.startsDeclaration.contains(token.text) {
+                    return cursor
+                }
+            }
             depths.consume(token.text)
             if depths.isTopLevel, token.text == ";" {
                 return cursor
@@ -603,6 +670,7 @@ struct AdaScriptSyntaxParser {
 }
 
 private struct ParsedDeclarations {
+    var viewBodyRanges: [Range<Int>] = []
     var bindings: [AdaScriptParsedBinding] = []
     var functions: [AdaScriptParsedFunction] = []
     var tests: [AdaScriptTestSyntax] = []
@@ -863,7 +931,7 @@ extension AdaScriptSyntaxParser {
             let target: AdaScriptAnnotationUse.Target
             if parentheses > 0 {
                 target = .parameter
-            } else if name == "strict", owner == nil, !(keyword == "func" || keyword == "var" || keyword == "const") {
+            } else if ["strict", "contracts"].contains(name), owner == nil {
                 target = .module
             } else {
                 switch keyword {
@@ -871,7 +939,7 @@ extension AdaScriptSyntaxParser {
                 case "struct": target = .struct
                 case "enum": target = .enum
                 case "func": target = owner == nil ? .function : .method
-                case "var", "const": target = owner == nil ? .variable : .property
+                case "var", "const", "let": target = owner == nil ? .variable : .property
                 default: target = .module
                 }
             }

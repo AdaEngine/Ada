@@ -4,10 +4,22 @@ import Foundation
 /// when the current scene or another part of the game cannot load.
 public enum AdaScriptAgentSchemaCatalog {
     public static func encoded(sources: [AdaScriptCompilerSource]) throws -> Data {
-        let schemas = try AdaScriptSchemaParser.parse(sources: sources)
+        var paths = Set<String>()
+        for source in sources {
+            let path = try AdaScriptModulePaths.canonicalSourcePath(source.path)
+            guard paths.insert(path).inserted else { throw AdaScriptModuleError.duplicateSourcePath(path) }
+        }
+        return try encoded(schemas: AdaScriptSchemaParser.parse(sources: sources))
+    }
+
+    /// Reuse schemas from a validated project snapshot without parsing the module again.
+    public static func encoded(schemas: [AdaScriptDataSchema]) throws -> Data {
         let values = schemas.map { schema -> [String: Any] in
             let isComponent: Bool
-            switch schema.kind { case .component: isComponent = true; case .resource: isComponent = false }
+            switch schema.kind {
+            case .component: isComponent = true
+            case .resource: isComponent = false
+            }
             let fields = schema.fields.map(field)
             return [
                 "typeName": schema.id, "name": schema.name, "aliases": schema.aliases,
@@ -16,7 +28,10 @@ public enum AdaScriptAgentSchemaCatalog {
                 "defaultPayload": Dictionary(uniqueKeysWithValues: zip(schema.fields.map(\.name), fields.map(\.defaultValue))),
             ]
         }
-        return try JSONSerialization.data(withJSONObject: ["schemas": values, "validation": "production schema parser; full compilation and runtime validation are separate"], options: [.sortedKeys])
+        return try JSONSerialization.data(
+            withJSONObject: ["schemas": values, "validation": "production schema parser; full compilation and runtime validation are separate"],
+            options: [.sortedKeys]
+        )
     }
 
     private static func field(_ field: AdaScriptSchemaField) -> (description: [String: Any], defaultValue: Any) {

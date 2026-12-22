@@ -56,6 +56,15 @@ enum EditorGameFrameCapture {
     /// the result's `world` field says so: that image is not evidence about the game.
     static var mcpCaptureOverride: RenderCaptureService.CaptureOverride {
         { appWorlds, cameraEntityID, cameraName, _, refreshFrame in
+            #if os(macOS) || os(Windows)
+                if let player = EditorAgentMCPTools.shared.activeViewModel?.windowPlayer {
+                    var args: [String: String] = [:]
+                    if let cameraEntityID { args["id"] = String(cameraEntityID) }
+                    if let cameraName { args["name"] = cameraName }
+                    let data = try await player.request(.screenshot, body: JSONEncoder().encode(args))
+                    return try JSONDecoder().decode(ScreenshotCaptureResult.self, from: data)
+                }
+            #endif
             if let source = SceneViewFrameRegistry.latest(label: gameLabel) {
                 return try await captureForMCP(source: source, cameraEntityID: cameraEntityID, cameraName: cameraName)
             }
@@ -76,7 +85,7 @@ enum EditorGameFrameCapture {
         }
     }
 
-    private static func captureForMCP(source: SceneViewFrameSource, cameraEntityID: Int?, cameraName: String?) async throws -> ScreenshotCaptureResult {
+    static func captureForMCP(source: SceneViewFrameSource, cameraEntityID: Int?, cameraName: String?) async throws -> ScreenshotCaptureResult {
         var name = cameraName
         if let cameraEntityID {
             guard let match = source.activeCameras.first(where: { $0.id == cameraEntityID }) else {

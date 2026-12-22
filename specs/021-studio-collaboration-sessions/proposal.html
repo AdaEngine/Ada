@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Studio collaboration sessions: visual proposal</title>
+<style>
+  /* Tokens from Editor/Sources/AdaEditor/UI/Editor/Theme.swift (dark) */
+  :root { --bg:#1e1f22; --surface:#27292e; --elev:#18191d; --border:#42464e; --text:#dfe1e5; --muted:#8b919b; --accent:#3574f0; --danger:#f05c63; --peer:#4fc3a1; --peer2:#e0a458; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { width:1640px; background:#0e0f11; color:var(--text); font:13px/1.45 "Segoe UI",Inter,Arial,sans-serif; padding:24px; }
+  h2 { font-size:13px; font-weight:600; color:var(--muted); margin:22px 0 8px; }
+  h2:first-child { margin-top:0; }
+  .window { background:var(--bg); border:1px solid var(--border); border-radius:8px; overflow:hidden; position:relative; }
+  .titlebar { height:34px; display:flex; align-items:center; gap:14px; padding:0 12px; background:var(--elev); border-bottom:1px solid var(--border); color:var(--muted); font-size:12px; }
+  .toolbar { height:40px; display:flex; align-items:center; gap:8px; padding:0 10px; background:var(--surface); border-bottom:1px solid var(--border); }
+  .muted { color:var(--muted); } .spacer { flex:1; } .row { display:flex; align-items:center; gap:8px; }
+  .btn { display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 12px; border-radius:6px; border:1px solid var(--border); background:var(--surface); color:var(--text); white-space:nowrap; }
+  .toolbar .btn { background:#2f3238; }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  .btn.selected { border-color:var(--accent); background:#3574f033; }
+  .btn.danger { color:var(--danger); border-color:#f05c6366; }
+  .btn.small { height:24px; padding:0 9px; font-size:12px; }
+  .btn.disabled { opacity:.4; }
+  .btn.focus { outline:2px solid #fff; outline-offset:1px; }
+  .ico { font:16px/1 "Segoe UI Symbol",sans-serif; }
+  .avatar { width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-size:11px; font-weight:700; color:#18191d; flex:none; }
+  .body { display:flex; height:calc(100% - 74px); }
+  .dock { width:300px; background:var(--surface); border-right:1px solid var(--border); padding:10px; color:var(--muted); font-size:12px; }
+  .dock b { color:var(--text); display:block; margin-bottom:8px; font-weight:600; }
+  .dock div.item { padding:3px 0 3px 12px; }
+  .viewport { flex:1; position:relative; background:#16171a; }
+  .inspector { width:340px; background:var(--surface); border-left:1px solid var(--border); padding:12px; }
+  .panelhead { font-weight:600; margin-bottom:10px; display:flex; gap:8px; align-items:center; }
+  .code { font:700 20px/1 Consolas,ui-monospace,monospace; letter-spacing:3px; }
+  .box { background:var(--elev); border:1px solid var(--border); border-radius:6px; padding:10px; }
+  .field { height:32px; border:1px solid var(--border); border-radius:6px; background:var(--elev); display:flex; align-items:center; padding:0 10px; margin:4px 0 12px; }
+  .field.focus { border-color:var(--accent); }
+  .caret { width:1px; height:16px; background:#fff; margin-left:1px; }
+  .bar { height:6px; border-radius:3px; background:#3a3d44; overflow:hidden; margin:8px 0 6px; } .bar i { display:block; height:100%; width:62%; background:var(--accent); }
+  .tip { position:absolute; background:#0e0f11; border:1px solid var(--border); border-radius:5px; padding:4px 8px; font-size:12px; white-space:nowrap; z-index:5; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:24px; }
+  .dialog { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:18px; box-shadow:0 12px 40px #000a; }
+  .banner { display:flex; align-items:center; gap:10px; padding:6px 12px; background:#3574f01f; border-bottom:1px solid #3574f066; }
+  svg text { font:600 12px "Segoe UI",sans-serif; }
+</style>
+</head>
+<body>
+
+<h2>1 · Host in Studio: session running, one guest watching, one asking to join</h2>
+<div class="window" style="height:590px">
+  <div class="titlebar"><span>Ada Studio</span><span>File</span><span>Edit</span><span>View</span><span>Scene</span><span>Session</span></div>
+  <div class="toolbar">
+    <span class="muted">Third Person Game · Saved</span><span class="spacer"></span>
+    <span class="row"><span class="avatar" style="background:var(--accent)">Y</span><span class="avatar" style="background:var(--peer);margin-left:-8px;border:2px solid var(--surface)">M</span></span>
+    <span class="btn selected"><span class="ico">&#9679;</span> Session · 2</span>
+    <span class="btn primary"><span class="ico">&#9654;</span> Run</span>
+  </div>
+  <div class="body">
+    <div class="dock"><b>Scene</b><div class="item">Main.scene</div><div class="item">Player</div><div class="item">Terrain</div><div class="item">Lights</div></div>
+    <div class="viewport">
+      <svg width="100%" height="100%" viewBox="0 0 1000 440" preserveAspectRatio="none" style="position:absolute;inset:0">
+        <g stroke="#ffffff10" fill="none"><path d="M0 250H1000M0 300H1000M0 360H1000M0 430H1000"/><path d="M500 210L-300 440M500 210L100 440M500 210L500 440M500 210L900 440M500 210L1300 440"/></g>
+        <g stroke="#ffffff30"><path d="M300 250l90-24 70 22-90 28z" fill="#3a3e47"/><path d="M300 250l70 26v70l-70-26z" fill="#2a2d33"/><path d="M370 276l90-28v66l-90 30z" fill="#23262b"/></g>
+        <g stroke="var(--peer)" stroke-width="1.6" fill="none"><path d="M720 130L560 180M720 130L580 300M720 130L650 170M720 130L660 280"/><path d="M560 180L650 170L660 280L580 300Z" fill="#4fc3a114"/><path d="M720 118l26 -5v24l-26 5z" fill="#4fc3a140"/></g>
+        <rect x="700" y="82" width="96" height="22" rx="5" fill="var(--peer)"/><text x="710" y="97" fill="#18191d">Mia · flying</text>
+        <path d="M294 250l96-30 76 26v70l-96 34-76-28z" fill="none" stroke="var(--peer)" stroke-width="1.5" stroke-dasharray="5 4"/>
+      </svg>
+    </div>
+    <div class="inspector">
+      <div class="panelhead">Session <span class="spacer"></span><span class="muted" style="font-weight:400">1 h 52 min left</span></div>
+      <div class="box row"><span class="code">K7QM-4ZPX</span><span class="spacer"></span><span class="btn small">Copy code</span></div>
+      <div class="row" style="margin:8px 0"><span class="btn small">Copy link</span></div>
+      <div class="muted" style="margin-bottom:12px">The project is not uploaded to Ada Cloud. Only people you let in receive its files.</div>
+      <div class="box" style="border-color:var(--accent);margin-bottom:12px">
+        <div><b>"Anna"</b> asks to join</div>
+        <div class="muted" style="margin:2px 0 8px">The name was typed by the guest. They will receive the project's scripts and assets.</div>
+        <div class="row"><span class="btn small primary focus">Let in</span><span class="btn small">Decline</span></div>
+      </div>
+      <div class="row" style="padding:5px 0"><span class="avatar" style="background:var(--accent)">Y</span><span>You, host<br><span class="muted">Main.scene</span></span></div>
+      <div class="row" style="padding:5px 0"><span class="avatar" style="background:var(--peer)">M</span><span>Mia<br><span class="muted">Main.scene</span></span><span class="spacer"></span><span class="btn small">Follow</span><span class="btn small danger">Remove</span></div>
+      <div class="row" style="justify-content:flex-end;margin-top:10px;border-top:1px solid var(--border);padding-top:10px"><span class="btn danger">End session</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="grid">
+<div>
+<h2>2 · Share is refused before a session is created</h2>
+<div class="dialog" style="height:196px">
+  <div style="font-weight:600;margin-bottom:8px">This project cannot be shared yet</div>
+  <div class="muted" style="margin-bottom:12px">It contains native Swift sources, which sessions do not send. Sessions share AdaScript projects within 512 files and 64 MiB. No session was created and nothing was uploaded.</div>
+  <div class="row" style="justify-content:flex-end"><span class="btn">Learn more</span><span class="btn primary focus">OK</span></div>
+</div>
+
+<h2>4 · Join screen, code from a link filled in; then waiting and receiving</h2>
+<div class="dialog" style="height:236px">
+  <div style="font-weight:600;margin-bottom:10px">Join a session</div>
+  <div class="muted">Code</div><div class="field focus"><span class="code" style="font-size:15px">K7QM-4ZPX</span><span class="caret"></span></div>
+  <div class="muted">Your name</div><div class="field">Anna</div>
+  <div class="row" style="justify-content:flex-end"><span class="btn">Cancel</span><span class="btn primary">Join</span></div>
+</div>
+<div class="grid" style="margin-top:12px;gap:12px">
+  <div class="box"><b>Waiting for the host to let you in…</b><div class="muted" style="margin:4px 0 8px">No files are transferred yet.</div><span class="btn small">Cancel</span></div>
+  <div class="box"><b>Receiving the project</b><div class="bar"><i></i></div><div class="muted">12.4 of 20 MB · the copy is deleted when you leave</div></div>
+</div>
+</div>
+
+<div>
+<h2>3 · Guest in Studio: view only, copy is temporary, nothing runs</h2>
+<div class="window" style="height:420px">
+  <div class="titlebar"><span>Ada Studio</span><span>Session copy: Third Person Game</span></div>
+  <div class="banner"><span class="ico">&#128065;</span><b>View only.</b><span class="muted">This is a temporary copy from "Yury". Nothing in it runs, builds or saves.</span><span class="spacer"></span><span class="btn small">Leave session</span></div>
+  <div class="toolbar">
+    <span class="btn disabled">Save</span><span class="btn disabled"><span class="ico">&#9654;</span> Run</span><span class="btn disabled">Terminal</span><span class="btn disabled">Agent</span><span class="spacer"></span>
+    <span class="row"><span class="avatar" style="background:var(--accent)">Y</span><span class="avatar" style="background:var(--peer);margin-left:-8px;border:2px solid var(--bg)">M</span></span>
+  </div>
+  <div class="tip" style="left:182px;top:134px">Run is unavailable: this is a view-only session copy</div>
+  <div class="viewport" style="height:calc(100% - 118px);border:2px solid var(--accent)">
+    <div class="box row" style="position:absolute;left:50%;transform:translateX(-50%);bottom:10px;padding:5px 8px 5px 12px;white-space:nowrap"><span style="width:7px;height:7px;border-radius:50%;background:var(--accent)"></span>Following "Yury"<span class="btn small">Stop following</span></div>
+    <svg width="100%" height="100%" viewBox="0 0 800 200" preserveAspectRatio="none" style="position:absolute;inset:0"><g stroke="#ffffff10" fill="none"><path d="M0 130H800M0 170H800"/></g><path d="M300 120l90-24 70 22-90 28z" fill="#3a3e47" stroke="#ffffff30"/></svg>
+  </div>
+</div>
+<div class="muted" style="margin-top:8px">Every disabled action keeps a visible reason on hover and focus. Controls keep their layout, so nothing shifts when the session ends.</div>
+</div>
+</div>
+
+</body>
+</html>

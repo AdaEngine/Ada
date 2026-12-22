@@ -7,6 +7,8 @@ struct EditorSceneHierarchyRowKey: Equatable {
         var touchSelection: Bool
         var canAddGroup: Bool
         var acceptsSceneDrop: Bool
+        var canOpenPrefab: Bool
+        var canChangeColor: Bool
     }
 
     var documentID: String
@@ -14,6 +16,9 @@ struct EditorSceneHierarchyRowKey: Equatable {
     var isRoot: Bool
     var isRenaming: Bool
     var isDropTarget: Bool
+    var isFiltering: Bool
+    var height: Float
+    var stacksMatchLabel: Bool
     var chrome: Chrome
 }
 
@@ -24,6 +29,8 @@ struct EditorSceneHierarchyRowActions {
     var onAddEntity: (String?) -> Void
     var onAddGroup: ((String?) -> Void)?
     var onSetEntityEnabled: (String, Bool) -> Void
+    var onOpenPrefab: (@MainActor (String) async throws -> Void)?
+    var onSetEntityColor: ((String, EditorSceneHierarchyColor?) -> Void)?
     var onRenameEntity: (String, String) -> Void
     var onDeleteEntity: (String) -> Void
     var onDuplicateEntity: (String) -> Void
@@ -66,5 +73,45 @@ final class EditorSceneHierarchyRowInputs {
         sceneModel = nil
         geometry = nil
         scroll = nil
+    }
+}
+
+/// Scene tabs for hierarchy hosts that do not mount the desktop workbench chrome.
+struct EditorHierarchySceneTabs: View {
+    @Environment(\.theme) private var theme
+    let workbench: EditorWorkbenchViewModel
+    let activeID: String?
+    let onSelect: (String) -> Void
+
+    var body: some View {
+        let scenes = workbench.openDocuments.compactMap { document -> EditorSceneDocument? in
+            if case let .scene(scene) = document {
+                return scene
+            }
+            return nil
+        }
+        if scenes.count > 1 {
+            ScrollView(.horizontal) {
+                HStack(spacing: 4) {
+                    ForEach(scenes, id: \.id) { scene in
+                        Button { onSelect(scene.id) } label: {
+                            Text(scene.title)
+                                .font(.system(size: 12))
+                                .foregroundColor(theme.editorColors.text)
+                                .padding(.horizontal, 12)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .background(
+                                    RoundedRectangleShape(cornerRadius: 4)
+                                        .fill(scene.id == activeID ? theme.editorColors.blue.opacity(0.25) : theme.editorColors.surfaceElevated)
+                                )
+                        }
+                        .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
+                        .accessibilityIdentifier("AdaEditor.SceneHierarchy.Tab.\(scene.id)")
+                    }
+                }
+                .padding(.horizontal, 4)
+            }
+            .frame(height: 44)
+        }
     }
 }

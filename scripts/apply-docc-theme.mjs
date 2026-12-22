@@ -45,6 +45,7 @@ function injectTheme(inHTML) {
   const prefix = assetPrefix(withoutExistingTheme);
   const tags = [
     markerStart,
+    `<script src="${prefix}js/adaengine-editions.js"></script>`,
     `<link href="${prefix}css/adaengine-theme.css" rel="stylesheet" data-adaengine-docc-theme>`,
     `<script defer src="${prefix}js/adaengine-docc-theme.js" data-adaengine-docc-theme></script>`,
     markerEnd
@@ -67,6 +68,7 @@ async function applyTheme(outputDirectory) {
   await mkdir(path.join(outputDirectory, "js"), { recursive: true });
   await copyFile(path.join(sourceDirectory, "theme.css"), path.join(outputDirectory, "css", "adaengine-theme.css"));
   await copyFile(path.join(sourceDirectory, "theme.js"), path.join(outputDirectory, "js", "adaengine-docc-theme.js"));
+  await copyFile(path.join(sourceDirectory, "editions.js"), path.join(outputDirectory, "js", "adaengine-editions.js"));
 
   for (const htmlFile of outputHTMLFiles) {
     const source = await readFile(htmlFile, "utf8");

@@ -18,6 +18,10 @@ enum EditorMeshPicking {
     }
 
     static func pick(ray: Ray, world: World, authoredEntities: [String: Entity.ID], editorIDs: [Entity.ID: String], cameraID: Entity.ID?) -> String? {
+        if let owner = world.getResource(ScenePanelPicking.self)?.owner(at: ray),
+           let editorID = editorIDs[owner] {
+            return editorID
+        }
         var candidates: [Candidate] = []
         var animatedBounds = AnimatedBounds3D()
         for entity in world.getEntities() {
@@ -109,7 +113,7 @@ enum EditorMeshPicking {
         return selectedID
     }
 
-    private static func terrainDistance(ray: Ray, queries: TerrainSurfaceQueries) -> Float? {
+    static func terrainDistance(ray: Ray, queries: TerrainSurfaceQueries) -> Float? {
         guard let hit = try? queries.raycast(ray) else {
             return nil
         }
@@ -182,6 +186,25 @@ enum EditorMeshPicking {
             return nil
         }
         return intersection(ray: local, mesh: mesh, skin: [], maximumDistance: maximum)?.distance
+    }
+
+    /// Intersects submitted mesh geometry without the editor's transform-only bounds fallback.
+    static func renderedMeshDistance(
+        ray: Ray, mesh: Mesh, matrix: Transform3D, skin: [Transform3D] = [], maximum: Float
+    ) -> Float? {
+        guard !skin.isEmpty else {
+            return staticMeshDistance(ray: ray, mesh: mesh, matrix: matrix, maximum: maximum)
+        }
+        guard let local = EditorPicking.localRay(ray, matrix: matrix) else {
+            return nil
+        }
+        var animatedBounds = AnimatedBounds3D()
+        if let bounds = animatedBounds.bounds(mesh: mesh, matrices: skin) {
+            guard let lowerBound = EditorPicking.rayAABBIntersectionDistance(ray: local, aabb: bounds), lowerBound <= maximum else {
+                return nil
+            }
+        }
+        return intersection(ray: local, mesh: mesh, skin: skin, maximumDistance: maximum)?.distance
     }
 
     static func decalHit(

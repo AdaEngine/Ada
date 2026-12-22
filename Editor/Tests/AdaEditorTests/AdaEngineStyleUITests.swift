@@ -440,7 +440,9 @@ struct AdaEngineStyleUITests {
         let emptyState = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.SceneHierarchy.EmptyState"))
 
         #expect(hierarchy.absoluteFrame.height == size.height)
-        #expect(emptyState.absoluteFrame.minY < 80)
+        // The workspace title is 34 points and the 30-point search field has 8 points of padding on each side.
+        let chromeHeight: Float = 34 + 30 + 8 + 8
+        #expect(emptyState.absoluteFrame.minY == hierarchy.absoluteFrame.minY + chromeHeight)
         #expect(emptyState.absoluteFrame.maxY <= size.height)
     }
 
@@ -542,9 +544,9 @@ struct AdaEngineStyleUITests {
                 "Copy",
                 "Paste as Child",
                 "Delete",
-            ]
+            ].map { L10n.tr($0) }
         )
-        menuItems.first(where: { $0.title == "Add Child" })?.action?()
+        menuItems.first(where: { $0.title == L10n.tr("Add Child") })?.action?()
         #expect(addedChildParentID == selectedEntity.id)
 
         let rootPoint = container.convert(
@@ -568,12 +570,12 @@ struct AdaEngineStyleUITests {
                 time: 0.06
             )
         )
-        #expect(contextMenu?.items.filter { !$0.isSeparator }.map(\.title) == ["Add", "Paste"])
+        #expect(contextMenu?.items.filter { !$0.isSeparator }.map(\.title) == [L10n.tr("Add"), L10n.tr("Paste")])
         #expect(contextMenu?.items.first?.submenu.isEmpty == true)
-        contextMenu?.items.first(where: { $0.title == "Add" })?.action?()
+        contextMenu?.items.first(where: { $0.title == L10n.tr("Add") })?.action?()
         #expect(addedChildParentID == rootID)
 
-        menuItems.first(where: { $0.title == "Rename" })?.action?()
+        menuItems.first(where: { $0.title == L10n.tr("Rename") })?.action?()
         container.layoutIfNeeded()
         _ = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.SceneHierarchy.RenameField.\(selectedEntity.id)"))
     }
@@ -831,10 +833,14 @@ struct AdaEngineStyleUITests {
         #expect(AdaEngineStyleContent.leftTopSidebarTools.map(\.title) == ["File Tree", "Source Control"])
         let consoleTitle = EditorDistribution.current == .standalone ? "Terminal" : "Logs"
         #expect(AdaEngineStyleContent.leftBottomSidebarTools.map(\.title) == [consoleTitle, "Build", "Debug", "Animator"])
-        #expect(AdaEngineStyleContent.rightSidebarTools.map(\.title) == ["Agent Chat", "Inspector", "Project Dependencies", "Swift Package Tasks", "Plugins", "Project Settings"])
+        #expect(AdaEngineStyleContent.rightSidebarTools.map(\.title) == ["Agent Chat", "Inspector", "Tweaks", "Project Dependencies", "Swift Package Tasks", "Plugins", "Project Settings"])
         #expect(AdaEngineStyleContent.projectTreeItems == ["src", "EngineLoop.ada", "Renderer.ada", "Main.ascn"])
         #expect(AdaEngineStyleContent.editorTabs.contains("Main.ascn"))
-        #expect(AdaEngineStyleContent.outputTabs == ["Problems", "Build", "Tests", "References", "Output", "Performance"])
+        var expectedTabs = ["Problems", "Build", "Tests", "References", "Output", "Performance"]
+        #if os(macOS) || os(Windows) || os(Linux)
+        expectedTabs.append("Shader Editor")
+        #endif
+        #expect(AdaEngineStyleContent.outputTabs == expectedTabs)
     }
 
     @Test("sidebar tools use renderable compact glyphs")
@@ -1155,7 +1161,7 @@ struct AdaEngineStyleUITests {
         let viewModel = EditorViewModel()
 
         viewModel.toolbar.searchText = "Renderer"
-        viewModel.toolStrip.selectRightTool(AdaEngineStyleContent.rightSidebarTools[5])
+        viewModel.toolStrip.selectRightTool(AdaEngineStyleContent.rightSidebarTools[6])
         viewModel.toolStrip.selectLeftBottomTool(AdaEngineStyleContent.leftBottomSidebarTools[0])
         viewModel.selectOutputTab("Terminal")
         viewModel.workbench.aiPrompt = "Generate a platformer controller"
@@ -1343,7 +1349,7 @@ struct AdaEngineStyleUITests {
         let fileTree = AdaEngineStyleContent.leftTopSidebarTools[0]
         let build = AdaEngineStyleContent.leftBottomSidebarTools[1]
         let inspector = AdaEngineStyleContent.rightSidebarTools[1]
-        let settings = AdaEngineStyleContent.rightSidebarTools[5]
+        let settings = AdaEngineStyleContent.rightSidebarTools[6]
 
         #expect(viewModel.showLeftPanel)
         #expect(viewModel.isLeftTopToolPresented(fileTree))
@@ -1868,7 +1874,8 @@ struct AdaEngineStyleUITests {
         let viewModel = EditorViewModel(project: EditorProjectReference(name: "EditorProjectSidebarTargets", path: rootURL.path))
 
         #expect(viewModel.projectSidebar.displayMode == .targets)
-        #expect(viewModel.projectSidebar.visibleItems.map(\.relativePath) == ["Assets", "Sources/Game", "Sources/Tools"])
+        let visibleRoots = viewModel.projectSidebar.visibleItems.filter { $0.level == 0 }
+        #expect(visibleRoots.map(\.relativePath) == ["Assets", "Sources/Game", "Sources/Tools"])
         viewModel.projectSidebar.expandAll()
         #expect(
             viewModel.projectSidebar.visibleItems.map(\.relativePath) == [

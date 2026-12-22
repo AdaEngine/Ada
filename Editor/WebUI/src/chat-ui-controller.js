@@ -83,9 +83,11 @@ function owned(s, id, generation) {
       r.sessionID === s.session.id &&
       r.generation === generation,
   );
+  const owner = identity(s);
   if (
     !surface ||
-    surface.owner !== identity(s) ||
+    !owner ||
+    surface.owner !== owner ||
     s.running ||
     !["ready", "submitted"].includes(surface.status)
   )
@@ -191,7 +193,7 @@ export async function submitSurface(s, id, generation, componentID) {
         JSON.stringify(event.envelope) +
         "\nTransport metadata: " +
         JSON.stringify(event.metadata),
-      { preserveDraft: true },
+      { preserveDraft: true, expectedOwner: surface.owner },
     );
     if (!completed)
       throw new LocalizedError(

@@ -17,6 +17,7 @@ import Observation
     @ObservationIgnored var connect: (EditorNodeCanvasEndpoint, EditorNodeCanvasEndpoint) -> Void = { _, _ in }
     @ObservationIgnored var emptyDrop: (EditorNodeCanvasEndpoint, Vector2) -> Void = { _, _ in }
     @ObservationIgnored private var operation: Operation?
+    var hasPointerCapture: Bool { operation != nil }
     @ObservationIgnored private var origin = Vector2.zero
     @ObservationIgnored private var didMove = false
 
@@ -50,7 +51,9 @@ import Observation
             } else if let node = geometry.hitNode(start) {
                 let selected = selection.contains(node) ? selection : [node]
                 select(selected)
-                operation = .nodes(Dictionary(uniqueKeysWithValues: geometry.nodes.filter { selected.contains($0.id) }.map { ($0.id, geometry.origin($0)) }))
+                operation = .nodes(geometry.nodes.reduce(into: [:]) { positions, item in
+                    if selected.contains(item.id) { positions[item.id] = geometry.origin(item) }
+                })
             } else if let wire = geometry.hitWire(start, wires: wires) {
                 select([])
                 selectWire(wire)

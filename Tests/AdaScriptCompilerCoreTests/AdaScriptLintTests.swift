@@ -3,6 +3,19 @@ import Testing
 
 @Suite("AdaScript style checks")
 struct AdaScriptLintTests {
+    @Test("View type parameters are not binary comparisons")
+    func builderParameters() {
+        let issues = AdaScriptLinter.lint(source: """
+            struct Panel<Header: View, Footer: View>: View {
+                var body: some View {
+                    if health>0 { Text("Ready") }
+                    if charge<100 { Text("Charging") }
+                }
+            }
+            """)
+        #expect(issues.filter { $0.rule == .operatorSpacing }.map(\.range.start.line) == [2, 3])
+    }
+
     @Test("Compact code reports the problems from an agent-written script")
     func compactCode() {
         let issues = AdaScriptLinter.lint(source: """

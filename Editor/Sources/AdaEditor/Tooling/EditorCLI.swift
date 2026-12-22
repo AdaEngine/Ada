@@ -180,7 +180,7 @@ enum EditorCLI {
             case .status, .command:
                 try await EditorCLIWorkspace.execute(invocation, report: &report)
             case .install:
-                throw EditorCLIError.environment("Release installation is provided by the portable Windows adastudio.exe launcher.")
+                throw EditorCLIError.environment("Use the adastudio launcher from a standalone Studio release to install another version.")
             case .auth:
                 try await EditorCLIResources.account(invocation.operands, report: &report)
             case .analytics:
@@ -213,6 +213,16 @@ enum EditorCLI {
                 if project.build.system.isAdaScript {
                     try preflightTypes(project, at: root)
                     let validation = try EditorAdaScriptProjectBuilder().build(project: project, at: root)
+                    report.diagnostics += validation.contractWarnings.map { issue in
+                        .init(
+                            code: issue.category,
+                            severity: "warning",
+                            message: issue.message,
+                            file: issue.path,
+                            line: issue.range.map { $0.start.line + 1 },
+                            column: issue.range.map { $0.start.utf16Column + 1 }
+                        )
+                    }
                     report.details["entry"] = validation.entryDescription
                     report.details["sourceCount"] = String(validation.sourceCount)
                     report.details["systemCount"] = String(validation.systemCount)
@@ -222,9 +232,10 @@ enum EditorCLI {
                 }
                 if invocation.command == .validate {
                     if project.build.system.isAdaScript, invocation.options["lint"] != "off" {
-                        report.diagnostics += try EditorAdaScriptLint.diagnostics(project: project, at: root)
-                        report.details["lintIssueCount"] = String(report.diagnostics.count)
-                        if invocation.options["lint"] == "strict", !report.diagnostics.isEmpty {
+                        let lint = try EditorAdaScriptLint.diagnostics(project: project, at: root)
+                        report.diagnostics += lint
+                        report.details["lintIssueCount"] = String(lint.count)
+                        if invocation.options["lint"] == "strict", !lint.isEmpty {
                             report.ok = false
                             report.exitCode = 3
                         }
@@ -373,6 +384,7 @@ enum EditorCLI {
         try AdaScriptSwiftProtocolAnalyzer.validate(sources: sources, contracts: swiftProtocols)
         var environment = AdaScriptTypeEnvironment.standard
         environment.register(schemas: try AdaScriptSchemaParser.parse(sources: sources))
+        try AdaScriptContractReport.analyze(sources: sources, mode: project.build.adaScriptContracts).requireValid()
         try AdaScriptAnalyzer.analyze(sources: sources, environment: environment).requireValidTypes(mode: project.build.adaScriptTypeChecking)
     }
 

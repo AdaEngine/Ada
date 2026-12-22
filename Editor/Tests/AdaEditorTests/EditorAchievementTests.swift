@@ -153,7 +153,7 @@ struct EditorAchievementTests {
         #expect(provider.reports.isEmpty)
     }
 
-    @Test func successfulSaveAwardsButConflictReadOnlyAndNoOpDoNot() throws {
+    @Test func successfulSaveAwardsButConflictReadOnlyAndNoOpDoNot() async throws {
         let root = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         var model = EditorSceneModel.default(projectName: "Achievements")
@@ -170,6 +170,7 @@ struct EditorAchievementTests {
         #expect(center.earnedCount == 0)
         try original.write(to: url, atomically: true, encoding: .utf8)
         #expect(workbench.saveActiveDocument())
+        try await waitUntil { center.progress(.firstScene).earnedAt != nil }
         #expect(center.progress(.firstScene).earnedAt != nil)
         #expect(center.progress(.activeDays).value == 1)
         let separate = EditorAchievementCenter()

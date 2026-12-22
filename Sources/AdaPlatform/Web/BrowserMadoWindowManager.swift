@@ -9,8 +9,13 @@ import Mado
 import Math
 
 final class BrowserMadoWindowManager: UIWindowManager, ApplicationHandler {
-    private let clock: AsyncStream<Void>.Continuation
-    let frames: AsyncStream<Void>
+    enum Frame: Sendable {
+        case event
+        case redraw
+    }
+
+    private let clock: AsyncStream<Frame>.Continuation
+    let frames: AsyncStream<Frame>
     private let loop: EventLoop
     private var activeLoop: ActiveEventLoop?
     private let screenManager: BrowserScreenManager
@@ -39,7 +44,7 @@ final class BrowserMadoWindowManager: UIWindowManager, ApplicationHandler {
         activeLoop = eventLoop
     }
 
-    func proxyWakeUp(_ eventLoop: ActiveEventLoop) { clock.yield(()) }
+    func proxyWakeUp(_ eventLoop: ActiveEventLoop) { clock.yield(.event) }
 
     func exiting(_ eventLoop: ActiveEventLoop) {
         activeLoop = nil
@@ -47,7 +52,9 @@ final class BrowserMadoWindowManager: UIWindowManager, ApplicationHandler {
     }
 
     override func createWindow(for window: UIWindow) {
-        guard !exiting, let activeLoop else { return }
+        guard !exiting, let activeLoop else {
+            return
+        }
         guard windows.isEmpty, replacement == nil else {
             logger.error("The browser render host supports one window at a time")
             return
@@ -98,7 +105,9 @@ final class BrowserMadoWindowManager: UIWindowManager, ApplicationHandler {
             replacement?.focus = isFocused
             return
         }
-        guard let surface = window.systemWindow as? BrowserMadoWindow else { return }
+        guard let surface = window.systemWindow as? BrowserMadoWindow else {
+            return
+        }
         surface.window.setVisible(true)
         synchronize(window, surface: surface)
         window.setNeedsPresentation()
@@ -111,7 +120,9 @@ final class BrowserMadoWindowManager: UIWindowManager, ApplicationHandler {
     }
 
     override func closeWindow(_ window: UIWindow) {
-        guard window.windowShouldClose() else { return }
+        guard window.windowShouldClose() else {
+            return
+        }
         if replacement?.window === window {
             replacement = nil
             return
@@ -151,7 +162,9 @@ final class BrowserMadoWindowManager: UIWindowManager, ApplicationHandler {
     }
 
     func requestExit() {
-        guard !exiting else { return }
+        guard !exiting else {
+            return
+        }
         exiting = true
         replacement = nil
         for window in Array(windows) { retireWindow(window) }
@@ -159,24 +172,26 @@ final class BrowserMadoWindowManager: UIWindowManager, ApplicationHandler {
     }
 
     private func stopIfReady() {
-        guard exiting, pendingRetirements == 0 else { return }
+        guard exiting, pendingRetirements == 0 else {
+            return
+        }
         activeLoop?.exit()
         activeLoop?.createProxy().wakeUp()
     }
 
     func requestFrames() {
-        guard !exiting else { return }
-        var requested = false
-        for window in windows where !window.isHidden && window.canDraw {
-            guard let native = (window.systemWindow as? BrowserMadoWindow)?.window, native.isVisible else { continue }
-            native.requestRedraw()
-            requested = true
+        guard !exiting else {
+            return
         }
-        if !requested { activeLoop?.createProxy().wakeUp() }
+        for window in windows where window.canDraw {
+            (window.systemWindow as? BrowserMadoWindow)?.window.requestRedraw()
+        }
     }
 
     override func resizeWindow(_ window: UIWindow, size: Size) {
-        guard !synchronizing.contains(window.id), let surface = window.systemWindow as? BrowserMadoWindow else { return }
+        guard !synchronizing.contains(window.id), let surface = window.systemWindow as? BrowserMadoWindow else {
+            return
+        }
         surface.size = size
     }
 
@@ -202,7 +217,9 @@ final class BrowserMadoWindowManager: UIWindowManager, ApplicationHandler {
     }
 
     override func setMouseMode(_ mode: Input.MouseMode) {
-        guard let native = (activeWindow?.systemWindow as? BrowserMadoWindow)?.window else { return }
+        guard let native = (activeWindow?.systemWindow as? BrowserMadoWindow)?.window else {
+            return
+        }
         native.setWebPointerLocked(mode == .captured)
         if mode != .captured {
             mouseMode = mode
@@ -222,20 +239,21 @@ final class BrowserMadoWindowManager: UIWindowManager, ApplicationHandler {
             synchronize(window, surface: surface)
         case .focused(true):
             setActiveWindow(window)
+            if !window.canDraw { clock.yield(.event) }
         case .focused(false):
             events.cancel(window: id, input: inputRef)
             resignActiveWindow(window)
+            if !window.canDraw { clock.yield(.event) }
         case .closeRequested:
             window.close()
         case .webCanvasDetached:
             retireWindow(window)
         case .occluded(let occluded):
             surface.isMounted = !occluded
-            if occluded { suspendPresentation(window, surface: surface) }
-            else { synchronize(window, surface: surface) }
-            clock.yield(())
+            if occluded { suspendPresentation(window, surface: surface) } else { synchronize(window, surface: surface) }
+            clock.yield(.event)
         case .redrawRequested:
-            clock.yield(())
+            clock.yield(.redraw)
         case .keyboardInput(let key) where key.key?.lowercased() == "v" &&
             (key.modifiers.contains(.control) || key.modifiers.contains(.system)):
             // The browser's paste event delivers the system clipboard to Mado.
@@ -243,14 +261,16 @@ final class BrowserMadoWindowManager: UIWindowManager, ApplicationHandler {
         case .pointerLockChanged(let locked):
             mouseMode = locked ? .captured : .visible
             updateCursor()
-        case .relativePointerMotion(let x, let y):
+        case let .relativePointerMotion(x, y):
             if mouseMode == .captured { events.relativeMotion(.mouseMotion(x: x, y: y), window: id, scale: surface.scaleFactor, input: inputRef) }
         default:
             events.receive(event, window: id, scale: surface.scaleFactor, captured: mouseMode == .captured, input: inputRef)
+            if !window.canDraw { clock.yield(.event) }
         }
     }
 
     private func synchronize(_ window: UIWindow, surface: BrowserMadoWindow) {
+        let wasDrawable = window.canDraw
         let size = surface.size
         if surface.isMounted, !surface.isPresentationRetiring, !surface.hasRenderSurface,
            size.width > 0, size.height > 0, let renderer = unsafe RenderEngine.shared {
@@ -263,7 +283,9 @@ final class BrowserMadoWindowManager: UIWindowManager, ApplicationHandler {
             }
         }
         window.canDraw = surface.hasRenderSurface && surface.isMounted && surface.window.isVisible && size.width > 0 && size.height > 0
-        guard size.width > 0 && size.height > 0 else { return }
+        guard size.width > 0 && size.height > 0 else {
+            return
+        }
         if window.frame.size != size {
             synchronizing.insert(window.id)
             window.frame.size = size
@@ -271,11 +293,15 @@ final class BrowserMadoWindowManager: UIWindowManager, ApplicationHandler {
         }
         window.setNeedsLayout()
         unsafe try? RenderEngine.shared?.resizeWindow(window.id, newSize: size.toSizeInt(), scaleFactor: surface.scaleFactor)
+        // Retirement can complete after the remount event has already been processed.
+        if !wasDrawable && window.canDraw { surface.window.requestRedraw() }
     }
 
     private func suspendPresentation(_ window: UIWindow, surface: BrowserMadoWindow) {
         window.canDraw = false
-        guard surface.hasRenderSurface, let renderer = unsafe RenderEngine.shared else { return }
+        guard surface.hasRenderSurface, let renderer = unsafe RenderEngine.shared else {
+            return
+        }
         do {
             try renderer.destroyWindow(window.id)
         } catch {
@@ -287,7 +313,9 @@ final class BrowserMadoWindowManager: UIWindowManager, ApplicationHandler {
         renderer.afterPendingWindowRetirement { [weak self, weak window] in
             renderer.detachRetiredBrowserCanvas(surface.canvas)
             surface.isPresentationRetiring = false
-            guard let window, (window.systemWindow as? BrowserMadoWindow) === surface else { return }
+            guard let window, (window.systemWindow as? BrowserMadoWindow) === surface else {
+                return
+            }
             self?.synchronize(window, surface: surface)
         }
     }

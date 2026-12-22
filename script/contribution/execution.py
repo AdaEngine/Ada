@@ -28,6 +28,7 @@ class Check:
     env: dict = field(default_factory=dict)
     required_output: list = field(default_factory=list)
     ci_targets: list = field(default_factory=list)
+    delegation: str = ""
 
 
 def tool_state():

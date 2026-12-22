@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Preview } from "../src/preview.js";
 
-function harness(autoReply = true) {
+function harness(autoReply = true, debugFrameRate = false) {
   let listener;
   const frames = [],
     sent = [],
@@ -50,7 +50,7 @@ function harness(autoReply = true) {
       },
       ...changes,
     });
-  const preview = new Preview((state) => states.push(state));
+  const preview = new Preview((state) => states.push(state), debugFrameRate);
   preview.host = {
     append(frame) {
       queueMicrotask(() => frame.onload());
@@ -66,12 +66,50 @@ function harness(autoReply = true) {
   };
 }
 const config = { previewURL: "http://127.0.0.1:18444/studio-preview.html" };
+const fakeCredential = "test value";
 const snapshot = {
   title: "Scene",
   files: [{ path: ".ada/project.json", data: "e30=" }],
   messages: [{ content: "private chat" }],
-  apiKey: "private key",
+  apiKey: fakeCredential,
 };
+
+test("FPS diagnostics belong to the ready debug Play revision", async () => {
+  const release = harness();
+  await release.preview.load(snapshot, config);
+  assert.equal(release.sent[0].message.payload.debugFrameRate, undefined);
+
+  const debug = harness(true, true);
+  await debug.preview.load(snapshot, config, true);
+  assert.equal(debug.sent[0].message.payload.debugFrameRate, undefined);
+  await debug.preview.load(snapshot, config);
+  assert.equal(
+    debug.sent[1].message.payload.debugFrameRate,
+    true,
+    "Debug Play requests FPS",
+  );
+
+  const values = [];
+  debug.preview.onFrameRate = (value) => values.push(value);
+  const event = {
+    source: debug.preview.frame.contentWindow,
+    origin: "http://127.0.0.1:18444",
+    data: {
+      protocol: "ada-studio-preview-v1",
+      event: "frame-rate",
+      revision: debug.preview.editorRevision,
+      fps: 58,
+    },
+  };
+  debug.dispatch({ ...event, origin: "https://untrusted.example" });
+  debug.dispatch({ ...event, data: { ...event.data, revision: "stale" } });
+  debug.dispatch({ ...event, data: { ...event.data, fps: -1 } });
+  debug.dispatch(event);
+  debug.dispatch({ ...event, data: { ...event.data, fps: null } });
+  await debug.preview.load(snapshot, config, true);
+  debug.dispatch(event);
+  assert.deepEqual(values, [58, null, null]);
+});
 
 test("editor commits require the current iframe, allowed origin and rendered revision", async () => {
   const h = harness(),
@@ -249,4 +287,89 @@ test("asynchronous runtime diagnostics require the current source, origin and ac
   h.preview.stop();
   h.dispatch(event);
   assert.equal(diagnostics.length, 1);
+});
+
+test("Only the active first load accepts bounded startup progress", async () => {
+  const { preview, dispatch, sent, reply } = harness(false);
+  const load = preview.load(snapshot, config, true);
+  await new Promise((resolve) => setImmediate(resolve));
+  const first = sent[0];
+  const event = {
+    origin: new URL(config.previewURL).origin,
+    source: first.frame.contentWindow,
+    data: {
+      protocol: "ada-studio-preview-v1",
+      event: "startup-progress",
+      revision: first.message.payload.revision,
+      phase: "resources",
+      completed: 3,
+      total: 14,
+    },
+  };
+  const updates = [];
+  preview.onStartup = (value) => updates.push(value);
+  try {
+    dispatch({ ...event, origin: "https://other.invalid" });
+    dispatch({ ...event, source: {} });
+    for (const invalid of [
+      { revision: "old" },
+      { phase: "unknown" },
+      { total: 2 },
+      { completed: -1 },
+      { total: Infinity },
+      { completed: "3" },
+    ])
+      dispatch({ ...event, data: { ...event.data, ...invalid } });
+    assert.equal(updates.length, 0);
+    dispatch(event);
+    assert.deepEqual(updates, [
+      { phase: "resources", completed: 3, total: 14 },
+    ]);
+    dispatch({
+      ...event,
+      data: {
+        ...event.data,
+        phase: "frame",
+        completed: undefined,
+        total: undefined,
+      },
+    });
+    assert.equal(preview.startup.phase, "frame");
+    reply(first);
+    await load;
+    assert.equal(preview.startup, null);
+    dispatch(event);
+    assert.equal(preview.startup, null);
+    const warm = preview.load(snapshot, config);
+    await new Promise((resolve) => setImmediate(resolve));
+    dispatch({
+      ...event,
+      data: { ...event.data, revision: sent[1].message.payload.revision },
+    });
+    assert.equal(preview.startup, null);
+    reply(sent[1]);
+    await warm;
+  } finally {
+    preview.stop();
+    await load.catch(() => {});
+  }
+});
+
+test("Stopping a load clears its startup phase and rejects late progress", async () => {
+  const { preview, dispatch, sent } = harness(false);
+  const load = preview.load(snapshot, config);
+  await new Promise((resolve) => setImmediate(resolve));
+  preview.stop();
+  await assert.rejects(load, { name: "AbortError" });
+  dispatch({
+    origin: new URL(config.previewURL).origin,
+    source: sent[0].frame.contentWindow,
+    data: {
+      protocol: "ada-studio-preview-v1",
+      event: "startup-progress",
+      revision: sent[0].message.payload.revision,
+      phase: "graphics",
+    },
+  });
+  assert.equal(preview.startup, null);
 });

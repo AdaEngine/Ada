@@ -65,7 +65,7 @@ struct AdaScriptViewTests {
 
     @Test("The compatibility view displays the unavailable diagnostic")
     func compatibilityViewDisplaysDiagnostic() throws {
-        let text = try #require(AdaScriptView("ExampleView").body as? Text)
+        let text = try #require(AdaScriptView("ExampleView").body.content as? Text)
         #expect(text.plainText == diagnostic)
     }
 

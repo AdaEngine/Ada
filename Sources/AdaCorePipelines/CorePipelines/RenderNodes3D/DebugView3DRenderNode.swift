@@ -70,7 +70,8 @@ public struct DebugView3DRenderNode: RenderNode {
             ]), index: 0)
             pass.draw(type: .triangle, vertexStart: 0, vertexCount: 3, instanceCount: 1)
             pass.endRenderPass()
-            if notifiesCompletion, !overlays.hasOverlay, let drawable = target.outputTexture, drawable === output {
+            let fieldDebugView = environments.environments[source.entityId]?.globalIlluminationDebugView ?? GlobalIlluminationDebugView3D.none
+            if notifiesCompletion, !overlays.hasOverlay, fieldDebugView == GlobalIlluminationDebugView3D.none, let drawable = target.outputTexture, drawable === output {
                 command.addCompletedHandler { [drawable] in drawable.notifyRenderCompleted() }
             }
             if let metrics {

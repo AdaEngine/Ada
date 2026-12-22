@@ -2,12 +2,21 @@
 import Foundation
 import Observation
 
+enum EditorTreeSize: String, CaseIterable {
+    case standard, large
+
+    var iconSize: Double { self == .large ? 22 : 18 }
+    var textSize: Double { self == .large ? 16 : 13 }
+    var rowHeight: Float { self == .large ? 34 : 26 }
+}
+
 @Observable
 @MainActor
 final class EditorAppearanceSettings {
     static let shared = EditorAppearanceSettings()
     private static let glowKey = "AdaEditor.appearance.agentActivityGlowEnabled"
     private static let largerSidebarIconsKey = "AdaEditor.appearance.largerSidebarIcons"
+    private static let treeSizeKey = "AdaEditor.appearance.treeSize"
     private static let indentationMarkersKey = "AdaEditor.editor.showsIndentationMarkers"
     private static let indentationGuidesKey = "AdaEditor.editor.showsIndentationGuides"
     private static let tabMarkersKey = "AdaEditor.editor.showsTabMarkers"
@@ -36,7 +45,16 @@ final class EditorAppearanceSettings {
     }
 
     var sidebarIconSize: Double {
-        largerSidebarIcons ? 18 : AdaEngineStyleLayoutSpec.workspaceIconSize
+        largerSidebarIcons ? 22 : AdaEngineStyleLayoutSpec.workspaceIconSize
+    }
+
+    var treeSize: EditorTreeSize {
+        didSet {
+            defaults.set(treeSize.rawValue, forKey: Self.treeSizeKey)
+            #if os(Windows)
+            defaults.synchronize()
+            #endif
+        }
     }
 
     var showsIndentationGuides: Bool {
@@ -65,6 +83,7 @@ final class EditorAppearanceSettings {
         self.defaults = defaults
         agentActivityGlowEnabled = defaults.object(forKey: Self.glowKey) as? Bool ?? true
         largerSidebarIcons = defaults.bool(forKey: Self.largerSidebarIconsKey)
+        treeSize = defaults.string(forKey: Self.treeSizeKey).flatMap(EditorTreeSize.init(rawValue:)) ?? .standard
         let legacyMarkers = defaults.object(forKey: Self.indentationMarkersKey) as? Bool ?? false
         showsIndentationGuides = defaults.object(forKey: Self.indentationGuidesKey) as? Bool ?? legacyMarkers
         showsTabMarkers = defaults.object(forKey: Self.tabMarkersKey) as? Bool ?? legacyMarkers
@@ -128,6 +147,29 @@ struct EditorSidebarIconSettings: View {
         ))
         .toggleStyle(.editorSettings(colors: theme.editorColors))
         .accessibilityIdentifier("AdaEditor.Settings.LargerSidebarIcons")
+    }
+}
+
+struct EditorTreeSizeSettings: View {
+    var settings: EditorAppearanceSettings = .shared
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack {
+            Text(L10n.text("Tree size"))
+                .foregroundColor(theme.editorColors.text)
+            Spacer()
+            EditorEnumField(
+                cases: EditorTreeSize.allCases.map(\.rawValue),
+                selection: Binding(
+                    get: { settings.treeSize.rawValue },
+                    set: { settings.treeSize = EditorTreeSize(rawValue: $0) ?? .standard }
+                ),
+                accessibilityID: "AdaEditor.Settings.TreeSize",
+                labels: ["standard": "Standard", "large": "Large"]
+            )
+            .frame(width: 156)
+        }
     }
 }
 

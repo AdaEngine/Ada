@@ -1,6 +1,7 @@
 #if os(Windows)
 import AdaApp
 import AdaECS
+import AdaInput
 @_spi(Internal) @testable import AdaPlatform
 import AdaRender
 @_spi(Internal) import AdaUI
@@ -16,7 +17,12 @@ struct MadoPlatformTests {
     func standaloneWindowsUseMado() async throws {
         try RenderEngine.setupRenderEngine()
         let world = AppWorlds(main: World())
-        AppPlatformPlugin().setup(in: world)
+        world
+            .addPlugin(MainSchedulerPlugin())
+            .addPlugin(InputPlugin(actions: []))
+            .addPlugin(AppPlatformPlugin())
+        world.insertResource(ApplicationFramePacing(maximumFramesPerSecond: 1))
+        try await world.build()
         let application = try #require(Application.shared)
         let window = UIWindow(
             frame: Rect(x: 0, y: 0, width: 640, height: 480),
@@ -34,6 +40,34 @@ struct MadoPlatformTests {
                 "The production window must belong to Mado")
         #expect(application.windowManager.windows[window.id] === window)
         #expect(systemWindow.size == Size(width: 640, height: 480))
+
+        let updates = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        var consumedKey = false
+        world.onPlaytestSimulationMeasured = { _ in
+            consumedKey = consumedKey || world.main.getResource(Input.self)?.isKeyPressed(.a) == true
+            updates.continuation.yield(())
+        }
+        let runner = Task {
+            defer { updates.continuation.finish() }
+            try await application.run(world)
+        }
+        defer {
+            world.onPlaytestSimulationMeasured = nil
+            application.terminate()
+            runner.cancel()
+        }
+
+        var frames = updates.stream.makeAsyncIterator()
+        try #require(await frames.next(isolation: MainActor.shared) != nil)
+        try await Task.sleep(for: .milliseconds(200))
+        let aKey = WPARAM(0x41)
+        let aScanCodeAndRepeatCount = LPARAM((0x1E << 16) | 1)
+        try #require(unsafe PostMessageW(systemWindow.hwnd, UINT(WM_KEYDOWN), aKey, aScanCodeAndRepeatCount))
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(consumedKey, "The HWND key event should reach an Ada update before the 1 Hz frame deadline")
+
+        application.terminate()
+        try await runner.value
     }
 }
 #endif

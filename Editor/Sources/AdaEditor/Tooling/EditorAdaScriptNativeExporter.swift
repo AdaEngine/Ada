@@ -96,7 +96,7 @@ actor EditorAdaScriptNativeExporter {
                 EditorComponentRegistry.registerBuiltIns()
                 return Dictionary(uniqueKeysWithValues: RuntimeTypeRegistry.registeredRuntimeComponentConstructors().map { ($0.name, $0.parameters.map(\.name)) })
             }
-            let nativeSources = try AdaScriptNativeSourceBuilder.prepare(sources: sources, constructors: constructors)
+            let nativeSources = try AdaScriptNativeSourceBuilder.prepare(sources: sources, constructors: constructors, contracts: project.build.adaScriptContracts)
             let sourceDirectory = stage.appendingPathComponent("AdaScriptSources", isDirectory: true)
             try FileManager.default.createDirectory(at: sourceDirectory, withIntermediateDirectories: true)
             var inputPaths: [String] = []
@@ -162,7 +162,12 @@ actor EditorAdaScriptNativeExporter {
                 encoding: .utf8
             )
         }
-        let usesCSG = try await Self.convertScenes(at: assets, originalRoot: originalAssets, sources: sources)
+        let assetsPrefix = (project.paths.assets ?? "Assets") + "/"
+        let entry = project.runtime.entry.scene ?? ""
+        let scene = entry.hasPrefix(assetsPrefix) ? String(entry.dropFirst(assetsPrefix.count)) : entry
+        let (usesCSG, usesCameraEffect) = try await Self.convertSceneAssets(
+            at: assets, originalRoot: originalAssets, sources: sources, entry: assets.appendingPathComponent(scene)
+        )
         try Self.convertShaderGraphs(at: assets, originalRoot: originalAssets)
         try JSONEncoder().encode(project.inputActions).write(to: assets.appendingPathComponent("input-actions.json"))
         try JSONEncoder().encode(project).write(to: stage.appendingPathComponent("project.json"))
@@ -172,7 +177,14 @@ actor EditorAdaScriptNativeExporter {
             throw EditorPreviewBuildFailure(message: message)
         }
         try Self.manifest(options: options, interpreted: interpreted).write(to: stage.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
-        let gameSource = try Self.player(project: project, sources: sources, plugins: plugins, destination: options.destination, interpreted: interpreted)
+        let gameSource = try Self.player(
+            project: project,
+            sources: sources,
+            plugins: plugins,
+            destination: options.destination,
+            interpreted: interpreted,
+            usesCameraEffect: usesCameraEffect
+        )
         try gameSource.write(to: player.appendingPathComponent("Game.swift"), atomically: true, encoding: .utf8)
         let scriptDirectory = stage.appendingPathComponent("script")
         try FileManager.default.createDirectory(at: scriptDirectory, withIntermediateDirectories: true)
@@ -360,6 +372,14 @@ actor EditorAdaScriptNativeExporter {
 
     @MainActor
     static func convertScenes(at assets: URL, originalRoot: URL, sources: [AdaScriptSource]) async throws -> Bool {
+        try await convertSceneAssets(at: assets, originalRoot: originalRoot, sources: sources, entry: nil).0
+    }
+
+    @MainActor
+    private static func convertSceneAssets(
+        at assets: URL, originalRoot: URL, sources: [AdaScriptSource], entry: URL?
+    ) async throws -> (usesCSG: Bool, usesCameraEffect: Bool) {
+        var usesCameraEffect = false
         if unsafe RenderEngine.shared == nil {
             // CLI exports decode textured components without starting Studio's render world.
             let previousBackend = unsafe RenderEngine.configurations.preferredBackend
@@ -371,7 +391,7 @@ actor EditorAdaScriptNativeExporter {
         let schemas = try AdaScriptSchemaParser.parse(sources: sources).filter { $0.kind == .component }
         let nativeNames = Set(schemas.flatMap { [$0.name, $0.id] + $0.aliases })
         guard let files = FileManager.default.enumerator(at: assets, includingPropertiesForKeys: [.isRegularFileKey]) else {
-            return false
+            return (false, false)
         }
         let scenes = try files.compactMap { file -> (staged: URL, original: URL, model: EditorSceneModel)? in
             guard let url = file as? URL, url.pathExtension == "ascn" else {
@@ -415,7 +435,13 @@ actor EditorAdaScriptNativeExporter {
                         let key = resolution?.canonicalKey ?? name
                         values[key] = try JSONSerialization.data(withJSONObject: fields)
                     } else if name == String(reflecting: Camera.self), let camera = try EditorComponentRegistry.decode(typeName: name, payload: payload) as? Camera {
-                        values[name] = try JSONEncoder().encode(SceneCameraSettings(camera: camera))
+                        guard let committed = try EditorShaderFields.apply(camera, payload: payload, root: originalRoot, preview: false) as? Camera else {
+                            throw CanvasError.invalidArtifact
+                        }
+                        if item.enabled, committed.isActive, committed.postEffect != nil, entry?.standardizedFileURL.path == url.standardizedFileURL.path {
+                            usesCameraEffect = true
+                        }
+                        values[name] = try JSONEncoder().encode(SceneCameraSettings(camera: committed))
                     } else if name == String(reflecting: TileMapComponent.self) {
                         let reference: String
                         if let path = originalPayload["map"]?.stringValue, !path.isEmpty {
@@ -449,7 +475,8 @@ actor EditorAdaScriptNativeExporter {
                         let decoded = try ShaderGraphResourceScope.$rootPath.withValue(originalRoot.path) {
                             try EditorComponentRegistry.decode(typeName: name, payload: payload)
                         }
-                        guard let value = decoded as? any Encodable else {
+                        let committed = try decoded.map { try EditorShaderFields.apply($0, payload: payload, root: originalRoot, preview: false) }
+                        guard let value = committed as? any Encodable else {
                             throw EditorPreviewBuildFailure(message: "Native export cannot encode component '\(name)' in \(url.lastPathComponent).")
                         }
                         values[name] = try JSONEncoder().encode(value)
@@ -479,7 +506,7 @@ actor EditorAdaScriptNativeExporter {
             items += try await bakeCSG(products, at: assets)
             try JSONEncoder().encode(AdaScriptNativeSceneDocument(name: model.scene.name, entities: items)).write(to: url, options: .atomic)
         }
-        return usesCSG
+        return (usesCSG, usesCameraEffect)
     }
 
     @concurrent
@@ -591,7 +618,8 @@ actor EditorAdaScriptNativeExporter {
         sources: [AdaScriptSource],
         plugins: EditorAdaScriptResolvedRuntimePlugins,
         destination: EditorAdaScriptNativeExportOptions.Destination,
-        interpreted: Bool
+        interpreted: Bool,
+        usesCameraEffect: Bool = false
     ) throws -> String {
         let storageIdentifier = try EditorProjectStorageIdentity.resolve(project, nativeFallback: true)
         let assetsPlugin = storageIdentifier.map {
@@ -675,7 +703,7 @@ actor EditorAdaScriptNativeExporter {
             }
             }
             @MainActor private struct GameView: View {
-                var body: some View { SceneView(useSceneCameras: \(plugins.contains(.core3D)), make: { app in
+                var body: some View { SceneView(useSceneCameras: \(plugins.contains(.core3D) || usesCameraEffect), make: { app in
                     do {
                         let base = Bundle.main.bundleURL
                         let candidates = ["AdaNativeGame_AdaNativeGame.bundle", "AdaNativeGame_AdaNativeGame.resources"].map { base.appendingPathComponent($0 + "/GameAssets") }

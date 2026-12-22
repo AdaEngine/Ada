@@ -82,7 +82,7 @@ def complete(bridge, body, client_factory=Client):
         bridge.completion_active.release()
 
 
-def handle_completion(handler, bridge, origin):
+def handle_completion(handler, bridge, origin, owner=None):
     if handler.command != 'POST': handler.send_error(405); return True
     if handler.headers.get('Origin') != origin: handler.send_error(403); return True
     size = int(handler.headers.get('Content-Length', '0'))
@@ -94,6 +94,9 @@ def handle_completion(handler, bridge, origin):
     status, data = upstream(handler, '/v1/me')
     if status != 200:
         handler.send_response(status); handler.send_header('Content-Type', 'application/json'); handler.end_headers(); handler.wfile.write(data)
+        return True
+    if owner is not None and json.loads(data).get('id') != owner:
+        handler.send_error(403)
         return True
     handler.send_response(200)
     handler.send_header('Content-Type', 'text/event-stream')

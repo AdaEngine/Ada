@@ -89,17 +89,22 @@ enum EditorStudioPluginPicker {
     #if os(iOS)
     private static var activeSelection: FileSelection?
 
+    // A copyable reference lets the coordinator capture the same noncopyable mutex.
+    private final class CoordinatedRead: Sendable {
+        let result = Mutex<Result<Data, any Error>?>(nil)
+    }
+
     @concurrent
     nonisolated private static func stageFile(_ url: URL, limit: Int) async throws -> URL {
-        let result = Mutex<Result<Data, any Error>?>(nil)
+        let readState = CoordinatedRead()
         var coordinationError: NSError?
         NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordinationError) { readableURL in
-            result.withLock { bytes in
+            readState.result.withLock { bytes in
                 bytes = Result { try EditorStudioPluginManifest.readFile(readableURL, limit: limit) }
             }
         }
         if let coordinationError { throw coordinationError }
-        guard let read = result.withLock({ $0 }) else { throw CocoaError(.fileReadUnknown) }
+        guard let read = readState.result.withLock({ $0 }) else { throw CocoaError(.fileReadUnknown) }
         let bytes = try read.get()
         try Task.checkCancellation()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("studio-picker-\(UUID().uuidString)", isDirectory: true)

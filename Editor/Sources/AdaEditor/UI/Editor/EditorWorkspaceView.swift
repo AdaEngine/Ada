@@ -23,6 +23,14 @@ struct EditorWorkspaceView<
     @State private var resizeState = EditorWorkspaceResizeState()
     @Environment(\.theme) private var theme
 
+    private var keepsShaderMounted: Bool {
+        #if os(macOS) || os(Windows) || os(Linux)
+        viewModel.shaderSession.document != nil && viewModel.activeOutputTab == "Shader Editor"
+        #else
+        false
+        #endif
+    }
+
     var body: some View {
         GeometryReader { geometry in
             // The layout handles width changes without rerunning panel builders.
@@ -43,8 +51,10 @@ struct EditorWorkspaceView<
                     rightPanel()
                         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                 }
-                if layout.showsBottomPanel {
+                if layout.showsBottomPanel || keepsShaderMounted {
                     bottomPanel()
+                        .disabled(!layout.showsBottomPanel)
+                        .opacity(layout.showsBottomPanel ? 1 : 0)
                         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                         .mask(RectangleShape())
                 }

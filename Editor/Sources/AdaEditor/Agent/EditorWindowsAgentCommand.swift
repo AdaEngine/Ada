@@ -4,9 +4,12 @@ import Foundation
 /// Resolves native executables and npm shims without interpreting agent arguments
 /// as cmd.exe source. Spaces, Unicode and shell metacharacters remain literal argv.
 enum EditorWindowsAgentCommand {
-    static func environment(_ overrides: [String: String], inheriting base: [String: String] = EditorBuildToolDiscovery.currentEnvironment()) -> [String: String] {
+    static func environment(
+        _ overrides: [String: String],
+        inheriting base: [String: String] = EditorBuildToolDiscovery.currentEnvironment(),
+        home: URL = URL(fileURLWithPath: NSHomeDirectory())
+    ) -> [String: String] {
         let merged = EditorHostTools.mergedEnvironment(overrides, inheriting: base)
-        let home = URL(fileURLWithPath: NSHomeDirectory())
         // Saved adapter PATHs can contain deleted Codex Desktop versions. Keep
         // explicit entries first, and include current host tools and app installs.
         let paths = EditorAgentDiscovery.searchPaths(environment: merged, home: home)
@@ -57,7 +60,9 @@ enum EditorWindowsAgentCommand {
               let match = expression.firstMatch(in: source, range: NSRange(source.startIndex..., in: source)),
               let range = Range(match.range(at: 1), in: source) else { return nil }
         let relativePath = source[range].replacingOccurrences(of: "\\", with: "/")
-        guard relativePath.split(separator: "/").allSatisfy({ $0 != "." && $0 != ".." }) else { return nil }
+        guard relativePath.split(separator: "/").allSatisfy({ $0 != "." && $0 != ".." }) else {
+            return nil
+        }
         let executable = directory.appendingPathComponent(relativePath).standardizedFileURL
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: executable.path, isDirectory: &isDirectory),

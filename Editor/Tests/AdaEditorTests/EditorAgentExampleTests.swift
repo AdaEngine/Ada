@@ -1,5 +1,5 @@
-@_spi(Internal) @testable import AdaRender
 @_spi(AdaEngine) import AdaEngine
+@_spi(Internal) @testable import AdaRender
 import AdaScriptCompilerCore
 @_spi(Internal) import AdaUI
 import Foundation
@@ -154,7 +154,7 @@ struct EditorAgentExampleTests {
 
     @Test("Every recipe block in the gameplay recipes article compiles and its tests pass")
     func recipeBlocksRun() throws {
-        let article = try String(contentsOf: Self.editorRoot.appendingPathComponent("Documentation/AdaScriptGameplayRecipes.md"), encoding: .utf8)
+        let article = try String(contentsOf: Self.editorRoot.appendingPathComponent("../Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAdaScriptGameplayRecipes.md"), encoding: .utf8)
         let recipes = fencedBlocks(article).filter { $0.hasPrefix("// recipe") }
         #expect(recipes.count >= 6)
         var tests = 0
@@ -189,7 +189,11 @@ struct EditorAgentExampleTests {
             #expect(plugin.diagnostics.isEmpty, Comment(rawValue: plugin.diagnostics.joined(separator: "\n")))
         }
 
-        let installed = Set(try FileManager.default.contentsOfDirectory(atPath: skillsRoot.path))
+        // The folder also holds attribution notes, so only folders with a SKILL.md are skills.
+        let installed = Set(try FileManager.default.contentsOfDirectory(atPath: skillsRoot.path).filter { name in
+            FileManager.default.fileExists(atPath: skillsRoot.appendingPathComponent("\(name)/SKILL.md").path)
+        })
+        #expect(!installed.isEmpty)
         for name in installed {
             let text = try String(contentsOf: skillsRoot.appendingPathComponent("\(name)/SKILL.md"), encoding: .utf8)
             let mentioned = text.matches(of: /`(ada-[a-z0-9-]+)`/).map { String($0.1) }

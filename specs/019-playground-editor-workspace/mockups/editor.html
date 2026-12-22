@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>019 — Playground editor workspace: visual proposal</title>
+<style>
+  :root{--bg:#101112;--panel:#171819;--raised:#1f2022;--muted:#888b90;--line:#ffffff14;--accent:#8b80f9;--text:#e9e9ed}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#050506;color:var(--text);font:13px Inter,"Segoe UI",Arial,sans-serif;padding:24px}
+  h1{font-size:20px;margin-bottom:6px}
+  h2.cap{font-size:15px;margin:28px 0 4px}
+  p.note{color:var(--muted);max-width:1440px;margin-bottom:10px;line-height:1.5}
+  .screen{position:relative;width:1440px;height:900px;background:var(--bg);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  .top{position:absolute;left:0;right:0;top:0;height:60px;display:flex;align-items:center;gap:10px;padding:0 18px}
+  .rail{position:absolute;left:0;top:60px;bottom:0;width:62px;display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px;color:var(--muted)}
+  .rail span{width:40px;height:40px;display:grid;place-items:center;border-radius:10px}
+  .rail .on{background:#8b80f926;color:var(--text)}
+  .view{position:absolute;left:62px;top:60px;right:14px;bottom:14px;border-radius:14px;overflow:hidden;background:linear-gradient(#7fa7c9 0,#a9c0d4 42%,#9ba2a9 42.3%,#868d94 100%)}
+  .grid{position:absolute;left:0;right:0;bottom:0;top:42%;background:repeating-linear-gradient(90deg,#0000 0 119px,#ffffff1c 119px 120px);transform:perspective(500px) rotateX(48deg);transform-origin:top}
+  .panel{position:absolute;background:#17181af2;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px #0006}
+  .ph{display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;font-weight:600}
+  .grow{flex:1}
+  .btn{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border-radius:8px;background:var(--raised);border:1px solid var(--line);white-space:nowrap}
+  .btn.primary{background:var(--accent);color:#14112b;font-weight:600;border-color:transparent}
+  .btn.icon{width:32px;padding:0;justify-content:center}
+  .btn.on{background:#8b80f933;border-color:#8b80f980}
+  .quiet{color:var(--muted)}
+  .row{display:flex;align-items:center;gap:8px;height:28px;padding:0 10px;border-radius:7px;white-space:nowrap}
+  .row.sel{background:#8b80f929}
+  .row.hov{background:#ffffff0d}
+  .menu{position:absolute;background:#202124;border:1px solid #ffffff24;border-radius:10px;padding:6px;box-shadow:0 16px 40px #000a;z-index:20}
+  .menu small{display:block;color:var(--muted);padding:8px 10px 4px;font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+  .sep{height:1px;background:var(--line);margin:5px 2px}
+  .input{display:flex;align-items:center;gap:7px;height:30px;padding:0 9px;border-radius:8px;background:#0e0f10;border:1px solid #ffffff22;color:var(--muted)}
+  .tag{position:absolute;z-index:30;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#ffb454;color:#241500;font-weight:700;font-size:13px;box-shadow:0 0 0 3px #0008}
+  .tab{display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:8px;color:var(--muted)}
+  .tab.on{background:var(--raised);color:var(--text);border:1px solid var(--line)}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fill,104px);gap:10px;padding:10px;align-content:start}
+  .tile{height:122px;border-radius:9px;border:1px solid var(--line);overflow:hidden;background:#1b1c1e}
+  .tile.sel{border-color:var(--accent);background:#8b80f91f}
+  .thumb{height:84px;display:grid;place-items:center;background:#222427;position:relative}
+  .tile b{display:block;font-weight:500;font-size:12px;padding:4px 7px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tile i{display:block;font-style:normal;color:var(--muted);font-size:11px;padding:0 7px}
+  .sky{background:linear-gradient(#27408a,#e59a73 65%,#40303a)}
+  .brick{background:repeating-linear-gradient(0deg,#0000 0 19px,#0006 19px 21px),repeating-linear-gradient(90deg,#8d4a35 0 38px,#59301f 38px 40px)}
+  .code{display:block;padding:10px;font:9px/13px Consolas,monospace;color:#9fb3d9;white-space:pre;text-align:left;width:100%}
+  .xyz{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+  .num{height:28px;border-radius:7px;background:#0e0f10;border:1px solid var(--line);display:flex;align-items:center;gap:6px;padding-right:6px;overflow:hidden}
+  .num em{font-style:normal;align-self:stretch;width:20px;display:grid;place-items:center;font-size:11px}
+  .x{background:#ff697233}.y{background:#70df8a33}.z{background:#70abff33}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
+  <symbol id="cube" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></symbol>
+  <symbol id="scene" viewBox="0 0 24 24"><path d="M3 18l6-8 4 5 3-3 5 6zM17 6.5a1.5 1.5 0 100 .1"/></symbol>
+  <symbol id="code" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></symbol>
+  <symbol id="term" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM7 9l3 3-3 3M12 15h5"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><path d="M11 18a7 7 0 100-14 7 7 0 000 14zM16 16l4 4"/></symbol>
+  <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><path d="M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 010 7M18 15c2.5.5 4 2.5 4 6"/></symbol>
+  <symbol id="spark" viewBox="0 0 24 24"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+  <symbol id="pen" viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16zM14 7l3 3"/></symbol>
+  <symbol id="square" viewBox="0 0 24 24"><path d="M5 5h14v14H5z"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19L19 5M9 5h10v10"/></symbol>
+  <symbol id="text" viewBox="0 0 24 24"><path d="M5 6h14M12 6v13"/></symbol>
+  <symbol id="cursor" viewBox="0 0 24 24"><path d="M5 4l14 6-6 2-2 6z"/></symbol>
+  <symbol id="undo" viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 016 6"/></symbol>
+  <symbol id="camera" viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3zM12 16a3 3 0 100-6 3 3 0 000 6z"/></symbol>
+  <symbol id="light" viewBox="0 0 24 24"><path d="M12 16a4 4 0 100-8 4 4 0 000 8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></symbol>
+  <symbol id="audio" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><path d="M5 12h.1M12 12h.1M19 12h.1"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1"/></symbol>
+  <symbol id="apps" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></symbol>
+</svg>
+
+<h1>Playground editor — визуальное предложение (пункты 2–7)</h1>
+<p class="note">Макет на текущей тёмной теме WebUI. Это не рабочий интерфейс: картинки превью и значения условные. Оранжевые кружки соответствуют номерам из вашего списка.</p>
+
+<!-- ============ SCREEN A ============ -->
+<h2 class="cap">A. Нижний док «Project / Console», превью ассетов, выбор сцены, кредиты</h2>
+<p class="note">Док стоит там же, где консоль, и сдвигает вьюпорт-панели вверх, а не накрывает их. Высота меняется перетаскиванием верхней кромки. Двойной клик: сцена открывается, скрипт открывается в редакторе кода, остальное показывается в просмотре. Перетаскивание на сцену или «Add to scene» создаёт объект.</p>
+<div class="screen">
+  <div class="top">
+    <svg class="i" style="width:24px;height:24px"><use href="#spark"/></svg>
+    <span class="quiet">My projects</span><svg class="i quiet"><use href="#right"/></svg><b>3D Starter</b>
+    <span class="quiet" style="margin-left:14px">● Saved</span>
+    <span class="btn on" style="margin-left:20px"><svg class="i"><use href="#scene"/></svg>Main.ascn<svg class="i"><use href="#down"/></svg></span>
+    <span class="grow"></span>
+    <span class="btn" title="Ada AI credits"><svg class="i" style="color:var(--accent)"><use href="#spark"/></svg>412 / 500 credits</span>
+    <span class="btn"><svg class="i"><use href="#users"/></svg>Session</span>
+    <span class="btn"><svg class="i"><use href="#pen"/></svg>Annotate</span>
+    <span class="btn primary"><svg class="i"><use href="#play"/></svg>Run</span>
+  </div>
+  <div class="rail"><span><svg class="i"><use href="#apps"/></svg></span><span class="on"><svg class="i"><use href="#cube"/></svg></span><span><svg class="i"><use href="#folder"/></svg></span><span><svg class="i"><use href="#code"/></svg></span><span><svg class="i"><use href="#spark"/></svg></span></div>
+  <div class="view">
+    <div class="grid"></div>
+    <svg style="position:absolute;left:575px;top:140px" width="180" height="270" viewBox="0 0 180 270">
+      <g stroke="#d1c7ff" fill="none"><path d="M35 40h110v190H35zM55 25h110v190H55zM35 40l20-15M145 40l20-15M35 230l20-15M145 230l20-15"/></g>
+      <g fill="#c79a3e"><circle cx="100" cy="75" r="14"/><path d="M82 92h36l8 62h-12l-6-40v108h-12v-70h-3v70H81V114l-6 40H63z"/></g>
+      <path d="M100 225h58" stroke="#ff6972" stroke-width="3"/><path d="M100 225v-55" stroke="#70df8a" stroke-width="3"/><path d="M100 225l-35 25" stroke="#70abff" stroke-width="3"/>
+    </svg>
+
+    <div class="panel" style="left:10px;top:10px;width:290px;height:480px">
+      <div class="ph">Assistant</div><p class="quiet" style="padding:0 12px">Describe your game or select the object you want to change.</p>
+      <div class="input" style="position:absolute;left:10px;right:10px;bottom:10px;height:70px;align-items:flex-start;padding-top:10px">What would you like to create or change?</div>
+    </div>
+    <div class="panel" style="right:10px;top:10px;width:260px;height:480px;overflow:hidden">
+      <div class="ph">Scene objects<span class="grow"></span><span class="btn icon"><svg class="i"><use href="#plus"/></svg></span></div>
+      <div style="padding:0 6px">
+        <div class="row"><svg class="i"><use href="#camera"/></svg>Camera</div>
+        <div class="row sel"><svg class="i"><use href="#cube"/></svg>Player</div>
+        <div class="row" style="padding-left:28px"><svg class="i"><use href="#cube"/></svg>Mannequin</div>
+        <div class="row"><svg class="i"><use href="#light"/></svg>Sun</div>
+        <div class="row"><svg class="i"><use href="#cube"/></svg>Ground</div>
+      </div>
+      <div class="sep"></div>
+      <div class="ph">Transform</div>
+      <div style="padding:0 10px" class="xyz"><div class="num"><em class="x">X</em>0</div><div class="num"><em class="y">Y</em>0</div><div class="num"><em class="z">Z</em>0</div></div>
+      <div style="padding:12px 10px"><span class="btn" style="width:100%;justify-content:center"><svg class="i"><use href="#plus"/></svg>Add component</span></div>
+    </div>
+
+    <div class="panel" style="left:50%;transform:translateX(-50%);bottom:332px;height:44px;display:flex;gap:6px;align-items:center;padding:0 8px">
+      <span class="btn icon"><svg class="i"><use href="#camera"/></svg></span><span class="btn icon on"><svg class="i"><use href="#cursor"/></svg></span><span class="btn icon"><svg class="i"><use href="#undo"/></svg></span><span class="btn icon"><svg class="i"><use href="#cube"/></svg></span>
+    </div>
+
+    <!-- dock -->
+    <div class="panel" style="left:10px;right:10px;bottom:10px;height:312px">
+      <div class="ph" style="border-bottom:1px solid var(--line);height:44px">
+        <span class="tab on"><svg class="i"><use href="#folder"/></svg>Project</span>
+        <span class="tab"><svg class="i"><use href="#term"/></svg>Console</span>
+        <span class="grow"></span>
+        <span class="input" style="width:220px;font-weight:400"><svg class="i"><use href="#search"/></svg>Search files</span>
+        <span class="btn icon on" title="Grid view"><svg class="i"><use href="#apps"/></svg></span>
+        <span class="btn icon" title="List view"><svg class="i"><use href="#list"/></svg></span>
+        <span class="btn"><svg class="i"><use href="#upload"/></svg>Upload</span>
+        <span class="btn icon" title="Hide dock"><svg class="i"><use href="#close"/></svg></span>
+      </div>
+      <div style="display:flex;height:266px">
+        <div style="width:210px;border-right:1px solid var(--line);padding:8px 6px">
+          <div class="row"><svg class="i"><use href="#down"/></svg><svg class="i"><use href="#folder"/></svg>3D Starter</div>
+          <div class="row sel" style="padding-left:26px"><svg class="i"><use href="#down"/></svg><svg class="i"><use href="#folder"/></svg>Assets</div>
+          <div class="row" style="padding-left:52px"><svg class="i"><use href="#folder"/></svg>Models</div>
+          <div class="row" style="padding-left:52px"><svg class="i"><use href="#folder"/></svg>Scenes</div>
+          <div class="row" style="padding-left:26px"><svg class="i"><use href="#right"/></svg><svg class="i"><use href="#folder"/></svg>Sources</div>
+          <div class="row" style="padding-left:26px"><svg class="i"><use href="#right"/></svg><svg class="i"><use href="#folder"/></svg>Docs</div>
+          <div class="row" style="padding-left:26px"><svg class="i"><use href="#right"/></svg><svg class="i"><use href="#folder"/></svg>.ada</div>
+          <div class="row" style="padding-left:50px"><svg class="i"><use href="#file"/></svg>AGENTS.md</div>
+        </div>
+        <div class="grow">
+          <div class="quiet" style="padding:9px 12px 0">Assets</div>
+          <div class="tiles">
+            <div class="tile"><div class="thumb"><svg class="i" style="width:32px;height:32px"><use href="#folder"/></svg></div><b>Models</b><i>1 file</i></div>
+            <div class="tile"><div class="thumb"><svg class="i" style="width:32px;height:32px"><use href="#folder"/></svg></div><b>Scenes</b><i>2 files</i></div>
+            <div class="tile sel"><div class="thumb"><svg width="60" height="78" viewBox="55 55 90 175"><g fill="#c79a3e"><circle cx="100" cy="75" r="14"/><path d="M82 92h36l8 62h-12l-6-40v108h-12v-70h-3v70H81V114l-6 40H63z"/></g></svg></div><b>Mannequin.glb</b><i>1.3 MB</i></div>
+            <div class="tile"><div class="thumb sky"></div><b>sky.png</b><i>240 KB</i></div>
+            <div class="tile"><div class="thumb brick"></div><b>brick.jpg</b><i>88 KB</i></div>
+            <div class="tile"><div class="thumb"><svg width="84" height="44" viewBox="0 0 84 44" stroke="#8b80f9" stroke-width="3"><path d="M4 20v4M10 14v16M16 6v32M22 16v12M28 10v24M34 2v40M40 14v16M46 18v8M52 8v28M58 15v14M64 19v6M70 12v20M76 18v8"/></svg></div><b>jump.wav</b><i>0:01 · 64 KB</i></div>
+            <div class="tile"><div class="thumb"><span class="code">func update(context) {
+  var move = input.axis();
+  position += move;
+}</span></div><b>ThirdPerson.ada</b><i>3 KB</i></div>
+            <div class="tile"><div class="thumb"><svg class="i" style="width:32px;height:32px;color:#9bafdf"><use href="#scene"/></svg></div><b>Main.ascn</b><i>startup scene</i></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="menu" style="left:226px;top:2px;width:250px">
+      <small>Scenes</small>
+      <div class="row sel"><svg class="i"><use href="#scene"/></svg>Main.ascn<span class="grow"></span><span class="quiet">startup</span></div>
+      <div class="row hov"><svg class="i"><use href="#scene"/></svg>Level2.ascn<span class="grow"></span><svg class="i"><use href="#more"/></svg></div>
+      <div class="sep"></div>
+      <div class="row"><svg class="i"><use href="#plus"/></svg>New scene</div>
+      <div class="row"><svg class="i"><use href="#play"/></svg>Set as startup scene</div>
+    </div>
+  </div>
+  <span class="tag" style="left:490px;top:45px">7</span>
+  <span class="tag" style="left:962px;top:2px">5</span>
+  <span class="tag" style="left:62px;top:564px">2</span>
+  <span class="tag" style="left:530px;top:640px">4</span>
+</div>
+
+<!-- ============ SCREEN B ============ -->
+<h2 class="cap">B. Добавление объектов и компонентов вручную</h2>
+<p class="note">«+» в списке объектов открывает меню типов. «Add component» в инспекторе — поиск по компонентам, которые умеет веб-плеер, и по компонентам из ваших скриптов. У каждого компонента есть меню с удалением. Всё отменяется обычным Undo.</p>
+<div class="screen" style="height:640px">
+  <div class="panel" style="left:20px;top:20px;width:290px;height:600px">
+    <div class="ph">Scene objects<span class="grow"></span><span class="btn icon on"><svg class="i"><use href="#plus"/></svg></span></div>
+    <div style="padding:0 6px">
+      <div class="row"><svg class="i"><use href="#camera"/></svg>Camera</div>
+      <div class="row sel"><svg class="i"><use href="#cube"/></svg>Player</div>
+      <div class="row"><svg class="i"><use href="#light"/></svg>Sun</div>
+      <div class="row"><svg class="i"><use href="#cube"/></svg>Ground</div>
+    </div>
+  </div>
+  <div class="menu" style="left:270px;top:60px;width:230px">
+    <small>Add object</small>
+    <div class="row"><svg class="i"><use href="#square"/></svg>Empty</div>
+    <div class="row hov"><svg class="i"><use href="#cube"/></svg>Cube</div>
+    <div class="row"><svg class="i"><use href="#cube"/></svg>Sphere</div>
+    <div class="row"><svg class="i"><use href="#cube"/></svg>Plane</div>
+    <div class="sep"></div>
+    <div class="row"><svg class="i"><use href="#light"/></svg>Directional light</div>
+    <div class="row"><svg class="i"><use href="#light"/></svg>Point light</div>
+    <div class="row"><svg class="i"><use href="#camera"/></svg>Camera</div>
+    <div class="row"><svg class="i"><use href="#audio"/></svg>Audio source</div>
+    <div class="sep"></div>
+    <div class="row"><svg class="i"><use href="#folder"/></svg>From project asset…</div>
+  </div>
+
+  <div class="panel" style="left:560px;top:20px;width:320px;height:600px">
+    <div class="ph">Player<span class="grow"></span><span class="btn icon"><svg class="i"><use href="#close"/></svg></span></div>
+    <div style="padding:0 12px">
+      <div class="row" style="padding:0"><svg class="i"><use href="#down"/></svg><b>Transform</b><span class="grow"></span><svg class="i quiet"><use href="#more"/></svg></div>
+      <div class="xyz"><div class="num"><em class="x">X</em>0</div><div class="num"><em class="y">Y</em>0</div><div class="num"><em class="z">Z</em>0</div></div>
+      <div class="sep" style="margin:12px 0"></div>
+      <div class="row" style="padding:0"><svg class="i"><use href="#down"/></svg><b>PlayerState</b><span class="quiet">script</span><span class="grow"></span><span class="btn icon on"><svg class="i"><use href="#more"/></svg></span></div>
+      <div class="row" style="padding:0"><span class="quiet" style="width:90px">speed</span><div class="num grow" style="padding-left:8px">4.5</div></div>
+      <span class="btn on" style="width:100%;justify-content:center;margin-top:14px"><svg class="i"><use href="#plus"/></svg>Add component</span>
+    </div>
+  </div>
+  <div class="menu" style="left:800px;top:178px;width:150px"><div class="row"><svg class="i"><use href="#undo"/></svg>Reset</div><div class="row hov" style="color:#ff8b93"><svg class="i"><use href="#close"/></svg>Remove</div></div>
+  <div class="menu" style="left:900px;top:240px;width:320px">
+    <div class="input" style="color:var(--text);border-color:var(--accent);margin-bottom:4px"><svg class="i quiet"><use href="#search"/></svg>li<span style="width:1px;height:16px;background:#fff"></span></div>
+    <small>Engine</small>
+    <div class="row hov"><svg class="i"><use href="#light"/></svg>Point light</div>
+    <div class="row"><svg class="i"><use href="#light"/></svg>Directional light</div>
+    <small>Project scripts</small>
+    <div class="row"><svg class="i"><use href="#code"/></svg>LightFlicker</div>
+    <small>Already added</small>
+    <div class="row quiet">Transform</div>
+  </div>
+  <span class="tag" style="left:236px;top:6px">3</span>
+</div>
+
+<!-- ============ SCREEN C ============ -->
+<h2 class="cap">C. Аннотации: рисование поверх кадра</h2>
+<p class="note">«Annotate» замораживает текущий кадр. Рисуете пером, рамкой, стрелкой или подписываете текстом. «Attach to chat» кладёт кадр вместе с рисунком в черновик сообщения — отправка только по Send. Выбор объекта кликом сохраняется инструментом-курсором.</p>
+<div class="screen" style="height:640px">
+  <div class="view" style="left:14px;top:14px">
+    <div class="grid"></div>
+    <svg style="position:absolute;left:600px;top:150px" width="120" height="240" viewBox="55 55 90 175"><g fill="#c79a3e"><circle cx="100" cy="75" r="14"/><path d="M82 92h36l8 62h-12l-6-40v108h-12v-70h-3v70H81V114l-6 40H63z"/></g></svg>
+    <svg style="position:absolute;left:0;top:0" width="1412" height="612" fill="none" stroke="#ff5d6c" stroke-width="4" stroke-linecap="round">
+      <path d="M850 380c-40-40 20-95 80-75 70 24 70 100 5 112-55 10-110-12-85-37"/>
+      <path d="M740 300l85 55M825 355l-24-4M825 355l-12-21"/>
+      <rect x="260" y="330" width="220" height="110" rx="4"/>
+      <text x="850" y="290" fill="#ff5d6c" stroke="none" font-size="22" font-weight="600">сюда ящик</text>
+    </svg>
+    <div class="panel" style="left:50%;transform:translateX(-50%);top:14px;height:46px;display:flex;gap:6px;align-items:center;padding:0 8px">
+      <span class="btn icon" title="Select object"><svg class="i"><use href="#cursor"/></svg></span>
+      <span class="btn icon on" title="Pen"><svg class="i"><use href="#pen"/></svg></span>
+      <span class="btn icon" title="Rectangle"><svg class="i"><use href="#square"/></svg></span>
+      <span class="btn icon" title="Arrow"><svg class="i"><use href="#arrow"/></svg></span>
+      <span class="btn icon" title="Text"><svg class="i"><use href="#text"/></svg></span>
+      <span style="width:20px;height:20px;border-radius:50%;background:#ff5d6c;box-shadow:0 0 0 2px #fff;margin:0 4px"></span>
+      <span style="width:20px;height:20px;border-radius:50%;background:#ffd23f;margin:0 4px"></span>
+      <span style="width:20px;height:20px;border-radius:50%;background:#53b7ff;margin:0 4px"></span>
+      <span class="btn icon" title="Undo stroke"><svg class="i"><use href="#undo"/></svg></span>
+      <span class="btn">Clear</span>
+      <span class="btn icon" title="Cancel (Esc)"><svg class="i"><use href="#close"/></svg></span>
+    </div>
+    <div class="panel" style="left:50%;transform:translateX(-50%);bottom:14px;width:620px;display:flex;gap:8px;padding:8px">
+      <div class="input grow" style="height:32px">What should change?</div>
+      <span class="btn primary">Attach to chat</span>
+    </div>
+  </div>
+  <span class="tag" style="left:440px;top:22px">6</span>
+</div>
+</body>
+</html>

@@ -15,12 +15,15 @@ ERROR = 'Local Codex request failed. Check the development server log.'
 
 
 class CodexError(RuntimeError):
-    pass
+    def __init__(self, message, *, code=None):
+        super().__init__(message)
+        self.code = code
 
 
 class Client:
-    def __init__(self, executable, cwd):
+    def __init__(self, executable, cwd, stop=None):
         self.cwd = str(cwd)
+        self.stop = stop
         self.process = subprocess.Popen([str(executable), 'app-server', '--listen', 'stdio://'],
                                         cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.DEVNULL, text=True, bufsize=1)
@@ -69,14 +72,28 @@ class Client:
         return value
 
     def rpc(self, method, params):
+        cancelling_login = method == 'account/login/cancel'
+        deadline = time.monotonic() + (.5 if cancelling_login else 45)
+        interruptible = self.stop is not None and not cancelling_login
         self.counter += 1
         request_id = self.counter
         self.send({'id': request_id, 'method': method, 'params': params})
         while True:
-            value = self.read()
+            if interruptible and self.stop.is_set():
+                raise InterruptedError('Codex request cancelled')
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError('Codex did not reply')
+            try:
+                value = self.read(min(.25, remaining) if interruptible else remaining)
+            except TimeoutError:
+                if interruptible:
+                    continue
+                raise
             if value.get('id') == request_id and 'method' not in value:
                 if 'error' in value:
-                    raise CodexError(value['error'].get('message', 'Codex RPC failed'))
+                    error = value['error']
+                    raise CodexError(error.get('message', 'Codex RPC failed'), code=error.get('code'))
                 return value['result']
             self.events.append(value)
 
@@ -143,12 +160,14 @@ class Bridge:
         self.completion_active = threading.BoundedSemaphore(1)
         self.completion_efforts = {}
 
-    def catalog(self):
-        with Client(self.executable, self.directory) as client:
-            account = client.rpc('account/read', {'refreshToken': False})
-            if (account.get('account') or {}).get('type') != 'chatgpt':
-                raise CodexError('Sign in to Codex with ChatGPT using codex login')
-            result = client.rpc('model/list', {'limit': 100})
+    def catalog(self, client=None):
+        if client is None:
+            with Client(self.executable, self.directory) as connected:
+                return self.catalog(connected)
+        account = client.rpc('account/read', {'refreshToken': False})
+        if (account.get('account') or {}).get('type') != 'chatgpt':
+            raise CodexError('Local Codex requires a ChatGPT sign-in')
+        result = client.rpc('model/list', {'limit': 100})
         entries = sorted(result['data'], key=lambda m: not m.get('isDefault'))
         self.completion_efforts = {entry['model']: next((effort for effort in ('low', 'minimal', 'none')
             if effort in [(option.get('reasoningEffort') if isinstance(option, dict) else option) for option in (entry.get('supportedReasoningEfforts') or [])]), None) for entry in entries}
@@ -221,10 +240,11 @@ class Bridge:
             self.active.release()
 
 
-def upstream(handler, path):
+def upstream(handler, path, headers=None):
     """Use real Identity admission; never turn the CLI into an unauthenticated route."""
     connection = http.client.HTTPConnection('127.0.0.1', 28081, timeout=15)
-    headers = {key: handler.headers[key] for key in ['Authorization', 'Cookie'] if handler.headers.get(key)}
+    if headers is None:
+        headers = {key: handler.headers[key] for key in ['Authorization', 'Cookie'] if handler.headers.get(key)}
     try:
         connection.request('GET', path, headers=headers)
         response = connection.getresponse()
@@ -233,11 +253,11 @@ def upstream(handler, path):
         connection.close()
 
 
-def handle(handler, bridge, provider, origin):
+def handle(handler, bridge, provider, origin, owner=None):
     path = handler.path.split('?', 1)[0]
     if path == '/v1/ai/complete':
         from dev_completion import handle_completion
-        return handle_completion(handler, bridge, origin)
+        return handle_completion(handler, bridge, origin, owner)
     if path not in ('/v1/ai/providers', '/v1/ai/generate'):
         return False
     # Inspect a bounded body only on generate. All other providers retain Cloud routing.
@@ -269,6 +289,11 @@ def handle(handler, bridge, provider, origin):
         handler.send_header('Content-Type', 'application/json')
         handler.end_headers()
         handler.wfile.write(data)
+        return True
+    if owner is not None and json.loads(data).get('id') != owner:
+        if body is None:
+            return False
+        handler.send_error(403)
         return True
     if body is None:
         connection = http.client.HTTPConnection('127.0.0.1', 28090, timeout=15)

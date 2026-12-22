@@ -23,8 +23,8 @@ struct EditorPanelLayoutTests {
         let container = makeContainer(
             EditorPreviewPanelsLayout(state: state) {
                 PanelLayoutProbe(counter: builds).accessibilityIdentifier("editor")
-                Color.clear
                 PanelLayoutProbe(counter: builds).accessibilityIdentifier("preview")
+                Color.clear
             }
         )
         let original = try container.uiNode(matching: .accessibilityIdentifier("preview"))

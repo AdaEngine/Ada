@@ -1,0 +1,7 @@
+# Implementation Plan — Prefab Tabs and Entity Colors
+
+Use the native scene workbench and shared AdaUI Hierarchy. Resolve authored references with the scene loader relative to the owning document, then enforce the project asset boundary for all forms. Reuse the normal document factory and workbench tab selection. Preserve the active tab and report localized errors on failed navigation. Use the existing tab bar on desktop, and use workbench scene tabs in the single-file mobile and spatial hierarchy hosts.
+
+Store an optional string color token on each authored entity, with a typed presentation palette. Unknown tokens retain default appearance and survive re-encoding. Use the workbench Edit/Undo/Redo path and both normal scene encodings. Keep color metadata outside the runtime component dictionaries. Keep the existing row-use cache keyed by values that affect row rendering. Use the existing hover button style, Material Symbols, context submenus and editor theme color roles. Keep touch actions at least 44 pt.
+
+Validate through a fixture with two references to one prefab, a separate prefab, and an ordinary entity. Exercise canonical navigation, failed references, repeated opening after editing, color save/reopen, Undo/Redo, unknown tokens, and instance-local ownership. Inspect the released Windows UI at normal and narrow sizes and report unavailable Apple and Android checks. Update Editor Guide, preserve its existing README link, regenerate the offline catalog and run the documentation and localization checks. Record TDD and request independent review.

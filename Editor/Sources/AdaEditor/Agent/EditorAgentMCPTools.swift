@@ -47,9 +47,12 @@ final class EditorAgentMCPTools {
     private init() {}
 
     func activate(_ viewModel: EditorViewModel) {
-        if self.viewModel !== viewModel { workspaceGeneration &+= 1 }
+        if self.viewModel !== viewModel {
+            workspaceGeneration &+= 1
+            EditorAgentGravityMCPTools.shared.drafts.reset()
+        }
         self.viewModel = viewModel
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(Linux)
         EditorCLIWorkspaceServer.shared.start(for: viewModel)
         #endif
     }
@@ -59,8 +62,9 @@ final class EditorAgentMCPTools {
             return
         }
         workspaceGeneration &+= 1
+        EditorAgentGravityMCPTools.shared.drafts.reset()
         self.viewModel = nil
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(Linux)
         EditorCLIWorkspaceServer.shared.stop()
         #endif
     }
@@ -161,6 +165,9 @@ final class EditorAgentMCPTools {
     }
 
     func handle(name: String, arguments: [String: Value]) -> CallTool.Result? {
+        if EditorAgentTweakTools.contains(name) {
+            return EditorAgentTweakTools.handle(name: name, arguments: arguments, viewModel: viewModel, allowsChanges: allowsExternalInvocations)
+        }
         do {
             let result: String
             switch name {

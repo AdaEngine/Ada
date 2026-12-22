@@ -72,7 +72,8 @@
         private let logger = Logger(label: "org.adaengine.browser")
         private var isRunning = false
         private var isFrameUpdateInFlight = false
-        private var animationFrameClosure: JSClosure?
+        private var animationFrame: (id: Double, callback: JSOneshotClosure)?
+        private var pacing = BrowserFramePacing()
 
         init(appWorlds: AppWorlds) {
             self.appWorlds = appWorlds
@@ -89,7 +90,12 @@
 
         func stop() {
             isRunning = false
-            animationFrameClosure = nil
+            if let animationFrame {
+                _ = JSObject.global.window.cancelAnimationFrame(animationFrame.id)
+                animationFrame.callback.release()
+                self.animationFrame = nil
+            }
+            pacing = BrowserFramePacing()
         }
 
         private func scheduleNextFrame() {
@@ -97,30 +103,35 @@
                 return
             }
 
-            let closure = JSClosure { [weak self] _ in
+            let callback = JSOneshotClosure { [weak self] arguments in
                 guard let self else {
                     return .undefined
                 }
 
                 MainActor.assumeIsolated {
-                    self.animationFrameDidFire()
+                    self.animationFrameDidFire(at: arguments.first?.number)
                 }
 
                 return .undefined
             }
 
-            animationFrameClosure = closure
-            _ = JSObject.global.window.requestAnimationFrame(closure)
+            guard let id = JSObject.global.window.requestAnimationFrame(callback).number else {
+                callback.release()
+                return
+            }
+            animationFrame = (id, callback)
         }
 
-        private func animationFrameDidFire() {
+        private func animationFrameDidFire(at timestamp: Double?) {
+            animationFrame = nil
             guard isRunning else {
                 return
             }
 
             scheduleNextFrame()
 
-            guard !isFrameUpdateInFlight else {
+            guard !isFrameUpdateInFlight,
+                  pacing.shouldUpdate(at: timestamp, policy: appWorlds.getResource(ApplicationFramePacing.self)) else {
                 return
             }
 
@@ -144,9 +155,43 @@
                 try await appWorlds.update()
             } catch {
                 logger.error("Browser frame failed: \(error)")
-                isRunning = false
+                stop()
                 onFatalError?(error)
             }
+        }
+    }
+
+    /// Preserves the requested update rate on displays whose refresh rate differs from it.
+    struct BrowserFramePacing {
+        private var frameInterval: Double?
+        private var nextUpdateTime: Double?
+
+        mutating func shouldUpdate(at timestamp: Double?, policy: ApplicationFramePacing?) -> Bool {
+            guard let timestamp, timestamp.isFinite, let policy else {
+                frameInterval = nil
+                nextUpdateTime = nil
+                return true
+            }
+            // RAF timestamps are milliseconds. Use the configured fallback rate because browsers
+            // do not provide the display's maximum refresh rate.
+            let interval = 1_000 / Double(max(1, policy.maximumFramesPerSecond))
+            if frameInterval != interval {
+                frameInterval = interval
+                nextUpdateTime = nil
+            }
+            if let deadline = nextUpdateTime {
+                // Browsers can quantize animation timestamps. Accept small rounding differences
+                // without letting the tolerance consume a significant part of a fast interval.
+                let tolerance = min(2, interval / 4)
+                guard timestamp >= deadline - tolerance else {
+                    return false
+                }
+                // Preserve phase at non-integer refresh ratios and drop missed ticks after a stall.
+                nextUpdateTime = timestamp < deadline + interval ? deadline + interval : timestamp + interval
+            } else {
+                nextUpdateTime = timestamp + interval
+            }
+            return true
         }
     }
 #endif

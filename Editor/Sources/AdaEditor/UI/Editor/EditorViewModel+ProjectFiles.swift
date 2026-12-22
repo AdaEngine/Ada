@@ -17,6 +17,14 @@ extension EditorViewModel {
             return
         }
 
+        #if os(macOS) || os(Windows) || os(Linux)
+            if EditorShaderSession.accepts(item.title), let url = fileURL(for: item), let root = projectAssetsURL, item.assetRoot != nil {
+                projectSidebar.select(item)
+                showShader(url, root: root)
+                return
+            }
+        #endif
+
         if interface.mode == .agent {
             interface.showsArtifact = true
         }
@@ -186,6 +194,7 @@ extension EditorViewModel {
         let assetsURL = Self.assetsDirectoryURL(for: projectURL, fileManager: fileManager)
         do {
             try fileManager.createDirectory(at: assetsURL, withIntermediateDirectories: true)
+            var shader: URL?
             for sourceURL in sourceURLs {
                 let destinationURL: URL
                 if EditorSpineAssetImporter.accepts(sourceURL) {
@@ -196,6 +205,9 @@ extension EditorViewModel {
                     destinationURL = uniqueAssetDestinationURL(for: sourceURL, in: assetsURL)
                     try fileManager.copyItem(at: sourceURL, to: destinationURL)
                 }
+                #if os(macOS) || os(Windows) || os(Linux)
+                    if EditorShaderSession.accepts(destinationURL.lastPathComponent) { shader = destinationURL }
+                #endif
                 appendOutput("Imported asset \(sourceURL.lastPathComponent) -> \(relativeProjectPath(for: destinationURL.path))")
             }
             try ensureAssetResourcesInManifest(projectURL: projectURL)
@@ -203,6 +215,9 @@ extension EditorViewModel {
                 workbench.achievements?.record([.firstImport: 1])
             }
             refreshProjectFiles(logsRefresh: false)
+            #if os(macOS) || os(Windows) || os(Linux)
+                if let shader { showShader(shader, root: assetsURL) }
+            #endif
             refreshSourceControl()
         } catch {
             appendOutput("Asset import failed: \(error.localizedDescription)")
@@ -304,13 +319,28 @@ extension EditorViewModel {
                 }
                 do {
                     let content = try String(contentsOf: changedURL, encoding: .utf8)
+                    let shared = content.utf8.elementsEqual(textDocument.content.utf8)
+                        ? nil : EditorSessionController.shared.replaceHostText(textDocument, in: workbench, with: content)
+                    if shared == false {
+                        workbench.updateTextDocument(id: textDocument.id) { updatedDocument in
+                            updatedDocument.errorMessage = L10n.tr("The shared text changed. Review it again.")
+                        }
+                        continue
+                    }
                     workbench.uiSceneModels[textDocument.id]?.reload(content: content)
                     workbench.updateTextDocument(id: textDocument.id) { updatedDocument in
-                        updatedDocument.content = content
+                        if shared == nil {
+                            updatedDocument.content = content
+                        }
                         updatedDocument.lastSavedContent = content
+                        updatedDocument.isDirty = !updatedDocument.content.utf8.elementsEqual(content.utf8)
                         updatedDocument.isReadOnly = Self.isSymbolicLink(at: changedURL)
                         updatedDocument.errorMessage = nil
-                        updatedDocument.statusMessage = updatedDocument.isReadOnly ? "Read-only: symbolic link" : "Reloaded"
+                        if updatedDocument.isReadOnly {
+                            updatedDocument.statusMessage = "Read-only: symbolic link"
+                        } else {
+                            updatedDocument.statusMessage = updatedDocument.isDirty ? "Edited" : "Reloaded"
+                        }
                     }
                 } catch {
                     workbench.updateTextDocument(id: textDocument.id) { updatedDocument in

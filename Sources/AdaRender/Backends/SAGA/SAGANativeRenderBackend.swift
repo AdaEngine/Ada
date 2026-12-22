@@ -205,8 +205,8 @@
             let lifetime: (any Sendable)?
             let waitsForPresentation: Bool
             let limitsQueuedPresentations: Bool
-            var presentationCallbacks: SAGAWindow.PresentationCallbacks? = nil
-            var attachmentFailed: (@MainActor @Sendable (any Error) -> Void)? = nil
+            var presentationCallbacks: SAGAWindow.PresentationCallbacks?
+            var attachmentFailed: (@MainActor @Sendable (any Error) -> Void)?
             #if os(Windows)
                 guard let nativeSurface = surface as? WindowsSurface else { throw SetupError.unsupportedWindow }
                 target = unsafe .win32(

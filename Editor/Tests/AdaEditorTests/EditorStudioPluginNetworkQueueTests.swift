@@ -38,7 +38,7 @@ struct EditorStudioPluginNetworkQueueTests {
             "options": .object(["length": .number(8)])
         ])
         let first = try await fixture.queue.submit(download) { event in events.withLock { $0.append(event) } }
-        try await QueueFixtureProtocol.waitForStall()
+        try await fixture.waitForBytes(4, in: first)
         try await fixture.queue.submit(.object(["kind": .string("pause"), "id": .string("model")])) { _ in }
         #expect(await fixture.queue.snapshot(first)?.status == .paused)
         QueueFixtureProtocol.reset(.resume)
@@ -218,6 +218,16 @@ private struct QueueFixture {
 
     func remove() { try? FileManager.default.removeItem(at: root) }
 
+    func waitForBytes(_ count: Int64, in job: UUID) async throws {
+        for _ in 0..<500 {
+            if let bytes = await queue.snapshot(job)?.bytes, bytes >= count {
+                return
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        _ = try #require(await queue.snapshot(job)?.bytes == count)
+    }
+
     /// Waits for the job to finish and, when given, for its terminal event to reach the main-actor handler.
     func waitForTerminal(_ job: UUID, events: NetworkEventLog? = nil) async throws {
         for _ in 0..<500 {
@@ -275,10 +285,10 @@ private final class QueueFixtureProtocol: URLProtocol {
         case .json:
             respond(url, status: 200, headers: ["Content-Type": "application/json"], body: Data(#"{"assets":[]}"#.utf8), finish: true)
         case .stallAfterHalf:
-            respond(url, status: 200, headers: ["Content-Length": "8", "ETag": "\"model-v1\""], body: Data([0, 1, 2, 3]), finish: false)
+            respond(url, status: 200, headers: ["Content-Type": "application/octet-stream", "Content-Length": "8", "ETag": "\"model-v1\""], body: Data([0, 1, 2, 3]), finish: false)
             Self.state.withLock { $0.stalled = true }
         case .resume:
-            let headers = ["Content-Length": "4", "Content-Range": "bytes 4-7/8", "ETag": "\"model-v1\""]
+            let headers = ["Content-Type": "application/octet-stream", "Content-Length": "4", "Content-Range": "bytes 4-7/8", "ETag": "\"model-v1\""]
             respond(url, status: 206, headers: headers, body: Data([4, 5, 6, 7]), finish: true)
         }
     }

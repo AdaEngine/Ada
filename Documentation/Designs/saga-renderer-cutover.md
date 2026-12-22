@@ -42,3 +42,13 @@ Existing scenes, built-in materials and editable Shader Graphs retain their beha
 ## User documentation
 
 Update the discoverable [WESL shaders article](../../Sources/AdaEngine/AdaEngine.docc/Articles/Developers/WESLShaders.md), linked from the [AdaEngine DocC catalog](../../Sources/AdaEngine/AdaEngine.docc/AdaEngine.md), and the [tooling and export guide](../Tooling.md). Include a GLSL-to-WESL material example, Shader Graph rebaking instructions, and platform setup and export commands. Compile the shader example, run the documented export commands, and check DocC links and navigation before review.
+
+## 2D camera post-effects
+
+A window-backed SDR 2D camera can select one linked fragment. AdaCorePipelines orders the main draw, optional 2D lighting, viewport resolution, effect, UI and presentation. Only an opted-in view needs an effect destination and, when scaling, a separate resolved source. The HUD stays outside the sampled image. Camera-local coordinates begin at the top left. The native WESL and Godot screen import paths share the SAGA artifact and runtime. See the [camera contract](../../specs/032-camera-post-effects/spec.md) for mode exclusions and evidence requirements.
+
+## Studio source shaders
+
+Studio owns the editable .gdshader and .wesl source, explicit Sprite or 2D Camera target, dependency fingerprint and component overrides. A Sprite WESL root supplies sprite(uv, tint). Its generated adapter uses transformed atlas UVs, bounded texture sampling and straight tint. The host baker validates both sprite layouts through SAGA. Camera roots supply effect(uv) and use the existing scene pass. Both formats produce the same target-specific assets.
+
+Only a successful explicit import publishes a validated project dependency. The scene viewport can temporarily resolve an unsaved program for a matching reference. Play and exported games load the saved .canvasmaterial or .cameraeffect and never need the host toolchain. See the [Studio shader guide](../../Editor/Documentation/ShaderEditor.md) and [authoring contract](../../specs/033-studio-godot-shaders/spec.md).

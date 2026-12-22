@@ -10,8 +10,8 @@ extension EditorAdaScriptResolvedRuntimePlugins {
         )
     }
 
-    func audioPlugin() -> AudioPlugin {
-        AudioPlugin(masterVolume: Float(audio.masterVolume))
+    func audioPlugin(isolatedOutput: Bool = false) -> AudioPlugin {
+        AudioPlugin(outputGain: Float(audio.masterVolume), isolatedOutput: isolatedOutput)
     }
 
     /// The window-level upscaling mode, or `nil` to keep the platform default.

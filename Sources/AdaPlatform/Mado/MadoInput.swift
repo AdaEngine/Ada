@@ -19,7 +19,9 @@ final class MadoInput {
     private var states: [RID: WindowState] = [:]
 
     func receive(_ event: Mado.WindowEvent, window: RID, scale: Float, captured: Bool, input: Ref<Input>?) {
-        guard let input else { return }
+        guard let input else {
+            return
+        }
         var state = states[window] ?? WindowState()
         defer { states[window] = state }
         let time = Float(Time.absolute)
@@ -28,16 +30,24 @@ final class MadoInput {
         case .keyboardInput(let event):
             state.modifiers = Self.modifiers(event.modifiers)
             let key = Self.keyCode(event.physicalKey)
-            guard key != .none else { return }
-            if event.isSynthetic && event.state == .released && !state.keys.contains(key) { return }
+            guard key != .none else {
+                return
+            }
+            if event.isSynthetic && event.state == .released && !state.keys.contains(key) {
+                return
+            }
             if event.state == .pressed {
                 state.keys.insert(key)
             } else {
                 state.keys.remove(key)
             }
             input.wrappedValue.receiveEvent(AdaInput.KeyEvent(
-                window: window, keyCode: key, modifiers: state.modifiers,
-                status: event.state == .pressed ? .down : .up, time: time, isRepeated: event.isRepeat
+                window: window,
+                keyCode: key,
+                modifiers: state.modifiers,
+                status: event.state == .pressed ? .down : .up,
+                time: time,
+                isRepeated: event.isRepeat
             ))
         case .modifiersChanged(let modifiers):
             state.modifiers = Self.modifiers(modifiers)
@@ -59,12 +69,16 @@ final class MadoInput {
                 break
             }
         case .pointerMoved(let position):
-            guard !captured else { return }
+            guard !captured else {
+                return
+            }
             state.position = Self.position(position, scale: scale)
             input.wrappedValue.mousePosition = state.position
             Self.mouse(window, state: state, button: state.buttons.first ?? .none, phase: .changed, time: time, input: input)
-        case .pointerButton(let button, let buttonState, let position):
-            guard let button = Self.button(button) else { return }
+        case let .pointerButton(button, buttonState, position):
+            guard let button = Self.button(button) else {
+                return
+            }
             if !captured { state.position = Self.position(position, scale: scale) }
             input.wrappedValue.mousePosition = state.position
             if buttonState == .pressed {
@@ -73,21 +87,26 @@ final class MadoInput {
                 state.buttons.removeAll { $0 == button }
             }
             Self.mouse(window, state: state, button: button, phase: buttonState == .pressed ? .began : .ended, time: time, input: input)
-        case .mouseWheel(let scroll, let position):
+        case let .mouseWheel(scroll, position):
             if !captured { state.position = Self.position(position, scale: scale) }
             let delta: Point
             let precise: Bool
             switch scroll {
-            case .lines(let x, let y):
+            case let .lines(x, y):
                 delta = Point(x: Float(x), y: Float(y))
                 precise = false
-            case .pixels(let x, let y):
+            case let .pixels(x, y):
                 delta = Point(x: Float(x) / scale, y: Float(y) / scale)
                 precise = true
             }
             var scrollEvent = AdaInput.MouseEvent(
-                window: window, button: .scrollWheel, scrollDelta: delta, mousePosition: state.position,
-                phase: .changed, modifierKeys: state.modifiers, time: time
+                window: window,
+                button: .scrollWheel,
+                scrollDelta: delta,
+                mousePosition: state.position,
+                phase: .changed,
+                modifierKeys: state.modifiers,
+                time: time
             )
             scrollEvent.hasPreciseScrollingDeltas = precise
             input.wrappedValue.receiveEvent(scrollEvent)
@@ -110,16 +129,25 @@ final class MadoInput {
     }
 
     func relativeMotion(_ event: Mado.DeviceEvent, window: RID, scale: Float, input: Ref<Input>?) {
-        guard case .mouseMotion(let x, let y) = event, let input else { return }
+        guard case let .mouseMotion(x, y) = event, let input else {
+            return
+        }
         let state = states[window] ?? WindowState()
         input.wrappedValue.receiveEvent(AdaInput.MouseEvent(
-            window: window, button: state.buttons.first ?? .none, motionDelta: Vector2(x: Float(x) / scale, y: Float(y) / scale),
-            mousePosition: state.position, phase: .changed, modifierKeys: state.modifiers, time: Float(Time.absolute)
+            window: window,
+            button: state.buttons.first ?? .none,
+            motionDelta: Vector2(x: Float(x) / scale, y: Float(y) / scale),
+            mousePosition: state.position,
+            phase: .changed,
+            modifierKeys: state.modifiers,
+            time: Float(Time.absolute)
         ))
     }
 
     func cancel(window: RID, input: Ref<Input>?) {
-        guard let state = states.removeValue(forKey: window), let input else { return }
+        guard let state = states.removeValue(forKey: window), let input else {
+            return
+        }
         let time = Float(Time.absolute)
         for key in state.keys {
             input.wrappedValue.receiveEvent(AdaInput.KeyEvent(
@@ -135,7 +163,9 @@ final class MadoInput {
     }
 
     func cancelPointer(window: RID, input: Ref<Input>?) {
-        guard var state = states[window] else { return }
+        guard var state = states[window] else {
+            return
+        }
         if let input { Self.cancelButtons(window: window, state: state, time: Float(Time.absolute), input: input) }
         state.buttons.removeAll()
         states[window] = state
@@ -176,7 +206,9 @@ final class MadoInput {
     }
 
     private static func keyCode(_ physical: PhysicalKey) -> KeyCode {
-        guard case .code(let code) = physical else { return .none }
+        guard case .code(let code) = physical else {
+            return .none
+        }
         switch code {
         case "Enter", "NumpadEnter": return .enter
         case "Space": return .space

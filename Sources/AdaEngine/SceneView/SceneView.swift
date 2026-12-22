@@ -45,6 +45,7 @@ public struct SceneView<Placeholder: View>: View {
     let onFrameRendered: (@MainActor (Texture2D) -> Void)?
     let placeholder: @MainActor () -> Placeholder
     private var prepareFramePresentation: (@MainActor () -> (@MainActor () -> Void))?
+    private var prepareRenderedFrame: (@MainActor (World, Texture2D) -> (@MainActor () -> Void))?
     private var frameCaptureLabel: String?
     private var pipelinedRendering = false
     private var maximumPendingFrames: Int?
@@ -112,6 +113,17 @@ public struct SceneView<Placeholder: View>: View {
         return view
     }
 
+    /// Captures the game world at the render boundary and publishes companion state
+    /// only when the corresponding scene texture reaches the viewport.
+    @_spi(AdaEngine)
+    public func onPrepareRenderedFrame(
+        _ prepare: (@MainActor (World, Texture2D) -> (@MainActor () -> Void))?
+    ) -> Self {
+        var view = self
+        view.prepareRenderedFrame = prepare
+        return view
+    }
+
     /// Enables keyboard input when focus reaches this viewport without a pointer event.
     @_spi(AdaEngine)
     public func activatesOnKeyboardFocus(_ enabled: Bool = true) -> Self {
@@ -164,6 +176,7 @@ public struct SceneView<Placeholder: View>: View {
                     updateContent: updateContent,
                     onFrameRendered: onFrameRendered,
                     prepareFramePresentation: prepareFramePresentation,
+                    prepareRenderedFrame: prepareRenderedFrame,
                     frameCaptureLabel: frameCaptureLabel,
                     pipelinedRendering: pipelinedRendering,
                     maximumPendingFrames: maximumPendingFrames,

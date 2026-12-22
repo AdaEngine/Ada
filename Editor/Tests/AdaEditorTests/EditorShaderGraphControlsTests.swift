@@ -61,11 +61,13 @@ struct EditorShaderGraphControlsTests {
             root.onTextInputEvent(.init(window: .empty, text: character, action: .insert, time: 0))
             await settle()
         }
+        #expect(model.graph?.nodes.first { $0.id == "tint" }?.value == [1, 1, 1, 1])
+        root.onKeyEvent(.init(window: .empty, keyCode: .enter, modifiers: [], status: .down, time: 0, isRepeated: false))
         #expect(model.graph?.nodes.first { $0.id == "tint" }?.value == [1, 0.25, 1, 1])
         #expect(model.save())
         #expect(EditorShaderGraphModel(url: url).graph?.nodes.first { $0.id == "tint" }?.value == [1, 0.25, 1, 1])
         model.undo()
         await settle()
-        #expect(model.graph?.nodes.first { $0.id == "tint" }?.value == [1, 0.2, 1, 1])
+        #expect(model.graph?.nodes.first { $0.id == "tint" }?.value == [1, 1, 1, 1])
     }
 }

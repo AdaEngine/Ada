@@ -89,6 +89,7 @@ struct EditorProjectSidebar: View {
                         .frame(height: 24)
                     }
                     .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
+                    .editorCommandHelp("Project Navigator View", anchor: .topLeading)
                     .accessibilityIdentifier("AdaEditor.ProjectTree.DisplayMode.Menu")
                     Spacer()
                     Button(action: { onRevealActiveFile?() }) {
@@ -100,9 +101,11 @@ struct EditorProjectSidebar: View {
                     }
                     .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
                     .disabled(!isRevealActiveFileEnabled)
-                    .contextMenu {
+                    .contextMenu(workbenchStyle: compact) {
                         Button(L10n.text("Show Active File in Project")) { onRevealActiveFile?() }
                     }
+                    .editorCommandHelp("Show Active File in Project")
+                    .accessibilityLabel(L10n.tr("Show Active File in Project"))
                     .accessibilityIdentifier("AdaEditor.ProjectTree.RevealActiveFile")
                     Button(action: { viewModel.toggleAllFolders() }) {
                         Text(viewModel.hasExpandedFolders ? EditorProjectTreeIcon.unfoldLess : EditorProjectTreeIcon.unfoldMore)
@@ -113,6 +116,8 @@ struct EditorProjectSidebar: View {
                     }
                     .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
                     .disabled(!viewModel.hasFolders)
+                    .editorCommandHelp(viewModel.hasExpandedFolders ? "Collapse All" : "Expand All")
+                    .accessibilityLabel(L10n.tr(viewModel.hasExpandedFolders ? "Collapse All" : "Expand All"))
                     .accessibilityIdentifier("AdaEditor.ProjectTree.ToggleAllFolders")
                     Button(action: {
                         viewModel.isDisplayModeMenuPresented = false
@@ -125,6 +130,8 @@ struct EditorProjectSidebar: View {
                             .background(RoundedRectangleShape(cornerRadius: 6).fill(compact ? .clear : theme.editorColors.blue.opacity(0.20)))
                     }
                     .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
+                    .editorCommandHelp("New File")
+                    .accessibilityLabel(L10n.tr("New File"))
                     .accessibilityIdentifier("AdaEditor.ProjectTree.NewFile")
                 }
                 .padding(.horizontal, compact ? 8 : 12)
@@ -145,7 +152,7 @@ struct EditorProjectSidebar: View {
                                         .foregroundColor(theme.editorColors.muted)
                                         .padding(8)
                                 }
-                                EditorProjectTreeRows(items: viewModel.visibleItems, order: viewModel.displayedItemOrder, onSettled: {
+                                EditorProjectTreeRows(items: viewModel.visibleItems, order: viewModel.displayedItemOrder, rowHeight: rowHeight, onSettled: {
                                     if let id = viewModel.revealedItemID { proxy.scrollTo(id, anchor: .center) }
                                 }) { item in
                                     AnyView(EditorProjectTreeSelectionRow(item: item, selection: viewModel.rowSelection(for: item)) { current in
@@ -158,6 +165,15 @@ struct EditorProjectSidebar: View {
                             .padding(.horizontal, compact ? 0 : 8)
                         }
                         .accessibilityIdentifier("AdaEditor.ProjectTree.ScrollView")
+                        .onChange(of: rowHeight) { previousHeight, _ in
+                            let offset = proxy.scrollOffset().y
+                            guard offset > 4 else {
+                                return
+                            }
+                            let topRow = Int((offset - 4) / previousHeight)
+                            let items = viewModel.visibleItems
+                            if items.indices.contains(topRow) { proxy.scrollTo(items[topRow].id, anchor: .top) }
+                        }
                         .onChange(of: viewModel.revealRevision) { _, _ in
                             if let id = viewModel.revealedItemID { proxy.scrollTo(id, anchor: .center) }
                         }
@@ -230,7 +246,7 @@ struct EditorProjectSidebar: View {
     private var projectTreeBackground: some View {
         Color.clear
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-            .contextMenu(onPresent: {
+            .contextMenu(workbenchStyle: compact, onPresent: {
                 if let projectRootItem {
                     viewModel.select(projectRootItem)
                 }
@@ -291,18 +307,25 @@ struct EditorProjectSidebar: View {
                     image
                         .resizable()
                         .scaledToFit()
-                        .frame(width: compact ? 14 : 18, height: compact ? 14 : 18)
+                        .frame(width: Float(treeIconSize), height: Float(treeIconSize))
                 } else {
                     Text(fileIcon(for: item))
-                        .font(AdaEditorMaterialSymbolFont.font(size: compact ? AdaEngineStyleLayoutSpec.workspaceIconSize : 17))
+                        .font(AdaEditorMaterialSymbolFont.projectFileFont(for: fileIcon(for: item), size: treeIconSize))
                         .foregroundColor(iconColor(for: item))
-                        .frame(width: compact ? 14 : 18, height: compact ? 14 : 18)
+                        .frame(width: Float(treeIconSize), height: Float(treeIconSize))
                 }
                 Text(item.title)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(item.isActive ? theme.editorColors.text : theme.editorColors.muted)
+                    .font(.system(size: compact ? treeSize.textSize : 12, weight: .bold))
+                    .foregroundColor(theme.editorColors.text)
                     .lineLimit(1)
                 Spacer()
+                if let state = item.shaderStatus {
+                    let current = viewModel.importingShader == item.id ? "Importing…" : (viewModel.failedShader == item.id ? "Failed" : state)
+                    Text(L10n.tr(current))
+                        .font(.system(size: 11))
+                        .foregroundColor(current == "Failed" ? theme.editorColors.danger : theme.editorColors.muted)
+                        .lineLimit(1)
+                }
             }
             .padding(.leading, 6 + Float(item.level) * (compact ? 13 : 16))
             .padding(.trailing, 6)
@@ -318,16 +341,17 @@ struct EditorProjectSidebar: View {
             }
         }
         .buttonStyle(DefaultButtonStyle())
-        .contextMenu(onPresent: { if !isSwiftTargetFolder { viewModel.select(item) } }) {
+        .contextMenu(workbenchStyle: compact, onPresent: { if !isSwiftTargetFolder { viewModel.select(item) } }) {
             if isSwiftTargetFolder {
                 Button(viewModel.isCollapsed(item) ? L10n.text("Expand") : L10n.text("Collapse")) {
                     viewModel.toggleFolder(item)
                 }
             } else {
                 newFileAction
-                Button(item.isFolder ? (viewModel.isCollapsed(item) ? L10n.text("Expand") : L10n.text("Collapse")) : L10n.text("Open")) {
-                    onOpenItem(item)
-                }
+                ContextMenuOption(
+                    item.isFolder ? L10n.tr(viewModel.isCollapsed(item) ? "Expand" : "Collapse") : L10n.tr("Open"),
+                    symbol: AdaEditorMaterialSymbolFont.menuSymbol(item.isFolder ? "\u{E2C8}" : "\u{E89E}")
+                ) { onOpenItem(item) }
                 if item.kind == .scene {
                     Button(L10n.text("Open as Raw")) {
                         onOpenRawItem(item)
@@ -373,7 +397,9 @@ struct EditorProjectSidebar: View {
         .accessibilityIdentifier("AdaEditor.ProjectTree.\(item.title)")
     }
 
-    private var rowHeight: Float { compact ? EditorProjectTreePresentation.rowHeight : 26 }
+    private var treeSize: EditorTreeSize { EditorAppearanceSettings.shared.treeSize }
+    private var treeIconSize: Double { compact ? treeSize.iconSize : 18 }
+    private var rowHeight: Float { compact ? treeSize.rowHeight : 26 }
 
     private func projectTreeRowBackground(for item: EditorProjectSidebarViewModel.Item, isHovered: Bool) -> Color {
         if item.isActive {

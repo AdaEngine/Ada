@@ -91,11 +91,7 @@ struct EditorScriptActionsView: View {
     }
 
     private var actionSignatures: [UIActionSignature] {
-        let fields = model.uiFields(for: field.typeName)
-        guard let selectedPath = fields.first(where: { $0.field.key == "path" })?.value,
-            let path = model.uiSceneFiles[selectedPath],
-            let source = model.uiSourceContent?(path) ?? (try? String(contentsOfFile: path, encoding: .utf8)) else { return [] }
-        return (try? UISceneDocument.decode(source).actions) ?? []
+        model.uiSourceBindings(for: field.typeName).actions
     }
 
     private var attachedScriptIDs: [String] {
@@ -118,11 +114,15 @@ struct EditorScriptActionsView: View {
     }
 
     private func save(_ name: String, binding: UIScriptActionBinding?) {
-        guard var mappings else { return }
+        guard var mappings else {
+            return
+        }
         mappings[name] = binding
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        guard let data = try? encoder.encode(mappings) else { return }
-        model.componentFieldBinding(typeName: field.typeName, field: field.field).wrappedValue = String(decoding: data, as: UTF8.self)
+        guard let data = try? encoder.encode(mappings), let value = String(data: data, encoding: .utf8) else {
+            return
+        }
+        model.componentFieldBinding(typeName: field.typeName, field: field.field).wrappedValue = value
     }
 }

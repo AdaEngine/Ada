@@ -223,8 +223,22 @@ struct EditorCloudAgentTests {
         let actions = selection.families.flatMap(\.actions)
         let names = actions.compactMap { $0.bindings[platform.rawValue] }
         #expect(names.count == Set(names).count)
-        #expect(Set(names) == Set(tools.map(\.name).filter { !$0.hasPrefix("editor_store_") }))
-        for action in actions {
+        // Draft bindings require v7. Movie commands are desktop MCP tools outside the grouped contract.
+        let drafts = try EditorCloudToolCatalog.load(version: EditorCloudToolCatalog.draftVersion)
+        let draftActions = drafts.selection(host: platform, planning: false).families.flatMap(\.actions)
+        let draftNames = draftActions.compactMap { $0.bindings[platform.rawValue] }
+        let draftTools: Set<String> = ["editor_adascript_context", "editor_adascript_check"]
+        #expect(Set(names).isDisjoint(with: draftTools))
+        #expect(Set(draftNames) == Set(names).union(draftTools))
+        #expect(draftNames.count == Set(draftNames).count)
+        #if os(macOS) || os(Windows) || os(Linux)
+        let movieTools: Set<String> = mobile ? [] : ["editor_movie_get", "editor_movie_apply", "editor_movie_start", "editor_movie_status", "editor_movie_cancel"]
+        #else
+        let movieTools: Set<String> = []
+        #endif
+        #expect(Set(names).isDisjoint(with: movieTools))
+        #expect(Set(draftNames).union(movieTools) == Set(tools.map(\.name).filter { !$0.hasPrefix("editor_store_") }))
+        for action in actions + draftActions {
             let tool = try #require(tools.first { $0.name == action.bindings[platform.rawValue] })
             #expect(action.approval == !tool.readOnly)
             if !tool.name.hasPrefix("editor_animation_"), tool.name != "editor_project_configure" {
@@ -242,13 +256,20 @@ struct EditorCloudAgentTests {
         #expect(try edit.legacyArguments()["material"].int == 0)
     }
 
-    @Test func storeCatalogOnlyExposesReadOnlyDesktopActions() throws {
-        let version = EditorCloudToolCatalog.storeVersion
+    @Test(arguments: [EditorCloudToolCatalog.storeVersion, EditorCloudToolCatalog.rankedStoreVersion])
+    func storeCatalogOnlyExposesReadOnlyDesktopActions(_ version: Int) throws {
         let catalog = try EditorCloudToolCatalog.load(version: version, hasStudioPluginTools: true)
         let selection = catalog.selection(host: .desktop, planning: true)
         let query: EditorCloudValue = ["action": "search", "arguments": ["query": "bench", "category": "3d"]]
         let search = try selection.resolve(name: "editor_store", input: query)
-        #expect(search.legacyName == "editor_store_search")
+        let ranked = version == EditorCloudToolCatalog.rankedStoreVersion
+        #expect(search.legacyName == (ranked ? "editor_store_role_search" : "editor_store_search"))
+        if ranked {
+            let filtered = try selection.resolve(name: "editor_store", input: [
+                "action": "search", "arguments": ["query": "bench", "verifiedTarget": "studio-1.0-windows-gltf"]
+            ])
+            #expect(filtered.arguments["verifiedTarget"] == "studio-1.0-windows-gltf")
+        }
         #expect(!search.approval)
         #expect(selection.families.contains { $0.name == "editor_plugins" })
         #expect(!catalog.selection(host: .mobile, planning: true).families.contains { $0.name == "editor_store" })

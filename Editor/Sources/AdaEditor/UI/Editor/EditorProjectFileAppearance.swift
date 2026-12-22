@@ -12,6 +12,7 @@ enum EditorProjectFileAppearance: Equatable {
 
         // Resource formats can also be classified as text or generic assets.
         switch URL(fileURLWithPath: item.title).pathExtension.lowercased() {
+        case "gdshader", "wesl": return .shader
         case "shadergraph": return .shaderGraph
         case "tileset": return .tileSet
         case "tilemap": return .tileMap
@@ -67,7 +68,8 @@ enum EditorProjectFileAppearance: Equatable {
 
     func color(in colors: EditorThemeColors) -> Color {
         switch self {
-        case .folder, .generic: colors.muted
+        case .folder: colors.controlInfo
+        case .generic: colors.text
         case .scene: colors.purple
         case .image, .code: colors.blue
         case .audio: Color.fromHex(0xE99A69)

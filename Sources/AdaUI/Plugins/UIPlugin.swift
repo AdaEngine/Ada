@@ -67,7 +67,33 @@ public struct UIPlugin: Plugin, DeferredRenderSnapshotPlugin {
             return
         }
 
-        // Register resources for UI rendering
+        Self.installRenderResources(in: renderWorld)
+
+        let renderGraph = renderWorld.getRefResource(RenderGraph.self)
+        do {
+            try renderGraph.wrappedValue.updateSubgraph(by: .main2D) { graph in
+                graph.addNode(UIRenderNode())
+
+                // After lighting and camera effects, UIRenderNode draws UI; before each render item that contains glass
+                // it ends the pass, blits the main target → GlassBackgroundTexture on the same
+                // command buffer, then resumes (so blur samples ECS plus any UI drawn underneath).
+                graph.removeNodeEdge(from: RenderNodeLabel.Main2D.postEffect, to: RenderNodeLabel.Main2D.endPass)
+                graph.addNodeEdge(from: RenderNodeLabel.Main2D.postEffect, to: UIRenderNode.name)
+                graph.addNodeEdge(from: UIRenderNode.name, to: RenderNodeLabel.Main2D.endPass)
+            }
+
+            // Add UI rendering systems
+            renderWorld.addSystem(ExtractUIComponentsSystem.self, on: .extract)
+            renderWorld.addSystem(UIRenderPreparingSystem.self, on: .prepare)
+            renderWorld.addSystem(UIRenderTesselationSystem.self, on: .update)
+        } catch {
+            Logger(label: "org.adaengine.UIRenderPlugin").error("\(error)")
+        }
+    }
+
+    /// The render-world state UI drawing needs, shared with ``ViewportUIOverlayPlugin``.
+    @MainActor
+    static func installRenderResources(in renderWorld: AppWorlds) {
         renderWorld
             .insertResource(ExtractedUIComponents())
             .insertResource(ExtractedUIContexts())
@@ -83,27 +109,6 @@ public struct UIPlugin: Plugin, DeferredRenderSnapshotPlugin {
             .insertResource(RenderPipelines(configurator: GlassPipeline()))
 
         renderWorld.initResource(UIRenderPipelines.self)
-
-        let renderGraph = renderWorld.getRefResource(RenderGraph.self)
-        do {
-            try renderGraph.wrappedValue.updateSubgraph(by: .main2D) { graph in
-                graph.addNode(UIRenderNode())
-
-                // After Main2D, UIRenderNode draws UI; before each render item that contains glass
-                // it ends the pass, blits the main target → GlassBackgroundTexture on the same
-                // command buffer, then resumes (so blur samples ECS plus any UI drawn underneath).
-                graph.removeNodeEdge(from: Main2DRenderNode.name, to: RenderNodeLabel.Main2D.endPass)
-                graph.addNodeEdge(from: Main2DRenderNode.self, to: UIRenderNode.self)
-                graph.addNodeEdge(from: UIRenderNode.name, to: RenderNodeLabel.Main2D.endPass)
-            }
-
-            // Add UI rendering systems
-            renderWorld.addSystem(ExtractUIComponentsSystem.self, on: .extract)
-            renderWorld.addSystem(UIRenderPreparingSystem.self, on: .prepare)
-            renderWorld.addSystem(UIRenderTesselationSystem.self, on: .update)
-        } catch {
-            Logger(label: "org.adaengine.UIRenderPlugin").error("\(error)")
-        }
     }
 
     @MainActor
@@ -391,11 +396,6 @@ public func UpdateWindowManager(
         let inputStall = PerformanceStallProbe.begin()
         window.sendPendingInput(&input.wrappedValue)
         if inputStall != nil { PerformanceStallProbe.end("UI.SendInput", since: inputStall) }
-        for (pointer, position) in input.wrappedValue.pointerLocations where pointer.windowID == window.id {
-            if window.blocksScenePicking(pointer: pointer, at: position) {
-                input.wrappedValue.blockScenePicking(for: pointer)
-            }
-        }
 
         let updateStall = PerformanceStallProbe.begin()
         window.internalUpdate(deltaTime)

@@ -168,11 +168,18 @@ struct EditorSettingsTreeTests {
         container.bounds.size = container.frame.size
         container.layoutIfNeeded()
         let card = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Cloud.AccountCard"))
-        let signIn = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Cloud.SignIn"))
+        let signedIn = EditorCloudAccount.shared.accountID != nil
+        let signIn = UINodeSelector.accessibilityIdentifier("AdaEditor.Cloud.SignIn")
+        let identity = UINodeSelector.accessibilityIdentifier("AdaEditor.Cloud.AccountIdentity")
         let title = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Settings.Group.ADA CLOUD"))
         #expect(card.absoluteFrame.minY >= title.absoluteFrame.maxY)
-        #expect(signIn.absoluteFrame.minY >= card.absoluteFrame.minY)
-        #expect(signIn.absoluteFrame.maxY <= card.absoluteFrame.maxY)
+        #expect(container.uiFindNodes(matching: signIn).count == (!signedIn && EditorCloudAccount.supportsSignIn ? 1 : 0))
+        #expect(container.uiFindNodes(matching: identity).count == (signedIn ? 1 : 0))
+        if signedIn || EditorCloudAccount.supportsSignIn {
+            let content = try container.uiNode(matching: signedIn ? identity : signIn)
+            #expect(content.absoluteFrame.minY >= card.absoluteFrame.minY)
+            #expect(content.absoluteFrame.maxY <= card.absoluteFrame.maxY)
+        }
         #expect(card.absoluteFrame.size.height > 90)
         #expect(container.uiFindNodes(matching: .accessibilityIdentifier("AdaEditor.Settings.Group.APPEARANCE")).isEmpty)
         model.selectPage("APPEARANCE", in: .general)
@@ -181,7 +188,9 @@ struct EditorSettingsTreeTests {
             container.update(1.0 / 60.0)
             container.layoutIfNeeded()
         }
-        #expect(container.uiFindNodes(matching: .accessibilityIdentifier("AdaEditor.Cloud.SignIn")).isEmpty)
+        #expect(container.uiFindNodes(matching: signIn).isEmpty)
+        #expect(container.uiFindNodes(matching: identity).isEmpty)
+        #expect(container.uiFindNodes(matching: .accessibilityIdentifier("AdaEditor.Cloud.AccountCard")).isEmpty)
         _ = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Settings.Group.APPEARANCE"))
     }
 

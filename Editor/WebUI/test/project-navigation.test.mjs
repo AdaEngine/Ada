@@ -1,20 +1,94 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Studio } from "../src/studio.js";
-import { template, file, scene } from "../src/documents.js";
+import { starterAssets } from "../scripts/starter-assets.mjs";
+import { starterAssetFile } from "../src/playground-starter.js";
+import {
+  Document,
+  template,
+  exportZIP,
+  file,
+  importZIP,
+  metadata,
+  scene,
+} from "../src/documents.js";
 import { decode, recovery } from "../src/platform.js";
 
-test("Create starts a clean 3D project and can open Valley as an example", async () => {
+test("Create starts a playable 3D project and can open Valley as an example", async (t) => {
+  const assets = await starterAssets();
+  t.mock.method(globalThis, "fetch", async (url) => {
+    assert.ok(String(url).endsWith(`/${starterAssetFile}`));
+    return Response.json(assets);
+  });
   const studio = Object.create(Studio.prototype);
+  studio.emit = () => {};
   studio.save = async () => {};
   studio.createSnapshot = async (snapshot) => {
     studio.created = snapshot;
   };
   await studio.create();
-  assert.equal(studio.created.title, "Empty 3D");
+  assert.equal(studio.created.title, "3D Starter");
+  const document = new Document(studio.created);
+  const spawn = [1.5, 0, 1.25];
+  document.scene((value) => {
+    value.entities.find((e) => e.components["playground.player"]).components[
+      "AdaTransform.Transform"
+    ].position = spawn;
+  });
+  const starter = importZIP(exportZIP(document.snapshot));
+  const entities = scene(starter).entities;
+  const player = entities.find((e) => e.name === "Player");
+  assert.deepEqual(player.components["AdaTransform.Transform"].position, spawn);
+  const { speed, runSpeed } = player.components["playground.player"];
+  assert.ok(runSpeed > speed, "The starter must have a faster running speed");
+  assert.equal(
+    entities.find((e) => e.components["playground.camera"]).components[
+      "playground.camera"
+    ].distance,
+    4.8,
+  );
+  const modelEntity = entities.find((e) => e.parent === player.id);
+  assert.equal(
+    modelEntity.components["AdaScene.Model3DSource"].source,
+    "@res://Characters/Mannequin.glb",
+  );
+  assert.equal(
+    modelEntity.components["AdaScene.ModelAnimationPlayback3DComponent"].clip,
+    "Idle_Loop",
+  );
+  assert.deepEqual(modelEntity.components["playground.avatar"], {
+    useController: true,
+  });
+  const mannequin = Buffer.from(
+    file(starter, "Assets/Characters/Mannequin.glb").data,
+    "base64",
+  );
+  const gltf = JSON.parse(
+    mannequin.toString("utf8", 20, 20 + mannequin.readUInt32LE(12)),
+  );
+  assert.deepEqual(gltf.animations.map(({ name }) => name).sort(), [
+    "Idle_Loop",
+    "Jog_Fwd_Loop",
+    "Jump_Loop",
+    "Walk_Loop",
+  ]);
+  assert.equal(
+    file(starter, "Assets/Characters/Mannequin.glb").data,
+    file({ files: assets }, "Assets/Characters/Mannequin.glb").data,
+  );
+  assert.match(
+    decode(file(starter, "Sources/ThirdPerson.ada").data),
+    /playground\.thirdPerson/,
+  );
+  assert.ok(
+    entities.find((e) => e.name === "Ground").components[
+      "AdaScene.Mesh3DComponent"
+    ],
+  );
+  assert.ok(metadata(starter).inputActions.some((a) => a.name === "Jump"));
   assert.deepEqual(
-    scene(studio.created).entities.map((entity) => entity.name),
-    ["Camera", "Sun"],
+    metadata(starter).inputActions.find((a) => a.name === "Sprint")?.bindings,
+    [{ key: { _0: "shift" } }],
   );
   await studio.create(3, { example: true });
   assert.equal(studio.created.title, "Valley of winds");
@@ -117,10 +191,13 @@ test("Home and project sections retain the document, undo, selection and Player"
   const selected = s.selected;
   s.writeCode("// persistent edit");
   for (const view of ["assets", "code", "assistant", "editor"]) {
-    s.assetPanel = true;
+    s.filePreview = s.activeFile;
+    s.dock = { ...s.dock, open: true };
     s.navigate(view);
     assert.equal(s.view, view);
-    assert.equal(s.assetPanel, false);
+    // A file preview is dismissed; the dock is retained for the session.
+    assert.equal(s.filePreview, null);
+    assert.equal(s.dock.open, true);
   }
   s.home();
   assert.equal(s.view, "overview");

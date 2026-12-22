@@ -61,9 +61,30 @@ test("signed-out Create keeps the copy, mascot and sign-in action in one hero", 
   const html = render({}, "create");
   assert.match(html, /library-create-hero/);
   assert.match(html, /<h1>What will you create today\?<\/h1>/);
-  assert.match(html, /library-intro-copy[\s\S]*href="\/account\?continue=%2Fcreate"/);
+  assert.match(
+    html,
+    /library-intro-copy[\s\S]*href="\/account\?continue=%2Fcreate"/,
+  );
   assert.match(html, /Sign in to create and save your own worlds/);
   assert.doesNotMatch(html, /hero-orbit|home-top|home-version|class="composer/);
+});
+test("authenticated Create lists the starter cards and upload in both languages", () => {
+  try {
+    for (language of ["en", "ru"]) {
+      const html = render(ready, "create");
+      assert.equal(
+        (html.match(/class="template-card /g) || []).length,
+        2,
+        "Only the 3D and 2D starters should be listed",
+      );
+      for (const label of ["3D Starter", "2D game", "Upload project"])
+        assert.ok(html.includes(locales[language][label]), label);
+      for (const label of ["Example projects", "Valley of winds"])
+        assert.ok(!html.includes(locales[language][label]), label);
+    }
+  } finally {
+    language = "en";
+  }
 });
 test("an authenticated empty workspace offers creation and ZIP import without fake projects", () => {
   const html = render(ready, "projects");
@@ -71,7 +92,10 @@ test("an authenticated empty workspace offers creation and ZIP import without fa
   assert.match(html, /Create your first world/);
   assert.match(html, /Upload project/);
   assert.match(html, /accept=".zip"/);
-  assert.doesNotMatch(html, /href="\/account\?continue=%2Fcreate"|class="project-list"/);
+  assert.doesNotMatch(
+    html,
+    /href="\/account\?continue=%2Fcreate"|class="project-list"/,
+  );
 });
 test("existing projects render as real entries rather than the welcome state", () => {
   const html = render(
@@ -94,11 +118,17 @@ test("existing projects render as real entries rather than the welcome state", (
 test("loading and unavailable workspaces never masquerade as signed-out or empty", () => {
   const loading = render({ status: "loading" }, "projects");
   assert.match(loading, /Loading your projects/);
-  assert.doesNotMatch(loading, /href="\/account\?continue=%2Fcreate"|Create your first world/);
+  assert.doesNotMatch(
+    loading,
+    /href="\/account\?continue=%2Fcreate"|Create your first world/,
+  );
   const offline = render({ status: "offline" }, "projects");
   assert.match(offline, /We could not load your workspace/);
   assert.match(offline, /Try again/);
-  assert.doesNotMatch(offline, /href="\/account\?continue=%2Fcreate"|Create your first world/);
+  assert.doesNotMatch(
+    offline,
+    /href="\/account\?continue=%2Fcreate"|Create your first world/,
+  );
   const disabled = render(
     { ...ready, status: "offline", config: { enabled: false } },
     "projects",

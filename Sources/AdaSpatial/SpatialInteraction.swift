@@ -161,7 +161,7 @@ public struct SpatialInteractionSystem {
                 }
                 found = true
                 let parent = Self.parentMatrix(of: entity)
-                guard abs(parent.determinant) > 0.0001 else {
+                guard abs(parent.determinant) > 1e-10 else {
                     session = nil
                     return
                 }
@@ -235,9 +235,11 @@ public struct SpatialInteractionSystem {
         return matrix
     }
 
-    private static func hitDistance(_ grip: SpatialGrip, matrix: Transform3D, bounds: SpatialGrabbable) -> Float? {
+    package static func hitDistance(_ grip: SpatialGrip, matrix: Transform3D, bounds: SpatialGrabbable) -> Float? {
         let scale = matrix.scale
-        guard scale.x > 0, scale.y > 0, scale.z > 0, abs(matrix.determinant) > 0.0001 else {
+        // Test angular degeneracy independently of model units (e.g. centimetres).
+        let volume = scale.x * scale.y * scale.z
+        guard volume.isFinite, volume > 1e-15, abs(matrix.determinant) > volume * 0.0001 else {
             return nil
         }
         let inverse = matrix.inverse
@@ -246,18 +248,26 @@ public struct SpatialInteractionSystem {
             return nil
         }
         if case let .ring(axis, inner, outer, start, end) = bounds.shape {
-            guard (0..<3).contains(axis) else { return nil }
+            guard (0..<3).contains(axis) else {
+                return nil
+            }
             let origin = (inverse * Vector4(grip.ray?.origin ?? grip.pose.origin, 1)).xyz - bounds.center
             let direction = grip.ray.map { (inverse * Vector4($0.direction, 0)).xyz }
             let distance: Float
             let point: Vector3
             if let direction {
-                guard abs(direction[axis]) > 0.00001 else { return nil }
+                guard abs(direction[axis]) > 0.00001 else {
+                    return nil
+                }
                 distance = -origin[axis] / direction[axis]
-                guard distance >= 0 else { return nil }
+                guard distance >= 0 else {
+                    return nil
+                }
                 point = origin + direction * distance
             } else {
-                guard abs(origin[axis]) < bounds.directGrabMargin / scale[axis] else { return nil }
+                guard abs(origin[axis]) < bounds.directGrabMargin / scale[axis] else {
+                    return nil
+                }
                 point = origin
                 distance = (grip.pose.origin - matrix.origin).length
             }

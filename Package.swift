@@ -493,6 +493,7 @@ var targets: [Target] = [
             "AdaTransform",
             "AdaUtils",
             "Math",
+            .target(name: "CWindowsWebSocket", condition: .when(platforms: [.windows])),
             .product(
                 name: "JavaScriptKit",
                 package: "JavaScriptKit",
@@ -505,6 +506,11 @@ var targets: [Target] = [
             )
         ],
         swiftSettings: swiftSettings
+    ),
+    .target(
+        name: "CWindowsWebSocket",
+        publicHeadersPath: "include",
+        linkerSettings: [.linkedLibrary("Winhttp", .when(platforms: [.windows]))]
     ),
     .adaTarget(
         name: "AdaECS",
@@ -571,6 +577,7 @@ var targets: [Target] = [
         dependencies: [
             "AdaECS",
             "AdaApp",
+            "AdaAssets",
             "AdaRender",
             "AdaUtils",
             "Math"
@@ -837,9 +844,32 @@ targets.append(.target(
     dependencies: [.product(name: "SAGACompiler", package: "SAGA")]
 ))
 
+if !isAndroidBuildEnabled {
+    products.append(.executable(name: "CanvasDemo", targets: ["CanvasDemo"]))
+    targets.append(.executableTarget(
+        name: "CanvasDemo",
+        dependencies: ["AdaEngine"],
+        path: "Examples/CanvasShaders",
+        exclude: ["sprite_outline.gdshader", "tint.gdshader", "frost.wesl", "grayscale.wesl", "pixelate.gdshader"],
+        resources: [.copy("GameAssets")],
+        linkerSettings: wasmExecutableLinkerSettings
+    ))
+}
+
+if isWebExportEnabled || !isAndroidBuildEnabled {
+    products.append(.executable(name: "AdaShaderGraphBaker", targets: ["AdaShaderGraphBaker"]))
+    targets.append(.executableTarget(
+        name: "AdaShaderGraphBaker",
+        dependencies: [
+            "AdaAssets", "AdaCorePipelines", "AdaRender", "AdaSprite", "AdaWGSLCompiler",
+            .product(name: "SAGACompiler", package: "SAGA")
+        ],
+        path: "Plugins/AdaShaderGraphBaker"
+    ))
+}
+
 if isWebExportEnabled {
     products.append(.library(name: "AdaWGSLCompiler", targets: ["AdaWGSLCompiler"]))
-    products.append(.executable(name: "AdaShaderGraphBaker", targets: ["AdaShaderGraphBaker"]))
     products.append(
         .plugin(name: "AdaWebExportPlugin", targets: [
             "AdaWebExportPlugin"
@@ -853,12 +883,6 @@ if isWebExportEnabled {
             path: "Plugins/AdaShaderTranspilerTool"
         )
     )
-
-    targets.append(.executableTarget(
-        name: "AdaShaderGraphBaker",
-        dependencies: ["AdaAssets", "AdaCorePipelines", "AdaRender", "AdaSprite", "AdaWGSLCompiler"],
-        path: "Plugins/AdaShaderGraphBaker"
-    ))
 
     targets.append(
         .plugin(
@@ -1320,7 +1344,8 @@ targets += [
             "AdaAudio",
             "AdaAssets",
             "AdaECS",
-        ]
+        ],
+        resources: [.copy("Fixtures")]
     ),
     .testTarget(
         name: "AdaTextTests",
@@ -1475,7 +1500,7 @@ package.dependencies += [
     .package(url: "https://github.com/swiftlang/swift-markdown.git", from: "0.7.3"),
     // TODO: SpectralDragon packages should move to AdaEngine
     ProcessInfo.processInfo.environment["ADAENGINE_YAMS_PACKAGE_PATH"].map { .package(name: "Yams", path: $0) }
-        ?? .package(url: "https://github.com/SpectralDragon/Yams.git", revision: "fb676da"),
+        ?? .package(url: "https://github.com/SpectralDragon/Yams.git", revision: "3709e2865e029167c701fc5a8189560a0d855ddf"),
     // Plugins
     .package(url: "https://github.com/apple/swift-docc-plugin", from: "1.4.5"),
     .package(url: "https://github.com/swiftlang/swift-syntax", "602.0.0"..<"604.0.0"),
@@ -1514,8 +1539,8 @@ if !isWebExportEnabled && !isAndroidBuildEnabled {
 if let sagaPath = sagaCheckoutPath {
     package.dependencies.append(.package(name: "SAGA", path: sagaPath))
 } else {
-    // Includes client-selected Vulkan swapchain extents for Wayland.
-    let sagaRevision = "f9a3cbdd02f34bb2dea29dcc03d016a7cce8c91e"
+    // Ordered Metal submission and grouped indexed draws.
+    let sagaRevision = "fce0d53d500106a8ab7f58b37d43cc33bba3fa31"
     package.dependencies.append(.package(
         url: "https://github.com/AdaEngine/SAGA.git",
         revision: sagaRevision

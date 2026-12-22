@@ -1,5 +1,12 @@
 import { LocalizedError } from "./localization.js";
-import { clone, file, metadata, scenePath, validate } from "./documents.js";
+import {
+  clone,
+  file,
+  metadata,
+  scene,
+  scenePath,
+  validate,
+} from "./documents.js";
 import { decode, encode } from "./platform.js";
 import { resources } from "./knowledge.js";
 import { normalizeInputActions } from "./input-actions.js";
@@ -11,13 +18,17 @@ import {
 import { stringifySceneValue } from "./scene-codec.js";
 import { validateRuntime } from "./runtime-config.js";
 
+// Kept on the local result for viewport targeting and omitted from provider JSON.
+export const authoredSceneFile = Symbol("authored scene file");
+
 /** Stage files and scene together; asynchronous preflight never mutates Undo. */
-export async function authoringEdit(studio, update) {
+export async function authoringEdit(studio, update, signal) {
   const document = studio.document;
   const generation = document.contentGeneration;
   const next = clone(document.snapshot);
   update(next);
   validate(next);
+  const sceneFile = { ...file(next, scenePath(next)) };
   const { contract } = await resources();
   const meta = metadata(next);
   validateRuntime(meta.runtime);
@@ -48,8 +59,12 @@ export async function authoringEdit(studio, update) {
     JSON.stringify(content(next)) !==
       JSON.stringify(content(document.snapshot)) ||
     scenePath(next) !== scenePath(document.snapshot);
+  const saved =
+    affectsScene && scenePath(next) === scenePath(document.snapshot)
+      ? scene(document.snapshot)
+      : undefined;
   const normalized = affectsScene
-    ? normalizeScene(next, contract, project.schemas)
+    ? normalizeScene(next, contract, project.schemas, saved)
     : null;
   if (
     normalized &&
@@ -64,6 +79,7 @@ export async function authoringEdit(studio, update) {
     }
   }
   if (normalized) await validateNativeValues(studio, normalized.nativeChecks);
+  signal?.throwIfAborted();
   if (studio.document !== document || document.contentGeneration !== generation)
     throw new LocalizedError("Project changed");
   if (normalized)
@@ -81,5 +97,6 @@ export async function authoringEdit(studio, update) {
     validation:
       "authoring schemas and native value codecs; full compilation and runtime validation require editor_build",
     runtimePending: true,
+    [authoredSceneFile]: sceneFile,
   };
 }

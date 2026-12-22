@@ -57,7 +57,9 @@ struct EditorCLIInvocation: Sendable {
         case .setup: allowed = common
         case .status: allowed = common
         case .install: allowed = common.union(["destination"])
-        case .command: allowed = common.union(project).union(["path", "revision", "operations-file", "camera-name", "max-dimension"])
+        case .command:
+            allowed = common.union(project).union(["path", "revision", "operations-file", "camera-name", "max-dimension",
+                                                    "sequence-file", "sequence-id", "profile", "name", "job-id", "time"])
         case .projects: allowed = common.union(project).union(["template", "lint", "url", "output"])
         case .agentResources: allowed = common.union(["output"])
         }
@@ -208,7 +210,8 @@ struct EditorCLIInvocation: Sendable {
       setup <client>             Configure MCP and install Ada skills for an AI client
       status                     List running Studio workspaces
       command [group] [action]   Discover or call a Studio or project AdaScript command
-      install <latest|tag>       Install an official GitHub release (Windows console launcher)
+      install <latest|tag>       Install a compatible Studio release via the standalone launcher
+                                 [--destination <path>] [--format text|json]
       agent-resources            Export native agent contracts with --output <file>
 
     Common:    --format text|json

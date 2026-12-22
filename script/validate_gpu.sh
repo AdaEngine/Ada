@@ -8,7 +8,7 @@ if [[ "${OS:-}" == "Windows_NT" ]]; then
 else
   ada_validation_python="${ADAENGINE_PYTHON:-python3}"
 fi
-export ADAENGINE_VALIDATE_WGSL=1 ADAENGINE_SPRITE_SAGA_SMOKE=1 ADAENGINE_GOLDEN_SAGA=1 ADAENGINE_SAGA_WINDOWLESS=1
+export ADAENGINE_VALIDATE_WGSL=1 ADAENGINE_SPRITE_SAGA_SMOKE=1 ADAENGINE_GOLDEN_SAGA=1 ADAENGINE_SAGA_WINDOWLESS=1 ADAENGINE_VIEWPORT_OVERLAY_GPU=1
 export ADAENGINE_SHADER_SOURCE_ROOT="$ada_validation_root"
 ada_validation_scratch="${ADAENGINE_GPU_SCRATCH:-/tmp/adaengine-gpu-dev-validation}"
 ada_validation_configuration="${ADAENGINE_SWIFT_CONFIGURATION:-debug}"
@@ -40,6 +40,7 @@ ada_validation_filter="$ada_validation_filter|MeshBufferTests|TextShaderRenderin
 ada_validation_filter="$ada_validation_filter|Foveated3DRenderingTests"
 ada_validation_filter="$ada_validation_filter|PixelPerfectMetalTests"
 ada_validation_filter="$ada_validation_filter|UIShapeGeometryTests"
+ada_validation_filter="$ada_validation_filter|SceneViewUIOverlayTests"
 ada_validation_override="${ADAENGINE_GPU_TEST_FILTER:-}"
 ada_validation_filter="${ada_validation_override:-$ada_validation_filter}"
 if [[ "${OS:-}" == "Windows_NT" ]]; then

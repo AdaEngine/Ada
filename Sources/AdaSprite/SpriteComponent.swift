@@ -33,6 +33,26 @@ public struct Sprite: Codable {
     public var imageMode: SpriteImageMode = .stretch
     /// Optional authored shader graph and independent material values.
     public var graphMaterial: ShaderGraphMaterial?
+    public private(set) var canvasMaterial: ImportedCanvasMaterial?
+
+    /// Each sprite gets independent GPU state, including its atlas rectangle.
+    public mutating func setCanvasMaterial(_ material: ImportedCanvasMaterial?) throws {
+        if let material {
+            guard graphMaterial == nil else { throw CanvasError.conflictingMaterials }
+            guard imageMode == .stretch else { throw CanvasError.unsupportedLayout }
+            canvasMaterial = material
+        } else {
+            canvasMaterial = nil
+        }
+    }
+
+    public func validateMaterials() throws {
+        guard canvasMaterial != nil else {
+            return
+        }
+        guard graphMaterial == nil else { throw CanvasError.conflictingMaterials }
+        guard imageMode == .stretch else { throw CanvasError.unsupportedLayout }
+    }
 
     /// Create a new sprite component for specific texture and tintColor.
     /// - Parameter texture: Asset that contains texture.
@@ -88,7 +108,7 @@ public struct Sprite: Codable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case texture, tintColor, flipX, flipY, size, anchor, imageMode, graphMaterial
+        case texture, tintColor, flipX, flipY, size, anchor, imageMode, graphMaterial, canvasMaterial
     }
 
     /// Legacy scenes without layout fields keep their original centered, stretched appearance.
@@ -102,5 +122,7 @@ public struct Sprite: Codable {
         self.anchor = try container.decodeIfPresent(SpriteAnchor.self, forKey: .anchor) ?? .center
         self.imageMode = try container.decodeIfPresent(SpriteImageMode.self, forKey: .imageMode) ?? .stretch
         self.graphMaterial = try container.decodeIfPresent(ShaderGraphMaterial.self, forKey: .graphMaterial)
+        self.canvasMaterial = try container.decodeIfPresent(ImportedCanvasMaterial.self, forKey: .canvasMaterial)
+        try validateMaterials()
     }
 }

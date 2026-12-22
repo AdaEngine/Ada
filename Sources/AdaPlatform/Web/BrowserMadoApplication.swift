@@ -20,11 +20,18 @@ final class BrowserMadoApplication: Application {
 
     override func run(_ appWorlds: AppWorlds) async throws {
         manager.inputRef = appWorlds.main.getRefResource(Input.self)
-        manager.requestFrames()
         defer { manager.requestExit() }
-        for await _ in manager.frames {
+        var pacing = BrowserFramePacing()
+        try await appWorlds.update()
+        manager.requestFrames()
+        for await frame in manager.frames {
             try Task.checkCancellation()
-            try await appWorlds.update()
+            if frame == .event || pacing.shouldUpdate(
+                at: JSObject.global.performance.now().number,
+                policy: appWorlds.getResource(ApplicationFramePacing.self)
+            ) {
+                try await appWorlds.update()
+            }
             manager.requestFrames()
         }
     }

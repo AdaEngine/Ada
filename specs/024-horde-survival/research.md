@@ -1,0 +1,2 @@
+# Decisions
+The local package pattern in Benchmarks/SplitEditor profiles the checkout directly. Existing microbenchmarks lack interactive Windows rendering. AdaSprite extracts visible hierarchy members before camera filtering. Keep a distinct enemy sprite per entity, use shared art and measure camera coverage separately. Retain fixed storage for the swarm and bound transient effects. Avoid all-pairs collision work with a spatial index. Use independent cosmetic variation so the profiler can isolate rendering.

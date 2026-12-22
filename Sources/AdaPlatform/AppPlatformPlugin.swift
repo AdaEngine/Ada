@@ -83,9 +83,13 @@ public func ApplicationUpdate(
     _ windowManager: Res<WindowManagerResource>
 ) async {
     let manager = windowManager.windowManager
-    guard manager.windows.isEmpty, Application.shared.lastWindowCloseBehavior == .terminateApplication else { return }
+    guard manager.windows.isEmpty, Application.shared.lastWindowCloseBehavior == .terminateApplication else {
+        return
+    }
     #if WASM && canImport(Mado)
-        if (manager as? BrowserMadoWindowManager)?.isReplacingWindow == true { return }
+        if (manager as? BrowserMadoWindowManager)?.isReplacingWindow == true {
+            return
+        }
     #endif
     Application.shared.terminate()
 }

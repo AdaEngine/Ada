@@ -141,6 +141,17 @@ public struct TextEditorSelectionHint: Sendable {
     }
 }
 
+/// A replacement in the UTF-16 coordinates of the editor's pre-edit text.
+public struct TextEditorReplacement: Sendable {
+    public let range: Range<Int>
+    public let text: String
+
+    public init(range: Range<Int>, text: String) {
+        self.range = range
+        self.text = text
+    }
+}
+
 /// Optional source-aware interactions for ``TextEditor``.
 public struct TextEditorSourceInteraction {
     /// Optional inline items keyed by the single character that represents them in the binding.
@@ -167,6 +178,7 @@ public struct TextEditorSourceInteraction {
     public var hoveredRange: TextEditorSourceRange?
     public var focusedRange: TextEditorSourceRange?
     /// A new revision reapplies the range even when its coordinates are unchanged.
+    public var onEditorFocus: (@MainActor (Bool) -> Void)?
     public var focusRevision: UInt64
     public var onHover: ((TextEditorSourcePosition?) -> Void)?
     public var onPrimaryClick: ((TextEditorSourcePosition) -> Void)?
@@ -182,6 +194,10 @@ public struct TextEditorSourceInteraction {
     public var onChatSelection: ((TextEditorSourceRange, String) -> Void)?
     public var contextMenuItems: ((TextEditorSourcePosition) -> [TextEditorContextMenuItem])?
     public var selectionHint: TextEditorSelectionHint?
+    /// Return nil to use the normal binding or false to decline the edit.
+    public var onEditText: ((String, [TextEditorReplacement]) -> Bool?)?
+    /// Handles Undo (true) or Redo (false). Return true to suppress local history.
+    public var onUndoText: ((Bool) -> Bool)?
 
     public init(
         lineMarkers: [TextEditorLineMarker] = [],
@@ -402,6 +418,6 @@ extension EnvironmentValues {
     @Entry var textEditorIsEditable: Bool = true
     @Entry var _textEditorAutofocus: Bool = false
     @Entry var _textEditorFocusRequestID: Int = 0
-    @Entry public var textEditorPasteHandler: (@MainActor () -> Bool)? = nil
+    @Entry public var textEditorPasteHandler: (@MainActor () -> Bool)?
     @Entry public var textEditorColors: TextEditorColors = .standard
 }

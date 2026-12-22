@@ -6,11 +6,14 @@ wherever hardware cannot be used.
 
 ## Requirements
 
+Enable path tracing on the view's environment and use a supported renderer.
+
 - The Vulkan renderer (Windows or Linux) on a device that supports ray queries. It has been verified on an NVIDIA
   GeForce RTX 4070 only.
-- Path tracing enabled on the view's environment. See the path tracing guide for the tracer itself.
+- SAGA Metal on an Apple GPU that supports ray queries from fragment shaders. The same renderer uses the shader
+  BVH when the device exposure is limited to compute ray queries.
 
-Metal, D3D12, Android and the browser keep the shader BVH.
+D3D12, Android and the browser keep the shader BVH.
 
 ## Choose the intersection
 
@@ -77,7 +80,7 @@ was not used:
 
 ```swift
 if let status = statistics.snapshots[String(cameraID)] {
-    print(status.implementation)            // "vulkan-ray-query" or "portable-shader-bvh"
+    print(status.implementation)            // "metal-ray-query", "vulkan-ray-query", or "portable-shader-bvh"
     if let reason = status.intersectionFallback { print("Hardware not used: \(reason)") }
     print(status.radianceCache ?? "disabled")
     if let reason = status.radianceCacheFallback { print(reason) }

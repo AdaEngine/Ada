@@ -409,7 +409,10 @@ actor EditorStudioNetworkService {
         guard FileManager.default.fileExists(atPath: path.path) else {
             return nil
         }
-        let values = try path.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        var current = path
+        // The same URL can be queried before a resumed transfer and after it appends bytes.
+        current.removeCachedResourceValue(forKey: .fileSizeKey)
+        let values = try current.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         guard values.isRegularFile == true, let bytes = values.fileSize else { throw Failure.invalidFile }
         return Int64(bytes)
     }

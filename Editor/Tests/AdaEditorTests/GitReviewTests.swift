@@ -254,8 +254,13 @@ struct GitReviewTests {
         await model.sourceControl.historyTask?.value
         #expect(model.sourceControl.showsHistory)
         let commit = try #require(model.sourceControl.commits.first)
-        container.layoutIfNeeded()
-        _ = try container.uiTapNode(matching: .accessibilityIdentifier("AdaEditor.Git.Commit.\(commit.id)"))
+        let commitSelector = UINodeSelector.accessibilityIdentifier("AdaEditor.Git.Commit.\(commit.id)")
+        for _ in 0..<10 where container.uiFindNodes(matching: commitSelector).isEmpty {
+            await Task.yield()
+            container.update(1.0 / 60.0)
+            container.layoutIfNeeded()
+        }
+        _ = try container.uiTapNode(matching: commitSelector)
         guard case let .git(history) = model.workbench.activeDocument else {
             Issue.record("Click should open a commit review")
             return

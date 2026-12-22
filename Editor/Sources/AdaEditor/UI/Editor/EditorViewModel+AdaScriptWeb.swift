@@ -5,7 +5,9 @@
 
     extension EditorViewModel {
         func runAdaScriptProjectOnWeb(_ settings: AdaProject, artifact: EditorAdaScriptProjectBuildArtifact, at projectURL: URL) {
-            guard workspaceTask == nil else { return }
+            guard workspaceTask == nil else {
+                return
+            }
             stopAdaScriptWebServer()
             let title = "Run AdaScript on Web"
             let activityID = beginWorkspaceActivity(title: title, source: .build)
@@ -15,7 +17,9 @@
             appendOutput("Preparing the AdaScript Web Player…")
 
             workspaceTask = Task { [weak self] in
-                guard let self else { return }
+                guard let self else {
+                    return
+                }
                 do {
                     try Self.validateAdaScriptWebScene(artifact)
                     let template = try await prepareAdaScriptWebPlayerTemplate()

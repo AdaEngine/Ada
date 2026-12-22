@@ -197,7 +197,7 @@ test("generated browser contracts answer the acceptance queries instead of headi
       /component|editor_project_apply/,
     ],
     ["Mesh3DComponent size", "WebSceneComponents", /100000/],
-    ["UIComponent", "WebSceneComponents", /not supported|unavailable/],
+    ["UIComponent", "WebSceneComponents", /scriptBindings/],
     ["flappy", "WebExamples", /side-scroller-3d/],
   ]) {
     const first = searchDocumentation(corpus, { query }).articles[0];

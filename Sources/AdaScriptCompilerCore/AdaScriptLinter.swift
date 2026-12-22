@@ -44,6 +44,7 @@ public enum AdaScriptLinter {
         let tokens = coalescingOperators(lexer.lex())
         var issues: [AdaScriptLintIssue] = []
         var braceDepth = 0
+        var inTypeParameters = false
         var parenthesisBraceDepths: [Int] = []
         for index in tokens.indices {
             let token = tokens[index]
@@ -53,7 +54,13 @@ public enum AdaScriptLinter {
                 switch token.text {
                 case "(": parenthesisBraceDepths.append(braceDepth)
                 case ")": _ = parenthesisBraceDepths.popLast()
-                case "{": braceDepth += 1
+                case "<" where index >= 2 && tokens[index - 2].text == "struct" && previous?.kind == .identifier:
+                    inTypeParameters = true
+                case ">" where inTypeParameters:
+                    inTypeParameters = false
+                case "{":
+                    inTypeParameters = false
+                    braceDepth += 1
                 case "}": braceDepth = max(0, braceDepth - 1)
                 case ";":
                     let followingStatement = tokens.dropFirst(index + 1).first { $0.kind != .comment }

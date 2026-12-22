@@ -251,7 +251,8 @@ test("changing the language in mounted Settings refreshes other mounted panels w
   ];
   s.providerID = "fixture";
   s.modelID = "plain";
-  s.apiKey = "test-draft";
+  s.account = { id: "settings-owner" };
+  s.status = "saved";
   function SettingsHost() {
     React.useSyncExternalStore(s.subscribe, s.getVersion);
     return React.createElement(
@@ -263,6 +264,7 @@ test("changing the language in mounted Settings refreshes other mounted panels w
   }
   await render(SettingsHost);
   const key = host.querySelector("input[type=password]");
+  await enterField(key, "test-draft");
   const choice = host.querySelector('select[aria-label="Interface language"]');
   await act(() => {
     choice.value = "ru";
@@ -289,8 +291,116 @@ test("changing the language in mounted Settings refreshes other mounted panels w
     "Your assistant",
   );
   assert.equal(key.value, "test-draft");
-  s.apiKey = "";
+  s.account = null;
   await act(() => root.render(null));
+});
+
+async function enterField(field, value) {
+  await act(() => {
+    Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value",
+    ).set.call(field, value);
+    field.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+}
+
+async function chooseField(field, value) {
+  await act(() => {
+    field.value = value;
+    field.dispatchEvent(new window.Event("change", { bubbles: true }));
+  });
+}
+
+test("endpoint testing stages the catalog, cancels stale attempts and applies only an explicit selection", async () => {
+  const s = prepare();
+  const original = globalThis.fetch;
+  s.account = { id: "gateway-owner" };
+  s.status = "saved";
+  s.settings = true;
+  const model = () => host.querySelector('select[aria-label="Model"]');
+  const provider = () => host.querySelector('select[aria-label="Provider"]');
+  const url = () => host.querySelector("input[type=url]");
+  const key = () => host.querySelector("input[type=password]");
+  const action = () => host.querySelector(".endpoint-test button");
+  const apply = () => host.querySelector(".assistant-connection .primary");
+  const click = (button) => act(() => button.click());
+  const base = "https://gateway.example.org/acme/v1";
+  const catalog = () =>
+    Response.json({ data: [{ id: "first" }, { id: "second" }] });
+  try {
+    await render(ui.Settings);
+    assert.equal(model(), null);
+    assert.ok(action().disabled);
+    await enterField(url(), base + "/");
+    assert.ok(action().disabled);
+    await enterField(key(), "sample");
+    let resolve, signal;
+    globalThis.fetch = (_, options) =>
+      new Promise((done) => {
+        resolve = done;
+        signal = options.signal;
+      });
+    await click(action());
+    assert.equal(action().textContent, "Cancel");
+    await click(action());
+    assert.ok(signal.aborted);
+    await act(() => resolve(catalog()));
+    assert.equal(model(), null);
+    await click(action());
+    await chooseField(provider(), "anthropic");
+    assert.ok(signal.aborted);
+    await act(() => resolve(catalog()));
+    assert.equal(model(), null);
+    assert.equal(key().value, "");
+    await enterField(url(), base);
+    await enterField(key(), "fixture");
+    globalThis.fetch = async () => new Response("fixture", { status: 401 });
+    await click(action());
+    assert.equal(model(), null);
+    assert.match(
+      host.querySelector('[role="alert"]').textContent,
+      /Access denied/,
+    );
+    globalThis.fetch = async () => catalog();
+    await click(action());
+    assert.equal(model().value, "");
+    assert.ok(apply().disabled);
+    await chooseField(model(), "second");
+    assert.ok(!apply().disabled);
+    assert.equal(s.endpoint, null);
+    await enterField(key(), "changed");
+    assert.equal(model(), null);
+    await click(action());
+    await chooseField(model(), "second");
+    await click(apply());
+    assert.equal(s.endpoint.format, "anthropic");
+    assert.equal(s.model.id, "second");
+    assert.equal(s.endpoint.key, "changed");
+    assert.equal(s.apiKey, "");
+    await act(() => root.render(null));
+    await render(ui.Settings);
+    assert.equal(model().value, "second");
+    await enterField(url(), "https://other.example.org/v1");
+    assert.equal(key().value, "");
+    assert.equal(model(), null);
+    await enterField(key(), "different");
+    globalThis.fetch = (_, options) =>
+      new Promise((done) => {
+        resolve = done;
+        signal = options.signal;
+      });
+    await click(action());
+    await act(() => root.render(null));
+    assert.ok(signal.aborted);
+    await act(() => resolve(catalog()));
+    assert.equal(s.endpoint.base, base);
+    assert.equal(s.endpoint.key, "changed");
+  } finally {
+    await act(() => root.render(null));
+    globalThis.fetch = original;
+    s.resetAssistantForAccount();
+  }
 });
 
 test("application HTTP errors retain status while their message follows the current language", async () => {

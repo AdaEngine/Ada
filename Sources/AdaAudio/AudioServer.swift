@@ -29,27 +29,43 @@ public final class AudioServer: Resource {
     @TaskLocal package static var offlineServer: AudioServer?
 
     let engine: AudioEngine
+    package let isIsolatedOutput: Bool
 
-    init(engine: AudioEngine) {
+    init(engine: AudioEngine, isIsolatedOutput: Bool = false) {
         self.engine = engine
+        self.isIsolatedOutput = isIsolatedOutput
     }
 
     /// Initializes audio without a playback device when the active or configured renderer is headless.
     @_spi(AdaEngine)
     @MainActor
     public static func initialize() throws {
-        if offlineServer != nil { return }
+        if offlineServer != nil {
+            return
+        }
         unsafe self.shared = AudioServer(engine: try makeEngine())
+    }
+
+    @MainActor
+    static func serverForPlugin(isolatedOutput: Bool) throws -> AudioServer {
+        if let offlineServer {
+            return offlineServer
+        }
+        if isolatedOutput {
+            return AudioServer(engine: try makeEngine(), isIsolatedOutput: true)
+        }
+        try initialize()
+        return shared.unwrap(message: "AudioServer did not initialize its shared instance.")
     }
 
     /// Prepares an independently owned preview with its own master gain and output lifetime.
     /// Headless rendering keeps preview output disabled, just like the shared server.
     @MainActor
     public static func preparePreview(from data: Data) throws -> AudioPlaybackController {
-        let engine = try makeEngine()
-        try engine.start()
-        let resource = AudioResource(sound: try engine.makeSound(from: data))
-        return try AudioPlaybackController(resource: resource)
+        let server = AudioServer(engine: try makeEngine())
+        try server.start()
+        let resource = try AudioResource(data: data, server: server)
+        return try AudioPlaybackController(resource: resource, server: server)
     }
 
     @MainActor
@@ -83,8 +99,12 @@ public final class AudioServer: Resource {
     /// Create an ``AudioPlaybackController`` instance which can be play in any time.
     /// - Note: You managed audio playback controller by yourself and be careful about memory leaks.
     public func prepareAudio(_ resource: AudioResource) -> AudioPlaybackController {
+        prepareAudio(resource, startAfterPoseUpdate: false)
+    }
+
+    func prepareAudio(_ resource: AudioResource, startAfterPoseUpdate: Bool) -> AudioPlaybackController {
         do {
-            return try AudioPlaybackController(resource: resource)
+            return try AudioPlaybackController(resource: resource, server: self, startAfterPoseUpdate: startAfterPoseUpdate)
         } catch {
             fatalError("[AudioServer] Can't create sound from resource \(error)")
         }

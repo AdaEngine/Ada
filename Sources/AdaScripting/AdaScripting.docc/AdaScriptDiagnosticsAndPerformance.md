@@ -48,3 +48,44 @@ metadata, and narrow bridge calls rather than multiple concurrent VMs.
 Benchmark scripting changes with multiple archetypes and chunks and compare
 them with a typed Swift query. Validate semantics before drawing performance
 conclusions.
+
+## Write a rule with predictable memory use
+
+Pass a component's scalar fields to a rule, then assign its result inside the query loop. Keep the borrowed row and its component views in the loop. Declare explicit access for opaque queries. A helper that receives a row can hide both reads and writes from the scheduler.
+
+```ada
+func damage(health: Int, amount: Int) -> Int {
+    if (health <= 0) {
+        return 0;
+    }
+    if (amount <= 0) {
+        return health;
+    }
+    if (amount >= health) {
+        return 0;
+    }
+    return health - amount;
+}
+
+@test("damage respects health bounds")
+func damageBounds() {
+    expectEqual(damage(5, 2), 3);
+    expectEqual(damage(5, 7), 0);
+    expectEqual(damage(5, -1), 5);
+    expectEqual(damage(0, 1), 0);
+}
+```
+
+An inner loop creating a new list per entity can trigger frequent garbage collection. Prefer scalar values for a scalar calculation. Reuse a scratch list only when no caller retains its previous contents. Zero collections in a sample do not establish zero allocations.
+
+## Measure analysis separately from execution
+
+With PowerShell 7, Swift, Clang, MSVC and the Windows SDK installed, run the following command from the AdaEngine checkout.
+
+```powershell
+pwsh -File Benchmarks/AdaScriptAuthoring/run.ps1
+```
+
+The runner writes host and toolchain details, fixture hashes, individual samples and a summary to a new directory under `.build-tools`. Each scenario runs in three batches with five warmups and 51 measurements per batch. Compare median and p95 milliseconds on the same host. The `shared` and `six` rows compare the same six schema products after checking equality. Native source preparation overlaps schema extraction. Do not sum those timings.
+
+The VM rows measure a checked 100,000-iteration arithmetic loop. The GC columns show collections and cumulative collection time per invocation. Blank cells indicate unavailable metrics. These probes exclude peak memory, native code generation, the ECS bridge, frame time and model requests. Run the existing AdaScriptingBenchmarks on macOS or Linux to compare ECS iteration paths.

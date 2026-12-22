@@ -76,7 +76,7 @@ def main():
 
     for path in SOURCE.rglob("*.swift"):
         source = path.read_text(encoding="utf-8")
-        for match in re.finditer(r'\bL10n\.(?:text|tr)\(\s*(")', source):
+        for match in re.finditer(r'\b(?:L10n\.(?:text|tr)|EditorTweakProblem)\(\s*(")', source):
             _, key = swift_message(source, match.start(1))
             if key not in english or key not in russian:
                 line = source.count("\n", 0, match.start()) + 1

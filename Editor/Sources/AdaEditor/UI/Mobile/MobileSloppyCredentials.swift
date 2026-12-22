@@ -8,12 +8,6 @@ import Security
 import UIKit
 #endif
 
-enum MobileAgentProvider: String, Codable, Sendable {
-    case ada
-    case codex
-    case api
-}
-
 struct MobileSloppyCredentials: Codable, Sendable {
     var apiKey: String
     var model: String
@@ -45,7 +39,9 @@ enum MobileSloppyCredentialStore {
     private static let account = "openai-api"
 
     static func load() -> MobileSloppyCredentials? {
-        guard let data = read(account: account) else { return nil }
+        guard let data = read(account: account) else {
+            return nil
+        }
         return try? JSONDecoder().decode(MobileSloppyCredentials.self, from: data)
     }
 
@@ -68,7 +64,9 @@ enum MobileSloppyCredentialStore {
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else {
+            return nil
+        }
         return result as? Data
         #endif
     }
@@ -86,7 +84,9 @@ enum MobileSloppyCredentialStore {
             kSecAttrAccount as String: account,
         ]
         let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        if status == errSecSuccess { return }
+        if status == errSecSuccess {
+            return
+        }
         guard status == errSecItemNotFound else { throw MobileSloppyCredentialError.keychain(status) }
         var create = query
         create[kSecValueData as String] = data
@@ -118,7 +118,9 @@ enum MobileCodexCredentialStore {
     private static let account = "openai-oauth"
 
     static func load() -> MobileCodexCredentials? {
-        guard let data = read() else { return nil }
+        guard let data = read() else {
+            return nil
+        }
         return try? JSONDecoder().decode(MobileCodexCredentials.self, from: data)
     }
 
@@ -136,7 +138,9 @@ enum MobileCodexCredentialStore {
             kSecAttrAccount as String: account,
         ]
         let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        if status == errSecSuccess { return }
+        if status == errSecSuccess {
+            return
+        }
         guard status == errSecItemNotFound else { throw MobileSloppyCredentialError.keychain(status) }
         var create = query
         create[kSecValueData as String] = data
@@ -175,7 +179,9 @@ enum MobileCodexCredentialStore {
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else {
+            return nil
+        }
         return result as? Data
         #endif
     }
@@ -253,8 +259,12 @@ enum MobileCodexOAuth {
     }
 
     private static func integerValue(_ value: Any?) -> Int? {
-        if let number = value as? NSNumber { return number.intValue }
-        if let string = value as? String { return Int(string) }
+        if let number = value as? Int {
+            return number
+        }
+        if let string = value as? String {
+            return Int(string)
+        }
         return nil
     }
 
@@ -273,7 +283,9 @@ enum MobileCodexOAuth {
         guard let response = response as? HTTPURLResponse else {
             throw MobileSloppyCredentialError.authorization("OpenAI returned an invalid device authorization response.")
         }
-        if response.statusCode == 403 || response.statusCode == 404 { return false }
+        if response.statusCode == 403 || response.statusCode == 404 {
+            return false
+        }
         guard (200..<300).contains(response.statusCode) else {
             if let payload = try? JSONSerialization.jsonObject(with: data) as? [String: String], payload["error"] == "authorization_pending" {
                 return false
@@ -307,7 +319,9 @@ enum MobileCodexOAuth {
     static func refresh(force: Bool) async throws {
         guard let credentials = MobileCodexCredentialStore.load(),
               let refreshToken = credentials.refreshToken, !refreshToken.isEmpty else { return }
-        if !force, !tokenNeedsRefresh(credentials.accessToken) { return }
+        if !force, !tokenNeedsRefresh(credentials.accessToken) {
+            return
+        }
         guard let tokenURL = URL(string: tokenURL) else {
             throw MobileSloppyCredentialError.authorization("OpenAI token URL is invalid.")
         }
@@ -346,7 +360,9 @@ enum MobileCodexOAuth {
 
     private static func jwtClaims(_ token: String) -> [String: Any]? {
         let parts = token.split(separator: ".")
-        guard parts.count > 1 else { return nil }
+        guard parts.count > 1 else {
+            return nil
+        }
         let encodedPayload = String(parts[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         guard let payload = Data(base64Encoded: encodedPayload.padding(toMultipleOf: 4, with: "=")),
               let claims = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],

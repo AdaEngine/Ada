@@ -47,8 +47,7 @@ enum AndroidStudioHost {
     private static var callbacks: [Int64: @MainActor (Reply) -> Void] = [:]
 
     static func install() {
-        do { try AndroidStudioCredentials.prepare() }
-        catch { AndroidRuntime.log("Could not load protected credentials: \(error.localizedDescription)") }
+        do { try AndroidStudioCredentials.prepare() } catch { AndroidRuntime.log("Could not load protected credentials: \(error.localizedDescription)") }
         AndroidRuntime.didResume = refreshInsets
         AndroidRuntime.textInputFocusChanged = { focused in
             // Assigned before JNI: old callbacks queued for MainActor cannot edit
@@ -76,8 +75,7 @@ enum AndroidStudioHost {
         nextRequest &+= 1
         let id = nextRequest
         callbacks[id] = completion
-        do { _ = try call(action, text: text, key: key, secret: secret, request: id) }
-        catch { callbacks.removeValue(forKey: id)?(Reply(error: error.localizedDescription)) }
+        do { _ = try call(action, text: text, key: key, secret: secret, request: id) } catch { callbacks.removeValue(forKey: id)?(Reply(error: error.localizedDescription)) }
         return id
     }
 
@@ -90,8 +88,11 @@ enum AndroidStudioHost {
             guard reply.generation == inputGeneration,
                   let rawAction = reply.action, let action = TextInputEvent.Action(rawValue: rawAction) else { return }
             AndroidRuntime.inputText(
-                reply.text ?? "", action: action, cursorOffset: reply.cursorOffset ?? 1,
-                rangeStart: reply.rangeStart ?? 0, rangeEnd: reply.rangeEnd ?? 0
+                reply.text ?? "",
+                action: action,
+                cursorOffset: reply.cursorOffset ?? 1,
+                rangeStart: reply.rangeStart ?? 0,
+                rangeEnd: reply.rangeEnd ?? 0
             )
         } else if request == -2 {
             AndroidRuntime.setKeyboardOccludedHeight(Float(reply.text ?? "") ?? 0)
@@ -113,13 +114,17 @@ enum AndroidStudioHost {
 
     static func pickFiles(imagesOnly: Bool, completion: @escaping @MainActor (AssetFilePickerResult) -> Void) {
         request(imagesOnly ? "pick.images" : "pick.files") { reply in
-            if let error = reply.error { completion(.unavailable(error)) }
-            else if reply.cancelled == true { completion(.cancelled) }
-            else { completion(.selected((reply.paths ?? []).map { URL(fileURLWithPath: $0) })) }
+            if let error = reply.error {
+                completion(.unavailable(error))
+            } else if reply.cancelled == true {
+                completion(.cancelled)
+            } else {
+                completion(.selected((reply.paths ?? []).map { URL(fileURLWithPath: $0) }))
+            }
         }
     }
 
-    static func authenticate(_ url: URL) async throws -> URL {
+    static func authenticate(_ url: URL, chatGPTPlan: Bool = false) async throws -> URL {
         try Task.checkCancellation()
         let timeout = Task { @MainActor in
             try await Task.sleep(for: .seconds(300))
@@ -128,7 +133,7 @@ enum AndroidStudioHost {
         defer { timeout.cancel() }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                request("authenticate", text: url.absoluteString) { reply in
+                request(chatGPTPlan ? "authenticate.chatgpt-plan" : "authenticate", text: url.absoluteString) { reply in
                     if let value = reply.text, let callback = URL(string: value) {
                         continuation.resume(returning: callback)
                     } else {

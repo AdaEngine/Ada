@@ -5,8 +5,10 @@ import Observation
 
 extension EditorViewModel {
     func activePreviewTextDocument() -> EditorTextDocument? {
+        let pinned = workbench.previewCanvas.placement == .detached ? workbench.loadedPreview?.documentID : nil
+        let source = pinned.map { workbench.storedDocument(id: $0) } ?? workbench.activeDocument
         guard
-            case let .text(document)? = workbench.activeDocument,
+            case let .text(document)? = source,
             document.language == .ada || document.language == .swift || document.language == .packageManifest
         else {
             return nil
@@ -24,6 +26,7 @@ extension EditorViewModel {
             workbench.loadedPreview = nil
         }
 
+        workbench.previewCanvas.select(document.id + ":" + declaration.id)
         switch declaration.kind {
         case .adaScript:
             buildAdaScriptPreview(
@@ -138,7 +141,8 @@ extension EditorViewModel {
             projectURL: projectURL,
             document: document,
             packageModel: packageModel,
-            declaration: declaration
+            declaration: declaration,
+            scene: workbench.retainedSceneDocument(in: workbench.pane(for: document.id))?.sceneModel
         )
         previewTask = Task { [weak self] in
             guard let self else {
@@ -147,10 +151,7 @@ extension EditorViewModel {
             do {
                 let artifact = try await self.adaScriptPreviewBuilder.build(request)
                 try Task.checkCancellation()
-                let rootView = try AdaScriptView(
-                    sources: artifact.sources,
-                    identifier: artifact.identifier
-                )
+                let rootView = try artifact.snapshot.makeView(project: projectURL, sources: artifact.sources)
                 let view = UIContainerView(rootView: rootView)
 
                 guard
@@ -162,6 +163,7 @@ extension EditorViewModel {
                 else {
                     return
                 }
+                try self.workbench.previewCanvas.load(artifact, in: projectURL)
                 self.workbench.loadedPreview = EditorLoadedPreview(
                     documentID: document.id,
                     declaration: declaration,
@@ -211,7 +213,7 @@ extension EditorViewModel {
     func isCurrentPreviewBuild(_ generation: Int, documentID: String, previewID: String) -> Bool {
         guard
             generation == previewBuildGeneration,
-            case let .text(activeDocument)? = workbench.activeDocument
+            let activeDocument = activePreviewTextDocument()
         else {
             return false
         }

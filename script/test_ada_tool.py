@@ -227,6 +227,26 @@ class CLIParsingTests(unittest.TestCase):
             self.assertNotIn("PATH", saved["environment"])
             self.assertNotIn("environment", saved["environment"])
 
+    def test_studio_install_refreshes_cached_adamcp_and_keeps_explicit_overrides(self):
+        variable = "ADA_MCP_LOCAL_PATH"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            args = parser().parse_args(["install", "studio", "--dry-run", "--no-shortcut"])
+            cached = Context(argparse.Namespace(), root=root, host="windows")
+            cached.set(variable, root / "old-AdaMCP")
+            cached.save()
+            pinned = str(cached.cache / "ensure_windows_mcp")
+            explicit = str(root / "custom-AdaMCP")
+            for override in (None, explicit):
+                with self.subTest(override=override), patch.dict(os.environ), contextlib.redirect_stderr(io.StringIO()):
+                    os.environ.pop(variable, None)
+                    if override is not None:
+                        os.environ[variable] = override
+                    ctx = Context(args, root=root, host="windows")
+                    ctx.arch = "x86_64"
+                    studio.install(ctx, args)
+                    self.assertEqual(ctx.env[variable], override or pinned)
+
     def test_repeated_tool_environment_setup_keeps_path_bounded(self):
         with tempfile.TemporaryDirectory() as directory:
             ctx = Context(argparse.Namespace(), root=directory, host="windows")

@@ -6,6 +6,10 @@ Preview, and `AdaScriptBuildPlugin` load the same installed sources without netw
 
 ## Create a library
 
+To try the [example library](https://github.com/AdaEngine/Ada/tree/main/Documentation/Examples/AdaScriptLibrary),
+copy its contents into the root of a new GitHub repository. Give the library a unique ID and
+use that same ID in your imports. Commit the files and tag the release.
+
 Place `ada-library.json` in the repository root:
 
 ```json
@@ -48,6 +52,8 @@ Import helpers from any game source without depending on its directory depth:
 import { remainingHealth } from "@example.gameplay/Sources/Health";
 ```
 
+Calling `remainingHealth(100, 25)` returns `75`.
+
 Imports inside a library can use relative paths such as `./Shared/Math`, or the same `@id/path`
 form for another library. Extensions are optional in imports. Library paths are exposed as
 `Libraries/<id>/<source-path>` in diagnostics.
@@ -73,13 +79,13 @@ Declare transitive dependencies using exact, lowercase 40-character GitHub commi
     "source": {
       "provider": "github",
       "location": "owner/math-library",
-      "revision": "0123456789abcdef0123456789abcdef01234567"
+      "revision": "<full-commit-sha>"
     }
   }
 ]
 ```
 
-The SHA above illustrates the format; replace it with a commit from the dependency repository.
+Replace `<full-commit-sha>` with the 40 hexadecimal digits of a commit from the dependency repository.
 Use lowercase `owner/repository` locations in dependencies. Version ranges are not supported.
 Cycles, missing libraries, identity mismatches, and conflicting commits fail the complete operation.
 Installation downloads code without executing it. It activates a complete graph through one atomic lock write.

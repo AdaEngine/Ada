@@ -13,8 +13,10 @@ public struct PBR3DTextureTransform: Sendable, Equatable {
         let cosine = Math.cos(transform.rotation)
         let sine = Math.sin(transform.rotation)
         matrix = Vector4(
-            cosine * transform.scale.x, sine * transform.scale.y,
-            -sine * transform.scale.x, cosine * transform.scale.y
+            cosine * transform.scale.x,
+            sine * transform.scale.y,
+            -sine * transform.scale.x,
+            cosine * transform.scale.y
         )
         offset = Vector4(transform.offset.x, transform.offset.y, 0, 0)
     }
@@ -186,7 +188,10 @@ public struct PBR3DUniforms: Resource {
     public init() {}
 
     public mutating func beginFrame() {
-        for (key, entry) in entries where entry.frame != frame { entries.removeValue(forKey: key) }
+        // A brief visibility or render gap can leave an extracted frame without a write.
+        // Keep the immutable buffers available for reuse while releasing unused owners below.
+        let retentionFrames = max(2, unsafe RenderEngine.configurations.maxFramesInFlight)
+        for (key, entry) in entries where frame &- entry.frame >= retentionFrames { entries.removeValue(forKey: key) }
         for (key, entry) in materialBuffers where entry.frame != frame { materialBuffers.removeValue(forKey: key) }
         frame &+= 1
     }
@@ -220,7 +225,9 @@ public struct PBR3DUniforms: Resource {
     }
 
     public func buffer(for material: Material) -> (any UniformBuffer)? {
-        guard let entry = materialBuffers[ObjectIdentifier(material)], entry.frame == frame else { return nil }
+        guard let entry = materialBuffers[ObjectIdentifier(material)], entry.frame == frame else {
+            return nil
+        }
         return entry.buffer
     }
 }

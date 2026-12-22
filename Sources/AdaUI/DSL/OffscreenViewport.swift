@@ -13,7 +13,13 @@ import Math
 // MARK: - Delegate Protocol
 
 @MainActor
+protocol ViewportTabTarget: AnyObject {
+    func offerTab(_ event: KeyEvent) -> Bool
+}
+
+@MainActor
 package protocol OffscreenViewportDelegate: AnyObject {
+    func offerTab(_ event: KeyEvent) -> Bool
     var renderTexture: Texture2D? { get }
     var renderTextureDidChange: (@MainActor @Sendable () -> Void)? { get set }
     var renderFrameDidChange: (@MainActor @Sendable () -> Void)? { get set }
@@ -28,6 +34,7 @@ package protocol OffscreenViewportDelegate: AnyObject {
 }
 
 extension OffscreenViewportDelegate {
+    func offerTab(_: KeyEvent) -> Bool { false }
     func releasePointerCapture() {}
     func setRenderingEnabled(_: Bool) {}
     var renderFrameDidChange: (@MainActor @Sendable () -> Void)? {
@@ -98,7 +105,11 @@ package struct OffscreenViewportContainer<Content: View>: View, ViewNodeBuilder 
 // MARK: - Viewport ViewNode
 
 @MainActor
-private final class OffscreenViewportNode: ViewNode {
+private final class OffscreenViewportNode: ViewNode, ViewportTabTarget {
+    func offerTab(_ event: KeyEvent) -> Bool {
+        isActive && isInteractive && viewportRenderer.offerTab(event)
+    }
+
     override static var updatesEveryFrame: Bool { true }
 
     private let viewportRenderer: any OffscreenViewportDelegate

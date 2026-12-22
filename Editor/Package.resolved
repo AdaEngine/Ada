@@ -1,6 +1,14 @@
 {
-  "originHash" : "2ded5739b4d35ca31ca99e57a7623d48ad92416d01a9d060a8d170d744ff76b1",
+  "originHash" : "34c788ef48854476d8d8f41911b50bbf399fc1c3bab83fadaf98168dfe9089f2",
   "pins" : [
+    {
+      "identity" : "adamcp",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/AdaEngine/AdaMCP.git",
+      "state" : {
+        "revision" : "f6ebe0e9929f6134a585a354fac8b349dce6f043"
+      }
+    },
     {
       "identity" : "h",
       "kind" : "remoteSourceControl",
@@ -11,11 +19,36 @@
       }
     },
     {
+      "identity" : "javascriptkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swiftwasm/JavaScriptKit.git",
+      "state" : {
+        "revision" : "991755e698a7516eac571e6f6a65c04c907ce5ed",
+        "version" : "0.59.0"
+      }
+    },
+    {
+      "identity" : "lore-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/AdaEngine/lore-swift.git",
+      "state" : {
+        "revision" : "dfafa19b40a5c3f04478e2ba1ffe49adc3c90f64"
+      }
+    },
+    {
+      "identity" : "mado",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/AdaEngine/Mado.git",
+      "state" : {
+        "revision" : "215115027d5935ae9bfb20e4840975e1cb1afcdf"
+      }
+    },
+    {
       "identity" : "saga",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/AdaEngine/SAGA.git",
       "state" : {
-        "revision" : "77a5b9793f9604d2ce28b8ff7ec501502d6e7410"
+        "revision" : "fce0d53d500106a8ab7f58b37d43cc33bba3fa31"
       }
     },
     {
@@ -25,6 +58,15 @@
       "state" : {
         "branch" : "main",
         "revision" : "e1f7e084fe9a2014ed8aee97ad24b788281bf703"
+      }
+    },
+    {
+      "identity" : "swift-argument-parser",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-argument-parser",
+      "state" : {
+        "revision" : "6a52f3251125d74daf04fcbd5e6f08a75d074382",
+        "version" : "1.8.2"
       }
     },
     {
@@ -145,6 +187,23 @@
       }
     },
     {
+      "identity" : "swiftlintplugins",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/SimplyDanny/SwiftLintPlugins",
+      "state" : {
+        "revision" : "ef7d692fc6706e8f5628e26bcafaefa445c58a97",
+        "version" : "0.65.1"
+      }
+    },
+    {
+      "identity" : "swiftterm",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/migueldeicaza/SwiftTerm.git",
+      "state" : {
+        "revision" : "caa1bdd3f1396c5b0ed66121f299d1c8b42bc94c"
+      }
+    },
+    {
       "identity" : "tree-sitter",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tree-sitter/tree-sitter",
@@ -167,8 +226,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/SpectralDragon/Yams.git",
       "state" : {
-        "branch" : "fb676da",
-        "revision" : "fb676da5b91f677ab8e8d06b7fcde45b25181531"
+        "revision" : "3709e2865e029167c701fc5a8189560a0d855ddf"
       }
     },
     {

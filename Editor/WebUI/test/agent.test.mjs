@@ -5,6 +5,7 @@ import { Document, template, file, scene } from "../src/documents.js";
 import { decode } from "../src/platform.js";
 import { readFile } from "node:fs/promises";
 import { Studio } from "../src/studio.js";
+import { sceneRevision } from "../src/scene-tools.js";
 import { groupedTools } from "../src/ada-ai-tools.js";
 import toolContract from "../../Sources/AdaEditor/Assets/AdaAIToolContract.json" with { type: "json" };
 const contract = JSON.parse(
@@ -269,4 +270,142 @@ test("the shared catalog accounts for every Web action and excludes vision for C
   );
   assert.ok(!families.has("editor_simulation"));
   assert.ok(!families.has("editor_web"));
+});
+
+test("a committed agent scene edit reaches the viewport before the next tool", async () => {
+  globalThis.window = { addEventListener() {} };
+  const studio = new Studio();
+  studio.document = new Document(template(3));
+  studio.workspace = { id: "level" };
+  studio.account = { id: "owner" };
+  studio.view = "editor";
+  studio.providerID = "fixture";
+  studio.modelID = "builder";
+  studio.providers = [
+    { id: "fixture", hosted: true, models: [{ id: "builder", tools: true }] },
+  ];
+  studio.refreshAI = async () => {
+    studio.aiCatalog = { enabled: true, capabilities: ["llm"] };
+    studio.aiBalance = { allowance: 500, available: 500 };
+  };
+  studio.changed = () => {};
+  studio.save = async () => {};
+  studio.emit = () => {};
+  studio.fail = (error) => {
+    throw error;
+  };
+  const loads = [],
+    markers = [];
+  studio.preview = {
+    host: {},
+    ready: true,
+    editorRevision: "initial",
+    async load(snapshot, _config, editMode) {
+      assert.equal(editMode, true);
+      this.editorRevision = "frame-" + loads.length;
+      loads.push(scene(snapshot));
+    },
+    async message(_type, args) {
+      if (args.action === "agentProgress") markers.push(args);
+      return { valid: true };
+    },
+  };
+  const id = crypto.randomUUID();
+  const revision = await sceneRevision(studio.snapshot);
+  const sceneCall = (id, name, args) => ({
+    type: "tool",
+    call: { id, function: { name, arguments: JSON.stringify(args) } },
+  });
+  let markSecond;
+  const secondTool = new Promise((resolve) => {
+    markSecond = resolve;
+  });
+  let resume;
+  const allowSecond = new Promise((resolve) => {
+    resume = resolve;
+  });
+  studio.requestTool = async (name) => {
+    if (name !== "editor_scene_set") return;
+    markSecond();
+    await allowSecond;
+  };
+  let round = 0;
+  globalThis.fetch = async (url) => {
+    if (url === "./agent-resources.json")
+      return Response.json({ contract, skills: [] });
+    assert.equal(url, "/v1/ai/generate");
+    const events =
+      round++ === 0
+        ? [
+            sceneCall("add-ramp", "editor_scene_apply", {
+              expectedRevision: revision,
+              operations: [
+                {
+                  op: "createEntity",
+                  id,
+                  name: "Ramp",
+                  components: {
+                    "AdaTransform.Transform": {
+                      position: [1, 0, 0],
+                      rotation: [0, 0, 0, 1],
+                      scale: [1, 1, 1],
+                    },
+                  },
+                },
+              ],
+            }),
+            sceneCall("move-ramp", "editor_scene_set", {
+              entity: id,
+              component: "AdaTransform.Transform",
+              field: "position",
+              value: [2, 0, 0],
+            }),
+          ]
+        : [];
+    events.push({ type: "complete" });
+    return new Response(
+      events.map((e) => "data: " + JSON.stringify(e) + "\n").join(""),
+    );
+  };
+  const running = runAgent(studio, "Add a ramp and move it.");
+  try {
+    await Promise.race([secondTool, running]);
+    await new Promise(setImmediate);
+    assert.ok(
+      loads.some((snapshot) => snapshot.entities.some((e) => e.id === id)),
+      "The ramp should already be visible during the agent response",
+    );
+    assert.ok(
+      markers.some(
+        (args) => args.targets.includes(id) && args.revision === "frame-0",
+      ),
+    );
+    studio.editorEvent("agent-progress", {
+      id: "another-object",
+      point: [0.5, 0.5],
+    });
+    assert.equal(studio.agentSceneAnchor, null);
+    studio.editorEvent("agent-progress", { id, point: [0.4, 0.5] });
+    assert.deepEqual(studio.agentSceneAnchor, [0.4, 0.5]);
+    studio.preview.editorRevision = "superseded";
+    assert.equal(studio.agentSceneAnchor, null);
+  } finally {
+    resume();
+    await running;
+  }
+  assert.equal(studio.agentSceneWorking, false);
+  assert.equal(studio.agentSceneAnchor, null);
+  assert.equal(
+    studio.scene.entities.find((e) => e.id === id).components[
+      "AdaTransform.Transform"
+    ].position[0],
+    2,
+  );
+  studio.document.undo();
+  assert.equal(
+    studio.scene.entities.find((e) => e.id === id).components[
+      "AdaTransform.Transform"
+    ].position[0],
+    1,
+  );
 });

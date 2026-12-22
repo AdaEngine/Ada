@@ -1,10 +1,11 @@
-import { t } from "../localization.js";
+import { LocalizedError, t } from "../localization.js";
 import { parseSceneValue, stringifySceneValue } from "../scene-codec.js";
 import React from "react";
 import { studio } from "./state.js";
 import { useState, useEffect, useMemo } from "react";
 import { Icon, Mark, Button, act, entityIcon } from "./controls.jsx";
 import { isNumeric, NumericField } from "./numeric-field.jsx";
+import { AddComponentMenu, ComponentActions } from "./authoring-menus.jsx";
 
 const componentLabels = {
   Transform: () => t("Transform"),
@@ -13,12 +14,78 @@ const componentLabels = {
   DirectionalLightComponent: () => t("Directional light"),
   PointLightComponent: () => t("Point light"),
   SpotLightComponent: () => t("Spot light"),
+  ModelAnimationPlayback3DComponent: () => t("Model animation"),
+  PhysicsBody3DComponent: () => t("Physics Body 3D"),
   Sprite: () => t("Sprite"),
   Audio: () => t("Audio"),
   Model3DSource: () => t("3D model"),
   SceneInstance: () => t("Scene instance"),
+  AudioSource: () => t("Audio"),
 };
-function Inspector() {
+const componentLabel = (typeName) => {
+  const name = typeName.split(".").at(-1);
+  return componentLabels[name] ? componentLabels[name]() : name;
+};
+export function SceneConflict({ path, shared, locked }) {
+  const { fields, canApply } = shared.conflict;
+  const resolve = (apply) => {
+    if (!studio.collab.resolveScene(path, shared.revision, apply))
+      studio.fail(
+        new LocalizedError("The shared scene changed. Review it again."),
+      );
+  };
+  return (
+    <section
+      className="shared-text-review panel"
+      aria-label={t("Your pending edit needs review.")}
+    >
+      <p role="status">{t("Your pending edit needs review.")}</p>
+      {fields.map(
+        ({ key, entity, component, field, axis, current, proposed }) => {
+          const name = Object.hasOwn(fieldLabels, field)
+            ? fieldLabels[field]()
+            : field;
+          const heading = axis === null ? name : t("{0}, {1} axis", name, axis);
+          const label =
+            fields.length === 1
+              ? heading || entity
+              : [entity, component && componentLabel(component), heading]
+                  .filter(Boolean)
+                  .join(" / ");
+          return (
+            <div key={key}>
+              {label && <h3>{label}</h3>}
+              <div className="shared-text-compare">
+                <label>
+                  {t("Shared value")}
+                  <textarea value={current ?? ""} readOnly rows={2} />
+                </label>
+                <label>
+                  {t("Your edit")}
+                  <textarea value={proposed ?? ""} readOnly rows={2} />
+                </label>
+              </div>
+            </div>
+          );
+        },
+      )}
+      <div className="shared-text-actions">
+        <Button onClick={() => resolve(false)} disabled={locked}>
+          {t("Use shared value")}
+        </Button>
+        <Button
+          className="primary"
+          onClick={() => resolve(true)}
+          disabled={locked || !canApply}
+        >
+          {t("Apply mine")}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function Inspector({ readOnly = false }) {
   const s = studio,
     e = s.entity;
   const document = s.document;
@@ -32,6 +99,7 @@ function Inspector() {
     return s.document === document &&
       s.selected === selection &&
       document?.contentGeneration === generation &&
+      !readOnly &&
       !s.running
       ? revision
       : null;
@@ -62,18 +130,21 @@ function Inspector() {
           >
             {t("Focus")}
           </Button>
-          <Button
-            icon="plus"
-            label={t("Duplicate object")}
-            onClick={act(() => s.duplicateEntity())}
-          >
-            {t("Duplicate")}
-          </Button>
+          {!readOnly && (
+            <Button
+              icon="plus"
+              label={t("Duplicate object")}
+              onClick={act(() => s.duplicateEntity())}
+            >
+              {t("Duplicate")}
+            </Button>
+          )}
         </div>
         <label className="field-label">
           {t("Name")}
           <input
             value={e.name}
+            readOnly={readOnly}
             onChange={(event) =>
               s.action(() =>
                 s.editScene((value) => {
@@ -91,9 +162,14 @@ function Inspector() {
                 name={component.includes("Transform") ? "move" : entityIcon(e)}
                 size={13}
               />
-              {componentLabels[component.split(".").at(-1)]
-                ? componentLabels[component.split(".").at(-1)]()
-                : component.split(".").at(-1)}
+              <span>{componentLabel(component)}</span>
+              {!readOnly && (
+                <ComponentActions
+                  entityID={e.id}
+                  typeName={component}
+                  name={componentLabel(component)}
+                />
+              )}
             </h3>
             {Object.entries(fields).map(([name, value]) => (
               <Property
@@ -101,6 +177,7 @@ function Inspector() {
                 component={component.split(".").at(-1)}
                 name={name}
                 value={value}
+                readOnly={readOnly}
                 revision={revision}
                 currentRevision={currentRevision}
                 onPreview={
@@ -131,12 +208,17 @@ function Inspector() {
             ))}
           </div>
         ))}
-        <button
-          className="text-button danger"
-          onClick={act(() => s.removeEntity())}
-        >
-          <Icon name="trash" size={14} /> {t("Delete object")}
-        </button>
+        {!readOnly && (
+          <AddComponentMenu entityID={e.id} labelFor={componentLabel} />
+        )}
+        {!readOnly && (
+          <button
+            className="text-button danger"
+            onClick={act(() => s.removeEntity())}
+          >
+            <Icon name="trash" size={14} /> {t("Delete object")}
+          </button>
+        )}
         <small className="inspector-hint">
           {t("The selected object is included in the assistant’s context.")}
         </small>
@@ -145,6 +227,8 @@ function Inspector() {
   );
 }
 const fieldLabels = {
+  name: () => t("Name"),
+  enabled: () => t("Enabled"),
   backgroundColor: () => t("Background color"),
   radiance: () => t("Light color"),
   tintColor: () => t("Tint color"),
@@ -166,11 +250,29 @@ const fieldLabels = {
   volume: () => t("Volume"),
   loops: () => t("Loop"),
   autoplay: () => t("Autoplay"),
+  range: () => t("Range"),
+  innerConeAngle: () => t("Inner cone angle"),
+  outerConeAngle: () => t("Outer cone angle"),
+  clip: () => t("Clip"),
+  speed: () => t("Speed"),
+  repeats: () => t("Repeats"),
+  isPlaying: () => t("Playing"),
+  transitionDuration: () => t("Transition duration"),
+  synchronizePhase: () => t("Synchronize phase"),
+  mode: () => t("Body mode"),
+  isTrigger: () => t("Trigger"),
+  gravityScale: () => t("Gravity scale"),
+  linearVelocity: () => t("Linear velocity"),
+  angularVelocity: () => t("Angular velocity"),
+  material: () => t("Material"),
+  massProperties: () => t("Mass properties"),
+  shapes: () => t("Shapes"),
 };
 function Property({
   component,
   name,
   value,
+  readOnly,
   revision,
   currentRevision,
   onPreview,
@@ -183,6 +285,16 @@ function Property({
     [stringifySceneValue(value)],
   );
   const label = fieldLabels[name] ? fieldLabels[name]() : name;
+  if (readOnly)
+    return (
+      <label className="field-label">
+        {label}
+        <input
+          readOnly
+          value={typeof value === "string" ? value : stringifySceneValue(value)}
+        />
+      </label>
+    );
   if (Array.isArray(value) && value.every(isNumeric))
     return (
       <div

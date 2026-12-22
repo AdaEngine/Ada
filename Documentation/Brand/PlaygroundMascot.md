@@ -1,167 +1,167 @@
-# Робот-проводник Ada Playground
+# Ada Playground Guide Robot
 
-Паспорт маскота · версия 1 · 19 октября 2026
+Mascot reference · Version 1 · October 19, 2026
 
-Основной персонаж — **высокий робот, который показывает вперёд**, из шапки Playground. Маленький робот у растения — другой персонаж; его пропорции и поза не входят в этот паспорт. Собственное имя маскоту пока не назначено: «робот-проводник» описывает его роль.
+The main character is **the taller robot pointing ahead** in the Playground header. The smaller robot by the plant is a separate character with its own proportions and pose. The mascot has no proper name yet. “Guide robot” describes its role.
 
-![Модельный лист: вид спереди, профиль с лицом влево, вид сзади, профиль с лицом вправо](Assets/PlaygroundMascot/turnaround-v1.png)
+![Model sheet showing the front, left-facing profile, back, and right-facing profile](Assets/PlaygroundMascot/turnaround-v1.png)
 
-Это визуальный референс для иллюстраций, интерфейса и будущей 3D-модели. Изображения сгенерированы встроенным imagegen; это не скриншоты работающей игры и не готовая 3D-модель.
+This is a visual reference for illustrations, interfaces, and a future 3D model. The images came from the built-in ImageGen tool and serve as concept references.
 
-## Что сохраняем из исходной иллюстрации
+## What to retain from the original illustration
 
-Маскот выглядит как небольшой дружелюбный исследователь: большая округлая голова, короткое крепкое тело, светлая оболочка и тёмные подвижные соединения. Его выражение узнаётся по двум светящимся голубым глазам-дугам на едином чёрном экране. Тёплые жёлто-янтарные детали уравновешивают холодное голубое свечение. Коричневый рюкзак делает его путешественником, который готов вместе с пользователем открыть новый мир.
+The mascot looks like a small, friendly explorer with a large rounded head, a compact sturdy body, a light shell, and dark articulated joints. Its expression comes from two glowing blue arcs on one black face screen. Warm yellow and amber details balance the cool blue glow. A brown backpack makes it look ready to explore a new world with the user.
 
-Характерный жест — правой рукой показать путь вперёд, немного вверх. Это приглашение попробовать, поиграть или создать что-то своё. Он любопытный, внимательный и уверенный, но не командует пользователем и не изображает всезнающего наставника.
+Its signature gesture is pointing ahead and slightly up with its right hand. The gesture invites the user to try, play, or create something of their own. Its posture conveys curiosity, attentiveness, and quiet confidence.
 
-В исходной шапке ступни частично закрыты травой, а спина не видна. **Подошвы, задние панели головы, конструкция рюкзака и его застёжки уточнены на модельном листе v1.** Для последующих изображений используем именно этот лист, а не достраиваем невидимые детали заново в каждой генерации.
+Grass partly hides the feet in the source header, and the back is out of sight. **The v1 model sheet defines the soles, rear head panels, backpack construction, and fasteners.** Use the sheet to carry those details consistently into later images.
 
-Исходная сцена: [два робота в шапке Playground](Assets/PlaygroundMascot/source-header-v1.png).
+The original scene shows [two robots in the Playground header](Assets/PlaygroundMascot/source-header-v1.png).
 
-## Каноническая внешность
+## Canonical appearance
 
-### Силуэт и пропорции
+### Silhouette and proportions
 
-Голова — крупный мягкий объём, похожий на скруглённый шлем или коробку с сильно сглаженными углами. Она немного шире корпуса. Ни острых скул, ни угловатой челюсти, ни острых наплечников. Корпус компактный, с округлой передней панелью и узким тёмным поясом механики у таза.
+The large head resembles a rounded helmet or a box with heavily softened corners and is slightly wider than the torso. Keep the cheeks, jaw, and shoulders rounded. The compact torso has a rounded front panel and a narrow, dark mechanical band at the pelvis.
 
-Пропорции ниже — ориентиры для проверки силуэта, а не размеры CAD-модели. Высота H считается от подошв до верхней точки головы, без антенны.
+Use these proportions to check the silhouette. Height H is measured from the soles to the top of the head, excluding the antenna.
 
-| Часть | Ориентир |
+| Part | Reference |
 | --- | --- |
-| Голова | Около 40–45% H; узнаваемый большой объём, не маленькая человеческая голова |
-| Шея | Короткий тёмный гофрированный переход; не длинная стойка |
-| Корпус и таз | Примерно четверть H; корпус чуть уже головы |
-| Ноги со ступнями | Около трети H; короткие, устойчивые, без тонких человеческих голеней |
-| Ступни | Широкие округлые ботинки с читаемой тёмной подошвой |
-| Ладони | Небольшие относительно головы, но достаточно крупные для понятных жестов |
-| Антенна | Одна короткая деталь; не меняет основной силуэт головы |
+| Head | About 40–45% of H, with a large, recognizable rounded silhouette |
+| Neck | Short dark ribbed connector |
+| Torso and pelvis | About a quarter of H, with the torso slightly narrower than the head |
+| Legs and feet | About a third of H, short and sturdy with substantial shins |
+| Feet | Wide rounded boots with clearly visible dark soles |
+| Hands | Small relative to the head, but large enough for readable gestures |
+| Antenna | One short detail that preserves the head's main silhouette |
 
-Робот должен казаться способным ходить, исследовать и что-то мастерить. Не превращаем его в младенца, длинноногого гуманоида, тяжёлого боевого меха или мягкую плюшевую игрушку.
+The robot should look able to walk, explore, and build things. Keep the sturdy proportions, articulated shell, and approachable size.
 
-### Голова и лицо
+### Head and face
 
-Передняя часть головы — **единый большой глянцевый экран почти чёрного цвета**, в форме горизонтального прямоугольника с очень скруглёнными углами. Вокруг экрана остаётся непрерывная светлая рамка корпуса. Экран слегка выпуклый, с мягкими отражениями окружения; он не выглядит плоской наклейкой.
+A **single large, glossy, near-black screen** fills the front of the head. It is a horizontal rectangle with heavily rounded corners and a continuous light border from the shell. The screen curves slightly outward and catches soft reflections from the environment.
 
-На экране — ровно **два голубых глаза**. Базовая радостная форма каждого глаза — толстая перевёрнутая U-образная дуга, как «∩», с округлыми концами. Между глазами сохраняется тёмное пространство. Светящийся ореол небольшой: форма глаз должна оставаться резкой и читаться в уменьшении.
+The screen shows exactly **two blue eyes**. Each default happy eye is a thick inverted U-shaped arc, like “∩”, with rounded ends. Keep dark space between the eyes and a small halo so the arcs stay sharp at reduced sizes.
 
-У базового персонажа нет человеческого носа, зубов, губ, ресниц и отдельного нарисованного рта. Эмоцию передают глаза, наклон головы, руки и положение корпуса. Новые выражения не должны превращать экран в человеческое лицо.
+The face screen contains only the eyes. Convey emotion through their shape, head tilt, hand gestures, and body posture. Preserve the robot's simple face in new expressions.
 
-По бокам головы находятся круглые золотистые модули: тёмный центр, объёмный тёплый ободок и тонкое янтарное световое кольцо. Они встроены в шлем и не похожи на отдельные большие наушники. На верхней и задней поверхности головы есть несколько аккуратных стыков панелей.
+Round gold-toned modules sit on each side of the head, each with a dark center, a raised warm rim, and a thin amber light ring. They are built into the helmet. A few clean panel seams run across the top and back of the head.
 
-### Антенна и асимметрия
+### Antenna and asymmetry
 
-Антенна **одна**, короткая, уплощённая, с жёлтой светлой вставкой и тёмным основанием. Она установлена **слева сзади на голове самого робота**.
+Use **one** short, flattened antenna with a bright yellow insert and a dark base. Mount it at the **robot's own rear-left side of the head**.
 
-| Ракурс | Как ведёт себя антенна |
+| View | Antenna placement |
 | --- | --- |
-| Спереди | На правой стороне изображения для зрителя |
-| Сзади | На левой стороне изображения для зрителя |
-| Профиль, лицо влево | Видна у задней части макушки |
-| Профиль, лицо вправо | На дальней стороне головы и может быть полностью скрыта |
+| Front | On the viewer's right |
+| Back | On the viewer's left |
+| Left-facing profile | Visible near the rear of the crown |
+| Right-facing profile | On the far side of the head and may be fully hidden |
 
-«Слева у робота» и «слева на картинке» — разные вещи. Нельзя получать противоположный профиль простым зеркальным отражением: оно перенесёт антенну на неверную сторону.
+Check antenna placement in the robot's own coordinates. Generate the opposite profile from the reference sheet so the antenna stays on the correct side.
 
-### Корпус, руки и ноги
+### Torso, arms, and legs
 
-Светлая броня состоит из отдельных мягко скруглённых деталей. Плечо и предплечье разделены тёмным шарнирным узлом; запястье подвижное. В соединениях видны графитовые кольца и механика, но без плотного набора проводов, трубок и случайных микродеталей.
+The light shell consists of separate softly rounded pieces. A dark joint separates the upper arm from the forearm, and the wrist is articulated. Show graphite rings and simple mechanics at the joints with minimal wires, tubes, and small details.
 
-На груди находится небольшой горизонтальный янтарный индикатор в скруглённой рамке. Это световой элемент, а не текстовый бейдж. Не добавляем туда случайные буквы, надписи или сгенерированное подобие логотипа Ada.
+The chest has a small horizontal amber indicator in a rounded frame. Keep the light element free of lettering, text, and generated versions of the Ada logo.
 
-На каждой кисти — **три пальца и большой палец, всего четыре**. Пальцы сегментированные, с округлыми светлыми внешними деталями и тёмными сочленениями. В указательном жесте выпрямлен указательный палец; остальные согнуты естественно, большой палец различим.
+Each hand has **three fingers and one thumb, four digits in total**. The segmented fingers have rounded light outer plates and dark joints. In the pointing gesture, extend the index finger, curl the other fingers naturally, and keep the thumb distinct.
 
-Колени закрыты округлыми серыми чашечками. Голени короткие, светлые, слегка расширяются к ботинкам. У ботинок тёмная толстая подошва с простым протектором и небольшие янтарные элементы у щиколотки. Обе ступни полностью показываем в ракурсных изображениях.
+Rounded gray caps cover the knees. The short pale shins widen slightly toward the boots. Each boot has a thick dark sole with simple tread and small amber details near the ankle. Show both full feet in reference views.
 
-### Рюкзак
+### Backpack
 
-На спине — один компактный рюкзак тёплого коричневого цвета, по ширине примерно с корпус. Он сидит высоко и не опускается ниже таза. В v1 у него верхний клапан, две вертикальные тёмные застёжки с металлическими пряжками и небольшие боковые карманы.
+One compact, warm-brown backpack sits high on the back. It is about as wide as the torso and ends above the pelvis. V1 has a top flap, two vertical dark straps with metal buckles, and small side pockets.
 
-Спереди видны две плечевые лямки и их крепления. В профиль рюкзак выступает за линию спины. Сзади он занимает центральную часть корпуса. Это походный аксессуар с мягкими краями, не ракетный двигатель и не второй робот.
+The two shoulder straps and their attachments are visible from the front. The bag projects beyond the back in profile and sits centered on the torso in the rear view. It is a soft-edged hiking accessory.
 
-## Материалы, палитра и свет
+## Materials, palette, and lighting
 
-Оболочка напоминает тёплую сатиновую керамику или качественный окрашенный композит. На крупных формах есть мягкие блики. Допустимы редкие мелкие потёртости на кромках, но персонаж остаётся аккуратным: без ржавчины, копоти, боевых повреждений и грязи.
+The shell resembles warm satin ceramic or a high-quality painted composite. Large surfaces have soft highlights. Sparse edge scuffs are acceptable while the character stays clean and well cared for.
 
-Палитра — ориентир для материалов при нейтральном освещении. Цвет конкретного пикселя на иллюстрации меняется от света, отражений и экспозиции; эти HEX не являются результатом измерения всей поверхности.
+The palette guides material colors under neutral lighting. Actual pixel colors vary with light, reflections, and exposure. These HEX values are material targets.
 
-| Материал | Целевой тон | Назначение |
+| Material | Target color | Use |
 | --- | --- | --- |
-| Основная оболочка | #E8E5DC | Тёплый слоновый, не чистый белый и не жёлтая броня |
-| Экран лица | #091720 | Почти чёрный с холодным оттенком |
-| Глаза | #39D9FF | Голубой источник света |
-| Золотистые детали | #E8B34B | Кольца и небольшие аппаратные акценты |
-| Янтарный свет | #FFC86A | Кольца, грудной индикатор, мелкие световые детали |
-| Механические соединения | #30343A | Тёмный графит |
-| Рюкзак и лямки | #655144 | Тёплый коричневый |
-| Подошвы | #242A30 | Тёмная резина |
+| Main shell | #E8E5DC | Warm ivory |
+| Face screen | #091720 | Cool near-black |
+| Eyes | #39D9FF | Blue light source |
+| Gold-toned details | #E8B34B | Rings and small hardware accents |
+| Amber light | #FFC86A | Rings, chest indicator, and small lit details |
+| Mechanical joints | #30343A | Dark graphite |
+| Backpack and straps | #655144 | Warm brown |
+| Soles | #242A30 | Dark rubber |
 
-Для модельных ракурсов используем мягкий нейтральный студийный свет. Для сцен Playground — холодное голубое окружение и умеренные тёплые источники рядом с роботом. Фиолетовый не заменяет голубые глаза или основной акцент продукта.
+Use soft, neutral studio lighting for turnaround views. In Playground scenes, use cool blue ambient light and moderate warm light near the robot. Keep blue for the eyes and the main product accent.
 
-Не делаем всю поверхность зеркальным хромом. Не заливаем корпус неоном. Свечение глаз не должно скрывать их форму или засвечивать половину лица.
+Keep the shell satin and the glow localized. The eye shapes and dark area of the face should remain distinct.
 
-## Ракурсы и файлы
+## Views and files
 
-Все отдельные изображения ниже показывают одного и того же персонажа. Передний и боковые ракурсы — студийные референсы с мягкой полупрозрачной световой подложкой; задний ракурс и указательный жест — изолированные PNG на прозрачном фоне. В галерее используется нейтральная подложка. Модельный лист остаётся главным источником конструкции, если в отдельной генерации расходятся мелкие стыки или блики.
+These individual images depict the same character. The front and profile images are studio references with a soft, translucent light backdrop. The rear and pointing views are isolated PNGs with transparent backgrounds. The gallery uses a neutral backdrop. Use the model sheet as the construction reference if small seams or reflections differ across generations.
 
-### Спереди
+### Front
 
-![Робот-проводник: полный рост спереди](Assets/PlaygroundMascot/front-v1.png)
+![Guide robot at full height, viewed from the front](Assets/PlaygroundMascot/front-v1.png)
 
-Камера перед роботом. Два глаза одинакового размера, корпус не повёрнут, антенна справа для зрителя. Нейтральная A-поза: руки немного отведены от корпуса, кисти расслаблены.
+The camera is directly in front of the robot. Both eyes are the same size, the torso faces forward, and the antenna appears on the viewer's right. Use a neutral A-pose with the arms slightly away from the torso and hands relaxed.
 
-### Профиль, лицо влево
+### Left-facing profile
 
-![Робот-проводник: профиль с лицом влево](Assets/PlaygroundMascot/profile-left-v1.png)
+![Guide robot in left-facing profile](Assets/PlaygroundMascot/profile-left-v1.png)
 
-Чёткий боковой вид: читаются глубина экрана, боковой модуль, антенна и объём рюкзака. Это не поворот в три четверти.
+Use a true side view showing the screen depth, side module, antenna, and backpack volume.
 
-### Сзади
+### Back
 
-![Робот-проводник: полный рост сзади](Assets/PlaygroundMascot/back-v1.png)
+![Guide robot at full height, viewed from behind](Assets/PlaygroundMascot/back-v1.png)
 
-Рюкзак, задние панели головы, затылок, обе ноги и подошвы. Лицевой экран, глаза и грудной индикатор не видны. Антенна слева для зрителя.
+Show the backpack, rear head panels, back of the head, both legs, and soles. Keep the face screen, eyes, and chest indicator hidden. The antenna is on the viewer's left.
 
-### Противоположный профиль, лицо вправо
+### Opposite profile, facing right
 
-![Робот-проводник: профиль с лицом вправо](Assets/PlaygroundMascot/profile-right-v1.png)
+![Guide robot in right-facing profile](Assets/PlaygroundMascot/profile-right-v1.png)
 
-Противоположная сторона той же конструкции. Антенна остаётся на дальней стороне головы: не переносим её ради симметрии кадра.
+Show the opposite side of the same construction, keeping the antenna on the far side of the head.
 
-### Три четверти: жест проводника
+### Three-quarter guide gesture
 
-![Робот-проводник: поворот в три четверти с указательным жестом](Assets/PlaygroundMascot/three-quarter-pointing-v1.png)
+![Guide robot pointing in a three-quarter view](Assets/PlaygroundMascot/three-quarter-pointing-v1.png)
 
-Робот повёрнут немного влево на изображении, правой рукой показывает вперёд и вверх. Обе ноги опираются на землю, поза спокойная и устойчивая. Этот ракурс подходит для приглашения создать игру, начала обучения и подсказок.
+The robot turns slightly to the left of the image and points ahead and up with its right hand. Both feet are on the ground in a calm, stable pose. Use this view to invite users to create a game, introduce onboarding, or offer tips.
 
-[Открыть галерею с увеличением](PlaygroundMascot.html).
+[Open the gallery for larger views](PlaygroundMascot.html).
 
-## Эмоции и использование в интерфейсе
+## Expressions and interface use
 
-- **Приветствие:** глаза-дуги, небольшой наклон головы, открытая ладонь или жест проводника.
-- **Любопытство:** лёгкий наклон головы и корпуса к объекту, внимание выражено позой.
-- **Успех:** более открытая поза, небольшой подъём рук; без вспышек и чрезмерного неона.
-- **Ожидание:** спокойная поза, интерес к происходящему; не изображаем ошибку или поломку.
-- **Ошибка:** внимательный и сочувствующий персонаж, без паники, красных глаз и обвинительного жеста в сторону пользователя.
+- **Greeting.** Arc eyes, a slight head tilt, and an open hand or pointing gesture.
+- **Curiosity.** Tilt the head and torso slightly toward the object to show attention.
+- **Success.** Use a more open stance and raise the arms slightly, keeping lighting soft.
+- **Waiting.** Keep the pose relaxed and attentive.
+- **Error.** Keep the character attentive and sympathetic, with its normal blue eyes and relaxed hands.
 
-В шапке держим робота в стороне от заголовка, оставляя спокойное место под текст. В компактном пустом состоянии уменьшаем окружение и количество мелких деталей, сохраняя силуэт головы и форму глаз. На очень маленьком размере лучше использовать голову, чем пытаться показать весь костюм и рюкзак.
+Position the robot away from the header title and leave clear space for text. For compact empty states, simplify the setting and small details while keeping the head silhouette and eye shapes. At very small sizes, use the head alone.
 
-Маскот сопровождает контент и действия. Не превращаем его в постоянный большой оверлей, который закрывает игры, редактор или элементы управления.
+Use the mascot to accompany content and actions while keeping games, the editor, and controls fully visible.
 
-## Как генерировать того же робота
+## Generating the same robot
 
-### Референсы и порядок работы
+### References and workflow
 
-1. Приложить [turnaround-v1.png](Assets/PlaygroundMascot/turnaround-v1.png) как основной референс личности и конструкции.
-2. Если нужна сцена в духе Playground, дополнительно приложить [source-header-v1.png](Assets/PlaygroundMascot/source-header-v1.png) как референс света и окружения. Уточнить: брать высокого стоящего робота, маленького не включать.
-3. Взять основной промпт ниже и добавить один конкретный ракурс, позу, кадрирование и фон.
-4. Для отдельного персонажа запросить настоящую прозрачность в инструменте генерации. Текст «transparent» сам по себе не заменяет настройку прозрачного фона.
-5. Сначала проверить лицо, силуэт и сторону антенны. При ошибке править только проблемный признак, продолжая прикладывать тот же модельный лист.
-6. Сохранять новые варианты отдельными файлами с версией, не перезаписывая v1.
+1. Attach [turnaround-v1.png](Assets/PlaygroundMascot/turnaround-v1.png) as the primary reference for character identity and construction.
+2. For a Playground-style scene, also attach [source-header-v1.png](Assets/PlaygroundMascot/source-header-v1.png) for lighting and environment. Specify the tall standing robot as the sole character.
+3. Start with the prompt below and add one specific view, pose, crop, and background.
+4. For an isolated character, enable actual transparency in the generation tool. Use its background setting in addition to the prompt.
+5. Check the face, silhouette, and antenna side first. If one feature is wrong, correct it with the same model sheet attached.
+6. Save new variants as separate versioned files and retain v1.
 
-Для текущих материалов использован **встроенный imagegen**, без CLI и без ручной правки пикселей. Одинаковый текстовый промпт без изображения-референса не гарантирует сохранение личности персонажа; один текст не заменяет модельный лист.
+The current assets were made with **built-in ImageGen**, without the CLI or manual pixel edits. Attach the model sheet each time to preserve the same character across generations.
 
-### Основной промпт на английском
+### Master prompt in English
 
-Английская формулировка фиксирует геометрию и материалы. Изменяем блок VARIABLE SHOT, а блок IDENTITY LOCK оставляем целиком. [Открыть промпт отдельным TXT](Assets/PlaygroundMascot/master.prompt.txt).
+The master prompt specifies the geometry and materials. Change VARIABLE SHOT and keep the entire IDENTITY LOCK block. [Open the plain-text prompt](Assets/PlaygroundMascot/master.prompt.txt).
 
 ~~~text
 Use case: identity-preserve.
@@ -227,22 +227,22 @@ no excessive bloom, no random lettering, no invented logo, no watermark.
 For transparent output, no painted checkerboard or opaque floor rectangle.
 ~~~
 
-### Точные промпты для приложенных изображений
+### Exact prompts for the included images
 
-Эти файлы содержат полные тексты фактических запросов, а не сокращённые подписи. Для отдельных ракурсов к запросу прикладывался модельный лист v1; для самого листа — исходная шапка.
+These files contain the full requests used to generate the images. Individual views used the v1 model sheet as a reference, and the sheet used the original header.
 
-| Изображение | Полный промпт |
+| Image | Full prompt |
 | --- | --- |
-| Модельный лист, четыре ракурса | [turnaround.prompt.txt](Assets/PlaygroundMascot/turnaround.prompt.txt) |
-| Спереди | [front.prompt.txt](Assets/PlaygroundMascot/front.prompt.txt) |
-| Профиль с лицом влево | [profile-left.prompt.txt](Assets/PlaygroundMascot/profile-left.prompt.txt) |
-| Сзади | [back.prompt.txt](Assets/PlaygroundMascot/back.prompt.txt) |
-| Профиль с лицом вправо | [profile-right.prompt.txt](Assets/PlaygroundMascot/profile-right.prompt.txt) |
-| Три четверти, указательный жест | [three-quarter-pointing.prompt.txt](Assets/PlaygroundMascot/three-quarter-pointing.prompt.txt) |
+| Four-view model sheet | [turnaround.prompt.txt](Assets/PlaygroundMascot/turnaround.prompt.txt) |
+| Front | [front.prompt.txt](Assets/PlaygroundMascot/front.prompt.txt) |
+| Left-facing profile | [profile-left.prompt.txt](Assets/PlaygroundMascot/profile-left.prompt.txt) |
+| Back | [back.prompt.txt](Assets/PlaygroundMascot/back.prompt.txt) |
+| Right-facing profile | [profile-right.prompt.txt](Assets/PlaygroundMascot/profile-right.prompt.txt) |
+| Three-quarter view with pointing gesture | [three-quarter-pointing.prompt.txt](Assets/PlaygroundMascot/three-quarter-pointing.prompt.txt) |
 
-### Примеры заменяемого блока
+### Examples for the replaceable block
 
-**Нейтральный фронт:**
+**Neutral front view**
 
 ~~~text
 VIEW: exact front elevation, body square to camera, looking toward the viewer.
@@ -252,7 +252,7 @@ BACKGROUND: genuine alpha transparency, no environment or floor plane.
 LIGHTING: soft neutral studio lighting.
 ~~~
 
-**Сцена для шапки Playground:**
+**Playground header scene**
 
 ~~~text
 VIEW: three-quarter front view, gently turned toward image-left.
@@ -266,9 +266,9 @@ the scene recedes into #121314 at the left and bottom edges.
 Keep the face and entire pointing hand clearly visible.
 ~~~
 
-### Как исправлять расхождения
+### Correcting inconsistencies
 
-Не просить «сделай похожего милого робота»: это разрешает модели менять конструкцию. Вместо этого прикладываем канонический лист и называем одно расхождение:
+Attach the canonical sheet and name one discrepancy. The example below requests a specific correction while preserving the rest of the design.
 
 ~~~text
 Keep the exact same character identity, materials, pose, framing and lighting.
@@ -276,24 +276,24 @@ Correct ONLY the antenna: it belongs on the character's own left-rear crown.
 Do not mirror the character, add a second antenna or redesign any other part.
 ~~~
 
-Для лица аналогично просим вернуть ровно две голубые глаза-дуги, не меняя остальное. Для ракурса сзади отдельно запрещаем видимые глаза и грудной индикатор. Для пальцев просим три пальца плюс большой и проверяем обе кисти.
+For the face, ask for exactly two blue arc eyes and preserve all other details. For the back, explicitly keep the eyes and chest indicator out of view. For hands, request three fingers and a thumb and check both hands.
 
-## Проверка нового варианта
+## Reviewing a new variant
 
-- Узнаётся тот же силуэт большой округлой головы и короткого корпуса.
-- Экран один; глаза голубые, их два, базовая форма — дуги.
-- Нет человеческого носа, зубов, губ или случайного текста на лице.
-- Боковые круглые модули золотистые, с тёмным центром.
-- Антенна одна и остаётся на собственной левой задней стороне головы.
-- Ракурс с другой стороны не сделан зеркальным отражением.
-- Руки и ноги соответствуют референсу; пальцы не слились и не размножились.
-- Рюкзак коричневый, с двумя плечевыми лямками; не стал двигателем или бронёй.
-- Задний вид не показывает лицо и передний грудной индикатор.
-- Свечение не съело форму глаз и не выбелило корпус.
-- Нет обрезанной антенны, кисти, ботинка или случайного второго персонажа.
-- При прозрачном экспорте фон действительно имеет alpha, а не нарисованную шахматную сетку.
-- В интерфейсе текст не ложится поверх лица и указательной руки.
+- The large rounded head and compact torso match the recognizable silhouette.
+- One screen holds two blue eyes, with arcs as the default shape.
+- The face contains only the specified screen and eyes.
+- The round side modules are gold-toned with dark centers.
+- One antenna stays on the rear-left side of the robot's head.
+- The opposite profile shows the correct side of the same construction.
+- Arms and legs match the reference, with four distinct digits per hand.
+- The brown backpack reads as a hiking bag with two shoulder straps.
+- The rear view hides the face and chest indicator.
+- The glow preserves the eye outlines and shell color.
+- The full antenna, hands, and boots fit in the frame, which shows only the intended character.
+- For transparent export, the background has an actual alpha channel.
+- Interface text stays clear of the face and pointing hand.
 
-## Реестр материалов
+## Asset inventory
 
-[manifest.json](Assets/PlaygroundMascot/manifest.json) хранит названия файлов, размеры, SHA-256, наличие alpha, связи с референсами и инструмент генерации. Исходные PNG сохраняются без ресайза и перерисовки. Модельный лист и точные промпты версионируются вместе с этим документом.
+[manifest.json](Assets/PlaygroundMascot/manifest.json) records filenames, sizes, SHA-256, alpha support, reference relationships, and the generation tool. The original PNGs are kept at their original size and appearance. The model sheet and exact prompts are versioned with this document.

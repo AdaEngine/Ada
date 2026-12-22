@@ -13,6 +13,7 @@ extension EditorSceneViewportView {
         let viewportPresentation = viewportPresentation
         viewportPresentation.annotationTheme = theme
         viewportPresentation.invalidateAnnotations()
+        viewportModel.invalidatePreviewFrame()
 
         let loadResult = viewportModel.configure(
             sceneContent: document.content,
@@ -55,6 +56,9 @@ extension EditorSceneViewportView {
             runtimeWarnings = loadResult.warnings
             viewProxy.redraw()
         }
+        if sessionViewer != nil {
+            return
+        }
         if let agent = annotationAgent {
             let annotations = agent.sceneAnnotations
             viewportModel.setAnnotationMode(annotations.isSelecting)
@@ -71,6 +75,20 @@ extension EditorSceneViewportView {
                 viewProxy.redraw()
             }
             viewportModel.onCancelAnnotation = { annotations.stopSelecting() }
+        }
+        inspectorViewModel.previewShaderValue = { [weak viewportModel, weak inspectorViewModel] type, name, value in
+            guard let editorID = inspectorViewModel?.selectedEntity?.editorID,
+                  let entityID = viewportModel?.entitiesByEditorID[editorID],
+                  let entity = viewportModel?.world?.getEntityByID(entityID) else {
+                return
+            }
+            // Preview in place. The slider binding records a single scene edit on release.
+            if type == EditorBuiltInComponentType.sprite {
+                try? entity.components[Sprite.self]?.canvasMaterial?.setValue([value], for: name)
+            } else if type == EditorBuiltInComponentType.camera {
+                try? entity.components[Camera.self]?.postEffect?.setValue([value], for: name)
+            }
+            viewProxy.redraw()
         }
         inspectorViewModel.setSceneViewportActions(
             owner: viewportModel,
@@ -202,6 +220,7 @@ extension EditorSceneViewportView {
     }
 
     func redrawViewport() {
+        viewportModel.invalidatePreviewFrame()
         // Annotations are captured for the next scene frame. Only changed ruler
         // or status values notify their layers; 3D rotation leaves the host intact.
         viewportPresentation.refresh(viewportModel: viewportModel)

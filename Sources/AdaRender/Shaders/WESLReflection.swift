@@ -20,7 +20,7 @@ enum WESLModuleError: LocalizedError {
 extension ShaderModule {
     /// Reflection of one linked stage. Names and non-buffer resources come from the WGSL parser; buffer reachability and
     /// byte sizes are authoritative SAGA metadata, never host strides.
-    static func weslStageReflection(
+    package static func weslStageReflection(
         artifact: WESLHostCompiler.Artifact,
         entry: WESLHostCompiler.EntryPoint,
         stage: ShaderStage

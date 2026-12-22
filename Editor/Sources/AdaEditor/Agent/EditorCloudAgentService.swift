@@ -108,23 +108,35 @@ actor EditorCloudAgentService: EditorAgentServicing {
         let externalVersion = EditorCloudToolCatalog.externalVersion
         let pluginVersion = EditorCloudToolCatalog.pluginVersion
         let storeVersion = EditorCloudToolCatalog.storeVersion
+        let rankedStoreVersion = EditorCloudToolCatalog.rankedStoreVersion
         let hasStudioPluginTools = host == .desktop && availableTools.contains { $0.name.hasPrefix("editor_plugins_") }
         let hasAssetStoreTools = host == .desktop && availableTools.contains { $0.name == "editor_store_search" }
         let version: Int?
-        if hasAssetStoreTools, connection.supportsAssetStoreTools || connection.toolContract == Int64(storeVersion) {
+        if host == .desktop, availableTools.contains(where: { $0.name == "editor_store_role_search" }),
+           connection.supportsRankedAssetStore || connection.toolContract == Int64(rankedStoreVersion) {
+            version = rankedStoreVersion
+        } else if hasAssetStoreTools, connection.supportsAssetStoreTools || connection.toolContract == Int64(storeVersion) {
             version = storeVersion
         } else if host == .desktop, connection.toolContract == Int64(pluginVersion) || (hasStudioPluginTools && connection.supportsStudioPluginTools) {
             version = pluginVersion
         } else if host == .desktop, connection.toolContract == Int64(externalVersion) || (hasExternalTools && connection.supportsExternalTools) {
             version = externalVersion
         } else {
-            version = connection.toolContract == Int64(baseVersion) ? baseVersion : nil
+            let drafts = connection.supportsDrafts || connection.toolContract == Int64(EditorCloudToolCatalog.draftVersion)
+            if drafts && availableTools.contains(where: { $0.name == "editor_adascript_check" }) {
+                version = EditorCloudToolCatalog.draftVersion
+            } else {
+                version = connection.toolContract == Int64(baseVersion) ? baseVersion : nil
+            }
         }
         let selection = try version.map {
             try EditorCloudToolCatalog.load(version: $0, hasExternalTools: hasExternalTools, hasStudioPluginTools: hasStudioPluginTools)
                 .selection(host: host, planning: planning)
         }
         let tools = availableTools.filter {
+            if ["editor_adascript_check", "editor_adascript_context"].contains($0.name) {
+                return version == EditorCloudToolCatalog.draftVersion
+            }
             if $0.name.hasPrefix("editor_external_") {
                 return (version ?? 0) >= externalVersion && hasExternalTools
             }
@@ -132,7 +144,7 @@ actor EditorCloudAgentService: EditorAgentServicing {
                 return (version ?? 0) >= pluginVersion && hasStudioPluginTools
             }
             if $0.name.hasPrefix("editor_store_") {
-                return version == storeVersion
+                return version == storeVersion || version == rankedStoreVersion
             }
             if selection != nil {
                 return true
@@ -152,7 +164,11 @@ actor EditorCloudAgentService: EditorAgentServicing {
             return ["role": .string(message.role.rawValue), "content": .string(text + (references.isEmpty ? "" : "\n\n" + references))]
         }
         if messages.last?["role"].string == "user" { messages.removeLast() }
-        let prompt = EditorAgentPromptContext.text(for: request)
+        let policyHint = version == EditorCloudToolCatalog.draftVersion
+            ? "Read editor_adascript/context before editing. In auto start new rules and callers with @contracts. In project omit the marker. In off add none. " +
+                "Never change the policy. Check full files with editor_adascript/check and the current revision. Report unverified clauses and run tests separately.\n"
+            : ""
+        let prompt = policyHint + EditorAgentPromptContext.text(for: request)
         messages.append(["role": "user", "content": .string(selection.map { $0.guidance + "\n\n" + prompt } ?? prompt)])
         for _ in 0..<40 {
             try Task.checkCancellation()

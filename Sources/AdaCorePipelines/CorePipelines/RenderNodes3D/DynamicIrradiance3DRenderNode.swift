@@ -29,6 +29,7 @@ public struct DynamicIrradiance3DRenderNode: RenderNode {
         views.forEach { entity, source in
             guard entity == view else { return }
             guard let settings = environments.environments[source.entityId]?.irradianceProbes,
+                context.world.getResource(Render3DGlobalIlluminationStatistics.self)?.replacesOtherIndirectLight(view: source.entityId) != true,
                 let dynamic = settings.dynamic, let grid = settings.asset.asset, let cache = dynamic.transport.asset,
                 cache.matches(grid) else {
                 resources.entries.removeValue(forKey: source.entityId)

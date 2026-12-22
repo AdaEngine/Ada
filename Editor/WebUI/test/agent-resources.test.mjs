@@ -12,6 +12,9 @@ test("resource export ignores filesystem metadata without dropping skills or exa
   const root = await mkdtemp(path.join(os.tmpdir(), "studio-resources-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const relative of [
+    "Editor/WebUI/assets/quest/Adventure.ada",
+    "Editor/WebUI/assets/quest/Feedback.ada",
+    "Editor/WebUI/assets/quest/labels.json",
     "Editor/Sources/AdaEditor/Agent/EditorAgentA2UIModels.swift",
     "Editor/Sources/AdaEditor/Assets/Documentation/catalog.json",
     "Sources/AdaScriptCompilerCore/AdaScriptAPICatalog.swift",
@@ -92,8 +95,10 @@ test("resource export ignores filesystem metadata without dropping skills or exa
   const recipes = await readFile(path.join(output, "recipes.md"), "utf8");
   assert.match(recipes, /editor_project_apply/);
   assert.match(recipes, /editor_input_describe/);
-  assert.match(recipes, /HUD recipes are not supported/);
-  assert.doesNotMatch(recipes, /scriptBindings|HudModel/);
+  assert.match(recipes, /@view is unavailable/);
+  assert.match(recipes, /scriptBindings/);
+  assert.match(recipes, /scriptActions/);
+  assert.doesNotMatch(recipes, /HudModel/);
   assert.equal(resources.apiSource, undefined);
   assert.equal(resources.contract.examples, undefined);
 });

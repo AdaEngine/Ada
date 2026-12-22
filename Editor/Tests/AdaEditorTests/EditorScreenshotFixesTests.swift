@@ -124,7 +124,8 @@ struct EditorScreenshotFixesTests {
         model.showBottomPanel = true
         model.activeOutputTab = "Problems"
         model.activateLeftBottomTool(logs)
-        #expect(model.activeOutputTab == "Output")
+        let console = EditorDistribution.current == .standalone ? "Terminal" : "Output"
+        #expect(model.activeOutputTab == console)
         #expect(model.showBottomPanel)
     }
 

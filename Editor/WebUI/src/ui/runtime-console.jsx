@@ -4,7 +4,12 @@ import { RuntimeLogBuffer } from "../runtime-logs.js";
 import { studio } from "./state.js";
 import { Button } from "./controls.jsx";
 
-export function RuntimeConsole({ onClose, active = true }) {
+export function RuntimeConsole({
+  onClose,
+  active = true,
+  embedded = false,
+  hidden = false,
+}) {
   const buffer = useRef(new RuntimeLogBuffer()),
     output = useRef(),
     follow = useRef(true),
@@ -31,23 +36,30 @@ export function RuntimeConsole({ onClose, active = true }) {
       }
     };
     refresh();
-    const timer = setInterval(refresh, 750);
+    // Hidden behind another dock tab it only needs to keep up with the buffer.
+    const timer = setInterval(refresh, hidden ? 5000 : 750);
     return () => {
       mounted = false;
       clearInterval(timer);
     };
-  }, [active]);
+  }, [active, hidden]);
   useEffect(() => {
     if (follow.current && output.current)
       output.current.scrollTop = output.current.scrollHeight;
-  }, [lines]);
+  }, [lines, hidden]);
   return (
     <section
-      className="runtime-console panel"
+      className={embedded ? "dock-console" : "runtime-console panel"}
       aria-label={t("Runtime console")}
+      {...(embedded && {
+        role: "tabpanel",
+        id: "dock-panel-console",
+        "aria-labelledby": "dock-tab-console",
+      })}
+      hidden={hidden}
     >
-      <div className="panel-heading">
-        <h2>{t("Console")}</h2>
+      <div className={embedded ? "dock-console-actions" : "panel-heading"}>
+        {!embedded && <h2>{t("Console")}</h2>}
         <Button
           icon="trash"
           label={t("Clear console")}
@@ -56,7 +68,9 @@ export function RuntimeConsole({ onClose, active = true }) {
             setLines([]);
           }}
         />
-        <Button icon="close" label={t("Hide console")} onClick={onClose} />
+        {!embedded && (
+          <Button icon="close" label={t("Hide console")} onClick={onClose} />
+        )}
       </div>
       <div
         className="console-output"

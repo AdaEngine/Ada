@@ -142,6 +142,10 @@ public struct Environment3D: Codable, Sendable {
     public var atmosphere: Atmosphere3D = Atmosphere3D()
     /// Evaluate only the local lights that reach each screen tile. Disabling it falls back to the flat per-pixel loop.
     public var tiledLocalLights: Bool = true
+    /// Dynamic global illumination for this camera. The project default is off unless the application changes it.
+    public var globalIllumination: GlobalIlluminationMethod3D = .projectDefault
+    /// Visualizes the dynamic lighting scene representation. Defaults to normal rendering.
+    public var globalIlluminationDebugView: GlobalIlluminationDebugView3D = .none
 
     public var screenSpaceGIEnabled: Bool {
         get { screenSpaceGI.isEnabled }
@@ -408,6 +412,7 @@ public struct Environment3D: Codable, Sendable {
     private enum CodingKeys: CodingKey {
         case skybox, skyboxUsesImageBasedLighting, screenSpaceReflection, imageBasedLighting, shadows,
              ambientOcclusion, antiAliasing, meshVisibility, localShadows, debugView, postProcess, fog, tiledLocalLights, localEnvironmentProbe, screenSpaceGI, pathTracing, contactShadows, irradianceProbes, distanceField, atmosphere
+        case globalIllumination, globalIlluminationDebugView
     }
 
     public init(from decoder: Decoder) throws {
@@ -432,6 +437,9 @@ public struct Environment3D: Codable, Sendable {
         fog = try container.decodeIfPresent(Fog3D.self, forKey: .fog) ?? Fog3D()
         atmosphere = try container.decodeIfPresent(Atmosphere3D.self, forKey: .atmosphere) ?? Atmosphere3D()
         tiledLocalLights = try container.decodeIfPresent(Bool.self, forKey: .tiledLocalLights) ?? true
+        globalIllumination = try container.decodeIfPresent(GlobalIlluminationMethod3D.self, forKey: .globalIllumination) ?? .projectDefault
+        globalIlluminationDebugView = try container.decodeIfPresent(GlobalIlluminationDebugView3D.self, forKey: .globalIlluminationDebugView)
+            ?? GlobalIlluminationDebugView3D.none
     }
 }
 
@@ -439,7 +447,8 @@ extension Environment3D {
     /// Whether a pass after the color writers (a full-screen debug view or depth of field) still writes the
     /// output, so earlier passes must not yet report it as ready to present.
     var laterPassesWriteOutput: Bool {
-        debugView.replacesFinalImage || postProcess.depthOfField.changesImage || cameraEffectsWriteOutput
+        debugView.replacesFinalImage || globalIlluminationDebugView != GlobalIlluminationDebugView3D.none
+            || postProcess.depthOfField.changesImage || cameraEffectsWriteOutput
     }
 
     var cameraEffectsWriteOutput: Bool { postProcess.lens.changesImage || postProcess.motionBlur.changesImage }

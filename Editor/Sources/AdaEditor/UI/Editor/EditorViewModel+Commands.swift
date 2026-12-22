@@ -249,6 +249,12 @@ extension EditorViewModel {
     }
 
     func runSelectedTarget() {
+        #if os(macOS) || os(Windows)
+            guard windowPlayer == nil, adaScriptRuntimeWindow == nil, !playModeState.isPlaying, workspaceTask == nil else {
+                appendOutput("Stop the running game before launching again.")
+                return
+            }
+        #endif
         guard !movieMaker.isBusy else {
             return
         }
@@ -284,11 +290,32 @@ extension EditorViewModel {
             settings.build.system == .adaScript,
             selectedRunDestination == .macOS || selectedRunDestination == .windows || selectedRunDestination == .linux || selectedRunDestination == .visionOS {
             let projectName = settings.project.displayName ?? settings.project.name ?? project?.name ?? "AdaScript Project"
+            #if os(macOS) || os(Windows)
+                buildingWindowPlayer = destination == WindowPlaySession.destination
+                reloadAfterPlayerBuild = false
+            #endif
             buildAdaScriptProject(
                 settings,
                 at: projectURL,
                 statusTitle: "Build AdaScript Project"
             ) { [weak self] artifact in
+                #if os(macOS) || os(Windows)
+                    if destination == WindowPlaySession.destination, let self {
+                        do {
+                            let player = try WindowPlaySession(editor: self, project: projectURL)
+                            player.reloadWhenReady = self.reloadAfterPlayerBuild
+                            self.windowPlayer = player
+                            self.inspectorSidebar.isInspectingPlayMode = true
+                            self.inspectorSidebar.runtimeSelection = nil
+                            self.workspaceStatus = .running("Run \(projectName)")
+                            self.footer.setWorkspaceFooterTitle(self.workspaceStatus.title)
+                            self.appendOutput("Starting \(projectName) in a separate process (PID \(player.pid)).")
+                        } catch {
+                            self.finishAdaScriptProjectBuildFailure(message: error.localizedDescription)
+                        }
+                        return
+                    }
+                #endif
                 self?.launchAdaScriptProject(
                     artifact,
                     projectName: projectName,
@@ -401,6 +428,9 @@ extension EditorViewModel {
                 return
             }
             self.workspaceTask = nil
+            #if os(macOS) || os(Windows)
+                self.buildingWindowPlayer = false
+            #endif
             switch outcome {
             case .success(let artifact):
                 self.finishWorkspaceActivity(notificationRunID, succeeded: true)
@@ -512,7 +542,8 @@ extension EditorViewModel {
             let runtimeView = try EditorAdaScriptProjectRuntimeView(
                 artifact: artifact,
                 controls: controls,
-                diagnosticsOverlay: diagnosticsOverlay
+                diagnosticsOverlay: diagnosticsOverlay,
+                openPerformance: { [weak self] in self?.presentGamePerformance($0) }
             )
             let windowManager = try requireWindowManager()
             adaScriptRuntimeWindow?.close()
@@ -520,7 +551,7 @@ extension EditorViewModel {
             let configuration = UIWindow.Configuration(
                 title: windowTitle,
                 frame: Rect(x: 0, y: 0, width: width, height: height + EditorGameWindowToolbar.height),
-                minimumSize: Size(width: min(640, width), height: min(420, height) + EditorGameWindowToolbar.height),
+                minimumSize: Size(width: min(320, width), height: min(240, height) + EditorGameWindowToolbar.height),
                 mode: .windowed,
                 showsImmediately: false,
                 makeKey: true,
@@ -572,6 +603,11 @@ extension EditorViewModel {
     }
 
     var isProjectRunning: Bool {
+        #if os(macOS) || os(Windows)
+            if windowPlayer != nil {
+                return true
+            }
+        #endif
         if movieMaker.isBusy {
             return true
         }
@@ -612,6 +648,12 @@ extension EditorViewModel {
     }
 
     func runActiveSceneInEditor(tracking run: EditorTrackedScenePlay?) {
+        #if os(macOS) || os(Windows)
+            guard windowPlayer == nil, !buildingWindowPlayer else {
+                appendOutput("Stop the running game before starting Scene Play.")
+                return
+            }
+        #endif
         guard csgPlayPreparation == nil else {
             return
         }
@@ -635,6 +677,9 @@ extension EditorViewModel {
             return
         }
 
+        #if os(macOS) || os(Windows) || os(Linux)
+        warnAboutShaderPreview()
+        #endif
         guard model.requiresCSGPreparation else {
             startScenePlay(document, tracking: run)
             return
@@ -679,6 +724,13 @@ extension EditorViewModel {
         appendOutput("Playing \(document.relativePath)")
     }
 
+    var canRunFromToolbar: Bool {
+        guard !movieMaker.isBusy else {
+            return false
+        }
+        return selectedRunDestination == .player ? !isAdaPlayerBusy : !isProjectRunning
+    }
+
     func runFromToolbar() {
         runSelectedTarget()
     }
@@ -706,6 +758,11 @@ extension EditorViewModel {
     func presentSceneInspector() {
         toolStrip.activeRightTool = "inspector"
         showRightPanel = true
+    }
+
+    func presentGamePerformance(_ targetID: String) {
+        performance.selectTarget(targetID)
+        performance.isExpanded = true
     }
 
     func stopPlayMode() {
@@ -769,6 +826,25 @@ extension EditorViewModel {
     }
 
     func cancelWorkspaceCommand() {
+        #if os(macOS) || os(Windows)
+            if buildingWindowPlayer {
+                buildingWindowPlayer = false
+                if let id = notificationWorkspaceRunID {
+                    EditorNotificationCenter.shared.activities.finish(id, state: .cancelled)
+                    notificationWorkspaceRunID = nil
+                }
+                workspaceTask?.cancel()
+                workspaceTask = nil
+                buildActivity?.finish(succeeded: false)
+                workspaceStatus = .cancelled
+                footer.setWorkspaceFooterTitle(workspaceStatus.title)
+                return
+            }
+            if let windowPlayer {
+                windowPlayer.stop()
+                return
+            }
+        #endif
         if androidRunningSession != nil {
             stopAndroidRun()
             return
@@ -896,6 +972,13 @@ extension EditorViewModel {
                 studioTools.showsPluginWorkbench = false
                 activeStudioToolTab = nil
                 workbench.openAssetStore()
+            #else
+                return false
+            #endif
+        case .shareSession:
+            #if os(macOS) || os(Windows)
+                isSessionPanelPresented = true
+                return true
             #else
                 return false
             #endif

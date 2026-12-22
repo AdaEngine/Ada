@@ -559,9 +559,17 @@ struct EditorSceneEditingTests {
         _ = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.SceneHierarchy"))
         #expect(hierarchy.absoluteFrame.minX == 0)
         #expect((180...520).contains(hierarchy.absoluteFrame.width))
-        #expect(divider.absoluteFrame.minX == hierarchy.absoluteFrame.maxX)
-        #expect(divider.absoluteFrame.width == 8)
-        #expect(viewport.absoluteFrame.minX == divider.absoluteFrame.maxX)
+        #expect(divider.absoluteFrame.width == AdaEngineStyleLayoutSpec.dividerHitSize)
+        if AdaEngineStyleLayoutSpec.usesCompactWorkspace {
+            let seam = hierarchy.absoluteFrame.maxX
+            let overlap = (AdaEngineStyleLayoutSpec.dividerHitSize - AdaEngineStyleLayoutSpec.workspaceDividerSize) / 2
+            #expect(divider.absoluteFrame.minX == seam - overlap)
+            #expect(viewport.absoluteFrame.minX > seam)
+            #expect(viewport.absoluteFrame.minX < divider.absoluteFrame.maxX)
+        } else {
+            #expect(divider.absoluteFrame.minX == hierarchy.absoluteFrame.maxX)
+            #expect(viewport.absoluteFrame.minX == divider.absoluteFrame.maxX)
+        }
         #expect(viewport.absoluteFrame.maxX == 1_100)
     }
 
@@ -588,7 +596,12 @@ struct EditorSceneEditingTests {
         var gizmoContext = UIGraphicsContext()
         viewportModel.setActiveTool(.select)
         viewportModel.drawGizmos(in: &gizmoContext, size: Size(width: 320, height: 180), theme: .adaEditor)
-        #expect(gizmoContext.getDrawCommands().isEmpty)
+        #expect(gizmoContext.getDrawCommands().allSatisfy { command in
+            if case .commit = command {
+                return true
+            }
+            return false
+        })
 
         viewportModel.showsEntityMarkers = true
         viewportModel.drawGizmos(in: &gizmoContext, size: Size(width: 320, height: 180), theme: .adaEditor)
@@ -606,7 +619,12 @@ struct EditorSceneEditingTests {
         viewportModel.showsEntityMarkers = false
         var hiddenContext = UIGraphicsContext()
         viewportModel.drawGizmos(in: &hiddenContext, size: Size(width: 320, height: 180), theme: .adaEditor)
-        #expect(hiddenContext.getDrawCommands().isEmpty)
+        #expect(hiddenContext.getDrawCommands().allSatisfy { command in
+            if case .commit = command {
+                return true
+            }
+            return false
+        })
     }
 
     @Test("3D grid projection matches the render camera")

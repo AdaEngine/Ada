@@ -205,7 +205,8 @@ extension EditorViewModel {
                 isFolder: isDirectory,
                 isSymbolicLink: isSymbolicLink,
                 kind: kind,
-                assetRoot: itemAssetRoot
+                assetRoot: itemAssetRoot,
+                shaderStatus: shaderStatus(url: url, relativePath: relativePath, assetRoot: itemAssetRoot)
             )
         )
 
@@ -251,6 +252,25 @@ extension EditorViewModel {
             }
             return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
         }
+    }
+
+    nonisolated private static func shaderStatus(url: URL, relativePath: String, assetRoot: String?) -> String? {
+        #if os(macOS) || os(Windows) || os(Linux)
+        guard let assetRoot, ["gdshader", "wesl"].contains(url.pathExtension) else {
+            return nil
+        }
+        var root = url
+        for _ in relativePath.dropFirst(assetRoot.count).split(separator: "/") { root.deleteLastPathComponent() }
+        let camera = FileManager.default.fileExists(atPath: url.appendingPathExtension("cameraeffect").path)
+        switch EditorShaderImporter.status(source: url, root: root, camera: camera) {
+        case .unimported: return "Unimported"
+        case .ready: return "Ready"
+        case .failed: return "Failed"
+        case .stale: return "Stale"
+        }
+        #else
+        return nil
+        #endif
     }
 
     nonisolated static func fileKind(for url: URL, isDirectory: Bool) -> EditorProjectFileKind {
@@ -456,12 +476,12 @@ extension EditorViewModel {
 
     static func uiSceneFiles(from items: [EditorProjectSidebarViewModel.Item]) -> [String: String] {
         var files: [String: String] = [:]
-        for item in items where URL(fileURLWithPath: item.title).pathExtension.lowercased() == "ui" {
+        for item in items where ["ui", "ada"].contains(URL(fileURLWithPath: item.title).pathExtension.lowercased()) {
             guard let absolutePath = absoluteFilePath(from: item.id) else {
                 continue
             }
             let reference = item.assetRoot.flatMap { assetReference(for: item.relativePath, assetsRoot: $0) } ?? item.relativePath
-            files[reference] = absolutePath
+            files[item.relativePath.hasSuffix(".ada") ? item.relativePath : reference] = absolutePath
         }
         return files
     }
@@ -473,6 +493,7 @@ extension EditorViewModel {
         inspectorSidebar.particleEffectAssets = Self.particleEffectAssets(from: projectSidebar.items)
         inspectorSidebar.spriteAnimationAssets = Self.spriteAnimationAssets(from: projectSidebar.items)
         inspectorSidebar.modelAssets = Self.modelAssets(from: projectSidebar.items)
+        inspectorSidebar.shaderAssets = Self.shaderAssets(from: projectSidebar.items)
         inspectorSidebar.shaderGraphAssets = Self.shaderGraphAssets(from: projectSidebar.items)
         inspectorSidebar.spineAssets = projectSidebar.items.compactMap { item in
             guard !item.isFolder, EditorSpineResource.extensions.contains(URL(fileURLWithPath: item.title).pathExtension.lowercased()),
@@ -540,6 +561,8 @@ extension EditorViewModel {
 
     nonisolated static func shouldSkipProjectTreeURL(_ url: URL) -> Bool {
         let name = url.lastPathComponent
+        if ["canvasmaterial", "cameraeffect"].contains(url.pathExtension),
+           ["gdshader", "wesl"].contains(url.deletingPathExtension().pathExtension) { return true }
         return editorProjectSkippedNames.contains(name) || name == ".build" || name.hasPrefix(".build-")
     }
 

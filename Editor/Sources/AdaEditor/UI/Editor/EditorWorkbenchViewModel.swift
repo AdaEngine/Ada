@@ -86,9 +86,15 @@ final class EditorWorkbenchViewModel {
     @ObservationIgnored var animationWorkspaces: [String: EditorAnimationAssetWorkspace] = [:]
     @ObservationIgnored var sceneUndoHistory: [String: [EditorSceneDocument]] = [:]
     @ObservationIgnored var sceneRedoHistory: [String: [EditorSceneDocument]] = [:]
+    @ObservationIgnored var scenePreview: EditorScenePreview?
     @ObservationIgnored var sceneDecodeTasks: [String: Task<Void, Never>] = [:]
     var selectedPreviewID: String?
-    var loadedPreview: EditorLoadedPreview?
+    let previewCanvas = EditorPreviewCanvas()
+    var loadedPreview: EditorLoadedPreview? {
+        didSet {
+            if loadedPreview == nil { previewCanvas.stop() }
+        }
+    }
 
     @ObservationIgnored
     var onActiveDocumentChanged: (() -> Void)?
@@ -169,6 +175,9 @@ final class EditorWorkbenchViewModel {
     }
 
     private func openDocumentsDidChange() {
+        if previewCanvas.placement == .detached, let id = loadedPreview?.documentID, storedDocument(id: id) == nil {
+            loadedPreview = nil
+        }
         refreshActiveDocumentSummary()
         synchronizeSaveStates()
     }
@@ -223,6 +232,7 @@ final class EditorWorkbenchViewModel {
     }
 
     func open(_ document: EditorWorkbenchDocument) {
+        endScenePreview()
         if let index = openDocuments.firstIndex(where: { $0.id == document.id }) {
             if case let .asset(asset) = document, asset.kind == .animationLibrary,
                 let model = try? animationService?.open(asset.relativePath), model.isDirty {
@@ -374,6 +384,7 @@ final class EditorWorkbenchViewModel {
     }
 
     func closeDocument(id documentID: String) {
+        endScenePreview()
         if let workspace = animationWorkspaces[documentID], workspace.timeline.hasUnkeyedPose || workspace.rigUnkeyed != nil {
             let message = L10n.tr("Insert or discard the unkeyed pose first.")
             workspace.timeline.error = message

@@ -3,6 +3,7 @@ import AdaScriptCompilerCore
 import Foundation
 
 struct EditorAdaScriptProjectBuildReport: Equatable, Sendable {
+    var contractWarnings: [AdaScriptDraftAnalysis.Finding] = []
     let entryDescription: String
     let entryView: String?
     let moduleName: String
@@ -97,7 +98,7 @@ struct EditorAdaScriptProjectBuilder {
 
         let sourceRoot = project.paths.sources ?? "Sources"
         let editorSourceRoots = ["Tools", "Commands"].map { projectURL.appendingPathComponent($0, isDirectory: true) }
-        let sources =
+        let rawSources =
             try loadSources(at: projectURL.appendingPathComponent(sourceRoot, isDirectory: true), excluding: editorSourceRoots)
                 .filter { project.includesSource(relativePath: $0.path) }
                 .map { source in
@@ -105,6 +106,9 @@ struct EditorAdaScriptProjectBuilder {
                     return AdaScriptSource(path: source.path, source: sourceOverrides[projectPath] ?? source.source)
                 }
             + AdaScriptLibraryLock.load(at: projectURL).loadSources(at: projectURL)
+        let contracts = AdaScriptContractReport.analyze(sources: rawSources, mode: project.build.adaScriptContracts)
+        try contracts.requireValid()
+        let sources = rawSources.map { AdaScriptSource(path: $0.path, source: AdaScriptContractReport.erase($0.source)) }
         guard !sources.isEmpty else {
             throw EditorAdaScriptProjectBuildError.noSources(path: sourceRoot)
         }
@@ -149,6 +153,7 @@ struct EditorAdaScriptProjectBuilder {
         .compactMap { $0 }.joined(separator: ", ")
 
         let report = EditorAdaScriptProjectBuildReport(
+            contractWarnings: contracts.findings,
             entryDescription: entryDescription,
             entryView: preparedEntry.entry.view,
             moduleName: project.runtime.moduleName,

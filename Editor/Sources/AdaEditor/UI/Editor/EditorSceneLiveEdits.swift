@@ -7,6 +7,10 @@ final class EditorSceneLiveEdits {
     private struct Record: Equatable {
         var entity: EditorSceneEntity
         var clips: [EditorAnimationClip]
+
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.clips == rhs.clips && lhs.entity.hasSameRuntimeContent(as: rhs.entity)
+        }
     }
 
     private struct Revision {
@@ -37,7 +41,7 @@ final class EditorSceneLiveEdits {
     private static let resourceTypes: Set<String> = [
         EditorBuiltInComponentType.model3DSource, EditorBuiltInComponentType.spineSource, EditorBuiltInComponentType.sceneInstance
     ]
-    private static let inPlaceTypes: Set<String> = [
+    static let inPlaceTypes: Set<String> = [
         EditorBuiltInComponentType.transform, EditorBuiltInComponentType.visibility,
         EditorBuiltInComponentType.light2D, EditorBuiltInComponentType.lightOccluder2D, EditorBuiltInComponentType.lightModulate2D,
         EditorBuiltInComponentType.directionalLight3D, EditorBuiltInComponentType.pointLight3D, EditorBuiltInComponentType.spotLight3D
@@ -195,17 +199,19 @@ final class EditorSceneLiveEdits {
                 }
                 if let prepared = job.assets { assets.mergePrepared(prepared) }
             }
-            let local = EditorSceneFileLoader.loadPreviewEntity(
-                entity,
-                model: desired.model,
-                clips: next.clips,
-                in: world,
-                sourceURL: viewport.liveSceneSourceURL,
-                resourceRootURL: viewport.sceneResourceRootURL,
-                loadsPhysicsBodies: viewport.liveSceneLoadsPhysics,
-                identityNamespace: result.identityNamespace,
-                assets: &assets
-            )
+            let local = EditorShaderPreview.$active.withValue(viewport.shaderPreview) {
+                EditorSceneFileLoader.loadPreviewEntity(
+                    entity,
+                    model: desired.model,
+                    clips: next.clips,
+                    in: world,
+                    sourceURL: viewport.liveSceneSourceURL,
+                    resourceRootURL: viewport.sceneResourceRootURL,
+                    loadsPhysicsBodies: viewport.liveSceneLoadsPhysics,
+                    identityNamespace: result.identityNamespace,
+                    assets: &assets
+                )
+            }
             if let current, let runtime,
                keepPreviousSceneMesh(after: local, for: next, on: runtime, in: world) {
                 _ = applyPendingMetadata(current, next: next, to: runtime, in: world, relink: &relationships)

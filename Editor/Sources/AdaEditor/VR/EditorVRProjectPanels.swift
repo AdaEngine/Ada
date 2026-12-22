@@ -46,7 +46,7 @@ struct EditorVRProjectPanel: View {
                     ForEach(workspace.scenes, id: \.path) { url in
                         Button(url.lastPathComponent) {
                             do { try workspace.openScene(at: url) } catch { workspace.message = error.localizedDescription }
-                        }.disabled(!workspace.canChangeProject)
+                        }.disabled(!workspace.canChangeScene)
                     }
                 }
             }.frame(maxHeight: 170)

@@ -71,6 +71,48 @@ public final class MenuItem: Identifiable {
     /// The menu item’s key equivalent modifier mask.
     public var keyEquivalentModifierMask: KeyModifier?
 
+    /// The platform spelling of a menu or tooltip keyboard equivalent.
+    public var shortcutLabel: String? {
+        keyEquivalent.map { Self.shortcutLabel(for: $0, modifiers: keyEquivalentModifierMask ?? []) }
+    }
+
+    /// Formats the same key and modifiers used when dispatching a command.
+    public static func shortcutLabel(for key: KeyCode, modifiers: KeyModifier = []) -> String {
+        var parts: [String] = []
+        #if os(macOS)
+            if modifiers.contains(.control) { parts.append("Ctrl") }
+            if modifiers.contains(.alt) { parts.append("Option") }
+            if modifiers.contains(.shift) { parts.append("Shift") }
+            if modifiers.contains(.main) { parts.append("Cmd") }
+        #else
+            if !modifiers.isDisjoint(with: [.main, .control]) { parts.append("Ctrl") }
+            if modifiers.contains(.alt) { parts.append("Alt") }
+            if modifiers.contains(.shift) { parts.append("Shift") }
+        #endif
+        let label = switch key {
+        case .num0: "0"
+        case .num1: "1"
+        case .num2: "2"
+        case .num3: "3"
+        case .num4: "4"
+        case .num5: "5"
+        case .num6: "6"
+        case .num7: "7"
+        case .num8: "8"
+        case .num9: "9"
+        case .escape: "Esc"
+        case .enter: "Enter"
+        case .space: "Space"
+        case .arrowUp: "↑"
+        case .arrowDown: "↓"
+        case .arrowLeft: "←"
+        case .arrowRight: "→"
+        default: key.rawValue.count == 1 ? key.rawValue.uppercased() : key.rawValue
+        }
+        parts.append(label)
+        return parts.joined(separator: "+")
+    }
+
     /// A Boolean value indicating whether the menu item is enabled.
     public var isEnabled: Bool = true
 
@@ -158,6 +200,8 @@ public class UIMenu: Identifiable {
     public let placement: Placement
     /// Keeps unavailable commands visible in the in-window menu bar.
     public var showsDisabledItems = false
+    /// Uses the larger command rows and shortcut column in the in-window menu bar.
+    public var usesWorkbenchStyle = false
     /// Changes when commands are replaced while their titles and enabled states stay the same.
     public var revision: String?
 

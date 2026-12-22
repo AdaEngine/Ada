@@ -30,6 +30,7 @@
             keycodes[0x09] = KeyCode.tab  // VK_TAB
             keycodes[0x2E] = KeyCode.delete  // VK_DELETE
             keycodes[0x24] = KeyCode.home  // VK_HOME
+            keycodes[0x23] = KeyCode.end  // VK_END
             keycodes[0x2D] = KeyCode.insert  // VK_INSERT
             keycodes[0x21] = KeyCode.pageUp  // VK_PRIOR
             keycodes[0x22] = KeyCode.pageDown  // VK_NEXT

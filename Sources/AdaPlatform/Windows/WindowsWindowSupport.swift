@@ -66,7 +66,9 @@
         public static func present<Result: Sendable>(
             _ operation: @escaping @Sendable (HWND?) -> Result
         ) async -> Result {
-            guard let manager = UIWindowManager.shared as? WindowsWindowManager else { return operation(nil) }
+            guard let manager = UIWindowManager.shared as? WindowsWindowManager else {
+                return operation(nil)
+            }
             return await manager.presentNativeDialog(operation)
         }
     }
@@ -135,7 +137,9 @@
                 let id = madoID
                 let request = Mado.LogicalSize(width: Double(newValue.width), height: Double(newValue.height))
                 eventLoop.submit { context in
-                    guard let native = context.windows[id], let hwnd = unsafe HWND(bitPattern: address) else { return }
+                    guard let native = context.windows[id], let hwnd = unsafe HWND(bitPattern: address) else {
+                        return
+                    }
                     unsafe resizeWindowsMadoClientArea(native, hwnd: hwnd, size: .logical(request))
                 }
             }
@@ -206,7 +210,9 @@
                 var dpiX: UINT = 0
                 var dpiY: UINT = 0
                 let result = unsafe GetDpiForMonitor(hMonitor, MDT_EFFECTIVE_DPI, &dpiX, &dpiY)
-                guard result >= 0, dpiX > 0 else { return 1.0 }
+                guard result >= 0, dpiX > 0 else {
+                    return 1.0
+                }
                 return Float(dpiX) / 96.0  // 96 DPI is standard
             }
 
@@ -244,7 +250,9 @@
         func makeScreen(from hMonitor: HMONITOR) -> Screen? {
             let key = UInt(bitPattern: hMonitor)
             let systemScreen = nativeScreens.withLock { screens in
-                if let existing = screens[key] { return existing }
+                if let existing = screens[key] {
+                    return existing
+                }
                 let screen = WindowsSystemScreen(hMonitor: hMonitor)
                 screens[key] = screen
                 return screen

@@ -23,6 +23,7 @@ struct EditorAppearanceSettingsTests {
         _ = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Settings.AgentActivityGlow"))
         if AdaEngineStyleLayoutSpec.usesCompactWorkspace {
             _ = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Settings.LargerSidebarIcons"))
+            _ = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Settings.TreeSize"))
         }
         let displayModel = EditorSettingsWindowViewModel(editorViewModel: nil, selectedSection: .general, selectedPage: EditorSettingsPage.editorDisplay)
         #expect(displayModel.pages(in: .general).contains(EditorSettingsPage.editorDisplay))
@@ -44,12 +45,12 @@ struct EditorAppearanceSettingsTests {
         container.bounds.size = container.frame.size
         container.layoutIfNeeded()
         let toggle = UINodeSelector.accessibilityIdentifier("AdaEditor.Settings.LargerSidebarIcons")
-        #expect(settings.sidebarIconSize == 14)
-        _ = try container.uiTapNode(matching: toggle)
         #expect(settings.sidebarIconSize == 18)
-        #expect(EditorAppearanceSettings(defaults: defaults).sidebarIconSize == 18)
         _ = try container.uiTapNode(matching: toggle)
-        #expect(EditorAppearanceSettings(defaults: defaults).sidebarIconSize == 14)
+        #expect(settings.sidebarIconSize == 22)
+        #expect(EditorAppearanceSettings(defaults: defaults).sidebarIconSize == 22)
+        _ = try container.uiTapNode(matching: toggle)
+        #expect(EditorAppearanceSettings(defaults: defaults).sidebarIconSize == 18)
     }
 
     @Test("Space dots can be toggled independently and survive reloading")

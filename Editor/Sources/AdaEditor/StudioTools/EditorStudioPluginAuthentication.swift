@@ -78,6 +78,11 @@ struct EditorStudioPluginAuthProvider: Codable, Equatable, Sendable {
 
 /// Holds plugin sign-in sessions in Keychain, Windows Credential Manager or Android secure storage.
 actor EditorStudioPluginCredentials {
+    #if os(Android)
+    // Keep JNI mutations on Android's UI looper without suspending session updates.
+    nonisolated var unownedExecutor: UnownedSerialExecutor { MainActor.shared.unownedExecutor }
+    #endif
+
     enum Failure: LocalizedError {
         case signedOut, code, provider(String), storage, network
 
@@ -147,7 +152,11 @@ actor EditorStudioPluginCredentials {
         refreshing?.cancel()
         refreshing = nil
         cached = nil
+        #if os(Android)
+        MainActor.assumeIsolated { store.delete(target) }
+        #else
         store.delete(target)
+        #endif
     }
 
     /// Resolves a bearer for `url`. The reference must match and the origin must be bound.
@@ -203,7 +212,12 @@ actor EditorStudioPluginCredentials {
     }
 
     private func save(_ session: Session) throws {
-        try store.write(JSONEncoder().encode(session), target)
+        let data = try JSONEncoder().encode(session)
+        #if os(Android)
+        try MainActor.assumeIsolated { try store.write(data, target) }
+        #else
+        try store.write(data, target)
+        #endif
         cached = session
     }
 
@@ -274,8 +288,13 @@ actor EditorStudioPluginCredentials {
 /// Platform secure storage for plugin sessions. Tests inject an in-memory store.
 struct EditorStudioPluginSecretStore: Sendable {
     let read: @Sendable (String) throws -> Data?
+    #if os(Android)
+    let write: @MainActor @Sendable (Data, String) throws -> Void
+    let delete: @MainActor @Sendable (String) -> Void
+    #else
     let write: @Sendable (Data, String) throws -> Void
     let delete: @Sendable (String) -> Void
+    #endif
 
     static let platform = Self(
         read: { target in

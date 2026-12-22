@@ -41,6 +41,9 @@ package struct MainSchedulerPlugin: Plugin {
             .fixedPostUpdate
         )
 
+        if !app.main.containsScheduler(.updateAudio) {
+            app.main.addSchedulers(.updateAudio)
+        }
         app
             .addSystem(DefaultSchedulerRunner.self, on: .main)
             .addSystem(FixedTimeSchedulerSystem.self, on: .fixed)
@@ -56,6 +59,7 @@ package struct MainSchedulerPlugin: Plugin {
                     .networkSend,
                     .networkInterpolate,
                     .postUpdate,
+                    .updateAudio,
                 ]
             )
         )
@@ -103,21 +107,25 @@ public struct FixedTimeSchedulerSystem {
     private var time
 
     public func update(context: UpdateContext) async {
-        let deltaTime = time.deltaTime
-        let result = self.fixedTimestep.advance(with: deltaTime)
-
-        if result.isFixedTick {
-            let step = self.fixedTimestep.step
-            let world = context.world
-            world.insertResource(FixedTime(deltaTime: step))
+        let step = self.fixedTimestep.step
+        let tickCount: Int
+        if case .step? = SimulationClock.playtestFrame, SimulationClock.fixedDeltaTime == nil {
+            tickCount = 1
+        } else {
+            let result = self.fixedTimestep.advance(with: time.deltaTime)
+            guard result.isFixedTick else {
+                return
+            }
             // Bound real-time catch-up after stalls. Offline capture must execute
             // every physics tick, even at a low recording FPS.
             let maximumTicks = SimulationClock.fixedDeltaTime == nil ? 8 : Int.max
-            let tickCount = min(maximumTicks, max(1, Int((result.fixedTime / step).rounded())))
-            for _ in 0..<tickCount {
-                for scheduler in order {
-                    await world.runScheduler(scheduler, deltaTime: step)
-                }
+            tickCount = min(maximumTicks, max(1, Int((result.fixedTime / step).rounded())))
+        }
+        let world = context.world
+        world.insertResource(FixedTime(deltaTime: step))
+        for _ in 0..<tickCount {
+            for scheduler in order {
+                await world.runScheduler(scheduler, deltaTime: step)
             }
         }
     }

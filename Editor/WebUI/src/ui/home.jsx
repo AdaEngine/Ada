@@ -47,6 +47,13 @@ function Home({ section = "create" }) {
   return (
     <main className={`home library-home ${section}`}>
       <div className="library-home-content">
+        {section === "projects" && (
+          <div className="repository-library-actions">
+            <Button icon="folder" onClick={() => s.repository.showOpen()}>
+              {t("Open from repository")}
+            </Button>
+          </div>
+        )}
         {section === "projects" && signedIn && (
           <LibraryAction secondary href="/publications">
             {t("Publishing")}
@@ -227,22 +234,24 @@ function Home({ section = "create" }) {
                 <div className="template-grid">
                   <button
                     className="template-card empty-3d"
-                    disabled={!s.config.enabled}
+                    disabled={!s.config.enabled || s.admitting}
                     onClick={act(() => s.create(3))}
                   >
                     <div className="template-art" aria-hidden="true" />
                     <div>
                       <span>
                         <Icon name="cube" />
-                        {t("Empty 3D")}
+                        {t("3D Starter")}
                       </span>
-                      <small>{t("Camera, light and sky")}</small>
+                      <small>
+                        {t("Playable character and third-person camera")}
+                      </small>
                       <Icon name="plus" />
                     </div>
                   </button>
                   <button
                     className="template-card twod"
-                    disabled={!s.config.enabled}
+                    disabled={!s.config.enabled || s.admitting}
                     onClick={act(() => s.create(2))}
                   >
                     <div className="template-art">
@@ -262,38 +271,6 @@ function Home({ section = "create" }) {
                       <small>
                         {t("A simple idea can become a great game")}
                       </small>
-                      <Icon name="plus" />
-                    </div>
-                  </button>
-                </div>
-                <div className="section-heading">
-                  <h2>{t("Example projects")}</h2>
-                </div>
-                <div className="template-grid">
-                  <button
-                    className="template-card landscape"
-                    disabled={!s.config.enabled}
-                    onClick={act(() => s.create(3, { example: true }))}
-                  >
-                    <div className="template-art">
-                      <div className="hill h1" />
-                      <div className="hill h2" />
-                      <div className="hill h3" />
-                      <div className="little-tree t1" />
-                      <div className="little-tree t2" />
-                      <div className="little-tree t3" />
-                      <div className="temple">
-                        <i />
-                        <i />
-                        <i />
-                      </div>
-                    </div>
-                    <div>
-                      <span>
-                        <Icon name="cube" />
-                        {t("Valley of winds")}
-                      </span>
-                      <small>{t("Explore a ready-made 3D scene")}</small>
                       <Icon name="plus" />
                     </div>
                   </button>

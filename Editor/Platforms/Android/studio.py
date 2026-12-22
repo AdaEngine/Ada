@@ -19,7 +19,11 @@ def main():
         application_id="org.adaengine.studio", label="Ada Studio",
         activity="org.adaengine.studio.StudioActivity",
         java_source=[str(Path(__file__).with_name("StudioActivity.java"))],
-        callback_url=["adaeditor://cloud/callback"],
+        callback_url=[
+            "adaeditor://cloud/callback",
+            "https://cloud.adaengine.org/v1/ai/chatgpt-plan/mobile-return",
+            "https://cloud-test.adaengine.org/v1/ai/chatgpt-plan/mobile-return",
+        ],
         scratch=str(ROOT / ".build-android-studio"),
         output=str(ROOT / ".build-android-studio/apk"),
     )
@@ -29,19 +33,27 @@ def main():
         if args.command == "build" or (args.command == "run" and not args.apk):
             source = os.environ.get("SLOPPY_RUNTIME_LOCAL_PATH", str(ROOT.parent / "Sloppy/Packages/SloppyRuntime"))
             os.environ["SLOPPY_RUNTIME_LOCAL_PATH"] = str(prepare_runtime(source, args.scratch))
-        if args.command == "build": android.build(args)
-        elif args.command == "run": android.launch(args)
-        elif args.command == "devices": print(android.run([android.sdk_path(args)/"platform-tools/adb", "devices", "-l"], capture=True))
+        if args.command == "build":
+            android.build(args)
+        elif args.command == "run":
+            android.launch(args)
+        elif args.command == "devices":
+            print(android.run([android.sdk_path(args)/"platform-tools/adb", "devices", "-l"], capture=True))
         else:
             # Delegate doctor with the same defaults and explicit environment.
             original = android.parser
             android.parser = lambda: parser
-            try: return android.main()
-            finally: android.parser = original
+            try:
+                return android.main()
+            finally:
+                android.parser = original
     except (android.AndroidError, OSError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     return 0
 
 
-if __name__ == "__main__": sys.exit(main())
+if __name__ == "__main__":
+
+
+    sys.exit(main())

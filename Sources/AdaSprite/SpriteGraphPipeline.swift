@@ -8,6 +8,9 @@ public enum SpriteGraphPipeline {
         guard material.program.target == .sprite else {
             throw ShaderGraphDiagnostic(code: .typeMismatch, nodeID: "Sprite")
         }
+        if !material.canvasFragments.isEmpty {
+            return try material.canvasPipeline(base: base.descriptor, device: device, instanced: instanced)
+        }
         let variant = instanced ? "sprite-instanced" : "sprite-expanded"
         let name = instanced ? "sprite_instanced" : "sprite"
         #if SAGA_WEBGPU
@@ -17,7 +20,9 @@ public enum SpriteGraphPipeline {
             // Other WESL profiles link the templates at runtime.
             if ShaderModule.supportsBundledWESL {
                 return try material.weslPipeline(
-                    base: base.descriptor, device: device, variant: variant,
+                    base: base.descriptor,
+                    device: device,
+                    variant: variant,
                     packageRoot: Bundle.adaModule.resourceURL?.appendingPathComponent("Assets", isDirectory: true),
                     templateName: name
                 ) {
@@ -43,5 +48,4 @@ public enum SpriteGraphPipeline {
         }
         return source
     }
-
 }

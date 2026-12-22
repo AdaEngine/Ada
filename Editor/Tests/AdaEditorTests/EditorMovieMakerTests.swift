@@ -26,7 +26,7 @@ struct EditorMovieMakerTests {
     }
 
     @Test(arguments: [
-        ("framesPerSecond", "0"), ("framesPerSecond", "59"), ("framesPerSecond", "text"),
+        ("framesPerSecond", "0"), ("framesPerSecond", "1001"), ("framesPerSecond", "text"),
         ("width", "0"), ("height", "8193"), ("duration", "-1"), ("duration", "nan"),
         ("duration", "1e100"), ("outputPath", "clip.mp4"), ("outputPath", "")
     ])
@@ -86,6 +86,8 @@ extension EditorLocalizationTests {
             container.onTextInputEvent(.init(window: .empty, text: character, action: .insert, time: 0))
             await settleMovieUI(container)
         }
+        #expect(model.settings.framesPerSecond == "60")
+        container.onKeyEvent(.init(window: .empty, keyCode: .enter, modifiers: [], status: .down, time: 0, isRepeated: false))
         #expect(model.settings.framesPerSecond == "24")
         for language in [EditorLanguage.english, .russian] {
             EditorLocalization.shared.preference = language

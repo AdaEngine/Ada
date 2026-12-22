@@ -6,8 +6,12 @@
 #if SAGA_RENDER && canImport(SAGACompiler)
     import Foundation
     import Math
+    #if SAGA_METAL_NATIVE_PASS && canImport(MetalFX) && (os(macOS) || os(iOS))
+    import Metal
+    #endif
     import SAGA
     import SAGACore
+    import SAGAShaderIR
     import SAGATypes
     import Synchronization
 
@@ -44,6 +48,10 @@
         let sampledSlot: ResourceSlot<ResourceID>
         private let viewSlot: ResourceSlot<ResourceID>?
         let pixelFormat: PixelFormat
+        #if SAGA_METAL_NATIVE_PASS && canImport(MetalFX) && (os(macOS) || os(iOS))
+        let metalFXUsage: MTLTextureUsage
+        let isSingleLevelMetalFXTexture: Bool
+        #endif
         let allowsBindingCache: Bool
         let allowsTransientBindingCache: Bool
         private let ownsResource: Bool
@@ -86,6 +94,16 @@
             // Uploads need a copy destination even for textures declared write-only.
             usage.insert(.copyDestination)
 
+            #if SAGA_METAL_NATIVE_PASS && canImport(MetalFX) && (os(macOS) || os(iOS))
+            // These SAGA descriptor flags guarantee the corresponding native texture usages.
+            var metalUsage: MTLTextureUsage = []
+            if usage.contains(.renderAttachment) { metalUsage.insert(.renderTarget) }
+            if usage.contains(.textureBinding) { metalUsage.insert(.shaderRead) }
+            if usage.contains(.storageBinding) { metalUsage.formUnion([.shaderRead, .shaderWrite]) }
+            metalFXUsage = metalUsage
+            isSingleLevelMetalFXTexture = descriptor.textureType == .texture2D && mipLevelCount == 1
+            #endif
+
             let layers: Int = descriptor.textureType == .textureCube
                 ? 6 : (descriptor.textureType == .texture2DArray ? max(1, descriptor.arrayLength) : 1)
             let sagaDescriptor = SAGATypes.TextureDescriptor(
@@ -95,7 +113,8 @@
                 usage: usage,
                 mipLevelCount: UInt32(max(1, descriptor.mipmapLevel)),
                 arrayLayerCount: UInt32(layers),
-                dimension: descriptor.textureType == .texture3D ? .d3 : (descriptor.textureType == .texture1D ? .d1 : .d2)
+                dimension: descriptor.textureType == .texture3D ? .d3 : (descriptor.textureType == .texture1D ? .d1 : .d2),
+                depth: descriptor.textureType == .texture3D ? UInt32(max(1, descriptor.depth)) : 1
             )
             let slot = ResourceSlot<ResourceID>()
             self.slot = slot
@@ -217,34 +236,82 @@
             let height = size.height
             let bytesPerRow = width * 4
             let padded = (bytesPerRow + 255) & ~255
+            let stagingByteCount = padded * height
+            let byteCount = bytesPerRow * height
+            guard byteCount > 0 else {
+                return nil
+            }
             let staging = context.createBuffer(
-                BufferDescriptor(label: "texture-readback", size: UInt64(padded * height), usage: [.copyDestination, .mapRead])
+                BufferDescriptor(label: "texture-readback", size: UInt64(stagingByteCount), usage: [.copyDestination, .mapRead])
             )
             let source = self.slot
-            let bytes: [UInt8] = try await withCheckedThrowingContinuation { continuation in
+            // SAGA's snapshot on Vulkan copies into a dedicated host-cached buffer.
+            // Mapping the ordinary transfer buffer reads uncached GPU memory on discrete adapters.
+            let usesCachedSnapshot = context.shaderOutput == .spirv
+            let pixels: Data = try await withCheckedThrowingContinuation { continuation in
                 context.queue.enqueue { device in
                     do {
-                        let src = try source.get()
                         let dst = try staging.get()
-                        _ = try await device.submitCommands([
-                            .copyTextureToBuffer(source: src, destination: dst, bytesPerRow: UInt32(padded))
-                        ]).wait()
-                        let mapping = try await device.mapBuffer(dst, mode: .read)
-                        let data = try await device.readMappedBytes(mapping)
-                        try await device.unmapBuffer(dst)
-                        try await device.destroyBuffer(dst)
-                        continuation.resume(returning: data)
+                        do {
+                            let src = try source.get()
+                            let copy = BufferCommand.copyTextureToBuffer(source: src, destination: dst, bytesPerRow: UInt32(padded))
+                            let pixels: Data
+                            if usesCachedSnapshot {
+                                let result = try await device.submitCommands([
+                                    copy, .read(buffer: dst, byteCount: UInt64(stagingByteCount))
+                                ]).wait()
+                                guard let words = result.first, words.count == stagingByteCount / 4 else {
+                                    throw SAGATextureError.readbackUnavailable
+                                }
+                                pixels = unsafe words.withUnsafeBytes {
+                                    unsafe Self.packRows($0, bytesPerRow: bytesPerRow, stride: padded, height: height)
+                                }
+                            } else {
+                                _ = try await device.submitCommands([copy]).wait()
+                                let mapping = try await device.mapBuffer(dst, mode: .read)
+                                let bytes = try await device.readMappedBytes(mapping)
+                                try await device.unmapBuffer(dst)
+                                pixels = unsafe bytes.withUnsafeBytes {
+                                    unsafe Self.packRows($0, bytesPerRow: bytesPerRow, stride: padded, height: height)
+                                }
+                            }
+                            try await device.destroyBuffer(dst)
+                            continuation.resume(returning: pixels)
+                        } catch {
+                            try? await device.destroyBuffer(dst)
+                            throw error
+                        }
                     } catch {
                         continuation.resume(throwing: error)
                     }
                 }
             }
-            var pixels = Data(capacity: bytesPerRow * height)
-            for row in 0..<height {
-                let offset = row * padded
-                pixels.append(contentsOf: bytes[offset..<(offset + bytesPerRow)])
+            guard pixels.count == byteCount else {
+                return nil
             }
             return Image(width: width, height: height, data: pixels, format: imageFormat)
+        }
+
+        private static func packRows(
+            _ source: UnsafeRawBufferPointer, bytesPerRow: Int, stride: Int, height: Int
+        ) -> Data {
+            guard source.count >= stride * height, let base = source.baseAddress else {
+                return Data()
+            }
+            let count = bytesPerRow * height
+            if stride == bytesPerRow {
+                return unsafe Data(bytes: base, count: count)
+            }
+            var packed = Data(count: count)
+            unsafe packed.withUnsafeMutableBytes { destination in
+                guard let output = destination.baseAddress else {
+                    return
+                }
+                for row in 0..<height {
+                    unsafe (output + row * bytesPerRow).copyMemory(from: base + row * stride, byteCount: bytesPerRow)
+                }
+            }
+            return packed
         }
     }
 #endif

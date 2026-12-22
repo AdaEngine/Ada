@@ -22,6 +22,8 @@ public enum UIClipboard {
 
     #if canImport(AppKit)
         private static var fallbackPasteboardChangeCount: Int?
+    #elseif os(Windows)
+        private static var clipboardCopy = WindowsClipboardCopy()
     #endif
 
     /// Returns plain text from the system clipboard if available.
@@ -59,7 +61,11 @@ public enum UIClipboard {
             }
             return nil
         #elseif os(Windows)
-            guard OpenClipboard(GetForegroundWindow()) else { return nil }
+            // Clipboard listeners may hold the lock immediately after a copy. Never paste an older revision.
+            guard OpenClipboard(GetForegroundWindow()) else {
+                return clipboardCopy.textForSequence(sequence: GetClipboardSequenceNumber())
+            }
+            _ = clipboardCopy.textForSequence(sequence: GetClipboardSequenceNumber())
             defer { CloseClipboard() }
             guard let handle = GetClipboardData(UINT(CF_UNICODETEXT)), let pointer = GlobalLock(handle) else { return nil }
             defer { GlobalUnlock(handle) }
@@ -83,6 +89,7 @@ public enum UIClipboard {
         #elseif canImport(UIKit) && !os(tvOS)
             UIPasteboard.general.string = value
         #elseif os(Windows)
+            clipboardCopy = WindowsClipboardCopy()
             let characters = Array(value.utf16) + [0]
             guard let handle = GlobalAlloc(UINT(GMEM_MOVEABLE), SIZE_T(characters.count * MemoryLayout<UInt16>.size)) else { return }
             guard let pointer = GlobalLock(handle) else { GlobalFree(handle); return }
@@ -90,11 +97,42 @@ public enum UIClipboard {
                 if let source = buffer.baseAddress { pointer.copyMemory(from: source, byteCount: buffer.count) }
             }
             GlobalUnlock(handle)
-            guard OpenClipboard(GetForegroundWindow()) else { GlobalFree(handle); return }
-            defer { CloseClipboard() }
-            guard EmptyClipboard(), SetClipboardData(UINT(CF_UNICODETEXT), handle) != nil else { GlobalFree(handle); return }
+            let owner = GetForegroundWindow()
+            guard OpenClipboard(owner) else {
+                GlobalFree(handle)
+                return
+            }
+            guard EmptyClipboard(), SetClipboardData(UINT(CF_UNICODETEXT), handle) != nil else {
+                CloseClipboard()
+                GlobalFree(handle)
+                return
+            }
+            // Closing publishes synthesized text formats and advances the sequence again.
+            guard CloseClipboard() else {
+                return
+            }
+            let sequence = GetClipboardSequenceNumber()
+            if sequence != 0, GetClipboardOwner() == owner {
+                clipboardCopy = WindowsClipboardCopy(sequence: sequence, text: value)
+            }
         #else
             fallbackString = value
         #endif
     }
 }
+
+#if os(Windows)
+/// Cached text belongs to a single successful publication, including its synthesized formats.
+struct WindowsClipboardCopy {
+    var sequence: DWORD = 0
+    var text: String?
+
+    mutating func textForSequence(sequence current: DWORD) -> String? {
+        guard current != 0, current == sequence else {
+            self = Self()
+            return nil
+        }
+        return text
+    }
+}
+#endif

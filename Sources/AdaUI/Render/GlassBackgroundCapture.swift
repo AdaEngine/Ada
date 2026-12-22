@@ -21,7 +21,36 @@ import Math
 public final class GlassBackgroundTexture: Resource, @unchecked Sendable {
     public var texture: RenderTexture?
 
+    // Keep the two most recent sizes for alternating editor and game windows.
+    // A resize cannot grow this cache beyond one spare full-size texture.
+    private var spare: RenderTexture?
+
     public init() {}
+
+    func captureTarget(size: SizeInt, scaleFactor: Float) -> RenderTexture {
+        func matches(_ target: RenderTexture) -> Bool {
+            target.width == size.width && target.height == size.height && target.scaleFactor == scaleFactor
+        }
+
+        if let texture, matches(texture) {
+            return texture
+        }
+        let target: RenderTexture
+        if let spare, matches(spare) {
+            target = spare
+        } else {
+            target = RenderTexture(
+                size: size,
+                scaleFactor: scaleFactor,
+                format: .bgra8,
+                debugLabel: "GlassBackground",
+                samplerDescription: SamplerDescriptor(minFilter: .linear, magFilter: .linear, mipFilter: .notMipmapped)
+            )
+        }
+        spare = texture
+        texture = target
+        return target
+    }
 }
 
 /// Conservative pixel bounds of every background sample made by a glass batch.

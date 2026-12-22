@@ -3,24 +3,29 @@ import Math
 
 extension UIWindow {
     /// Routes this frame's input while retaining the raw event stream for scene consumers.
-    func sendPendingInput(_ input: inout Input) {
+    ///
+    /// - Parameter acceptsEveryWindow: Takes events of any window identifier, for a surface that is the only
+    ///   destination of its world's input.
+    func sendPendingInput(_ input: inout Input, acceptsEveryWindow: Bool = false) {
         let events = input.eventsPool
+        let modal = hasModalInput
+        let focus = focusedGameplayControl
         var previousWheel: MouseEvent?
         defer { if previousWheel != nil { ScrollViewNode.finishWheelBatch() } }
         for index in events.indices {
             let event = events[index]
             let wheel = event as? MouseEvent
-            let isBatchableWheel = wheel?.window == id && wheel?.button == .scrollWheel && wheel?.phase == .changed
+            let isBatchableWheel = (acceptsEveryWindow || wheel?.window == id) && wheel?.button == .scrollWheel && wheel?.phase == .changed
             if let preceding = previousWheel, !isBatchableWheel
                 || preceding.mousePosition != wheel?.mousePosition
                 || preceding.modifierKeys != wheel?.modifierKeys {
                 ScrollViewNode.finishWheelBatch()
                 previousWheel = nil
             }
-            guard event.window == id else { continue }
+            guard acceptsEveryWindow || event.window == id else { continue }
             if isBatchableWheel, let wheel {
                 if previousWheel == nil, index + 1 < events.count,
-                   let next = events[index + 1] as? MouseEvent, next.window == id,
+                   let next = events[index + 1] as? MouseEvent, next.window == wheel.window,
                    next.button == .scrollWheel, next.phase == .changed,
                    next.mousePosition == wheel.mousePosition, next.modifierKeys == wheel.modifierKeys {
                     ScrollViewNode.beginWheelBatch()
@@ -51,6 +56,32 @@ extension UIWindow {
             }
             sendEvent(event)
         }
+        for (pointer, position) in input.pointerLocations where acceptsEveryWindow || pointer.windowID == id {
+            if blocksScenePicking(pointer: pointer, at: position) { input.blockScenePicking(for: pointer) }
+        }
+        let current = focusedGameplayControl
+        input.consumeUIActions(
+            modal: modal || hasModalInput,
+            textInput: focus.text || current.text,
+            focusedButton: focus.button || current.button
+        )
+    }
+
+    private var hasModalInput: Bool {
+        subviews.contains { !$0.isHidden && ($0 as? UIWindowOverlayView)?.capturesBackgroundInput == true }
+    }
+
+    private var focusedGameplayControl: (text: Bool, button: Bool) {
+        for case let container as any FocusedInputContainer in subviews {
+            guard let node = container.focusManager.focusedNode else { continue }
+            if node is TextFieldViewNode || node is TextEditorViewNode {
+                return (true, false)
+            }
+            if node is ButtonViewNode {
+                return (false, true)
+            }
+        }
+        return (false, false)
     }
 
     private func isBetween(_ point: Float, _ start: Float, _ end: Float) -> Bool {

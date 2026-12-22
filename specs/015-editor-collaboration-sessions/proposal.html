@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Editor collaboration proposal</title>
+<style>
+  /* Tokens copied from Editor/WebUI/src/style.css */
+  :root { --bg:#101112; --panel:#171819; --text:#e9e9ed; --muted:#888b90; --border:#ffffff14; --accent:#8b80f9; --peer:#4fc3a1; --peer2:#e0a458; --danger:#e57373; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { width:1600px; background:var(--bg); color:var(--text); font:13px/1.45 Inter,"Segoe UI",Arial,sans-serif; padding:24px; }
+  h2 { font-size:13px; font-weight:600; color:var(--muted); margin-bottom:8px; }
+  .window { background:#0b0c0d; border:1px solid var(--border); border-radius:12px; overflow:hidden; position:relative; }
+  .top { height:46px; display:flex; align-items:center; gap:10px; padding:0 12px; background:var(--panel); border-bottom:1px solid var(--border); }
+  .title { font-weight:600; } .muted { color:var(--muted); } .spacer { flex:1; }
+  .btn { display:inline-flex; align-items:center; gap:6px; height:30px; padding:0 12px; border-radius:7px; border:1px solid var(--border); background:#202123; color:var(--text); white-space:nowrap; }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#111; font-weight:600; }
+  .btn.selected { border-color:var(--accent); background:#8b80f926; }
+  .btn.quiet { background:transparent; }
+  .btn.small { height:24px; padding:0 8px; font-size:12px; }
+  .btn.danger { color:var(--danger); }
+  .avatar { width:24px; height:24px; border-radius:50%; display:grid; place-items:center; font-size:11px; font-weight:700; color:#101112; }
+  .stack { display:flex; } .stack .avatar { margin-left:-6px; border:2px solid var(--panel); width:28px; height:28px; }
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:10px; }
+  .row { display:flex; align-items:center; gap:8px; }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--peer); }
+  svg text { font:600 12px Inter,"Segoe UI",sans-serif; }
+  .grid { display:grid; grid-template-columns:1fr 360px 360px; gap:24px; margin-top:24px; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:18px; }
+  .field { height:40px; width:100%; border:1px solid var(--accent); border-radius:7px; background:#0d0e0f; display:flex; align-items:center; padding:0 12px; margin:4px 0 12px; }
+  .code { font:700 22px/1 ui-monospace,Consolas,monospace; letter-spacing:4px; }
+  .caret { width:1px; height:18px; background:#fff; margin-left:2px; }
+  .bar { height:6px; border-radius:3px; background:#2a2b2e; overflow:hidden; margin:10px 0 6px; }
+  .bar i { display:block; height:100%; width:62%; background:var(--accent); }
+</style>
+</head>
+<body>
+
+<h2>1 · Хост: сессия открыта, гость летает по сцене, третий просит войти</h2>
+<div class="window" style="height:560px">
+  <div class="top">
+    <span class="title">Third Person Game</span><span class="muted">· Сохранено</span>
+    <span class="spacer"></span>
+    <span class="stack"><span class="avatar" style="background:var(--accent)">В</span><span class="avatar" style="background:var(--peer)">М</span></span>
+    <span class="btn selected">Сессия · 2</span>
+    <span class="btn primary">▶ Играть</span>
+  </div>
+
+  <svg width="1552" height="512" viewBox="0 0 1552 512" style="display:block">
+    <g stroke="#ffffff12" stroke-width="1" fill="none">
+      <path d="M0 300H1552M0 340H1552M0 392H1552M0 460H1552"/>
+      <path d="M776 270L-400 512M776 270L0 512M776 270L400 512M776 270L776 512M776 270L1150 512M776 270L1552 512M776 270L1950 512"/>
+    </g>
+    <g stroke="#ffffff30" fill="#2a2d33">
+      <path d="M520 300l90-24 70 22-90 28z" fill="#3a3e47"/><path d="M520 300l70 26v78l-70-26z"/><path d="M590 326l90-28v76l-90 30z" fill="#23262b"/>
+    </g>
+    <!-- Remote camera: body, view frustum, name tag -->
+    <g stroke="var(--peer)" stroke-width="1.6" fill="none">
+      <path d="M928 190L720 238M928 190L742 372M928 190L848 232M928 190L862 350"/>
+      <path d="M720 238L848 232L862 350L742 372Z" fill="#4fc3a114"/>
+      <path d="M928 178l30 -6v28l-30 6z" fill="#4fc3a140"/><path d="M958 184l16-10v26l-16-6"/>
+    </g>
+    <rect x="918" y="140" width="112" height="24" rx="6" fill="var(--peer)"/>
+    <text x="930" y="156" fill="#101112">Миша · летит</text>
+    <!-- Remote selection outline -->
+    <path d="M514 300l96-30 76 26v80l-96 34-76-28z" fill="none" stroke="var(--peer)" stroke-width="1.5" stroke-dasharray="5 4"/>
+  </svg>
+
+  <div class="panel" style="position:absolute; right:12px; top:56px; width:360px; padding:14px; box-shadow:0 12px 40px #000a">
+    <div class="row"><b>Совместная сессия</b><span class="spacer"></span><span class="muted">ещё 1 ч 52 мин</span></div>
+    <div class="row" style="margin:10px 0; padding:10px; border-radius:8px; background:#0d0e0f">
+      <span class="code">K7QM-4ZPX</span><span class="spacer"></span><span class="btn small">Копировать</span>
+    </div>
+    <div class="muted" style="margin-bottom:12px">Проект не загружается в облако. Файлы получают только те, кого вы впустите.</div>
+
+    <div style="padding:10px; border:1px solid var(--accent); border-radius:8px; margin-bottom:12px">
+      <div><b>«Аня»</b> просит войти</div>
+      <div class="muted" style="margin:2px 0 8px">Имя указано гостем. Гость получит код и ассеты проекта.</div>
+      <div class="row"><span class="btn small primary">Впустить</span><span class="btn small">Отклонить</span></div>
+    </div>
+
+    <div class="row" style="padding:6px 0"><span class="avatar" style="background:var(--accent)">В</span><span>Вы · хост<br><span class="muted">Main.ascn</span></span></div>
+    <div class="row" style="padding:6px 0"><span class="avatar" style="background:var(--peer)">М</span><span>Миша<br><span class="muted">Main.ascn</span></span><span class="spacer"></span><span class="btn small">Следовать</span><span class="btn small quiet danger">Убрать</span></div>
+    <div class="row" style="justify-content:flex-end; margin-top:10px; border-top:1px solid var(--border); padding-top:10px"><span class="btn danger">Завершить сессию</span></div>
+  </div>
+</div>
+
+<div class="grid">
+  <div>
+    <h2>2 · Гость следует за камерой</h2>
+    <div class="window" style="height:250px">
+      <div class="top"><span class="title">Third Person Game</span><span class="btn small quiet" style="cursor:default">Только просмотр</span><span class="spacer"></span><span class="btn">Выйти из сессии</span></div>
+      <div style="position:absolute; inset:46px 0 0; border:2px solid var(--peer); border-radius:0 0 11px 11px">
+        <div class="panel row" style="position:absolute; left:50%; transform:translateX(-50%); top:12px; padding:6px 8px 6px 12px; white-space:nowrap"><span class="dot"></span>Вы следуете за камерой «Владислав»<span class="btn small">Остановить</span></div>
+        <div class="muted" style="position:absolute; left:12px; bottom:10px">Движение своей камеры тоже останавливает следование</div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <h2>3 · Вход по коду</h2>
+    <div class="card" style="height:250px">
+      <div style="font-weight:600; margin-bottom:12px">Присоединиться к сессии</div>
+      <label class="muted">Код</label>
+      <div class="field"><span class="code" style="font-size:16px">K7QM-4Z</span><span class="caret"></span></div>
+      <label class="muted">Ваше имя</label>
+      <div class="field" style="border-color:var(--border)">Миша</div>
+      <div class="row" style="justify-content:flex-end"><span class="btn">Отмена</span><span class="btn primary" style="opacity:.35">Присоединиться</span></div>
+    </div>
+  </div>
+  <div>
+    <h2>4 · Ожидание и загрузка</h2>
+    <div class="card" style="height:112px; margin-bottom:12px">
+      <b>Ждём, пока хост вас впустит…</b>
+      <div class="muted" style="margin:4px 0 10px">Файлы ещё не передаются.</div>
+      <span class="btn small">Отмена</span>
+    </div>
+    <div class="card" style="height:126px">
+      <b>Получаем проект</b>
+      <div class="bar"><i></i></div>
+      <div class="muted">12,4 из 20 МБ · копия удалится после выхода</div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

@@ -15,6 +15,8 @@ struct EditorAnimationPanel: View {
             if let asset = viewModel.workbench.animationAssetDocument {
                 EditorAnimationAssetPanel(workspace: viewModel.workbench.animationWorkspace(for: asset), service: viewModel.workbench.animationService)
                     .id(asset.id)
+            } else if viewModel.cinematic.isOpen {
+                EditorCinematicPanel(viewModel: viewModel)
             } else if let target = viewModel.skeletalAnimationTarget {
                 HStack(spacing: 8) {
                     cycleButton(title: "Skeletal Graph", identifier: "AdaEditor.Animator.GraphMode") { mode = .skeletalGraph }
@@ -93,6 +95,9 @@ struct EditorAnimationPanel: View {
             }
 
             Spacer()
+            #if os(macOS) || os(Windows) || os(Linux)
+            cycleButton(title: "Animation", identifier: "AdaEditor.Animator.Cinematic") { viewModel.openCinematicPanel() }
+            #endif
             modeButton(.timeline)
             modeButton(.curves)
         }

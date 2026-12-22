@@ -1,8 +1,10 @@
 // Golden-frame check for the SAGA browser renderer.
 //
-//   node script/web_golden_saga.mjs <web-player-bundle> [--record]
+//   node script/web_golden_saga.mjs <web-player-bundle> [--record] [--mado-lifecycle]
 //   node script/web_golden_saga.mjs <studio-web-bundle> --studio-export [--actual=<png>]
 //   node script/web_golden_saga.mjs <mesh2d-bundle> --mesh2d [--actual=<png>]
+//   node script/web_golden_saga.mjs <physics3d-bundle> --physics3d [--actual=<png>]
+//   node script/web_golden_saga.mjs <components-bundle> --components [--actual=<png>]
 //
 // <web-player-bundle> is an `AdaWebPlayer` export packed with Tests/WebGolden/SAGASmoke (see the README next to it).
 // The bundle must contain `saga-golden.mjs` and `saga-webgpu.mjs` (shipped by the export plugin).
@@ -21,9 +23,12 @@ import { fileURLToPath } from "node:url";
 const args = process.argv.slice(2);
 const record = args.includes("--record");
 const studioExport = args.includes("--studio-export");
+const madoLifecycle = args.includes("--mado-lifecycle");
 const mesh2D = args.includes("--mesh2d");
-if (record && (studioExport || mesh2D)) throw new Error("The Studio export and 2D mesh smokes have no golden to record");
-if (studioExport && mesh2D) throw new Error("Pass either --studio-export or --mesh2d");
+const physics3D = args.includes("--physics3d");
+const components = args.includes("--components");
+if (record && (studioExport || mesh2D || physics3D || components)) throw new Error("The Studio export, 2D mesh, 3D physics and components smokes have no golden to record");
+if ([studioExport, mesh2D, physics3D, components].filter(Boolean).length > 1) throw new Error("Pass one of --studio-export, --mesh2d, --physics3d or --components");
 const bundle = args.find(arg => !arg.startsWith("--"));
 if (!bundle) throw new Error("Pass the exported web player bundle directory");
 const actualPath = args.find(arg => arg.startsWith("--actual="))?.slice("--actual=".length);
@@ -77,6 +82,19 @@ try {
         pageErrors.push(error.message);
         console.error("[page]", error.stack);
     });
+    if (madoLifecycle) {
+        await page.addInitScript(() => {
+            const requestFrame = globalThis.requestAnimationFrame.bind(globalThis);
+            globalThis.madoAnimationFrames = 0;
+            globalThis.requestAnimationFrame = callback => {
+                if (!new Error().stack?.includes("/mado-runtime.js:")) return requestFrame(callback);
+                return requestFrame(timestamp => {
+                    globalThis.madoAnimationFrames += 1;
+                    callback(timestamp);
+                });
+            };
+        });
+    }
     await page.goto(`${origin}/index.html?solo=1`);
     const startup = await page.waitForFunction(() => {
         const loader = document.querySelector("#ada-loader[data-state='error']");
@@ -91,6 +109,7 @@ try {
     });
     const startupResult = await startup.jsonValue();
     if (startupResult.error) throw new Error(startupResult.error);
+    if (madoLifecycle) await checkMadoLifecycle(page);
     if (studioExport) {
         const initial = await captureStudioSprite(page);
         await page.setViewportSize({ width: 760, height: 540 });
@@ -106,6 +125,21 @@ try {
         console.log(JSON.stringify({ initial, resized }));
     } else if (mesh2D) {
         const result = await captureMesh2D(page);
+        assert.deepEqual(pageErrors, []);
+        if (actualPath) await page.screenshot({ path: actualPath });
+        console.log(JSON.stringify(result));
+    } else if (components) {
+        let result;
+        try {
+            result = await captureComponents(page);
+        } finally {
+            // Keep the frame when the check fails: the picture is the quickest way to see why.
+            if (actualPath) await page.screenshot({ path: actualPath });
+        }
+        assert.deepEqual(pageErrors, []);
+        console.log(JSON.stringify(result));
+    } else if (physics3D) {
+        const result = await capturePhysics3D(page);
         assert.deepEqual(pageErrors, []);
         if (actualPath) await page.screenshot({ path: actualPath });
         console.log(JSON.stringify(result));
@@ -138,6 +172,38 @@ try {
     server.close();
 }
 process.exit(failed ? 1 : 0);
+
+async function checkMadoLifecycle(page) {
+    const mount = page.locator("#ada-canvas-root");
+    await mount.locator("canvas[data-mado-window]").waitFor({ state: "visible" });
+    const presented = await mount.evaluate(element => {
+        globalThis.detachedMadoMount = element;
+        const frames = globalThis.__adaSAGAHost.metrics().presentedFrames;
+        element.remove();
+        return frames;
+    });
+    await page.waitForFunction(() => globalThis.__adaSAGAHost.metrics().surfaceSize === null);
+    const idleFrames = await page.evaluate(async () => {
+        // Drain callbacks that were requested before the surface suspended.
+        for (let frame = 0; frame < 2; frame++) {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+        }
+        const start = globalThis.madoAnimationFrames;
+        await new Promise(resolve => setTimeout(resolve, 200));
+        return globalThis.madoAnimationFrames - start;
+    });
+    assert.equal(idleFrames, 0, "Mado kept scheduling frames with its canvas suspended");
+
+    await page.evaluate(() => {
+        document.body.append(globalThis.detachedMadoMount);
+        delete globalThis.detachedMadoMount;
+    });
+    await page.waitForFunction(previous => {
+        const metrics = globalThis.__adaSAGAHost.metrics();
+        return metrics.surfaceSize && metrics.presentedFrames > previous;
+    }, presented);
+    console.log("The Mado canvas stopped scheduling frames while unmounted and presented again after remount.");
+}
 
 async function captureStudioSprite(page) {
     const result = await page.evaluate(async () => {
@@ -182,5 +248,61 @@ async function captureMesh2D(page) {
     assert.equal(result.redRight + result.greenLeft, 0, `Mesh drawn on the wrong side: ${JSON.stringify(result)}`);
     // Anti-aliased edges are allowed, but not a stray fill.
     assert.ok(result.other < covered * 0.02, `Unexpected pixels: ${JSON.stringify(result)}`);
+    return result;
+}
+
+// The 3D physics smoke asserts geometry instead of comparing a reference image. A red cube starts 5 m above a green floor.
+// After it has had time to fall and settle, the lowest red pixel must lie inside the floor's top face (below the floor's
+// far edge on screen). A cube that never moved would sit above the floor, one that fell through would be missing.
+async function capturePhysics3D(page) {
+    await page.waitForFunction(() => globalThis.__adaSAGAHost?.metrics?.().presentedFrames >= 300, null, { timeout: 120_000 });
+    const result = await page.evaluate(async () => {
+        const host = globalThis.__adaSAGAHost;
+        const { captureStable } = await import("./saga-golden.mjs");
+        const frame = await captureStable(host, { width: 320, height: 200 });
+        const bounds = { red: { top: Infinity, bottom: -1, count: 0 }, green: { top: Infinity, bottom: -1, count: 0 } };
+        for (let index = 0; index < frame.pixels.length; index += 4) {
+            const red = frame.pixels[index], green = frame.pixels[index + 1], blue = frame.pixels[index + 2];
+            const row = Math.floor(index / 4 / frame.width);
+            const kind = red > 120 && green < 60 && blue < 60 ? "red" : green > 120 && red < 60 && blue < 60 ? "green" : null;
+            if (!kind) continue;
+            bounds[kind].top = Math.min(bounds[kind].top, row);
+            bounds[kind].bottom = Math.max(bounds[kind].bottom, row);
+            bounds[kind].count++;
+        }
+        return { width: frame.width, height: frame.height, ...bounds };
+    });
+    const covered = result.width * result.height;
+    assert.ok(result.green.count > covered * 0.02, `Floor missing: ${JSON.stringify(result)}`);
+    assert.ok(result.red.count > covered * 0.002, `Cube missing (fell through the floor?): ${JSON.stringify(result)}`);
+    assert.ok(result.red.bottom > result.green.top, `Cube is still above the floor: ${JSON.stringify(result)}`);
+    assert.ok(result.red.bottom <= result.green.bottom, `Cube is below the floor: ${JSON.stringify(result)}`);
+    return result;
+}
+
+// The components smoke loads one scene with every asset-free supported component. Reaching a presented frame means every
+// decoder accepted its payload; the frame itself must show the red spot light cone on the white wall and stay dark
+// outside it.
+async function captureComponents(page) {
+    const result = await page.evaluate(async () => {
+        const host = globalThis.__adaSAGAHost;
+        const { captureStable } = await import("./saga-golden.mjs");
+        const frame = await captureStable(host, { width: 320, height: 200 });
+        const redAt = (x, y) => {
+            const index = (y * frame.width + x) * 4;
+            return frame.pixels[index] > frame.pixels[index + 1] + 40 && frame.pixels[index] > frame.pixels[index + 2] + 40;
+        };
+        let red = 0, corners = 0;
+        for (let y = 0; y < frame.height; y++) {
+            for (let x = 0; x < frame.width; x++) {
+                if (!redAt(x, y)) continue;
+                red++;
+                if (y > frame.height * 0.75 && (x < frame.width * 0.15 || x > frame.width * 0.85)) corners++;
+            }
+        }
+        return { width: frame.width, height: frame.height, red, corners };
+    });
+    assert.ok(result.red > result.width * result.height * 0.03, `Spot light cone missing: ${JSON.stringify(result)}`);
+    assert.equal(result.corners, 0, `Light outside the cone: ${JSON.stringify(result)}`);
     return result;
 }

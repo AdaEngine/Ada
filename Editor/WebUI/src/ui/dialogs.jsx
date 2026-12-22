@@ -1,15 +1,11 @@
-import { AICredits } from "./ai-credits.jsx";
+import { contractPolicy, changeContractPolicy } from "../adascript-drafts.js";
+import { AssistantConnection } from "./assistant-connection.jsx";
 import React from "react";
 import { studio } from "./state.js";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Icon, Mark, Button, act, entityIcon } from "./controls.jsx";
-import {
-  t,
-  languagePreference,
-  setLanguage,
-  currentLanguage,
-} from "../localization.js";
-import { providersForMode, setBillingMode } from "../provider-settings.js";
+import { t, currentLanguage } from "../localization.js";
+import { chatGPTUsageURL } from "../chatgpt-plan.js";
 
 function Modal({ title, onClose, children }) {
   useEffect(() => {
@@ -41,162 +37,149 @@ function Modal({ title, onClose, children }) {
     </div>
   );
 }
-function Settings() {
-  const s = studio;
+function ChatGPTPlanSettings({ plan, disabled }) {
+  const connection = plan.connection;
+  const connected = connection?.status === "connected";
+  const limited = connection?.status === "limited";
+  const declined = connection?.status === "declined";
+  let status = t("Use your ChatGPT plan for eligible agent requests.");
+  if (connected) status = t("ChatGPT plan usage is enabled.");
+  if (declined)
+    status = t("Plan usage is disabled. Reconnect to grant permission.");
+  if (limited) status = t("This app reached a ChatGPT usage limit.");
+  if (plan.phase === "authorize") status = t("Waiting for ChatGPT…");
   return (
-    <Modal
-      title={t("Your assistant")}
-      onClose={() => {
-        s.settings = false;
-        s.emit();
-      }}
-    >
+    <div className="chatgpt-plan-settings">
+      {connection?.account && <p>{connection.account}</p>}
+      <p className="fine-print" role="status">
+        {plan.error?.message || status}
+      </p>
+      {connected && plan.firstConnection && (
+        <div className="chatgpt-plan-actions" role="status">
+          <p>
+            {t(
+              "Your ChatGPT plan is connected. Select a model to use it for eligible requests.",
+            )}
+          </p>
+          <button className="button" onClick={() => plan.dismissConfirmation()}>
+            {t("Got it")}
+          </button>
+        </div>
+      )}
+      <div className="chatgpt-plan-actions">
+        {plan.phase === "authorize" && (
+          <button className="button" onClick={() => plan.cancel()}>
+            {t("Cancel")}
+          </button>
+        )}
+        {!connected && !limited && !plan.busy && (
+          <button
+            className="button primary"
+            disabled={disabled}
+            onClick={() => plan.connect()}
+          >
+            {t("Continue with ChatGPT")}
+          </button>
+        )}
+        {(connected || limited) && (
+          <a
+            className="button"
+            href={chatGPTUsageURL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {t("Manage usage")}
+          </a>
+        )}
+        {(connected || limited) && !plan.busy && (
+          <button
+            className="button"
+            disabled={disabled}
+            onClick={() => plan.connect()}
+          >
+            {t("Change ChatGPT account")}
+          </button>
+        )}
+        {(connected || limited || declined) && (
+          <button
+            className="button"
+            disabled={disabled || plan.busy}
+            onClick={() => plan.disconnect()}
+          >
+            {t("Disconnect")}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function ProjectSettings() {
+  const s = studio;
+  const [error, setError] = useState("");
+  const mode = contractPolicy(s.document.snapshot);
+  function close() {
+    s.projectSettings = false;
+    s.emit();
+    s.projectSettingsTrigger?.focus();
+    s.projectSettingsTrigger = null;
+  }
+  return (
+    <Modal title={t("Project settings")} onClose={close}>
       <div className="modal-body">
         <label className="field-label">
-          {t("Interface language")}
+          {t("AdaScript contracts")}
           <select
-            aria-label={t("Interface language")}
-            value={languagePreference()}
-            onChange={(e) => {
-              setLanguage(e.target.value);
-              s.emit();
+            autoFocus
+            aria-describedby="contract-help"
+            disabled={s.document.readOnly || s.running}
+            value={mode}
+            onChange={(event) => {
+              try {
+                changeContractPolicy(s, event.target.value);
+                setError("");
+              } catch (failure) {
+                setError(failure.message);
+              }
             }}
           >
-            <option value="system">{t("System language")}</option>
-            <option value="en">English</option>
-            <option value="ru">Русский</option>
+            <option value="auto">{t("Auto")}</option>
+            <option value="project">{t("Whole project")}</option>
+            <option value="off">{t("Off")}</option>
           </select>
         </label>
-        <p className="muted">
-          {t("Choose who will help you create your game.")}
+        <p id="contract-help" className="muted" aria-live="polite">
+          {mode === "auto"
+            ? t(
+                "The agent adds @contracts to new gameplay rule files. The compiler checks only marked files.",
+              )
+            : mode === "project"
+              ? t(
+                  "The compiler checks contracts in all files. The agent adds conditions to new gameplay rules.",
+                )
+              : t(
+                  "Contract checks are off. The agent leaves existing annotations in place and adds no new ones.",
+                )}
         </p>
-        {!s.account && s.status !== "loading" && (
-          <p className="fine-print" role="status">
-            {t("Sign in to Ada Cloud to create and save projects.")}
-          </p>
-        )}
-        {s.development && !s.development.codexEnabled && (
-          <p className="fine-print">
-            {t(
-              "Local Codex is disabled. Start the development server once with --codex to enable and remember it.",
-            )}
-          </p>
-        )}
-        <div className="segmented">
-          <button
-            disabled={s.running || s.admitting}
-            className={s.billingMode === "ada" ? "active" : ""}
-            onClick={() => {
-              setBillingMode(s, "ada");
-            }}
-          >
-            Ada AI
-          </button>
-          <button
-            disabled={s.running || s.admitting}
-            className={s.billingMode === "byok" ? "active" : ""}
-            onClick={() => {
-              setBillingMode(s, "byok");
-            }}
-          >
-            {t("Your API key")}
-          </button>
-          {s.providers.some((p) => p.transport === "codex") && (
-            <button
-              disabled={s.running || s.admitting}
-              className={s.billingMode === "codex" ? "active" : ""}
-              onClick={() => setBillingMode(s, "codex")}
-            >
-              {t("Local Codex")}
-            </button>
-          )}
-        </div>
-        {s.billingMode === "ada" && <AICredits details />}
-        {s.billingMode === "codex" && (
-          <p className="fine-print">
-            {t(
-              "Uses the Codex CLI sign-in on this computer. No API key is needed.",
-            )}
-          </p>
-        )}
-        <label className="field-label">
-          {t("Provider")}
-          <select
-            disabled={s.running || s.admitting || !providersForMode(s).length}
-            value={s.providerID}
-            onChange={(e) => {
-              s.providerID = e.target.value;
-              s.modelID = s.models.find((m) => m.tools)?.id || "";
-              s.emit();
-            }}
-          >
-            {!providersForMode(s).length && (
-              <option value="">
-                {s.status === "loading"
-                  ? t("Loading providers…")
-                  : t("No providers available")}
-              </option>
-            )}
-            {providersForMode(s).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field-label">
-          {t("Model")}
-          <select
-            disabled={s.running || s.admitting || !s.models.length}
-            value={s.modelID}
-            onChange={(e) => {
-              s.modelID = e.target.value;
-              s.emit();
-            }}
-          >
-            {!s.models.length && (
-              <option value="">{t("No models available")}</option>
-            )}
-            {s.models.map((m) => (
-              <option key={m.id} value={m.id} disabled={!m.tools}>
-                {m.tools ? m.title : t("{0} — no tools", m.title)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {s.billingMode === "byok" && (
-          <>
-            <label className="field-label">
-              {t("API key")}
-              <input
-                type="password"
-                disabled={s.running || s.admitting}
-                autoComplete="off"
-                value={s.apiKey}
-                onChange={(e) => {
-                  s.apiKey = e.target.value;
-                  s.emit();
-                }}
-                placeholder={t("Selected provider API key")}
-              />
-            </label>
-            <p className="fine-print">
-              {t(
-                "The key stays in this tab’s memory and is not included in the project.",
-              )}
-            </p>
-          </>
-        )}
-        <button
-          className="button primary wide"
-          onClick={() => {
-            s.settings = false;
-            s.emit();
-          }}
-        >
-          {t("Continue")}
-        </button>
+        {error && <p role="alert">{error}</p>}
       </div>
+    </Modal>
+  );
+}
+
+function Settings() {
+  function close() {
+    studio.settings = false;
+    studio.emit();
+  }
+  return (
+    <Modal title={t("Your assistant")} onClose={close}>
+      <AssistantConnection
+        key={studio.status === "signedout" ? undefined : studio.account?.id}
+        studio={studio}
+        PlanSettings={ChatGPTPlanSettings}
+        close={close}
+      />
     </Modal>
   );
 }
@@ -291,4 +274,4 @@ function LeaveProject() {
   );
 }
 
-export { Settings, History, LeaveProject };
+export { Settings, History, LeaveProject, Modal };

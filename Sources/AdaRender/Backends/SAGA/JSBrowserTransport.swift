@@ -17,7 +17,7 @@
         }
 
         func send(_ bytes: [UInt8], onSubmitted: @escaping @Sendable () -> Void) async throws -> [UInt8] {
-            let callback = JSClosure { _ in
+            let callback = JSOneshotClosure { _ in
                 onSubmitted()
                 return .undefined
             }
@@ -30,16 +30,24 @@
                 throw GPUError.backendFailure("SAGA browser host returned no promise")
             }
             let reply: JSValue = try await withCheckedThrowingContinuation { continuation in
-                _ = promise.then(
-                    success: { value in
-                        continuation.resume(returning: value)
-                        return JSValue.undefined
-                    },
-                    failure: { error in
-                        continuation.resume(throwing: GPUError.backendFailure(error.description))
-                        return JSValue.undefined
+                // Both promise branches share one Swift callback. The branch that runs
+                // releases it even when the other branch is never called.
+                let settle = JSOneshotClosure { arguments in
+                    if arguments[0].boolean == true {
+                        continuation.resume(returning: arguments[1])
+                    } else {
+                        continuation.resume(throwing: GPUError.backendFailure(arguments[1].description))
                     }
-                )
+                    return .undefined
+                }
+                guard let fulfilled = settle.bind?(JSValue.undefined, true),
+                      let rejected = settle.bind?(JSValue.undefined, false),
+                      let then: ((any ConvertibleToJSValue...) -> JSValue) = promise.jsObject.then else {
+                    settle.release()
+                    continuation.resume(throwing: GPUError.backendFailure("SAGA browser host promise is not callable"))
+                    return
+                }
+                _ = then(fulfilled, rejected)
             }
             guard let array = JSTypedArray<UInt8>(from: reply) else {
                 throw GPUError.backendFailure("SAGA browser host returned a non-byte reply")

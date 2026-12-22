@@ -27,7 +27,7 @@ struct EditorAdaScriptProjectRuntimeView: View {
     private let objectCatalog: AdaScriptObjectCatalog
     private let directories: ProjectDirectories
     private let diagnosticsSession: GameDiagnosticsSession?
-    @State private var overlaySession = EditorSceneUIOverlaySession()
+    private let openPerformance: ((String) -> Void)?
 
     var diagnostics: [String] { (scriptPlugin?.diagnostics ?? []) + objectCatalog.diagnostics }
 
@@ -35,12 +35,19 @@ struct EditorAdaScriptProjectRuntimeView: View {
         artifact: EditorAdaScriptProjectBuildArtifact,
         controls: EditorGameWindowControls? = nil,
         previewCapture: EditorProjectPreviewCapture? = nil,
-        diagnosticsOverlay: Bool = false
+        diagnosticsOverlay: Bool = false,
+        openPerformance: ((String) -> Void)? = nil
     ) throws {
         self.artifact = artifact
         self.controls = controls
         self.previewCapture = previewCapture
-        diagnosticsSession = diagnosticsOverlay ? GameDiagnosticsSession() : nil
+        self.openPerformance = openPerformance
+        #if os(Windows) || os(macOS) || os(Linux)
+            diagnosticsSession = diagnosticsOverlay && controls == nil ? GameDiagnosticsSession() : nil
+            if diagnosticsOverlay { controls?.setStatsPresented(true) }
+        #else
+            diagnosticsSession = diagnosticsOverlay ? GameDiagnosticsSession() : nil
+        #endif
         directories = try artifact.assetDirectories()
         EditorComponentRegistry.registerBuiltIns()
         // Scriptable UI resolves resource types before the world's plugins start.
@@ -60,44 +67,16 @@ struct EditorAdaScriptProjectRuntimeView: View {
     var body: some View {
         VStack(spacing: 0) {
             if let controls {
-                EditorGameWindowToolbar(controls: controls)
+                #if os(Windows) || os(macOS) || os(Linux)
+                    EditorPlaytestToolbar(controls: controls)
+                        .environment(\.theme, .adaEditor)
+                        .zIndex(1)
+                #else
+                    EditorGameWindowToolbar(controls: controls)
+                #endif
             }
-            ZStack {
-                SceneView(
-                    isInteractive: controls?.inputEnabled ?? true,
-                    useSceneCameras: usesSceneCameras,
-                    make: { app in
-                        configureRuntime(&app)
-                    },
-                    updateContent: { world, _ in
-                        overlaySession.prepare(world)
-                        controls?.refresh()
-                    },
-                    onFrameRendered: { texture in previewCapture?.capture(texture) }
-                )
-                .frameCaptureLabel(EditorGameFrameCapture.gameLabel)
-                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-
-                ForEach(overlaySession.views) { overlay in
-                    EditorSceneUIOverlaySurface(content: overlay.view)
-                        .allowsHitTesting(controls?.inputEnabled ?? true)
-                }
-
-                if let entryView {
-                    entryView
-                        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-                        .allowsHitTesting(controls?.inputEnabled ?? true)
-                }
-
-                if let diagnosticsSession {
-                    GameDiagnosticsOverlay(
-                        session: diagnosticsSession,
-                        frameTimeLabel: L10n.text("Frame time"),
-                        millisecondsUnit: L10n.text("ms")
-                    )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .allowsHitTesting(false)
-                }
+            GeometryReader { geometry in
+                gameContent(size: geometry.size)
             }
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         }
@@ -106,6 +85,46 @@ struct EditorAdaScriptProjectRuntimeView: View {
             performanceSession.stop()
             controls?.finish()
         }
+    }
+
+    private func gameContent(size: Size) -> some View {
+        ZStack {
+            SceneView(
+                isInteractive: controls?.inputEnabled ?? true,
+                useSceneCameras: usesSceneCameras,
+                make: { app in configureRuntime(&app) },
+                updateContent: { _, _ in controls?.refresh() },
+                onFrameRendered: { texture in previewCapture?.capture(texture) }
+            )
+            .frameCaptureLabel(EditorGameFrameCapture.gameLabel)
+            #if os(Windows) || os(macOS) || os(Linux)
+                .onPrepareRenderedFrame { world, texture in
+                    guard let controls else {
+                        return {}
+                    }
+                    return controls.prepareFrame(world: world, texture: texture)
+                }
+            #endif
+            #if os(Windows)
+                .maximumPendingFrames(2)
+            #endif
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+
+            if let entryView {
+                entryView
+                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+                    .allowsHitTesting(controls?.inputEnabled ?? true)
+            }
+            if let diagnosticsSession {
+                GameDiagnosticsOverlay(session: diagnosticsSession, frameTimeLabel: L10n.text("Frame time"), millisecondsUnit: L10n.text("ms"))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .allowsHitTesting(false)
+            }
+            #if os(Windows) || os(macOS) || os(Linux)
+                if let controls { EditorPlaytestOverlay(controls: controls, size: size).environment(\.theme, .adaEditor) }
+            #endif
+        }
+        .frame(width: size.width, height: size.height)
     }
 
     var usesSceneCameras: Bool { artifact.plugins.contains(.core3D) || hasSceneCamera }
@@ -132,6 +151,9 @@ struct EditorAdaScriptProjectRuntimeView: View {
         app.addPlugin(Camera2DControllerPlugin())
         app.addPlugin(EditorProjectScriptObjectsPlugin(catalog: objectCatalog))
         installFeaturePlugins(in: &app)
+        // Draws scene overlays into the game frame, so Play and captured frames match.
+        app.addPlugin(ViewportUIOverlayPlugin())
+        app.addPlugin(ScenePanelPlugin())
         if let scriptPlugin {
             app.addPlugin(scriptPlugin)
         }
@@ -151,6 +173,10 @@ struct EditorAdaScriptProjectRuntimeView: View {
             scriptableSchemas: artifact.scenePlayRuntime.schemas,
             scriptableCatalog: objectCatalog
         )
+        #if os(Windows) || os(macOS) || os(Linux)
+            controls?.attachPlaytest(to: app)
+            controls?.setPerformanceAction(target: performanceSession.targetID, open: openPerformance)
+        #endif
     }
 
     private func installFeaturePlugins(in app: inout AppWorlds) {
@@ -214,7 +240,11 @@ struct EditorAdaScriptProjectRuntimeView: View {
     ) {
         switch pluginID {
         case .audio:
-            app.addPlugin(artifact.plugins.audioPlugin())
+            #if os(Windows) || os(macOS) || os(Linux)
+                app.addPlugin(artifact.plugins.audioPlugin(isolatedOutput: controls != nil))
+            #else
+                app.addPlugin(artifact.plugins.audioPlugin())
+            #endif
         case .multiplayer:
             app.addPlugin(EditorAdaScriptMultiplayerPlugin(settings: artifact.plugins.multiplayer))
         case .tilemap:
@@ -230,9 +260,10 @@ struct EditorAdaScriptRuntimeEntryPlugin: Plugin {
     let assetsDirectory: URL
     var sourceURL: URL?
     var recordsAchievement = true
-    var trackedScenePlay: EditorTrackedScenePlay? = nil
-    var onInitialSceneLoaded: (@MainActor @Sendable (EditorSceneRuntimeLoadResult) -> Void)? = nil
+    var trackedScenePlay: EditorTrackedScenePlay?
+    var onInitialSceneLoaded: (@MainActor @Sendable (EditorSceneRuntimeLoadResult) -> Void)?
     var csgProducts: [EditorCSGScene.Product] = []
+    var onInitialScenePrepared: (@MainActor @Sendable (World, EditorSceneRuntimeLoadResult) -> Void)?
 
     func setup(in app: borrowing AppWorlds) {
         guard let navigator = app.main.getResource(SceneNavigator.self) else {
@@ -263,10 +294,12 @@ struct EditorAdaScriptRuntimeEntryPlugin: Plugin {
         var result = EditorSceneFileLoader.load(model: runtimeModel, into: scene.world, sourceURL: sourceURL, resourceRootURL: assetsDirectory)
         EditorCSGScene.install(csgProducts, in: scene.world, result: &result)
         trackedScenePlay?.install(in: scene.world, result: result)
+        onInitialScenePrepared?(scene.world, result)
         navigator.installInitialScene(scene, make: {
             let scene = Scene(name: sceneModel.scene.name)
             var result = EditorSceneFileLoader.load(model: runtimeModel, into: scene.world, sourceURL: sourceURL, resourceRootURL: assetsDirectory)
             EditorCSGScene.install(csgProducts, in: scene.world, result: &result)
+            onInitialScenePrepared?(scene.world, result)
             return scene
         })
         onInitialSceneLoaded?(result)

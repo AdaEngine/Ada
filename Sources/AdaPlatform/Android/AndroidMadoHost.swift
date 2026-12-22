@@ -47,7 +47,9 @@ final class AndroidMadoHost: ApplicationHandler {
     func updateGeometry() { session?.surfaceGeometryChanged() }
 
     func canCreateSurfaces(_ eventLoop: ActiveEventLoop) {
-        guard window == nil else { return }
+        guard window == nil else {
+            return
+        }
         do {
             window = try eventLoop.createWindow(WindowAttributes(title: "AdaEngine", isFullscreen: true))
         } catch {
@@ -70,7 +72,9 @@ final class AndroidMadoHost: ApplicationHandler {
     }
 
     func windowEvent(_ eventLoop: ActiveEventLoop, windowID: Mado.WindowID, event: Mado.WindowEvent) {
-        guard windowID == window?.id else { return }
+        guard windowID == window?.id else {
+            return
+        }
         if case .closeRequested = event {
             AndroidRuntime.requestBack()
             return
@@ -95,7 +99,9 @@ func madoAndroidAttach(_ address: UnsafeMutableRawPointer?) -> Bool {
     #if canImport(Mado)
     let activity = unsafe UInt(bitPattern: address)
     return unsafe MainActor.assumeIsolated {
-        guard let pointer = unsafe UnsafeMutableRawPointer(bitPattern: activity) else { return false }
+        guard let pointer = unsafe UnsafeMutableRawPointer(bitPattern: activity) else {
+            return false
+        }
         return unsafe AndroidMadoHost.attach(to: pointer)
     }
     #else

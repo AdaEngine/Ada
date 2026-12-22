@@ -49,6 +49,7 @@ struct EditorNumericField: View {
 
     let title: String
     let value: String
+    var readValue: (() -> String)?
     var axis: String?
     var displayOverride: String?
     var rule = Rule()
@@ -102,6 +103,7 @@ struct EditorNumericField: View {
         return Self(
             title: title,
             value: value,
+            readValue: { text.wrappedValue },
             axis: axis,
             rule: rule,
             revision: "\(owner)|\(value)",
@@ -193,7 +195,8 @@ struct EditorNumericField: View {
         if state == .editing {
             return draft
         }
-        let text = adjustment?.displayed ?? displayOverride ?? value
+        // A live scene drag updates the binding without invalidating the Inspector subtree.
+        let text = adjustment?.displayed ?? displayOverride ?? readValue?() ?? value
         return localized(rule.number(text)?.displayText ?? text)
     }
 

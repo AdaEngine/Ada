@@ -26,7 +26,13 @@ public struct RenderGraphExecutor: Sendable {
         in world: World,
         diagnostics: RenderGraphDiagnostics? = nil
     ) async throws {
-        let renderContext = RenderContext(device: renderDevice, commandQueue: renderDevice.createCommandQueue())
+        let commandQueue = renderDevice.createCommandQueue()
+        let renderContext = RenderContext(device: renderDevice, commandQueue: commandQueue)
+        #if SAGA_RENDER && canImport(SAGACompiler)
+        let frame = world.getResource(PlaytestRenderMetrics.Frame.self)
+        let playtestRecorder = frame?.recordsCounts == true ? PlaytestRenderMetrics.Recorder() : nil
+        (commandQueue as? SAGACommandQueue)?.playtestRecorder = playtestRecorder
+        #endif
         let diagnostics = diagnostics?.isEnabled == true ? diagnostics : nil
         try await self.executeGraph(
             graph,
@@ -38,6 +44,11 @@ public struct RenderGraphExecutor: Sendable {
             frameIndex: diagnostics?.makeFrameIndex(),
             isSubgraph: false
         )
+        #if SAGA_RENDER && canImport(SAGACompiler)
+        if commandQueue is SAGACommandQueue, let playtestRecorder {
+            frame?.finish(playtestRecorder.snapshot)
+        }
+        #endif
     }
 
     private func executeGraph(
@@ -152,6 +163,9 @@ public struct RenderGraphExecutor: Sendable {
                             nodeSpan.end()
                         }
                         let outputs = try await currentNode.node.execute(context: &context, renderContext: renderContext)
+                        if currentNode.name == .cameraRender, let frame = world.getResource(PlaytestRenderMetrics.Frame.self), frame.recordsCameraOrder {
+                            frame.recordCameras(context.pendingSubgraphs.compactMap(\.viewEntity))
+                        }
                         if stall != nil { PerformanceStallProbe.end("RenderNode.\(currentNode.name.rawValue)", since: stall) }
                         if let nodeStartedAt {
                             let subgraphLabels = context.pendingSubgraphs.map { $0.graph.label?.rawValue ?? "RenderGraph" }

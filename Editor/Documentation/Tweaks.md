@@ -1,0 +1,5 @@
+# Tweaks
+
+[Read this guide on the AdaEngine documentation site](https://docs.adaengine.org/adaengine/studiotweaks/).
+
+[Edit the DocC source](../../Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioTweaks.md).

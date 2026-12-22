@@ -67,7 +67,8 @@ enum EditorGizmoOverlayModel {
                 kind: resolved.gizmo.kind,
                 glyph: glyph(for: resolved.gizmo.kind, entity: entity),
                 name: resolved.gizmo.name,
-                position: transform.position,
+                // Projection expects world space, just like the transform handles.
+                position: entity.components[GlobalTransform.self]?.matrix.origin ?? transform.position,
                 size: resolved.gizmo.size,
                 color: resolved.gizmo.color,
                 isExplicit: resolved.isExplicit

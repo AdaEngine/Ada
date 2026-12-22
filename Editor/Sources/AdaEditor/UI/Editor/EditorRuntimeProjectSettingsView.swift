@@ -1,6 +1,24 @@
 @_spi(AdaEngine) import AdaEngine
 import AdaScriptCompilerCore
 
+extension AdaScriptContractMode {
+    var settingsName: String {
+        switch self {
+        case .auto: "Auto"
+        case .project: "Whole project"
+        case .off: "Off"
+        }
+    }
+
+    var settingsHelp: String {
+        switch self {
+        case .auto: "The agent adds @contracts to new gameplay rule files. The compiler checks only marked files."
+        case .project: "The compiler checks contracts in all files. The agent adds conditions to new gameplay rules."
+        case .off: "Contract checks are off. The agent leaves existing annotations in place and adds no new ones."
+        }
+    }
+}
+
 struct EditorRuntimeProjectSettingsView: View {
     let projectName: String
     let viewModel: EditorSettingsWindowViewModel
@@ -110,6 +128,28 @@ struct EditorRuntimeProjectSettingsView: View {
                 .font(.system(size: 11))
                 .foregroundColor(theme.editorColors.muted)
                 .lineLimit(2)
+            contractSettings
+        }
+    }
+
+    private var contractSettings: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L10n.text("ADASCRIPT CONTRACTS"))
+                .font(.system(size: 11))
+                .foregroundColor(theme.editorColors.controlInfo)
+            Divider()
+            HStack(spacing: 8) {
+                ForEach(AdaScriptContractMode.allCases, id: \.self) { mode in
+                    selectionButton(mode.settingsName, selected: viewModel.adaScriptContracts == mode) {
+                        viewModel.adaScriptContracts = mode
+                        viewModel.runtimeSettingsStatusMessage = ""
+                    }
+                    .accessibilityIdentifier("AdaEditor.Contracts." + mode.rawValue)
+                }
+            }
+            Text(L10n.tr(viewModel.adaScriptContracts.settingsHelp))
+                .font(.system(size: 12))
+                .foregroundColor(theme.editorColors.text)
         }
     }
 

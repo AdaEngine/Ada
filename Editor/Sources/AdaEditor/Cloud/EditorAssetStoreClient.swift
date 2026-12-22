@@ -10,9 +10,17 @@ struct EditorAssetStoreClient: Sendable {
     static let categoryIDs = ["2d", "3d", "textures", "materials", "audio", "animations", "scripts", "templates", "ui", "tools"]
     typealias Progress = @Sendable (Int64, Int64?) -> Void
 
+    enum PackageKind: String, Sendable {
+        case assetPack = "asset-pack"
+        case addon
+        case projectTemplate = "project-template"
+        case downloadOnly
+    }
+
     struct Asset: Decodable, Identifiable, Sendable {
         private enum CodingKeys: String, CodingKey {
-            case id, title, authorName, category, license, cover, gallery, bytes, version
+            case id, title, authorName, category, license, cover, gallery, bytes, version, assetType
+            case description, searchMetadata, compatibility
         }
 
         let id: UUID
@@ -24,6 +32,10 @@ struct EditorAssetStoreClient: Sendable {
         let gallery: [UUID]?
         let bytes: Int64
         let version: String?
+        let packageKind: PackageKind
+        let description: String?
+        let searchMetadata: SearchMetadata?
+        let compatibility: Compatibility
 
         init(from decoder: any Decoder) throws {
             let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -36,6 +48,18 @@ struct EditorAssetStoreClient: Sendable {
             gallery = try values.decodeIfPresent([UUID].self, forKey: .gallery)
             bytes = try values.decode(Int64.self, forKey: .bytes)
             version = try values.decodeIfPresent(String.self, forKey: .version)
+            description = try values.decodeIfPresent(String.self, forKey: .description).map { String($0.prefix(1_200)) }
+            searchMetadata = try values.decodeIfPresent(SearchMetadata.self, forKey: .searchMetadata)
+            compatibility = try values.decodeIfPresent(Compatibility.self, forKey: .compatibility) ?? .unknown
+            if let declaredKind = try values.decodeIfPresent(String.self, forKey: .assetType) {
+                packageKind = PackageKind(rawValue: declaredKind) ?? .downloadOnly
+            } else {
+                switch category {
+                case "tools": packageKind = .addon
+                case "templates": packageKind = .projectTemplate
+                default: packageKind = .assetPack
+                }
+            }
         }
 
         var artwork: [UUID] {
@@ -59,6 +83,50 @@ struct EditorAssetStoreClient: Sendable {
                 CharacterSet.controlCharacters.contains($0) ? "\u{FFFD}" : $0
             }))
         }
+    }
+
+    struct SearchMetadata: Codable, Sendable {
+        let roles: [String]?
+        let styles: [String]?
+        let formats: [String]?
+        let contents: String?
+        let provenance: String
+    }
+
+    struct Compatibility: Codable, Sendable {
+        struct Evidence: Codable, Sendable {
+            let target: String
+            let status: String
+            let source: String
+            let checkedAt: String
+        }
+
+        static let unknown = Self(status: "unknown", evidence: nil)
+        let status: String
+        let evidence: [Evidence]?
+    }
+
+    struct RankedQuery: Encodable, Sendable {
+        let query: String
+        var category: String?
+        var role: String?
+        var style: String?
+        var format: String?
+        var license: String?
+        var verifiedTarget: String?
+        var limit = 12
+
+        var needsRankedEndpoint: Bool {
+            [role, style, format, license, verifiedTarget].contains { $0 != nil }
+        }
+    }
+
+    struct RankedPage: Decodable, Sendable {
+        let items: [Asset]
+        let semanticParticipated: Bool
+        var legacyFallback = false
+
+        private enum CodingKeys: String, CodingKey { case items, semanticParticipated }
     }
 
     struct Page: Decodable, Sendable {
@@ -107,6 +175,31 @@ struct EditorAssetStoreClient: Sendable {
         return try await get("assets", query: items)
     }
 
+    func rankedSearch(_ input: RankedQuery) async throws -> RankedPage {
+        guard !input.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              input.query.utf8.count <= 200, (1...24).contains(input.limit),
+              input.category.map(Self.categoryIDs.contains) ?? true else {
+            throw StoreError("Invalid Store search query or filters.")
+        }
+        let result: RankedPage
+        do {
+            let body = try JSONEncoder().encode(input)
+            let data = try await get("search/v1", body: body)
+            result = try JSONDecoder().decode(RankedPage.self, from: data)
+        } catch is MissingRankedSearch {
+            guard !input.needsRankedEndpoint else {
+                throw StoreError("This Store version cannot enforce the requested search filters.")
+            }
+            let legacy = try await page(query: input.query, category: input.category, sort: "popular", limit: input.limit)
+            result = RankedPage(items: legacy.items, semanticParticipated: false, legacyFallback: true)
+        }
+        guard result.items.count <= input.limit, result.items.allSatisfy(\.isValid),
+              Set(result.items.map(\.id)).count == result.items.count else {
+            throw StoreError("Ada Store returned invalid asset data.")
+        }
+        return result
+    }
+
     func categories() async throws -> Data { try await get("categories") }
 
     func page(query: String, category: String?, sort: String, limit: Int = 24, offset: Int = 0) async throws -> Page {
@@ -139,7 +232,8 @@ struct EditorAssetStoreClient: Sendable {
         _ path: String,
         query: [URLQueryItem] = [],
         accept: String = "application/json",
-        maximumBytes: Int = 2_000_000
+        maximumBytes: Int = 2_000_000,
+        body: Data? = nil
     ) async throws -> Data {
         guard let baseURL else { throw StoreError("Invalid Store configuration.") }
         var parts = URLComponents(url: baseURL.appendingPathComponent("v1/store/" + path), resolvingAgainstBaseURL: false)
@@ -147,12 +241,19 @@ struct EditorAssetStoreClient: Sendable {
         guard let url = parts?.url else { throw StoreError("Invalid Store URL.") }
         var request = URLRequest(url: url); request.timeoutInterval = 30
         request.setValue(accept, forHTTPHeaderField: "Accept")
+        if let body {
+            request.httpMethod = "POST"
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
         #if canImport(FoundationNetworking)
         let (data, response) = try await EditorBoundedHTTPTransfer.load(request, configuration: session.configuration, maximumBytes: maximumBytes)
         #else
         let (bytes, response) = try await session.bytes(for: request)
         #endif
-        guard let response = response as? HTTPURLResponse, response.statusCode == 200 else { throw StoreError("Ada Store is unavailable or this asset was removed.") }
+        guard let response = response as? HTTPURLResponse else { throw StoreError("Ada Store is unavailable.") }
+        if body != nil, [404, 405, 501].contains(response.statusCode) { throw MissingRankedSearch() }
+        guard response.statusCode == 200 else { throw StoreError("Ada Store is unavailable or rejected the request.") }
         #if !canImport(FoundationNetworking)
         var data = Data()
         for try await byte in bytes {
@@ -213,6 +314,8 @@ struct EditorAssetStoreClient: Sendable {
         try Task.checkCancellation()
         try FileManager.default.copyItem(at: temporary, to: destination)
     }
+
+    private struct MissingRankedSearch: Error {}
 
     struct StoreError: LocalizedError {
         let message: String

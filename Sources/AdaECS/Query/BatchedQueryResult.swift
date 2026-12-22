@@ -6,12 +6,45 @@ import AdaUtils
 public struct BatchedQueryResult<B: QuertyTargetBuilder, F: Filter>: Sendable {
     @usableFromInline let state: QueryState
 
-    init(state: QueryState) { self.state = state }
+    /// Mutate every component in an unfiltered single-column query in traversal order.
+    /// Each visit counts as a write. As with forEach, defer structural changes until traversal ends.
+    @inlinable
+    public func updateEach<Value: Component>(_ operation: (inout Value) -> Void)
+    where B == QueryBuilderTargets<Ref<Value>>, F == NoFilter {
+        guard let world = state.world else {
+            return
+        }
+        let component = Ref<Value>._initState(world: world)
+        let tick = world.currentTick
+        let base = Ref<Value>._initFetch(world: world, state: component, lastTick: state.lastTick, currentTick: tick)
+        for index in state.archetypeIndecies {
+            let archetype = world.storageArchetypes.archetypes[index]
+            for chunk in archetype.chunks.chunks where !chunk.isEmpty {
+                let fetch = Ref<Value>._setData(state: component, fetch: base, chunk: chunk, archetype: archetype)
+                guard let values = unsafe fetch.data, let changes = unsafe fetch.change else { continue }
+                if fetch.journal != nil {
+                    for row in values.indices {
+                        if let ref = Ref<Value>._queryFetch(for: Entity.queryPlaceholder, state: component, fetch: fetch, at: row) {
+                            operation(&ref.wrappedValue)
+                        }
+                    }
+                } else {
+                    // Bound slices have the same count and only live for this chunk.
+                    for row in values.indices {
+                        unsafe operation(&values[row])
+                        unsafe changes[row] = tick
+                    }
+                }
+            }
+        }
+    }
 
     /// Visits matching rows in query order, preserving filters and `Ref` change ticks.
     @inlinable
     public func forEach(_ operation: (B.Components) throws -> Void) rethrows {
-        guard let world = state.world else { return }
+        guard let world = state.world else {
+            return
+        }
         let requiresEntity = B.requiresEntity
         let requiresRowEvaluation = F.requiresRowEvaluation
         for archetypeIndex in state.archetypeIndecies {

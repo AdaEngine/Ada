@@ -13,6 +13,7 @@ struct MobileEditorPromptPanel: View {
     let removeAttachment: (URL) -> Void
     let pasteImages: @MainActor () -> Bool
     let isAgentRunning: Bool
+    var usesChatGPTPlan = false
     let pickFiles: @MainActor () -> Void
     let pickPhotos: @MainActor () -> Void
     let submit: () -> Void
@@ -65,6 +66,7 @@ struct MobileEditorPromptPanel: View {
                 }
 
                 HStack {
+                    if usesChatGPTPlan { MobileChatGPTPlanUsage() }
                     Spacer()
                     iconButton("\u{E5CD}", identifier: "AdaEditor.Mobile.ClosePrompt", action: close)
                 }

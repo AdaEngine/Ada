@@ -5,8 +5,54 @@ import Math
 public struct ContextMenuCommand {
     let presentation: ContextMenuPresentation.Item
 
-    public init(title: String, isHeading: Bool = false, font: Font? = nil, highlightedText: Range<Int>? = nil, action: (() -> Void)? = nil) {
-        presentation = .init(id: 0, title: title, action: action, isHeading: isHeading, textFont: font, highlightedText: highlightedText)
+    public init(
+        title: String,
+        isHeading: Bool = false,
+        font: Font? = nil,
+        highlightedText: Range<Int>? = nil,
+        isSelected: Bool = false,
+        symbol: MenuItem.Symbol? = nil,
+        shortcutLabel: String? = nil,
+        submenu: [Self] = [],
+        isEnabled: Bool = true,
+        action: (() -> Void)? = nil
+    ) {
+        presentation = .init(
+            id: 0,
+            title: title,
+            action: action,
+            submenu: Self.items(from: submenu),
+            isSelected: isSelected,
+            isHeading: isHeading,
+            textFont: font,
+            highlightedText: highlightedText,
+            isEnabled: isEnabled,
+            symbol: symbol,
+            shortcutLabel: shortcutLabel
+        )
+    }
+
+    static func items(from commands: [Self], workbenchStyle: Bool = false) -> [ContextMenuPresentation.Item] {
+        styledItems(commands.map(\.presentation), workbenchStyle: workbenchStyle)
+    }
+
+    private static func styledItems(_ items: [ContextMenuPresentation.Item], workbenchStyle: Bool) -> [ContextMenuPresentation.Item] {
+        items.enumerated().map { index, item in
+            .init(
+                id: index,
+                title: item.title,
+                action: item.action,
+                submenu: styledItems(item.submenu, workbenchStyle: workbenchStyle),
+                isSelected: item.isSelected,
+                isHeading: item.isHeading,
+                textFont: item.textFont,
+                highlightedText: item.highlightedText,
+                isEnabled: item.isEnabled,
+                symbol: item.symbol,
+                shortcutLabel: item.shortcutLabel,
+                workbenchStyle: workbenchStyle
+            )
+        }
     }
 }
 
@@ -18,11 +64,8 @@ public struct ContextMenuButton<Label: View>: View, ViewNodeBuilder {
     private let items: [ContextMenuPresentation.Item]
     private let label: Label
 
-    public init(items: [ContextMenuCommand], @ViewBuilder label: () -> Label) {
-        self.items = items.enumerated().map { index, command in
-            let item = command.presentation
-            return .init(id: index, title: item.title, action: item.action, isHeading: item.isHeading, textFont: item.textFont, highlightedText: item.highlightedText)
-        }
+    public init(items: [ContextMenuCommand], workbenchStyle: Bool = false, @ViewBuilder label: () -> Label) {
+        self.items = ContextMenuCommand.items(from: items, workbenchStyle: workbenchStyle)
         self.label = label()
     }
 
@@ -45,7 +88,9 @@ private final class CommandMenuController {
     }
 
     func present() {
-        guard let node, !items.isEmpty, let presenter = ContextMenuPresentationCenter.present else { return }
+        guard let node, !items.isEmpty, let presenter = ContextMenuPresentationCenter.present else {
+            return
+        }
         let frame = node.visualAbsoluteFrame()
         let position = Point(frame.minX, frame.maxY + 4)
         let view = node.owner as? UIView
@@ -67,7 +112,9 @@ private final class CommandMenuAnchor: ViewModifierNode {
     }
 
     override func update(from newNode: ViewNode) {
-        guard let other = newNode as? CommandMenuAnchor else { return }
+        guard let other = newNode as? CommandMenuAnchor else {
+            return
+        }
         super.update(from: other)
         controller = other.controller
         controller.node = self

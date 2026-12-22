@@ -68,7 +68,12 @@ struct EditorInputBindingsTests {
         await refresh()
         #expect(draft.actions.first?.bindings.first == .key(.space))
         let rect = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Settings.InputBindings.Binding.NewAction.0")).absoluteFrame
-        #expect(rect.minX >= 0 && rect.maxX <= 680 && rect.height >= 28)
+        #if IOS || VISIONOS || ANDROID
+            let pickerHeight: Float = 44
+        #else
+            let pickerHeight: Float = AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 26 : 30
+        #endif
+        #expect(rect.minX >= 0 && rect.maxX <= 680 && rect.height == pickerHeight)
         _ = try container.uiTapNode(matching: .accessibilityIdentifier("AdaEditor.Settings.InputBindings.RemoveBinding.NewAction.1"))
         await refresh()
         #expect(draft.actions.first?.bindings.count == 3)

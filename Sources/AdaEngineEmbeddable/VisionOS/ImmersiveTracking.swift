@@ -15,7 +15,17 @@
         private var rightPinch = SpatialPinchState()
         private var tracksHands = false
 
+        private(set) var released: [SpatialInteractor: SpatialGrip] = [:]
+        private(set) var fixedViewer = false
+
         func start() async throws {
+            #if targetEnvironment(simulator)
+            if !WorldTrackingProvider.isSupported {
+                fixedViewer = true
+                print("AdaEngine simulator: fixed immersive viewer")
+                return
+            }
+            #endif
             guard WorldTrackingProvider.isSupported else { throw ImmersiveRendererError.worldTrackingUnavailable }
             if HandTrackingProvider.isSupported {
                 let authorization = await session.requestAuthorization(for: [.handTracking])
@@ -33,6 +43,7 @@
         }
 
         func grips(at timestamp: Double) -> [SpatialGrip] {
+            released.removeAll()
             guard tracksHands, hands.state == .running else {
                 leftPinch.update(distance: nil, isTracked: false)
                 rightPinch.update(distance: nil, isTracked: false)
@@ -46,16 +57,22 @@
         }
 
         func handPoses(at timestamp: Double) -> [SpatialHandPose] {
-            guard tracksHands, hands.state == .running else { return [] }
+            guard tracksHands, hands.state == .running else {
+                return []
+            }
             let anchors = hands.handAnchors(at: timestamp)
             return [(anchors.leftHand, SpatialInteractor.leftHand), (anchors.rightHand, SpatialInteractor.rightHand)].compactMap { anchor, identity in
-                guard let anchor, anchor.isTracked, let skeleton = anchor.handSkeleton else { return nil }
+                guard let anchor, anchor.isTracked, let skeleton = anchor.handSkeleton else {
+                    return nil
+                }
                 let wrist = skeleton.joint(.wrist)
                 let index = skeleton.joint(.indexFingerKnuckle)
                 let little = skeleton.joint(.littleFingerKnuckle)
                 let tip = skeleton.joint(.indexFingerTip)
                 let middle = skeleton.joint(.middleFingerTip)
-                guard wrist.isTracked, index.isTracked, little.isTracked, tip.isTracked, middle.isTracked else { return nil }
+                guard wrist.isTracked, index.isTracked, little.isTracked, tip.isTracked, middle.isTracked else {
+                    return nil
+                }
                 func point(_ joint: HandSkeleton.Joint) -> Vector3 {
                     let matrix = anchor.originFromAnchorTransform * joint.anchorFromJointTransform
                     return SpatialCoordinates.fromApple(Vector3(matrix.columns.3.x, matrix.columns.3.y, matrix.columns.3.z))
@@ -66,8 +83,12 @@
                 var pose = SpatialCoordinates.fromApple(Transform3D(anchor.originFromAnchorTransform))
                 pose.origin = (w + i + l) / 3
                 let normal = (i - w).cross(l - w).normalized
-                return SpatialHandPose(interactor: identity, pose: pose, palmNormal: normal,
-                    isOpen: (point(tip) - w).length > 0.12 && (point(middle) - w).length > 0.13)
+                return SpatialHandPose(
+                    interactor: identity,
+                    pose: pose,
+                    palmNormal: normal,
+                    isOpen: (point(tip) - w).length > 0.12 && (point(middle) - w).length > 0.13
+                )
             }
         }
 
@@ -85,12 +106,15 @@
             let thumbPose = anchor.originFromAnchorTransform * thumb.anchorFromJointTransform
             let indexPose = anchor.originFromAnchorTransform * index.anchorFromJointTransform
             let distance = simd_distance(thumbPose.columns.3.xyz, indexPose.columns.3.xyz)
-            guard state.update(distance: distance, isTracked: true) else {
-                return nil
-            }
+            let wasPinching = state.isPinching
             var pose = anchor.originFromAnchorTransform
             pose.columns.3 = SIMD4<Float>((thumbPose.columns.3.xyz + indexPose.columns.3.xyz) * 0.5, 1)
-            return SpatialGrip(interactor: interactor, pose: SpatialCoordinates.fromApple(Transform3D(pose)))
+            let sample = SpatialGrip(interactor: interactor, pose: SpatialCoordinates.fromApple(Transform3D(pose)))
+            guard state.update(distance: distance, isTracked: true) else {
+                if wasPinching && distance.isFinite { released[interactor] = sample }
+                return nil
+            }
+            return sample
         }
     }
 

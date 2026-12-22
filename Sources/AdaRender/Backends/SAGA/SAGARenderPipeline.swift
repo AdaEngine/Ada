@@ -23,15 +23,19 @@
         let artifact: RenderStageArtifact
 
         init(shader: Shader, output: ShaderOutputFormat) throws {
-            let compiler = IndependentShaderCompiler()
             switch shader.source {
             case .code(let source):
-                artifact = try compiler.compileRenderStage(.wgsl(source), entryPoint: shader.entryPoint, to: output)
+                let entryPoint = shader.entryPoint
+                artifact = try RenderShaderCompilerStack.run {
+                    try IndependentShaderCompiler().compileRenderStage(.wgsl(source), entryPoint: entryPoint, to: output)
+                }
             case .spirv(let data):
                 let words = unsafe data.withUnsafeBytes { raw in
                     unsafe Array(raw.bindMemory(to: UInt32.self))
                 }
-                artifact = try compiler.compileRenderStage(.spirv(words), entryPoint: "main", to: output)
+                artifact = try RenderShaderCompilerStack.run {
+                    try IndependentShaderCompiler().compileRenderStage(.spirv(words), entryPoint: "main", to: output)
+                }
             }
         }
     }
@@ -43,7 +47,10 @@
 
         init(shader: Shader, output: ShaderOutputFormat) throws {
             guard case .code(let source) = shader.source else { throw SAGAShaderError.spirvUnsupported }
-            artifact = try IndependentShaderCompiler().compileCompute(.wgsl(source), entryPoint: shader.entryPoint, to: output)
+            let entryPoint = shader.entryPoint
+            artifact = try RenderShaderCompilerStack.run {
+                try IndependentShaderCompiler().compileCompute(.wgsl(source), entryPoint: entryPoint, to: output)
+            }
         }
     }
 
@@ -103,11 +110,14 @@
             #if SAGA_METAL_NATIVE_PASS
             if let rasterizationLayer {
                 guard case let .code(source) = descriptor.vertex.source else { throw SAGAShaderError.spirvUnsupported }
-                vertexStage = try IndependentShaderCompiler().compileMetalRasterizedVertexStage(
-                    .wgsl(source),
-                    entryPoint: descriptor.vertex.entryPoint,
-                    layer: rasterizationLayer
-                )
+                let entryPoint = descriptor.vertex.entryPoint
+                vertexStage = try RenderShaderCompilerStack.run {
+                    try IndependentShaderCompiler().compileMetalRasterizedVertexStage(
+                        .wgsl(source),
+                        entryPoint: entryPoint,
+                        layer: rasterizationLayer
+                    )
+                }
             } else {
                 vertexStage = vertex.artifact
             }

@@ -86,6 +86,11 @@ export async function agentResources(output, root = repositoryRoot) {
   const browserDocs = webAuthoringDocs(nativeContract);
   docs.unshift(...browserDocs);
   const examples = browserExamples(nativeContract);
+  const quest = {
+    adventure: await read("Editor/WebUI/assets/quest/Adventure.ada"),
+    feedback: await read("Editor/WebUI/assets/quest/Feedback.ada"),
+    labels: JSON.parse(await read("Editor/WebUI/assets/quest/labels.json")),
+  };
   const browserContract = { ...nativeContract };
   delete browserContract.examples; // Only the adapted complete examples are shipped below.
   const a2uiCatalog = JSON.parse(
@@ -101,6 +106,7 @@ export async function agentResources(output, root = repositoryRoot) {
       skills,
       docs,
       examples,
+      quest,
       a2uiCatalog,
     }),
   );

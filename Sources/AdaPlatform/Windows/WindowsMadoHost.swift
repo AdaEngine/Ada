@@ -39,8 +39,10 @@ extension MadoDesktopContext {
         }
         try? window.setIcon(resource: .id(101))
         return WindowsMadoHandle(
-            id: window.id, address: UInt(bitPattern: handle),
-            surfaceSize: window.surfaceSize, scaleFactor: Float(window.scaleFactor)
+            id: window.id,
+            address: UInt(bitPattern: handle),
+            surfaceSize: window.surfaceSize,
+            scaleFactor: Float(window.scaleFactor)
         )
     }
 }
@@ -74,9 +76,13 @@ final class WindowsMadoSubclass {
 
     func publishGeometry(_ hwnd: HWND) {
         var rect = RECT()
-        guard unsafe GetClientRect(hwnd, &rect) else { return }
+        guard unsafe GetClientRect(hwnd, &rect) else {
+            return
+        }
         let dpi = unsafe GetDpiForWindow(hwnd)
-        guard dpi > 0 else { return }
+        guard dpi > 0 else {
+            return
+        }
         let size = PhysicalSize(width: UInt32(clamping: rect.right), height: UInt32(clamping: rect.bottom))
         publishedLiveGeometry = true
         sink.yield(.liveWindowsGeometry(id, size, Float(dpi) / 96))
@@ -84,7 +90,9 @@ final class WindowsMadoSubclass {
 
     func rememberNonClientPointer(_ hwnd: HWND, packedPosition: LPARAM) {
         var client = POINT(x: LONG(Int16(truncatingIfNeeded: packedPosition)), y: LONG(Int16(truncatingIfNeeded: packedPosition >> 16)))
-        guard unsafe ScreenToClient(hwnd, &client) else { return }
+        guard unsafe ScreenToClient(hwnd, &client) else {
+            return
+        }
         nonClientPointer = PhysicalPosition(x: client.x, y: client.y)
     }
 
@@ -110,7 +118,9 @@ nonisolated private func windowsMadoWindowProcedure(
     _ subclass: UINT_PTR,
     _ data: DWORD_PTR
 ) -> LRESULT {
-    guard let hwnd = unsafe hwnd, let address = unsafe UnsafeRawPointer(bitPattern: UInt(truncatingIfNeeded: data)) else { return 0 }
+    guard let hwnd = unsafe hwnd, let address = unsafe UnsafeRawPointer(bitPattern: UInt(truncatingIfNeeded: data)) else {
+        return 0
+    }
     let reference = unsafe Unmanaged<WindowsMadoSubclass>.fromOpaque(address)
     if message == UINT(WM_NCDESTROY) {
         unsafe adaWindowsRevokeFileDrop(UnsafeMutableRawPointer(hwnd))
@@ -131,7 +141,9 @@ nonisolated private func windowsMadoWindowProcedure(
             unsafe state.rememberNonClientPointer(hwnd, packedPosition: lParam)
         }
         var result: LRESULT = 0
-        if unsafe DwmDefWindowProc(hwnd, message, wParam, lParam, &result) { return result }
+        if unsafe DwmDefWindowProc(hwnd, message, wParam, lParam, &result) {
+            return result
+        }
     }
     let result = unsafe DefSubclassProc(hwnd, message, wParam, lParam)
     if state.isResizing && (message == UINT(WM_SIZE) || message == UINT(WM_DPICHANGED) || message == UINT(WM_EXITSIZEMOVE)) {

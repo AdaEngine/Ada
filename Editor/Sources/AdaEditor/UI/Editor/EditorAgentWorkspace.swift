@@ -6,18 +6,31 @@ struct EditorInterfaceModeSwitcher: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Group {
+        HStack(spacing: 0) {
             if AdaEngineStyleLayoutSpec.usesCompactWorkspace {
                 let inEditor = state.mode == .editor
-                EditorSceneToolbarButton(
-                    title: inEditor ? "Switch to Agent" : "Switch to Editor",
-                    symbol: inEditor ? "\u{E86F}" : "\u{E65F}",
-                    identifier: "AdaEditor.InterfaceMode.Toggle",
-                    compact: true,
-                    tint: theme.editorColors.blue
-                ) {
+                Button {
                     state.mode = inEditor ? .agent : .editor
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(inEditor ? "\u{E86F}" : "\u{E65F}")
+                            .font(AdaEditorMaterialSymbolFont.font(size: 18))
+                        Text(L10n.tr(inEditor ? "Editor Mode" : "Agent Mode"))
+                            .font(.system(size: 12, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    .foregroundColor(inEditor ? theme.editorColors.text : theme.editorColors.controlInfo)
+                    .padding(.horizontal, 8)
+                    .frame(height: 30)
                 }
+                .buttonStyle(EditorPickerRowButtonStyle(
+                    theme: theme,
+                    selectionColor: inEditor ? theme.editorColors.surfaceElevated : theme.editorColors.blue.opacity(0.18)
+                ))
+                .overlay { adaEditorPanelBorder(theme: theme, cornerRadius: 4) }
+                .editorCommandHelp(inEditor ? "Switch to Agent Mode" : "Switch to Editor Mode", shortcut: EditorWorkspaceShortcut.mode.label, anchor: .topLeading)
+                .accessibilityLabel(L10n.tr(inEditor ? "Switch to Agent Mode" : "Switch to Editor Mode"))
+                .accessibilityIdentifier("AdaEditor.InterfaceMode.Toggle")
             } else {
                 segmentedPicker
             }
@@ -345,7 +358,9 @@ extension EditorViewModel {
         }
         let relativePath = String(file.path.dropFirst(root.path.count + 1))
         let items = Self.projectTreeItems(for: project, fileManager: fileManager)
-        guard let item = items.first(where: { $0.relativePath == relativePath && !$0.isFolder }) else {
+        guard fileManager.fileExists(atPath: file.path),
+            let item = items.first(where: { $0.relativePath == relativePath && !$0.isFolder && !$0.isSymbolicLink })
+        else {
             agent.statusMessage = "This file is no longer available in the project: \(relativePath)"
             return
         }

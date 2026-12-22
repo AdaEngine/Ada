@@ -87,7 +87,7 @@ final class EditorAgentWorkspaceMCPTools {
                 ]),
                 annotations: .init(readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false)
             )
-        ]
+        ] + cinematicTools()
     }
 
     func handle(name: String, arguments: [String: Value]) -> CallTool.Result? {
@@ -99,6 +99,8 @@ final class EditorAgentWorkspaceMCPTools {
             case "editor.play.start": payload = try startPlay(mode: arguments["mode"]?.stringValue)
             case "editor.task.stop": payload = try stopTask()
             case "editor.task.status": payload = try taskStatus()
+            case "editor.movie.get", "editor.movie.apply", "editor.movie.start", "editor.movie.status", "editor.movie.cancel":
+                payload = try EditorCinematicCommands.run(String(name.dropFirst("editor.movie.".count)), arguments: arguments, workspace: requireViewModel())
             case "editor.output.read": payload = try readOutput(
                 source: arguments["source"]?.stringValue,
                 afterID: arguments["afterID"]?.stringValue,
@@ -116,6 +118,18 @@ final class EditorAgentWorkspaceMCPTools {
         guard name == "editor.play.capture" || name == "editor.play.run_scenario" else { return nil }
         do {
             let payload: String
+            #if os(macOS) || os(Windows)
+                if let player = try requireViewModel().windowPlayer,
+                   name == "editor.play.capture" || arguments["target"]?.stringValue == "play" {
+                    let result = try await player.request(
+                        name == "editor.play.capture" ? .capture : .scenario, body: JSONEncoder().encode(arguments)
+                    )
+                    guard let text = String(data: result, encoding: .utf8) else {
+                        throw CocoaError(.fileReadInapplicableStringEncoding)
+                    }
+                    return .init(content: [.text(text: text, annotations: nil, _meta: nil)], isError: false)
+                }
+            #endif
             if name == "editor.play.capture" {
                 let viewModel = try requireViewModel()
                 guard let projectURL = viewModel.projectURL else { throw EditorWorkspaceMCPError.noOpenProject }
@@ -199,6 +213,11 @@ final class EditorAgentWorkspaceMCPTools {
 
     private func startPlay(mode: String?) throws -> String {
         let viewModel = try requireViewModel()
+        #if os(macOS) || os(Windows)
+            guard viewModel.windowPlayer == nil, viewModel.adaScriptRuntimeWindow == nil, !viewModel.playModeState.isPlaying else {
+                throw EditorWorkspaceMCPError.taskAlreadyRunning
+            }
+        #endif
         guard viewModel.workspaceTask == nil else { throw EditorWorkspaceMCPError.taskAlreadyRunning }
         try saveDocumentsBeforeTask(viewModel)
         let selectedMode = mode ?? (viewModel.workbench.activeSceneDocument == nil ? "product" : "scene")
@@ -255,13 +274,21 @@ final class EditorAgentWorkspaceMCPTools {
     }
     #endif
 
+    private func hasWindowPlayer(_ model: EditorViewModel) -> Bool {
+        #if os(macOS) || os(Windows)
+            model.windowPlayer != nil
+        #else
+            false
+        #endif
+    }
+
     private func stopTask() throws -> String {
         let viewModel = try requireViewModel()
         guard
             viewModel.workspaceTask != nil
                 || viewModel.playModeState.isPlaying
                 || viewModel.debugger.isActive
-                || viewModel.isAdaPlayerActive
+                || viewModel.isAdaPlayerActive || hasWindowPlayer(viewModel)
         else {
             throw EditorWorkspaceMCPError.noTaskToStop
         }
@@ -284,14 +311,22 @@ final class EditorAgentWorkspaceMCPTools {
 
     private func taskStatus() throws -> String {
         let viewModel = try requireViewModel()
-        return try json([
+        var status: [String: Any] = [
             "status": viewModel.workspaceStatus.title,
             "isWorkspaceTaskRunning": viewModel.workspaceTask != nil,
             "playMode": String(describing: viewModel.playModeState),
             "activeDocument": viewModel.workbench.activeDocument.map { $0.relativePath } ?? "",
             "adaScriptTests": Self.testSummaryPayload(viewModel.adaScriptTestSummary),
             "buildStep": viewModel.buildActivity?.currentStep.map { ["title": $0.title, "detail": $0.detail ?? ""] } ?? [:]
-        ])
+        ]
+        #if os(macOS) || os(Windows)
+            if let player = viewModel.windowPlayer {
+                status["playerPID"] = player.pid
+                status["playerReady"] = player.ready
+                status["isWorkspaceTaskRunning"] = true
+            }
+        #endif
+        return try json(status)
     }
 
     private func readOutput(source: String?, afterID: String?, limit: Int?) throws -> String {
@@ -344,6 +379,28 @@ final class EditorAgentWorkspaceMCPTools {
         var schema: [String: Value] = ["type": .string("object"), "properties": .object(properties)]
         if !required.isEmpty { schema["required"] = .array(required.map(Value.string)) }
         return .object(schema)
+    }
+
+    private static func cinematicTools() -> [Tool] {
+        #if os(macOS) || os(Windows) || os(Linux)
+        let string: Value = .object(["type": "string"])
+        let specs: [(String, String, [String: Value], [String], Bool)] = [
+            ("get", "Read sequences and the current revision of an open scene.", ["path": string], [], true),
+            ("apply", "Save a version-1 cinematic sequence to an open scene using expectedRevision from editor.movie.get.",
+             ["path": string, "expectedRevision": string, "sequence": .object(["type": "object"])], ["expectedRevision", "sequence"], false),
+            ("start", "Start a cinematic job with the draft or final profile. Supply time for one framing-only PNG. Poll status with jobID.",
+             ["path": string, "sequenceID": string, "profile": string, "name": string, "time": .object(["type": "number"])], [], false),
+            ("status", "Read the current render phase and artifact paths.", ["jobID": string], [], true),
+            ("cancel", "Cancel the cinematic job identified by jobID.", ["jobID": string], ["jobID"], false)
+        ]
+        return specs.map { action, description, properties, required, readOnly in
+            Tool(name: "editor.movie." + action, description: description,
+                 inputSchema: objectSchema(properties: properties, required: required),
+                 annotations: .init(readOnlyHint: readOnly, destructiveHint: false, idempotentHint: readOnly, openWorldHint: false))
+        }
+        #else
+        []
+        #endif
     }
 
     private func json(_ value: [String: Any]) throws -> String {

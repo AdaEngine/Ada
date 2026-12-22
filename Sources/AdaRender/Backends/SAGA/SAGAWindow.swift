@@ -80,16 +80,17 @@
             state.withLock { $0.queuedPresentations > 0 }
         }
 
-        /// The visible swapchain paces the loop. Keep enough work queued for the GPU to overlap one update.
+        /// Wait only at the next acquisition. A single-buffered Metal window must
+        /// finish its previous present before the backbuffer can be written again.
         func pacePendingPresentation() async -> Bool {
-            guard limitsQueuedPresentations else {
+            guard waitsForPresentation || limitsQueuedPresentations else {
                 return false
             }
             let (stream, pending) = state.withLock { state -> (AsyncStream<Bool>?, Bool) in
-                guard !state.isRetired, state.queuedPresentations > 0 else {
+                guard !state.isRetired, state.isPresenting || state.queuedPresentations > 0 else {
                     return (nil, false)
                 }
-                guard state.queuedPresentations >= Self.presentationLimit else {
+                guard state.isPresenting || state.queuedPresentations >= Self.presentationLimit else {
                     return (nil, true)
                 }
                 let (stream, waiter) = AsyncStream<Bool>.makeStream()
@@ -189,7 +190,12 @@
                         throw error
                     }
                     self.state.withLock { $0.lastPresentation = ticket }
-                    if limitsQueuedPresentations {
+                    #if os(macOS) && SAGA_METAL
+                    let deferPresentation = waitsForPresentation && !context.debugErrors
+                    #else
+                    let deferPresentation = false
+                    #endif
+                    if limitsQueuedPresentations || deferPresentation {
                         waitsOffQueue = true
                         context.queue.enqueueRetirement(ordered: false) { [self] in
                             defer { finishPresentation() }
@@ -213,10 +219,7 @@
             }
             let waiters = state.withLock { state -> [AsyncStream<Bool>.Continuation] in
                 state.isPresenting = false
-                guard limitsQueuedPresentations else {
-                    return []
-                }
-                state.queuedPresentations -= 1
+                if limitsQueuedPresentations { state.queuedPresentations -= 1 }
                 guard state.queuedPresentations < Self.presentationLimit else {
                     return []
                 }
@@ -286,15 +289,5 @@
         func present() throws {
             window.present(backbuffer)
         }
-
-        #if os(macOS) && SAGA_METAL
-            func waitForPresentation() async {
-                await withCheckedContinuation { continuation in
-                    window.context.queue.enqueueCleanup {
-                        continuation.resume()
-                    }
-                }
-            }
-        #endif
     }
 #endif
