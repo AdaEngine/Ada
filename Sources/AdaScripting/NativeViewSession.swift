@@ -24,11 +24,16 @@ final class NativeViewSession {
     @MainActor
     final class Snapshot {
         private weak var context: UIBindingContext?
-        private let revision: UInt64
+        private var revision: UInt64
         init(_ context: UIBindingContext) {
             self.context = context
             revision = context.revision
         }
+        /// Reuse linked button handlers after verifying that all their lexical inputs are unchanged.
+        func revalidate() {
+            if let context { revision = context.revision }
+        }
+
         var isCurrent: Bool { context?.revision == revision }
         func report(_ diagnostic: UIDiagnostic) { context?.report(diagnostic) }
     }
@@ -116,7 +121,7 @@ final class NativeViewSession {
         return result
     }
 
-    private func compile(_ body: [Program.Instruction], symbols: Symbols, path: String) throws -> Render {
+    func compile(_ body: [Program.Instruction], symbols: Symbols, path: String) throws -> Render {
         var scope = symbols
         var elements: [Render] = []
         var locals: [(Int, Evaluate)] = []

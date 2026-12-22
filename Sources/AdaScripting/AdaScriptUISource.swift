@@ -136,7 +136,7 @@ public enum AdaScriptUISource {
         let directory = url.deletingLastPathComponent()
         let urls = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension.lowercased() == "ada" }.sorted { $0.path < $1.path }
-        guard urls.contains(url) else {
+        guard urls.contains(where: { $0.standardizedFileURL.path == url.standardizedFileURL.path }) else {
             throw UIDiagnostic("Missing AdaScript file: \(url.path)")
         }
         return try urls.map { file in

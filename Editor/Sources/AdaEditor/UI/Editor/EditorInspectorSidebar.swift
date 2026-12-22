@@ -151,7 +151,14 @@ struct EditorInspectorSidebar: View {
 
     private func componentEditor(_ component: EditorInspectorSidebarViewModel.ComponentSection) -> some View {
         let isCollapsed = collapsedComponentTypeNames.contains(component.typeName)
-        let fields = colorCorrectionVisibleFields(component)
+        var fields = colorCorrectionVisibleFields(component)
+        if component.typeName == EditorBuiltInComponentType.uiComponent,
+           fields.first(where: { $0.field.key == "behaviour" })?.value != "worldSpace" {
+            fields.removeAll { item in EditorComponentRegistry.worldUIFields.contains { $0.key == item.field.key } }
+        }
+        let height = component.typeName == EditorBuiltInComponentType.uiComponent
+            ? fields.first(where: { $0.field.key == "height" }) : nil
+        let visibleFields = height == nil ? fields : fields.filter { $0.field.key != "height" }
         return VStack(alignment: .leading, spacing: 8) {
             // Stacked rather than in an HStack, which measures its children at their one-line width:
             // a long (often Russian) name then wraps onto more lines and the row grows to fit it.
@@ -201,11 +208,18 @@ struct EditorInspectorSidebar: View {
                         .font(.system(size: 11))
                         .foregroundColor(viewModel.terrainEditing?.sourceFailure == nil ? theme.editorColors.muted : .red)
                 }
-                ForEach(EditorInspectorFieldLayout.rows(fields: fields.map(\.field), collapsed: collapsedFieldGroups[component.typeName] ?? [])) { row in
+                ForEach(EditorInspectorFieldLayout.rows(fields: visibleFields.map(\.field), collapsed: collapsedFieldGroups[component.typeName] ?? [])) { row in
                     if let index = row.fieldIndex {
-                        componentFieldRow(fields[index])
-                            .padding(.leading, Float(row.level) * 10)
-                            .drawingGroup(cullingOutsideScrollViewWithOutset: 12)
+                        if let height, visibleFields[index].field.key == "width" {
+                            HStack(spacing: 8) {
+                                componentFieldRow(visibleFields[index])
+                                componentFieldRow(height)
+                            }
+                        } else {
+                            componentFieldRow(visibleFields[index])
+                                .padding(.leading, Float(row.level) * 10)
+                                .drawingGroup(cullingOutsideScrollViewWithOutset: 12)
+                        }
                     } else {
                         fieldGroupHeader(row, namespace: component.typeName)
                             .drawingGroup(cullingOutsideScrollViewWithOutset: 12)
@@ -238,6 +252,7 @@ struct EditorInspectorSidebar: View {
             }
             if [EditorBuiltInComponentType.uiComponent, EditorBuiltInComponentType.companionPanel].contains(field.typeName), field.field.key == "path" {
                 Button(L10n.text("Choose UI source…")) { activeSceneFieldID = activeSceneFieldID == "ui-source" ? nil : "ui-source" }
+                    .foregroundColor(theme.editorColors.blue)
                 if activeSceneFieldID == "ui-source" {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 4) {

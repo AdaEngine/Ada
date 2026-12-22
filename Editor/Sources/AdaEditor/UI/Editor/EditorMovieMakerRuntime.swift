@@ -84,6 +84,7 @@ final class EditorMovieMakerRuntime {
             .addPlugin(Light2DPlugin())
             .addPlugin(UpscalePlugin())
             .addPlugin(ViewportUIOverlayPlugin())
+            .addPlugin(ScenePanelPlugin(interactive: false))
             .addPlugin(AudioPlugin())
         if let playRuntime {
             app.addPlugin(EditorProjectScriptObjectsPlugin(catalog: try playRuntime.makeScriptableCatalog()))

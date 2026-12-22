@@ -1,5 +1,5 @@
 import AdaECS
-import AdaInput
+@_spi(Internal) import AdaInput
 @_spi(Internal) import AdaRender
 import AdaScene
 import AdaSpatial
@@ -28,13 +28,26 @@ package final class SpatialSession {
             return owner.isSpatiallyActive(in: world) && abs(matrix.determinant) > 1e-10
         }
 
+        var viewer: Vector3?
+
         var matrix: Transform3D {
             let parent = spec.owner.map(SpatialHit.matrix) ?? .identity
-            return parent * Transform3D(
+            let local = parent * Transform3D(
                 translation: spec.position,
                 rotation: spec.rotation,
                 scale: [spec.size.width, spec.size.height, 1]
             )
+            guard spec.facing == .camera, let viewer, (local.origin - viewer).length > 0.00001 else {
+                return local
+            }
+            let direction = (local.origin - viewer).normalized
+            let up: Vector3 = abs(direction.y) > 0.999 ? [0, 0, 1] : [0, 1, 0]
+            let right = up.cross(direction).normalized
+            let scale = local.scale
+            return Transform3D(columns: [
+                Vector4(right * scale.x, 0), Vector4(direction.cross(right) * scale.y, 0),
+                Vector4(direction * scale.z, 0), Vector4(local.origin, 1)
+            ])
         }
     }
 
@@ -51,10 +64,15 @@ package final class SpatialSession {
         var point: Point = .zero
     }
 
-    private let content: SpatialViewContent
+    private unowned let world: World
+    private var content: SpatialViewContent { SpatialViewContent(world: world) }
+    private let sources = ScenePanelSources()
+    private var pointers: [InputPointerID: SpatialGrip] = [:]
+    private var nextPointer = 0
     private let view: SpatialView
     private var mounted: [AnyHashable: Panel] = [:]
     private var ordered: [Panel] = []
+    private var hiddenOwners: [Entity] = []
     private var captures: [SpatialInteractor: Capture] = [:]
     private var previous = Set<SpatialInteractor>()
     private var suppressed = Set<SpatialInteractor>()
@@ -64,18 +82,19 @@ package final class SpatialSession {
 
     package init(_ view: SpatialView, in world: World) {
         self.view = view
-        content = SpatialViewContent(world: world)
+        self.world = world
     }
 
     package func start() async throws {
         try await view.make(content)
         try Task.checkCancellation()
         guard !stopped else { throw CancellationError() }
+        _ = sources.refresh(in: world)
         reconcile()
     }
 
-    package var panels: [(RenderTexture, Transform3D)] {
-        ordered.filter { $0.visible(in: content.world) }.map { ($0.surface.texture, $0.matrix) }
+    package var panels: [(RenderTexture, Transform3D, Bool)] {
+        ordered.filter { $0.visible(in: content.world) }.map { ($0.surface.texture, $0.matrix, $0.spec.testsDepth) }
     }
 
     private func reconcile() {
@@ -83,20 +102,25 @@ package final class SpatialSession {
         invalid = false
         let declarations = withObservationTracking {
             view.update(content)
-            return view.attachments()
+            return view.attachments() + sources.declarations()
         } onChange: { [weak self] in
             Task { @MainActor in self?.invalid = true }
         }
         var active: [AnyHashable: Panel] = [:]
         ordered.removeAll(keepingCapacity: true)
+        hiddenOwners.removeAll(keepingCapacity: true)
         for value in declarations where value.isValid {
-            if let parent = value.owner, parent.world !== world { continue }
+            if let parent = value.owner, !parent.isSpatiallyActive(in: world) {
+                if parent.world === world { hiddenOwners.append(parent) }
+                continue
+            }
             guard active[value.id] == nil else {
                 RuntimeLogStore.shared.append(level: "error", label: "AdaUI", message: "Duplicate attachment ID \(value.id)")
                 continue
             }
             let panel: Panel
-            if let current = mounted[value.id], current.spec.size == value.size, current.spec.density == value.density {
+            if let current = mounted[value.id], current.spec.size == value.size, current.spec.density == value.density,
+               current.spec.sourceID == value.sourceID, current.spec.generation == value.generation {
                 panel = current
                 panel.spec = value
                 panel.surface.update(value)
@@ -115,17 +139,35 @@ package final class SpatialSession {
         mounted = active
     }
 
-    package func tick(delta: Float) {
+    package func tick(delta: Float, camera: (Camera, Transform3D)? = nil, pointerInput: inout Input?) {
         guard !stopped else {
             return
         }
         let world = content.world
-        if invalid || ordered.contains(where: { $0.spec.owner.map { $0.world !== world } ?? false }) {
+        let visibilityChanged = hiddenOwners.contains { $0.world !== world || $0.isSpatiallyActive(in: world) }
+            || ordered.contains { $0.spec.owner.map { !$0.isSpatiallyActive(in: world) } ?? false }
+        if sources.refresh(in: world) || invalid || visibilityChanged {
             reconcile()
         }
-        var input = world.getResource(SpatialInput.self) ?? SpatialInput()
-        route(&input)
-        world.insertResource(input)
+        let viewer = camera?.1.origin ?? world.getResource(SpatialTrackingFrame.self)?.head.origin
+        for panel in ordered { panel.viewer = viewer }
+        for (id, capture) in captures {
+            if case .panel(let panel) = capture.target, !panel.spec.interactive || !panel.visible(in: world) {
+                finish(id, phase: .cancelled)
+            }
+        }
+        if let camera, var input = pointerInput {
+            if input.isGameplayInputEnabled {
+                routePointers(&input, camera: camera)
+            } else {
+                interrupt()
+            }
+            pointerInput = input
+        } else if camera == nil {
+            var input = world.getResource(SpatialInput.self) ?? SpatialInput()
+            route(&input)
+            world.insertResource(input)
+        }
         view.frame(content, delta)
         var frame = SpatialUIFrame()
         revision &+= 1
@@ -134,6 +176,9 @@ package final class SpatialSession {
             let surface = panel.surface
             frame.active.insert(surface.id)
             guard panel.visible(in: world) else { continue }
+            if camera != nil {
+                frame.draws.append(.init(texture: surface.texture, matrix: panel.matrix, depth: panel.spec.testsDepth))
+            }
             if let contexts = surface.redraw(after: delta) {
                 frame.contexts.append(contentsOf: contexts)
                 frame.targets[surface.id] = surface.texture
@@ -142,7 +187,71 @@ package final class SpatialSession {
         world.insertResource(frame)
     }
 
+    package func tick(delta: Float) {
+        var input: Input?
+        tick(delta: delta, pointerInput: &input)
+    }
+
+    private func routePointers(_ input: inout Input, camera: (Camera, Transform3D)) {
+        guard !ordered.isEmpty || !pointers.isEmpty else {
+            return
+        }
+        for event in input.getInputEvents() {
+            let identity: InputPointerID
+            let point: Point
+            let phase: SpatialPhase
+            if let mouse = event as? MouseEvent, mouse.button == .left {
+                identity = .mouse(window: event.window)
+                point = mouse.mousePosition
+                switch mouse.phase {
+                case .began: phase = .began
+                case .changed: phase = .changed
+                case .ended: phase = .ended
+                case .cancelled: phase = .cancelled
+                }
+            } else if let touch = event as? TouchEvent {
+                identity = .touch(window: event.window, contact: touch.contactID)
+                point = touch.location
+                switch touch.phase {
+                case .began: phase = .began
+                case .moved: phase = .changed
+                case .ended: phase = .ended
+                case .cancelled: phase = .cancelled
+                }
+            } else { continue }
+            let old = pointers[identity]
+            if old == nil && (phase != .began || input.isScenePickingBlocked(eventID: event.id)) { continue }
+            let id = old?.interactor ?? .pointer(nextPointer)
+            if old == nil { nextPointer &+= 1 }
+            guard let ray = camera.0.viewportToWorld(cameraGlobalTransform: camera.1, point: [point.x, point.y]) else {
+                finish(id, phase: .cancelled)
+                pointers[identity] = nil
+                suppressed.remove(id)
+                continue
+            }
+            let grip = SpatialGrip(interactor: id, pose: camera.1, ray: ray)
+            if phase == .began {
+                begin(grip)
+                if captures[id] == nil && !suppressed.contains(id) { continue }
+            }
+            pointers[identity] = grip
+            input.blockScenePicking(for: event)
+            input.blockScenePicking(for: identity)
+            captures[id]?.grip = grip
+            if phase == .ended || phase == .cancelled {
+                finish(id, phase: phase)
+                pointers[identity] = nil
+                suppressed.remove(id)
+            } else if phase == .changed, var capture = captures[id] {
+                dispatch(&capture, phase: .changed)
+                captures[id] = capture
+            }
+        }
+        for key in pointers.keys { input.blockScenePicking(for: key) }
+    }
+
     package func interrupt() {
+        pointers.removeAll()
         for id in Array(captures.keys) { finish(id, phase: .cancelled) }
         previous.removeAll()
         suppressed.removeAll()
@@ -158,7 +267,28 @@ package final class SpatialSession {
         for panel in ordered { panel.entity.removeFromWorld() }
         ordered.removeAll()
         mounted.removeAll()
+        hiddenOwners.removeAll()
+        sources.clear()
         content.world.insertResource(SpatialUIFrame())
+    }
+
+    func owner(at ray: Ray) -> Entity.ID? {
+        let grip = SpatialGrip(interactor: .pointer(0), pose: .identity, ray: ray)
+        var nearest = Float.infinity
+        var owner: Entity.ID?
+        var foreground = false
+        for panel in ordered where panel.visible(in: world) {
+            let overlay = !panel.spec.testsDepth
+            guard let hit = SpatialHit.panel(grip, matrix: panel.matrix),
+                  overlay == foreground ? hit.distance <= nearest : overlay else { continue }
+            nearest = hit.distance
+            foreground = overlay
+            owner = panel.spec.owner?.id
+        }
+        if owner != nil && !foreground && obstructed(grip, before: nearest) {
+            return nil
+        }
+        return owner
     }
 
     private func pick(_ grip: SpatialGrip) -> Capture? {
@@ -174,14 +304,18 @@ package final class SpatialSession {
             best = targets.contains(where: { $0 === entity }) ?
                 Capture(target: .entity(entity), start: hit, hand: grip.pose.origin, grip: grip) : nil
         }
-        for panel in ordered where panel.visible(in: content.world) {
-            guard let hit = SpatialHit.panel(grip, matrix: panel.matrix), hit.distance <= depth else { continue }
+        var foreground = false
+        for panel in ordered where panel.spec.interactive && panel.visible(in: content.world) {
+            let ignoresDepth = !panel.spec.testsDepth
+            guard let hit = SpatialHit.panel(grip, matrix: panel.matrix),
+                  ignoresDepth == foreground ? hit.distance <= depth : ignoresDepth else { continue }
             let point = panel.surface.point(hit.uv)
             guard panel.surface.contains(point) else { continue }
             depth = hit.distance
+            foreground = ignoresDepth
             best = Capture(target: .panel(panel), start: .zero, hand: grip.pose.origin, grip: grip, point: point)
         }
-        if case .panel = best?.target, obstructed(grip, before: depth) {
+        if !foreground, case .panel = best?.target, obstructed(grip, before: depth) {
             suppressed.insert(grip.interactor)
             return nil
         }
@@ -197,8 +331,7 @@ package final class SpatialSession {
                     || !view.targets().contains(where: { $0 === entity }) || !(abs(SpatialHit.matrix(entity).determinant) > 1e-10) {
                     finish(id, phase: .cancelled)
                 }
-            case .panel(let panel):
-                if !panel.visible(in: content.world) { finish(id, phase: .cancelled) }
+            case .panel: break
             }
         }
         for (grip, phase) in input.transitions {
@@ -291,7 +424,7 @@ package final class SpatialSession {
     }
 }
 
-private extension Entity {
+extension Entity {
     func isSpatiallyActive(in world: World) -> Bool {
         var next: Entity? = self
         while let current = next {

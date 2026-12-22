@@ -533,7 +533,7 @@ enum EditorSceneFileLoader {
                             }
                             // Script values arrive after ready/update. Keep the component until then,
                             // including when an input intentionally has no preview default.
-                            if ui.source?.scriptBindings.isEmpty != false {
+                            if ui.behaviour != .worldSpace, ui.source?.scriptBindings.isEmpty != false {
                                 _ = try ui.resolveView(runtime: runtime)
                             }
                         }

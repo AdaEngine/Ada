@@ -15,6 +15,7 @@
         private let depthState: any MTLDepthStencilState
         private let panelPipeline: any MTLRenderPipelineState
         private let panelDepth: any MTLDepthStencilState
+        private let foregroundDepth: any MTLDepthStencilState
         private let preservesPassthrough: Bool
 
         init(
@@ -62,6 +63,11 @@
                 throw ImmersiveRendererError.metalResourceUnavailable
             }
             self.panelDepth = panelDepth
+            depth.depthCompareFunction = .always
+            guard let foreground = metalDevice.makeDepthStencilState(descriptor: depth) else {
+                throw ImmersiveRendererError.metalResourceUnavailable
+            }
+            self.foregroundDepth = foreground
             #else
             throw ImmersiveRendererError.metalResourceUnavailable
             #endif
@@ -98,7 +104,7 @@
         func present(
             _ drawable: LayerRenderer.Drawable,
             eyes: [(RenderTexture, RenderTexture)],
-            panels: [(RenderTexture, Transform3D)] = [],
+            panels: [(RenderTexture, Transform3D, Bool)] = [],
             projections: [Transform3D] = [],
             buffers: [any Buffer],
             overlays: @escaping OverlayRecorder,
@@ -129,7 +135,7 @@
                     submission.drawable,
                     eyes: nativeEyes,
                     commands: commands,
-                    panels: Array(zip(textures.dropFirst(eyes.count * 2), panels.map { $0.1 })),
+                    panels: Array(zip(textures.dropFirst(eyes.count * 2), panels.map { ($0.1, $0.2) })),
                     projections: projections
                 )
                 var resolvedBuffers: [ObjectIdentifier: any MTLBuffer] = [:]
@@ -148,7 +154,7 @@
             _ drawable: LayerRenderer.Drawable,
             eyes: [(any MTLTexture, any MTLTexture)],
             commands: any MTLCommandBuffer,
-            panels: [(any MTLTexture, Transform3D)],
+            panels: [(any MTLTexture, (Transform3D, Bool))],
             projections: [Transform3D]
         ) throws {
             for (index, view) in drawable.views.enumerated() {
@@ -188,9 +194,9 @@
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
                 if projections.indices.contains(index), !panels.isEmpty {
                     encoder.setRenderPipelineState(panelPipeline)
-                    encoder.setDepthStencilState(panelDepth)
-                    let draws = panels.map { ($0.0, projections[index] * $0.1) }
-                    for (texture, matrix) in draws.sorted(by: { $0.1[3, 3] > $1.1[3, 3] }) {
+                    let draws = panels.map { ($0.0, projections[index] * $0.1.0, $0.1.1) }
+                    for (texture, matrix, depthTest) in draws.sorted(by: { $0.2 == $1.2 ? $0.1[3, 3] > $1.1[3, 3] : $0.2 }) {
+                        encoder.setDepthStencilState(depthTest ? panelDepth : foregroundDepth)
                         func column(_ i: Int) -> SIMD4<Float> {
                             SIMD4(matrix[i, 0], matrix[i, 1], matrix[i, 2], matrix[i, 3])
                         }

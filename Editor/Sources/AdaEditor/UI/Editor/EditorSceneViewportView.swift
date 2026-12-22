@@ -388,6 +388,7 @@ struct EditorSceneViewportView: View {
         }
         // Draws scene overlays into the game frame, so Play and captured frames match.
         app.addPlugin(ViewportUIOverlayPlugin())
+        app.addPlugin(ScenePanelPlugin())
         performanceSession.attach(app, title: document.title)
         #if os(Windows) || os(macOS) || os(Linux)
             playtest.attach(inspector: inspectorViewModel, onEntitySelected: onSceneInspectorRequested ?? onEntitySelected)
@@ -522,6 +523,7 @@ struct EditorSceneViewportView: View {
         let core3D = Core3DPlugin(includes2D: true)
         let cacheEditShadows = !isPlayingThisDocument && !isAssetPreview
         app.addPlugin(cacheEditShadows ? core3D.cachingStudioEditShadows() : core3D)
+        if !isPlayingThisDocument { app.addPlugin(ScenePanelPlugin(interactive: false)) }
         #if os(Windows)
             if cacheEditShadows && sessionViewer == nil {
                 app.main.insertResource(SceneViewFrameReuse { [weak model = viewportModel, weak presentation = viewportPresentation] in

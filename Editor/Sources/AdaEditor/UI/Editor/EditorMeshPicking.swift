@@ -18,6 +18,10 @@ enum EditorMeshPicking {
     }
 
     static func pick(ray: Ray, world: World, authoredEntities: [String: Entity.ID], editorIDs: [Entity.ID: String], cameraID: Entity.ID?) -> String? {
+        if let owner = world.getResource(ScenePanelPicking.self)?.owner(at: ray),
+           let editorID = editorIDs[owner] {
+            return editorID
+        }
         var candidates: [Candidate] = []
         var animatedBounds = AnimatedBounds3D()
         for entity in world.getEntities() {

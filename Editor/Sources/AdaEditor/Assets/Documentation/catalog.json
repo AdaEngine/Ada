@@ -197,6 +197,17 @@
       },
       {
         "kind": "text",
+        "text": "To place cards in the viewport, follow World Space UI.",
+        "level": 0,
+        "links": [
+          {
+            "title": "World Space UI",
+            "destination": "UIScenes"
+          }
+        ]
+      },
+      {
+        "kind": "text",
         "text": "To connect a game button or text field to a script on the same entity, follow UI Scene actions.",
         "level": 0,
         "links": [
@@ -4831,6 +4842,36 @@
       {
         "kind": "text",
         "text": "The root inspector declares inputs with types and preview defaults, and named\nactions. Property **Value / Binding** switches between a literal and a data path.\nIf reads a boolean binding; ForEach reads an array and a stable `idKey`, exposing\nits current object as `item`. View state survives reordering by ID. A UI node\nincludes another `.ui`, with explicit input and action mappings. Open that source\nwith **Open UI source**. Include cycles are errors.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Place UI in a 3D scene",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In native Studio, select an entity, add **UI Component** and change **Render Mode** to **World Space**. Choose a .ui document, a native AdaScript View or a registered Swift View. For a script, enter a project path such as `Sources/UI/Hero.ada` and the View identifier. The same script field and action mappings used by overlays work here.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Start with a width of 0.2 m, height of 0.1 m and 1,000 points per metre. This gives the content 200 by 100 layout points. All three numbers must be positive and finite. The texture is limited to 2,048 pixels per side. Use the Transform gizmo to move the centre, rotate the panel or scale the entire assembly. Local +Y points up, +Z goes forward and the front faces −Z. Parenting a panel to a character makes it follow that character.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• **Billboard** set to **Face Camera** rotates the panel toward the active camera while preserving the saved Transform.\n• **Depth Test** lets opaque geometry cover the panel. Turn it off for a marker that must stay visible. A camera target needs matching depth and output dimensions for depth testing.\n• **Interactive** lets a control capture a press. Turn it off for a label. In Edit, click a panel to select its entity. In Play, press and release over a button to run its action. Moving away before release cancels the press.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Save the scene and reopen it in 3D. Check the source path, identifier and project bindings in the console if content is missing. A script that returns a SpatialView can declare several panels relative to the entity. Each attachment then supplies its own size. No additional panel surrounds the group.",
         "level": 0,
         "links": []
       },
@@ -13220,6 +13261,35 @@
         "text": "`ImmersiveGarden` demonstrates this split with an AdaUI tools panel and the original\n`GardenWorkspace`. This validates the bridge; it does not yet port the full Ada Studio\napplication or all native panel controls to visionOS.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Load panels from scene entities",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Install the UI runtime in the same world that owns the board. A script uses a project-relative path under Sources. A .ui source uses the resource root.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@MainActor\nfunc installLabel(in world: World, project: URL, board: Entity) {\n    let runtime = UIComponentRuntime(resourceRoot: project.appendingPathComponent(\"Assets\"))\n    runtime.enableAdaScript(sourceRoot: project)\n    world.insertResource(UIComponentRuntimeResource(runtime))\n    let label = world.spawn(\"Label\")\n    board.addChild(label)\n    label.components[Transform.self] = Transform(position: [0, 0.25, 0])\n    var ui = UIComponent(source: .init(kind: .script, path: \"Sources/UI/Hero.ada\",\n                                        identifier: \"HeroPanels\"), behaviour: .worldSpace)\n    ui.placement.depthTest = true\n    ui.scriptBindingContext?.on(\"choose\") { _ in print(\"Chosen\") }\n    label.components[UIComponent.self] = ui\n}",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Call this once from the SpatialView setup closure. Reuse an existing runtime when installing more panels. ImmersiveSpace discovers components automatically and shares retained textures and a single billboard pose across both eyes. A custom offscreen camera host can install `ScenePanelPlugin()` after the camera, render world and UI plugins. DefaultPlugins already includes it. Pointer routing uses the highest render order active camera. Scene ray occlusion uses opaque CPU mesh triangles, so custom shader displacement and alpha masks can differ from GPU results. See World Space in Studio.",
+        "level": 0,
+        "links": [
+          {
+            "title": "World Space in Studio",
+            "destination": "UIScenes"
+          }
+        ]
       }
     ]
   },
@@ -14659,6 +14729,30 @@
       {
         "kind": "text",
         "text": "This API is experimental. Use struct views in scene components. Legacy `@view` classes and standalone entry views remain disabled. Check each target host with the intended assets and controls. A portable Studio project ZIP contains editable files. A runnable game also needs a compatible player and its WebAssembly runtime.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Place a group in world space",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Save these views in `Sources/UI/Hero.ada`. In native Studio select **UI Component**, **World Space**, the script and `HeroPanels`. Map `choose` to an @uiAction method on the same entity or register a Swift handler on its scriptBindingContext. Bind `lift` to an exported number to move just the card.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "struct HeroCard: View {\n    let title: String\n    var body: some View {\n        VStack {\n            Text(title)\n            Button(\"Choose\") { choose() }\n        }\n    }\n}\n\nstruct HeroPanels: View {\n    let lift: Float = 0.4\n    var body: some View {\n        SpatialView {\n            Attachment(id: \"hero-card\") {\n                HeroCard(title: \"Knight\")\n            }\n            .frame(width: 0.18, height: 0.26)\n            .position(x: 0, y: lift, z: 1)\n            .offset(z: 0.1)\n            .rotation3DEffect(0.25, axis: .x)\n            .billboard(.camera)\n        }\n    }\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use unique IDs within a group. Different entities can reuse the same script. Outer frame, position and offset values use metres. Rotation uses radians with .x, .y or .z. A camera billboard replaces the orientation while facing the viewer. Use .billboard(.none) to keep the authored rotation. Inside the attachment, ordinary AdaUI layout uses points. Set .pointsPerMeter(1000) on the attachment to control the conversion. Select an ordinary View as the source for one panel sized by the inspector. Opening an OS immersive space stays in the host.",
         "level": 0,
         "links": []
       }

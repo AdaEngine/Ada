@@ -6,7 +6,7 @@ import Observation
 /// Owns one mounted UI instance. Invalid edits leave the last successfully constructed tree mounted.
 @MainActor @Observable
 public final class UISceneInstance {
-    private var contentRevision: UInt64 = 0
+    private(set) var contentRevision: UInt64 = 0
     public private(set) var document: UISceneDocument
     public let context: UIBindingContext
     public let catalog: UICatalog

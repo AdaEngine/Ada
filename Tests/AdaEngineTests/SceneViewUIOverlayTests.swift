@@ -158,6 +158,88 @@ struct SceneViewUIOverlayTests {
         #expect(outside.red < 200 || outside.green > 60, "scene pixel \(outside)")
     }
 
+    @Test("Edit and Play share the camera panel but only Play dispatches", arguments: [false, true])
+    func worldSpaceCamera(play: Bool) async throws {
+        let presses = Presses()
+        var ui = UIComponent(
+            view: Button(action: { presses.count += 1 }, label: { Color.red.frame(width: 200, height: 100) }),
+            behaviour: .worldSpace
+        )
+        ui.placement.width = 0.6
+        ui.placement.height = 0.3
+        ui.placement.pointsPerMeter = 333.3333
+        let game = Game(overlay: ui, usesPerspectiveCamera: true, panelInput: play)
+        defer { game.coordinator.shutdown() }
+        try await game.start()
+        for _ in 0..<4 { try await game.frame() }
+        let world = try #require(game.coordinator.appWorlds?.main)
+        let frame = try #require(world.getResource(SpatialUIFrame.self))
+        #expect(frame.draws.count == 1)
+        let center = Point(x: 64, y: 48)
+        game.click(at: center, window: game.window, phase: .began)
+        try await game.frame()
+        game.click(at: center, window: game.window, phase: .ended)
+        try await game.frame()
+        #expect(presses.count == (play ? 1 : 0))
+        guard overlayGPUSmokeEnabled else {
+            return
+        }
+        let source = try #require(game.coordinator.frameSource)
+        for _ in 0..<12 {
+            game.coordinator.tick(0.016)
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let image = try await source.captureFrame(after: 0).image
+        let inside = pixel(of: image, x: 64, y: 48)
+        let outside = pixel(of: image, x: 5, y: 5)
+        #expect(inside.red > 200 && inside.green < 60 && inside.blue < 60, "panel pixel \(inside)")
+        #expect(outside.red < 200 || outside.green > 60, "scene pixel \(outside)")
+    }
+
+    @Test("Premultiplied panel alpha and opaque depth", .enabled(if: overlayGPUSmokeEnabled), arguments: [false, true])
+    func worldSpaceCameraDepth(play: Bool) async throws {
+        let color = Color(red: 1, green: 0, blue: 0, alpha: 0.5)
+        var ui = UIComponent(view: color.frame(width: 200, height: 100), behaviour: .worldSpace)
+        ui.placement.width = 0.6
+        ui.placement.height = 0.3
+        ui.placement.pointsPerMeter = 333.3333
+        let game = Game(overlay: ui, usesPerspectiveCamera: true, panelInput: play)
+        defer { game.coordinator.shutdown() }
+        try await game.start()
+        let world = try #require(game.coordinator.appWorlds?.main)
+        let source = try #require(game.coordinator.frameSource)
+        func sample() async throws -> Int {
+            for _ in 0..<12 {
+                try await game.frame()
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let image = try await source.captureFrame(after: 0).image
+            return Int(pixel(of: image, x: 64, y: 48).red)
+        }
+        let visible = try await sample()
+        #expect(visible > 110 && visible < 220)
+        let material = PBRMaterial()
+        material.baseColorFactor = [0, 0, 0, 1]
+        world.spawn("Wall") {
+            Transform(position: [0, 0, 0.7])
+            Mesh3DComponent(
+                mesh: Mesh.generateCube(size: [0.3, 0.3, 0.1], renderDevice: RenderEngine.shared.renderDevice),
+                materials: [material]
+            )
+        }
+        let covered = try await sample()
+        let owner = try #require(world.getEntities().first { $0.name == "Panel" })
+        // The lit wall includes the environment response. Compare to the same scene without UI.
+        owner.isActive = false
+        let wallOnly = try await sample()
+        #expect(abs(covered - wallOnly) <= 2)
+        owner.isActive = true
+        ui.placement.depthTest = false
+        owner.components[UIComponent.self] = ui
+        let foreground = try await sample()
+        #expect(foreground > wallOnly + 60 && foreground < 220)
+    }
+
     private func pixel(of image: Image, x: Int, y: Int) -> (red: UInt8, green: UInt8, blue: UInt8) {
         let offset = (y * image.width + x) * 4
         let bytes = [UInt8](image.data)
@@ -183,7 +265,7 @@ struct SceneViewUIOverlayTests {
         let window: RID
 
         @MainActor
-        init(overlay: UIComponent, usesPerspectiveCamera: Bool = false) {
+        init(overlay: UIComponent, usesPerspectiveCamera: Bool = false, panelInput: Bool? = nil) {
             let window = RID()
             self.window = window
             coordinator = SceneViewCoordinator(
@@ -207,7 +289,15 @@ struct SceneViewUIOverlayTests {
                     if usesPerspectiveCamera {
                         app.main.spawn("Camera", bundle: Camera3D(camera: Camera()))
                     }
-                    app.main.spawn("HUD") { overlay }
+                    if let panelInput {
+                        app.addPlugin(ScenePanelPlugin(interactive: panelInput))
+                        app.main.spawn("Panel") {
+                            Transform(position: [0, 0, 1])
+                            overlay
+                        }
+                    } else {
+                        app.main.spawn("HUD") { overlay }
+                    }
                 },
                 updateContent: { _, _ in },
                 frameCaptureLabel: "overlay-test",
@@ -230,8 +320,9 @@ struct SceneViewUIOverlayTests {
         @MainActor
         func frame() async throws {
             coordinator.tick(0.016)
-            for _ in 0..<20_000 where coordinator.standaloneTickInFlight {
-                await Task.yield()
+            let deadline = ContinuousClock.now.advanced(by: .seconds(30))
+            while coordinator.standaloneTickInFlight, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(1))
             }
             try #require(!coordinator.standaloneTickInFlight)
             if !overlayGPUSmokeEnabled, let world = coordinator.appWorlds?.main {
