@@ -40,7 +40,9 @@
             var queuedPresentations = 0
             var presentationNeedsRetry = false
             var presentationWaiters: [AsyncStream<Bool>.Continuation] = []
-            var presentationMode: RenderPresentationMode = .synchronized
+            #if SAGA_NATIVE
+                var presentationMode: RenderPresentationMode = .synchronized
+            #endif
             var isPresenting = false
             var isRetired = false
         }
@@ -68,17 +70,21 @@
             self.state = Mutex(State(size: size, scaleFactor: scaleFactor, backbuffer: nil))
         }
 
-        func setPresentationMode(_ mode: RenderPresentationMode) {
-            state.withLock { $0.presentationMode = mode }
-        }
+        #if SAGA_NATIVE
+            func setPresentationMode(_ mode: RenderPresentationMode) {
+                state.withLock { $0.presentationMode = mode }
+            }
+        #endif
 
-        var presentationMode: RenderPresentationMode {
-            state.withLock { $0.presentationMode }
-        }
+        #if os(Windows)
+            var presentationMode: RenderPresentationMode {
+                state.withLock { $0.presentationMode }
+            }
 
-        var hasPendingPresentation: Bool {
-            state.withLock { $0.queuedPresentations > 0 }
-        }
+            var hasPendingPresentation: Bool {
+                state.withLock { $0.queuedPresentations > 0 }
+            }
+        #endif
 
         /// Wait only at the next acquisition. A single-buffered Metal window must
         /// finish its previous present before the backbuffer can be written again.
@@ -112,13 +118,15 @@
             state.withLock { $0.presentationNeedsRetry = needed && !$0.isRetired }
         }
 
-        /// Display the latest submitted texture again without running another render graph.
-        func retryPresentationIfNeeded() {
-            let backbuffer = state.withLock { state in
-                state.presentationNeedsRetry && state.queuedPresentations == 0 ? state.backbuffer : nil
+        #if os(Windows) || os(Linux)
+            /// Display the latest submitted texture again without running another render graph.
+            func retryPresentationIfNeeded() {
+                let backbuffer = state.withLock { state in
+                    state.presentationNeedsRetry && state.queuedPresentations == 0 ? state.backbuffer : nil
+                }
+                if let backbuffer { present(backbuffer) }
             }
-            if let backbuffer { present(backbuffer) }
-        }
+        #endif
 
         var renderWindow: RenderWindow {
             state.withLock {

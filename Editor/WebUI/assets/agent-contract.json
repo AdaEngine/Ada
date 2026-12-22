@@ -5934,7 +5934,7 @@
     "Sources/AdaRender/Backends/SAGA/SAGASampler.swift": "8f08fed3377a1f6efaafe92dd55369d16d26de0a55966b7a3ff25b96a72d3727",
     "Sources/AdaRender/Backends/SAGA/SAGAVisibilityProcessor.swift": "7e6e5a04c6111a2f34b69b9788c866868568adb3b0eed67104ed419f1a207e72",
     "Sources/AdaRender/Backends/SAGA/SAGAVisibilityShaders.swift": "2007cce77dee2f0b177464f63c5913f1d76a389f04dab612143c294164ca2e2c",
-    "Sources/AdaRender/Backends/SAGA/SAGAWindow.swift": "53a62b7255cd09d6293ff2e7bcfee356fe44a3e25eb8d083780b955b4bca0119",
+    "Sources/AdaRender/Backends/SAGA/SAGAWindow.swift": "b1d92acfa2ddd8967568b4690cc5b7f61dea3f0766c251ac88a1d4b1582947b3",
     "Sources/AdaRender/BatchTransparent2DItemsSystem.swift": "c405c4e307bdf66397bf462f80de890ed3c3bff8231887663666ea88e8d05af2",
     "Sources/AdaRender/BoundingComponent.swift": "670ad210ff25ba6f8e0aefce46a4993b2a11d2e1701e9b71b6fe3aaf8d037791",
     "Sources/AdaRender/Camera/CameraComponent.swift": "ce4b92013b0e34674e9a3801036a5ea7f6975ae8f2bac118ee17673d27b2fde0",
