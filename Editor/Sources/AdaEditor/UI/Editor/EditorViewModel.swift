@@ -36,6 +36,10 @@ final class EditorViewModel {
     var showsNotifications = false
     var notificationTab: EditorNotificationTab = .notifications
     var notificationWorkspaceRunID: String?
+    var retryingFailure: EditorProjectRecovery?
+    var recoveryLog: [EditorWorkspaceLogLine]?
+    var preparingWorkspace = false
+    var reportingBootstrapFailure = false
     let project: EditorProjectReference?
     let interface: EditorInterfaceState
     let libraries = EditorLibrariesViewModel()
@@ -52,7 +56,7 @@ final class EditorViewModel {
     var activeOutputTab: String
     var workspaceStatus: EditorWorkspaceStatus {
         didSet {
-            if case .failed(let message) = workspaceStatus, workspaceStatus != oldValue, notificationWorkspaceRunID == nil {
+            if case .failed(let message) = workspaceStatus, workspaceStatus != oldValue, notificationWorkspaceRunID == nil, !reportingBootstrapFailure {
                 reportProjectError(message)
             }
         }

@@ -17,7 +17,7 @@ extension EditorViewModel {
         refreshSourceControl()
     }
 
-    func bootstrapWorkspaceIfNeeded(force: Bool = false) {
+    func bootstrapWorkspaceIfNeeded(force: Bool = false, retry: EditorProjectRecovery? = nil) {
         guard workspaceTask == nil, let projectURL else {
             return
         }
@@ -56,6 +56,8 @@ extension EditorViewModel {
             return
         }
 
+        beginRecoveryAttempt(.prepare, retry: retry)
+        preparingWorkspace = true
         workspaceStatus = .resolving
         projectSidebar.swiftTargetsFailed = false
         buildActivity = EditorBuildActivity(title: "Prepare Workspace")
@@ -72,18 +74,38 @@ extension EditorViewModel {
                     self?.receiveSourceDiagnostics(diagnostics, uri: uri)
                 }
             }
-            let result = await self.workspaceService.bootstrap(projectURL: projectURL) { progress in
-                await MainActor.run {
-                    self.handleWorkspaceProgress(progress)
+            let result = await EditorRecoveryOption.$current.withValue(retry?.options) {
+                await self.workspaceService.bootstrap(projectURL: projectURL) { progress in
+                    await MainActor.run {
+                        guard !Task.isCancelled, self.preparingWorkspace else {
+                            return
+                        }
+                        self.handleWorkspaceProgress(progress)
+                    }
                 }
             }
             await MainActor.run {
+                guard !Task.isCancelled, self.preparingWorkspace, self.projectURL == projectURL else {
+                    return
+                }
+                defer { self.preparingWorkspace = false }
                 self.packageModel = result.packageModel
                 self.projectSidebar.swiftTargetsFailed = result.packageModel == nil
                 self.replaceBuildDiagnostics(with: result.diagnostics)
                 self.showProblemsIfNeeded()
-                let failureOutput = result.resolveResult.succeeded ? result.describeResult.combinedOutput : result.resolveResult.combinedOutput
-                self.workspaceStatus = result.succeeded ? .ready : .failed(failureOutput)
+                if let (step, failed) = result.failedStep {
+                    self.reportingBootstrapFailure = true
+                    self.workspaceStatus = .failed(failed.combinedOutput)
+                    self.reportingBootstrapFailure = false
+                    #if os(macOS) || os(Windows) || os(Linux)
+                    self.publishRecovery(operation: .prepare, projectURL: projectURL, step: step, result: failed)
+                    #else
+                    self.reportProjectError(failed.combinedOutput)
+                    #endif
+                } else {
+                    self.endRecoveryAttempt()
+                    self.workspaceStatus = .ready
+                }
                 self.footer.setWorkspaceFooterTitle(self.workspaceStatus.title)
                 if self.packageModel != nil, self.selectedRunProduct.map({ self.runProducts.contains($0) }) != true {
                     let savedProduct = self.buildTargets.targets.first { $0.id == self.buildTargets.activeID }?.product
@@ -92,14 +114,9 @@ extension EditorViewModel {
                 self.appendOutput(result.resolveResult)
                 self.appendOutput(result.describeResult)
                 if let indexBuildResult = result.indexBuildResult {
-                    self.workspaceStatus = indexBuildResult.succeeded ? .ready : .failed(indexBuildResult.combinedOutput)
-                    self.footer.setWorkspaceFooterTitle(self.workspaceStatus.title)
                     self.appendOutput(indexBuildResult)
                 }
-                self.buildActivity?
-                    .finish(
-                        succeeded: result.succeeded && result.indexBuildResult?.succeeded != false
-                    )
+                self.buildActivity?.finish(succeeded: result.succeeded)
                 self.workspaceTask = nil
                 self.refreshOtherReferenceDocuments()
                 self.refreshPreviewForActiveDocument()
@@ -886,6 +903,12 @@ extension EditorViewModel {
             let cancellingAndroidRunner = androidRunner
         #endif
         workspaceTask?.cancel()
+        preparingWorkspace = false
+        if retryingFailure != nil, let id = notificationWorkspaceRunID {
+            EditorNotificationCenter.shared.activities.finish(id, state: .cancelled)
+            notificationWorkspaceRunID = nil
+        }
+        endRecoveryAttempt()
         if isChangingProjectBuildSystem {
             isChangingProjectBuildSystem = false
             projectSettingsStatusMessage = ""

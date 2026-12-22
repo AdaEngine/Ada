@@ -324,10 +324,9 @@ extension EditorViewModel {
         let phaseChanged = lastLoggedWorkspaceProgressPhase != progress.phase
         buildActivity?.consume(progress)
         switch progress.phase {
-        case .ready:
-            workspaceStatus = .ready
-        case .failed:
-            workspaceStatus = .failed(progress.detail ?? progress.title)
+        case .ready, .failed:
+            // Only the final command result can identify the failed step.
+            return
         case .resolvingDependencies:
             workspaceStatus = .resolving
         case .indexingBuild:
@@ -353,7 +352,7 @@ extension EditorViewModel {
         }
     }
 
-    func executeWorkspaceCommand(_ kind: SwiftPMCommandKind, statusTitle: String) {
+    func executeWorkspaceCommand(_ kind: SwiftPMCommandKind, statusTitle: String, retry: EditorProjectRecovery? = nil) {
         guard workspaceTask == nil else {
             return
         }
@@ -392,6 +391,7 @@ extension EditorViewModel {
         } else {
             source = .build
         }
+        if case .build = kind { beginRecoveryAttempt(.build(kind), retry: retry) }
         let notificationRunID = beginWorkspaceActivity(title: statusTitle, source: source)
         if case .run = kind {
             workspaceOutputIsGame = true
@@ -413,16 +413,25 @@ extension EditorViewModel {
             guard let self else {
                 return
             }
-            let result = await self.workspaceService.execute(kind, projectURL: projectURL) { [weak self] event in
-                await MainActor.run {
-                    self?.receiveWorkspaceOutput(event)
+            let result = await EditorRecoveryOption.$current.withValue(retry?.options) {
+                await self.workspaceService.execute(kind, projectURL: projectURL) { [weak self] event in
+                    await MainActor.run {
+                        guard !Task.isCancelled, self?.notificationWorkspaceRunID == notificationRunID else {
+                            return
+                        }
+                        self?.receiveWorkspaceOutput(event)
+                    }
                 }
             }
             guard !Task.isCancelled else {
                 return
             }
             await MainActor.run {
+                guard self.notificationWorkspaceRunID == notificationRunID, self.projectURL == projectURL else {
+                    return
+                }
                 if EditorNotificationCenter.shared.activities.all.first(where: { $0.id == notificationRunID })?.state == .cancelled {
+                    self.endRecoveryAttempt()
                     self.flushPendingWorkspaceOutput()
                     self.workspaceOutputIsGame = false
                     self.pendingWebRunURL = nil
@@ -456,11 +465,16 @@ extension EditorViewModel {
                     self.showProblemsIfNeeded()
                 }
                 self.workspaceStatus = result.succeeded ? .ready : .failed(result.combinedOutput)
-                self.finishWorkspaceActivity(
-                    notificationRunID,
-                    succeeded: result.succeeded,
-                    detail: result.succeeded ? "" : result.combinedOutput
-                )
+                #if os(macOS) || os(Windows) || os(Linux)
+                if case .build = kind, !result.succeeded {
+                    self.publishRecovery(operation: .build(kind), projectURL: projectURL, step: .build, result: result, activityID: notificationRunID)
+                } else {
+                    self.endRecoveryAttempt()
+                    self.finishWorkspaceActivity(notificationRunID, succeeded: result.succeeded, detail: result.succeeded ? "" : result.combinedOutput)
+                }
+                #else
+                self.finishWorkspaceActivity(notificationRunID, succeeded: result.succeeded, detail: result.succeeded ? "" : result.combinedOutput)
+                #endif
                 self.tests.finish()
                 self.workspaceTask = nil
             }
@@ -550,6 +564,7 @@ extension EditorViewModel {
     }
 
     func appendOutput(_ lines: [String]) {
+        recoveryLog = nil
         tests.consume(lines.joined(separator: "\n") + "\n")
         outputLines = EditorWorkspaceLogBuffer.appending(lines, to: outputLines)
     }

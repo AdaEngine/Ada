@@ -14,6 +14,35 @@ test results and requests for attention are delivered while the packaged app is
 inactive. Foreground delivery uses the editor cards. No APNs registration or
 remote push service is included.
 
+## Recover from a project failure
+
+When desktop Studio cannot prepare a Swift project or complete a build, open
+the bell in the original project window. The card identifies the failed step.
+Choose **Show log** to inspect the failed command in **Build**. The first
+warning can be unrelated to the error. A cache warning followed by a successful
+download needs no action.
+
+For example, if Git cannot read its cached copy of Yams and dependency resolution
+fails, select **Retry without cache**. Studio contacts the server, checks
+dependencies again and continues preparing the project. This requires network
+access. The shared cache stays on disk. A successful retry removes the alert
+from the screen and keeps its history. If the retry fails, check the updated
+reason before trying again.
+
+On Windows, if MSVC requires a newer Clang and Studio detects the compatible
+Visual Studio 2022 x64 tools, choose **Build with MSVC 14.44**. Studio uses
+the installed tools and Windows SDK for this attempt only. If the button is
+missing, check the version guidance on the card. Studio does not install
+software or change your default compiler.
+
+Choose **Fix with AI** to open the project's assistant. Review the request
+appended to your current draft, including any text or files already there.
+The new request includes a short summary. It does not attach the full log.
+Select **Send** when ready. The current assistant mode and permissions determine
+whether it can change files and run checks. Review the result of the next
+build to confirm the repair. If the assistant connection fails, you can copy
+the summary or keep using the log and local actions.
+
 ## Producing events
 
 `EditorNotificationCenter.post` accepts a stable event ID, source, importance,

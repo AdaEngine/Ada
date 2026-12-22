@@ -42,6 +42,20 @@ struct EditorNotificationOverlay: View {
     private var width: Float { max(0, min(420, size.width - 24)) }
     private var height: Float { max(0, min(560, size.height - 64)) }
 
+    private var toastHeight: Float {
+        center.toasts.reduce(40) { height, item in
+            height + (center.recoveries[item.id] == nil ? 150 : (width < 395 ? 238 : 196))
+        }
+    }
+
+    @ViewBuilder private func notificationCard(_ item: EditorNotification) -> some View {
+        if let recovery = center.recoveries[item.id] {
+            EditorRecoveryCard(model: model, center: center, item: item, recovery: recovery, width: width)
+        } else {
+            EditorNotificationCard(item: item, center: center)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .trailing, spacing: 8) {
             if model.showsNotifications {
@@ -52,14 +66,14 @@ struct EditorNotificationOverlay: View {
                 ScrollView {
                     VStack(spacing: 8) {
                         ForEach(center.toasts) { item in
-                            EditorNotificationCard(item: item, center: center)
+                            notificationCard(item)
                         }
                     }
                     .padding(.all, 20)
                 }
                 .frame(
                     width: min(width + 40, max(0, size.width - 16)),
-                    height: center.toasts.isEmpty ? 0 : min(height, Float(center.toasts.count) * 150 + 40)
+                    height: center.toasts.isEmpty ? 0 : min(height, toastHeight)
                 )
             }
         }
@@ -131,7 +145,7 @@ struct EditorNotificationOverlay: View {
                 if center.notifications.isEmpty {
                     Text(L10n.text("No notifications")).padding(.all, 12)
                 }
-                ForEach(center.notifications) { item in EditorNotificationCard(item: item, center: center) }
+                ForEach(center.notifications) { item in notificationCard(item) }
             } else {
                 if displayedActivities.isEmpty {
                     Text(L10n.text("No active work")).padding(.all, 12)
@@ -212,6 +226,180 @@ struct EditorNotificationCard: View {
         .onHover { center.setHovered(item.id, $0) }
         .onDisappear { center.setHovered(item.id, false) }
         .accessibilityIdentifier("AdaEditor.Notification.\(item.id)")
+    }
+}
+
+private struct EditorRecoveryCard: View {
+    let model: EditorViewModel
+    let center: EditorNotificationCenter
+    let item: EditorNotification
+    let recovery: EditorProjectRecovery
+    let width: Float
+    @Environment(\.theme) private var theme
+    @State private var copied = false
+    @State private var hoveredAction: String?
+
+    private var running: Bool { model.retryingFailure === recovery }
+    private var local: Bool { recovery.belongs(to: model) }
+    private var needsCopy: Bool {
+        if case .failed = model.agent.currentConnectionState {
+            return true
+        }
+        return !local || !model.agent.settings.configuration.enabled || model.agent.currentConnectionState == .disconnected
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(running ? "\u{E863}" : "\u{E000}")
+                    .font(AdaEditorMaterialSymbolFont.font(size: 18))
+                    .foregroundColor(running ? theme.editorColors.controlInfo : theme.editorColors.controlDestructive)
+                Text([L10n.tr(item.source.rawValue), item.projectName].compactMap { $0 }.joined(separator: " · "))
+                    .font(.system(size: 11)).lineLimit(1)
+                Spacer()
+                Text(item.createdAt.formatted(date: .omitted, time: .shortened)).font(.system(size: 11))
+                if !item.isRead {
+                    EditorTweakIconButton(icon: "\u{E5CA}", title: L10n.tr("Mark read"), identifier: "AdaEditor.Recovery.Read.\(item.id)") {
+                        center.markRead(item.id)
+                    }
+                }
+                EditorTweakIconButton(icon: "\u{E5CD}", title: L10n.tr("Close"), identifier: "AdaEditor.Notification.Close.\(item.id)") {
+                    center.dismiss(item.id)
+                }
+            }
+            Text(running ? L10n.tr("Retrying project operation") : recovery.failure.title)
+                .font(.system(size: 14))
+            Text(message).font(.system(size: 12))
+            if !local {
+                copy
+            } else if width < 325 || (needsCopy && width < 375) {
+                primary
+                HStack(spacing: 6) {
+                    assistant
+                    log
+                }
+                if needsCopy { copy }
+            } else if width < 395 || needsCopy {
+                HStack(spacing: 6) {
+                    primary
+                    assistant
+                }
+                HStack(spacing: 6) {
+                    log
+                    if needsCopy { copy }
+                }
+            } else {
+                HStack(spacing: 6) {
+                    primary
+                    tools
+                }
+            }
+        }
+        .foregroundColor(theme.editorColors.text)
+        .padding(.all, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangleShape(cornerRadius: 8).fill(theme.editorColors.surface))
+        .shadow(color: .black.opacity(0.4), radius: 10, y: 5, shape: .roundedRectangle(cornerRadius: 8))
+        .overlay {
+            if let hint = hoverHint {
+                Text(hint).font(.system(size: 11))
+                    .foregroundColor(theme.editorColors.text)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(RoundedRectangleShape(cornerRadius: 4).fill(theme.editorColors.surfaceElevated))
+                    .allowsHitTesting(false)
+            }
+        }
+        .onMiddleClick { center.dismiss(item.id) }
+        .accessibilityIdentifier("AdaEditor.Notification.\(item.id)")
+    }
+
+    private var hoverHint: String? {
+        switch hoveredAction {
+        case "Agent": L10n.tr("Review a draft before sending it to the assistant")
+        case "Retry": L10n.tr("Retry once with temporary settings")
+        case "Log": L10n.tr("Open the failed command in Build")
+        case "Setup": L10n.tr("Set up AI")
+        case "Copy": L10n.tr("Copy summary")
+        default: nil
+        }
+    }
+
+    private var message: String {
+        if !local {
+            return L10n.tr("Open this notification in the original project window.")
+        }
+        if running {
+            return L10n.tr("Checking the project again with temporary settings.")
+        }
+        return recovery.failure.advice(hasToolset: recovery.option == .visualCpp)
+    }
+
+    @ViewBuilder private var primary: some View {
+        if let option = recovery.option {
+            let title = option == .bypassCache ? "Retry without cache" : "Build with MSVC 14.44"
+            action(running ? "Retrying…" : title, id: "Retry", prominent: true) { recovery.retry(in: model) }
+                .disabled(model.workspaceTask != nil || running)
+                .opacity(model.workspaceTask != nil || running ? 0.55 : 1)
+        }
+    }
+
+    private var tools: some View {
+        HStack(spacing: 6) {
+            assistant
+            log
+            if needsCopy { copy }
+        }
+    }
+
+    @ViewBuilder private var assistant: some View {
+        if !running {
+            action("Fix with AI", id: "Agent", prominent: recovery.option == nil) { recovery.draft(in: model) }
+        }
+    }
+
+    private var log: some View {
+        action("Show log", id: "Log") { recovery.showLog(in: model) }
+    }
+
+    private var copy: some View {
+        HStack(spacing: 6) {
+            action(copied ? "Copied" : "Copy summary", id: "Copy") {
+                copied = EditorPlatformFileActions.copyToClipboard(recovery.failure.request)
+            }
+            if local && !model.agent.settings.configuration.enabled {
+                action("Set up AI", id: "Setup") {
+                    model.showsNotifications = false
+                    model.presentSettings(.agent)
+                }
+            }
+        }
+    }
+
+    private func action(_ key: String, id: String, prominent: Bool = false, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            Text(L10n.tr(key))
+                .font(.system(size: 12))
+                .padding(.horizontal, 9)
+                .frame(minHeight: 28)
+                .background(RoundedRectangleShape(cornerRadius: 5).fill(prominent ? theme.editorColors.blue.opacity(0.3) : theme.editorColors.background))
+                .overlay {
+                    RoundedRectangleShape(cornerRadius: 5).stroke(prominent ? theme.editorColors.blue : theme.editorColors.border, lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
+        }
+        .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
+        .overlay {
+            if hoveredAction == id {
+                RoundedRectangleShape(cornerRadius: 5)
+                    .fill(theme.editorColors.text.opacity(0.10))
+                    .allowsHitTesting(false)
+            }
+        }
+        .onHover { inside in
+            if inside { hoveredAction = id } else if hoveredAction == id { hoveredAction = nil }
+        }
+        .accessibilityLabel(L10n.tr(key))
+        .accessibilityIdentifier("AdaEditor.Recovery.\(id).\(item.id)")
     }
 }
 
