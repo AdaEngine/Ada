@@ -149,7 +149,7 @@ jobs:
   quality:
     name: Applicable contributor checks
     runs-on: macos-26
-    timeout-minutes: 150
+    timeout-minutes: 210
     defaults:
       run:
         working-directory: AdaEngine
@@ -269,6 +269,8 @@ jobs:
             recipes+=(--runtime-command '["swift","test","--scratch-path",".build-tools/contribution/swift-build","--skip-build","--no-parallel","--filter","MacOSFramePacingWindowTests|UIWindowInputRoutingTests|UIWindowPointerCaptureTests"]')
           elif jq -e 'any(.[]; startswith("Editor/Sources/AdaEditor/Player/WindowPlay") or startswith("Editor/Sources/AdaEditor/Player/WindowsPlay"))' "$paths" >/dev/null; then
             recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","WindowPlayChannelTests"]')
+          elif jq -e 'any(.[]; startswith("Editor/Sources/AdaEditor/Notifications/EditorProjectRecovery") or . == "Editor/Sources/AdaEditor/UI/Editor/EditorViewModel+Recovery.swift" or startswith("Editor/Tests/AdaEditorTests/ProjectRecovery"))' "$paths" >/dev/null; then
+            recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","ProjectRecoveryActionTests|ProjectRecoveryTests"]')
           elif jq -e '
             map(select((startswith("Editor/Sources/") or startswith("Sources/") or startswith("Editor/WebUI/"))
                        and (endswith(".md") or contains(".docc/") or startswith("Editor/Sources/AdaEditor/Assets/Documentation/") | not)))

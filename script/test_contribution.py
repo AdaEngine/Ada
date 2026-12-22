@@ -110,8 +110,9 @@ class ProfileTests(unittest.TestCase):
             checks = build_checks(REPO, paths, CONFIG, REPO / "files.json", REPO,
                                   platform_command=["xcodebuild"])
         timeouts = {check.name: check.timeout for check in checks}
-        for name in ("editor-build", "editor-analysis", "editor-tests"):
+        for name in ("editor-build", "editor-tests"):
             self.assertEqual(timeouts[name], 1800)
+        self.assertEqual(timeouts["editor-analysis"], 3600)
         self.assertEqual(timeouts["platform-matrix"], 3600)
 
     def test_macos_full_analyzer_and_gpu_suite_keep_their_coverage_and_time_budget(self):

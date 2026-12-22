@@ -149,9 +149,11 @@ import Testing
             try process.run()
             defer { if process.isRunning { process.terminate() } }
             let address = root.appendingPathComponent("address")
-            for _ in 0..<200 where !FileManager.default.fileExists(atPath: address.path) {
-                try await Task.sleep(for: .milliseconds(10))
+            let deadline = ContinuousClock.now.advanced(by: .seconds(20))
+            while !FileManager.default.fileExists(atPath: address.path), process.isRunning, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
             }
+            try #require(FileManager.default.fileExists(atPath: address.path), "The loopback server did not announce its address.")
             let endpoint = URL(string: try String(contentsOf: address, encoding: .utf8))
             let bridge = EditorAgentMCPStdioBridge(endpoint: endpoint)
             let initialized = await bridge.forward(Data(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}"#.utf8))
@@ -231,8 +233,10 @@ import Testing
                     self.send_response(200)
                     self.end_headers()
             server = HTTPServer(("127.0.0.1", 0), Handler)
-            with open("address", "w") as output:
-                output.write("http://127.0.0.1:" + str(server.server_port) + "/mcp")
+            from pathlib import Path
+            pending_address = Path("address.pending")
+            pending_address.write_text("http://127.0.0.1:" + str(server.server_port) + "/mcp")
+            pending_address.replace("address")
             server.serve_forever()
             """#
     }

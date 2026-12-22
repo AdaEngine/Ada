@@ -17,11 +17,14 @@ struct EditorAdaScriptNativeExportTests {
             engine.appendingPathComponent("Editor/.build/checkouts/gravity-lang"),
             engine.appendingPathComponent(".build/checkouts/gravity-lang"),
         ]
-        let gravity = try #require(gravityCandidates.first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("tools/aot_build.py").path) })
+        let gravitySource = try #require(gravityCandidates.first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("tools/aot_build.py").path) })
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("AdaNativeExport-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root.appendingPathComponent("Sources"), withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: root.appendingPathComponent("Assets"), withIntermediateDirectories: true)
         defer { if ProcessInfo.processInfo.environment["ADA_AOT_EXPORT_PROOF_DIR"] == nil { try? FileManager.default.removeItem(at: root) } }
+        // The exporter builds the compiler in place when the checkout has no binary.
+        let gravity = root.appendingPathComponent("gravity-lang", isDirectory: true)
+        try FileManager.default.copyItem(at: gravitySource.resolvingSymlinksInPath(), to: gravity)
         var project = try ProjectSystem.createDefaultProject(at: root, buildSystem: .adaScript)
         project.runtime.entry.view = nil
         project.runtime.entry.scene = "Scene.ascn"
@@ -42,10 +45,11 @@ struct EditorAdaScriptNativeExportTests {
         )
         var model = EditorSceneModel.default(projectName: "Native export")
         let target = try #require(model.entities.first)
-        model.animations = [EditorAnimationClip(name: "Camera move", targetEntityID: target.id, duration: 1, repeatMode: .pingPong,
-            tracks: [EditorAnimationTrack(property: .positionX, keyframes: [
-                EditorAnimationKeyframe(time: 0, value: 0, curveToNext: .cubicInOut), EditorAnimationKeyframe(time: 1, value: 10)
-            ])])]
+        let track = EditorAnimationTrack(property: .positionX, keyframes: [
+            EditorAnimationKeyframe(time: 0, value: 0, curveToNext: .cubicInOut),
+            EditorAnimationKeyframe(time: 1, value: 10)
+        ])
+        model.animations = [EditorAnimationClip(name: "Camera move", targetEntityID: target.id, duration: 1, repeatMode: .pingPong, tracks: [track])]
         try model.encodedYAML().write(to: root.appendingPathComponent("Assets/Scene.ascn"), atomically: true, encoding: .utf8)
         let modernShader = "@fragment fn main() -> @location(0) vec4f { return vec4f(1); }"
         for name in ["material.wesl", "material.frag.wgsl"] {
@@ -68,9 +72,11 @@ struct EditorAdaScriptNativeExportTests {
         #expect(manifest.contains("https://github.com/AdaEngine/Ada.git"))
         #expect(!manifest.contains(engine.path))
         #expect(!manifest.contains(gravity.path))
+        #expect(!manifest.contains(gravitySource.path))
         let rebuildScript = try String(contentsOf: result.appendingPathComponent("script/build_and_run.sh"), encoding: .utf8)
         #expect(!rebuildScript.contains(engine.path))
         #expect(!rebuildScript.contains(gravity.path))
+        #expect(!rebuildScript.contains(gravitySource.path))
         #expect(!rebuildScript.contains("ADAENGINE_DISABLE_SWAN"))
         let library = result.appendingPathComponent("Sources/GameplayNative/libada_game.a")
         let before = try Data(contentsOf: library)

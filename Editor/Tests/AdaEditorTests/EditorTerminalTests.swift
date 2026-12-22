@@ -1,8 +1,8 @@
+@testable import AdaEditor
 import AdaEngine
 import Foundation
 import SwiftTerm
 import Testing
-@testable import AdaEditor
 
 @Suite(.serialized)
 struct EditorTerminalTests {
@@ -32,12 +32,12 @@ struct EditorTerminalTests {
         #if os(Windows)
         session.send("echo TERMINAL_OK && cd\r")
         #else
-        session.send("printf 'TERMINAL_OK\\n'; pwd\r")
+        session.send("printf 'TERMINAL_%s\\n' OK; basename \"$PWD\"\r")
         #endif
         var output = ""
         for _ in 0..<300 {
             try await Task.sleep(for: .milliseconds(20))
-            output = String(decoding: session.terminal.getBufferAsData(), as: UTF8.self)
+            output = String(bytes: session.terminal.getBufferAsData(), encoding: .utf8) ?? ""
             if output.contains("TERMINAL_OK"), output.contains(root.lastPathComponent) { break }
         }
         #expect(output.contains("TERMINAL_OK"))

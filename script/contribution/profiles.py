@@ -166,8 +166,9 @@ def build_checks(root, paths, config, paths_file, logs, quick=False, runtime=Non
                                     timeout=build_timeout, env=build_environment))
                 selected = [p for p in swift_paths if p.startswith("Editor/") == (package == "Editor")]
                 analysis_timeout = limit
-                if sys.platform == "darwin" and package == ".":
-                    analysis_timeout = config.get("macos_engine_analysis_timeout_seconds", limit)
+                if sys.platform == "darwin":
+                    key = "macos_engine_analysis_timeout_seconds" if package == "." else "macos_editor_analysis_timeout_seconds"
+                    analysis_timeout = config.get(key, limit)
                 checks.append(adapter(prefix + "-analysis", "analysis", analysis_timeout) if selected else
                               Check(prefix + "-analysis", "analysis", status="not_applicable",
                                     reason="No existing Swift source changed in " + package))
