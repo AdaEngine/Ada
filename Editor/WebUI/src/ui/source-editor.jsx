@@ -14,6 +14,7 @@ import {
   highlightActiveLine,
   highlightActiveLineGutter,
   drawSelection,
+  tooltips,
   keymap,
 } from "@codemirror/view";
 import { defaultKeymap, indentWithTab } from "@codemirror/commands";
@@ -27,6 +28,9 @@ import {
 } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 import { adaScript } from "../adascript.js";
+import { api } from "../../assets/agent-contract.json";
+import { completionExtension } from "../completion.js";
+import "./completion.css";
 import { studio } from "./state.js";
 import { currentLanguage } from "../localization.js";
 import { mapTextSelection, textChanges } from "../collab/text-session.js";
@@ -34,6 +38,12 @@ import {
   editorLanguageExtensions,
   refreshEditorLanguage,
 } from "../editor-language.js";
+
+const adaCompletions = completionExtension("AdaScript", (state, explicit) => {
+  const pos = state.selection.main.head;
+  const [provider] = state.languageDataAt("studioSuggestions", pos);
+  return provider?.(state.doc.toString(), pos, explicit, api) ?? null;
+});
 
 const setPeerCarets = StateEffect.define();
 const peerCarets = StateField.define({
@@ -189,6 +199,9 @@ export function SourceEditor({
           indentUnit.of("  "),
           highlightSelectionMatches(),
           adaScript,
+          path?.toLowerCase().endsWith(".ada")
+            ? [tooltips({ parent: document.body }), adaCompletions]
+            : [],
           syntaxHighlighting(colors),
           keymap.of([
             {
