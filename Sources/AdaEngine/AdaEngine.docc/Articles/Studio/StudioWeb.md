@@ -208,6 +208,18 @@ form control or HUD point instead. Only a model with vision receives the picture
 **Credits.** With Ada AI selected, the header shows your remaining credits; open
 it for usage and the renewal date.
 
+### Complete AdaScript in the browser
+
+Open an editable `.ada` file in **Code**. Type `Math.cl` and choose `clamp` with **Enter**, **Tab**, a click or a tap. The editor inserts the call and places the caret between its parentheses. Try this line in a system's update method.
+
+```adascript
+var dt = Math.clamp(context.deltaTime, 0.0, 0.05);
+```
+
+Type two characters to see matching names, or press **Ctrl+Space** to open the list. Arrow keys move the selection. **Escape** closes the list. Undo reverses the insertion in one edit. Type `@qu` to find `@query` or type `input.` after declaring `@res var input: Input;` to see input actions.
+
+Suggestions come from the browser's engine API and the current file, including local variables and functions. An unknown receiver has no member list. Run the project to check types and behavior. Suggestions do not contact an AI provider.
+
 ## Work together
 
 A session lets admitted collaborators edit the same source file and follow each

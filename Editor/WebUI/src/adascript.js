@@ -1,4 +1,5 @@
 import { StreamLanguage } from "@codemirror/language";
+import { adaSuggestions } from "./adascript-completion.js";
 
 // AdaScript's Gravity grammar plus the engine's public annotation syntax.
 const keywords = new Set(
@@ -63,6 +64,8 @@ export const adaScriptParser = {
   indent: (state, textAfter, context) =>
     Math.max(0, state.depth - (/^\s*}/.test(textAfter) ? 1 : 0)) * context.unit,
   languageData: {
+    studioSuggestions: (...args) =>
+      adaSuggestions(adaScriptParser, keywords, ...args),
     commentTokens: { line: "//", block: { open: "/*", close: "*/" } },
     closeBrackets: { brackets: ["(", "[", "{", '"', "'"] },
   },

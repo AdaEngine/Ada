@@ -1,0 +1,69 @@
+.cm-tooltip.source-completion {
+  z-index: 100;
+  font:
+    13px/1.55 "Cascadia Code",
+    Consolas,
+    monospace;
+  width: min(25rem, calc(100vw - 32px));
+  border: 1px solid #494b52;
+  border-radius: 0.45rem;
+  color: #e9e9ed;
+  background: #202124;
+  padding: 4px;
+  box-shadow: 0 6px 21px #0006;
+}
+.source-completion [role="listbox"] {
+  position: relative;
+  max-height: min(10rem, 26vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.source-completion button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 4px 9px;
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  min-height: 30px;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 0.3rem;
+  overflow-wrap: anywhere;
+}
+.source-completion button small {
+  color: #b9c9de;
+  font-size: inherit;
+}
+.source-completion button[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 25%, var(--panel));
+  border-color: var(--accent);
+}
+.source-completion button:hover {
+  background-color: #42454e;
+}
+.source-completion button:active {
+  background-color: #514d74;
+}
+.source-completion p {
+  margin: 4px 0 0;
+  border-top: 1px solid #ffffff24;
+  padding: 6px 9px 3px;
+  color: #d5d6df;
+  font:
+    0.8rem/1.35 Inter,
+    "Segoe UI",
+    Arial,
+    sans-serif;
+  max-height: 4.7rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+@media (pointer: coarse) {
+  .source-completion button {
+    min-height: 44px;
+  }
+}

@@ -1,0 +1,5 @@
+# AdaScript completion
+
+Use the approved interaction from Studio. Share the CodeMirror state, menu layout and keyboard commands between languages. In the standalone branch ship the shared menu and the AdaScript provider. In the integrated local Playground also wire the WESL provider. Use the exported api field of the engine contract at bundle time. Do not fetch a separate catalog. Filter internal names, strings and comments, recognize known receivers and the current draft. Deliver one CodeMirror transaction to Studio's normal text and collaboration path. Keep local help and syntax data scoped to the source language.
+
+Test the actual API, cursor ranges and ignored contexts before implementation, then check history, role and mobile behavior in a running web editor. Verify existing collaboration and contract tests and the build. Update StudioWeb, linked from AdaEngine.md, check the worked Math example and regenerate offline documentation. Record TDD and request independent review before publishing.
