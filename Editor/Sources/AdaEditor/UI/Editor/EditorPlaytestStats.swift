@@ -254,7 +254,8 @@ private enum EditorPlaytestProcessMemory {
         return status == KERN_SUCCESS ? UInt64(info.resident_size) : nil
         #elseif os(Linux)
         guard let stat = try? String(contentsOfFile: "/proc/self/statm", encoding: .utf8),
-              let resident = stat.split(whereSeparator: \.isWhitespace).dropFirst().first.flatMap(UInt64.init) else {
+              let residentField = stat.split(whereSeparator: \.isWhitespace).dropFirst().first,
+              let resident = UInt64(String(residentField)) else {
             return nil
         }
         let pageSize = getpagesize()
