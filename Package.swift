@@ -14,6 +14,7 @@ let isHeadlessCIEnabled = ProcessInfo.processInfo.environment["ADAENGINE_HEADLES
     .map { enabledEnvironmentValues.contains($0.lowercased()) } == true
 
 let isAndroidBuildEnabled = ProcessInfo.processInfo.environment["ADAENGINE_ANDROID"] == "1"
+let validatesContributorSwiftContexts = ProcessInfo.processInfo.environment["ADAENGINE_CONTRIBUTOR_SWIFT_CONTEXTS"] == "1"
 let enginePackageDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
 let sagaCheckoutPath: String? = {
     if let overridePath = ProcessInfo.processInfo.environment["ADAENGINE_SAGA_PACKAGE_PATH"], !overridePath.isEmpty {
@@ -875,7 +876,9 @@ if isWebExportEnabled {
             "AdaWebExportPlugin"
         ])
     )
+}
 
+if isWebExportEnabled || validatesContributorSwiftContexts {
     targets.append(
         .executableTarget(
             name: "AdaShaderTranspilerTool",
@@ -972,14 +975,21 @@ targets.append(.testTarget(
 ))
 
 #if os(Linux)
-targets += [
-    .testTarget(
-        name: "AdaPlatformTests",
-        dependencies: ["AdaApp", "AdaPlatform", "AdaECS", "AdaInput", "AdaRender", "AdaUI", "AdaUtils", "Math", "X11"],
-        swiftSettings: swiftSettings
-    ),
-]
+let includesLinuxPlatformTests = true
+#else
+let includesLinuxPlatformTests = validatesContributorSwiftContexts
 #endif
+
+if includesLinuxPlatformTests {
+    targets.append(.testTarget(
+        name: "AdaPlatformTests",
+        dependencies: [
+            "AdaApp", "AdaPlatform", "AdaECS", "AdaInput", "AdaRender", "AdaUI", "AdaUtils", "Math",
+            .target(name: "X11", condition: .when(platforms: [.linux])),
+        ],
+        swiftSettings: swiftSettings
+    ))
+}
 
 #if os(Android) || os(Linux)
 targets.append(.testTarget(name: "AdaEngineEmbeddableTests", dependencies: ["AdaEngineEmbeddable"]))

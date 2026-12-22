@@ -126,6 +126,17 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(by_name["gpu"].env.get("ADAENGINE_GPU_TEST_FILTER"), "")
         self.assertTrue(by_name["gpu"].required_output)
 
+    def test_macos_analyzer_build_includes_changes_to_optional_swift_targets(self):
+        for path in ("Plugins/AdaWebExportPlugin/AdaWebExportPlugin.swift", "Tests/AdaPlatformTests/LinuxPlatformTests.swift"):
+            with self.subTest(path=path), patch.object(sys, "platform", "darwin"):
+                checks = build_checks(REPO, [path], CONFIG, REPO / "files.json", REPO)
+                by_name = {check.name: check for check in checks}
+                for name in ("swift-build", "swift-tests"):
+                    self.assertEqual(by_name[name].env.get("ADAENGINE_CONTRIBUTOR_SWIFT_CONTEXTS"), "1")
+                self.assertNotIn("ADAENGINE_WEB_EXPORT", by_name["swift-build"].env)
+                self.assertNotIn("ADAENGINE_CONTRIBUTOR_SWIFT_CONTEXTS", by_name["editor-build"].env)
+                self.assertEqual(by_name["swift-analysis"].status, "")
+
     def test_document_change_does_not_build_engine(self):
         checks = build_checks(REPO, ["Documentation/Designs/example.md"], CONFIG, REPO / "files.json", REPO)
         self.assertFalse(any("swift" in check.argv for check in checks))
