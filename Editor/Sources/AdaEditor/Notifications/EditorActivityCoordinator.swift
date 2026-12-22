@@ -123,7 +123,7 @@ final class EditorActivityCoordinator {
         center?.persist()
     }
 
-    func finish(_ id: String, state: EditorOperationActivity.State, detail: String = "") {
+    func finish(_ id: String, state: EditorOperationActivity.State, detail: String = "", resultEvent: EditorNotification? = nil) {
         guard state.isTerminal, let index = all.firstIndex(where: { $0.id == id }), !all[index].state.isTerminal else {
             return
         }
@@ -135,7 +135,9 @@ final class EditorActivityCoordinator {
         backgrounds.removeValue(forKey: id)?.finish(success: state == .completed)
         resolveAttention(id)
         let item = all[index]
-        if item.source != .agent || state != .completed {
+        if let resultEvent {
+            center?.post(resultEvent)
+        } else if item.source != .agent || state != .completed {
             center?
                 .post(
                     .init(

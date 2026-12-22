@@ -11,6 +11,13 @@ final class EditorNotificationCenter {
         )
     )
 
+    var recoveries: [String: EditorProjectRecovery] = [:]
+
+    func resolveRecovery(_ id: String) {
+        recoveries.removeValue(forKey: id)
+        dismiss(id)
+    }
+
     private(set) var notifications: [EditorNotification] = []
     private(set) var toastIDs: [String] = []
     var preferences = EditorNotificationPreferences()
@@ -111,6 +118,7 @@ final class EditorNotificationCenter {
         notifications = Array(notifications.prefix(500))
         let ids = Set(notifications.map(\.id))
         toastIDs.removeAll { !ids.contains($0) }
+        recoveries = recoveries.filter { ids.contains($0.key) }
         expireToasts()
     }
 
@@ -172,6 +180,7 @@ final class EditorNotificationCenter {
 
     func clear() {
         removeDelivered?(notifications.map(\.id))
+        recoveries.removeAll()
         notifications.removeAll()
         toastIDs.removeAll()
         deadlines.removeAll()

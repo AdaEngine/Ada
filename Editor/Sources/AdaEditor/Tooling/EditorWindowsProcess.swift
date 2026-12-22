@@ -1,8 +1,8 @@
 #if os(Windows)
 import Dispatch
 import Foundation
-import WinSDK
 import ucrt
+import WinSDK
 
 /// Console-free process ownership for background tools. Handles are immutable and synchronized by the
 /// Windows kernel. The suspended child joins its job before it can spawn children.
@@ -42,8 +42,15 @@ final class EditorWindowsProcess: Sendable {
         guard InitializeProcThreadAttributeList(startup.lpAttributeList, 1, 0, &attributeBytes) else { throw Self.failure("initialize process attributes") }
         defer { DeleteProcThreadAttributeList(startup.lpAttributeList) }
         let handlesConfigured = inherited.withUnsafeMutableBufferPointer { handles in
-            UpdateProcThreadAttribute(startup.lpAttributeList, 0, DWORD_PTR(0x00020002) /* PROC_THREAD_ATTRIBUTE_HANDLE_LIST */,
-                handles.baseAddress, SIZE_T(handles.count * MemoryLayout<HANDLE?>.stride), nil, nil)
+            UpdateProcThreadAttribute(
+                startup.lpAttributeList,
+                0,
+                DWORD_PTR(0x00020002) /* PROC_THREAD_ATTRIBUTE_HANDLE_LIST */,
+                handles.baseAddress,
+                SIZE_T(handles.count * MemoryLayout<HANDLE?>.stride),
+                nil,
+                nil
+            )
         }
         guard handlesConfigured else { throw Self.failure("restrict inherited handles") }
         startup.StartupInfo.cb = DWORD(MemoryLayout<STARTUPINFOEXW>.size)
@@ -52,7 +59,11 @@ final class EditorWindowsProcess: Sendable {
         startup.StartupInfo.hStdInput = inherited[0]
         startup.StartupInfo.hStdOutput = inherited[1]
         startup.StartupInfo.hStdError = inherited[2]
-        var command = Array(([executable.path] + arguments).map(Self.quote).joined(separator: " ").utf16) + [0]
+        // cmd treats forward slashes in its own unquoted argv[0] as options.
+        let program = executable.lastPathComponent.lowercased() == "cmd.exe"
+            ? executable.path.replacingOccurrences(of: "/", with: "\\")
+            : executable.path
+        var command = Array(([program] + arguments).map(Self.quote).joined(separator: " ").utf16) + [0]
         let variables = environment.sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }
         var environmentBlock = Array(variables.map { "\($0.key)=\($0.value)" }.joined(separator: "\0").utf16) + [0, 0]
         var processInfo = PROCESS_INFORMATION()
@@ -65,8 +76,7 @@ final class EditorWindowsProcess: Sendable {
         }
         guard created, let handle = processInfo.hProcess, let thread = processInfo.hThread else { throw Self.failure("launch background process") }
         defer { CloseHandle(thread) }
-        do { tree = superviseTree ? try EditorWindowsProcessTree(processIdentifier: Int32(bitPattern: processInfo.dwProcessId)) : nil }
-        catch {
+        do { tree = superviseTree ? try EditorWindowsProcessTree(processIdentifier: Int32(bitPattern: processInfo.dwProcessId)) : nil } catch {
             TerminateProcess(handle, 1)
             CloseHandle(handle)
             throw error
@@ -103,7 +113,9 @@ final class EditorWindowsProcess: Sendable {
     static func quote(_ argument: String) -> String {
         // WSL parses its own command line and treats quoted options as Linux
         // commands. Quote only arguments that need it, as the Windows CRT does.
-        if !argument.isEmpty, !argument.contains(where: { $0.isWhitespace || $0 == "\"" }) { return argument }
+        if !argument.isEmpty, !argument.contains(where: { $0.isWhitespace || $0 == "\"" }) {
+            return argument
+        }
         var result = "\""
         var backslashes = 0
         for character in argument {

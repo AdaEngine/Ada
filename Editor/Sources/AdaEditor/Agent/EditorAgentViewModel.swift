@@ -420,12 +420,16 @@ final class EditorAgentViewModel {
         guard let store else {
             return
         }
+        let firstSession = activeSession == nil
         rememberSessionDraft()
         let session = try await store.createSession()
         activeSession = session
         sessions = try await store.listSessions()
         selectedSkillIDs = []
-        restoreSessionDraft()
+        // Project recovery can prefill the composer before the first session exists.
+        if !firstSession || prompt.isEmpty {
+            restoreSessionDraft()
+        }
         sessionConfiguration = .empty
         connectionState = .disconnected
         if connectAutomatically {
