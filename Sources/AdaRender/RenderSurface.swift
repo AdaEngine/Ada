@@ -5,7 +5,6 @@
 //  Created by v.prusakov on 9/10/21.
 //
 
-import AdaUtils
 
 #if WASM && canImport(JavaScriptKit)
     import JavaScriptKit

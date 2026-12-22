@@ -5,13 +5,11 @@
 //  Created by v.prusakov on 10/25/21.
 //
 
-import AdaUtils
 import Foundation
 #if WASM && canImport(JavaScriptKit)
 import JavaScriptKit
 #endif
 import Math
-import OrderedCollections
 
 /// Global information about buffer index.
 public enum GlobalBufferIndex {

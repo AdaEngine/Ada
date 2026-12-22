@@ -683,6 +683,25 @@ class AdapterTests(RepositoryFixture):
         self.assertIn(str((self.root / caller).resolve()), included)
         self.assertNotIn(str((self.root / inactive).resolve()), included)
 
+    def test_swiftlint_ignores_interleaved_linker_output_when_selecting_toolchain(self):
+        toolchain = "/Applications/Swift Test.xctoolchain"
+        compiler = f'"{toolchain}/usr/bin/swiftc"'
+        joined = "/Applications/XcodeDefault.xctoolchain/usr/bin/clang -L /tmp/modules"
+        joined += '/Applications/XcodeDefault.xctoolchain/usr/bin/swiftc -V'
+        log = f"{compiler} -c Sources/Example.swift\n{joined}\n"
+        with patch("sys.platform", "darwin"):
+            environment = adapters.swiftlint_analyzer_environment(log)
+        self.assertIsNotNone(environment)
+        self.assertEqual(environment["XCODE_DEFAULT_TOOLCHAIN_OVERRIDE"], toolchain)
+
+    def test_swiftlint_uses_the_compiled_module_name_for_swiftpm_plugins(self):
+        driver = '/Swift.xctoolchain/usr/bin/swiftc -lPackagePlugin "/Test Project/Plugin.swift" -o "/Build/ExportPlugin"'
+        frontend = '/Swift.xctoolchain/usr/bin/swift-frontend -frontend -c "/Test Project/Plugin.swift" -module-name ExportPlugin'
+        already_named = driver + " -module-name ExportPlugin"
+        unobserved = driver.replace("/Build/ExportPlugin", "/Build/UnbuiltPlugin")
+        log = f"{driver}\n{frontend}\n{already_named}\n{unobserved}"
+        self.assertEqual(adapters.swiftlint_plugin_commands(log), [already_named])
+
     def test_swiftlint_does_not_accept_same_basename_as_compiler_evidence(self):
         changed = "Sources/Inactive/Changed.swift"
         active = "Sources/Probe/Changed.swift"
