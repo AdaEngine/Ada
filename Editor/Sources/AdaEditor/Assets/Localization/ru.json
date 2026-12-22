@@ -1,4 +1,12 @@
 {
+  "World Space": "В пространстве",
+  "Width (m)": "Ширина (м)",
+  "Height (m)": "Высота (м)",
+  "Points per Meter": "Точек на метр",
+  "Billboard": "Ориентация",
+  "Face Camera": "К камере",
+  "Depth Test": "Проверка глубины",
+  "Overlay": "Поверх сцены",
   "API endpoint": "Адрес API",
   "OpenAI compatible": "Совместимый с OpenAI",
   "Anthropic compatible": "Совместимый с Anthropic",

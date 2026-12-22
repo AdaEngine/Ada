@@ -29,6 +29,18 @@ its current object as `item`. View state survives reordering by ID. A UI node
 includes another `.ui`, with explicit input and action mappings. Open that source
 with **Open UI source**. Include cycles are errors.
 
+## Place UI in a 3D scene
+
+In native Studio, select an entity, add **UI Component** and change **Render Mode** to **World Space**. Choose a .ui document, a native AdaScript View or a registered Swift View. For a script, enter a project path such as `Sources/UI/Hero.ada` and the View identifier. The same script field and action mappings used by overlays work here.
+
+Start with a width of 0.2 m, height of 0.1 m and 1,000 points per metre. This gives the content 200 by 100 layout points. All three numbers must be positive and finite. The texture is limited to 2,048 pixels per side. Use the Transform gizmo to move the centre, rotate the panel or scale the entire assembly. Local +Y points up, +Z goes forward and the front faces −Z. Parenting a panel to a character makes it follow that character.
+
+- **Billboard** set to **Face Camera** rotates the panel toward the active camera while preserving the saved Transform.
+- **Depth Test** lets opaque geometry cover the panel. Turn it off for a marker that must stay visible. A camera target needs matching depth and output dimensions for depth testing.
+- **Interactive** lets a control capture a press. Turn it off for a label. In Edit, click a panel to select its entity. In Play, press and release over a button to run its action. Moving away before release cancels the press.
+
+Save the scene and reopen it in 3D. Check the source path, identifier and project bindings in the console if content is missing. A script that returns a SpatialView can declare several panels relative to the entity. Each attachment then supplies its own size. No additional panel surrounds the group.
+
 ## Runtime
 
 ```swift

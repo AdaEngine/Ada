@@ -214,3 +214,37 @@ Drag the divider or expand the preview across the workbench. Detach it to move t
 ## Host limits
 
 This API is experimental. Use struct views in scene components. Legacy `@view` classes and standalone entry views remain disabled. Check each target host with the intended assets and controls. A portable Studio project ZIP contains editable files. A runnable game also needs a compatible player and its WebAssembly runtime.
+
+## Place a group in world space
+
+Save these views in `Sources/UI/Hero.ada`. In native Studio select **UI Component**, **World Space**, the script and `HeroPanels`. Map `choose` to an @uiAction method on the same entity or register a Swift handler on its scriptBindingContext. Bind `lift` to an exported number to move just the card.
+
+```ada
+struct HeroCard: View {
+    let title: String
+    var body: some View {
+        VStack {
+            Text(title)
+            Button("Choose") { choose() }
+        }
+    }
+}
+
+struct HeroPanels: View {
+    let lift: Float = 0.4
+    var body: some View {
+        SpatialView {
+            Attachment(id: "hero-card") {
+                HeroCard(title: "Knight")
+            }
+            .frame(width: 0.18, height: 0.26)
+            .position(x: 0, y: lift, z: 1)
+            .offset(z: 0.1)
+            .rotation3DEffect(0.25, axis: .x)
+            .billboard(.camera)
+        }
+    }
+}
+```
+
+Use unique IDs within a group. Different entities can reuse the same script. Outer frame, position and offset values use metres. Rotation uses radians with .x, .y or .z. A camera billboard replaces the orientation while facing the viewer. Use .billboard(.none) to keep the authored rotation. Inside the attachment, ordinary AdaUI layout uses points. Set .pointsPerMeter(1000) on the attachment to control the conversion. Select an ordinary View as the source for one panel sized by the inspector. Opening an OS immersive space stays in the host.

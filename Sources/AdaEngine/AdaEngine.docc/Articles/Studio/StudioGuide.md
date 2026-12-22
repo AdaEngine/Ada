@@ -82,6 +82,8 @@ Set launch arguments and environment variables for a local ACP agent in [Agent S
 
 Above AdaScript and Swift declarations, the editor can show the number of source references. Select a count to view its locations and jump to a usage. See [Find references from the code editor](doc:StudioCodeReferenceCounts) for examples and Swift indexing behavior.
 
+To place cards in the viewport, follow [World Space UI](doc:StudioUIScenes#Place-UI-in-a-3D-scene).
+
 To connect a game button or text field to a script on the same entity, follow [UI Scene actions](doc:StudioUIScenes#Bind-a-Button-to-an-AdaScript-method).
 
 ## Work together

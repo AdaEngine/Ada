@@ -1,11 +1,54 @@
 import AdaECS
+import AdaText
 import Math
+
+/// Physical settings stored with a world-space UI component. Transform owns the pose.
+public struct WorldSpaceUI: Sendable, Codable, Hashable {
+    public enum Billboard: String, Codable, Sendable { case none, camera }
+
+    public var width: Float = 0.2
+    public var height: Float = 0.1
+    public var pointsPerMeter: Float = 1000
+    public var billboard: Billboard = .none
+    public var depthTest = true
+    public var interactive = true
+
+    public init() {}
+
+    public var isValid: Bool {
+        [width, height, pointsPerMeter].allSatisfy { $0.isFinite && $0 > 0 }
+            && (width * pointsPerMeter).isFinite && (height * pointsPerMeter).isFinite
+    }
+
+    private enum CodingKeys: String, CodingKey { case width, height, pointsPerMeter, billboard, depthTest, interactive }
+
+    public init(from decoder: any Decoder) throws {
+        self.init()
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        width = try values.decodeIfPresent(Float.self, forKey: .width) ?? width
+        height = try values.decodeIfPresent(Float.self, forKey: .height) ?? height
+        pointsPerMeter = try values.decodeIfPresent(Float.self, forKey: .pointsPerMeter) ?? pointsPerMeter
+        billboard = try values.decodeIfPresent(Billboard.self, forKey: .billboard) ?? billboard
+        depthTest = try values.decodeIfPresent(Bool.self, forKey: .depthTest) ?? depthTest
+        interactive = try values.decodeIfPresent(Bool.self, forKey: .interactive) ?? interactive
+        guard isValid else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Expected positive finite panel dimensions and density."))
+        }
+    }
+}
 
 /// A live AdaUI surface. Attachment placement is in metres, content layout is in points.
 @MainActor
 public struct Attachment {
     public enum Axis { case x, y, z }
-    public let id: AnyHashable
+    public package(set) var id: AnyHashable
+    package var facing: WorldSpaceUI.Billboard = .none
+    package var testsDepth = true
+    package var interactive = true
+    package var sourceID: ObjectIdentifier?
+    package var generation: UInt64 = 0
+    package var scriptIdentity: AnyObject?
+    var supplied: UIView?
     package var size = Size(width: 0.2, height: 0.1)
     package var position = Vector3.zero
     package var rotation = Quat(x: 0, y: 0, z: 0, w: 1)
@@ -47,6 +90,24 @@ public struct Attachment {
         return result
     }
 
+    public func billboard(_ mode: WorldSpaceUI.Billboard) -> Self {
+        var result = self
+        result.facing = mode
+        return result
+    }
+
+    public func depthTest(_ enabled: Bool) -> Self {
+        var result = self
+        result.testsDepth = enabled
+        return result
+    }
+
+    public func allowsHitTesting(_ enabled: Bool) -> Self {
+        var result = self
+        result.interactive = enabled
+        return result
+    }
+
     public func parent(_ entity: Entity) -> Self {
         var result = self
         result.owner = entity
@@ -67,6 +128,13 @@ public struct Attachment {
                 rotation.x, rotation.y, rotation.z, rotation.w
             ].allSatisfy(\.isFinite)
     }
+}
+
+/// An AdaScript spatial root is expanded by its world-space owner, before ordinary layout.
+package struct SpatialGroup: View {
+    package let make: @MainActor () throws -> [Attachment]
+    package init(make: @escaping @MainActor () throws -> [Attachment]) { self.make = make }
+    package var body: some View { Text("SpatialView requires World Space") }
 }
 
 @resultBuilder

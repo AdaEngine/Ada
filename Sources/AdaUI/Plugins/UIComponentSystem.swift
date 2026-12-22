@@ -83,6 +83,9 @@ extension UIComponentSystem {
         globalTransform: GlobalTransform,
         deltaTime: TimeInterval
     ) {
+        guard component.behaviour != .worldSpace else {
+            return
+        }
         let view: UIView
         do {
             let runtime = entity.world?.getResource(UIComponentRuntimeResource.self)?.runtime
@@ -101,6 +104,8 @@ extension UIComponentSystem {
         }
 
         switch behaviour {
+        case .worldSpace:
+            return
         case .overlay:
             if let window = windowManager
                 .windowManager

@@ -18,6 +18,7 @@ import Math
 public struct UIViewUniform: Resource {
     public var viewProjectionMatrix: Transform3D = .identity
     private var bufferedViews = FrameUniformCache3D<GlobalViewUniform>()
+    var panelPass = WorldPanelPass()
 
     public init() {}
 
@@ -58,12 +59,14 @@ public struct UIRenderNode: RenderNode {
     @ResMut<GlassBackgroundTexture>
     private var glassBackground
 
+    private let spatialOnly: Bool
     private let isWindowOverlay: Bool
     public let inputResources: [RenderSlot]
 
     public init() { self.init(isWindowOverlay: false) }
 
-    init(isWindowOverlay: Bool) {
+    init(isWindowOverlay: Bool, spatialOnly: Bool = false) {
+        self.spatialOnly = spatialOnly
         self.isWindowOverlay = isWindowOverlay
         self.inputResources = isWindowOverlay ? [] : [RenderSlot(name: InputNode.view, kind: .entity)]
     }
@@ -78,19 +81,20 @@ public struct UIRenderNode: RenderNode {
         var activeViews: [Entity.ID] = []
         query.forEach { _, _, _, _, source in activeViews.append(source.entityId) }
         uiViewUniform.retainViews(activeViews)
+        uiViewUniform.panelPass.uniforms.retainViews(activeViews)
     }
 
     public func execute(
         context: inout Context,
         renderContext: AdaRender.RenderContext
     ) async throws -> [AdaRender.RenderSlotValue] {
-        if let targets = context.world.getResource(SpatialUITargets.self) {
-            guard !targets.textures.isEmpty else {
+        if spatialOnly, let targets = context.world.getResource(SpatialUITargets.self) {
+            guard !targets.textures.isEmpty || !targets.draws.isEmpty else {
                 return []
             }
             var rendered = false
             try query.forEach { entity, camera, _, _, source in
-                guard camera.isActive, !rendered else {
+                guard camera.isActive, !rendered, !targets.textures.isEmpty else {
                     return
                 }
                 rendered = true
@@ -127,6 +131,22 @@ public struct UIRenderNode: RenderNode {
                 }
                 buffer.retainUIGeometry(leases)
                 buffer.commit()
+            }
+            if !targets.draws.isEmpty {
+                query.forEach { _, camera, target, uniform, source in
+                    guard camera.isActive else {
+                        return
+                    }
+                    uiViewUniform.panelPass.drawPanels(
+                        targets.draws,
+                        target: target,
+                        camera: camera,
+                        uniform: uniform,
+                        view: source.entityId,
+                        context: renderContext,
+                        device: renderDevice.renderDevice
+                    )
+                }
             }
             return []
         }

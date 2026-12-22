@@ -155,3 +155,26 @@ manager, acquires only its own drawable, and stops when SwiftUI dismantles the v
 `ImmersiveGarden` demonstrates this split with an AdaUI tools panel and the original
 `GardenWorkspace`. This validates the bridge; it does not yet port the full Ada Studio
 application or all native panel controls to visionOS.
+
+## Load panels from scene entities
+
+Install the UI runtime in the same world that owns the board. A script uses a project-relative path under Sources. A .ui source uses the resource root.
+
+```swift
+@MainActor
+func installLabel(in world: World, project: URL, board: Entity) {
+    let runtime = UIComponentRuntime(resourceRoot: project.appendingPathComponent("Assets"))
+    runtime.enableAdaScript(sourceRoot: project)
+    world.insertResource(UIComponentRuntimeResource(runtime))
+    let label = world.spawn("Label")
+    board.addChild(label)
+    label.components[Transform.self] = Transform(position: [0, 0.25, 0])
+    var ui = UIComponent(source: .init(kind: .script, path: "Sources/UI/Hero.ada",
+                                        identifier: "HeroPanels"), behaviour: .worldSpace)
+    ui.placement.depthTest = true
+    ui.scriptBindingContext?.on("choose") { _ in print("Chosen") }
+    label.components[UIComponent.self] = ui
+}
+```
+
+Call this once from the SpatialView setup closure. Reuse an existing runtime when installing more panels. ImmersiveSpace discovers components automatically and shares retained textures and a single billboard pose across both eyes. A custom offscreen camera host can install `ScenePanelPlugin()` after the camera, render world and UI plugins. DefaultPlugins already includes it. Pointer routing uses the highest render order active camera. Scene ray occlusion uses opaque CPU mesh triangles, so custom shader displacement and alpha masks can differ from GPU results. See [World Space in Studio](doc:StudioUIScenes#Place-UI-in-a-3D-scene).

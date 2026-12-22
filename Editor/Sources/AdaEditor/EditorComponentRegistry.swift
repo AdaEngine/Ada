@@ -753,6 +753,28 @@ extension EditorComponentRegistry {
         }
     )
 
+    static let worldUIFields: [EditorComponentField] = {
+        func number(_ key: String, _ label: String, _ value: Double) -> EditorComponentField {
+            var field = EditorComponentField(key: key, label: label, kind: .float)
+            field.minimumValue = 0.000001
+            field.defaultValue = .double(value)
+            return field
+        }
+        var facing = EditorComponentField(key: "billboard", label: "Billboard", kind: .enumeration(["none", "camera"]))
+        facing.enumerationLabels = ["none": "None", "camera": "Face Camera"]
+        facing.defaultValue = .string("none")
+        var depth = EditorComponentField(key: "depthTest", label: "Depth Test", kind: .bool)
+        depth.defaultValue = .bool(true)
+        var interactive = EditorComponentField(key: "interactive", label: "Interactive", kind: .bool)
+        interactive.defaultValue = .bool(true)
+        return [
+            number("width", "Width (m)", 0.2),
+            number("height", "Height (m)", 0.1),
+            number("pointsPerMeter", "Points per Meter", 1000),
+            facing, depth, interactive
+        ]
+    }()
+
     private static let uiComponentDescriptor = EditorComponentDescriptor(
         typeName: EditorBuiltInComponentType.uiComponent,
         displayName: "UI Component",
@@ -762,12 +784,18 @@ extension EditorComponentRegistry {
         fields: [
             .init(key: "kind", label: "Source", kind: .enumeration(["ui", "script", "swiftView"])),
             .init(key: "path", label: "UI / AdaScript file", kind: .string),
+            {
+                var mode = EditorComponentField(key: "behaviour", label: "Render Mode", kind: .enumeration(["overlay", "default", "worldSpace"]))
+                mode.enumerationLabels = ["overlay": "Overlay", "default": "Default", "worldSpace": "World Space"]
+                mode.defaultValue = .string("overlay")
+                return mode
+            }()
+        ] + worldUIFields + [
             .init(key: "identifier", label: "View identifier", kind: .string),
             .init(key: "contextName", label: "Data context", kind: .string),
             .init(key: "inputs", label: "Inputs (JSON)", kind: .string),
             .init(key: "scriptBindings", label: "Script field bindings", kind: .string),
-            .init(key: "scriptActions", label: "Script action bindings", kind: .string),
-            .init(key: "behaviour", label: "Behaviour", kind: .enumeration(["overlay", "default"])),
+            .init(key: "scriptActions", label: "Script action bindings", kind: .string)
         ],
         makeDefaultPayload: {
             [
@@ -776,20 +804,7 @@ extension EditorComponentRegistry {
             ]
         },
         decode: { payload in
-            let inputsText = payload["inputs"]?.stringValue ?? "{}"
-            let inputs = try JSONDecoder().decode([String: UIValue].self, from: Data(inputsText.utf8))
-            let bindings = try JSONDecoder().decode([String: UIScriptFieldBinding].self, from: Data((payload["scriptBindings"]?.stringValue ?? "{}").utf8))
-            let actions = try JSONDecoder().decode([String: UIScriptActionBinding].self, from: Data((payload["scriptActions"]?.stringValue ?? "{}").utf8))
-            let source = UIComponentSource(
-                kind: UIComponentSource.Kind(rawValue: payload["kind"]?.stringValue ?? "ui") ?? .ui,
-                path: payload["path"]?.stringValue ?? "",
-                identifier: payload["identifier"]?.stringValue ?? "",
-                contextName: payload["contextName"]?.stringValue ?? "",
-                inputs: inputs,
-                scriptBindings: bindings,
-                scriptActions: actions
-            )
-            return UIComponent(source: source, behaviour: UIComponent.Behaviour(rawValue: payload["behaviour"]?.stringValue ?? "overlay") ?? .overlay)
+            try JSONDecoder().decode(UIComponent.self, from: JSONEncoder().encode(payload))
         }
     )
 

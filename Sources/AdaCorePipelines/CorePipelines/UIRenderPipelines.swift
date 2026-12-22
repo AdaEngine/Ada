@@ -40,6 +40,10 @@ public struct QuadPipeline: RenderPipelineConfigurator {
     public func configurate(
         with _: RenderPipelineEmptyConfiguration
     ) -> RenderPipelineDescriptor {
+        descriptor()
+    }
+
+    package func descriptor() -> RenderPipelineDescriptor {
         var pipelineDesc = RenderPipelineDescriptor(vertex: shader.asset.requiredShader(for: .vertex))
         pipelineDesc.fragment = shader.asset.getShader(for: .fragment)
         pipelineDesc.debugName = "Quad Pipeline"

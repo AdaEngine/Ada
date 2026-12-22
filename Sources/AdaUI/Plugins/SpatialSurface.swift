@@ -9,7 +9,9 @@ import Math
 package final class SpatialSurface {
     private let host = ViewportUIOverlaySurface()
     private weak var document: UISceneInstance?
-    private let root: UIContainerView<AnyView>
+    private let root: UIView
+    private var sourceID: ObjectIdentifier?
+    private var scriptIdentity: AnyObject?
     package let texture: RenderTexture
     package var size: Size { host.window.frame.size }
     package var id: WindowID { host.window.id }
@@ -26,7 +28,9 @@ package final class SpatialSurface {
             debugLabel: "AdaUI attachment"
         )
         document = (attachment.content.content as? UISceneView)?.session
-        root = UIContainerView(rootView: attachment.content)
+        sourceID = attachment.sourceID
+        scriptIdentity = attachment.scriptIdentity
+        root = attachment.supplied ?? UIContainerView(rootView: attachment.content)
         host.resize(to: texture)
         host.attach(root, entity: entity, world: world)
     }
@@ -34,12 +38,18 @@ package final class SpatialSurface {
     package func update(_ attachment: Attachment) {
         // Live document sessions invalidate their own bindings. A sibling's change
         // or a new pose should not force this panel to be rasterized again.
+        if let sourceID, sourceID == attachment.sourceID,
+           scriptIdentity === attachment.scriptIdentity {
+            return
+        }
+        sourceID = attachment.sourceID
+        scriptIdentity = attachment.scriptIdentity
         let next = (attachment.content.content as? UISceneView)?.session
         if let next, next === document {
             return
         }
         document = next
-        root.updateRootView(attachment.content)
+        (root as? UIContainerView<AnyView>)?.updateRootView(attachment.content)
     }
 
     private func mouse(_ phase: MouseEvent.Phase, at point: Point) -> MouseEvent {
@@ -61,6 +71,18 @@ package final class SpatialSurface {
 
 /// A revision is consumed once even when the host extracts the render world for each eye.
 package struct SpatialUIFrame: Resource {
+    package struct Draw: Sendable {
+        package let texture: RenderTexture
+        package let matrix: Transform3D
+        package let depth: Bool
+        package init(texture: RenderTexture, matrix: Transform3D, depth: Bool) {
+            self.texture = texture
+            self.matrix = matrix
+            self.depth = depth
+        }
+    }
+
+    package var draws: [Draw] = []
     package var revision = 0
     package var targets: [WindowID: RenderTexture] = [:]
     package var contexts: [UIGraphicsContext] = []
@@ -68,37 +90,42 @@ package struct SpatialUIFrame: Resource {
     package init() {}
 }
 
-struct SpatialUITargets: Resource {
+public struct SpatialUITargets: Resource {
+    var draws: [SpatialUIFrame.Draw] = []
+    var contexts: [UIGraphicsContext] = []
+    var active: Set<WindowID> = []
     var textures: [WindowID: RenderTexture] = [:]
 }
 
 @System
 func ExtractSpatialUI(
     _ frame: Extract<Res<SpatialUIFrame>>,
-    _ contexts: ResMut<ExtractedUIContexts>,
     _ targets: ResMut<SpatialUITargets>,
-    _ build: ResMut<UIRenderBuildState>,
     _ items: ResMut<RenderItems<UITransparentRenderItem>>,
     _ cache: ResMut<UILayerDrawCache>,
     _ revision: Local<Int> = 0
 ) {
     let source = frame()
     targets.textures.removeAll(keepingCapacity: true)
-    contexts.contexts.removeAll(keepingCapacity: true)
-    build.needsRebuild = false
+    targets.contexts.removeAll(keepingCapacity: true)
+    targets.draws = source.draws
     guard revision.wrappedValue != source.revision else {
         return
     }
     revision.wrappedValue = source.revision
-    items.items.removeAll { item in item.windowId.map { !source.active.contains($0) } ?? false }
-    cache.entries = cache.entries.filter { $0.value.windowId.map(source.active.contains) ?? true }
+    let retired = targets.active.subtracting(source.active)
+    if !retired.isEmpty {
+        items.items.removeAll { $0.windowId.map(retired.contains) == true }
+        cache.entries = cache.entries.filter { $0.value.windowId.map(retired.contains) != true }
+    }
+    targets.active = source.active
     targets.textures = source.targets
-    contexts.contexts.append(contentsOf: source.contexts)
-    build.needsRebuild = !source.contexts.isEmpty
+    targets.contexts = source.contexts
 }
 
 package struct SpatialUIPlugin: Plugin {
-    package init() {}
+    let camera: Bool
+    package init(camera: Bool = false) { self.camera = camera }
 
     @MainActor
     package func setup(in app: AppWorlds) {
@@ -107,14 +134,19 @@ package struct SpatialUIPlugin: Plugin {
             return
         }
         ViewportUIOverlayPlugin.installPipelines(in: render)
-        UIPlugin.installRenderResources(in: render)
+        if render.getResource(UIViewUniform.self) == nil {
+            UIPlugin.installRenderResources(in: render)
+            render.addSystem(UIRenderPreparingSystem.self, on: .prepare)
+                .addSystem(UIRenderTesselationSystem.self, on: .update)
+        }
         render.insertResource(SpatialUITargets())
             .addSystem(ExtractSpatialUISystem.self, on: .extract)
-            .addSystem(UIRenderPreparingSystem.self, on: .prepare)
-            .addSystem(UIRenderTesselationSystem.self, on: .update)
         let graph = render.getRefResource(RenderGraph.self)
         let node: RenderNodeLabel = "SpatialAdaUI"
-        graph.wrappedValue.addNode(UIRenderNode(isWindowOverlay: true), by: node)
+        graph.wrappedValue.addNode(UIRenderNode(isWindowOverlay: true, spatialOnly: true), by: node)
         graph.wrappedValue.addNodeEdge(from: .cameraRender, to: node)
+        if camera, app.main.getResource(ViewportUIOverlay.self) != nil {
+            graph.wrappedValue.addNodeEdge(from: node, to: "ViewportUIOverlay")
+        }
     }
 }

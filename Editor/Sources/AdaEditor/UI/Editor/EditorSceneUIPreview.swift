@@ -45,7 +45,7 @@ struct EditorSceneUIPreview {
         }.compactMap { entity in
             guard
                 let editorID = editorIDsByEntityID[entity.id],
-                let component = entity.components[UIComponent.self],
+                let component = entity.components[UIComponent.self], component.behaviour != .worldSpace,
                 let matrix = viewportModel.previewMatrix(for: editorID),
                 let view = try? component.resolveView(runtime: runtime)
             else {
