@@ -148,7 +148,7 @@ struct EditorBottomPanel: View {
 
     private var outputLog: some View {
         LazyVStack(
-            viewModel.activeOutputTab == "Output" && viewModel.activeLogSource == "Game" ? viewModel.gameLogLines : viewModel.outputLines,
+            viewModel.activeOutputTab == "Output" && viewModel.activeLogSource == "Game" ? viewModel.gameLogLines : (viewModel.recoveryLog ?? viewModel.outputLines),
             alignment: .leading,
             spacing: 6,
             estimatedRowHeight: 19,

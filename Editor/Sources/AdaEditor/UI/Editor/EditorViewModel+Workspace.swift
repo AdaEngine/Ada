@@ -441,6 +441,7 @@ extension EditorViewModel {
     }
 
     func selectOutputTab(_ tab: String) {
+        recoveryLog = nil
         if tab == "Debug" {
             presentDebugger()
             return
@@ -450,6 +451,7 @@ extension EditorViewModel {
     }
 
     func clearOutput() {
+        recoveryLog = nil
         outputLines.removeAll()
         pendingWorkspaceStandardOutput = ""
         pendingWorkspaceStandardError = ""

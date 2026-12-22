@@ -75,10 +75,13 @@ enum SwiftToolchainLocator {
     private static func runCapture(executable: String, arguments: [String]) async -> String? {
         #if os(Windows)
             let result = await EditorProcessRunner().run(EditorProcessCommand(
-                executablePath: executable, arguments: arguments,
+                executablePath: executable,
+                arguments: arguments,
                 workingDirectory: URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
             ))
-            guard result.succeeded else { return nil }
+            guard result.succeeded else {
+                return nil
+            }
             return result.standardOutput.split(whereSeparator: \Character.isNewline).first.map(String.init)
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         #elseif os(macOS) || os(Linux)
@@ -417,11 +420,22 @@ actor SwiftPMBuildProgressTracker {
                     await output(EditorProcessOutputEvent(stream: stream, text: text))
                 }
             }
-            return String(decoding: collected, as: UTF8.self)
+            if let text = String(bytes: collected, encoding: .utf8) {
+                return text
+            }
+            // A bounded capture can start in a partial scalar. Keep the remaining
+            // diagnostics and replace malformed sequences with U+FFFD.
+            var repaired = String()
+            _ = transcode(collected.makeIterator(), from: UTF8.self, to: UTF32.self, stoppingOnError: false) { value in
+                repaired.unicodeScalars.append(Unicode.Scalar(value) ?? "\u{FFFD}")
+            }
+            return repaired
         }
 
         private func stopProcess(_ id: UUID) {
-            guard let process = activeProcesses[id], process.superviseTree else { return }
+            guard let process = activeProcesses[id], process.superviseTree else {
+                return
+            }
             process.stop()
         }
 
@@ -551,7 +565,7 @@ struct SwiftPMBootstrapResult: Equatable, Sendable {
     var diagnostics: [EditorDiagnostic]
 
     var succeeded: Bool {
-        resolveResult.succeeded && describeResult.succeeded
+        failedStep == nil
     }
 }
 
@@ -649,7 +663,9 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
     }
 
     nonisolated func makeCommand(
-        _ kind: SwiftPMCommandKind, projectURL: URL, toolchain: SwiftToolchain,
+        _ kind: SwiftPMCommandKind,
+        projectURL: URL,
+        toolchain: SwiftToolchain,
         buildSettings: EditorBuildExportConfiguration
     ) -> EditorProcessCommand {
         let project = try? ProjectSystem.loadProject(at: projectURL)
@@ -707,18 +723,27 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
             let output = URL(fileURLWithPath: outputPath, relativeTo: projectURL).standardizedFileURL
             let sdk = buildSettings.value("ADA_WEB_SWIFT_SDK", for: .web)
             return EditorWindowsBuildWorker.webCommand(
-                package: projectURL, output: output, product: target, engineRoot: root, gravityRoot: nil,
+                package: projectURL,
+                output: output,
+                product: target,
+                engineRoot: root,
+                gravityRoot: nil,
                 swift: buildSettings.swiftExecutable(for: .web) ?? "",
                 sdk: sdk.isEmpty ? "swift-6.3.2-RELEASE_wasm" : sdk,
-                configuration: configuration ?? "debug", serve: serve, environment: environment)
+                configuration: configuration ?? "debug",
+                serve: serve,
+                environment: environment
+            )
         }
         #endif
-        return EditorProcessCommand(
+        var command = EditorProcessCommand(
             executablePath: buildSettings.swiftExecutable(for: platform) ?? toolchain.swiftExecutablePath,
             arguments: arguments,
             workingDirectory: projectURL,
             environment: environment
         )
+        EditorRecoveryOption.current?.apply(to: &command)
+        return command
     }
 
     func bootstrap(projectURL: URL) async -> SwiftPMBootstrapResult {
@@ -927,7 +952,9 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
     }
 
     func referenceSourceFilesDidChange(_ files: [URL], projectURL: URL) async {
-        guard projectURL.standardizedFileURL == sourceWorkspaceURL else { return }
+        guard projectURL.standardizedFileURL == sourceWorkspaceURL else {
+            return
+        }
         if files.contains(where: { $0.pathExtension.lowercased() == "swift" }) {
             indexedSwiftWorkspace = nil
             swiftSourceRevision &+= 1
@@ -1033,7 +1060,9 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
             gravityWorkspace.setReferenceBuffers(live)
             return adaReferenceGroups(fileURL: fileURL, text: text)
         case .swift, .packageManifest:
-            guard let sourceLines else { return [] }
+            guard let sourceLines else {
+                return []
+            }
             return await swiftReferenceGroups(fileURL: fileURL, language: language, text: text, buffers: buffers, sourceLines: sourceLines)
         default:
             return []
@@ -1060,9 +1089,11 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
                     let content = contents[target.uri] ?? gravityWorkspace.referenceText(for: target.uri).map(ReferenceSourceText.init) else { return nil }
                 contents[target.uri] = content
                 return Self.reference(
-                    uri: target.uri, url: url,
+                    uri: target.uri,
+                    url: url,
                     range: SourceKitLSPClient.editorRange(fromLSPRange: Self.referenceRange(target.range), inLines: content.lines),
-                    content: content, workspace: sourceWorkspaceURL
+                    content: content,
+                    workspace: sourceWorkspaceURL
                 )
             }
             let range = SourceKitLSPClient.editorRange(fromLSPRange: Self.referenceRange(group.range), inLines: current.lines)
@@ -1073,7 +1104,9 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
     private func swiftReferenceGroups(
         fileURL: URL, language: EditorSourceLanguage, text: String, buffers: [EditorSourceBuffer], sourceLines: Range<Int>?
     ) async -> [EditorReferenceGroup] {
-        guard let client = sourceKitClient else { return [] }
+        guard let client = sourceKitClient else {
+            return []
+        }
         let workspace = sourceWorkspaceURL
         let revision = swiftSourceRevision
         let hasDirtySwiftFile = buffers.contains {
@@ -1089,7 +1122,9 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
             let current = ReferenceSourceText(text)
             var contents = [currentPath: current]
             for declaration in declarations {
-                guard !Task.isCancelled, sourceWorkspaceURL == workspace else { return [] }
+                guard !Task.isCancelled, sourceWorkspaceURL == workspace else {
+                    return []
+                }
                 let location = declaration.range.start
                 let references: [EditorSourceReference]
                 if declaration.isLocal {
@@ -1120,7 +1155,8 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
                     }
                 }
                 groups.append(EditorReferenceGroup(
-                    name: declaration.name, declaration: declaration.range,
+                    name: declaration.name,
+                    declaration: declaration.range,
                     locations: references.filter { $0.filePath != currentPath || $0.range.start != location }
                 ))
             }
@@ -1141,8 +1177,12 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
         } ?? url.lastPathComponent
         let lines = content.lines
         return EditorSourceReference(
-            uri: uri, filePath: path, range: range, projectPath: relative,
-            sourceLine: lines.indices.contains(range.start.line) ? lines[range.start.line] : nil, contentHash: content.hash
+            uri: uri,
+            filePath: path,
+            range: range,
+            projectPath: relative,
+            sourceLine: lines.indices.contains(range.start.line) ? lines[range.start.line] : nil,
+            contentHash: content.hash
         )
     }
 

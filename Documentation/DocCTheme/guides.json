@@ -128,7 +128,8 @@
     "topic": "StudioAdaScriptLint"
   },
   "Editor/Documentation/Notifications.md": {
-    "topic": "StudioNotifications"
+    "topic": "StudioNotifications",
+    "offline": "Notifications"
   },
   "Editor/Documentation/NumberInput.md": {
     "topic": "StudioNumberInput"
