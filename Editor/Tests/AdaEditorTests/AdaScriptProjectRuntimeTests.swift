@@ -31,7 +31,7 @@ struct AdaScriptProjectRuntimeTests {
 
         let viewModel = EditorViewModel(
             project: EditorProjectReference(name: "MedievalArena", path: projectURL.path),
-            selectedRunDestination: .macOS
+            selectedRunDestination: .linux
         )
         viewModel.runSelectedTarget()
         for _ in 0..<300 where windowManager.shownWindowCount == 0 {
@@ -81,8 +81,8 @@ struct AdaScriptProjectRuntimeTests {
             }
         }
 
-        // The Windows destination launches a player process, covered by test_windows_window_play.py.
-        let viewModel = EditorViewModel(project: project, selectedRunDestination: .macOS)
+        // Use the portable in-process path. The macOS and Windows destinations launch separate players.
+        let viewModel = EditorViewModel(project: project, selectedRunDestination: .linux)
         viewModel.runSelectedTarget()
         #expect(viewModel.workspaceStatus == .running("Build AdaScript Project"))
 
@@ -151,7 +151,6 @@ private final class AdaScriptRuntimeTestWindowManager: UIWindowManager {
     override func getMouseMode() -> Input.MouseMode { mouseMode }
     override func setCursorImage(for _: Input.CursorShape, texture _: Texture2D?, hotspot _: Vector2) {}
     override func updateCursor() {}
-
 
     private(set) var closedWindowCount = 0
     private(set) var shownWindowCount = 0

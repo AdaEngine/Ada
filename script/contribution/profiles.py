@@ -139,7 +139,12 @@ def build_checks(root, paths, config, paths_file, logs, quick=False, runtime=Non
                       Check("swift-lint", "style", status="not_applicable", reason="No existing Swift source changed"))
         if not quick:
             packages = (["."] if "swift" in profiles else []) + ["Editor"]
+            optional_swift_roots = ("Plugins/AdaWebExportPlugin/", "Tests/AdaPlatformTests/")
+            root_build_environment = {}
+            if sys.platform == "darwin" and any(path.startswith(optional_swift_roots) for path in swift_paths):
+                root_build_environment["ADAENGINE_CONTRIBUTOR_SWIFT_CONTEXTS"] = "1"
             for package in packages:
+                build_environment = root_build_environment if package == "." else {}
                 prefix = "editor" if package == "Editor" else "swift"
                 limit = config.get("macos_editor_timeout_seconds", timeout) if sys.platform == "darwin" and prefix == "editor" else timeout
                 build_timeout = config.get("windows_swift_build_timeout_seconds", limit) if sys.platform == "win32" else limit
@@ -157,15 +162,18 @@ def build_checks(root, paths, config, paths_file, logs, quick=False, runtime=Non
                         test_timeout = timeout * 2
                 else:
                     test_options = ["--parallel"]
-                checks.append(Check(prefix + "-build", "analysis", ["swift", "build", "--build-tests", "-v", *jobs, *common], timeout=build_timeout))
+                checks.append(Check(prefix + "-build", "analysis", ["swift", "build", "--build-tests", "-v", *jobs, *common],
+                                    timeout=build_timeout, env=build_environment))
                 selected = [p for p in swift_paths if p.startswith("Editor/") == (package == "Editor")]
                 analysis_timeout = limit
-                if sys.platform == "darwin" and package == ".":
-                    analysis_timeout = config.get("macos_engine_analysis_timeout_seconds", limit)
+                if sys.platform == "darwin":
+                    key = "macos_engine_analysis_timeout_seconds" if package == "." else "macos_editor_analysis_timeout_seconds"
+                    analysis_timeout = config.get(key, limit)
                 checks.append(adapter(prefix + "-analysis", "analysis", analysis_timeout) if selected else
                               Check(prefix + "-analysis", "analysis", status="not_applicable",
                                     reason="No existing Swift source changed in " + package))
-                checks.append(Check(prefix + "-tests", "tests", ["swift", "test", *test_options, *jobs, *common], tests=True, timeout=test_timeout))
+                checks.append(Check(prefix + "-tests", "tests", ["swift", "test", *test_options, *jobs, *common],
+                                    tests=True, timeout=test_timeout, env=build_environment))
     if "web" in profiles:
         selected = [str(root / p) for p in paths if p.startswith("Editor/WebUI/")
                     and Path(p).suffix in (".js", ".jsx", ".mjs", ".ts", ".tsx", ".css") and (root / p).is_file()]

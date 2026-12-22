@@ -110,8 +110,9 @@ class ProfileTests(unittest.TestCase):
             checks = build_checks(REPO, paths, CONFIG, REPO / "files.json", REPO,
                                   platform_command=["xcodebuild"])
         timeouts = {check.name: check.timeout for check in checks}
-        for name in ("editor-build", "editor-analysis", "editor-tests"):
+        for name in ("editor-build", "editor-tests"):
             self.assertEqual(timeouts[name], 1800)
+        self.assertEqual(timeouts["editor-analysis"], 3600)
         self.assertEqual(timeouts["platform-matrix"], 3600)
 
     def test_macos_full_analyzer_and_gpu_suite_keep_their_coverage_and_time_budget(self):
@@ -125,6 +126,17 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(by_name["gpu"].timeout, 3600)
         self.assertEqual(by_name["gpu"].env.get("ADAENGINE_GPU_TEST_FILTER"), "")
         self.assertTrue(by_name["gpu"].required_output)
+
+    def test_macos_analyzer_build_includes_changes_to_optional_swift_targets(self):
+        for path in ("Plugins/AdaWebExportPlugin/AdaWebExportPlugin.swift", "Tests/AdaPlatformTests/LinuxPlatformTests.swift"):
+            with self.subTest(path=path), patch.object(sys, "platform", "darwin"):
+                checks = build_checks(REPO, [path], CONFIG, REPO / "files.json", REPO)
+                by_name = {check.name: check for check in checks}
+                for name in ("swift-build", "swift-tests"):
+                    self.assertEqual(by_name[name].env.get("ADAENGINE_CONTRIBUTOR_SWIFT_CONTEXTS"), "1")
+                self.assertNotIn("ADAENGINE_WEB_EXPORT", by_name["swift-build"].env)
+                self.assertNotIn("ADAENGINE_CONTRIBUTOR_SWIFT_CONTEXTS", by_name["editor-build"].env)
+                self.assertEqual(by_name["swift-analysis"].status, "")
 
     def test_document_change_does_not_build_engine(self):
         checks = build_checks(REPO, ["Documentation/Designs/example.md"], CONFIG, REPO / "files.json", REPO)
@@ -671,6 +683,25 @@ class AdapterTests(RepositoryFixture):
         self.assertIn(str((self.root / changed).resolve()), included)
         self.assertIn(str((self.root / caller).resolve()), included)
         self.assertNotIn(str((self.root / inactive).resolve()), included)
+
+    def test_swiftlint_ignores_interleaved_linker_output_when_selecting_toolchain(self):
+        toolchain = "/Applications/Swift Test.xctoolchain"
+        compiler = f'"{toolchain}/usr/bin/swiftc"'
+        joined = "/Applications/XcodeDefault.xctoolchain/usr/bin/clang -L /tmp/modules"
+        joined += '/Applications/XcodeDefault.xctoolchain/usr/bin/swiftc -V'
+        log = f"{compiler} -c Sources/Example.swift\n{joined}\n"
+        with patch("sys.platform", "darwin"):
+            environment = adapters.swiftlint_analyzer_environment(log)
+        self.assertIsNotNone(environment)
+        self.assertEqual(environment["XCODE_DEFAULT_TOOLCHAIN_OVERRIDE"], toolchain)
+
+    def test_swiftlint_uses_the_compiled_module_name_for_swiftpm_plugins(self):
+        driver = '/Swift.xctoolchain/usr/bin/swiftc -lPackagePlugin "/Test Project/Plugin.swift" -o "/Build/ExportPlugin"'
+        frontend = '/Swift.xctoolchain/usr/bin/swift-frontend -frontend -c "/Test Project/Plugin.swift" -module-name ExportPlugin'
+        already_named = driver + " -module-name ExportPlugin"
+        unobserved = driver.replace("/Build/ExportPlugin", "/Build/UnbuiltPlugin")
+        log = f"{driver}\n{frontend}\n{already_named}\n{unobserved}"
+        self.assertEqual(adapters.swiftlint_plugin_commands(log), [already_named])
 
     def test_swiftlint_does_not_accept_same_basename_as_compiler_evidence(self):
         changed = "Sources/Inactive/Changed.swift"

@@ -111,7 +111,11 @@ export function webAuthoringDocs(contract) {
         heading("Create entities and attach custom components"),
         block(
           "text",
-          "Use editor_components_describe for built-in and source-defined component schemas. Read editor_scene_get immediately before edits; pass its revision to editor_scene_apply. createEntity takes id/name/enabled/parentID/components; addComponent and setComponent take entityID/typeName/payload. Replacement payloads retain fields you want to keep. Hierarchy changes are atomic and participate in Undo. Required components below must be present on the same entity, except Visibility which renderable components insert automatically. For a new source-defined component, use editor_project_apply to write its declaration and attach it in the SAME transaction; expectedGeneration comes from editor_project_context.",
+          "Use editor_components_describe for built-in and source-defined component schemas. Read editor_scene_get immediately before edits; pass its revision to editor_scene_apply. createEntity takes id/name/enabled/parentID/components; addComponent and setComponent take entityID/typeName/payload. Replacement payloads retain fields you want to keep. Hierarchy changes are atomic and participate in Undo. Required components below must be present on the same entity, except Visibility which renderable components insert automatically.",
+        ),
+        block(
+          "text",
+          "Read the current generation with editor_project_context, then submit the declaration in files and the scene edit in operations to editor_project_apply with expectedGeneration. For createEntity, use the stable component ID as the key in components. For addComponent, set typeName to the stable ID and put the component fields in payload. Read WebSceneComponents#script-defined-components-declaration-stable-id-and-scene-attachment for the declaration and serialized payload example.",
         ),
         ...contract.components.flatMap((component) => [
           heading(component.typeName),

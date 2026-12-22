@@ -5,8 +5,6 @@
 //  Created by v.prusakov on 9/10/21.
 //
 
-import AdaUtils
-
 #if WASM && canImport(JavaScriptKit)
     import JavaScriptKit
 #endif
@@ -26,6 +24,17 @@ public protocol RenderSurface {
         var xlibDisplay: UnsafeMutableRawPointer { get }
         var xlibWindow: UInt64 { get }
         var xlibWindowLifetime: any Sendable { get }
+    }
+
+    @MainActor
+    package protocol LinuxWaylandRenderSurface: RenderSurface {
+        var display: UInt { get }
+        var surface: UInt { get }
+        var nativeLifetime: any Sendable { get }
+        var canAcquireDrawable: @Sendable () -> Bool { get }
+        var preparePresentation: @Sendable () -> Bool { get }
+        var cancelPresentation: @Sendable () -> Void { get }
+        var attachmentFailed: @MainActor @Sendable (any Error) -> Void { get }
     }
 #endif
 

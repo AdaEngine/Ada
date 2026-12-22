@@ -89,7 +89,13 @@
 
         @MainActor
         func destroyWindow(_ windowId: WindowID) throws {
-            windows.withLock { _ = $0.removeValue(forKey: windowId) }
+            let window = windows.withLock { $0.removeValue(forKey: windowId) }
+            window?.retire { _ in }
+        }
+
+        @MainActor
+        func detachCanvas(_ canvas: JSObject) {
+            _ = host.detachCanvas?(canvas)
         }
 
         @MainActor

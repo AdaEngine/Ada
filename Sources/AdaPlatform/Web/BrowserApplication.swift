@@ -73,8 +73,7 @@
         private var isRunning = false
         private var isFrameUpdateInFlight = false
         private var animationFrame: (id: Double, callback: JSOneshotClosure)?
-        private var frameInterval: Double?
-        private var nextUpdateTime: Double?
+        private var pacing = BrowserFramePacing()
 
         init(appWorlds: AppWorlds) {
             self.appWorlds = appWorlds
@@ -96,8 +95,7 @@
                 animationFrame.callback.release()
                 self.animationFrame = nil
             }
-            frameInterval = nil
-            nextUpdateTime = nil
+            pacing = BrowserFramePacing()
         }
 
         private func scheduleNextFrame() {
@@ -132,7 +130,8 @@
 
             scheduleNextFrame()
 
-            guard !isFrameUpdateInFlight, shouldUpdate(at: timestamp) else {
+            guard !isFrameUpdateInFlight,
+                  pacing.shouldUpdate(at: timestamp, policy: appWorlds.getResource(ApplicationFramePacing.self)) else {
                 return
             }
 
@@ -140,34 +139,6 @@
             Task { @MainActor in
                 await self.tick()
             }
-        }
-
-        private func shouldUpdate(at timestamp: Double?) -> Bool {
-            guard let timestamp, timestamp.isFinite, let pacing = appWorlds.getResource(ApplicationFramePacing.self) else {
-                frameInterval = nil
-                nextUpdateTime = nil
-                return true
-            }
-            // RAF timestamps are milliseconds. Use the configured fallback rate because browsers
-            // do not provide the display's maximum refresh rate.
-            let interval = 1_000 / Double(max(1, pacing.maximumFramesPerSecond))
-            if frameInterval != interval {
-                frameInterval = interval
-                nextUpdateTime = nil
-            }
-            if let deadline = nextUpdateTime {
-                // Browsers can quantize animation timestamps. Accept small rounding differences
-                // without letting the tolerance consume a significant part of a fast interval.
-                let tolerance = min(2, interval / 4)
-                guard timestamp >= deadline - tolerance else {
-                    return false
-                }
-                // Preserve phase at non-integer refresh ratios and drop missed ticks after a stall.
-                nextUpdateTime = timestamp < deadline + interval ? deadline + interval : timestamp + interval
-            } else {
-                nextUpdateTime = timestamp + interval
-            }
-            return true
         }
 
         private func tick() async {
@@ -187,6 +158,40 @@
                 stop()
                 onFatalError?(error)
             }
+        }
+    }
+
+    /// Preserves the requested update rate on displays whose refresh rate differs from it.
+    struct BrowserFramePacing {
+        private var frameInterval: Double?
+        private var nextUpdateTime: Double?
+
+        mutating func shouldUpdate(at timestamp: Double?, policy: ApplicationFramePacing?) -> Bool {
+            guard let timestamp, timestamp.isFinite, let policy else {
+                frameInterval = nil
+                nextUpdateTime = nil
+                return true
+            }
+            // RAF timestamps are milliseconds. Use the configured fallback rate because browsers
+            // do not provide the display's maximum refresh rate.
+            let interval = 1_000 / Double(max(1, policy.maximumFramesPerSecond))
+            if frameInterval != interval {
+                frameInterval = interval
+                nextUpdateTime = nil
+            }
+            if let deadline = nextUpdateTime {
+                // Browsers can quantize animation timestamps. Accept small rounding differences
+                // without letting the tolerance consume a significant part of a fast interval.
+                let tolerance = min(2, interval / 4)
+                guard timestamp >= deadline - tolerance else {
+                    return false
+                }
+                // Preserve phase at non-integer refresh ratios and drop missed ticks after a stall.
+                nextUpdateTime = timestamp < deadline + interval ? deadline + interval : timestamp + interval
+            } else {
+                nextUpdateTime = timestamp + interval
+            }
+            return true
         }
     }
 #endif

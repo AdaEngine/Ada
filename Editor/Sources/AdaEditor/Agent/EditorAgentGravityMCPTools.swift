@@ -322,6 +322,7 @@ final class EditorAgentScriptDraft {
                 throw Problem("Unsupported source root.")
             }
             let directory = try checkedURL(root, in: base)
+            let directoryComponents = directory.resolvingSymlinksInPath().standardizedFileURL.pathComponents
             var texts: [String: String] = [:]
             var disk: [String: Data] = [:]
             let manager = FileManager.default
@@ -337,7 +338,11 @@ final class EditorAgentScriptDraft {
                     let info = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
                     if info.isSymbolicLink == true { throw Problem("Cannot inspect linked sources.") }
                     guard file.pathExtension.lowercased() == "ada", info.isRegularFile == true else { continue }
-                    let name = file.pathComponents.dropFirst(directory.pathComponents.count).joined(separator: "/")
+                    let fileComponents = file.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+                    guard fileComponents.starts(with: directoryComponents) else {
+                        throw Problem("Cannot inspect sources outside the project source root.")
+                    }
+                    let name = fileComponents.dropFirst(directoryComponents.count).joined(separator: "/")
                     guard project.includesSource(relativePath: name) else { continue }
                     let path = root + "/" + name
                     let safeURL = try checkedURL(path, in: base)

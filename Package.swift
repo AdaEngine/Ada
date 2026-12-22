@@ -14,6 +14,7 @@ let isHeadlessCIEnabled = ProcessInfo.processInfo.environment["ADAENGINE_HEADLES
     .map { enabledEnvironmentValues.contains($0.lowercased()) } == true
 
 let isAndroidBuildEnabled = ProcessInfo.processInfo.environment["ADAENGINE_ANDROID"] == "1"
+let validatesContributorSwiftContexts = ProcessInfo.processInfo.environment["ADAENGINE_CONTRIBUTOR_SWIFT_CONTEXTS"] == "1"
 let enginePackageDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
 let sagaCheckoutPath: String? = {
     if let overridePath = ProcessInfo.processInfo.environment["ADAENGINE_SAGA_PACKAGE_PATH"], !overridePath.isEmpty {
@@ -70,6 +71,8 @@ let isSAGAMetalNativePassEnabled = isSAGAMetalEnabled
 
 // Local compiler development can override the checked-in, patched AdaScript runtime.
 let gravityDevelopmentPath = ProcessInfo.processInfo.environment["ADAENGINE_GRAVITY_PACKAGE_PATH"]
+let madoDevelopmentPath = ProcessInfo.processInfo.environment["ADAENGINE_MADO_PACKAGE_PATH"]
+let madoWindowPlatforms: [Platform] = [.windows, .linux, .android, .wasi]
 let gravityAOTDependencies: [Target.Dependency] = [
     .product(name: "GravityAOT", package: "gravity-lang")
 ]
@@ -460,6 +463,7 @@ var targets: [Target] = [
     .adaTarget(
         name: "AdaPlatform",
         dependencies: [
+            .product(name: "Mado", package: "Mado", condition: .when(platforms: madoWindowPlatforms)),
             .target(name: "X11", condition: .when(platforms: [.linux])),
             .target(name: "CWindowsFileDrop", condition: .when(platforms: [.windows])),
             "AdaUtils",
@@ -478,7 +482,8 @@ var targets: [Target] = [
                 condition: .when(platforms: [.wasi])
             )
         ],
-        swiftSettings: swiftSettings
+        swiftSettings: swiftSettings,
+        linkerSettings: [.linkedLibrary("Comctl32", .when(platforms: [.windows]))]
     ),
     .adaTarget(
         name: "AdaMultiplayer",
@@ -871,7 +876,9 @@ if isWebExportEnabled {
             "AdaWebExportPlugin"
         ])
     )
+}
 
+if isWebExportEnabled || validatesContributorSwiftContexts {
     targets.append(
         .executableTarget(
             name: "AdaShaderTranspilerTool",
@@ -968,10 +975,21 @@ targets.append(.testTarget(
 ))
 
 #if os(Linux)
-targets += [
-    .testTarget(name: "AdaPlatformTests", dependencies: ["AdaPlatform", "AdaECS", "AdaInput", "AdaRender", "AdaUI", "AdaUtils", "Math", "X11"], swiftSettings: swiftSettings),
-]
+let includesLinuxPlatformTests = true
+#else
+let includesLinuxPlatformTests = validatesContributorSwiftContexts
 #endif
+
+if includesLinuxPlatformTests {
+    targets.append(.testTarget(
+        name: "AdaPlatformTests",
+        dependencies: [
+            "AdaApp", "AdaPlatform", "AdaECS", "AdaInput", "AdaRender", "AdaUI", "AdaUtils", "Math",
+            .target(name: "X11", condition: .when(platforms: [.linux])),
+        ],
+        swiftSettings: swiftSettings
+    ))
+}
 
 #if os(Android) || os(Linux)
 targets.append(.testTarget(name: "AdaEngineEmbeddableTests", dependencies: ["AdaEngineEmbeddable"]))
@@ -1532,10 +1550,19 @@ if let sagaPath = sagaCheckoutPath {
     package.dependencies.append(.package(name: "SAGA", path: sagaPath))
 } else {
     // Ordered Metal submission and grouped indexed draws.
-    let sagaRevision = "cc902ef896e1ae14a07a93f1886f1a9515e7b7a0"
+    let sagaRevision = "fce0d53d500106a8ab7f58b37d43cc33bba3fa31"
     package.dependencies.append(.package(
         url: "https://github.com/AdaEngine/SAGA.git",
         revision: sagaRevision
+    ))
+}
+
+if let madoPath = madoDevelopmentPath, !madoPath.isEmpty {
+    package.dependencies.append(.package(name: "Mado", path: madoPath))
+} else {
+    package.dependencies.append(.package(
+        url: "https://github.com/AdaEngine/Mado.git",
+        revision: "336966f3e99fc28978ce388aebdb61669354b2ef"
     ))
 }
 

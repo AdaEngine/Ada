@@ -13,6 +13,7 @@ float ada_android_scale(void);
 const char *ada_android_files_path(void);
 // acquire returns a retained ANativeWindow, released by the render surface owner.
 void *ada_android_acquire_window(void);
+void ada_android_retain_window(void *window);
 void ada_android_release_window(void *window);
 void ada_android_log(const char *message);
 

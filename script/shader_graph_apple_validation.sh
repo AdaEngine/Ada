@@ -157,7 +157,7 @@ PY
     npm install --prefix "$playwright" --no-audit --no-fund playwright-core@1.58.2
     "$playwright/node_modules/.bin/playwright-core" install chromium
     SAGA_PLAYWRIGHT="$playwright/node_modules/playwright-core" \
-      node script/web_golden_saga.mjs "$output/web" --studio-export --actual="$evidence/studio-web.png"
+      node script/web_golden_saga.mjs "$output/web" --studio-export --mado-lifecycle --actual="$evidence/studio-web.png"
     ;;
   *) echo "Unknown Apple validation mode: $check" >&2; exit 2 ;;
 esac

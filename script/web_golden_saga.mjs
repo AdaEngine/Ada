@@ -1,6 +1,6 @@
 // Golden-frame check for the SAGA browser renderer.
 //
-//   node script/web_golden_saga.mjs <web-player-bundle> [--record]
+//   node script/web_golden_saga.mjs <web-player-bundle> [--record] [--mado-lifecycle]
 //   node script/web_golden_saga.mjs <studio-web-bundle> --studio-export [--actual=<png>]
 //   node script/web_golden_saga.mjs <mesh2d-bundle> --mesh2d [--actual=<png>]
 //   node script/web_golden_saga.mjs <physics3d-bundle> --physics3d [--actual=<png>]
@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 const args = process.argv.slice(2);
 const record = args.includes("--record");
 const studioExport = args.includes("--studio-export");
+const madoLifecycle = args.includes("--mado-lifecycle");
 const mesh2D = args.includes("--mesh2d");
 const physics3D = args.includes("--physics3d");
 const components = args.includes("--components");
@@ -81,6 +82,19 @@ try {
         pageErrors.push(error.message);
         console.error("[page]", error.stack);
     });
+    if (madoLifecycle) {
+        await page.addInitScript(() => {
+            const requestFrame = globalThis.requestAnimationFrame.bind(globalThis);
+            globalThis.madoAnimationFrames = 0;
+            globalThis.requestAnimationFrame = callback => {
+                if (!new Error().stack?.includes("/mado-runtime.js:")) return requestFrame(callback);
+                return requestFrame(timestamp => {
+                    globalThis.madoAnimationFrames += 1;
+                    callback(timestamp);
+                });
+            };
+        });
+    }
     await page.goto(`${origin}/index.html?solo=1`);
     const startup = await page.waitForFunction(() => {
         const loader = document.querySelector("#ada-loader[data-state='error']");
@@ -95,6 +109,7 @@ try {
     });
     const startupResult = await startup.jsonValue();
     if (startupResult.error) throw new Error(startupResult.error);
+    if (madoLifecycle) await checkMadoLifecycle(page);
     if (studioExport) {
         const initial = await captureStudioSprite(page);
         await page.setViewportSize({ width: 760, height: 540 });
@@ -157,6 +172,38 @@ try {
     server.close();
 }
 process.exit(failed ? 1 : 0);
+
+async function checkMadoLifecycle(page) {
+    const mount = page.locator("#ada-canvas-root");
+    await mount.locator("canvas[data-mado-window]").waitFor({ state: "visible" });
+    const presented = await mount.evaluate(element => {
+        globalThis.detachedMadoMount = element;
+        const frames = globalThis.__adaSAGAHost.metrics().presentedFrames;
+        element.remove();
+        return frames;
+    });
+    await page.waitForFunction(() => globalThis.__adaSAGAHost.metrics().surfaceSize === null);
+    const idleFrames = await page.evaluate(async () => {
+        // Drain callbacks that were requested before the surface suspended.
+        for (let frame = 0; frame < 2; frame++) {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+        }
+        const start = globalThis.madoAnimationFrames;
+        await new Promise(resolve => setTimeout(resolve, 200));
+        return globalThis.madoAnimationFrames - start;
+    });
+    assert.equal(idleFrames, 0, "Mado kept scheduling frames with its canvas suspended");
+
+    await page.evaluate(() => {
+        document.body.append(globalThis.detachedMadoMount);
+        delete globalThis.detachedMadoMount;
+    });
+    await page.waitForFunction(previous => {
+        const metrics = globalThis.__adaSAGAHost.metrics();
+        return metrics.surfaceSize && metrics.presentedFrames > previous;
+    }, presented);
+    console.log("The Mado canvas stopped scheduling frames while unmounted and presented again after remount.");
+}
 
 async function captureStudioSprite(page) {
     const result = await page.evaluate(async () => {

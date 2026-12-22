@@ -15,7 +15,7 @@ struct EditorLoadingAnimationTests {
         }
     }
 
-    @Test func spinnerAndFooterGeometryChangeAcrossIdleFrames() async throws {
+    @Test func footerAnimationHonorsReducedMotionAcrossIdleFrames() async throws {
         let view = EditorFooter(viewModel: .init(leftItems: [], rightItems: []), activities: [.init(id: "agent", kind: .agent, title: "Working")])
             .frame(width: 1000, height: 80).theme(.adaEditor)
         let container = UIContainerView(rootView: view)
@@ -30,7 +30,8 @@ struct EditorLoadingAnimationTests {
         container.layoutIfNeeded()
         let second = paths(container)
         #expect(first.count == second.count)
-        #expect(zip(first, second).filter { $0 != $1 }.count >= 2)
+        let animatedPaths = EditorFlipLoadingIndicator.reduceMotion ? 1 : 2
+        #expect(zip(first, second).filter { $0 != $1 }.count == animatedPaths)
     }
 
     private func paths<Content: View>(_ container: UIContainerView<Content>) -> [PaintPath] {

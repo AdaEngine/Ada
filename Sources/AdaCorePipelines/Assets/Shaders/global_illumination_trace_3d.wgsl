@@ -239,16 +239,21 @@ fn leaveNeighbours(level: i32, origin: vec3f, normal: vec3f) -> vec3f {
     return origin + normalize(along) * (voxel - clearance);
 }
 
-// Whether another surface faces the receiver closer than the two voxels that the trace steps off it. Checked one,
-// one and a half and two voxels out: a point inside another surface, or one whose field grows back toward the
-// receiver, has that surface in front. A surface beside the receiver, as a wall next to a floor, is left to
-// `leaveNeighbours`: its field grows along the receiver. Behind a thin floor the field grows away from it again,
-// so the nearer points decide.
+// Whether another surface faces the receiver closer than the two voxels that the trace steps off it.
+// A thin blocker can already be opening after a full voxel, so first check for a decreasing negative
+// distance half a voxel out. At one, one and a half, and two voxels, also check whether the field grows
+// back toward the receiver. A surface beside the receiver is left to `leaveNeighbours`: its field grows
+// along the receiver.
 fn facesNearSurface(level: i32, position: vec3f, normal: vec3f) -> bool {
     let voxel = sky.levels[level].w;
     let x = vec3f(voxel, 0.0, 0.0);
     let y = vec3f(0.0, voxel, 0.0);
     let z = vec3f(0.0, 0.0, voxel);
+    let halfStep = normal * (0.5 * voxel);
+    let nearDistance = sceneDistance(level, position + halfStep);
+    if nearDistance < -0.25 * voxel && nearDistance < sceneDistance(level, position) {
+        return true;
+    }
     for (var step = 2; step <= 4; step += 1) {
         let point = position + normal * (0.5 * f32(step) * voxel);
         let distance = sceneDistance(level, point);
@@ -259,9 +264,8 @@ fn facesNearSurface(level: i32, position: vec3f, normal: vec3f) -> bool {
         // receiver can still have negative distance here. Check whether the field is
         // opening along the normal before treating that negative sample as a blocker.
         if distance < -0.25 * voxel {
-            let advance = normal * (0.5 * voxel);
-            let behind = sceneDistance(level, point - advance);
-            let ahead = sceneDistance(level, point + advance);
+            let behind = sceneDistance(level, point - halfStep);
+            let ahead = sceneDistance(level, point + halfStep);
             if distance <= behind || ahead <= distance {
                 return true;
             }

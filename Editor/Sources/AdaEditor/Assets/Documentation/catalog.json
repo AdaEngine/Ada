@@ -1216,7 +1216,7 @@
       },
       {
         "kind": "text",
-        "text": "• AdaEngine 1.1 release guides\n• Building Ada\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Dynamic global illumination\n• Camera Look Presets\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• MetalFX Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• visionOS Immersive Rendering\n• Compile modular WESL shaders\n• Import a Godot sprite shader\n• Write a 2D camera post-effect",
+        "text": "• AdaEngine 1.1 release guides\n• Building Ada\n• Windowing and input\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Dynamic global illumination\n• Camera Look Presets\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• MetalFX Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• visionOS Immersive Rendering\n• Compile modular WESL shaders\n• Import a Godot sprite shader\n• Write a 2D camera post-effect",
         "level": 0,
         "links": [
           {
@@ -1226,6 +1226,10 @@
           {
             "title": "Building Ada",
             "destination": "Building"
+          },
+          {
+            "title": "Windowing and input",
+            "destination": "WindowingAndInput"
           },
           {
             "title": "Contributing to Ada",
@@ -12525,6 +12529,74 @@
       {
         "kind": "text",
         "text": "The baker regenerates WGSL and writes the current archive version. The runtime rejects older GLSL-baked archives\nwith a rebake diagnostic. If a project has only GLSL source, port its stages to WESL first.",
+        "level": 0,
+        "links": []
+      }
+    ]
+  },
+  {
+    "id": "WindowingAndInput",
+    "title": "Windowing and input",
+    "section": "AdaEngine",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Developers/WindowingAndInput.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Use the same Ada window and input APIs on Windows, Linux, Android, and Web.\nMado handles standalone windows and sends their events to AdaEngine.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "import AdaEngine\n\n@main\nstruct WindowExample: App {\n    var body: some AppScene {\n        WindowGroup {\n            Text(\"Hello from Ada\")\n                .foregroundColor(.white)\n                .padding()\n                .background(.black)\n        }\n        .windowMode(.windowed)\n    }\n}",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Run the app on Windows or Linux with `swift run` from the app's package.\nThe window displays the text and follows the desktop window's resize and close\ncontrols. Ada's input resources and AdaUI still receive window-specific\nkeyboard, pointer and text events.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On Linux, use `python ada_tool.py prepare studio` to install the native build\ndependencies. An app launched in a Wayland session uses Wayland automatically.\nIf Wayland initialization fails and an X11 display is available, Ada reports the\nfailure and tries X11. Set `ADAENGINE_LINUX_WINDOW_BACKEND` to `wayland` or `x11`\nto select a backend explicitly. The selected desktop and its compositor\ndetermine capabilities such as absolute placement and pointer constraints.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Run Ada Studio with `python ada_tool.py run studio` after installing its\nnative distribution. It uses the same desktop backend selection as a game.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Android and Web",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Build an Android APK with the usual `Tools/Android/android.py build` command.\nAndroid's `NativeActivity` and system keyboard still control the activity\nlifecycle and text input. Rendering resumes on the new surface when Android\nrecreates it.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use the `export-web` SwiftPM plugin for a web game. Keep `mado-runtime.js` with\nthe exported files when deploying them. The browser host mounts the render\ncanvas in `ada-canvas-root`. Pointer lock and clipboard access depend on browser\npermissions and a user gesture where the browser requires it.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Developing against Mado",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To try a local Mado checkout, set `ADAENGINE_MADO_PACKAGE_PATH` to its absolute\npath before building the app. Ordinary builds resolve Mado from the pinned\nSwiftPM dependency.",
         "level": 0,
         "links": []
       }

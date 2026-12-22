@@ -5,9 +5,10 @@ from collections import Counter
 import importlib.util
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import runpy
+import shlex
 import shutil
 import struct
 import subprocess
@@ -199,9 +200,20 @@ def secrets(root, paths):
 def swiftlint_analyzer_environment(compiler_log):
     if sys.platform != "darwin":
         return None
-    toolchains = set(re.findall(
-        r"""(?m)^\s*["']?(/[^"'\n]+?\.xctoolchain)/usr/bin/swiftc["']?(?=\s)""", compiler_log,
-    ))
+    toolchains = set()
+    for line in compiler_log.splitlines():
+        if ".xctoolchain/usr/bin/swiftc" not in line:
+            continue
+        invocation = shlex.shlex(line, posix=True)
+        invocation.whitespace_split = True
+        try:
+            executable = PurePosixPath(next(invocation, ""))
+        except ValueError:
+            continue
+        if executable.is_absolute() and executable.parts[-3:] == ("usr", "bin", "swiftc"):
+            toolchain = executable.parents[2]
+            if toolchain.suffix == ".xctoolchain":
+                toolchains.add(str(toolchain))
     if len(toolchains) != 1:
         return None
     return {**os.environ, "XCODE_DEFAULT_TOOLCHAIN_OVERRIDE": toolchains.pop()}
@@ -220,6 +232,25 @@ def swiftlint_compiled_sources(root, compiler_log):
         rf"""(?:{prefixes})(?=/((?:Sources|Tests|Tools|Demos|Plugins|Editor)/[^"'\n]*?\.swift)(?=[\s"']|$))""",
         source_arguments,
     ))
+
+
+def swiftlint_plugin_commands(compiler_log):
+    """Make the driver module name explicit for SwiftPM plugin invocations."""
+    module_names = set(re.findall(r" -module-name ([A-Za-z_][A-Za-z_0-9]*)(?=\s|$)", compiler_log))
+    commands = []
+    for line in compiler_log.splitlines():
+        if " -lPackagePlugin " not in line or " -module-name " in line:
+            continue
+        try:
+            arguments = shlex.split(line)
+        except ValueError:
+            continue
+        if not arguments or PurePosixPath(arguments[0]).name != "swiftc" or "-o" not in arguments[:-1]:
+            continue
+        module = PurePosixPath(arguments[arguments.index("-o") + 1]).name
+        if module in module_names:
+            commands.append(f"{line} -module-name {module}")
+    return commands
 
 
 def swiftlint_analysis_coverage(root, output, changed, context):
@@ -282,8 +313,12 @@ def swiftlint(root, paths, mode, logs, package="."):
         if missing:
             print("Compiler log has no compilation commands for changed files: " + ", ".join(missing))
             return 2
-        command += ["--compiler-log-path", str(compiler_log)]
         environment = swiftlint_analyzer_environment(text)
+        plugin_commands = swiftlint_plugin_commands(text)
+        if plugin_commands:
+            compiler_log = Path(logs) / f"{compiler_log.stem}-swiftlint.log"
+            compiler_log.write_text(text + "\n" + "\n".join(plugin_commands) + "\n", encoding="utf-8")
+        command += ["--compiler-log-path", str(compiler_log)]
         # Declaration analysis needs the build's unchanged callers before reporting on changed files.
         rules_block = re.search(r"(?m)^analyzer_rules:\s*\n((?:[ \t]+-[^\n]+\n)+)", original)
         rules = re.findall(r"(?m)^[ \t]+-\s+(\w+)", rules_block[1]) if rules_block else []

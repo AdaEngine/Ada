@@ -173,8 +173,11 @@ struct EditorScenePerformanceRegressionTests {
         coordinator.tick(0.016)
         try await host.update()
         #expect(updates == 0)
-        #expect(app.main.getResource(PreviewFrameCount.self)?.count == 0)
-        #expect(renderProbe.main.getResource(PreviewFrameCount.self)?.count == 0)
+        let inactiveFrameCounts = [
+            app.main.getResource(PreviewFrameCount.self)?.count,
+            renderProbe.main.getResource(PreviewFrameCount.self)?.count
+        ]
+        #expect(inactiveFrameCounts == [0, 0])
         try await app.update()
         #expect(app.main.getResource(PreviewFrameCount.self)?.count == 1)
         #expect(renderProbe.main.getResource(PreviewFrameCount.self)?.count == 1)
@@ -202,17 +205,34 @@ struct EditorScenePerformanceRegressionTests {
     func projectTreeUsesVisibleRows() throws {
         let items = (0..<600).map { index in
             EditorProjectSidebarViewModel.Item(
-                id: "Scene\(index).ascn", disclosure: "", icon: "", title: "Scene\(index).ascn",
-                relativePath: "Scene\(index).ascn", level: 0, isActive: false, isFolder: false, kind: .scene
+                id: "Scene\(index).ascn",
+                disclosure: "",
+                icon: "",
+                title: "Scene\(index).ascn",
+                relativePath: "Scene\(index).ascn",
+                level: 0,
+                isActive: false,
+                isFolder: false,
+                kind: .scene
             )
         }
         let model = EditorProjectSidebarViewModel(items: items, displayMode: .files)
         let selection = HierarchySelection()
         let container = UIContainerView(rootView: EditorProjectSidebar(
-            viewModel: model, projectRootItem: nil, onOpenItem: { selection.id = $0.id },
-            onOpenRawItem: { _ in }, onNewFile: { _ in }, onImportAssets: {}, onDropFiles: { _ in true },
-            onRevealItem: { _ in }, onOpenInDefaultApplication: { _ in }, onOpenInTerminal: { _ in },
-            onFindInFolder: { _ in }, onFindInProjectRoot: {}, onCopyPath: { _, _ in }, onDeleteItem: { _ in }
+            viewModel: model,
+            projectRootItem: nil,
+            onOpenItem: { selection.id = $0.id },
+            onOpenRawItem: { _ in },
+            onNewFile: { _ in },
+            onImportAssets: {},
+            onDropFiles: { _ in true },
+            onRevealItem: { _ in },
+            onOpenInDefaultApplication: { _ in },
+            onOpenInTerminal: { _ in },
+            onFindInFolder: { _ in },
+            onFindInProjectRoot: {},
+            onCopyPath: { _, _ in },
+            onDeleteItem: { _ in }
         ))
         container.frame = Rect(x: 0, y: 0, width: 320, height: 400)
         container.bounds.size = container.frame.size
@@ -270,7 +290,7 @@ struct EditorScenePerformanceRegressionTests {
         #expect(preview.main.getResource(PreviewFrameCount.self)?.count == 3)
     }
 
-    @Test("A fully started game keeps the footer static while unfinished work still animates", arguments: [true, false])
+    @Test("Footer redraws for unfinished work when the motion preference permits animation", arguments: [true, false])
     func completedProgressDoesNotRedrawWorkspace(completed: Bool) async throws {
         let container = UIContainerView(rootView: EditorFooter(
             viewModel: EditorFooterViewModel(),
@@ -282,7 +302,8 @@ struct EditorScenePerformanceRegressionTests {
         _ = container.consumeNeedsDisplayInHierarchy()
         try await Task.sleep(for: .milliseconds(100))
         container.update(0.1)
-        #expect(container.consumeNeedsDisplayInHierarchy() == !completed)
+        let shouldAnimate = !completed && !EditorFlipLoadingIndicator.reduceMotion
+        #expect(container.consumeNeedsDisplayInHierarchy() == shouldAnimate)
     }
 
     @Test("Editor camera preserves authored IBL, background and disabled effects while navigating")
@@ -292,12 +313,11 @@ struct EditorScenePerformanceRegressionTests {
         var authoredCamera = Camera()
         authoredCamera.renderOrder = 5
         authoredCamera.backgroundColor = .red
+        let imageBasedLighting = ImageBasedLighting3D(irradiance: .whiteTexture, specular: .whiteTexture, brdf: .whiteTexture, specularLevels: 2)
         var authored = Environment3D(
             skybox: Skybox3D(isEnabled: false),
             screenSpaceReflection: ScreenSpaceReflection(isEnabled: false),
-            imageBasedLighting: ImageBasedLightingSettings(asset: AssetHandle(ImageBasedLighting3D(
-                irradiance: .whiteTexture, specular: .whiteTexture, brdf: .whiteTexture, specularLevels: 2
-            )), intensity: 0.5, rotation: 0.3),
+            imageBasedLighting: ImageBasedLightingSettings(asset: AssetHandle(imageBasedLighting), intensity: 0.5, rotation: 0.3),
             antiAliasing: .fxaa
         )
         authored.localShadows.maximumLights = 2
@@ -306,11 +326,15 @@ struct EditorScenePerformanceRegressionTests {
         lowerPriority.renderOrder = 1
         let other = world.spawn("Other camera") { lowerPriority; Transform(); Environment3D() }
         let viewport = EditorSceneViewportModel()
-        viewport.attachSceneWorld(world, loadResult: .init(
-            entityCount: 2, warnings: [],
-            entitiesByEditorID: ["camera": sceneCamera.id, "other": other.id],
-            editorIDsByEntityID: [sceneCamera.id: "camera", other.id: "other"]
-        ))
+        viewport.attachSceneWorld(
+            world,
+            loadResult: .init(
+                entityCount: 2,
+                warnings: [],
+                entitiesByEditorID: ["camera": sceneCamera.id, "other": other.id],
+                editorIDsByEntityID: [sceneCamera.id: "camera", other.id: "other"]
+            )
+        )
         viewport.setDisplayMode(.threeD)
         viewport.perspectiveBlend = 1
         viewport.setViewportSize(Size(width: 800, height: 600))
@@ -343,15 +367,22 @@ struct EditorScenePerformanceRegressionTests {
         for index in 0..<539 { _ = model.addEntity(name: "Entity \(index)", parentID: nil) }
         let last = try #require(model.entities.last)
         let document = EditorSceneDocument(
-            id: "scene", title: "Main.ascn", relativePath: "Main.ascn", absolutePath: nil,
-            content: try model.encodedYAML(), sceneModel: model, isDirty: false,
+            id: "scene",
+            title: "Main.ascn",
+            relativePath: "Main.ascn",
+            absolutePath: nil,
+            content: try model.encodedYAML(),
+            sceneModel: model,
+            isDirty: false,
             loadSummary: .init(entityCount: model.entities.count, warnings: [])
         )
         let selection = HierarchySelection()
-        let container = UIContainerView(rootView:
-            EditorSceneHierarchySidebar(
-                document: document, presentation: .embedded,
-                onSelectEntity: { selection.id = $0 }, onToggleEntityExpanded: { _ in }
+        let container = UIContainerView(
+            rootView: EditorSceneHierarchySidebar(
+                document: document,
+                presentation: .embedded,
+                onSelectEntity: { selection.id = $0 },
+                onToggleEntityExpanded: { _ in }
             )
         )
         container.frame = Rect(x: 0, y: 0, width: 320, height: 400)

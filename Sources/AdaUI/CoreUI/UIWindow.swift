@@ -48,7 +48,9 @@ open class UIWindow: UIView {
 
     @_spi(Internal) public var systemWindow: SystemWindow?
 
-    lazy var captionCommandTarget = WindowCaptionCommandTarget(window: self)
+    #if os(Windows)
+        lazy var captionCommandTarget = WindowCaptionCommandTarget(window: self)
+    #endif
     /// Native view containing an embedded panel's overlays, in panel-local coordinates.
     @_spi(Internal) public weak var nativeHostingView: AnyObject?
     @_spi(Internal) public var runtimeCameraEntity: Entity?
@@ -124,7 +126,7 @@ open class UIWindow: UIView {
 
     // A rotating viewport texture needs another presentation, without changing
     // the retained UI commands or re-tessellating the surrounding interface.
-    func setNeedsPresentation() { presentationRequested = true }
+    package func setNeedsPresentation() { presentationRequested = true }
 
     func consumePresentationRequest() -> Bool {
         defer { presentationRequested = false }

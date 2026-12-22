@@ -1,12 +1,29 @@
 {
-  "originHash" : "b49aff0275f73e0dcfb702b4b66a6a7bad773b181ac1660d5efdf7a401458e0f",
+  "originHash" : "52761a8c088d6144258a144a21d0cb8139c5eb4ebda34ed583ff811d29a05311",
   "pins" : [
+    {
+      "identity" : "javascriptkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swiftwasm/JavaScriptKit.git",
+      "state" : {
+        "revision" : "991755e698a7516eac571e6f6a65c04c907ce5ed",
+        "version" : "0.59.0"
+      }
+    },
+    {
+      "identity" : "mado",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/AdaEngine/Mado.git",
+      "state" : {
+        "revision" : "336966f3e99fc28978ce388aebdb61669354b2ef"
+      }
+    },
     {
       "identity" : "saga",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/AdaEngine/SAGA.git",
       "state" : {
-        "revision" : "cc902ef896e1ae14a07a93f1886f1a9515e7b7a0"
+        "revision" : "fce0d53d500106a8ab7f58b37d43cc33bba3fa31"
       }
     },
     {

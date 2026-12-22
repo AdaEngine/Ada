@@ -5,7 +5,9 @@
 
     extension EditorViewModel {
         func runAdaScriptProjectOnWeb(_ settings: AdaProject, artifact: EditorAdaScriptProjectBuildArtifact, at projectURL: URL) {
-            guard workspaceTask == nil else { return }
+            guard workspaceTask == nil else {
+                return
+            }
             stopAdaScriptWebServer()
             let title = "Run AdaScript on Web"
             let activityID = beginWorkspaceActivity(title: title, source: .build)
@@ -15,7 +17,9 @@
             appendOutput("Preparing the AdaScript Web Player…")
 
             workspaceTask = Task { [weak self] in
-                guard let self else { return }
+                guard let self else {
+                    return
+                }
                 do {
                     try Self.validateAdaScriptWebScene(artifact)
                     let template = try await prepareAdaScriptWebPlayerTemplate()
@@ -160,11 +164,12 @@
             else { return false }
             let requiredFiles = [
                 "AdaWebPlayer.wasm", "index.html", "main.js", "runtime.mjs",
-                "bridge-js.js", "browser-wasi-shim/dist/index.js",
+                "bridge-js.js", "browser-wasi-shim/dist/index.js", "mado-runtime.js",
                 "ada-resource-manifest.json", "ada-web-manifest.json", "package.json", "player-lobby.js",
             ]
             return descriptor.runtimeAPI >= StudioRuntimeCapabilities.webPlayerAPI && descriptor.profile == "universal"
                 && descriptor.shaderPipeline == "wesl"
+                && descriptor.windowingHost == "mado"
                 && requiredFiles.allSatisfy { FileManager.default.fileExists(atPath: url.appendingPathComponent($0).path) }
         }
 
@@ -211,6 +216,7 @@
         let runtimeAPI: Int
         let profile: String
         let shaderPipeline: String
+        let windowingHost: String?
     }
 
     private enum AdaScriptWebRunError: LocalizedError {

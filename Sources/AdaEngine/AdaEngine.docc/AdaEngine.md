@@ -142,6 +142,7 @@ For more details and guides, check out the tutorials below.
 
 - <doc:Release110Guides>
 - <doc:Building>
+- <doc:WindowingAndInput>
 - <doc:Contributing>
 - <doc:AdaUIIdentity>
 - <doc:ImageDecoders>

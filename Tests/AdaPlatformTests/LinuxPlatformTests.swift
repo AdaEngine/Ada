@@ -1,7 +1,8 @@
 #if os(Linux)
+    import AdaApp
     import AdaECS
     @_spi(Internal) @testable import AdaInput
-    @testable import AdaPlatform
+    @_spi(Internal) @testable import AdaPlatform
     @_spi(Internal) @testable import AdaRender
     @_spi(Internal) import AdaUI
     import AdaUtils
@@ -13,6 +14,49 @@
     @Suite("Linux platform", .serialized)
     @MainActor
     struct LinuxPlatformTests {
+        @Test(.enabled(if: ProcessInfo.processInfo.environment["ADAENGINE_LINUX_WINDOW_BACKEND"] == "x11"
+            || ProcessInfo.processInfo.environment["ADAENGINE_LINUX_WINDOW_BACKEND"] == "wayland"))
+        func standaloneMadoWindowLifecycle() async throws {
+            try RenderEngine.setupRenderEngine()
+            let app = AppWorlds(main: World())
+            AppPlatformPlugin().setup(in: app)
+            let manager = try #require(Application.shared.windowManager as? LinuxMadoWindowManager)
+            let events = Task { @MainActor in
+                for await event in manager.eventLoop.events { _ = manager.handle(event) }
+            }
+            defer {
+                manager.requestExit()
+                events.cancel()
+            }
+
+            let window = UIWindow(
+                frame: Rect(x: 0, y: 0, width: 640, height: 480),
+                configuration: .init(title: "AdaEngine Mado test", minimumSize: Size(width: 100, height: 100)),
+                windowManager: manager
+            )
+            let native = try #require(window.systemWindow as? LinuxMadoWindow)
+            let usesWayland = ProcessInfo.processInfo.environment["ADAENGINE_LINUX_WINDOW_BACKEND"] == "wayland"
+            #expect(native.handle.isWayland == usesWayland)
+            window.showWindow(makeFocused: false)
+            try await waitFor { window.canDraw }
+            try #require(window.canDraw)
+
+            window.frame.size = Size(width: 700, height: 500)
+            try await waitFor { native.size == Size(width: 700, height: 500) }
+            #expect(native.size == Size(width: 700, height: 500))
+            native.performCaptionAction(.close)
+            try await waitFor { window.systemWindow == nil }
+            #expect(window.systemWindow == nil)
+            #expect(manager.windows.isEmpty)
+        }
+
+        private func waitFor(_ condition: () -> Bool) async throws {
+            let deadline = ContinuousClock.now + .seconds(3)
+            while !condition() && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+        }
+
         @Test func mapsKeyboardAndPointer() {
             #expect(LinuxInput.keyCode(for: UInt(XK_a)) == .a)
             #expect(LinuxInput.keyCode(for: UInt(XK_Left)) == .arrowLeft)

@@ -27,7 +27,8 @@ public enum AdaWebPlayerBundle {
             descriptor.profile == project.profile || descriptor.profile == "universal" else {
             throw AdaWebPlayerProjectError.invalid("The player template is incompatible with this project's runtime API or profile.")
         }
-        for path in ["index.html", "main.js", "AdaWebPlayer.wasm", "runtime.mjs", "bridge-js.js", "browser-wasi-shim/dist/index.js"] {
+        let hostFiles = descriptor.windowingHost == "mado" ? ["mado-runtime.js"] : []
+        for path in ["index.html", "main.js", "AdaWebPlayer.wasm", "runtime.mjs", "bridge-js.js", "browser-wasi-shim/dist/index.js"] + hostFiles {
             guard fileManager.fileExists(atPath: template.appendingPathComponent(path).path) else {
                 throw AdaWebPlayerProjectError.invalid("Incomplete Web Player template: missing \(path).")
             }
@@ -143,6 +144,7 @@ public enum AdaWebPlayerBundle {
     private struct PlayerDescriptor: Decodable {
         let runtimeAPI: Int
         let profile: String
+        let windowingHost: String?
     }
 
     private struct ResourceEntry: Codable {
