@@ -152,7 +152,6 @@ private final class AdaScriptRuntimeTestWindowManager: UIWindowManager {
     override func setCursorImage(for _: Input.CursorShape, texture _: Texture2D?, hotspot _: Vector2) {}
     override func updateCursor() {}
 
-
     private(set) var closedWindowCount = 0
     private(set) var shownWindowCount = 0
     private(set) var shownWindowScenePresentation: UIWindow.ScenePresentation?
