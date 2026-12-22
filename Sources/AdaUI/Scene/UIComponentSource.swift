@@ -39,14 +39,21 @@ public struct UIComponentSource: Codable, Hashable, Sendable {
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        // Studio stores mappings as editable JSON strings in flat component fields.
+        func mapping<Value: Decodable>(_ key: CodingKeys, _: Value.Type) throws -> [String: Value] {
+            if let text = try? container.decode(String.self, forKey: key) {
+                return try JSONDecoder().decode([String: Value].self, from: Data(text.utf8))
+            }
+            return try container.decodeIfPresent([String: Value].self, forKey: key) ?? [:]
+        }
         self.init(
             kind: try container.decodeIfPresent(Kind.self, forKey: .kind) ?? .ui,
             path: try container.decodeIfPresent(String.self, forKey: .path) ?? "",
             identifier: try container.decodeIfPresent(String.self, forKey: .identifier) ?? "",
             contextName: try container.decodeIfPresent(String.self, forKey: .contextName) ?? "",
-            inputs: try container.decodeIfPresent([String: UIValue].self, forKey: .inputs) ?? [:],
-            scriptBindings: try container.decodeIfPresent([String: UIScriptFieldBinding].self, forKey: .scriptBindings) ?? [:],
-            scriptActions: try container.decodeIfPresent([String: UIScriptActionBinding].self, forKey: .scriptActions) ?? [:]
+            inputs: try mapping(.inputs, UIValue.self),
+            scriptBindings: try mapping(.scriptBindings, UIScriptFieldBinding.self),
+            scriptActions: try mapping(.scriptActions, UIScriptActionBinding.self)
         )
     }
 }
@@ -200,12 +207,27 @@ public final class UIComponentRuntime {
 private final class ScriptMount {
     let source: UIComponentSource
     let context: UIBindingContext
-    var root: AnyView
+    var generation: UInt64 = 0
+    var root: AnyView { didSet { generation &+= 1 } }
 
     init(source: UIComponentSource, context: UIBindingContext, root: AnyView) {
         self.source = source
         self.context = context
         self.root = root
+    }
+}
+
+extension AnyView {
+    @MainActor var panelGeneration: UInt64 {
+        if let script = content as? MountedScriptView {
+            return script.mount.generation
+        }
+        return (content as? UISceneView)?.session.contentRevision ?? 0
+    }
+
+    @MainActor package var spatialGroup: SpatialGroup? {
+        let root = (content as? MountedScriptView)?.mount.root ?? self
+        return root.content as? SpatialGroup
     }
 }
 
@@ -235,10 +257,11 @@ final class UIComponentStorage: Sendable {
     let suppliedView: UIView?
     @MainActor private var resolvedView: UIView?
     @MainActor private var runtime: UIComponentRuntime?
+    private let worldSpace: Bool
     @MainActor var scriptData: UIScriptBindingData?
 
     @MainActor func bindingData() -> UIScriptBindingData? {
-        guard let source, (source.kind == .script && source.contextName.isEmpty) || !source.scriptBindings.isEmpty || !source.scriptActions.isEmpty else {
+        guard let source, ((worldSpace || source.kind == .script) && source.contextName.isEmpty) || !source.scriptBindings.isEmpty || !source.scriptActions.isEmpty else {
             return nil
         }
         if let scriptData {
@@ -250,10 +273,12 @@ final class UIComponentStorage: Sendable {
     }
 
     init(view: UIView) {
+        worldSpace = false
         suppliedView = view
         source = nil
     }
-    init(source: UIComponentSource) {
+    init(source: UIComponentSource, worldSpace: Bool) {
+        self.worldSpace = worldSpace
         suppliedView = nil
         self.source = source
     }

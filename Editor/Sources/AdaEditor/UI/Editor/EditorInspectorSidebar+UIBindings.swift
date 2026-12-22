@@ -31,7 +31,7 @@ extension EditorInspectorSidebarViewModel {
         if let context = fields.first(where: { $0.field.key == "contextName" })?.value, !context.isEmpty {
             return "Clear Data context to connect fields on this entity."
         }
-        if let kind = fields.first(where: { $0.field.key == "kind" })?.value, !kind.isEmpty, kind != "ui" {
+        if let kind = fields.first(where: { $0.field.key == "kind" })?.value, !kind.isEmpty, kind != "ui", kind != "script" {
             return "Choose a .ui source to connect script fields."
         }
         return nil
@@ -46,15 +46,35 @@ extension EditorInspectorSidebarViewModel {
     var uiBindingInputNames: [String] { uiBindingInputs.map(\.name) }
 
     func uiBindingInputs(for typeName: String) -> [UIParameter] {
-        guard
-            let path = uiFields(for: typeName).first(where: { $0.field.key == "path" })?.value,
-            let file = uiSceneFiles[path],
-            let source = uiSourceContent?(file) ?? (try? String(contentsOfFile: file, encoding: .utf8)),
-            let document = try? UISceneDocument.decode(source)
-        else {
-            return []
+        uiSourceBindings(for: typeName).inputs
+    }
+
+    func uiSourceBindings(for typeName: String) -> (inputs: [UIParameter], actions: [UIActionSignature]) {
+        let fields = uiFields(for: typeName)
+        func value(_ key: String) -> String {
+            fields.first { $0.field.key == key }?.value ?? ""
         }
-        return document.inputs
+        guard let file = uiSceneFiles[value("path")] else {
+            return ([], [])
+        }
+        if value("kind") == "script" {
+            let directory = URL(fileURLWithPath: file).deletingLastPathComponent()
+            let sources = uiSceneFiles.values.sorted().compactMap { path -> AdaScriptSource? in
+                let url = URL(fileURLWithPath: path)
+                guard url.pathExtension == "ada", url.deletingLastPathComponent() == directory,
+                      url.resolvingSymlinksInPath().deletingLastPathComponent() == directory.resolvingSymlinksInPath(),
+                      let text = uiSourceContent?(path) ?? (try? String(contentsOf: url, encoding: .utf8)) else {
+                    return nil
+                }
+                return AdaScriptSource(path: path, source: text)
+            }
+            return (try? AdaScriptUISource.bindings(in: sources, identifier: value("identifier"))) ?? ([], [])
+        }
+        guard let source = uiSourceContent?(file) ?? (try? String(contentsOfFile: file, encoding: .utf8)),
+              let document = try? UISceneDocument.decode(source) else {
+            return ([], [])
+        }
+        return (document.inputs, document.actions)
     }
 
     var uiScriptFieldOptions: [EditorScriptFieldOption] {

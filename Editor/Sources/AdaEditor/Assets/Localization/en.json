@@ -1,4 +1,12 @@
 {
+  "World Space": "World Space",
+  "Width (m)": "Width (m)",
+  "Height (m)": "Height (m)",
+  "Points per Meter": "Points per Meter",
+  "Billboard": "Billboard",
+  "Face Camera": "Face Camera",
+  "Depth Test": "Depth Test",
+  "Overlay": "Overlay",
   "API endpoint": "API endpoint",
   "OpenAI compatible": "OpenAI compatible",
   "Anthropic compatible": "Anthropic compatible",

@@ -9,6 +9,7 @@
     import Foundation
     import Metal
     import QuartzCore
+    import simd
     import Spatial
     import SwiftUI
 
@@ -55,7 +56,9 @@
         /// Translates the virtual viewpoint relative to tracking. Physical head movement is preserved.
         /// Changes are applied before sampling poses on the next frame.
         public func translateViewer(by offset: Vector3) {
-            guard (0..<3).allSatisfy({ offset[$0].isFinite }) else { return }
+            guard (0..<3).allSatisfy({ offset[$0].isFinite }) else {
+                return
+            }
             requestedViewerTranslation += offset
         }
 
@@ -68,6 +71,10 @@
         private var nextPointerID = 0
         private var pendingAccess: [@MainActor (World) -> Void] = []
         private var lastTimestamp: Double?
+        var spatialSession: SpatialSession?
+        private var transitions: [(SpatialGrip, SpatialPhase)] = []
+        private var direct: [SpatialInteractor: SpatialGrip] = [:]
+        private var handFilter = SpatialHandFilter()
         private var isRunning = false
 
         public init(layerRenderer: LayerRenderer, assetBundle: Bundle? = nil, configure: (AppWorlds) -> Void = { _ in }) {
@@ -116,29 +123,60 @@
             appWorlds.addSystem(VisibilitySystem.self, on: .immersiveViews)
             appWorlds.addSystem(RefreshImmersiveViewsSystem.self, on: .postUpdate)
             try appWorlds.withExecutionContext { try setup(world) }
+            if let spatialSession {
+                let loading = Task { @MainActor in
+                    try await appWorlds.withExecutionContext { try await spatialSession.start() }
+                }
+                let monitor = Task { @MainActor in
+                    while !Task.isCancelled {
+                        if layer.state == .invalidated {
+                            loading.cancel()
+                            return
+                        }
+                        try await Task.sleep(for: .milliseconds(50))
+                    }
+                }
+                defer { monitor.cancel() }
+                try await withTaskCancellationHandler {
+                    try await loading.value
+                } onCancel: { loading.cancel() }
+                guard layer.state != .invalidated else {
+                    return
+                }
+            }
             guard let device = unsafe RenderEngine.shared?.renderDevice else {
                 throw ImmersiveRendererError.metalResourceUnavailable
             }
             let presentation = try ImmersivePresentation(
-                device: device, metalDevice: layer.device,
-                colorFormat: layer.configuration.colorFormat, depthFormat: layer.configuration.depthFormat,
+                device: device,
+                metalDevice: layer.device,
+                colorFormat: layer.configuration.colorFormat,
+                depthFormat: layer.configuration.depthFormat,
                 preservesPassthrough: preservesPassthrough
             )
             let hover = layer.configuration.trackingAreasFormat == .r16Uint
                 ? try ImmersiveHoverPass(device: layer.device, format: .r16Uint, depthFormat: layer.configuration.depthFormat) : nil
-            let overlay = try ImmersiveOverlayPass(device: layer.device, colorFormat: layer.configuration.colorFormat,
-                depthFormat: layer.configuration.depthFormat, tracking: hover != nil)
+            let overlay = try ImmersiveOverlayPass(
+                device: layer.device,
+                colorFormat: layer.configuration.colorFormat,
+                depthFormat: layer.configuration.depthFormat,
+                tracking: hover != nil
+            )
             layer.onSpatialEvent = { [weak self] events in
                 self?.receive(events)
             }
             try await tracking.start()
             let clock = LayerRenderer.Clock()
             while !Task.isCancelled, layer.state != .invalidated {
-                guard layer.state == .running, let frame = layer.queryNextFrame() else {
+                guard layer.state == .running else {
                     lastTimestamp = nil
                     pointers.removeAll()
                     await releaseGrips()
                     try await Task.sleep(for: .milliseconds(16))
+                    continue
+                }
+                guard let frame = layer.queryNextFrame() else {
+                    try await Task.sleep(for: .milliseconds(1))
                     continue
                 }
                 frame.startUpdate()
@@ -152,42 +190,38 @@
                     let drawables = frame.queryDrawables().filter { $0.target == .builtIn }
                     for drawable in drawables {
                         let timestamp = LayerRenderer.Clock.Instant.epoch.duration(to: drawable.frameTiming.presentationTime).seconds
-                        guard let anchor = tracking.world.queryDeviceAnchor(atTimestamp: timestamp), anchor.isTracked else {
+                        let anchor = tracking.fixedViewer ? nil : tracking.world.queryDeviceAnchor(atTimestamp: timestamp)
+                        guard tracking.fixedViewer || anchor?.isTracked == true else {
                             pointers.removeAll()
                             await releaseGrips()
                             continue
                         }
-                        drawable.deviceAnchor = anchor
+                        if let anchor { drawable.deviceAnchor = anchor }
+                        let headTransform = anchor?.originFromAnchorTransform ?? matrix_identity_float4x4
                         let accesses = pendingAccess
                         pendingAccess.removeAll(keepingCapacity: true)
                         for access in accesses { appWorlds.withExecutionContext { access(world) } }
-                        try prepareEyes(drawable, anchor: anchor)
+                        try prepareEyes(drawable, headTransform: headTransform)
                         let handPoses = tracking.handPoses(at: timestamp).map { hand in
-                            SpatialHandPose(interactor: hand.interactor, pose: sceneFromTracking * hand.pose,
-                                palmNormal: (sceneFromTracking * Vector4(hand.palmNormal, 0)).xyz.normalized, isOpen: hand.isOpen)
+                            SpatialHandPose(
+                                interactor: hand.interactor,
+                                pose: sceneFromTracking * hand.pose,
+                                palmNormal: (sceneFromTracking * Vector4(hand.palmNormal, 0)).xyz.normalized,
+                                isOpen: hand.isOpen
+                            )
                         }
                         world.insertResource(SpatialTrackingFrame(
-                            head: sceneFromTracking * SpatialCoordinates.fromApple(Transform3D(anchor.originFromAnchorTransform)),
+                            head: sceneFromTracking * SpatialCoordinates.fromApple(Transform3D(headTransform)),
                             hands: handPoses
                         ))
                         let delta = Float(min(max(timestamp - (lastTimestamp ?? timestamp - 1 / 90), 0), 0.05))
                         lastTimestamp = timestamp
-                        var grips = tracking.grips(at: timestamp).map { grip in
-                            SpatialGrip(interactor: grip.interactor, pose: sceneFromTracking * grip.pose, ray: grip.ray)
-                        }
-                        // Direct ARKit pinches own hands; system events handle only indirect input.
-                        let indirect = pointers.values.map { grip in
-                            SpatialGrip(interactor: grip.interactor, pose: sceneFromTracking * grip.pose,
-                                ray: grip.ray.map { Ray(origin: (sceneFromTracking * Vector4($0.origin, 1)).xyz,
-                                    direction: (sceneFromTracking * Vector4($0.direction, 0)).xyz.normalized) })
-                        }
-                        grips.removeAll { hand in indirect.contains { $0.interactor == hand.interactor } }
-                        grips.append(contentsOf: indirect)
-                        world.insertResource(SpatialInput(grips: grips))
+                        world.insertResource(spatialInput(at: timestamp))
                         world.insertResource(DeltaTime(deltaTime: delta))
                         if let eye = eyes.first, let target = targets.first {
                             appWorlds.withExecutionContext { onInput?(world, eye, Size(width: Float(target.size.width), height: Float(target.size.height))) }
                         }
+                        appWorlds.withExecutionContext { spatialSession?.tick(delta: delta) }
                         await world.runScheduler(.immersiveInput)
                         var renderedEyes: [(RenderTexture, RenderTexture)] = []
                         for index in drawable.views.indices {
@@ -218,7 +252,13 @@
                         // The compositor has already retired it; do not submit/end that old frame.
                         guard layer.state != .invalidated else { break }
                         let geometry = drawable.trackingAreasTextures.isEmpty ? nil : hover?.prepare(world: world)
-                        try await presentation.present(drawable, eyes: renderedEyes, buffers: geometry?.buffers ?? [], overlays: { commands, buffers in
+                        let projections = eyes.map { eye -> Transform3D in
+                            guard let camera = eye.components[Camera.self], let pose = eye.components[Transform.self] else {
+                                return .identity
+                            }
+                            return camera.projection.makeClipView() * pose.matrix.inverse
+                        }
+                        let overlays: ImmersivePresentation.OverlayRecorder = { commands, buffers in
                             if let geometry {
                                 hover?.encode(commands: commands, drawable: drawable, geometry: geometry, eyes: self.eyes, nativeBuffers: buffers)
                             }
@@ -229,7 +269,16 @@
                                 }
                                 overlay.encode(commands: commands, drawable: drawable, eye: index, drawings: drawings)
                             }
-                        }, isValid: { self.layer.state != .invalidated }) {
+                        }
+                        try await presentation.present(
+                            drawable,
+                            eyes: renderedEyes,
+                            panels: spatialSession?.panels ?? [],
+                            projections: projections,
+                            buffers: geometry?.buffers ?? [],
+                            overlays: overlays,
+                            isValid: { self.layer.state != .invalidated }
+                        ) {
                             if !submissionEnded, self.layer.state != .invalidated {
                                 frame.endSubmission()
                                 submissionEnded = true
@@ -245,7 +294,43 @@
             }
         }
 
+        private func spatialInput(at timestamp: Double) -> SpatialInput {
+            func inScene(_ grip: SpatialGrip) -> SpatialGrip {
+                let ray = grip.ray.map {
+                    Ray(
+                        origin: (sceneFromTracking * Vector4($0.origin, 1)).xyz,
+                        direction: (sceneFromTracking * Vector4($0.direction, 0)).xyz.normalized
+                    )
+                }
+                return SpatialGrip(interactor: grip.interactor, pose: sceneFromTracking * grip.pose, ray: ray)
+            }
+
+            // System and ARKit reports of the same hand must not both acquire targets.
+            let hands = tracking.grips(at: timestamp).map(inScene)
+            let indirect = pointers.values.map(inScene)
+            var input = SpatialInput()
+            for (grip, phase) in transitions {
+                input.transitions.append((inScene(grip), phase))
+            }
+            transitions.removeAll(keepingCapacity: true)
+            for (id, release) in tracking.released {
+                if direct[id] != nil, !indirect.contains(where: { $0.interactor == id }),
+                   !input.transitions.contains(where: { $0.grip.interactor == id }) {
+                    input.transitions.append((inScene(release), .ended))
+                }
+            }
+            input.grips = indirect
+            let active = handFilter.remaining(hands, alongside: input)
+            direct = Dictionary(uniqueKeysWithValues: active.map { ($0.interactor, $0) })
+            input.grips = active + indirect
+            return input
+        }
+
         private func releaseGrips() async {
+            transitions.removeAll()
+            direct.removeAll()
+            pointerIDs.removeAll()
+            appWorlds.withExecutionContext { spatialSession?.interrupt() }
             world.insertResource(SpatialInput())
             world.removeResource(SpatialTrackingFrame.self)
             if let eye = eyes.first, let target = targets.first {
@@ -255,10 +340,10 @@
             appWorlds.withExecutionContext { onFrame?(world) }
         }
 
-        private func prepareEyes(_ drawable: LayerRenderer.Drawable, anchor: DeviceAnchor) throws {
+        private func prepareEyes(_ drawable: LayerRenderer.Drawable, headTransform: simd_float4x4) throws {
             sceneFromTracking.origin += requestedViewerTranslation
             requestedViewerTranslation = .zero
-            let head = SpatialCoordinates.fromApple(Transform3D(anchor.originFromAnchorTransform)).origin
+            let head = SpatialCoordinates.fromApple(Transform3D(headTransform)).origin
             if let position = requestedViewerPosition {
                 sceneFromTracking.origin += position - (sceneFromTracking * Vector4(head, 1)).xyz
                 requestedViewerPosition = nil
@@ -302,40 +387,51 @@
                     )
                 )
                 eyes[index].components[Camera.self] = camera
-                eyes[index].components[Transform.self] = Transform(matrix: sceneFromTracking * SpatialCoordinates.fromApple(Transform3D(anchor.originFromAnchorTransform * view.transform)))
+                eyes[index].components[Transform.self] = Transform(matrix: sceneFromTracking * SpatialCoordinates.fromApple(Transform3D(headTransform * view.transform)))
             }
         }
 
         private func receive(_ events: SpatialEventCollection) {
             for event in events {
-                guard event.phase == .active else {
-                    pointers[event.id] = nil
-                    pointerIDs[event.id] = nil
-                    continue
-                }
-                guard event.kind == .indirectPinch, let ray = event.selectionRay, let pose = event.inputDevicePose?.pose3D else { continue }
+                guard event.kind == .indirectPinch else { continue }
+                let last = pointers[event.id]
+                guard last != nil || event.phase == .active && event.selectionRay != nil else { continue }
                 if pointerIDs[event.id] == nil {
                     pointerIDs[event.id] = nextPointerID
                     nextPointerID += 1
                 }
                 guard let id = pointerIDs[event.id] else { continue }
-                let position = Vector3(Float(pose.position.x), Float(pose.position.y), Float(pose.position.z))
-                let orientation = pose.rotation.quaternion
-                let applePose = Transform3D(
-                    translation: position,
-                    rotation: Quat(
-                        x: Float(orientation.imag.x), y: Float(orientation.imag.y), z: Float(orientation.imag.z), w: Float(orientation.real)
-                    ),
-                    scale: .one
-                )
-                pointers[event.id] = SpatialGrip(
-                    interactor: event.chirality.map { $0 == .left ? .leftHand : .rightHand } ?? .pointer(id),
-                    pose: SpatialCoordinates.fromApple(applePose),
-                    ray: Ray(
+                let ray = event.selectionRay.map { ray in
+                    Ray(
                         origin: SpatialCoordinates.fromApple(Vector3(Float(ray.origin.x), Float(ray.origin.y), Float(ray.origin.z))),
                         direction: SpatialCoordinates.fromApple(Vector3(Float(ray.direction.x), Float(ray.direction.y), Float(ray.direction.z))).normalized
                     )
+                } ?? last?.ray
+                guard let ray else { continue }
+                let identity = event.chirality.map { $0 == .left ? SpatialInteractor.leftHand : .rightHand }
+                var grip = SpatialGrip(
+                    interactor: last?.interactor ?? identity ?? .pointer(id),
+                    pose: last?.pose ?? Transform3D(translation: ray.origin + ray.direction),
+                    ray: ray
                 )
+                if let pose = event.inputDevicePose?.pose3D {
+                    let orientation = pose.rotation.quaternion
+                    grip.pose = SpatialCoordinates.fromApple(Transform3D(
+                        translation: Vector3(Float(pose.position.x), Float(pose.position.y), Float(pose.position.z)),
+                        rotation: Quat(
+                            x: Float(orientation.imag.x), y: Float(orientation.imag.y), z: Float(orientation.imag.z), w: Float(orientation.real)
+                        ),
+                        scale: .one
+                    ))
+                }
+                if event.phase == .active {
+                    if last == nil { transitions.append((grip, .began)) }
+                    pointers[event.id] = grip
+                } else {
+                    transitions.append((grip, event.phase == .ended ? .ended : .cancelled))
+                    pointers[event.id] = nil
+                    pointerIDs[event.id] = nil
+                }
             }
         }
     }

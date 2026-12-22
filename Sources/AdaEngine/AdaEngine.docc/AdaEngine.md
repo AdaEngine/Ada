@@ -162,6 +162,7 @@ For more details and guides, check out the tutorials below.
 - <doc:Decals>
 - <doc:ProceduralNoise>
 - <doc:VisionOSWindowed>
+- <doc:VisionOSImmersive>
 - <doc:WESLShaders>
 - <doc:GodotCanvasShaders>
 - <doc:CameraPostEffects>

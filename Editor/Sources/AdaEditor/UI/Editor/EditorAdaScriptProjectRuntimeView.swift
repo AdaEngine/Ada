@@ -153,6 +153,7 @@ struct EditorAdaScriptProjectRuntimeView: View {
         installFeaturePlugins(in: &app)
         // Draws scene overlays into the game frame, so Play and captured frames match.
         app.addPlugin(ViewportUIOverlayPlugin())
+        app.addPlugin(ScenePanelPlugin())
         if let scriptPlugin {
             app.addPlugin(scriptPlugin)
         }

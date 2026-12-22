@@ -18,6 +18,7 @@ import Math
 public struct UIViewUniform: Resource {
     public var viewProjectionMatrix: Transform3D = .identity
     private var bufferedViews = FrameUniformCache3D<GlobalViewUniform>()
+    var panelPass = WorldPanelPass()
 
     public init() {}
 
@@ -58,12 +59,14 @@ public struct UIRenderNode: RenderNode {
     @ResMut<GlassBackgroundTexture>
     private var glassBackground
 
+    private let spatialOnly: Bool
     private let isWindowOverlay: Bool
     public let inputResources: [RenderSlot]
 
     public init() { self.init(isWindowOverlay: false) }
 
-    init(isWindowOverlay: Bool) {
+    init(isWindowOverlay: Bool, spatialOnly: Bool = false) {
+        self.spatialOnly = spatialOnly
         self.isWindowOverlay = isWindowOverlay
         self.inputResources = isWindowOverlay ? [] : [RenderSlot(name: InputNode.view, kind: .entity)]
     }
@@ -78,12 +81,75 @@ public struct UIRenderNode: RenderNode {
         var activeViews: [Entity.ID] = []
         query.forEach { _, _, _, _, source in activeViews.append(source.entityId) }
         uiViewUniform.retainViews(activeViews)
+        uiViewUniform.panelPass.uniforms.retainViews(activeViews)
     }
 
     public func execute(
         context: inout Context,
         renderContext: AdaRender.RenderContext
     ) async throws -> [AdaRender.RenderSlotValue] {
+        if spatialOnly, let targets = context.world.getResource(SpatialUITargets.self) {
+            guard !targets.textures.isEmpty || !targets.draws.isEmpty else {
+                return []
+            }
+            var rendered = false
+            try query.forEach { entity, camera, _, _, source in
+                guard camera.isActive, !rendered, !targets.textures.isEmpty else {
+                    return
+                }
+                rendered = true
+                let buffer = renderContext.commandQueue.makeCommandBuffer()
+                var leases: [UIGeometryBufferPool.Lease] = []
+                for (index, target) in targets.textures.enumerated() {
+                    let texture = target.value
+                    let bounds = Rect(x: 0, y: 0, width: Float(texture.width), height: Float(texture.height))
+                    let projection = Transform3D.createUIProjection(
+                        width: bounds.width,
+                        height: bounds.height,
+                        scaleFactor: texture.scaleFactor
+                    )
+                    let constants = uiViewUniform.write(
+                        makeUIViewUniform(projection: projection),
+                        view: source.entityId,
+                        pass: index + 2,
+                        device: renderDevice.renderDevice
+                    )
+                    let clear = OperationDescriptor(loadAction: .clear, storeAction: .store)
+                    let descriptor = RenderPassDescriptor(
+                        label: "Spatial AdaUI",
+                        colorAttachments: [.init(texture: texture, operation: clear, clearColor: .clear)],
+                        depthStencilAttachment: nil
+                    )
+                    let pass = buffer.beginRenderPass(descriptor)
+                    pass.setVertexBuffer(constants, offset: 0, slot: GlobalBufferIndex.viewUniform)
+                    pass.setViewport(bounds)
+                    for item in renderItems.items where item.windowId == target.key {
+                        leases.append(contentsOf: item.drawData.geometryLeases)
+                        try AnyDrawPass(item.drawPass).render(with: pass, world: context.world, view: entity, item: item)
+                    }
+                    pass.endRenderPass()
+                }
+                buffer.retainUIGeometry(leases)
+                buffer.commit()
+            }
+            if !targets.draws.isEmpty {
+                query.forEach { _, camera, target, uniform, source in
+                    guard camera.isActive else {
+                        return
+                    }
+                    uiViewUniform.panelPass.drawPanels(
+                        targets.draws,
+                        target: target,
+                        camera: camera,
+                        uniform: uniform,
+                        view: source.entityId,
+                        context: renderContext,
+                        device: renderDevice.renderDevice
+                    )
+                }
+            }
+            return []
+        }
         let view = context.viewEntity
         guard isWindowOverlay || view != nil else {
             return []

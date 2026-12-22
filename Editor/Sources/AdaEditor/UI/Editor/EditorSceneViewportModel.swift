@@ -55,7 +55,7 @@ final class EditorSceneViewportModel {
         let startContent: String
         let startPayload: EditorComponentPayload
     }
-    private var cameraEntityID: Entity.ID?
+    private(set) var cameraEntityID: Entity.ID?
     private var sceneEnvironmentCameraID: Entity.ID?
     private var cinematicShot: EditorCinematicSequence.Sample?
     private var cinematicPlaybackID: UUID?
@@ -65,7 +65,7 @@ final class EditorSceneViewportModel {
     var renderingMode: EditorSceneViewportRenderingMode = .shaded
     var viewportSize: Size = .zero
     var entitiesByEditorID: [String: Entity.ID] = [:]
-    private var editorIDsByEntityID: [Entity.ID: String] = [:]
+    private(set) var editorIDsByEntityID: [Entity.ID: String] = [:]
     var sceneContent = ""
     private var storedScene: EditorSceneModel?
     private var entityIndices: [String: Int] = [:]
@@ -1723,7 +1723,9 @@ extension EditorSceneViewportModel {
         let defaultCamera = sceneModel.flatMap(EditorCinematicSequence.defaultCamera(in:))
         cinematicShot = preview.flatMap { $0.sequence.sample(at: $0.time, fallbackCamera: defaultCamera) }
         applyCamera()
-        guard let preview, preview.playbackID != nil, let world else { return }
+        guard let preview, preview.playbackID != nil, let world else {
+            return
+        }
         let cues = preview.sequence.cues(after: cinematicCueTime, through: preview.time)
         cinematicCueTime = preview.time
         for cue in cues {
@@ -1870,52 +1872,6 @@ extension EditorSceneViewportModel {
 }
 
 extension EditorSceneViewportModel {
-    func pick2D(at screenPoint: Point) -> String? {
-        guard let world else {
-            return nil
-        }
-
-        let state = cameraState(for: viewportSize)
-        let camera = SpritePickingCamera(
-            entityID: cameraEntityID ?? 0,
-            viewport: Rect(origin: .zero, size: viewportSize),
-            projection: state.projection.makeClipView(),
-            worldTransform: state.transform.matrix
-        )
-        guard let segment = camera.ray(at: screenPoint) else {
-            return nil
-        }
-
-        return world.getEntities()
-            .compactMap { entity -> (editorID: String, sortZ: Float)? in
-                guard
-                    entity.id != cameraEntityID,
-                    let editorID = editorIDsByEntityID[entity.id],
-                    entity.isActive,
-                    entity.components[Visibility.self] != .hidden,
-                    let matrix = EditorPicking.worldMatrix(for: entity)
-                else {
-                    return nil
-                }
-
-                if let sprite = entity.components[Sprite.self] {
-                    let candidate = SpritePickingCandidate(entityID: entity.id, sprite: sprite, worldTransform: matrix)
-                    guard SpritePicker.hitTest(candidate, ray: segment.ray, maximumDistance: segment.maximumDistance, cameraID: camera.entityID) != nil else {
-                        return nil
-                    }
-                } else {
-                    // Keep camera/light/tile-map selection through the existing bounds fallback.
-                    guard let distance = EditorPicking.intersectionDistance(ray: segment.ray, matrix: matrix, bounds: entity.components[BoundingComponent.self]),
-                          distance <= segment.maximumDistance else {
-                        return nil
-                    }
-                }
-                return (editorID, matrix.origin.z)
-            }
-            .max { lhs, rhs in lhs.sortZ < rhs.sortZ }?
-            .editorID
-    }
-
     func decalSurface(at screenPoint: Point) -> EditorMeshPicking.DecalHit? {
         guard let world, Decal3D.isSupported else {
             return nil
@@ -1976,30 +1932,6 @@ extension EditorSceneViewportModel {
         let top = (points[2] + points[3]) * 0.5
         let center = (points[0] + points[2]) * 0.5
         context.drawLine(start: top, end: center, lineWidth: 1, color: theme.editorColors.blue)
-    }
-
-    func pick3D(at screenPoint: Point) -> String? {
-        guard let world else {
-            return nil
-        }
-
-        let state = cameraState(for: viewportSize)
-        guard let ray = EditorPicking.ray(
-            point: screenPoint,
-            viewportSize: viewportSize,
-            cameraTransform: state.transform.matrix,
-            projection: state.projection.makeClipView()
-        ) else {
-            return nil
-        }
-
-        return EditorMeshPicking.pick(
-            ray: ray,
-            world: world,
-            authoredEntities: entitiesByEditorID,
-            editorIDs: editorIDsByEntityID.merging(csgPreview.pickingIDs(in: self), uniquingKeysWith: { first, _ in first }),
-            cameraID: cameraEntityID
-        )
     }
 }
 

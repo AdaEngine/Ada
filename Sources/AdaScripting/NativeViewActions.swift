@@ -56,12 +56,17 @@ extension NativeViewSession {
         for key in source.scriptBindings.keys where !names.contains(key) {
             throw UIDiagnostic("Unknown script view input '\(key)'")
         }
-        try prepare(program)
+        let spatial = try spatialBody(program)
+        if spatial == nil { try prepare(program) }
         for (key, value) in source.inputs where initialize && context.value(key) == nil { context.set(key, to: value) }
         for field in program.inputs where initialize && context.value(field.name) == nil {
             if let expression = program.initializers[field.name] {
                 context.set(field.name, to: try evaluator(expression, symbols: Symbols())([]))
             }
+        }
+        if let spatial {
+            if validateInitialFrame { _ = try spatial() }
+            return AnyView(SpatialGroup(make: spatial))
         }
         let view = ObservedNativeView(session: self, identifier: identifier, names: names)
         if validateInitialFrame {

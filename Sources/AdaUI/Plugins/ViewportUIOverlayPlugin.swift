@@ -5,9 +5,6 @@ import AdaECS
 @_spi(Internal) import AdaInput
 @_spi(Internal) import AdaRender
 import AdaText
-import AdaUtils
-import Logging
-import Math
 
 /// Draws `UIComponent` overlays into the frame of an offscreen game, such as a `SceneView` runtime.
 ///
@@ -91,7 +88,7 @@ public struct ViewportUIOverlayPlugin: Plugin {
 
     /// UI drawing shares these with the 2D and text renderers, which a 3D-only game does not install.
     @MainActor
-    private static func installPipelines(in renderWorld: AppWorlds) {
+    static func installPipelines(in renderWorld: AppWorlds) {
         if renderWorld.getResource(RenderPipelines<QuadPipeline>.self) == nil {
             renderWorld.insertResource(RenderPipelines(configurator: QuadPipeline()))
         }

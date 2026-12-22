@@ -476,12 +476,12 @@ extension EditorViewModel {
 
     static func uiSceneFiles(from items: [EditorProjectSidebarViewModel.Item]) -> [String: String] {
         var files: [String: String] = [:]
-        for item in items where URL(fileURLWithPath: item.title).pathExtension.lowercased() == "ui" {
+        for item in items where ["ui", "ada"].contains(URL(fileURLWithPath: item.title).pathExtension.lowercased()) {
             guard let absolutePath = absoluteFilePath(from: item.id) else {
                 continue
             }
             let reference = item.assetRoot.flatMap { assetReference(for: item.relativePath, assetsRoot: $0) } ?? item.relativePath
-            files[reference] = absolutePath
+            files[item.relativePath.hasSuffix(".ada") ? item.relativePath : reference] = absolutePath
         }
         return files
     }

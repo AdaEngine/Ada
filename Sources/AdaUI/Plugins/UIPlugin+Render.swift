@@ -114,7 +114,7 @@ public func ExtractUIComponents(
         }
     uiComponents()
         .forEach {
-            extractedUIComponents.components.append($0)
+            if $0.behaviour != .worldSpace { extractedUIComponents.components.append($0) }
         }
     extractedUIContexts.contexts.append(contentsOf: contexts().contexts)
 
@@ -137,8 +137,12 @@ public func UIRenderPreparing(
     _ contexts: ResMut<PendingUIGraphicsContext>,
     _ extractedUIContexts: ResMut<ExtractedUIContexts>,
     _ buildState: ResMut<UIRenderBuildState>,
-    _ primaryWindowId: Res<PrimaryWindowId>
+    _ primaryWindowId: Res<PrimaryWindowId>,
+    _ spatial: Res<SpatialUITargets?>
 ) {
+    if let spatial = spatial.wrappedValue, !spatial.contexts.isEmpty {
+        buildState.needsRebuild = true
+    }
     guard buildState.needsRebuild else {
         return
     }
@@ -161,6 +165,7 @@ public func UIRenderPreparing(
         }
     }
     contexts.graphicContexts.append(contentsOf: extractedUIContexts.contexts)
+    if let spatial = spatial.wrappedValue { contexts.graphicContexts.append(contentsOf: spatial.contexts) }
 }
 
 // MARK: - UIRenderTesselationSystem
