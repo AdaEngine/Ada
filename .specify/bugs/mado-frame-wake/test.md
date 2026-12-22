@@ -14,3 +14,15 @@ Red, Green and Refactor using the same Chromium test.
 Windows runtime evidence is pending. The native HWND test is enabled in the
 Windows SwiftPM workflow. Browser WebGPU presentation and remount were exercised
 in Chrome on macOS with the Swift 6.3.2 WASM export.
+
+## Integration checks
+
+- The macOS WindowGroup and window-pacing filter passed 11 tests.
+- Studio's AOT Web export presented the shader graph sprite at 1024 × 700 and
+  760 × 540 and resumed after remount. The exported fixture used the same Mado
+  browser runtime as the published ARM64-compatible revision.
+- Mado built on Ubuntu ARM64 and WASI with Swift 6.3.2. The Ada window lifecycle
+  test passed on X11 under Xvfb and Wayland under headless Weston, using Ada's
+  headless renderer with the published Mado source.
+- The Studio Web build passed. Its documentation search test reproduces the
+  same incorrect visionOS ranking with the `origin/main` catalog and contract.
