@@ -836,7 +836,11 @@ struct AdaEngineStyleUITests {
         #expect(AdaEngineStyleContent.rightSidebarTools.map(\.title) == ["Agent Chat", "Inspector", "Tweaks", "Project Dependencies", "Swift Package Tasks", "Plugins", "Project Settings"])
         #expect(AdaEngineStyleContent.projectTreeItems == ["src", "EngineLoop.ada", "Renderer.ada", "Main.ascn"])
         #expect(AdaEngineStyleContent.editorTabs.contains("Main.ascn"))
-        #expect(AdaEngineStyleContent.outputTabs == ["Problems", "Build", "Tests", "References", "Output", "Performance"])
+        var expectedTabs = ["Problems", "Build", "Tests", "References", "Output", "Performance"]
+        #if os(macOS) || os(Windows) || os(Linux)
+        expectedTabs.append("Shader Editor")
+        #endif
+        #expect(AdaEngineStyleContent.outputTabs == expectedTabs)
     }
 
     @Test("sidebar tools use renderable compact glyphs")

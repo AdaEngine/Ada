@@ -6,7 +6,7 @@ struct EditorInterfaceModeSwitcher: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Group {
+        HStack(spacing: 0) {
             if AdaEngineStyleLayoutSpec.usesCompactWorkspace {
                 let inEditor = state.mode == .editor
                 Button {
