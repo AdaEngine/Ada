@@ -94,7 +94,7 @@ fn screen_probe_resolve(@builtin(global_invocation_id) id: vec3u) {
             // At a viewport edge clamping can repeat the same tile in the bilinear footprint.
             let hasRange = hasSurfaceProbes && weights.count > 1u
                 && weights.weightedProbes[0] != weights.weightedProbes[weights.count - 1u];
-            result = blendHistory(size, position, prepassNormal, normal, result, low, high, hasRange, &found);
+            result = blendHistory(size, position, prepassNormal, normal, result, low, high, hasSurfaceProbes, hasRange, &found);
         }
     }
     let hasProbeLight = select(0.0, 1.0, found);
@@ -114,6 +114,7 @@ fn blendHistory(
     current: array<vec4f, 4>,
     low: array<vec4f, 4>,
     high: array<vec4f, 4>,
+    hasSurfaceProbes: bool,
     hasRange: bool,
     found: ptr<function, bool>
 ) -> array<vec4f, 4> {
@@ -153,10 +154,16 @@ fn blendHistory(
     }
     if total > 0.0 {
         // Preserve validity through gaps in coverage only while reprojection matches the surface.
+        let hasCurrentLight = *found;
         *found = true;
         for (var channel = 0; channel < 4; channel += 1) {
             let reprojected = history[channel] / total;
-            if !hasRange {
+            let isSky = channel == 3;
+            if isSky && !hasCurrentLight {
+                result[channel] = reprojected;
+                continue;
+            }
+            if !hasRange && !(isSky && hasSurfaceProbes) {
                 // One sample cannot bound the light on a thin receiver. When even the fallback is
                 // missing, ease towards the sky instead of flashing to it for a frame.
                 result[channel] = mix(reprojected, current[channel], SPARSE_FRAME_WEIGHT);
@@ -164,7 +171,6 @@ fn blendHistory(
             }
             // The probes move with the screen and share their jitter, so the range is widened by a share of the light,
             // as the probes' own history range is (research.md R6).
-            let isSky = channel == 3;
             let minimumMargin = select(0.0, SKY_HISTORY_MARGIN, isSky);
             let margin = max(abs(current[channel]) * PIXEL_CLAMP_MARGIN, vec4f(minimumMargin));
             let previous = clamp(reprojected, low[channel] - margin, high[channel] + margin);
