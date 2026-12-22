@@ -2968,7 +2968,8 @@ button.annotation-pin {
   }
 }
 @media (max-width: 56.25em) {
-  .workspace.section-editor {
+  .workspace.section-editor,
+  .workspace.section-editor.has-assistant {
     --viewport-left: 0px;
     --viewport-right: 0px;
   }

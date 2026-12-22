@@ -3337,6 +3337,30 @@
       },
       {
         "kind": "heading",
+        "text": "Opening the first scene",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Choose **Create → 3D Starter**. While the first scene opens, a miniature island\nappears in the viewport. The files and assistant remain usable. Try typing a draft\nin the assistant and leave it unsent until the scene appears. Your draft stays\nin place. On a fast launch the scene may appear before the island finishes assembling.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The status describes the current step. A percentage measures the engine download\nonly when the browser knows the decoded size. Compressed downloads can show activity\nwithout a percentage. A file count measures the resources loaded for this project.\nAfter those files arrive, the Player prepares the first frame. **Play** and **Stop**\nreuse the running Player and keep the previous scene visible while an update loads.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If startup fails, check the message, restore connectivity or enable WebGPU as\nappropriate, then choose **Retry loading**. If an update fails after a successful\nlaunch, the last frame remains visible. The system preference for reduced motion\nkeeps the island still.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
         "text": "Playground entry point",
         "level": 2,
         "links": []

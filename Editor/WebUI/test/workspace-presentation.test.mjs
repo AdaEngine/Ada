@@ -62,11 +62,24 @@ test("scene startup and live status follow the selected app language", () => {
     studio.preview.hasFrame = false;
     let html = renderToString(React.createElement(Workspace));
     assert.ok(html.includes(starting));
+    assert.match(html, /class="startup-world"/);
+    studio.preview.startup = { phase: "resources", completed: 3, total: 14 };
+    html = renderToString(React.createElement(Workspace));
+    assert.ok(html.includes(lang === "ru" ? "3 из 14" : "3 of 14"));
+    assert.match(html, /aria-valuenow="3"/);
+    studio.preview.startup = null;
+    studio.runtime = "error";
+    html = renderToString(React.createElement(Workspace));
+    assert.doesNotMatch(html, /class="startup-world"/);
+    assert.ok(
+      html.includes(lang === "ru" ? "Повторить загрузку" : "Retry loading"),
+    );
     assert.doesNotMatch(html, /class="brand-mark"/);
     studio.runtime = "ready";
     studio.preview.hasFrame = true;
     html = renderToString(React.createElement(Workspace));
     assert.ok(html.includes(ready));
+    assert.doesNotMatch(html, /class="startup-world"/);
   }
 });
 

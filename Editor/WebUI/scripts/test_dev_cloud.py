@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
+from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -27,11 +28,45 @@ class RoutingTests(unittest.TestCase):
 
 
 class FrontendTests(unittest.TestCase):
+    def test_player_negotiates_existing_gzip_without_changing_content(self):
+        import gzip
+        from functools import partial
+        from playground_static import PlayerHandler
+        with tempfile.TemporaryDirectory() as folder:
+            wasm = Path(folder) / "game.wasm"
+            wasm.write_bytes(b"wasm fixture")
+            compressed = wasm.with_suffix(".wasm.gz")
+            compressed.write_bytes(gzip.compress(wasm.read_bytes()))
+            with ThreadingHTTPServer(("127.0.0.1", 0), partial(PlayerHandler, directory=folder)) as server:
+                thread = threading.Thread(target=server.serve_forever)
+                thread.start()
+                try:
+                    for accepts, encoded in [("gzip", True), ("br, GZip;q=0.5", True), ("gzip;q=0, *", False), ("identity", False)]:
+                        conn = HTTPConnection(*server.server_address, timeout=5)
+                        conn.request("GET", "/game.wasm?v=1", headers={"Accept-Encoding": accepts})
+                        res = conn.getresponse()
+                        self.assertEqual(res.status, 200)
+                        self.assertEqual(res.getheader("Vary"), "Accept-Encoding")
+                        self.assertEqual(res.getheader("Content-Type"), "application/wasm")
+                        self.assertEqual(res.getheader("Content-Encoding"), "gzip" if encoded else None)
+                        data = res.read()
+                        self.assertEqual(len(data), int(res.getheader("Content-Length")))
+                        self.assertEqual(gzip.decompress(data) if encoded else data, wasm.read_bytes())
+                        conn.close()
+                finally:
+                    server.shutdown()
+                    thread.join()
+
+
     def test_all_public_screens_use_one_entry(self):
         from playground_static import target, redirect
         with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder).resolve(); site = root / 'site'; ui = root / 'ui'
-            site.mkdir(); ui.mkdir(); (ui / 'index.html').write_text('one shell')
+            root = Path(folder).resolve()
+            site = root / 'site'
+            ui = root / 'ui'
+            site.mkdir()
+            ui.mkdir()
+            (ui / 'index.html').write_text('one shell')
             for path in ['/games', '/games/a', '/create', '/projects/private', '/account?code=x', '/publications/page', '/cloud/projects/new', '/legal/privacy']:
                 self.assertEqual(target(path, site, ui), ui / 'index.html')
             for path in ['/', '/studio', '/studio/']:
@@ -50,11 +85,16 @@ class StorageTests(unittest.TestCase):
                 moto = ThreadedMotoServer(ip_address='127.0.0.1', port=0, verbose=False)
                 moto.start()
                 host, port = moto.get_host_and_port()
-                import urllib.request
-                urllib.request.urlopen(urllib.request.Request(f'http://{host}:{port}/moto-api/reset', data=b'{}', method='POST')).close()
+                connection = HTTPConnection(host, port, timeout=5)
+                try:
+                    connection.request('POST', '/moto-api/reset', body=b'{}')
+                    with connection.getresponse() as response:
+                        self.assertEqual(response.status, 200)
+                finally:
+                    connection.close()
                 options = dict(aws_access_key_id='test', aws_secret_access_key='test', region_name='us-east-1')
                 inner = boto3.client('s3', endpoint_url=f'http://{host}:{port}', **options)
-                handler = persistent_s3(inner, 'test-bucket', directory, lambda h, _: dev.forward(h, port))
+                handler = persistent_s3(inner, 'test-bucket', directory, lambda h, _, port=port: dev.forward(h, port))
                 server = ThreadingHTTPServer(('127.0.0.1', 0), handler)
                 thread = threading.Thread(target=server.serve_forever, daemon=True)
                 thread.start()

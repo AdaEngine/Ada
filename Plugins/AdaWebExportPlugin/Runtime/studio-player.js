@@ -109,8 +109,15 @@ async function load(snapshot) {
     return originalFetch(input,{...init,credentials:'omit'});
   };
   loaded = true;
-  await import('./main.js');
-  await gameReady;
+  globalThis.__adaStudioStartup = (phase, completed, total) => {
+    parent.postMessage({protocol, event:'startup-progress', revision:snapshot.revision, phase, completed, total}, requestedOrigin);
+  };
+  try {
+    await import('./main.js');
+    await gameReady;
+  } finally {
+    delete globalThis.__adaStudioStartup;
+  }
   }
   await frame;
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));

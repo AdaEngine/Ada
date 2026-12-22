@@ -16,6 +16,7 @@ import { ScenePanelGrip } from "./scene-panel-grip.jsx";
 import { DrawingSurface, DrawingBar } from "./drawing-overlay.jsx";
 import { metadata, scenePath } from "../documents.js";
 import { t } from "../localization.js";
+import { StartupWorld } from "./startup-world.jsx";
 import "../agent-stage.css";
 
 function DebugFrameRate({ preview }) {
@@ -167,37 +168,28 @@ function Workspace({ hidden = false }) {
                   {t("Drop to add to the scene")}
                 </div>
               )}
-              {viewport && (s.runtime === "error" || !s.preview.hasFrame) && (
+              {viewport && s.runtime === "error" && (
                 <div
                   className={
                     s.preview.hasFrame
                       ? "runtime-loading runtime-recovery"
-                      : "runtime-loading"
+                      : "runtime-loading startup-error"
                   }
                 >
-                  {s.runtime !== "error" && <span className="spinner" />}
-                  <h3>
-                    {s.runtime === "error"
-                      ? t("Could not update the scene")
-                      : t("Starting AdaEngine…")}
-                  </h3>
-                  <p>
-                    {s.runtime === "error"
-                      ? s.viewportError
-                      : t(
-                          "AdaEngine renders the scene and game. The editor is ready to use.",
-                        )}
-                  </p>
-                  {s.runtime === "error" && (
-                    <button
-                      className="button"
-                      onClick={act(() => s.retryViewport())}
-                    >
-                      {t("Retry loading")}
-                    </button>
-                  )}
+                  <h3>{t("Could not update the scene")}</h3>
+                  <p>{s.viewportError}</p>
+                  <button
+                    className="button"
+                    onClick={act(() => s.retryViewport())}
+                  >
+                    {t("Retry loading")}
+                  </button>
                 </div>
               )}
+              {viewport &&
+                !hidden &&
+                s.runtime !== "error" &&
+                !s.preview.hasFrame && <StartupWorld preview={s.preview} />}
               {showAgent && (
                 <div
                   ref={agentBadge}

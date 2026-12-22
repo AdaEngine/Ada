@@ -17,11 +17,9 @@ import sys
 import threading
 import time
 from urllib.parse import urlsplit
-import urllib.error
-import urllib.request
 from uuid import UUID
 
-from playground_static import redirect as frontend_redirect, target as frontend_target
+from playground_static import PlayerHandler, redirect as frontend_redirect, target as frontend_target
 from dev_inbox import inject_html, mailbox_handler, script as inbox_script
 from dev_codex import Bridge, handle as handle_codex
 from dev_codex_login import DeviceLogin, handle_login
@@ -51,19 +49,24 @@ def route(path):
     return None
 
 
-def wait_http(url, children):
+def wait_http(port, children):
     deadline = time.monotonic() + 90
     while time.monotonic() < deadline:
         for name, child in children:
             if child.poll() is not None:
                 raise RuntimeError(f'{name} stopped; inspect its log in the state directory')
+        connection = http.client.HTTPConnection('127.0.0.1', port, timeout=2)
         try:
-            with urllib.request.urlopen(url, timeout=2) as response:
-                if response.status < 300:
+            connection.request('GET', '/health/ready')
+            with connection.getresponse() as response:
+                if 200 <= response.status < 300:
                     return
-        except (OSError, urllib.error.URLError):
-            time.sleep(.25)
-    raise RuntimeError('Not ready: ' + url)
+        except (OSError, http.client.HTTPException):
+            pass
+        finally:
+            connection.close()
+        time.sleep(.25)
+    raise RuntimeError(f'Not ready: http://127.0.0.1:{port}/health/ready')
 
 
 def forward(handler, port, headers=None):
@@ -310,7 +313,7 @@ num.partitions=1
                 sql('postgres', 'CREATE DATABASE ' + database)
             launch(name, [binaries / name], {'PORT': str(port), 'DATABASE_URL': f'postgres://{user}@127.0.0.1:25432/{database}?sslmode=disable'})
         for port in SERVICES.values():
-            wait_http(f'http://127.0.0.1:{port}/health/ready', children)
+            wait_http(port, children)
 
         class Edge(SimpleHTTPRequestHandler):
             def __init__(self, *a, **kw): super().__init__(*a, directory=str(args.website), **kw)
@@ -331,7 +334,8 @@ num.partitions=1
                     self.send_header('Content-Length', str(len(data)))
                     self.send_header('Cache-Control', 'no-store')
                     self.end_headers()
-                    if self.command == 'GET': self.wfile.write(data)
+                    if self.command == 'GET':
+                        self.wfile.write(data)
                     return
                 if self.command in ('GET', 'HEAD') and development_path in ('/__dev/inbox.js', '/__dev/localization.js'):
                     data = inbox_script(UI) if development_path == '/__dev/inbox.js' else (UI / 'src/localization.js').read_bytes()
@@ -341,7 +345,8 @@ num.partitions=1
                     self.send_header('Cache-Control', 'no-store')
                     self.send_header('X-Content-Type-Options', 'nosniff')
                     self.end_headers()
-                    if self.command == 'GET': self.wfile.write(data)
+                    if self.command == 'GET':
+                        self.wfile.write(data)
                     return
                 if handle_login(self, device_login, origin):
                     return
@@ -378,7 +383,7 @@ num.partitions=1
             do_GET = do_HEAD = do_POST = do_PUT = do_PATCH = do_DELETE = dispatch
         serve(args.port, Edge)
         if (args.player / 'studio-preview.html').exists():
-            class Player(SimpleHTTPRequestHandler):
+            class Player(PlayerHandler):
                 def __init__(self, *a, **kw): super().__init__(*a, directory=str(args.player), **kw)
             serve(8081, Player)
         print(f'Playground: {origin}/games\nSign in: {origin}/cloud\nInbox: http://127.0.0.1:28088/\nState and logs: {state}', flush=True)
@@ -399,13 +404,19 @@ num.partitions=1
         # Stop consumers before persistence services. Preserve all state on disk.
         for group in [children[3:], children[:3]]:
             for _, child in reversed(group):
-                if child.poll() is None: child.terminate()
+                if child.poll() is None:
+                    child.terminate()
             deadline = time.monotonic() + 10
             for _, child in reversed(group):
-                try: child.wait(timeout=max(.1, deadline - time.monotonic()))
-                except subprocess.TimeoutExpired: child.kill(); child.wait()
-        if moto: moto.stop()
-        for log in logs: log.close()
+                try:
+                    child.wait(timeout=max(.1, deadline - time.monotonic()))
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+        if moto:
+            moto.stop()
+        for log in logs:
+            log.close()
 
 
 if __name__ == '__main__':
