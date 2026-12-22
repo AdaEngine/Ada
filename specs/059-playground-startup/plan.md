@@ -1,0 +1,11 @@
+# Playground startup plan
+
+Use the existing project-owned Preview and fixed isolated Player. The only Studio visual is revision 1, World. No renderer, schema, user storage or native UI changes.
+
+1. Establish the baseline with the bundled 3D Starter in a fixed-size visible viewport, same browser, local server and player binary. Measure first Preview.load to resolved usable frame including iframe mount. Use five independent cache keys, reopening each with the same key. Separately report download, graphics, resource and final startup timing where observable. Exclude fixture generation from both.
+2. FR-03, FR-02. Test progress handling with the existing Preview harness. Use the existing source, origin, protocol and revision, limit the phase names and validate counts. Scope updates to initial load. A newer request, exception or stop invalidates them. Forward phases through the fixed-player bridge. The normal reply remains authoritative.
+3. FR-04. Use a small web export runtime module with bounded parallel fetches, deterministic mounting, existing shader checks and fallback decoding. Begin compilation on response arrival and overlap graphics initialization. Count unencoded bytes with known length only. Serve the existing gzip sibling for supported local requests, preserving correct MIME, cache variation and plain fallback.
+4. FR-01, FR-02. Replace the first-frame spinner inside the viewport only. Build the island with inline themed SVG and CSS, short staggered entrance, subtle water and light, a static alternative, localized stage changes and per-stage counts. Keep warm frame and error retry. No progress timer or extra requests.
+5. FR-05. Repeat baseline, verify the controls and guide in both languages and sizes, collect captures, check display with reduced motion and failures. Run WebUI, transport and local serving tests, localization, web export, DocC links and offline catalog. Report unmet targets without changing them.
+
+Update Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioWeb.md under the existing AdaEngine.md topic. Verify Create → 3D Starter, editor availability, Play and retry. Review the final diff, timings, tests and unavailable platforms independently.

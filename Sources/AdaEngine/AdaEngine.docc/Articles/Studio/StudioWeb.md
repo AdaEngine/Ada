@@ -14,6 +14,24 @@ credential-store dependency in the browser target.
 Serve WebUI together with the Player from the matching web export. The animated
 starter uses the Player's model animation playback component.
 
+## Opening the first scene
+
+Choose **Create → 3D Starter**. While the first scene opens, a miniature island
+appears in the viewport. The files and assistant remain usable. Try typing a draft
+in the assistant and leave it unsent until the scene appears. Your draft stays
+in place. On a fast launch the scene may appear before the island finishes assembling.
+
+The status describes the current step. A percentage measures the engine download
+only when the browser knows the decoded size. Compressed downloads can show activity
+without a percentage. A file count measures the resources loaded for this project.
+After those files arrive, the Player prepares the first frame. **Play** and **Stop**
+reuse the running Player and keep the previous scene visible while an update loads.
+
+If startup fails, check the message, restore connectivity or enable WebGPU as
+appropriate, then choose **Retry loading**. If an update fails after a successful
+launch, the last frame remains visible. The system preference for reduced motion
+keeps the island still.
+
 ## Playground entry point
 
 The DOM WebUI now starts with the Playground library. Its rail has Games, Create,

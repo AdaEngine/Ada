@@ -1,0 +1,57 @@
+<!doctype html><html lang="ru"><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ada Playground · Загрузка</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e9e9ed;background:#101112;font:15px Inter,"Segoe UI",Arial,sans-serif;display:grid;place-items:center;min-height:100svh}main{width:min(1120px,96%);padding:16px 0}header,footer,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:16px}b{font-size:17px;font-weight:600;display:flex;align-items:center;gap:10px}button{font:inherit;cursor:pointer;background:#202124;border:1px solid #ffffff14;border-radius:8px;padding:0 16px;color:#c5c6cf;min-height:44px}button:hover{background:#303136}button:focus-visible{outline:2px solid #b6a6ef}button[aria-pressed=true]{color:#e8e4ff;background:#34324a;border-color:#8b80f980}button:active{transform:translateY(1px)}section{position:relative;min-height:410px;height:clamp(410px,67svh,690px);border:1px solid #ffffff14;border-radius:12px;background:radial-gradient(ellipse at 50% 44%,#252a2d,#191d20 76%);display:flex;align-items:center;justify-content:center;flex-direction:column;overflow:hidden}#art{width:min(430px,100%);height:clamp(190px,33vh,285px);overflow:visible}h1{font-size:21px;font-weight:500;letter-spacing:-.4px;margin:0 0 16px}p{color:#b4b6bf;margin:0;font-size:14px;text-align:center;line-height:1.55}.bar{background:#ffffff16;border-radius:3px;width:min(254px,75%);height:4px;overflow:hidden;margin-bottom:14px}i{display:block;height:100%;background:linear-gradient(90deg,#8b80f9,#c4baff);border-radius:4px;width:40%}footer{margin-top:14px;justify-content:space-between;color:#afb1ba;font-size:14px}footer p{text-align:left}#reset{display:none}.failed #reset{display:block;margin-top:12px}.failed .bar{display:none}.failed #art{opacity:.45}small{font-size:13px;color:#abaeb9;position:absolute;bottom:18px;text-align:center;max-width:90%}#art g[data-v]{display:none}#art g.active{display:inline}
+@keyframes rise{0%,9%{transform:translateY(30px);opacity:0}29%,78%{transform:translateY(0);opacity:1}95%,100%{transform:translateY(-9px);opacity:0}}.piece{animation:rise 6s ease-in-out infinite backwards;animation-delay:var(--d)}
+@keyframes pulse{50%{opacity:.22}}.spark{animation:pulse 2.2s ease-in-out infinite alternate}
+@keyframes shine{0%,12%{transform:translateX(-280px)}78%,100%{transform:translateX(300px)}}.shine{animation:shine 3s ease-in-out infinite}
+@keyframes trace{0%{stroke-dashoffset:1}48%,82%{stroke-dashoffset:0}100%{stroke-dashoffset:-1}}.trace{stroke-dasharray:1;animation:trace 4s ease-in-out infinite}
+@keyframes sweep{0%,100%{transform:translateY(-57px)}50%{transform:translateY(57px)}}.sweep{animation:sweep 3.8s ease-in-out infinite}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(300%)}}.wait{animation:slide 1.65s ease-in-out infinite}
+.paused *{animation-play-state:paused!important}@media(prefers-reduced-motion:reduce){*{animation:none!important}}@media(max-width:670px){nav{width:100%}nav button{flex:1;padding:0 5px;font-size:13px}header b{margin:6px 0}section{height:60svh}footer p{width:100%}small{bottom:12px}h1{font-size:19px}}
+</style>
+<main><header><b><img src="data:image/svg+xml,%3Csvg%20width%3D%22425%22%20height%3D%22302%22%20viewBox%3D%220%200%20425%20302%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%0D%0A%3Cpath%20d%3D%22M67.1315%20299.576C64.1232%20301.885%202.92485%20303.617%200.0381305%20299.576C-2.84859%20295.536%20159.096%207.51693%20171.242%203.47659C183.388%20-0.563762%20239.774%20-1.71817%20250.674%203.47659C261.575%208.67134%20427.85%20296.402%20424.963%20299.576C422.076%20302.751%20360.824%20301.885%20357.098%20299.576C353.372%20297.268%20220.002%2054.0802%20211.344%2053.5977C202.686%2053.1151%2070.1398%20297.268%2067.1315%20299.576Z%22%20fill%3D%22white%22%2F%3E%0D%0A%3Cpath%20d%3D%22M289.234%20249.455C287.266%20251.958%20136.58%20252.246%20134.996%20249.455C133.412%20246.664%20166.024%20190.487%20169.7%20188.539C173.375%20186.591%20250.183%20186.013%20255.301%20188.539C260.42%20191.064%20291.201%20246.952%20289.234%20249.455Z%22%20fill%3D%22white%22%2F%3E%0D%0A%3C%2Fsvg%3E" width=26 alt="">Ada Playground</b><nav><button aria-pressed=true>01 · Мир</button><button>02 · Лого</button><button>03 · Рельеф</button></nav></header>
+<section><svg id="art" viewBox="-200 -120 400 255" aria-hidden="true"><defs>
+<linearGradient id="top" x2="0.8" y2="1"><stop stop-color="#b6a6ef"/><stop offset="1" stop-color="#786de5"/></linearGradient>
+<linearGradient id="light"><stop stop-color="#9bafdf" stop-opacity="0"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#8b80f9" stop-opacity="0"/></linearGradient>
+<linearGradient id="water" x2=".3" y2="1"><stop stop-color="#9bafdf"/><stop offset="1" stop-color="#4475a5"/></linearGradient>
+<g id="tree"><path d="M-2 0v-13h4V0" fill="#604854"/><path d="M0 -46L-13 -9L0 -4L13 -9Z" fill="#508783"/><path d="M0 -46L-13 -9L0 -4Z" fill="#8bbda0"/><path d="M0 -48L-10 -20L0 -16L10 -20Z" fill="#65a497"/><path d="M0 -48L-10 -20L0 -16Z" fill="#a2d2b3"/></g>
+<clipPath id="mark"><g transform="translate(-60 -48) scale(.282)"><path d="M67.1315 299.576C64.1232 301.885 2.92485 303.617 0.0381305 299.576C-2.84859 295.536 159.096 7.51693 171.242 3.47659C183.388 -0.563762 239.774 -1.71817 250.674 3.47659C261.575 8.67134 427.85 296.402 424.963 299.576C422.076 302.751 360.824 301.885 357.098 299.576C353.372 297.268 220.002 54.0802 211.344 53.5977C202.686 53.1151 70.1398 297.268 67.1315 299.576Z" fill="white"/>
+<path d="M289.234 249.455C287.266 251.958 136.58 252.246 134.996 249.455C133.412 246.664 166.024 190.487 169.7 188.539C173.375 186.591 250.183 186.013 255.301 188.539C260.42 191.064 291.201 246.952 289.234 249.455Z" fill="white"/>
+</g></clipPath>
+</defs>
+<g data-v="0" class="active" id="world"></g>
+<g data-v="1"><g transform="translate(-60 -48) scale(.282)" opacity=".88"><path d="M67.1315 299.576C64.1232 301.885 2.92485 303.617 0.0381305 299.576C-2.84859 295.536 159.096 7.51693 171.242 3.47659C183.388 -0.563762 239.774 -1.71817 250.674 3.47659C261.575 8.67134 427.85 296.402 424.963 299.576C422.076 302.751 360.824 301.885 357.098 299.576C353.372 297.268 220.002 54.0802 211.344 53.5977C202.686 53.1151 70.1398 297.268 67.1315 299.576Z" fill="white"/>
+<path d="M289.234 249.455C287.266 251.958 136.58 252.246 134.996 249.455C133.412 246.664 166.024 190.487 169.7 188.539C173.375 186.591 250.183 186.013 255.301 188.539C260.42 191.064 291.201 246.952 289.234 249.455Z" fill="white"/>
+</g><g clip-path="url(#mark)"><rect x="-105" y="-55" width="210" height="100" fill="url(#top)"/><rect class="shine" x="-90" y="-55" width="180" height="100" fill="url(#light)"/></g>
+<g fill="none" stroke="#8b80f9"><ellipse rx="141" ry="39" transform="rotate(-17)" opacity=".22"/><ellipse rx="141" ry="39" transform="rotate(17)" opacity=".22"/><ellipse class="trace" pathLength="1" rx="141" ry="39" transform="rotate(-17)" stroke="#c3b9ff"/></g></g>
+<g data-v="2" id="terrain"></g></svg>
+<h1>Запускаем AdaEngine</h1><div class="bar"><i></i></div><p id="status"></p><button id="reset">Повторить</button><small>Пока сцена загружается, можно работать в редакторе</small></section>
+<footer><p>Макет · Время и прогресс условные</p><nav><button id="pause">Пауза</button><button id="error">Показать ошибку</button></nav></footer></main>
+<script>
+const $=s=>document.querySelector(s), world=$('#world'), terrain=$('#terrain'), statusText=$('#status'), bar=$('i')
+const svg=(el,s)=>el.insertAdjacentHTML('beforeend',s)
+const path=(d,c)=>'<path d="'+d+'" fill="'+c+'"/>'
+const tile=(x,y,z,c,l,r)=>'<g transform="translate('+x+' '+y+')">'+path('M-25 0L0 12V'+(12+z)+'L-25 '+z+'Z',l)+path('M25 0L0 12V'+(12+z)+'L25 '+z+'Z',r)+path('M0 -12L25 0L0 12L-25 0Z',c)+'</g>'
+for(let k=0;k<36;k++)svg(world,'<circle class="spark" style="animation-delay:-'+k/11+'s" cx="'+(155*Math.cos(k*11))+'" cy="'+(80*Math.sin(k*17)-10)+'" r="'+(k%4==0?1.4:.65)+'" fill="#b6a6ef"/>')
+for(let s=0;s<=10;s++)for(let a=0;a<6;a++){
+let b=s-a;if(b<0||b>5)continue
+let water=(a==3&&b<3)||(a==2&&b>=2)||(a==1&&b==5),h=water?13:19+Math.round(4*Math.sin(a*4+b))+(s<3?10:0),x=(a-b)*25,y=(s-5)*12+16-h
+let art=tile(x,y,h,water?'url(#water)':(s%3==0?'#aaa0ef':'url(#top)'),water?'#31577a':'#5f569f',water?'#274563':'#473f7d')
+if(water)art+='<path d="M'+(x-10)+' '+y+'l8 3m4 -6l6 2" stroke="#d4eaff" opacity=".8"/>'
+else if([0,2,4,10,12,13,24,31,34,41,45,54].includes(a*10+b))art+='<use href="#tree" transform="translate('+x+' '+y+') scale('+(s<3?1.34:.7+(s%4)*.11)+')"/>'
+if(a==1&&b==1)art+='<g transform="translate('+x+' '+y+')"><path d="M-17 -23L0 -33L17 -23V0L0 8L-17 0Z" fill="#ede3d2"/><path d="M0 8V-14L17 -23V0Z" fill="#ad8c85"/><path d="M-21 -20L-8 -44L12 -53L24 -29L3 -18L-8 -41Z" fill="#ecaa72"/><path d="M-8 -44L3 -18L24 -29L12 -53Z" fill="#ce7857"/><path d="M-13 2V-12L-6 -9V5Z" fill="#544561"/><path d="M5 -12L13 -16V-7L5 -3Z" fill="#fff1a4"/></g>'
+svg(world,'<g class="piece" style="--d:'+(-1.35+s*.11)+'s">'+art+'</g>')}
+for(let n=0;n<2;n++)for(let k=0;k<=26;k++){let d=''
+for(let j=0;j<=65;j++){let u=n?k/26:j/65,v=n?j/65:k/26, z=66*Math.exp(-((u-.35)**2+(v-.41)**2)*17)+37*Math.exp(-((u-.68)**2+(v-.66)**2)*38)
+d+=(j?'L':'M')+((u-v)*157).toFixed(1)+' '+((u+v-1)*74-z+17).toFixed(1)}
+svg(terrain,'<path d="'+d+'" fill="none" stroke="'+(n?'#9bafdf':'#8b80f9')+'" opacity="'+(n?.26:.67)+'"/>')}
+svg(terrain,'<path class="sweep" d="M-165 0H165" stroke="url(#light)" stroke-width="2"/><path d="M-54 -19V-78L-19 -66L-54 -54Z" fill="#b6a6ef" stroke="#dad5ff" stroke-width="2"/>')
+let paused=false,failed=false,elapsed=0,prev=performance.now()
+document.querySelectorAll('header button').forEach((btn,k)=>btn.onclick=()=>{document.querySelectorAll('header button').forEach((b,j)=>b.setAttribute('aria-pressed',j===k));document.querySelectorAll('[data-v]').forEach((el,j)=>el.classList.toggle('active',j===k))})
+$('#pause').onclick=()=>{paused=!paused;document.body.classList.toggle('paused',paused);$('#pause').textContent=paused?'Продолжить':'Пауза'}
+function failure(f){failed=f;$('section').classList.toggle('failed',f);$('h1').textContent=f?'Сцена не загрузилась':'Запускаем AdaEngine';$('small').textContent=f?'Редактор по-прежнему доступен':'Пока сцена загружается, можно работать в редакторе';$('#error').textContent=f?'К загрузке':'Показать ошибку';if(f)statusText.textContent='Не удалось получить файлы сцены';else elapsed=0}
+$('#error').onclick=()=>failure(!failed);$('#reset').onclick=()=>failure(false)
+function tick(now){if(!paused&&!failed)elapsed+=Math.min(now-prev,100);prev=now
+if(!failed){let t=elapsed%14000,load=t<4900,res=t>=7000&&t<11500;bar.classList.toggle('wait',!load&&!res);bar.style.width=(load?t/49:res?(t-7000)/45:40)+'%';statusText.textContent=load?'Загружаем движок · '+Math.floor(t/49)+' %':res?'Загружаем ресурсы · '+Math.floor((t-7000)/4500*314)+' из 314':t<7000?'Настраиваем графику':'Готовим первый кадр'}
+requestAnimationFrame(tick)}requestAnimationFrame(tick)
+</script></html>

@@ -11,6 +11,28 @@ export function previewConfig(config, repository) {
   return runtime;
 }
 
+function startupProgress(data, activeRevision) {
+  const { revision, phase, completed, total } = data;
+  if (
+    !activeRevision ||
+    revision !== activeRevision ||
+    !["engine", "graphics", "resources", "frame"].includes(phase)
+  )
+    return;
+  const counted = total !== undefined || completed !== undefined;
+  if (
+    counted &&
+    (!["engine", "resources"].includes(phase) ||
+      !Number.isSafeInteger(completed) ||
+      !Number.isSafeInteger(total) ||
+      completed < 0 ||
+      total < 1 ||
+      completed > total)
+  )
+    return;
+  return counted ? { phase, completed, total } : { phase };
+}
+
 /** One AdaEngine instance per open project; snapshots replace its scene, not its renderer. */
 export class Preview {
   frame = null;
@@ -20,6 +42,8 @@ export class Preview {
   pending = new Map();
   ready = false;
   hasFrame = false;
+  startup = null;
+  startupRevision = null;
   queue = Promise.resolve();
   key = "";
   requestedKey = "";
@@ -42,7 +66,15 @@ export class Preview {
         event.data?.protocol !== "ada-studio-preview-v1"
       )
         return;
+      if (event.data.event === "startup-progress") {
+        const progress = startupProgress(event.data, this.startupRevision);
+        if (!progress) return;
+        this.startup = progress;
+        this.onStartup?.(this.startup);
+        return;
+      }
       if (event.data.event === "startup-error") {
+        this.clearStartup();
         const error = event.data.message
           ? new Error(String(event.data.message).slice(0, 2000))
           : new LocalizedError("Player startup failed");
@@ -91,8 +123,16 @@ export class Preview {
     });
   }
 
+  clearStartup() {
+    this.startupRevision = null;
+    if (!this.startup) return;
+    this.startup = null;
+    this.onStartup?.(null);
+  }
+
   stop() {
     ++this.epoch;
+    this.clearStartup();
     ++this.sequence;
     this.cancelMount?.();
     this.cancelMount = null;
@@ -118,6 +158,7 @@ export class Preview {
     if (this.loading && this.requestedKey === key) return this.loading;
     const epoch = this.epoch,
       sequence = ++this.sequence;
+    this.clearStartup();
     this.requestedKey = key;
     const active = () => {
       if (epoch !== this.epoch || sequence !== this.sequence) throw cancelled();
@@ -135,6 +176,7 @@ export class Preview {
       if (this.startupError) throw this.startupError;
       const revision = crypto.randomUUID();
       const debugFrameRate = this.debugFrameRate && !editMode;
+      if (!this.hasFrame) this.startupRevision = revision;
       await this.message("load", {
         formatVersion: 1,
         title: snapshot.title,
@@ -156,7 +198,10 @@ export class Preview {
     this.queue = result;
     this.loading = result;
     const clear = () => {
-      if (this.loading === result) this.loading = null;
+      if (this.loading === result) {
+        this.clearStartup();
+        this.loading = null;
+      }
     };
     result.then(clear, clear);
     return result;

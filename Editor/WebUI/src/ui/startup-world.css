@@ -1,0 +1,138 @@
+.runtime-loading.startup-screen,
+.runtime-loading.startup-error {
+  /* Keep the status clear of the stage badge and floating viewport toolbar. */
+  padding: min(4rem, 8vh) calc(var(--viewport-right, 0px) + 1rem)
+    min(7.5rem, 17vh) calc(var(--viewport-left, 0px) + 1rem);
+  gap: 0.85rem;
+  text-align: center;
+}
+.runtime-loading.startup-screen {
+  container-type: size;
+}
+.runtime-loading.startup-error {
+  overflow: auto;
+  justify-content: safe center;
+}
+.runtime-loading.startup-error h3,
+.runtime-loading.startup-error p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  max-width: min(100%, 38rem);
+}
+.runtime-loading.startup-error p {
+  min-height: 2lh;
+  max-height: 8lh;
+  overflow: auto;
+  color: #b4b6bf;
+}
+.runtime-loading .button {
+  min-height: 44px;
+  flex-shrink: 0;
+}
+.mobile-preview .startup-screen,
+.mobile-preview .startup-error {
+  padding-inline: 1rem;
+}
+.startup-world {
+  width: min(100%, 26rem);
+  height: min(53cqh, 18rem);
+  flex-shrink: 1;
+  min-height: 0;
+}
+.startup-screen h3,
+.startup-screen p {
+  margin: 0;
+}
+.startup-screen p {
+  color: #b4b6bf;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.startup-screen .startup-note {
+  font-size: 0.85rem;
+}
+.startup-track {
+  width: min(100%, 16rem);
+  height: 4px;
+  background: #ffffff16;
+  border-radius: 4px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.startup-track span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), #c4baff);
+  border-radius: inherit;
+}
+.startup-track:not([aria-valuenow]) span {
+  width: 40%;
+  animation: startup-slide 1.65s ease-in-out infinite;
+}
+.island-tile {
+  animation: island-rise 0.56s cubic-bezier(0.2, 0.8, 0.25, 1) backwards;
+}
+.island-ripple {
+  animation: island-stream 2.8s ease-in-out alternate infinite;
+}
+.island-window {
+  animation: island-glow 2.7s ease-in-out alternate infinite;
+}
+@keyframes island-rise {
+  from {
+    transform: translateY(25px);
+    opacity: 0;
+  }
+}
+@keyframes island-stream {
+  from {
+    opacity: 0.3;
+    transform: translate(3px, -1px);
+  }
+  to {
+    opacity: 0.95;
+    transform: translate(-3px, 1px);
+  }
+}
+@keyframes island-glow {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes startup-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+@container (height < 310px) or (width < 240px) {
+  .startup-screen .startup-note {
+    display: none;
+  }
+  .startup-screen h3 {
+    font-size: 1rem;
+  }
+  .startup-screen p {
+    font-size: 0.84rem;
+  }
+}
+@container (height < 150px) {
+  .startup-world {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .startup-world *,
+  .startup-track:not([aria-valuenow]) span {
+    animation: none;
+  }
+  .startup-track:not([aria-valuenow]) span {
+    width: 100%;
+    opacity: 0.4;
+  }
+}
