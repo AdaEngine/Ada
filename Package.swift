@@ -1552,7 +1552,7 @@ if let madoPath = madoDevelopmentPath, !madoPath.isEmpty {
 } else {
     package.dependencies.append(.package(
         url: "https://github.com/AdaEngine/Mado.git",
-        revision: "215115027d5935ae9bfb20e4840975e1cb1afcdf"
+        revision: "336966f3e99fc28978ce388aebdb61669354b2ef"
     ))
 }
 
