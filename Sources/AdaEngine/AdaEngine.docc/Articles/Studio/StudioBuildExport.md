@@ -105,6 +105,57 @@ or build through the editor and read its diagnostics. The CLI `--target` flag is
 an export platform selector, not a named-target selector. Finally run the product
 and verify its startup scene; metadata/build validation alone is not runtime proof.
 
+## Run on Apple devices from a Mac
+
+In standalone Studio on macOS, open an AdaScript game and use the destination
+beside Play. **My Mac** runs locally. The iOS and visionOS groups use the
+devices and simulators known to Xcode. You can use the project's default scene
+or switch to a named build target first. The destination and recent choices
+stay on your Mac. Use the toolbar Play button or Project → Run to launch the
+game on that destination. Scene Play in the viewport runs the open scene
+inside Studio and remains independent of the destination.
+
+1. Install Xcode with the desired SDK and simulator runtime. Install XcodeGen
+   with `brew install xcodegen`. In **Build & Export**, use **iOS** or
+   **VR / XR** to select a different Xcode developer directory if needed.
+2. Open the picker and type part of a name and a version, for example
+   `Vision Pro 26`. Select a simulator in **visionOS Simulators** and press
+   **Play**. Studio saves documents, builds the app, boots the simulator,
+   installs the app and launches it. The first build can take several minutes
+   and may need network access to resolve dependencies.
+3. Press **Stop** to cancel the build or end the running game. Edit the
+   scene and press **Play** again to try the saved changes. For a phone or
+   tablet, choose a simulator under **iOS Simulators** instead.
+4. For hardware, pair the device in Xcode under **Window → Devices and
+   Simulators**. Enable Developer Mode on the device, configure signing in
+   Xcode, and enter your development team ID in the platform's Studio settings.
+   Choose a unique bundle identifier in Project Settings. Select the connected
+   device and press **Play**. If it disappears, reconnect it and use **Refresh**.
+   Check Output for build, signing and installation errors.
+
+The generated apps require iOS or iPadOS 18 or later, or visionOS 26 or later.
+A simulator needs no team. Items under **Build** produce an app without
+launching it. Use **Build** to export to `Exports/<sdk>/StudioGame.app`
+(for example, `Exports/xrsimulator/StudioGame.app`). A named target can add a
+subdirectory under the SDK. A generic hardware build without a team is unsigned.
+
+Studio generates the native host in temporary storage. Ordinary scenes open
+in a window. A project can opt into a spatial presentation by placing a
+sibling file such as `Scenes/Valley.spatial.json` beside `Scenes/Valley.ascn`.
+Its `plugin` names a Swift module under `Plugins`, `entry` names an AdaScript
+file relative to the assets directory, and `roots` lists script entry points
+relative to Sources. Provide `handTracking` and `worldSensing` explanations
+for system permission prompts. The Swift files implement
+`@MainActor func spatialScene(_ presentation: Presentation) -> some ImmersiveScene`.
+The SDK launcher owns the window and calls that function. The plugin chooses
+the AdaScript frame function by name when calling `spatial_create`. Its frame
+function receives elapsed time, an action number, two coordinates and lift,
+and returns a list of game values. Only build plugins from projects you trust.
+
+This workflow uses the standalone Mac build SDK. SwiftPM projects, the
+App Store edition and Studio running on a headset retain their existing
+run modes.
+
 ## Host tools
 
 Open **Settings → Build & Export** to configure tools for the current computer.
@@ -143,12 +194,12 @@ SDK/NDK and JDK. Native host compiler settings continue to select Windows Swift.
 | Page | Tools and current use |
 | --- | --- |
 | Android | SDK, NDK, JDK, optional Gradle, build-tools version, emulator data, matching Swift toolchain and Swift SDK for Android, and an optional local SAGA checkout. APK export and device or emulator runs consume these settings. |
-| iOS | Swift, Xcode Developer directory and iOS SDK. Profile storage and path checks are available; Studio does not yet export iOS games. |
+| iOS | Xcode developer directory, iOS SDK and development team for device signing. |
 | Web | Swift WASM compiler and Swift SDK identifier. Web Run and Export resolve SAGA through SwiftPM. |
 | Windows | Swift, CMake, Ninja, Windows SDK and MSVC tools. Native host build commands consume the profile on Windows. Packaging Windows games from macOS is not available. |
 | Linux | Swift, CMake, Ninja and C compiler. Native host build commands consume the profile on Linux. Packaging Linux games from macOS is not available. |
 | macOS | Swift, Xcode Developer directory, SDK, CMake and Ninja. Native SwiftPM builds/runs/tests and macOS AdaScript export consume these settings. |
-| VR / XR | Swift, Xcode Developer directory and visionOS SDK. Profile storage and path checks are available; XR export and other VR runtimes are not yet integrated. |
+| VR / XR | Xcode developer directory, visionOS SDK and development team for device signing. Other XR runtimes are unavailable. |
 
 Android retains the existing `AdaStudio.Android.Tools` preference key. JDK home
 affects Java/signing tools; Gradle is optional because the built-in APK exporter

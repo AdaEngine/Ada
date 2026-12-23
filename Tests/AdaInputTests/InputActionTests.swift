@@ -30,6 +30,44 @@ struct InputActionTests {
         KeyEvent(window: .empty, keyCode: code, modifiers: [], status: status, time: 0, isRepeated: false)
     }
 
+    @Test func exportedGameTouchActionsRespectUIAndCancellation() async throws {
+        let world = try makeWorld([
+            InputAction(name: "Grab", bindings: [.mouseButton(.left)]),
+            InputAction(name: "Pan", bindings: [.mouseButton(.middle)]),
+            InputAction(name: "Zoom", bindings: [.mouseScroll(.positive)])
+        ])
+        world.getRefResource(Input.self).wrappedValue.mapsTouchToMouse = true
+        let first = RID()
+        let second = RID()
+        func finger(_ id: RID, _ x: Float, _ phase: TouchEvent.Phase) -> TouchEvent {
+            TouchEvent(window: .empty, location: [x, 10], phase: phase, time: 0, contactID: id)
+        }
+        let start = finger(first, 20, .began)
+        var input = try await frame(world, events: [start])
+        #expect(input.getMousePosition() == [20, 10])
+        #expect(input.isActionJustPressed("Grab"))
+        #expect(input.getInputEvents().count == 1)
+        input.blockScenePicking(for: start)
+        input.consumeUIActions(modal: false, textInput: false, focusedButton: false)
+        #expect(!input.isActionPressed("Grab"))
+        input = try await frame(world, events: [finger(first, 42, .moved)])
+        #expect(input.isActionPressed("Grab"))
+        input = try await frame(world, events: [finger(second, 80, .began), finger(second, 100, .moved)])
+        #expect(input.isActionPressed("Pan"))
+        #expect(input.isActionPressed("Zoom"))
+        #expect(input.getMousePosition() == [71, 10])
+        #expect(!input.isActionPressed("Grab"))
+        input = try await frame(world, events: [finger(second, 100, .ended), finger(first, 42, .cancelled)])
+        #expect(!input.isActionPressed("Pan") && !input.isActionPressed("Grab"))
+        #expect(!input.isActionJustPressed("Grab"))
+
+        _ = try await frame(world, events: [finger(first, 42, .began)])
+        input = try await frame(world, events: [finger(second, 80, .began), finger(second, 80, .ended)])
+        #expect(input.isActionJustPressed("Pan"))
+        #expect(!input.isActionPressed("Pan"))
+        #expect(!input.isActionPressed("Grab"))
+    }
+
     @Test func combinesBindingsAndPreservesSameFrameTap() async throws {
         let world = try makeWorld([InputAction(name: "Jump", bindings: [.key(.space), .mouseButton(.left)])])
         var input = try await frame(world, events: [key(.space, .down)])
@@ -119,10 +157,16 @@ struct InputActionTests {
 
     @Test func scrollIsAFramePulseAndMapReplacementClearsOldNames() async throws {
         let world = try makeWorld([InputAction(name: "Scroll", bindings: [.mouseScroll(.positive)])])
-        var input = try await frame(world, events: [MouseEvent(
-            window: .empty, button: .scrollWheel, scrollDelta: [0, 2], mousePosition: .zero,
-            phase: .changed, modifierKeys: [], time: 0
-        )])
+        let scroll = MouseEvent(
+            window: .empty,
+            button: .scrollWheel,
+            scrollDelta: [0, 2],
+            mousePosition: .zero,
+            phase: .changed,
+            modifierKeys: [],
+            time: 0
+        )
+        var input = try await frame(world, events: [scroll])
         #expect(input.isActionJustPressed("Scroll"))
         input = try await frame(world)
         #expect(!input.isActionPressed("Scroll") && input.isActionJustReleased("Scroll"))
@@ -131,10 +175,11 @@ struct InputActionTests {
     }
 
     @Test func validatesAndRoundTripsEveryBinding() throws {
-        let actions = [InputAction(name: "All", bindings: [
+        let bindings: [InputBinding] = [
             .key(.space), .mouseButton(.left), .mouseMotion, .mouseScroll(.negative),
             .gamepadButton(.a), .gamepadAxis(.rightTrigger, .positive), .touch, .touchEvent(.cancelled)
-        ])]
+        ]
+        let actions = [InputAction(name: "All", bindings: bindings)]
         let decoded = try JSONDecoder().decode([InputAction].self, from: JSONEncoder().encode(actions))
         #expect(decoded == actions)
         try InputAction.validate(decoded)

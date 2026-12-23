@@ -49,7 +49,7 @@ def stage(engine, compiler, destination):
         staged = Path(temporary) / "BuildSDK"
         staged.mkdir()
         copy_inputs(engine, staged / "AdaEngine", ["Package.swift", "Package.resolved", ".swiftlint.yml", "LICENSE", "NOTICE",
-                                                   "Sources", "Plugins", "Tools", "Tests", "Assets", "script", "Editor/StudioCore"],
+                                                   "Sources", "Plugins", "Tools", "Tests", "Assets", "script", "Editor/StudioCore", "Examples/CanvasShaders", "Benchmarks"],
                     excluded=("glslang", "SPIRVCompiler", "SPIRV-Cross"))
         if saga is not None:
             copy_inputs(saga, staged / "SAGA", ["Package.swift", "LICENSE", "NOTICE", "Sources", "Tests", "web"])

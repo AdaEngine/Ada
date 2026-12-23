@@ -229,8 +229,10 @@ struct EditorWindowContentView: View {
                     androidStatus: viewModel.androidStatus,
                     onSelectAndroid: viewModel.selectAndroidTarget,
                     onRefreshAndroid: viewModel.refreshAndroidTargets,
-                    onAndroidSettings: { viewModel.presentSettings(.buildExport, page: "ANDROID") }
+                    onAndroidSettings: { viewModel.presentSettings(.buildExport, page: "ANDROID") },
+                    editor: viewModel
                 )
+                .environment(\.metrics, metrics)
             }
             #if os(macOS) || os(Windows)
             .overlay(anchor: .topTrailing) {
@@ -294,6 +296,14 @@ struct EditorWindowContentView: View {
     }
 
     private func toggleRunDestinationMenu() {
+        #if os(macOS) && canImport(GravityAOT)
+        if viewModel.supportsAppleDestinations && !isRunDestinationMenuPresented {
+            guard viewModel.canChangeBuildTarget else {
+                return
+            }
+            viewModel.appleDestinations.refresh()
+        }
+        #endif
         projectSwitcher.dismiss()
         viewModel.buildTargets.isMenuPresented = false
         isRunDestinationMenuPresented.toggle()
@@ -450,6 +460,9 @@ struct EditorWindowContentView: View {
                 }
                 #if os(macOS) || os(Windows)
                     if viewModel.buildingWindowPlayer || viewModel.windowPlayer != nil { viewModel.cancelWorkspaceCommand() }
+                #endif
+                #if os(macOS) && canImport(GravityAOT)
+                    if viewModel.appleBuildActive { viewModel.cancelWorkspaceCommand() }
                 #endif
                 viewModel.terminals.stop()
                 viewModel.tests.stopDiscovery()

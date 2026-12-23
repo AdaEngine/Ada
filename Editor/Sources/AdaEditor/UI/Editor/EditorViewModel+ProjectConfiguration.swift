@@ -297,6 +297,12 @@ extension EditorViewModel {
     }
 
     func selectRunDestination(_ destination: EditorRunDestination) {
+        #if os(macOS) && canImport(GravityAOT)
+        guard !appleBuildActive else {
+            return
+        }
+        if supportsAppleDestinations { appleDestinations.choose(nil) }
+        #endif
         selectedRunDestination = destination
         if destination == .android { refreshAndroidTargets() }
         // A paired device is session state, not a change to project platform settings.
@@ -390,7 +396,13 @@ extension EditorViewModel {
             settings.paths.resourceRoots = Self.pathList(from: projectResourceRootsText)
             settings.build.includedFiles = projectIncludedFiles
             settings.build.excludedFiles = projectExcludedFiles
+            #if os(macOS) && canImport(GravityAOT)
+            if appleDestinations.selected == nil {
+                settings.run.destination = selectedRunDestination.adaProjectDestination
+            }
+            #else
             settings.run.destination = selectedRunDestination.adaProjectDestination
+            #endif
             settings.run.arguments = Self.lineList(from: projectRunArgumentsText)
             if let runtime {
                 settings.runtime = runtime

@@ -352,7 +352,7 @@ actor EditorAdaScriptNativeExporter {
         }
     }
 
-    private static func convertShaderGraphs(at assets: URL, originalRoot: URL) throws {
+    static func convertShaderGraphs(at assets: URL, originalRoot: URL) throws {
         if let files = FileManager.default.enumerator(at: assets, includingPropertiesForKeys: [.isRegularFileKey]) {
             for case let file as URL in files where file.pathExtension == "shadergraph" {
                 var graph = try AssetsManager.loadFreshSync(ShaderGraphAsset.self, at: file.path).graph
@@ -376,7 +376,7 @@ actor EditorAdaScriptNativeExporter {
     }
 
     @MainActor
-    private static func convertSceneAssets(
+    static func convertSceneAssets(
         at assets: URL, originalRoot: URL, sources: [AdaScriptSource], entry: URL?
     ) async throws -> (usesCSG: Bool, usesCameraEffect: Bool) {
         var usesCameraEffect = false
@@ -619,7 +619,8 @@ actor EditorAdaScriptNativeExporter {
         plugins: EditorAdaScriptResolvedRuntimePlugins,
         destination: EditorAdaScriptNativeExportOptions.Destination,
         interpreted: Bool,
-        usesCameraEffect: Bool = false
+        usesCameraEffect: Bool = false,
+        appleApplication: Bool = false
     ) throws -> String {
         let storageIdentifier = try EditorProjectStorageIdentity.resolve(project, nativeFallback: true)
         let assetsPlugin = storageIdentifier.map {
@@ -638,12 +639,30 @@ actor EditorAdaScriptNativeExporter {
         let title = project.runtime.window.title ?? project.project.displayName ?? project.project.name ?? "AdaScript Game"
         let metadata = sources.map { "AdaScriptSource(path: \(quote($0.path)), source: \(quote($0.source)))" }.joined(separator: ",\n")
         let pluginType = interpreted ? "AdaScriptPlugin" : "AdaScriptNativePlugin"
-        let moduleSetup = interpreted ? "" : """
+        let appleSetup = """
+        let ui = UIComponentRuntime(resourceRoot: assets)
+        ui.enableAdaScript(sourceRoot: assets)
+        app.insertResource(UIComponentRuntimeResource(ui))
+        let sources: [AdaScriptSource] = [\(metadata)]
+        let schemaData = try Data(contentsOf: assets.appendingPathComponent("scriptable-types.json"))
+        let schemas = try JSONDecoder().decode([AdaScriptObjectSchema].self, from: schemaData)
+        try AdaScriptObjectRegistration.register(
+            schemas: schemas, sources: sources, moduleName: \(quote(project.runtime.moduleName))
+        )
+        """
+        let moduleSetup = interpreted ? (appleApplication ? appleSetup : "") : """
         guard let pointer = ada_game_get_module() else { throw NativeRuntimeError.malformedMetadata("Missing native gameplay module") }
         let module = unsafe try NativeModule(module: pointer)
         """
+        let appleMaps = """
+        var maps: [String: TileMap] = [:]
+        for path in GameView.preloadedAssetPaths(assets) where path.hasSuffix(".tilemap") {
+            maps[path] = try AssetsManager.loadSync(TileMap.self, at: path).asset
+        }
+        let tileMaps = maps
+        """
         let initializerArguments = interpreted
-            ? "sources: [\(metadata)], name: \(quote(project.runtime.moduleName))"
+            ? "sources: \(appleApplication ? "sources" : "[\(metadata)]"), name: \(quote(project.runtime.moduleName))"
             : "module: module, name: \(quote(project.runtime.moduleName)), sources: [\(metadata)]"
         let upscalingModifier: String = switch plugins.rendering.upscaling {
         case .none: ""
@@ -690,7 +709,7 @@ actor EditorAdaScriptNativeExporter {
                 #if os(Android)
                 AndroidResourceBundle.bundle(named: "AdaNativeGame_AdaNativeGame")
                 #else
-                .module
+                \(appleApplication ? ".main" : ".module")
                 #endif
             }
             \(destination == .android ? "" : "@main ")struct AdaNativeGame: App {
@@ -713,11 +732,13 @@ actor EditorAdaScriptNativeExporter {
                         }
                         let assets = assetURL.resolvingSymlinksInPath().standardizedFileURL
                         let actions = try JSONDecoder().decode([InputAction].self, from: Data(contentsOf: assets.appendingPathComponent("input-actions.json")))
-                        app.addPlugin(TransformPlugin()).addPlugin(InputPlugin(actions: actions)).addPlugin(RenderWorldPlugin()).addPlugin(EventsPlugin()).addPlugin(CameraPlugin())
+                        app.addPlugin(TransformPlugin()).addPlugin(InputPlugin(actions: actions\(appleApplication ? ", mapsTouchToMouse: true" : "")))
+                            .addPlugin(RenderWorldPlugin()).addPlugin(EventsPlugin()).addPlugin(CameraPlugin())
                         app.addPlugin(\(assetsPlugin)).addPlugin(VisibilityPlugin()).addPlugin(TextPlugin())
                             .addPlugin(ScenePlugin(includesModel3D: \(plugins.contains(.model3D))))
                             .addPlugin(ScriptableObjectPlugin())
                         \(pluginCode)
+                        \(appleApplication ? "app.addPlugin(ViewportUIOverlayPlugin()).addPlugin(ScenePanelPlugin())" : "")
                         \(moduleSetup)
                         let plugin = try \(pluginType)(
                             \(initializerArguments),
@@ -728,7 +749,7 @@ actor EditorAdaScriptNativeExporter {
                         NativeGameLog.write("\(interpreted ? "[AdaScript] Interpreter module loaded" : "[AdaScript AOT] Native module linked")")
                     } catch { NativeGameLog.write("[AdaScript AOT] Startup failed: \\(error)") }
                 }, updateContent: { _, _ in }) }
-                private static func preloadedAssetPaths(_ assets: URL) -> [String] {
+                fileprivate static func preloadedAssetPaths(_ assets: URL) -> [String] {
                     guard let files = FileManager.default.enumerator(at: assets, includingPropertiesForKeys: [.isRegularFileKey]) else {
                         return []
                     }
@@ -790,6 +811,7 @@ actor EditorAdaScriptNativeExporter {
                     do {
                         guard plugin.diagnostics.isEmpty else { throw AdaScriptError.invalidManifest(plugin.diagnostics.joined(separator: "\\n")) }
                         if !\(quote(scene)).isEmpty, let navigator = app.main.getResource(SceneNavigator.self) {
+                            \(appleApplication ? appleMaps : "")
                             let load: @MainActor @Sendable (String) throws -> Scene = { path in
                                 let relative = path.hasPrefix("@res://") ? String(path.dropFirst(7)) : path
                                 let url = assets.appendingPathComponent(relative).resolvingSymlinksInPath().standardizedFileURL
@@ -799,7 +821,7 @@ actor EditorAdaScriptNativeExporter {
                                     components: plugin.componentDescriptors,
                                     resourceRoot: assets,
                                     sourceURL: url,
-                                    tileMaps: \(interpreted ? "[:]" : "plugin.preloadedTileMaps")
+                                    tileMaps: \(appleApplication ? "tileMaps" : interpreted ? "[:]" : "plugin.preloadedTileMaps")
                                 )
                             }
                             navigator.setSceneLoader { path in try await load(path) }

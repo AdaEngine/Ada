@@ -44,9 +44,9 @@ enum EditorBuildPlatform: String, CaseIterable, Hashable, Sendable {
         case .linux:
             "Native SwiftPM builds use these tools when Studio runs on Linux. Cross-platform Linux packaging from macOS is not available."
         case .iOS:
-            "Xcode and SDK paths for iPhone/iPad development. Studio does not yet provide an iOS game export workflow."
+            "Xcode and SDK paths for iPhone/iPad development. Choose a simulator or paired device beside Play."
         case .xr:
-            "Xcode and visionOS SDK paths for Apple Vision Pro development. Studio does not yet provide XR game export or other VR runtime integrations."
+            "Xcode and visionOS SDK paths for Apple Vision Pro development. Choose a simulator or paired device beside Play."
         }
     }
 
@@ -79,7 +79,7 @@ enum EditorBuildPlatform: String, CaseIterable, Hashable, Sendable {
                 EditorBuildToolField("ADAENGINE_SAGA_PACKAGE_PATH", "SAGA", .directory)
             ]
         case .macOS: return [swift] + apple + Array(native.dropFirst())
-        case .iOS, .xr: return [swift] + apple
+        case .iOS, .xr: return [swift] + apple + [EditorBuildToolField("DEVELOPMENT_TEAM", "Development Team ID", .identifier)]
         case .windows:
             return native + [
                 EditorBuildToolField("WindowsSdkDir", "Windows SDK directory", .directory),
@@ -191,12 +191,17 @@ struct EditorBuildExportConfiguration: Equatable, Sendable {
 
     func normalizedValue(_ field: EditorBuildToolField, for platform: EditorBuildPlatform) -> String {
         let value = value(field.id, for: platform).trimmingCharacters(in: .whitespacesAndNewlines)
-        return field.kind == .identifier ? value : (value as NSString).expandingTildeInPath
+        guard field.kind != .identifier, value == "~" || value.hasPrefix("~/") else {
+            return value
+        }
+        return NSHomeDirectory() + value.dropFirst()
     }
 
     func swiftExecutable(for platform: EditorBuildPlatform) -> String? {
         let key = platform == .web ? "ADA_WEB_SWIFT_EXECUTABLE" : "SWIFT_EXECUTABLE"
-        guard let field = platform.fields.first(where: { $0.id == key }) else { return nil }
+        guard let field = platform.fields.first(where: { $0.id == key }) else {
+            return nil
+        }
         let value = normalizedValue(field, for: platform)
         return value.isEmpty ? nil : value
     }
@@ -227,8 +232,12 @@ struct EditorBuildExportConfiguration: Equatable, Sendable {
 
     func pathStatus(_ field: EditorBuildToolField, for platform: EditorBuildPlatform, fileManager: FileManager = .default) -> String {
         let value = normalizedValue(field, for: platform)
-        if value.isEmpty { return "Automatic / not overridden" }
-        if field.kind == .identifier { return "Configured" }
+        if value.isEmpty {
+            return "Automatic / not overridden"
+        }
+        if field.kind == .identifier {
+            return "Configured"
+        }
         var isDirectory: ObjCBool = false
         let exists = unsafe fileManager.fileExists(atPath: value, isDirectory: &isDirectory)
         if field.kind == .executable {

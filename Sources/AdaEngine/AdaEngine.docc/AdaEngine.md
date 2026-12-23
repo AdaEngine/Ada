@@ -91,7 +91,7 @@ For more details and guides, check out the tutorials below.
 - <doc:StudioCloudAI>
 - <doc:StudioA2UI>
 
-### Build and publish
+### Build, run and publish
 
 - <doc:StudioBuildExport>
 - <doc:StudioAndroid>

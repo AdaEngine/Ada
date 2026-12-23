@@ -12,6 +12,9 @@ extension EditorViewModel {
         RuntimeLogStore.shared.setEnabled(true)
         didStartEditorSession = true
         startStudioTools()
+        #if os(macOS) && canImport(GravityAOT)
+        if usesAppleBuild { appleDestinations.refresh() }
+        #endif
         if selectedRunDestination == .android { refreshAndroidTargets() }
         bootstrapWorkspaceIfNeeded()
         refreshSourceControl()
@@ -232,6 +235,12 @@ extension EditorViewModel {
         if let projectURL,
             let settings = try? ProjectSystem.loadProject(at: projectURL, fileManager: fileManager),
             settings.build.system == .adaScript {
+            #if os(macOS) && canImport(GravityAOT)
+            if usesAppleBuild {
+                runAppleBuild(launch: false)
+                return
+            }
+            #endif
             buildAdaScriptProject(settings, at: projectURL, statusTitle: "Build AdaScript Project")
             return
         }
@@ -293,6 +302,12 @@ extension EditorViewModel {
                 return
             }
         }
+        #if os(macOS) && canImport(GravityAOT)
+        if usesAppleBuild {
+            runAppleBuild(launch: true)
+            return
+        }
+        #endif
         if selectedRunDestination == .player {
             runOnAdaPlayer()
             return
@@ -748,6 +763,12 @@ extension EditorViewModel {
     }
 
     var canRunFromToolbar: Bool {
+        #if os(macOS) && canImport(GravityAOT)
+        if usesAppleBuild {
+            guard let choice = appleDestinations.selected, choice.platform.editor == selectedRunDestination,
+                  choice.available, !choice.buildOnly else { return false }
+        }
+        #endif
         guard workbench.activeSceneDocument?.previewOwner == nil, !movieMaker.isBusy else {
             return false
         }
@@ -849,6 +870,12 @@ extension EditorViewModel {
     }
 
     func cancelWorkspaceCommand() {
+        #if os(macOS) && canImport(GravityAOT)
+        if appleBuildActive {
+            workspaceTask?.cancel()
+            return
+        }
+        #endif
         #if os(macOS) || os(Windows)
             if buildingWindowPlayer {
                 buildingWindowPlayer = false
@@ -931,6 +958,22 @@ extension EditorViewModel {
                 await cancellingAndroidRunner?.cancelAll()
             #endif
             if !Task.isCancelled { workspaceTask = nil }
+        }
+    }
+
+    private func runProjectCommand() {
+        #if os(macOS) && canImport(GravityAOT)
+        if supportsAppleDestinations {
+            runSelectedTarget()
+            return
+        }
+        #endif
+        if projectBuildSystem == .swiftpm || selectedRunDestination == .android || selectedRunDestination == .web || selectedRunDestination == .player {
+            runSelectedTarget()
+        } else if workbench.activeSceneDocument != nil {
+            runActiveSceneInEditor()
+        } else {
+            runSelectedTarget()
         }
     }
 
@@ -1022,13 +1065,7 @@ extension EditorViewModel {
         case .build:
             buildAll()
         case .run:
-            if projectBuildSystem == .swiftpm || selectedRunDestination == .android || selectedRunDestination == .web || selectedRunDestination == .player {
-                runSelectedTarget()
-            } else if workbench.activeSceneDocument != nil {
-                runActiveSceneInEditor()
-            } else {
-                runSelectedTarget()
-            }
+            runProjectCommand()
         case .exportNativeMacOS:
             exportAdaScriptNativeGame(web: false)
         case .exportNativeWeb:

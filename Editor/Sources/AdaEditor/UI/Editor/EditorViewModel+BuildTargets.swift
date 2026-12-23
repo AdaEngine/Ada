@@ -7,7 +7,9 @@ extension EditorViewModel {
     }
 
     func presentBuildTargets() {
-        guard canChangeBuildTarget, let projectURL else { return }
+        guard canChangeBuildTarget, let projectURL else {
+            return
+        }
         do {
             var settings = try ProjectSystem.loadProject(at: projectURL, fileManager: fileManager)
             if settings.buildTargets.isEmpty {
@@ -20,7 +22,9 @@ extension EditorViewModel {
     }
 
     func selectBuildTarget(_ id: String) {
-        guard canChangeBuildTarget, let projectURL else { return }
+        guard canChangeBuildTarget, let projectURL else {
+            return
+        }
         do {
             var settings = try ProjectSystem.loadProject(at: projectURL, fileManager: fileManager)
             try settings.activateBuildTarget(id: id)
@@ -32,7 +36,9 @@ extension EditorViewModel {
     }
 
     func saveBuildTargets() {
-        guard canChangeBuildTarget, let settings = buildTargets.draft else { return }
+        guard canChangeBuildTarget, let settings = buildTargets.draft else {
+            return
+        }
         do {
             try persistBuildTargets(settings)
             buildTargets.isPresented = false
@@ -43,7 +49,9 @@ extension EditorViewModel {
     }
 
     private func persistBuildTargets(_ settings: AdaProject) throws {
-        guard let projectURL else { return }
+        guard let projectURL else {
+            return
+        }
         let saved = try ProjectSystem.loadProject(at: projectURL, fileManager: fileManager)
         guard settings.build.system == saved.build.system else {
             throw ProjectSystemError.invalidField(path: "build.system", message: "The build system changed. Reopen Edit Build Targets.")
@@ -61,6 +69,9 @@ extension EditorViewModel {
         selectedRunProduct = product
         let destination = Self.editorRunDestination(from: settings.run.destination)
         selectedRunDestination = EditorRunDestination.availableCases.contains(destination) ? destination : selectedRunDestination
+        #if os(macOS) && canImport(GravityAOT)
+        restoreAppleDestination(settings)
+        #endif
         projectMainSceneText = settings.preferredEditorScene ?? ""
         projectResourceRootsText = settings.paths.resourceRoots.joined(separator: "\n")
         projectIncludedFiles = settings.build.includedFiles

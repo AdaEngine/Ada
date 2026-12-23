@@ -159,6 +159,7 @@ extension Input {
         let capturedTouch = touches.contains {
             isScenePickingBlocked(pointer: .touch(window: $0.window, contact: $0.contactID))
         }
+        let touchPointerCaptured = mapsTouchToMouse && (capturedTouch || eventsPool.contains { $0 is TouchEvent && isScenePickingBlocked(eventID: $0.id) })
         let routed = eventsPool.contains { isScenePickingBlocked(eventID: $0.id) }
         guard modal || textInput || focusedButton || capturedMouse || capturedTouch || routed else {
             return
@@ -175,11 +176,11 @@ extension Input {
                 case let .key(key):
                     blocked = textInput || (focusedButton && (key == .enter || key == .space || key == .tab))
                 case let .mouseButton(button):
-                    blocked = mouseEvents[button].map {
+                    blocked = touchPointerCaptured || mouseEvents[button].map {
                         isScenePickingBlocked(eventID: $0.id) || isScenePickingBlocked(pointer: .mouse(window: $0.window))
                     } == true || eventsPool.contains { ($0 as? MouseEvent)?.button == button && isScenePickingBlocked(eventID: $0.id) }
                 case .mouseMotion, .mouseScroll:
-                    blocked = capturedMouse || eventsPool.contains { $0 is MouseEvent && isScenePickingBlocked(eventID: $0.id) }
+                    blocked = touchPointerCaptured || capturedMouse || eventsPool.contains { $0 is MouseEvent && isScenePickingBlocked(eventID: $0.id) }
                 case .touch:
                     blocked = !touches.contains {
                         !isScenePickingBlocked(pointer: .touch(window: $0.window, contact: $0.contactID)) && !isScenePickingBlocked(eventID: $0.id)

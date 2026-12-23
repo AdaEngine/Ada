@@ -31,9 +31,27 @@ struct EditorTopToolbarRegion: View {
             onToggleSessionPanel: onToggleSessionPanel,
             cinematicOpen: viewModel.cinematic.isOpen && viewModel.showBottomPanel && viewModel.toolStrip.activeLeftBottomTool == "animator",
             onOpenCinematic: cinematicAction,
-            onMovieSettings: movieSettingsAction
+            onMovieSettings: movieSettingsAction,
+            destinationName: destinationLabel.0,
+            destinationSymbol: destinationLabel.1
         )
     }
+    private var destinationLabel: (String?, String?) {
+        #if os(macOS) && canImport(GravityAOT)
+        if viewModel.supportsAppleDestinations {
+            let item = viewModel.appleDestinations.selected ?? (viewModel.selectedRunDestination == .macOS ? .mac : nil)
+            if let item, item.platform.editor == viewModel.selectedRunDestination {
+                let name = item.buildOnly || item.kind == .local ? L10n.tr(item.name) : item.title
+                return (name, item.available ? item.icon : "\u{E002}")
+            }
+            if viewModel.usesAppleBuild {
+                return (L10n.tr("Choose Device"), "\u{E325}")
+            }
+        }
+        #endif
+        return (nil, nil)
+    }
+
     private var canShowCinematic: Bool {
         #if os(macOS) || os(Windows) || os(Linux)
         viewModel.project != nil
@@ -57,6 +75,11 @@ struct EditorTopToolbarRegion: View {
     }
 
     private var debugAction: (() -> Void)? {
+        #if os(macOS) && canImport(GravityAOT)
+        if viewModel.usesAppleBuild {
+            return nil
+        }
+        #endif
         guard viewModel.selectedRunDestination != .player, viewModel.selectedRunDestination != .android, viewModel.selectedRunDestination != .visionOS else {
             return nil
         }
@@ -76,6 +99,8 @@ struct EditorRunDestinationOverlay: View {
     var onSelectAndroid: ((EditorAndroidTarget) -> Void)?
     var onRefreshAndroid: (() -> Void)?
     var onAndroidSettings: (() -> Void)?
+    var editor: EditorViewModel?
+    @Environment(\.metrics) private var metrics
 
     var body: some View {
         if isPresented {
@@ -84,25 +109,38 @@ struct EditorRunDestinationOverlay: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .onTapGesture(perform: onDismiss)
 
-                EditorRunDestinationMenu(
-                    selectedDestination: selectedDestination,
-                    onSelect: { destination in
-                        onDismiss()
-                        onSelect(destination)
-                    },
-                    androidTargets: androidTargets,
-                    selectedAndroidTargetID: selectedAndroidTargetID,
-                    androidStatus: androidStatus,
-                    onSelectAndroid: { target in onDismiss(); onSelectAndroid?(target) },
-                    onRefreshAndroid: onRefreshAndroid,
-                    onAndroidSettings: { onDismiss(); onAndroidSettings?() }
-                )
-                .offset(
-                    x: -EditorRunDestinationMenuLayout.trailingOffset,
-                    y: EditorRunDestinationMenuLayout.topOffset(toolbarHeight: toolbarHeight)
-                )
+                #if os(macOS) && canImport(GravityAOT)
+                if let editor, editor.supportsAppleDestinations {
+                    EditorAppleDestinationMenu(model: editor, dismiss: onDismiss)
+                        .offset(x: -min(156, max(8, metrics.size.width - 396)), y: toolbarHeight)
+                } else {
+                    standardMenu
+                }
+                #else
+                standardMenu
+                #endif
             }
             .zIndex(30)
         }
+    }
+
+    private var standardMenu: some View {
+        EditorRunDestinationMenu(
+            selectedDestination: selectedDestination,
+            onSelect: { destination in
+                onDismiss()
+                onSelect(destination)
+            },
+            androidTargets: androidTargets,
+            selectedAndroidTargetID: selectedAndroidTargetID,
+            androidStatus: androidStatus,
+            onSelectAndroid: { target in onDismiss(); onSelectAndroid?(target) },
+            onRefreshAndroid: onRefreshAndroid,
+            onAndroidSettings: { onDismiss(); onAndroidSettings?() }
+        )
+        .offset(
+            x: -EditorRunDestinationMenuLayout.trailingOffset,
+            y: EditorRunDestinationMenuLayout.topOffset(toolbarHeight: toolbarHeight)
+        )
     }
 }
