@@ -20,6 +20,23 @@ final class AdaScriptInputBridge: @unchecked Sendable, AdaScriptNonSendableBridg
     func isActionJustPressed(_ name: String) -> Bool { snapshot?.isActionJustPressed(name) ?? false }
     func isActionJustReleased(_ name: String) -> Bool { snapshot?.isActionJustReleased(name) ?? false }
     func getActionStrength(_ name: String) -> Double { Double(snapshot?.getActionStrength(name) ?? 0) }
+
+    func getScrollDelta(_ precise: GSValue?, _ shifted: GSValue?) -> [Double] {
+        guard let snapshot else {
+            return [0, 0]
+        }
+        let delta: Vector2
+        switch (precise, shifted) {
+        case (nil, nil):
+            delta = snapshot.getScrollDelta()
+        case let (precise?, shifted?) where precise.isBool && shifted.isBool:
+            delta = snapshot.getScrollDelta(precise: precise.toBoolean, shifted: shifted.toBoolean)
+        default:
+            return [0, 0]
+        }
+        return [Double(delta.x), Double(delta.y)]
+    }
+
     /// Pointer coordinates in the active window; zero after this callback's lease expires.
     var mouseX: Double { Double(snapshot?.getMousePosition().x ?? 0) }
     var mouseY: Double { Double(snapshot?.getMousePosition().y ?? 0) }

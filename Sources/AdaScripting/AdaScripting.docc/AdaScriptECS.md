@@ -215,9 +215,43 @@ func update(context) {
 - Gamepad bindings match any connected controller. `Any Finger Held` stays active
   until every contact ends or is cancelled. Touch lifecycle events, mouse motion,
   and wheel bindings produce frame pulses.
+- `getScrollDelta()` returns the frame's signed scroll as a `Vector2`.
+  In AdaScript, index `0` is horizontal and index `1` is vertical.
 
 Input snapshots are scoped to a callback; query input again on the next update.
 Unknown action names return false or zero. Names are case-sensitive.
+
+### Pan and zoom with scroll input
+
+Use the unfiltered call for all gameplay scrolling. To separate trackpad
+panning from zoom, use `getScrollDelta(precise, shifted)`. Both flags must
+match each event. The first selects high-resolution input such as a trackpad
+(`true`) or discrete wheel steps (`false`). The second selects events with
+Shift held (`true`) or released (`false`).
+
+```adascript
+@res var input: Input;
+
+func update(context) {
+    var pan = input.getScrollDelta(true, false);
+    var zoom = input.getScrollDelta(true, true);
+    var wheel = input.getScrollDelta(false, false);
+    var panX = pan[0];
+    var panY = pan[1];
+    var zoomDelta = zoom[1] + wheel[1];
+}
+```
+
+The example reads both axes for panning and combines Shift gestures and
+unmodified wheel steps for zoom. Choose sensitivity for each source because
+the platform supplies the units. Apply each delta once without multiplying by
+frame time. A missing axis contributes zero. Repeated reads leave the events
+intact, and a frame with no matching events returns a zero vector.
+
+UI-owned, cancelled and nonfinite scroll events are excluded. A modal overlay
+blocks gameplay scrolling in its window even without input bindings.
+Swift uses `getScrollDelta()`
+and `getScrollDelta(precise:shifted:)` with `.x` and `.y` components.
 
 Swift systems use the same methods on their `Input` resource. `InputPlugin()`
 loads the `inputActions` section from `.ada/project.json` in the current working

@@ -3160,13 +3160,43 @@
       },
       {
         "kind": "text",
-        "text": "• `isActionPressed(name)` remains true while an input is held.\n• `isActionJustPressed(name)` and `isActionJustReleased(name)` describe transitions\n  during the current frame. Both can be true for a tap completed within one frame.\n• `getActionStrength(name)` returns 0...1. Gamepad axes use a direction and the\n  action's dead zone; buttons and touch return either zero or one.\n• Gamepad bindings match any connected controller. `Any Finger Held` stays active\n  until every contact ends or is cancelled. Touch lifecycle events, mouse motion,\n  and wheel bindings produce frame pulses.",
+        "text": "• `isActionPressed(name)` remains true while an input is held.\n• `isActionJustPressed(name)` and `isActionJustReleased(name)` describe transitions\n  during the current frame. Both can be true for a tap completed within one frame.\n• `getActionStrength(name)` returns 0...1. Gamepad axes use a direction and the\n  action's dead zone; buttons and touch return either zero or one.\n• Gamepad bindings match any connected controller. `Any Finger Held` stays active\n  until every contact ends or is cancelled. Touch lifecycle events, mouse motion,\n  and wheel bindings produce frame pulses.\n• `getScrollDelta()` returns the frame's signed scroll as a `Vector2`.\n  In AdaScript, index `0` is horizontal and index `1` is vertical.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
         "text": "Input snapshots are scoped to a callback; query input again on the next update.\nUnknown action names return false or zero. Names are case-sensitive.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Pan and zoom with scroll input",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use the unfiltered call for all gameplay scrolling. To separate trackpad\npanning from zoom, use `getScrollDelta(precise, shifted)`. Both flags must\nmatch each event. The first selects high-resolution input such as a trackpad\n(`true`) or discrete wheel steps (`false`). The second selects events with\nShift held (`true`) or released (`false`).",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@res var input: Input;\n\nfunc update(context) {\n    var pan = input.getScrollDelta(true, false);\n    var zoom = input.getScrollDelta(true, true);\n    var wheel = input.getScrollDelta(false, false);\n    var panX = pan[0];\n    var panY = pan[1];\n    var zoomDelta = zoom[1] + wheel[1];\n}",
+        "language": "adascript",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The example reads both axes for panning and combines Shift gestures and\nunmodified wheel steps for zoom. Choose sensitivity for each source because\nthe platform supplies the units. Apply each delta once without multiplying by\nframe time. A missing axis contributes zero. Repeated reads leave the events\nintact, and a frame with no matching events returns a zero vector.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "UI-owned, cancelled and nonfinite scroll events are excluded. A modal overlay\nblocks gameplay scrolling in its window even without input bindings.\nSwift uses `getScrollDelta()`\nand `getScrollDelta(precise:shifted:)` with `.x` and `.y` components.",
         "level": 0,
         "links": []
       },

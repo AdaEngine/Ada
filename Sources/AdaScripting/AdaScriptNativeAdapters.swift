@@ -10,6 +10,7 @@ import AdaTilemap
 import AdaUtils
 import Foundation
 import GravityAOT
+import Math
 
 final class NativeInputHost: NativeHostObject {
     private let input: Input
@@ -22,6 +23,17 @@ final class NativeInputHost: NativeHostObject {
         try scope.check()
         if method == "available", arguments.isEmpty {
             return .boolean(true)
+        }
+        if method == "getScrollDelta" {
+            let delta: Vector2
+            if arguments.isEmpty {
+                delta = input.getScrollDelta()
+            } else if arguments.count == 2, case let .boolean(precise) = arguments[0], case let .boolean(shifted) = arguments[1] {
+                delta = input.getScrollDelta(precise: precise, shifted: shifted)
+            } else {
+                return nil
+            }
+            return .list([.double(Double(delta.x)), .double(Double(delta.y))])
         }
         guard arguments.count == 1, case .string(let name) = arguments[0] else {
             return nil

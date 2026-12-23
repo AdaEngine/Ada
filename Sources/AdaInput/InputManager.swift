@@ -137,6 +137,31 @@ public struct Input: Resource, Sendable {
     /// Relative motion accumulated this input frame, in logical pointer units.
     public func getMouseDelta() -> Vector2 { mouseDelta }
 
+    /// Signed horizontal and vertical gameplay scroll in this frame, in platform scroll units.
+    /// Repeated reads do not consume events. UI-owned events are excluded.
+    public func getScrollDelta() -> Vector2 {
+        scrollDelta(matching: nil)
+    }
+
+    /// Sums events whose precision and Shift state match both arguments at the time of the event.
+    public func getScrollDelta(precise: Bool, shifted: Bool) -> Vector2 {
+        scrollDelta(matching: (precise, shifted))
+    }
+
+    private func scrollDelta(matching filter: (precise: Bool, shifted: Bool)?) -> Vector2 {
+        var delta = Vector2.zero
+        for event in eventsPool {
+            guard let mouse = event as? MouseEvent, mouse.button == .scrollWheel,
+                  mouse.phase != .cancelled, mouse.scrollDelta.x.isFinite, mouse.scrollDelta.y.isFinite,
+                  !isScenePickingBlocked(eventID: mouse.id) else { continue }
+            if let filter, mouse.hasPreciseScrollingDeltas != filter.precise || mouse.modifierKeys.contains(.shift) != filter.shifted {
+                continue
+            }
+            delta += mouse.scrollDelta
+        }
+        return delta
+    }
+
     /// Installs a platform driver without retaining the window manager.
     @_spi(Internal) @MainActor
     public mutating func attachPointerDriver(_ driver: (any InputPointerDriver)?) {
@@ -373,27 +398,6 @@ extension Input {
 
         /// Usually a question mark indicate some help.
         case help
-    }
-}
-
-extension Input {
-    /// For test
-    mutating func _removeAllStates() {
-        self.actionStrengths.removeAll()
-        self.justPressedActions.removeAll()
-        self.justReleasedActions.removeAll()
-        self.actionScrollDirections.removeAll()
-        self.actionTouchPhases.removeAll()
-        self.actionMouseMoved = false
-        self.gamepads.removeAll()
-        self.cursorStates.removeAll()
-        self.eventsPool.removeAll()
-        self.pendingEventsPool.removeAll()
-        self.keyEvents.removeAll()
-        self.touches.removeAll()
-        self.mouseEvents.removeAll()
-        self.mousePosition = .zero
-        self.keyboardState = KeyboardState()
     }
 }
 

@@ -308,6 +308,12 @@ public extension AdaScriptTypeEnvironment {
         "Input": members([
             method("available", parameters: [], returning: .bool, detail: "available() -> Bool — whether an optional input resource is bound"),
             method("getActionStrength", parameters: [.string], returning: .float, detail: "getActionStrength(name) -> Float"),
+            method(
+                "getScrollDelta",
+                parameters: [.bool, .bool],
+                returning: .named("Vector2"),
+                detail: "getScrollDelta() or getScrollDelta(precise, shifted) -> Vector2"
+            ),
             method("isActionJustPressed", parameters: [.string], returning: .bool, detail: "isActionJustPressed(name) -> Bool"),
             method("isActionJustReleased", parameters: [.string], returning: .bool, detail: "isActionJustReleased(name) -> Bool"),
             method("isActionPressed", parameters: [.string], returning: .bool, detail: "isActionPressed(name) -> Bool"),

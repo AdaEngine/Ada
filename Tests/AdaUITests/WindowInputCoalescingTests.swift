@@ -45,6 +45,25 @@ struct WindowInputCoalescingTests {
         #expect(input.getInputEvents().map(\.id) == events.map(\.id))
     }
 
+    @Test("A modal overlay only consumes scroll routed to its window", arguments: [false, true])
+    func modalScrollRouting(acceptsEveryWindow: Bool) {
+        let window = makeWindow(container: UIContainerView(rootView: Color.clear))
+        let other = makeWindow(container: UIContainerView(rootView: Color.clear))
+        let overlay = UIWindowOverlayView(content: UIView(frame: .zero), interactive: true, capturesBackgroundInput: true)
+        overlay.frame = window.bounds
+        window.addSubview(overlay)
+
+        var input = Input(gameControllerEngine: nil)
+        for id in [window.id, other.id] {
+            let event = MouseEvent(window: id, button: .scrollWheel, scrollDelta: [1, -2], mousePosition: .zero, phase: .changed, modifierKeys: [], time: 0)
+            input.receiveEvent(event)
+        }
+        input.flushPendingEvents()
+        window.sendPendingInput(&input, acceptsEveryWindow: acceptsEveryWindow)
+        #expect(input.getScrollDelta() == (acceptsEveryWindow ? .zero : [1, -2]))
+        #expect(input.getInputEvents().count == 2)
+    }
+
     @Test("A wheel burst mounts only rows at the final offset")
     func wheelBurstRefreshesFinalViewport() throws {
         var builtRows: Set<Int> = []
@@ -75,6 +94,7 @@ struct WindowInputCoalescingTests {
         input.flushPendingEvents()
         window.sendPendingInput(&input)
 
+        #expect(input.getScrollDelta() == .zero)
         #expect(scroll.contentOffset.y == 600)
         #expect(builtRows.contains(30))
         #expect(!builtRows.contains(10))

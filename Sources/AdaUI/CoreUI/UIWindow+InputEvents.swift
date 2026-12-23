@@ -63,7 +63,8 @@ extension UIWindow {
         input.consumeUIActions(
             modal: modal || hasModalInput,
             textInput: focus.text || current.text,
-            focusedButton: focus.button || current.button
+            focusedButton: focus.button || current.button,
+            window: acceptsEveryWindow ? nil : id
         )
     }
 
