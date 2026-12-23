@@ -94,6 +94,7 @@ def completed(response, names):
 
 def events(lines, names):
     size = 0
+    chunks = []
     deadline = time.monotonic() + 180
     for line in lines:
         size += len(line)
@@ -104,8 +105,19 @@ def events(lines, names):
         event = json.loads(line[5:])
         kind = event['type']
         if kind in ('response.output_text.delta', 'response.refusal.delta'):
+            chunks.append(event['delta'])
             yield dict(type='text', text=event['delta'])
         elif kind == 'response.completed':
+            snapshot = ''.join(
+                part['text'] if part['type'] == 'output_text' else part['refusal']
+                for item in event['response']['output'] if item.get('type') == 'message'
+                for part in item.get('content', []) if part.get('type') in ('output_text', 'refusal')
+            )
+            streamed = ''.join(chunks)
+            if snapshot and not snapshot.startswith(streamed):
+                raise PlanError('invalid_response')
+            if len(snapshot) > len(streamed):
+                yield dict(type='text', text=snapshot[len(streamed):])
             yield from completed(event['response'], names)
             return
         elif kind in ('response.failed', 'response.incomplete', 'error'):
@@ -125,6 +137,8 @@ class ActiveTurn:
         self.browser = browser
         self.done = threading.Event()
         self.upstream = None
+        self.timeout = 180
+        self.before_retry = None
 
     def __enter__(self):
         with self.plan.lock:
@@ -139,7 +153,7 @@ class ActiveTurn:
             self.plan.turns.discard(self)
 
     def watch(self):
-        deadline = time.monotonic() + 180
+        deadline = time.monotonic() + self.timeout
         while not self.done.wait(.1):
             try:
                 readable, _, _ = select.select([self.browser], [], [], 0)
@@ -184,25 +198,32 @@ def generate(plan, handler, session, body):
     data = payload(body, model['vision'])
     names = {tool['function']['name'] for tool in body['tools']}
     with ActiveTurn(plan, session, connection, handler.connection) as turn:
-        rejected = None
-        for _ in range(2):
-            token = plan.token(session, connection, rejected=rejected)
-            with closing(http.client.HTTPSConnection('api.openai.com', timeout=5)) as client:
-                client.connect()
-                client.sock.settimeout(60)
-                turn.attach(client.sock)
-                client.request('POST', '/v1/responses', json.dumps(data).encode(), headers={
-                    'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'Accept': 'text/event-stream'})
-                with client.getresponse() as response:
-                    if response.status == 401 and rejected is None:
-                        rejected = token
-                        continue
-                    if response.status != 200:
-                        parse_response(response.status, response.read(2_097_152))
-                    return forward(handler, turn, response, names)
+        return request_model(turn, data, lambda response: forward(handler, turn, response, names))
 
 
-def forward(handler, turn, response, names):
+def request_model(turn, data, consume):
+    plan, session, connection = turn.plan, turn.session, turn.connection
+    rejected = None
+    for _ in range(2):
+        token = plan.token(session, connection, rejected=rejected)
+        with closing(http.client.HTTPSConnection('api.openai.com', timeout=5)) as client:
+            client.connect()
+            client.sock.settimeout(60)
+            turn.attach(client.sock)
+            client.request('POST', '/v1/responses', json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode(), headers={
+                'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'Accept': 'text/event-stream'})
+            with client.getresponse() as response:
+                if response.status == 401 and rejected is None:
+                    if turn.before_retry:
+                        turn.before_retry()
+                    rejected = token
+                    continue
+                if response.status != 200:
+                    parse_response(response.status, response.read(2_097_152))
+                return consume(response)
+
+
+def event_sender(handler):
     handler.send_response(200)
     handler.send_header('Content-Type', 'text/event-stream')
     handler.send_header('Cache-Control', 'no-store')
@@ -214,6 +235,11 @@ def forward(handler, turn, response, names):
         handler.wfile.write(('data: ' + json.dumps(value) + '\n\n').encode())
         handler.wfile.flush()
 
+    return send
+
+
+def forward(handler, turn, response, names):
+    send = event_sender(handler)
     try:
         lines = iter(lambda: response.readline(MAX_STREAM + 1), b'')
         for event in events(lines, names):

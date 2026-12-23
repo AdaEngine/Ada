@@ -640,6 +640,25 @@ previews still require HTTPS on a distinct hostname. Set
 `STUDIO_PUBLISHING_ENABLED=false` in Cloud to hide publication/Pro controls
 while testing project editing.
 
+## Local ChatGPT Plan with Sloppy Runtime
+
+The optional local launcher runs a Swift agent for each request. Keep the project tab open. Studio still asks for permission, edits the open document, builds it and controls Play. Other providers keep their existing behavior.
+
+For example, ask “Find a CC0 terminal and gate for the laboratory and show me the choices.” Continue in the same conversation with “Use the terminal and keep the existing gate.” The agent can recover the catalog IDs and inspect the selection again. A search result is only a candidate. Check the saved scene references and the Store credits in `Docs/Store.json.txt`, then use Play to check the result. Undo reverses a committed editor action.
+
+Use Stop to interrupt the current request. If the tab disconnects or an action repeatedly fails, inspect the last saved revision before asking the assistant to continue. A new request uses the selected conversation and current account. A failed runtime does not switch providers. Refresh the page after the server changes. The usage display adds the provider's counts for all model steps in a request.
+
+### Developer setup
+
+On Linux or inside the Windows Ubuntu worker, use Swift 6.3.2 and Python 3.12. Start from the engine root with the usual local Playground dependencies and a Sloppy checkout containing revision `e7195f4cc24befea91e9e44265427706e3b6260a`. Run the following in the same shell as the local launcher.
+
+```sh
+agent=$(python3 Editor/WebUI/scripts/build-agent.py --sloppy ../Sloppy | tail -n 1)
+test -x "$agent" && export ADA_PLAYGROUND_AGENT="$agent"
+```
+
+Start the existing local Playground launcher with its normal state directory and arguments. Only the local ChatGPT Plan route uses this process. The launcher retains login credentials. It communicates with the agent over private pipes. For a deliberate rollback, stop active work, unset `ADA_PLAYGROUND_AGENT`, restart the launcher and reload Studio. Existing projects require no conversion.
+
 ## ChatGPT plan in Your assistant
 
 In a Cloud environment with ChatGPT plan access, sign in to Ada Cloud and open **Your assistant → ChatGPT plan**. Choose **Continue with ChatGPT**, finish in the authorization window, and return to the open workspace. Select a model listed for the plan. **Manage usage** opens your ChatGPT usage settings. If authorization expires, or you declined permission, connect again from **Your assistant**. **Disconnect** removes the connection.

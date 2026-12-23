@@ -1,4 +1,7 @@
 {
+  "The agent repeated a failed action. Review the last tool result before retrying.": "Агент повторил неудачное действие. Проверьте результат последнего вызова перед новой попыткой.",
+  "This conversation is already running in another tab.": "Эта беседа уже запущена в другой вкладке.",
+  "The local agent is unavailable. Check the Playground server and try again.": "Локальный агент недоступен. Проверьте сервер Playground и повторите попытку.",
   "Set a valid bundle identifier in Project Settings.": "Укажите корректный идентификатор приложения в настройках проекта.",
   "Save project documents before building.": "Сохраните файлы проекта перед сборкой.",
   "Development Team ID": "Идентификатор команды разработчиков",

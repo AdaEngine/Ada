@@ -3,11 +3,13 @@ import hashlib
 import http.client
 import json
 import secrets
+import os
 import threading
 import time
 from urllib.parse import parse_qs, urlsplit
 
 from dev_codex_login import respond, verified_session
+from dev_agent_loop import run_loop, tool_result
 from dev_plan_auth import Attempt, Loopback, PlanError, Storage, exchange, refresh, revoke
 from dev_plan_responses import catalog, generate
 
@@ -22,6 +24,8 @@ class LocalPlan:
         self.catalogs = {}
         self.renewals = {}
         self.turns = set()
+        self.runtime = os.environ.get('ADA_PLAYGROUND_AGENT')
+        self.operations = {}
         self.callback = Loopback(self)
 
     def close(self):
@@ -202,7 +206,7 @@ class LocalPlan:
             handler.end_headers()
             return
         if method == 'GET' and path in ('/v1/ai/providers', '/v1/ai/studio-config'):
-            return cloud_config(handler, path, self.catalogs.get(owner), codex)
+            return cloud_config(handler, path, self.catalogs.get(owner), codex, bool(self.runtime))
         if method == 'GET' and path == PLAN_PATH:
             return respond(handler, 200, self.status(session))
         if method in ('POST', 'DELETE'):
@@ -220,7 +224,14 @@ class LocalPlan:
                 return respond(handler, 200, dict(**attempt, authorizationURL=link))
             if method == 'POST' and path == PLAN_PATH + '/models':
                 return respond(handler, 200, self.models(session, body['connectionID']))
+            if method == 'POST' and path in (PLAN_PATH + '/tool-result', PLAN_PATH + '/tool-check'):
+                tool_result(self, session, body, check_only=path.endswith('/tool-check'))
+                return respond(handler, 200, {'accepted': True})
             if method == 'POST' and path == PLAN_PATH + '/generate':
+                if self.runtime:
+                    return run_loop(self, handler, session, body)
+                if body.get('loop'):
+                    raise PlanError('runtime', 503)
                 return generate(self, handler, session, body)
         if path.startswith(PLAN_PATH + '/attempts/'):
             attempt_id = path.rsplit('/', 1)[1]
@@ -257,7 +268,7 @@ class LocalPlan:
         return True
 
 
-def cloud_config(handler, path, plan, codex):
+def cloud_config(handler, path, plan, codex, runtime=False):
     headers = {key: handler.headers[key] for key in ('Authorization', 'Cookie') if handler.headers.get(key)}
     connection = http.client.HTTPConnection('127.0.0.1', 28090, timeout=15)
     try:
@@ -267,6 +278,8 @@ def cloud_config(handler, path, plan, codex):
         if response.status == 200:
             if path.endswith('/studio-config'):
                 value.update(chatGPTPlan=True, localChatGPTPlan=True)
+                if runtime:
+                    value['localAgentLoop'] = True
             else:
                 value = [p for p in value if p.get('transport') != 'chatgpt-plan']
                 if codex:

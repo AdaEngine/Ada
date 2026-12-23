@@ -45,6 +45,14 @@ per-owner credentials and Responses streaming in `scripts/dev_plan*.py`.
 The authenticated local capability is separate from the hosted plan contract
 and from local Codex CLI. Verify the callback in a browser and run the plan
 fixtures before claiming sign-in or tool coverage. Fixtures do not prove live access.
+When the launcher sets `ADA_PLAYGROUND_AGENT` to the Swift executable built by
+`scripts/build-agent.py`, local ChatGPT Plan turns use Sloppy Runtime. The open
+browser retains editor permissions, revisions, tools and Undo. Keep the tab open.
+In the same conversation, ask for a Store search and follow up with a specific
+choice. Check credits and actual scene references before reporting use. Stop or
+disconnect cancels a turn. Inspect the saved state before retrying. To roll back
+for future turns, unset the variable, restart the launcher and reload Studio.
+
 A2UI uses validated DOM
 controls and native action envelopes; local scene actions and their durable Undo
 are atomic and revision checked. The isolated Player runs native procedural asset

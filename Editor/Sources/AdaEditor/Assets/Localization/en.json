@@ -1,4 +1,7 @@
 {
+  "The agent repeated a failed action. Review the last tool result before retrying.": "The agent repeated a failed action. Review the last tool result before retrying.",
+  "This conversation is already running in another tab.": "This conversation is already running in another tab.",
+  "The local agent is unavailable. Check the Playground server and try again.": "The local agent is unavailable. Check the Playground server and try again.",
   "Set a valid bundle identifier in Project Settings.": "Set a valid bundle identifier in Project Settings.",
   "Save project documents before building.": "Save project documents before building.",
   "Development Team ID": "Development Team ID",
