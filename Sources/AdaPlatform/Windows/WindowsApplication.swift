@@ -45,7 +45,10 @@
             // Win32 modal dialogs and resize can keep the native event thread
             // inside a message handler. Frame deadlines run independently.
             let frameTimer = DispatchSource.makeTimerSource(flags: .strict, queue: .global(qos: .userInteractive))
-            frameTimer.setEventHandler { wake.continuation.yield(()) }
+            // The global timer queue must not inherit run's MainActor isolation.
+            frameTimer.setEventHandler { @Sendable [continuation = wake.continuation] in
+                continuation.yield(())
+            }
             frameTimer.activate()
             var receivedWindowEvent = false
             let events = Task { @MainActor in
