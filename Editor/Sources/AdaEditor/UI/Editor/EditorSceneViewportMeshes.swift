@@ -474,7 +474,7 @@ extension EditorSceneViewportModel {
         }
     }
 
-    private func drawMeshBounds(
+    func drawMeshBounds(
         _ bounds: AABB, matrix: Transform3D, in context: inout UIGraphicsContext, projection: Transform3D, size: Size, color: Color
     ) {
         let points = (0..<8).map { corner -> Vector2? in

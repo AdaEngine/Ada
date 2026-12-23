@@ -18,7 +18,7 @@ descriptor snapshot per catalog load.
 Scene preparation also reports document decoding, resource discovery, distinct
 model/skeleton imports and scene object creation. The import stage shows its
 completed/total resource count and current file, including authored LOD models.
-Unknown-length stages use an animated progress bar. Both loading screens follow
+Stages of unknown length show their current activity. Both loading screens follow
 the editor's English/Russian language setting.
 
 Run the focused loading, ownership and localization checks:
@@ -37,13 +37,27 @@ JSON. These CPU/filesystem measurements complement native window verification.
 
 ## Loading the editing viewport
 
-The editing viewport prepares imported models, their authored LOD alternatives and
-Spine skeletons asynchronously before installing the scene. It uses the parsed,
-possibly unsaved document model. Closing the viewport or replacing the document
-cancels preparation; generation checks prevent an older request from installing.
-Large scene documents also decode off the UI actor before the viewport is created.
-Installation suspends the preview's hosted frames and yields between small batches
-of entities, allowing the editor UI to continue drawing its last completed texture.
+When you open a scene, the editing viewport shows the hierarchy, gizmos and
+available geometry while models load. A wireframe shows a known bounding box.
+A small cross marks the origin when the size is unknown. These guides disappear
+as the models arrive and are never saved.
+
+For example, open a scene with three copies of a tree and one house. If the
+tree loads first, all three trees appear while the house is still loading.
+A model with additional animation libraries, lightmaps or LODs waits for its
+dependencies. A failed import produces a warning and leaves other models visible.
+
+The strip at the bottom of the viewport shows the current phase, progress and
+a lock. Wide windows also show the filename. The count measures distinct
+resources, so all three trees count once. You can move the camera or switch
+tabs during loading. Editing and Play become available after the completed
+frame appears, subject to the original document permissions. The usual viewport
+status then replaces the strip. Hover over the viewport toolbar icons to see
+their actions.
+
+The preview uses the parsed document, including unsaved edits. Closing the
+viewport or replacing the document cancels obsolete work. The editor suspends
+hosted updates while applying batches and allows rendering between them.
 
 JSON scenes parse component values through Foundation's JSON value parser and
 decode the small typed document envelope separately. YAML scenes keep their

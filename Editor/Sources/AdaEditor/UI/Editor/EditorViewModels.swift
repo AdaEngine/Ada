@@ -275,6 +275,20 @@ struct EditorTextDocument: Equatable, Sendable {
     var fileSearch = EditorFileSearchState()
 }
 
+/// Keep file permissions independent from the lifetime of a mounted preview.
+@propertyWrapper
+struct EditorScenePermission: Equatable, Sendable {
+    private var fileReadOnly: Bool
+    var owner: UUID?
+
+    init(wrappedValue: Bool) { fileReadOnly = wrappedValue }
+
+    var wrappedValue: Bool {
+        get { fileReadOnly || owner != nil }
+        set { fileReadOnly = newValue }
+    }
+}
+
 struct EditorSceneDocument: Equatable, Sendable {
     var id: String
     var title: String
@@ -282,7 +296,11 @@ struct EditorSceneDocument: Equatable, Sendable {
     var absolutePath: String?
     var content: String
     var lastSavedContent: String?
-    var isReadOnly: Bool = false
+    @EditorScenePermission var isReadOnly: Bool = false
+    var previewOwner: UUID? {
+        get { _isReadOnly.owner }
+        set { _isReadOnly.owner = newValue }
+    }
     var isLoading = false
     var sceneModel: EditorSceneModel?
     var errorMessage: String?

@@ -47,7 +47,7 @@ final class EditorSceneViewportModel {
     private static let maximumTwoDZoom: Float = 150
 
     weak var world: World?
-    private weak var sceneApplication: AppWorlds?
+    private(set) weak var sceneApplication: AppWorlds?
     private var isImmersive = false
     private var spatialEdit: SpatialEdit?
     private struct SpatialEdit {
@@ -191,9 +191,14 @@ final class EditorSceneViewportModel {
     private var pressedKeys: Set<KeyCode> = []
     private var depthGridEntityIDs: [Entity.ID] = []
     private var lastMousePosition: Point?
+    private var ignoreLeftUntilPress = false
     private var mouseDownPosition: Point?
     private var transformDrag: TransformDrag?
     private var transformInspectorUpdateTask: Task<Void, Never>?
+    let previewOwner = UUID()
+    private(set) var onPreviewBatch: (() -> Void)?
+    var progressiveLoad: EditorSceneProgressiveLoad?
+    var blocksEditing: Bool { sceneLoadTask != nil || loadedSceneAwaitingPresentation != nil }
     private var sceneLoadTask: Task<Void, Never>?
     let liveSceneEdits = EditorSceneLiveEdits()
     var liveSceneSourceURL: URL? { sceneSourceURL }
@@ -366,10 +371,13 @@ final class EditorSceneViewportModel {
         presentationPauseTask?.cancel()
         presentationPauseTask = nil
         endTerrainStroke(cancelled: true)
+        progressiveLoad = nil
         sceneLoadGeneration += 1
         loadedSceneAwaitingPresentation = nil
         sceneLoadTask?.cancel()
         sceneLoadTask = nil
+        onSceneLoadingChanged?(false)
+        onPreviewBatch = nil
         onSceneLoadingChanged = nil
         onSceneLoadingProgress = nil
         onSceneLoaded = nil
@@ -433,6 +441,7 @@ final class EditorSceneViewportModel {
         liveSceneEdits.reset()
         let previousLoad = sceneLoadTask
         previousLoad?.cancel()
+        progressiveLoad = nil
         sceneLoadGeneration += 1
         loadedSceneAwaitingPresentation = nil
         let generation = sceneLoadGeneration
@@ -455,6 +464,15 @@ final class EditorSceneViewportModel {
             onSceneLoaded?(result)
             return result
         }
+        endTransformDrag(cancelled: true)
+        endSpatialTransform(cancelled: true)
+        endTerrainStroke(cancelled: true)
+        decalEditing.cancel()
+        meshEditing.cancelGesture()
+        if mouseDownPosition != nil { ignoreLeftUntilPress = true }
+        mouseDownPosition = nil
+        touchDownPosition = nil
+        lastTouchPosition = nil
         onSceneLoadingChanged?(true)
         onSceneLoadingProgress?(EditorSceneLoadingProgress())
         let sourceURL = sceneSourceURL
@@ -464,7 +482,10 @@ final class EditorSceneViewportModel {
         let previous = world.getResource(EditorSceneAssetCache.self) ?? EditorSceneAssetCache()
         sceneLoadTask = Task { @MainActor [weak self, weak world] in
             do {
-                let prepare = { @MainActor in
+                await previousLoad?.value
+                try Task.checkCancellation()
+                let progressive = EditorSceneProgressiveLoad()
+                let prepare = { @MainActor [weak self, weak world] in
                     try await EditorSessionSceneAssets.$activeRoot.withValue(sessionRoot) {
                         try await EditorSceneAssetCache.prepare(
                             model: model,
@@ -472,6 +493,21 @@ final class EditorSceneViewportModel {
                             resourceRootURL: rootURL,
                             reusing: previous,
                             refreshesResources: refreshesResources,
+                            onReady: { [weak self, weak world] path, cache in
+                                guard let self, let world, self.sceneLoadGeneration == generation else { throw CancellationError() }
+                                if let path {
+                                    try await self.attachReadyAssets(progressive, path: path, cache: cache, world: world)
+                                } else {
+                                    try await self.changePreview {
+                                        self.progressiveLoad = progressive
+                                        world.insertResource(cache)
+                                        try await self.installSceneRuntimeIncrementally(model, in: world, progressive: progressive)
+                                        progressive.makeGuides(using: cache)
+                                        self.onPreviewBatch?()
+                                    }
+                                    await Task.yield()
+                                }
+                            },
                             onProgress: { [weak self] progress in
                                 await self?.reportSceneLoadingProgress(progress, generation: generation)
                             }
@@ -484,32 +520,23 @@ final class EditorSceneViewportModel {
                 } else {
                     assets = try await prepare()
                 }
-                // A cancelled install still owns cleanup of the entities it created.
-                await previousLoad?.value
                 guard !Task.isCancelled, let self, let world, self.sceneLoadGeneration == generation else {
                     return
                 }
-                let install = { @MainActor @Sendable () async throws -> EditorSceneRuntimeLoadResult? in
-                    guard !Task.isCancelled, self.sceneLoadGeneration == generation else {
-                        return nil
-                    }
-                    self.onSceneLoadingProgress?(EditorSceneLoadingProgress(phase: .objects))
-                    world.insertResource(assets)
-                    return try await self.installSceneRuntimeIncrementally(model, in: world)
+                self.onSceneLoadingProgress?(EditorSceneLoadingProgress(phase: .objects))
+                try await self.attachReadyAssets(progressive, path: nil, cache: assets, world: world)
+                guard let result = progressive.result?() else { throw CancellationError() }
+                try await self.changePreview {
+                    var retained = assets
+                    retained.retain(paths: Set(result.assetPathsByEditorID.values.joined()))
+                    world.insertResource(retained)
+                    self.progressiveLoad = nil
+                    self.liveSceneEdits.install(model, result: result)
+                    self.editorIDsByEntityID = result.editorIDsByEntityID
+                    self.refreshSelectedMeshInspector()
+                    self.invalidatePreviewFrame()
                 }
-                // Keep the editor's frames running while this preview's update and
-                // extraction are suspended; its last completed texture stays visible.
-                let result: EditorSceneRuntimeLoadResult?
-                if let sessionApplication {
-                    result = try await sessionApplication.withHostedUpdatesSuspended {
-                        try await sessionApplication.withExecutionContext(install)
-                    }
-                } else if let application = self.sceneApplication {
-                    result = try await application.withHostedUpdatesSuspended(install)
-                } else {
-                    result = try await install()
-                }
-                guard !Task.isCancelled, self.sceneLoadGeneration == generation, let result else {
+                guard !Task.isCancelled, self.sceneLoadGeneration == generation else {
                     return
                 }
                 self.sceneLoadTask = nil
@@ -526,6 +553,7 @@ final class EditorSceneViewportModel {
                 guard let self, self.sceneLoadGeneration == generation else {
                     return
                 }
+                self.progressiveLoad = nil
                 self.sceneLoadTask = nil
                 self.onSceneLoadingChanged?(false)
                 self.refreshLocomotionInspector()
@@ -542,12 +570,14 @@ final class EditorSceneViewportModel {
         waitsForLoadedSceneFrame: Bool = false,
         onLoadingChanged: @escaping (Bool) -> Void,
         onLoadingProgress: @escaping (EditorSceneLoadingProgress) -> Void = { _ in },
+        onPreviewBatch: @escaping () -> Void = {},
         onLoaded: @escaping (EditorSceneRuntimeLoadResult) -> Void
     ) {
         self.world = world
         sceneApplication = application
         self.waitsForLoadedSceneFrame = waitsForLoadedSceneFrame
         updatePresentationPause()
+        self.onPreviewBatch = onPreviewBatch
         onSceneLoadingChanged = onLoadingChanged
         onSceneLoadingProgress = onLoadingProgress
         onSceneLoaded = onLoaded
@@ -619,11 +649,16 @@ final class EditorSceneViewportModel {
 
     deinit { presentationPauseTask?.cancel() }
 
-    private func installSceneRuntime(_ model: EditorSceneModel, in world: World) -> EditorSceneRuntimeLoadResult {
+    func takeRuntimeOwners() -> Set<Entity.ID> {
         let previousEntityIDs = Set(entitiesByEditorID.values)
         entitiesByEditorID.removeAll()
         editorIDsByEntityID.removeAll()
         transformDrag = nil
+        return previousEntityIDs
+    }
+
+    private func installSceneRuntime(_ model: EditorSceneModel, in world: World) -> EditorSceneRuntimeLoadResult {
+        let previousEntityIDs = takeRuntimeOwners()
 
         for entityID in previousEntityIDs {
             guard entityID != cameraEntityID else {
@@ -644,45 +679,6 @@ final class EditorSceneViewportModel {
                     resourceRootURL: sceneResourceRootURL
                 )
             }
-        }
-        finishSceneRuntime(result, in: world)
-        return result
-    }
-
-    private func installSceneRuntimeIncrementally(_ model: EditorSceneModel, in world: World) async throws -> EditorSceneRuntimeLoadResult {
-        let previousEntityIDs = Set(entitiesByEditorID.values)
-        entitiesByEditorID.removeAll()
-        editorIDsByEntityID.removeAll()
-        transformDrag = nil
-        var batchStart = ContinuousClock.now
-        for id in previousEntityIDs where id != cameraEntityID {
-            world.removeEntity(id, recursively: true)
-            if batchStart.duration(to: .now) >= .milliseconds(8) {
-                world.flush()
-                await Task.yield()
-                batchStart = .now
-            }
-        }
-        world.flush()
-        try Task.checkCancellation()
-        let result = try await EditorSessionSceneAssets.$activeRoot.withValue(world.getResource(EditorSessionSceneAssets.self)?.root) {
-            try await EditorShaderPreview.$active.withValue(shaderPreview) {
-                try await EditorSceneFileLoader.loadIncrementally(
-                    model: model, into: world, sourceURL: sceneSourceURL, resourceRootURL: sceneResourceRootURL
-                )
-            }
-        }
-        if Task.isCancelled {
-            for id in result.entitiesByEditorID.values {
-                world.removeEntity(id, recursively: true)
-                if batchStart.duration(to: .now) >= .milliseconds(8) {
-                    world.flush()
-                    await Task.yield()
-                    batchStart = .now
-                }
-            }
-            world.flush()
-            throw CancellationError()
         }
         finishSceneRuntime(result, in: world)
         return result
@@ -710,7 +706,7 @@ final class EditorSceneViewportModel {
         onSelectionChanged?(selectedEntityViewModel(editorID: selectedEditorID, model: model))
     }
 
-    private func publishRuntimeMappings(_ result: EditorSceneRuntimeLoadResult, in world: World, refreshCamera: Bool = true) {
+    func publishRuntimeMappings(_ result: EditorSceneRuntimeLoadResult, in world: World, refreshCamera: Bool = true) {
         invalidatePreviewFrame()
         entitiesByEditorID = result.entitiesByEditorID
         editorIDsByEntityID = result.editorIDsByEntityID
@@ -837,7 +833,7 @@ final class EditorSceneViewportModel {
         case let pinchEvent as PinchEvent:
             return handlePinchEvent(pinchEvent)
         case let keyEvent as KeyEvent:
-            if allowsToolShortcuts, let tool = toolShortcut(for: keyEvent) {
+            if !blocksEditing, allowsToolShortcuts, let tool = toolShortcut(for: keyEvent) {
                 if let onSelectTool {
                     onSelectTool(tool)
                 } else {
@@ -876,6 +872,7 @@ final class EditorSceneViewportModel {
     func drawGizmos(in context: inout UIGraphicsContext, size: Size, theme: Theme) -> EditorTransformGizmo? {
         let camera = cameraState(for: size)
         let viewProjection = camera.projection.makeClipView() * camera.transform.matrix.inverse
+        drawPendingGuides(in: &context, projection: viewProjection, size: size, theme: theme)
         drawDecalGuide(in: &context, viewProjection: viewProjection, size: size, theme: theme)
         drawMeshPlacementGuide(in: &context, viewProjection: viewProjection, size: size, theme: theme)
         drawMeshCollisionOverlay(in: &context, viewProjection: viewProjection, size: size, theme: theme)
@@ -1069,6 +1066,12 @@ extension EditorSceneViewportModel {
     }
 
     func handleMouseEvent(_ event: MouseEvent) -> Bool {
+        if event.button == .left {
+            if event.phase == .began { ignoreLeftUntilPress = blocksEditing }
+            if blocksEditing || ignoreLeftUntilPress {
+                return true
+            }
+        }
         if event.button == .scrollWheel {
             return terrainEditing.stroke != nil || terrainEditing.sourceStroke != nil || transformDrag != nil || handleScroll(event)
         }
@@ -1077,7 +1080,7 @@ extension EditorSceneViewportModel {
             return decalEditing.updatePointer(event, viewport: self)
         }
         if event.phase == .began, event.button == .right || event.button == .middle { meshEditing.cancelGesture() }
-        if !isThreeDRotating, !pressedKeys.contains(.space), event.button == .none || event.button == .left,
+        if !blocksEditing, !isThreeDRotating, !pressedKeys.contains(.space), event.button == .none || event.button == .left,
            handleMeshPointer(
                at: event.mousePosition,
                began: event.phase == .began && event.button == .left,
@@ -1087,7 +1090,7 @@ extension EditorSceneViewportModel {
             return true
         }
         if event.phase == .began, event.button == .right { endTerrainStroke() }
-        if terrainEditing.usesBrush, displayMode == .threeD, !isThreeDRotating, event.button != .right,
+        if !blocksEditing, terrainEditing.usesBrush, displayMode == .threeD, !isThreeDRotating, event.button != .right,
            !pressedKeys.contains(.space) {
             return handleTerrainPointer(
                 at: event.mousePosition,
@@ -1224,7 +1227,7 @@ extension EditorSceneViewportModel {
 
     func beginTransformDragIfNeeded(at position: Point, button: MouseButton) -> Bool {
         guard
-            !isAnnotating,
+            !blocksEditing, !isAnnotating,
             button == .left,
             let selectedEditorID,
             let entity = sceneModel?.entities.first(where: { $0.id == selectedEditorID }),
@@ -1474,6 +1477,9 @@ extension EditorSceneViewportModel {
     }
 
     func handleTouchEvent(_ event: TouchEvent) -> Bool {
+        guard !blocksEditing else {
+            return false
+        }
         guard lastPinchScale == nil else {
             return true
         }

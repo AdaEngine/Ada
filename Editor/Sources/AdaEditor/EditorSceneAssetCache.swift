@@ -11,6 +11,8 @@ struct EditorSceneAssetCache: Resource {
     private(set) var modifiers: [String: AssetHandle<AnimationModifierResource>] = [:]
     private(set) var rigs: [String: AssetHandle<AnimationRigResource>] = [:]
     private(set) var lightmaps: [String: AssetHandle<LightmapSet3D>] = [:]
+    private(set) var guideBounds: [String: AABB] = [:]
+    var preparedOnly = false
     private var failures: [String: String] = [:]
     private var revisions: [String: FileRevision] = [:]
     private var usedModels: Set<String> = []
@@ -58,6 +60,7 @@ struct EditorSceneAssetCache: Resource {
     }
 
     mutating func clearPreparation() {
+        guideBounds.removeAll()
         failures.removeAll()
         preparedScenes.removeAll()
     }
@@ -65,10 +68,11 @@ struct EditorSceneAssetCache: Resource {
     mutating func model(at path: String) throws -> ModelAsset3D {
         usedModels.insert(path)
         if let failure = failures[path] { throw AssetError.message(failure) }
-        let revision = FileRevision(path: path)
-        if revisions[path] == revision, let handle = models[path], let asset = handle.asset {
+        if preparedOnly || revisions[path] == FileRevision(path: path), let handle = models[path], let asset = handle.asset {
             return asset
         }
+        guard !preparedOnly else { throw AssetError.message("Resource unavailable: \(path)") }
+        let revision = FileRevision(path: path)
         #if WASM
             throw AssetError.message("Model has not loaded.")
         #else
@@ -86,10 +90,11 @@ struct EditorSceneAssetCache: Resource {
     mutating func skeleton(at path: String) throws -> SpineSkeleton {
         usedSkeletons.insert(path)
         if let failure = failures[path] { throw AssetError.message(failure) }
-        let revision = FileRevision(path: path)
-        if revisions[path] == revision, let handle = skeletons[path], let asset = handle.asset {
+        if preparedOnly || revisions[path] == FileRevision(path: path), let handle = skeletons[path], let asset = handle.asset {
             return asset
         }
+        guard !preparedOnly else { throw AssetError.message("Resource unavailable: \(path)") }
+        let revision = FileRevision(path: path)
         #if WASM
             throw AssetError.message("Spine skeleton has not loaded.")
         #else
@@ -107,10 +112,11 @@ struct EditorSceneAssetCache: Resource {
     mutating func library(at path: String) throws -> AnimationLibrary {
         usedLibraries.insert(path)
         if let failure = failures[path] { throw AssetError.message(failure) }
-        let revision = FileRevision(path: path)
-        if revisions[path] == revision, let library = libraries[path]?.asset?.library {
+        if preparedOnly || revisions[path] == FileRevision(path: path), let library = libraries[path]?.asset?.library {
             return library
         }
+        guard !preparedOnly else { throw AssetError.message("Resource unavailable: \(path)") }
+        let revision = FileRevision(path: path)
         #if WASM
             throw AssetError.message("Animation library has not loaded.")
         #else
@@ -134,13 +140,30 @@ struct EditorSceneAssetCache: Resource {
         resourceRootURL: URL?,
         reusing previous: Self = Self(),
         refreshesResources: Bool = false,
+        onReady: (@MainActor @Sendable (String?, Self) async throws -> Void)? = nil,
         onProgress: @Sendable (EditorSceneLoadingProgress) async -> Void = { _ in }
     ) async throws -> Self {
-        var paths = Paths()
+        var paths = Paths(reportsInvalidReferencesOnEntity: onReady != nil)
         try collect(model: model, sourceURL: sourceURL, resourceRootURL: resourceRootURL, ancestry: [], paths: &paths)
         var result = Self()
         result.preparedScenes = paths.scenes
         let total = paths.models.count + paths.skeletons.count + paths.libraries.count + paths.modifiers.count + paths.rigs.count + paths.lightmaps.count
+        try Task.checkCancellation()
+        if onReady != nil, !refreshesResources {
+            // Supply only revision-matched bounds for the first preview.
+            for path in paths.models where previous.models[path] != nil && previous.revisions[path] == FileRevision(path: path) {
+                result.models[path] = previous.models[path]
+            }
+        }
+        if onReady != nil {
+            for path in paths.models.sorted() where result.models[path] == nil {
+                try Task.checkCancellation()
+                result.guideBounds[path] = try? EditorModelGuideBounds.read(path)
+            }
+        }
+        try await onReady?(nil, result)
+        result.guideBounds.removeAll()
+        result.models.removeAll()
         var completed = 0
         await onProgress(EditorSceneLoadingProgress(phase: .resources, total: total))
         for path in paths.models.sorted() {
@@ -160,6 +183,8 @@ struct EditorSceneAssetCache: Resource {
             } catch {
                 result.failures[path] = error.localizedDescription
             }
+            try Task.checkCancellation()
+            try await onReady?(path, result)
             completed += 1
             await onProgress(EditorSceneLoadingProgress(phase: .resources, completed: completed, total: total, resourceName: name))
         }
@@ -180,6 +205,8 @@ struct EditorSceneAssetCache: Resource {
             } catch {
                 result.failures[path] = error.localizedDescription
             }
+            try Task.checkCancellation()
+            try await onReady?(path, result)
             completed += 1
             await onProgress(EditorSceneLoadingProgress(phase: .resources, completed: completed, total: total, resourceName: name))
         }
@@ -196,6 +223,8 @@ struct EditorSceneAssetCache: Resource {
                 }
                 result.revisions[path] = revision
             } catch { result.failures[path] = error.localizedDescription }
+            try Task.checkCancellation()
+            try await onReady?(path, result)
             completed += 1
             await onProgress(
                 EditorSceneLoadingProgress(
@@ -219,6 +248,8 @@ struct EditorSceneAssetCache: Resource {
                 }
                 result.revisions[path] = revision
             } catch { result.failures[path] = error.localizedDescription }
+            try Task.checkCancellation()
+            try await onReady?(path, result)
             completed += 1
             await onProgress(
                 EditorSceneLoadingProgress(
@@ -242,6 +273,8 @@ struct EditorSceneAssetCache: Resource {
                 }
                 result.revisions[path] = revision
             } catch { result.failures[path] = error.localizedDescription }
+            try Task.checkCancellation()
+            try await onReady?(path, result)
             completed += 1
             await onProgress(EditorSceneLoadingProgress(phase: .resources, completed: completed, total: total, resourceName: URL(fileURLWithPath: path).lastPathComponent))
         }
@@ -260,6 +293,8 @@ struct EditorSceneAssetCache: Resource {
             } catch {
                 result.failures[path] = error.localizedDescription
             }
+            try Task.checkCancellation()
+            try await onReady?(path, result)
             completed += 1
             await onProgress(
                 EditorSceneLoadingProgress(
@@ -275,6 +310,7 @@ struct EditorSceneAssetCache: Resource {
     }
 
     private struct Paths {
+        let reportsInvalidReferencesOnEntity: Bool
         var models: Set<String> = []
         var skeletons: Set<String> = []
         var libraries: Set<String> = []
@@ -297,6 +333,46 @@ struct EditorSceneAssetCache: Resource {
         }
     }
 
+    private static func collectAnimationPaths(
+        _ entity: EditorSceneEntity, sourceURL: URL?, resourceRootURL: URL?, paths: inout Paths
+    ) throws {
+        if let path = entity.components[EditorBuiltInComponentType.model3DSource]?["rigGraph"]?.stringValue, !path.isEmpty {
+            guard let url = EditorSceneFileLoader.resolveTileMapReference(path, relativeTo: sourceURL, resourceRootURL: resourceRootURL, fileExtension: "rig3d") else {
+                throw AssetError.message("The rig graph must be a .rig3d resource inside project assets.")
+            }
+            paths.rigs.insert(url.path)
+        }
+        if let path = entity.components[EditorBuiltInComponentType.model3DSource]?["animationModifiers"]?.stringValue, !path.isEmpty {
+            guard
+                let url = EditorSceneFileLoader.resolveTileMapReference(
+                    path,
+                    relativeTo: sourceURL,
+                    resourceRootURL: resourceRootURL,
+                    fileExtension: "animmod"
+                )
+            else {
+                throw AssetError.message("Animation modifiers must be an .animmod resource inside project assets.")
+            }
+            paths.modifiers.insert(url.path)
+        }
+        if let payload = entity.components[EditorBuiltInComponentType.model3DSource], let references = payload["animationLibraries"], references != .null {
+            guard case let .array(values) = references else { throw AssetError.message("Animation libraries must be a list of resources.") }
+            for value in values {
+                guard case let .string(path) = value,
+                    let url = EditorSceneFileLoader.resolveTileMapReference(
+                        path,
+                        relativeTo: sourceURL,
+                        resourceRootURL: resourceRootURL,
+                        fileExtension: "animlib"
+                    )
+                else {
+                    throw AssetError.message("Animation library must be an .animlib resource inside project assets.")
+                }
+                paths.libraries.insert(url.path)
+            }
+        }
+    }
+
     private static func collect(
         model: EditorSceneModel,
         sourceURL: URL?,
@@ -308,40 +384,12 @@ struct EditorSceneAssetCache: Resource {
         var ancestry = ancestry
         if let sourceURL { ancestry.insert(sourceURL.resolvingSymlinksInPath().standardizedFileURL) }
         for entity in model.entities {
-            if let path = entity.components[EditorBuiltInComponentType.model3DSource]?["rigGraph"]?.stringValue, !path.isEmpty {
-                guard let url = EditorSceneFileLoader.resolveTileMapReference(path, relativeTo: sourceURL, resourceRootURL: resourceRootURL, fileExtension: "rig3d") else {
-                    throw AssetError.message("The rig graph must be a .rig3d resource inside project assets.")
-                }
-                paths.rigs.insert(url.path)
-            }
-            if let path = entity.components[EditorBuiltInComponentType.model3DSource]?["animationModifiers"]?.stringValue, !path.isEmpty {
-                guard
-                    let url = EditorSceneFileLoader.resolveTileMapReference(
-                        path,
-                        relativeTo: sourceURL,
-                        resourceRootURL: resourceRootURL,
-                        fileExtension: "animmod"
-                    )
-                else {
-                    throw AssetError.message("Animation modifiers must be an .animmod resource inside project assets.")
-                }
-                paths.modifiers.insert(url.path)
-            }
-            if let payload = entity.components[EditorBuiltInComponentType.model3DSource], let references = payload["animationLibraries"], references != .null {
-                guard case let .array(values) = references else { throw AssetError.message("Animation libraries must be a list of resources.") }
-                for value in values {
-                    guard case let .string(path) = value,
-                        let url = EditorSceneFileLoader.resolveTileMapReference(
-                            path,
-                            relativeTo: sourceURL,
-                            resourceRootURL: resourceRootURL,
-                            fileExtension: "animlib"
-                        )
-                    else {
-                        throw AssetError.message("Animation library must be an .animlib resource inside project assets.")
-                    }
-                    paths.libraries.insert(url.path)
-                }
+            do {
+                try collectAnimationPaths(entity, sourceURL: sourceURL, resourceRootURL: resourceRootURL, paths: &paths)
+            } catch {
+                // The progressive loader validates the payload again on its owner,
+                // where a bad reference becomes a local warning with an entity ID.
+                if !paths.reportsInvalidReferencesOnEntity { throw error }
             }
             if let payload = entity.components[EditorBuiltInComponentType.model3DSource],
                 let source = payload["source"]?.stringValue, !source.isEmpty,
@@ -379,10 +427,11 @@ extension EditorSceneAssetCache {
     mutating func lightmap(at path: String) throws -> LightmapSet3D {
         usedLightmaps.insert(path)
         if let failure = failures[path] { throw AssetError.message(failure) }
-        let revision = FileRevision(path: path)
-        if revisions[path] == revision, let asset = lightmaps[path]?.asset {
+        if preparedOnly || revisions[path] == FileRevision(path: path), let asset = lightmaps[path]?.asset {
             return asset
         }
+        guard !preparedOnly else { throw AssetError.message("Resource unavailable: \(path)") }
+        let revision = FileRevision(path: path)
         #if WASM
             throw AssetError.message("Lightmap has not loaded.")
         #else
@@ -400,10 +449,11 @@ extension EditorSceneAssetCache {
     mutating func rigGraph(at path: String) throws -> AnimationRigGraph {
         usedRigs.insert(path)
         if let error = failures[path] { throw AssetError.message(error) }
-        let revision = FileRevision(path: path)
-        if revisions[path] == revision, let graph = rigs[path]?.asset?.graph {
+        if preparedOnly || revisions[path] == FileRevision(path: path), let graph = rigs[path]?.asset?.graph {
             return graph
         }
+        guard !preparedOnly else { throw AssetError.message("Resource unavailable: \(path)") }
+        let revision = FileRevision(path: path)
         #if WASM
             throw AssetError.message("Rig graph has not loaded: \(path)")
         #else
@@ -421,10 +471,11 @@ extension EditorSceneAssetCache {
     mutating func modifierStack(at path: String) throws -> AnimationModifierStack {
         usedModifiers.insert(path)
         if let failure = failures[path] { throw AssetError.message(failure) }
-        let revision = FileRevision(path: path)
-        if revisions[path] == revision, let stack = modifiers[path]?.asset?.stack {
+        if preparedOnly || revisions[path] == FileRevision(path: path), let stack = modifiers[path]?.asset?.stack {
             return stack
         }
+        guard !preparedOnly else { throw AssetError.message("Resource unavailable: \(path)") }
+        let revision = FileRevision(path: path)
         #if WASM
             throw AssetError.message("Animation modifiers have not loaded.")
         #else

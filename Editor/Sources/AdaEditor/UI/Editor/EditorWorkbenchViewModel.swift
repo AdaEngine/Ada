@@ -254,7 +254,13 @@ final class EditorWorkbenchViewModel {
                 }
                 graph.reload()
             }
-            openDocuments[index] = document
+            if case let .scene(current) = openDocuments[index], let owner = current.previewOwner,
+               case var .scene(incoming) = document {
+                incoming.previewOwner = owner
+                openDocuments[index] = .scene(incoming)
+            } else {
+                openDocuments[index] = document
+            }
         } else {
             openDocuments.append(document)
             if isSplit, focusedPane == .secondary {

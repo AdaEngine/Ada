@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><title>Ada Studio · Valley.ascn</title>
+<style>
+@font-face{font-family:studio;src:url(../../Sources/AdaText/Assets/Fonts/opensans/OpenSans-Regular.ttf)}
+@font-face{font-family:symbols;src:url(../../Editor/Sources/AdaEditor/Assets/Fonts/MaterialSymbolsRounded-Regular.ttf)}
+*{box-sizing:border-box}body{margin:0;color:#dfe1e5;background:#1e1f22;font:14px studio;overflow:hidden}
+header,.status,.title,.tools,.lock{display:flex;align-items:center}header{height:42px;background:#27292e;gap:12px;padding:0 15px}
+.title{gap:9px;height:100%;border-bottom:2px solid #3574f0;min-width:148px}
+i{font:19px symbols;font-style:normal}.title i{color:#b162f1}.tools{gap:16px;color:#8b919b}
+.mode{padding:5px 10px;border-radius:4px;background:#2c3b58;color:#dfe1e5}main{height:calc(100vh - 42px);position:relative}
+svg{display:block;width:100%;height:100%}.status{background:#27292e;position:absolute;bottom:0;left:0;right:0;padding:0 17px 3px;height:40px;gap:14px;font-size:13px;border-top:1px solid #42464e}
+.track{height:3px;position:absolute;background:#42464e;bottom:0;left:0;right:0}.track b{height:100%;display:block;background:#3574f0;width:94.92%}
+.file{color:#acb3be;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.lock{gap:6px;margin-left:auto;color:#dfe1e5;flex-shrink:0}.lock i{font-size:16px;color:#acb3be}
+.phase{flex-shrink:0}.done .status{width:max-content;margin:12px;border-radius:6px;height:28px;color:#acb3be}.done .track,.done .lock,.done .file,.done .pending{display:none}
+@media(max-width:640px){.file,.tools{display:none}.status{font-size:12px;padding:0 10px 3px;gap:6px}.lock span{display:none}}
+</style>
+<header><div class="title"><i>&#xe871;</i>Valley.ascn</div><div class="tools"><i>&#xe89f;</i><i>&#xe8ff;</i><i>&#xe863;</i>2D <span class="mode">3D</span></div><div style="margin-left:auto">Shaded</div><i>&#xe5cf;</i></header>
+<main><svg viewBox="0 0 1100 540" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#8cb1cd"/><stop offset="1" stop-color="#d0dce5"/></linearGradient>
+<linearGradient id="land" x2="0" y2="1"><stop stop-color="#a8bbca"/><stop offset="1" stop-color="#222d40"/></linearGradient>
+<g id="tree"><ellipse rx="48" ry="12" cx="21" fill="#192b3c" opacity=".28"/><path fill="#70513e" d="M-6 0v-58h12V0z"/>
+<path fill="#24605b" d="M-48 -33L0 -110L48 -33L0 -18Z"/><path fill="#1e4547" d="M0 -110L48 -33L0 -18Z"/>
+<path fill="#3c8070" d="M-39 -68L0 -137L39 -68L0 -56Z"/><path fill="#245656" d="M0 -137L39 -68L0 -56Z"/>
+<path fill="#5b9677" d="M-29 -102L0 -164L29 -102L0 -93Z"/><path fill="#31665a" d="M0 -164L29 -102L0 -93Z"/></g>
+<g id="bounds" fill="none" stroke="#d3eaff" stroke-width="1.5" stroke-linejoin="round"><path d="M-48 -11L13 0L48 -19V-178L-13 -186L-48 -169ZM-48 -169L13 -158L48 -178M13 -158V0"/><path stroke-dasharray="4 4" opacity=".65" d="M-48 -11L-13 -29L48 -19M-13 -29V-186"/></g>
+<g id="origin" stroke-width="2" fill="none"><path stroke="#bce655" d="M0 0v-22"/><path stroke="#f87182" d="M0 0l23 3"/><path stroke="#5ac6ff" d="M0 0l-15 9"/></g>
+</defs>
+<rect width="1100" height="160" fill="url(#sky)"/><rect y="160" width="1100" height="380" fill="url(#land)"/>
+<g id="grid" stroke="#dbe9ff" stroke-width=".8" opacity=".2"></g>
+<path d="M0 310H1100" stroke="#ff526e" opacity=".6"/><path d="M550 160L564 540" stroke="#429eee" opacity=".7"/>
+<g id="models"></g>
+<g transform="translate(259 142)" stroke="#ffeca8" stroke-width="2.2" fill="none"><circle r="13"/><path d="M0 -30v11M0 19v11M19 0h11M-19 0h-11M-20 -20l7 7M20 -20l-7 7M-20 20l7 -7M20 20l-7 -7M0 0l72 48l-4 -11M72 48l-12 1"/></g>
+<g transform="translate(153 372)" fill="none" stroke="#dce8f8" stroke-width="1.5"><path d="M0 0L115 -75L174 -51L153 21L92 4ZM0 0L92 4L115 -75M0 0L174 -51M0 0L153 21M-28 -8H-4V9H-28Z"/></g>
+<g transform="translate(1004 77)" stroke-width="3" font-family="studio" font-size="12" text-anchor="middle" fill="#091920"><path d="M0 0V-40" stroke="#93d516"/><path d="M0 0H44" stroke="#ff5366"/><circle cy="-40" r="13" fill="#93d516"/><circle cx="44" r="13" fill="#ff5366"/><circle r="13" fill="#249bfc"/><text y="-36">Y</text><text x="44" y="4">X</text><text y="4">Z</text></g>
+</svg>
+<div class="status"><span class="phase">Загрузка ресурсов · 168 из 177</span><span class="file">SpellCircle.glb</span><span class="lock"><i>&#xe897;</i><span>Только просмотр</span></span><div class="track"><b></b></div></div></main>
+<script>
+const $=s=>document.querySelector(s), params=new URLSearchParams(location.search);
+const state=params.get('state')||'loading';
+for(let x=-2700;x<=3800;x+=140) $('#grid').innerHTML+='<path d="M550 160L'+x+' 540"/>';
+for(let y=163;y<540;y+=(y-154)*.24) $('#grid').innerHTML+='<path d="M0 '+y+'h1100"/>';
+for(const [x,y,s,ready] of [[121,249,.4,1],[173,254,.57,1],[394,260,.55,0],[711,259,.65,1],[895,260,.48,1],[938,263,.64,1],[760,286,.73,1],[655,305,.84,0],[466,311,.9,1],[342,348,1,1],[572,390,1.26,0],[864,406,1.23,1],[975,427,.89,0],[409,440,1,1]]){
+const real=(ready&&state!='start')||state=='done';
+$('#models').innerHTML+='<g transform="translate('+x+' '+y+') scale('+s+')"><use href="#'+(real?'tree':'bounds')+'"/>'+(real?'':'<use href="#origin"/>')+'</g>'}
+if(state=='done'){document.body.className='done';$('.phase').textContent='2 871 сущность · 3D'}
+if(state=='start'){$('.phase').textContent='Загрузка ресурсов · 0 из 177';$('.file').textContent='Pine.glb';$('.track b').style.width='0'}
+</script></html>

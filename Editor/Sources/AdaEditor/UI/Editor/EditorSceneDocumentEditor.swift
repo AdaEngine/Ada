@@ -31,7 +31,7 @@ struct EditorSceneDocumentEditor: View {
     var body: some View {
         if document.isLoading {
             EditorSceneLoadingProgressView(progress: .init(phase: .document))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .accessibilityIdentifier("AdaEditor.SceneDocument.Loading")
         } else {
             loadedScene
@@ -64,6 +64,9 @@ struct EditorSceneDocumentEditor: View {
                     onSceneInspectorRequested: onSceneInspectorRequested,
                     annotationAgent: annotationAgent,
                     onAnnotationAdded: onAnnotationAdded,
+                    onPreviewLoading: { [weak workbench, id = document.id] loading, owner in
+                        workbench?.setPreviewLoading(loading, id: id, owner: owner)
+                    },
                     isDocumentActive: isActive
                 )
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
