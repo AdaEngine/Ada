@@ -1,5 +1,6 @@
 @_spi(AdaEngine) import AdaEngine
 @_spi(Internal) import AdaUI
+import Observation
 
 /// Compact scene actions keep their descriptions in a tooltip below the header.
 struct EditorSceneToolbarButton: View {
@@ -50,7 +51,8 @@ extension View {
         isEnabled: Bool = true,
         identifier: String = "AdaEditor.CommandTooltip"
     ) -> some View {
-        modifier(EditorCommandHelp(
+        EditorCommandHelp(
+            contentView: self,
             title: title,
             shortcut: shortcut,
             localizesTitle: localizesTitle,
@@ -58,12 +60,13 @@ extension View {
             offset: offset,
             isEnabled: isEnabled,
             identifier: identifier
-        ))
+        )
     }
 }
 
 @MainActor
-private struct EditorCommandHelp: ViewModifier {
+private struct EditorCommandHelp<Content: View>: View {
+    let contentView: Content
     let title: String
     let shortcut: String?
     let localizesTitle: Bool
@@ -71,33 +74,126 @@ private struct EditorCommandHelp: ViewModifier {
     let offset: Float
     let isEnabled: Bool
     let identifier: String
-    @Environment(\.theme) private var theme
+    @Environment(\.viewportToolbarHelp) private var host
     @State private var hovered = false
     @State private var focused = false
 
-    func body(content: Content) -> some View {
-        content
+    private var hint: EditorToolbarHint {
+        EditorToolbarHint(title: localizesTitle ? L10n.tr(title) : title, shortcut: shortcut, identifier: identifier)
+    }
+
+    var body: some View {
+        contentView
             .overlay(anchor: anchor) {
-                if isEnabled && (hovered || focused) {
-                    HStack(spacing: 8) {
-                        Text(localizesTitle ? L10n.tr(title) : title).foregroundColor(theme.editorColors.text)
-                        if let shortcut {
-                            Text(verbatim: shortcut).foregroundColor(theme.editorColors.muted)
-                        }
+                if isEnabled, let host {
+                    GeometryReader { geometry in
+                        Color.clear
+                            .onAppear { host.positions[identifier] = { geometry.frame(in: .global).midX } }
+                            .onDisappear { host.remove(identifier) }
                     }
-                    .font(.system(size: 12))
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 6)
-                    .background(RoundedRectangleShape(cornerRadius: 5).fill(theme.editorColors.surfaceElevated))
-                    .overlay { adaEditorPanelBorder(theme: theme, cornerRadius: 5) }
-                    .offset(y: offset)
                     .allowsHitTesting(false)
-                    .accessibilityIdentifier(identifier)
+                } else if isEnabled && (hovered || focused) {
+                    hint.offset(y: offset)
                 }
             }
-            .onHover { hovered = $0 }
-            .onContainedFocusChange { focused = $0 }
+            .onChange(of: title) { _, _ in
+                if let host, isEnabled {
+                    if host.hover?.identifier == identifier { host.hover = hint }
+                    if host.focus?.identifier == identifier { host.focus = hint }
+                }
+            }
+            .onHover { active in
+                if let host, isEnabled {
+                    if active { host.hover = hint } else if host.hover?.identifier == identifier { host.hover = nil }
+                } else { hovered = active }
+            }
+            .onContainedFocusChange { active in
+                if let host, isEnabled {
+                    if active { host.focus = hint } else if host.focus?.identifier == identifier { host.focus = nil }
+                } else { focused = active }
+            }
+    }
+}
+
+private struct EditorToolbarHint: View {
+    let title: String
+    let shortcut: String?
+    let identifier: String
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title).foregroundColor(theme.editorColors.text)
+            if let shortcut {
+                Text(verbatim: shortcut).foregroundColor(theme.editorColors.muted)
+            }
+        }
+        .font(.system(size: 12))
+        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .background(RoundedRectangleShape(cornerRadius: 5).fill(theme.editorColors.surfaceElevated))
+        .overlay { adaEditorPanelBorder(theme: theme, cornerRadius: 5) }
+        .allowsHitTesting(false)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+private extension EnvironmentValues {
+    @Entry var viewportToolbarHelp: EditorToolbarHelp?
+}
+
+@MainActor
+@Observable
+private final class EditorToolbarHelp {
+    var hover: EditorToolbarHint?
+    var focus: EditorToolbarHint?
+    @ObservationIgnored var positions: [String: () -> Float] = [:]
+
+    func remove(_ id: String) {
+        positions[id] = nil
+        if hover?.identifier == id { hover = nil }
+        if focus?.identifier == id { focus = nil }
+    }
+}
+
+/// Keep help outside the scrollable toolbar and its height-constrained layout.
+struct EditorViewportToolbar<Content: View>: View {
+    let height: Float
+    @ViewBuilder var content: (Float) -> Content
+    @State private var help = EditorToolbarHelp()
+
+    var body: some View {
+        GeometryReader { geometry in
+            content(geometry.size.width)
+                .environment(\.viewportToolbarHelp, help)
+                .frame(width: geometry.size.width, height: height)
+        }
+        .frame(height: height)
+        .overlay(anchor: .top) {
+            GeometryReader { geometry in
+                EditorToolbarHintLayer(help: help, frame: geometry.frame(in: .global), height: height)
+            }
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Observe only the label. Changing hover must leave the pointer target mounted.
+private struct EditorToolbarHintLayer: View {
+    let help: EditorToolbarHelp
+    let frame: Rect
+    let height: Float
+
+    var body: some View {
+        if let hint = help.hover ?? help.focus {
+            let position = (help.positions[hint.identifier]?() ?? frame.midX) - frame.minX
+            let margin = min(frame.width * 0.5, 120)
+            let trailing = min(frame.width * 0.5, 150)
+            let center = min(frame.width - trailing, max(margin, position))
+            hint.frame(width: frame.width, height: 30)
+                .offset(x: center - frame.width * 0.5, y: height + 4)
+        }
     }
 }

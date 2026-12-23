@@ -47,6 +47,59 @@ struct EditorSceneAssetCacheTests {
         #expect(asset == nil)
     }
 
+    @Test("Owners exist before imports, shared instances appear together and survive the final import")
+    func progressiveViewport() async throws {
+        let root = try directory()
+        let counter = ImportCounter()
+        counter.allowed.withLock { $0 = 0 }
+        GLTFLoaderResolver.shared.setLoader(CountingLoader(counter: counter))
+        let viewport = EditorSceneViewportModel()
+        defer {
+            counter.allowed.withLock { $0 = Int.max }
+            viewport.disconnect()
+            GLTFLoaderResolver.shared.setLoader(NativeGLTFLoader())
+            try? FileManager.default.removeItem(at: root)
+        }
+        let source = try modelFile(in: root)
+        try FileManager.default.copyItem(at: source, to: root.appendingPathComponent("Z.gltf"))
+        var model = sceneModel(source: source.lastPathComponent, count: 4)
+        model.entities[3].components[EditorBuiltInComponentType.model3DSource] = ["source": .string("Z.gltf")]
+        viewport.configure(
+            sceneContent: "progressive",
+            model: model,
+            sourceURL: root.appendingPathComponent("Main.ascn"),
+            resourceRootURL: root,
+            onSelectionChanged: { _ in },
+            onDocumentContentChanged: { _ in }
+        )
+        let world = World()
+        var finished: EditorSceneRuntimeLoadResult?
+        var loading = false
+        viewport.loadSceneWorld(world, onLoadingChanged: { loading = $0 }, onLoaded: { finished = $0 })
+        for _ in 0..<500 where counter.value.withLock({ $0 }) == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        let owners = viewport.entitiesByEditorID
+        #expect(owners.count == 4)
+        #expect(loading)
+        func ready(_ key: String) -> Bool {
+            guard let id = owners[key], let entity = world.getEntityByID(id),
+                  let state = entity.components[Model3DSourceState.self] else { return false }
+            return state.error == nil
+        }
+        #expect(!ready("0"))
+        counter.allowed.withLock { $0 = 1 }
+        for _ in 0..<500 where counter.value.withLock({ $0 }) < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(ready("0") && ready("1") && ready("2"))
+        #expect(!ready("3"))
+        #expect(loading && finished == nil)
+        counter.allowed.withLock { $0 = 2 }
+        for _ in 0..<500 where finished == nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(ready("3"))
+        #expect(!loading)
+        #expect(finished?.entitiesByEditorID == owners)
+        #expect(finished?.warnings.isEmpty == true)
+        #expect(counter.value.withLock { $0 } == 2)
+    }
+
     @Test("The editing viewport imports asynchronously and ignores a closed viewport's result")
     func responsiveViewportAndCancellation() async throws {
         let root = try directory()
@@ -514,13 +567,17 @@ struct EditorSceneAssetCacheTests {
 
     private final class ImportCounter: Sendable {
         let value = Mutex(0)
+        let allowed = Mutex(Int.max)
     }
 
     private struct CountingLoader: GLTFLoader {
         let counter: ImportCounter
         var delay = false
         func load(url: URL) async throws -> GLTFImportResult {
-            counter.value.withLock { $0 += 1 }
+            let index = counter.value.withLock { $0 += 1; return $0 }
+            for _ in 0..<1000 where counter.allowed.withLock({ $0 }) < index {
+                try await Task.sleep(for: .milliseconds(10))
+            }
             if delay { try await Task.sleep(for: .milliseconds(150)) }
             return try await NativeGLTFLoader().load(url: url)
         }

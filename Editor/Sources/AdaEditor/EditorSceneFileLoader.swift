@@ -339,7 +339,7 @@ enum EditorSceneFileLoader {
     /// The caller suspends this world's hosted updates until installation finishes.
     @MainActor
     static func loadIncrementally(
-        model: EditorSceneModel, into world: World, sourceURL: URL?, resourceRootURL: URL?
+        model: EditorSceneModel, into world: World, sourceURL: URL?, resourceRootURL: URL?, progressive: EditorSceneProgressiveLoad? = nil
     ) async throws -> EditorSceneRuntimeLoadResult {
         registerEditorSceneComponents(loadsScriptableObjects: false)
         let sourceURL = sourceURL?.resolvingSymlinksInPath().standardizedFileURL
@@ -356,7 +356,8 @@ enum EditorSceneFileLoader {
                 parentEntity: nil,
                 idPrefix: "",
                 ancestry: sourceURL.map { Set([$0]) } ?? [],
-                assets: assets
+                assets: assets,
+                progressive: progressive
             )
             defer {
                 state.assets.finishLoad()
@@ -374,7 +375,26 @@ enum EditorSceneFileLoader {
                     }
                 }
                 try Task.checkCancellation()
-                return state.finish()
+                let result = state.finish()
+                let targets = result.csgTargets
+                // The root map now includes nested placements under their editable owner.
+                progressive?.attach = { placement, cache in
+                    let entity = placement.entity
+                    guard let owner = state.editorIDsByRuntimeEntityID[entity.id] else {
+                        return
+                    }
+                    if let model = placement.model { entity.components[Model3DSource.self] = model }
+                    if let spine = placement.spine { entity.components[SpineSource.self] = spine }
+                    state.assets = cache
+                    state.assets.preparedOnly = true
+                    let start = state.warnings.count
+                    state.attachAssets(to: entity, name: placement.name, runtimeEditorID: owner)
+                    if state.warnings.count > start {
+                        state.warningsByEditorID[owner, default: []].append(contentsOf: state.warnings[start...])
+                    }
+                }
+                progressive?.result = { state.snapshot(csgTargets: targets) }
+                return result
             } catch {
                 state.removeAll()
                 throw error
@@ -393,7 +413,8 @@ enum EditorSceneFileLoader {
         parentEntity: Entity?,
         idPrefix: String,
         ancestry: Set<URL>,
-        assets: inout EditorSceneAssetCache
+        assets: inout EditorSceneAssetCache,
+        progressive: EditorSceneProgressiveLoad? = nil
     ) -> EditorSceneRuntimeLoadResult {
         let state = Instantiation(
             sceneModel,
@@ -405,7 +426,8 @@ enum EditorSceneFileLoader {
             parentEntity: parentEntity,
             idPrefix: idPrefix,
             ancestry: ancestry,
-            assets: assets
+            assets: assets,
+            progressive: progressive
         )
         defer { assets = state.assets }
         for entity in sceneModel.entities { state.instantiateEntity(entity) }
@@ -425,6 +447,7 @@ enum EditorSceneFileLoader {
         let ancestry: Set<URL>
         let identityNamespace: String
         var assets: EditorSceneAssetCache
+        weak var progressive: EditorSceneProgressiveLoad?
         var warnings: [String] = []
         var warningsByEditorID: [String: [String]] = [:]
         var assetPathsByEditorID: [String: Set<String>] = [:]
@@ -444,6 +467,7 @@ enum EditorSceneFileLoader {
             idPrefix: String,
             ancestry: Set<URL>,
             assets: EditorSceneAssetCache,
+            progressive: EditorSceneProgressiveLoad? = nil,
             identityNamespace: String = UUID().uuidString
         ) {
             self.sceneModel = sceneModel
@@ -456,6 +480,7 @@ enum EditorSceneFileLoader {
             self.idPrefix = idPrefix
             self.ancestry = ancestry
             self.assets = assets
+            self.progressive = progressive
             self.identityNamespace = identityNamespace
             self.entityCount = sceneModel.entities.count
             if world.getResource(UIComponentRuntimeResource.self) == nil {
@@ -566,6 +591,16 @@ enum EditorSceneFileLoader {
                 world.insert(Visibility.hidden, for: entity.id)
             }
             #if !WASM
+            if let progressive {
+                progressive.deferAssets(on: entity, name: sceneEntity.name)
+                return
+            }
+            #endif
+            attachAssets(to: entity, name: sceneEntity.name, runtimeEditorID: runtimeEditorID)
+        }
+
+        func attachAssets(to entity: Entity, name: String, runtimeEditorID: String) {
+            #if !WASM
             if let reference = entity.components[SpineSource.self], !reference.source.isEmpty {
                 assetPathsByEditorID[runtimeEditorID, default: []].insert(reference.source)
                 do {
@@ -573,16 +608,11 @@ enum EditorSceneFileLoader {
                     try reference.instantiate(skeleton, on: entity)
                 } catch {
                     entity.components[SpineSourceState.self] = .init(reference: reference, error: error.localizedDescription)
-                    warnings.append("Failed to load Spine on \(sceneEntity.name): \(error.localizedDescription)")
+                    warnings.append("Failed to load Spine on \(name): \(error.localizedDescription)")
                 }
             }
             if let reference = entity.components[Model3DSource.self], !reference.source.isEmpty {
-                assetPathsByEditorID[runtimeEditorID, default: []].insert(reference.assetPath)
-                assetPathsByEditorID[runtimeEditorID, default: []].formUnion(reference.lod?.sources ?? [])
-                assetPathsByEditorID[runtimeEditorID, default: []].formUnion(reference.animationLibraries)
-                if let modifiers = reference.animationModifiers { assetPathsByEditorID[runtimeEditorID, default: []].insert(modifiers) }
-                if let rig = reference.rigGraph { assetPathsByEditorID[runtimeEditorID, default: []].insert(rig) }
-                if !reference.lightmapSource.isEmpty { assetPathsByEditorID[runtimeEditorID, default: []].insert(reference.lightmapSource) }
+                assetPathsByEditorID[runtimeEditorID, default: []].formUnion(reference.previewDependencies)
                 do {
                     let asset = try assets.model(at: reference.assetPath)
                     let alternatives = try (reference.lod?.sources ?? []).map { source in
@@ -609,11 +639,11 @@ enum EditorSceneFileLoader {
                     }
                     registerNodes(root)
                     if let error = entity.components[Model3DSourceState.self]?.error {
-                        warnings.append(L10n.text("Mesh collision on \(sceneEntity.name): \(error)"))
+                        warnings.append(L10n.text("Mesh collision on \(name): \(error)"))
                     }
                 } catch {
                     entity.components[Model3DSourceState.self] = .init(reference: reference, error: error.localizedDescription)
-                    warnings.append("Failed to load model on \(sceneEntity.name): \(error.localizedDescription)")
+                    warnings.append("Failed to load model on \(name): \(error.localizedDescription)")
                 }
             }
             #endif
@@ -682,7 +712,8 @@ enum EditorSceneFileLoader {
                 resourceRootURL: resourceRootURL,
                 idPrefix: idPrefix,
                 ancestry: ancestry,
-                assets: &assets
+                assets: &assets,
+                progressive: progressive
             )
             entityCount += nested.entityCount
             warnings.append(contentsOf: nested.warnings)
@@ -699,6 +730,10 @@ enum EditorSceneFileLoader {
                     csgTargets[idPrefix + entity.id] = .init(entityID: runtime.id, source: source)
                 }
             }
+            return snapshot(csgTargets: csgTargets)
+        }
+
+        func snapshot(csgTargets: [String: EditorCSGScene.PreviewTarget]) -> EditorSceneRuntimeLoadResult {
             return EditorSceneRuntimeLoadResult(
                 entityCount: entityCount,
                 warnings: warnings,
@@ -737,7 +772,8 @@ enum EditorSceneFileLoader {
         resourceRootURL: URL?,
         idPrefix: String,
         ancestry: Set<URL>,
-        assets: inout EditorSceneAssetCache
+        assets: inout EditorSceneAssetCache,
+        progressive: EditorSceneProgressiveLoad? = nil
     ) -> NestedSceneResult {
         var result = NestedSceneResult()
         for sceneEntity in sceneModel.entities {
@@ -759,6 +795,10 @@ enum EditorSceneFileLoader {
                 continue
             }
             do {
+                if progressive != nil, assets.preparedScenes[nestedURL] == nil {
+                    result.warn("Failed to load nested scene \(reference)", id: runtimeEditorID)
+                    continue
+                }
                 let nestedModel = try assets.preparedScenes[nestedURL] ?? EditorSceneModel.decode(from: String(contentsOf: nestedURL, encoding: .utf8))
                 var nestedAncestry = ancestry
                 nestedAncestry.insert(nestedURL)
@@ -772,7 +812,8 @@ enum EditorSceneFileLoader {
                     parentEntity: instanceEntity,
                     idPrefix: "\(runtimeEditorID)/",
                     ancestry: nestedAncestry,
-                    assets: &assets
+                    assets: &assets,
+                    progressive: progressive
                 )
                 result.entityCount += nested.entityCount
                 for warning in nested.warnings { result.warn("\(reference): \(warning)", id: runtimeEditorID) }

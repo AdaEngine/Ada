@@ -20,6 +20,7 @@ struct EditorSceneViewportView: View {
     var onEditWorldReady: ((World) -> Void)?
     var annotationAgent: EditorAgentViewModel?
     var onAnnotationAdded: (() -> Void)?
+    var onPreviewLoading: ((Bool, UUID) -> Void)?
     var isDocumentActive = true
     var sessionViewer: EditorSessionViewerModel?
 
@@ -173,8 +174,15 @@ struct EditorSceneViewportView: View {
                                 world,
                                 application: app,
                                 waitsForLoadedSceneFrame: true,
-                                onLoadingChanged: { isLoadingScene = $0 },
+                                onLoadingChanged: { [owner = viewportModel.previewOwner] loading in
+                                    isLoadingScene = loading
+                                    onPreviewLoading?(loading, owner)
+                                },
                                 onLoadingProgress: { loadingProgress = $0 },
+                                onPreviewBatch: { [weak viewportPresentation] in
+                                    viewportPresentation?.invalidateAnnotations()
+                                    viewProxy.setNeedsDisplay()
+                                },
                                 onLoaded: { result in
                                     hasInstancedCSG = !result.csgTargets.isEmpty
                                     if runtimeWarnings != result.warnings { runtimeWarnings = result.warnings }
@@ -274,8 +282,12 @@ struct EditorSceneViewportView: View {
                     if !usesInlineSceneControls(width: geometry.size.width) {
                         sceneControls(size: geometry.size)
                     }
-                    statusBar
-                    if viewportModel.decalEditing.isPlacing {
+                    if isLoadingScene {
+                        EditorSceneLoadingProgressView(progress: loadingProgress)
+                    } else {
+                        statusBar
+                    }
+                    if !isLoadingScene && viewportModel.decalEditing.isPlacing {
                         Text(L10n.tr(viewportModel.decalEditing.message ?? "Click a surface to place the decal."))
                             .font(.system(size: 12))
                             .foregroundColor(theme.editorColors.text)
@@ -299,17 +311,12 @@ struct EditorSceneViewportView: View {
                         .padding(.top, 86)
                         .padding(.trailing, 12)
                     }
-                    if isLoadingScene {
-                        EditorSceneLoadingProgressView(progress: loadingProgress)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-                            .allowsHitTesting(false)
-                    }
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
                 .mask(RectangleShape())
             }
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-            if viewportModel.meshEditing.isEnabled, showsMeshesTool {
+            if !isLoadingScene, viewportModel.meshEditing.isEnabled, showsMeshesTool {
                 EditorMeshesDock(
                     viewport: viewportModel,
                     assets: inspectorViewModel.modelAssets(matching: "").filter {
@@ -318,16 +325,15 @@ struct EditorSceneViewportView: View {
                     onChange: redrawViewport
                 )
                 .frame(maxWidth: .infinity)
-            } else if viewportModel.terrainEditing.isEnabled, !isAssetPreview {
+            } else if !isLoadingScene, viewportModel.terrainEditing.isEnabled, !isAssetPreview {
                 EditorTerrainDockPanel(state: viewportModel.terrainEditing, onChange: redrawViewport)
                     .frame(maxWidth: .infinity)
             }
         }
         .overlay(anchor: .top) {
-            GeometryReader { geometry in
-                toolbar(width: geometry.size.width)
+            EditorViewportToolbar(height: viewportToolbarHeight) { width in
+                toolbar(width: width)
             }
-            .frame(height: viewportToolbarHeight)
         }
     }
 
@@ -627,6 +633,7 @@ struct EditorSceneViewportView: View {
                         symbol: "\u{E3F4}",
                         identifier: "AdaEditor.SceneViewport.Decals",
                         isSelected: viewportModel.decalEditing.enabled,
+                        isEnabled: !isLoadingScene,
                         compact: compact
                     ) {
                         annotationAgent?.sceneAnnotations.stopSelecting()
@@ -645,7 +652,7 @@ struct EditorSceneViewportView: View {
                         symbol: "\u{E3C9}",
                         identifier: "AdaEditor.SceneViewport.Annotate",
                         isSelected: agent.sceneAnnotations.isSelecting,
-                        isEnabled: agent.activeSessionID != nil && !agent.isSending,
+                        isEnabled: !isLoadingScene && agent.activeSessionID != nil && !agent.isSending,
                         compact: compact
                     ) {
                         agent.sceneAnnotations.toggleSelection()
@@ -658,6 +665,7 @@ struct EditorSceneViewportView: View {
                     symbol: "\u{E564}",
                     identifier: "AdaEditor.SceneViewport.Terrain",
                     isSelected: viewportModel.terrainEditing.isEnabled,
+                    isEnabled: !isLoadingScene,
                     compact: compact
                 ) {
                     annotationAgent?.sceneAnnotations.stopSelecting()
@@ -675,6 +683,7 @@ struct EditorSceneViewportView: View {
                     symbol: "\u{E8F1}",
                     identifier: "AdaEditor.SceneViewport.MeshInstancing",
                     isSelected: viewportModel.terrainEditing.isEnabled && viewportModel.terrainEditing.dockTab == "Mesh Instancing",
+                    isEnabled: !isLoadingScene,
                     compact: compact
                 ) {
                     viewportModel.setMeshEditing(false)
@@ -706,6 +715,7 @@ struct EditorSceneViewportView: View {
                         labels: compactModeLabels,
                         compact: compact
                     ).frame(width: modeWidth)
+                        .editorCommandHelp("Viewport shading", identifier: "AdaEditor.SceneViewport.RenderingMode.Tooltip")
                 }
                 if compact {
                     EditorSceneToolbarButton(
@@ -739,6 +749,7 @@ struct EditorSceneViewportView: View {
             symbol: "\u{E9FE}",
             identifier: "AdaEditor.SceneViewport.Meshes",
             isSelected: viewportModel.meshEditing.isEnabled,
+            isEnabled: !isLoadingScene,
             compact: compact,
             size: meshToolbarTouchSize
         ) {
@@ -750,7 +761,7 @@ struct EditorSceneViewportView: View {
         }
         if displayMode == .threeD {
             EditorSceneToolbarButton(
-                title: "Show Colliders",
+                title: viewportModel.showsMeshColliders ? "Hide Colliders" : "Show Colliders",
                 symbol: "\u{E3F4}",
                 identifier: "AdaEditor.SceneViewport.MeshColliders",
                 isSelected: viewportModel.showsMeshColliders,
@@ -795,9 +806,19 @@ struct EditorSceneViewportView: View {
 
     private var skeletonVisibilityButton: some View {
         Button(action: { showsBones.toggle() }) {
-            Text(showsBones ? "Hide bones" : "Show bones").font(.system(size: 11))
+            Text(L10n.tr(showsBones ? "Hide bones" : "Show bones"))
+                .font(.system(size: 11))
+                .foregroundColor(theme.editorColors.text)
+                .lineLimit(1)
+                .padding(.horizontal, 6)
+                .frame(height: 26)
         }
-        .buttonStyle(DefaultButtonStyle())
+        .buttonStyle(EditorPickerRowButtonStyle(
+            theme: theme,
+            selectionColor: showsBones ? theme.editorColors.blue.opacity(0.14) : .clear,
+            cornerRadius: AdaEngineStyleLayoutSpec.workspaceControlRadius
+        ))
+        .editorCommandHelp(showsBones ? "Hide bones" : "Show bones", identifier: "AdaEditor.SceneViewport.Bones.Tooltip")
         .accessibilityIdentifier("AdaEditor.SceneViewport.Bones")
     }
 
@@ -827,12 +848,12 @@ struct EditorSceneViewportView: View {
             displayMode: displayMode,
             isPlaying: isPlayingThisDocument,
             size: size,
-            onPlay: { onPlay?() },
+            onPlay: { if !viewportModel.blocksEditing { onPlay?() } },
             onSelectDisplayMode: selectViewportMode,
             onSelectTool: selectTool,
             onStop: { onStop?() },
-            showsEditingTools: !isAssetPreview && sessionViewer == nil,
-            showsPlayback: !isAssetPreview && sessionViewer == nil,
+            showsEditingTools: !isAssetPreview && sessionViewer == nil && !isLoadingScene,
+            showsPlayback: !isAssetPreview && sessionViewer == nil && !isLoadingScene,
             inline: inline,
             csgSnap: viewportModel.sceneModel?.hasCSG == true && !isAssetPreview && sessionViewer == nil ? viewportModel.csgPreview.snapsToGrid : nil,
             onToggleCSGSnap: { viewportModel.csgPreview.snapsToGrid.toggle() }

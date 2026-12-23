@@ -246,7 +246,19 @@ extension EditorWorkbenchViewModel {
         return didSave
     }
 
+    func setPreviewLoading(_ loading: Bool, id: String, owner: UUID) {
+        if loading, scenePreview?.original.id == id { endScenePreview() }
+        guard let index = openDocuments.firstIndex(where: { $0.id == id }),
+              case var .scene(document) = openDocuments[index],
+              loading ? document.previewOwner != owner : document.previewOwner == owner else { return }
+        document.previewOwner = loading ? owner : nil
+        openDocuments[index] = .scene(document)
+    }
+
     func replaceSceneDocument(_ replacement: EditorSceneDocument) {
+        guard sceneDocument(id: replacement.id)?.previewOwner == nil, replacement.previewOwner == nil else {
+            return
+        }
         let document = endScenePreview(replacedBy: replacement)
         guard let index = openDocuments.firstIndex(where: { $0.id == document.id }) else {
             return
@@ -573,6 +585,9 @@ extension EditorWorkbenchViewModel {
     }
 
     func updateSceneDocument(id documentID: String, update: (inout EditorSceneDocument) -> Void) {
+        guard sceneDocument(id: documentID)?.previewOwner == nil else {
+            return
+        }
         if scenePreview?.original.id == documentID {
             endScenePreview()
         }

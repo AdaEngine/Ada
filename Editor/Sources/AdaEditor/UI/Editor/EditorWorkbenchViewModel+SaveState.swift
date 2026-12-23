@@ -55,7 +55,7 @@ extension EditorWorkbenchViewModel {
         guard let index = storedDocumentIndex(id: documentID), case let .scene(current) = storedDocument(at: index) else {
             return false
         }
-        if current.isLoading {
+        if current.isLoading || current.previewOwner != nil {
             return !current.isDirty
         }
 

@@ -30,7 +30,7 @@ extension EditorSceneViewportView {
                 }
             },
             onDocumentContentChanged: { [weak viewportModel] content in
-                guard let model = viewportModel?.sceneModel else {
+                guard viewportModel?.blocksEditing == false, let model = viewportModel?.sceneModel else {
                     return
                 }
                 var updatedDocument = document
@@ -77,7 +77,7 @@ extension EditorSceneViewportView {
             viewportModel.onCancelAnnotation = { annotations.stopSelecting() }
         }
         inspectorViewModel.previewShaderValue = { [weak viewportModel, weak inspectorViewModel] type, name, value in
-            guard let editorID = inspectorViewModel?.selectedEntity?.editorID,
+            guard viewportModel?.blocksEditing == false, let editorID = inspectorViewModel?.selectedEntity?.editorID,
                   let entityID = viewportModel?.entitiesByEditorID[editorID],
                   let entity = viewportModel?.world?.getEntityByID(entityID) else {
                 return
@@ -93,7 +93,7 @@ extension EditorSceneViewportView {
         inspectorViewModel.setSceneViewportActions(
             owner: viewportModel,
             applyGizmoChange: { [weak viewportModel] gizmo in
-                guard let viewportModel else {
+                guard let viewportModel, !viewportModel.blocksEditing else {
                     return
                 }
                 viewportModel.updateSelectedGizmo(gizmo)
@@ -190,7 +190,7 @@ extension EditorSceneViewportView {
                 owner: viewportModel,
                 state: viewportModel.terrainEditing,
                 create: { [weak viewportModel] in
-                    guard let viewportModel else {
+                    guard let viewportModel, !viewportModel.blocksEditing else {
                         return
                     }
                     viewportModel.createTerrain()
@@ -198,13 +198,13 @@ extension EditorSceneViewportView {
                     viewProxy.setNeedsDisplay()
                 },
                 detach: { [weak viewportModel] id in
-                    guard let viewportModel, viewportModel.selectedEditorID == id else {
+                    guard let viewportModel, !viewportModel.blocksEditing, viewportModel.selectedEditorID == id else {
                         return
                     }
                     viewportModel.detachSelectedMeshTerrain()
                 },
                 settingsChanged: { [weak viewportModel] in
-                    guard let viewportModel else {
+                    guard let viewportModel, !viewportModel.blocksEditing else {
                         return
                     }
                     viewportPresentation.refresh(viewportModel: viewportModel)
@@ -237,7 +237,7 @@ extension EditorSceneViewportView {
         onDocumentChanged: (EditorSceneDocument) -> Void,
         update: (inout EditorSceneModel) -> Void
     ) {
-        guard let previous = document.sceneModel ?? EditorSceneFileLoader.model(from: document.content) else {
+        guard !document.isReadOnly, !document.isLoading, let previous = document.sceneModel ?? EditorSceneFileLoader.model(from: document.content) else {
             return
         }
 

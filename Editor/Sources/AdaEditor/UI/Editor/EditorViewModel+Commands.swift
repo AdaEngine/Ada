@@ -252,6 +252,9 @@ extension EditorViewModel {
     }
 
     func saveDocumentsForNativeRun() -> Bool {
+        guard workbench.activeSceneDocument?.previewOwner == nil else {
+            return false
+        }
         guard nativeAdaScriptLauncher != nil else {
             return true
         }
@@ -685,7 +688,7 @@ extension EditorViewModel {
         }
         reloadScriptableObjectSupport()
 
-        guard let document = sceneDocumentForPlay(), !document.isLoading else {
+        guard let document = sceneDocumentForPlay(), !document.isLoading, document.previewOwner == nil else {
             return
         }
 
@@ -733,6 +736,9 @@ extension EditorViewModel {
     }
 
     private func startScenePlay(_ document: EditorSceneDocument, tracking run: EditorTrackedScenePlay?) {
+        guard workbench.sceneDocument(id: document.id)?.previewOwner == nil else {
+            return
+        }
         workbench.open(.scene(document))
         toolbar.sceneName = URL(fileURLWithPath: document.title).deletingPathExtension().lastPathComponent
         trackedScenePlay = run
@@ -742,7 +748,7 @@ extension EditorViewModel {
     }
 
     var canRunFromToolbar: Bool {
-        guard !movieMaker.isBusy else {
+        guard workbench.activeSceneDocument?.previewOwner == nil, !movieMaker.isBusy else {
             return false
         }
         return selectedRunDestination == .player ? !isAdaPlayerBusy : !isProjectRunning
