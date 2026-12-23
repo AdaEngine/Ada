@@ -40,6 +40,11 @@ the A2UI prompt at build time. Conversations, drafts, attachments, selected skil
 progress and interactive forms persist with the project. Hosted Ada AI uses a
 shared grouped catalog with per-action availability and approval when the server
 advertises contract 2. BYOK and local development agents use the legacy registry.
+The loopback development launcher owns ChatGPT plan authorization, protected
+per-owner credentials and Responses streaming in `scripts/dev_plan*.py`.
+The authenticated local capability is separate from the hosted plan contract
+and from local Codex CLI. Verify the callback in a browser and run the plan
+fixtures before claiming sign-in or tool coverage. Fixtures do not prove live access.
 A2UI uses validated DOM
 controls and native action envelopes; local scene actions and their durable Undo
 are atomic and revision checked. The isolated Player runs native procedural asset

@@ -17,16 +17,53 @@ export class ChatGPTPlan {
 
   constructor(studio, request = json) {
     this.studio = studio;
-    this.request = request;
+    this.request = async (...args) => {
+      const owner = studio.account?.id;
+      try {
+        return await request(...args);
+      } catch (error) {
+        if (
+          this.local &&
+          error.status === 401 &&
+          studio.account?.id === owner &&
+          !args[3]?.aborted
+        ) {
+          studio.status = "signedout";
+          studio.clearAssistantCredentials?.();
+          studio.emit();
+          throw new LocalizedError("Sign in again");
+        }
+        throw error;
+      }
+    };
   }
 
   get busy() {
     return this.phase !== null;
   }
 
+  get otherProviders() {
+    return this.studio.providers.filter(
+      (provider) => provider.transport !== "chatgpt-plan",
+    );
+  }
+
+  get local() {
+    return this.studio.config?.localChatGPTPlan === true;
+  }
+
+  reset() {
+    this.#operation?.abort();
+    this.#operation = undefined;
+    this.phase = this.error = this.status = null;
+    this.firstConnection = false;
+    this.#owner = undefined;
+  }
+
   get enabled() {
     return (
       this.studio.config?.chatGPTPlan === true &&
+      (!this.local || this.studio.status !== "signedout") &&
       Boolean(this.studio.account?.id)
     );
   }
@@ -53,6 +90,50 @@ export class ChatGPTPlan {
     ) {
       throw unavailable();
     }
+    if (this.local) {
+      const { connectionID, status, account, registered } = value;
+      const changed = connectionID !== this.connection?.connectionID;
+      this.#owner = owner;
+      this.status = { connectionID, status, account, registered };
+      if (Array.isArray(value.alternatives))
+        this.status.alternatives = value.alternatives.map(
+          ({ id, account }) => ({ id, account }),
+        );
+      if (changed || status !== "connected") {
+        if (status !== "connected") this.firstConnection = false;
+        this.studio.providers = this.otherProviders;
+        if (this.studio.billingMode === "chatgpt-plan")
+          this.studio.modelID = "";
+      }
+      if (
+        status !== "connected" ||
+        this.studio.providers.some(
+          (p) =>
+            p.transport === "chatgpt-plan" &&
+            p.connectionID === connectionID &&
+            p.models.length,
+        )
+      )
+        return;
+      const provider = await this.request(
+        endpoint + "/models",
+        { accountID: owner, connectionID },
+        "POST",
+        signal,
+      );
+      signal.throwIfAborted();
+      if (
+        this.connection?.connectionID !== connectionID ||
+        provider?.connectionID !== connectionID ||
+        provider.transport !== "chatgpt-plan" ||
+        provider.hosted !== true ||
+        !Array.isArray(provider.models) ||
+        !provider.models.some((m) => m.tools)
+      )
+        throw unavailable();
+      this.studio.providers = [...this.otherProviders, provider];
+      return;
+    }
     if (
       value.status === "connected" &&
       value.connectionID !== this.connection?.connectionID
@@ -71,9 +152,7 @@ export class ChatGPTPlan {
       )
         throw unavailable();
       this.studio.providers = [
-        ...this.studio.providers.filter(
-          (provider) => provider.transport !== "chatgpt-plan",
-        ),
+        ...this.otherProviders,
         ...providers.filter(
           (provider) =>
             provider?.transport === "chatgpt-plan" &&
@@ -104,12 +183,24 @@ export class ChatGPTPlan {
     try {
       await action(owner, controller.signal);
     } catch (error) {
-      if (!controller.signal.aborted && this.studio.account?.id === owner)
+      if (!controller.signal.aborted && this.studio.account?.id === owner) {
+        if (
+          this.local &&
+          phase !== "authorize" &&
+          error.planError === "reauthorize"
+        ) {
+          this.status = { status: "disconnected", registered: true };
+          this.firstConnection = false;
+          this.studio.providers = this.otherProviders;
+        }
         this.error = error instanceof LocalizedError ? error : unavailable();
+      }
     } finally {
-      this.#operation = undefined;
-      this.phase = null;
-      this.studio.emit();
+      if (this.#operation === controller) {
+        this.#operation = undefined;
+        this.phase = null;
+        this.studio.emit();
+      }
     }
   }
 
@@ -125,10 +216,10 @@ export class ChatGPTPlan {
     // silently route through another account or a different billing mode.
     try {
       await this.#update(owner, signal);
-    } catch {
+    } catch (error) {
       this.status = null;
       this.studio.emit();
-      throw unavailable();
+      throw error instanceof LocalizedError ? error : unavailable();
     }
     this.studio.emit();
     if (this.status.status !== "connected")
@@ -138,7 +229,20 @@ export class ChatGPTPlan {
     return { connectionID: this.status.connectionID, accountID: owner };
   }
 
-  connect(win = window) {
+  async checkTurn(expected, signal) {
+    const value = await this.request(endpoint, undefined, "GET", signal);
+    if (
+      value?.status !== "connected" ||
+      value.accountID !== expected.accountID ||
+      value.connectionID !== expected.connectionID ||
+      this.connection?.connectionID !== expected.connectionID
+    )
+      throw new LocalizedError(
+        "Connect your ChatGPT plan before sending a request.",
+      );
+  }
+
+  connect(win = window, newAccount = false, registration) {
     if (!this.enabled || this.busy) return;
     const popup = win.open(
       "about:blank",
@@ -161,7 +265,11 @@ export class ChatGPTPlan {
         popup.opener = null;
         const value = await this.request(
           endpoint + "/attempts",
-          { platform: "web", accountID: owner },
+          {
+            platform: "web",
+            accountID: owner,
+            ...(this.local && { newAccount, registration }),
+          },
           "POST",
           signal,
         );
@@ -187,20 +295,41 @@ export class ChatGPTPlan {
         }
         popup.location.replace(url.href);
         while (!signal.aborted) {
-          const result = await this.request(attempt, undefined, "GET", signal);
+          let result = await this.request(attempt, undefined, "GET", signal);
+          signal.throwIfAborted();
+          if (this.local && popup.closed)
+            throw new LocalizedError(
+              "ChatGPT authorization was cancelled or expired.",
+            );
           if (
             !this.enabled ||
             this.studio.account.id !== owner ||
             result?.accountID !== owner
           )
             throw unavailable();
+          if (this.local && result.status === "authorized") {
+            result = await this.request(
+              attempt,
+              { accountID: owner },
+              "POST",
+              signal,
+            );
+            if (result?.accountID !== owner) throw unavailable();
+          }
+          if (this.local && result.status === "declined")
+            throw new LocalizedError(
+              "Plan usage is disabled. Reconnect to grant permission.",
+            );
           if (result?.status === "complete") {
             completed = true;
+            if (this.local)
+              this.firstConnection = result.firstConnection === true;
             await this.#update(owner, signal);
-            this.firstConnection =
-              previous !== "connected" &&
-              previous !== "limited" &&
-              this.status.status === "connected";
+            if (!this.local)
+              this.firstConnection =
+                previous !== "connected" &&
+                previous !== "limited" &&
+                this.status.status === "connected";
             return;
           }
           if (result?.status !== "pending")
@@ -217,8 +346,7 @@ export class ChatGPTPlan {
         if (
           attempt &&
           !completed &&
-          this.enabled &&
-          this.studio.account.id === owner
+          (this.local || (this.enabled && this.studio.account.id === owner))
         )
           await this.request(
             attempt,
@@ -242,10 +370,22 @@ export class ChatGPTPlan {
   disconnect() {
     return this.#run("disconnect", async (owner, signal) => {
       this.firstConnection = false;
-      await this.request(endpoint, { accountID: owner }, "DELETE", signal);
+      const result = await this.request(
+        endpoint,
+        {
+          accountID: owner,
+          ...(this.local && { connectionID: this.connection?.connectionID }),
+        },
+        "DELETE",
+        signal,
+      );
       signal.throwIfAborted();
       if (this.enabled && this.studio.account.id === owner) this.status = null;
       await this.#update(owner, signal);
+      if (result?.revoked === false)
+        throw new LocalizedError(
+          "Signed out locally. Confirm disconnection in ChatGPT settings.",
+        );
     });
   }
 }

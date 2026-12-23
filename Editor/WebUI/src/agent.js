@@ -11,7 +11,7 @@ import {
 import { requireHostedAI } from "./ai-credits.js";
 import { providersForMode } from "./provider-settings.js";
 import { t, LocalizedError } from "./localization.js";
-import { stream, decode, bytes } from "./platform.js";
+import { stream, decode, bytes, planFailure } from "./platform.js";
 import { streamEndpoint } from "./endpoint-stream.js";
 import {
   file,
@@ -129,6 +129,20 @@ export async function runAgent(studio, text, options = {}) {
           )
         ) {
           throw new LocalizedError("Choose a model that supports tools");
+        }
+        if (studio.chatGPTPlan.local && !studio.model?.vision) {
+          const paths = creating
+            ? homeAttachments.map((item) => item.path)
+            : studio.session?.attachments || [];
+          const annotations =
+            creating || options.preserveDraft
+              ? []
+              : studio.session?.annotations || [];
+          if (
+            paths.some((path) => /\.(png|jpe?g|webp)$/i.test(path)) ||
+            annotations.some((item) => item.image)
+          )
+            throw planFailure("vision");
         }
       } catch (error) {
         studio.settings = true;
@@ -457,9 +471,7 @@ export async function runAgent(studio, text, options = {}) {
           if (event.type === "complete") complete = true;
           if (event.type === "error") {
             if (billingMode === "chatgpt-plan") {
-              failure = new LocalizedError(
-                "ChatGPT plan is unavailable. Try again.",
-              );
+              failure = planFailure(event.planError);
             } else if (billingMode === "codex") {
               failure = new LocalizedError(
                 "Local Codex request failed. Check the development server log.",
@@ -562,6 +574,17 @@ export async function runAgent(studio, text, options = {}) {
             throw error;
           }
           controller.signal.throwIfAborted();
+          if (planConnection && studio.chatGPTPlan.local) {
+            if (identity(studio) !== owner)
+              throw new LocalizedError(
+                "Connect your ChatGPT plan before sending a request.",
+              );
+            await studio.chatGPTPlan.checkTurn(
+              planConnection,
+              controller.signal,
+            );
+            controller.signal.throwIfAborted();
+          }
           if (studio.document !== document)
             throw new LocalizedError("A different project is open");
           const beforeEdit = document.snapshot;
@@ -982,7 +1005,7 @@ export async function runTool(studio, name, args) {
             op: "createEntity",
             id,
             name: args.name,
-            parentID: args.parent,
+            ...(args.parent !== undefined && { parentID: args.parent }),
             components: args.components,
           },
         ],

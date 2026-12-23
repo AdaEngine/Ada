@@ -513,6 +513,13 @@ in tab memory and goes only to that endpoint. Reloading or signing out clears
 it. Project and chat autosave still use Ada Cloud. Never paste secrets into the
 chat or project files.
 
+On a local development server, open **ChatGPT plan → Continue with ChatGPT**.
+Allow the popup, authorize plan use, select a model and press **Continue**.
+The composer shows **Using ChatGPT plan** and a **Manage usage** link.
+You can change accounts or disconnect in the same panel. This connection
+uses your ChatGPT allowance independently of Ada AI and your Codex CLI login.
+See <doc:StudioWebDevelopment> for local setup, privacy, limits and a scene example.
+
 On a development server with local Codex support, choose **Your API key** and
 select **Codex** under **Provider**. If prompted, sign in with the device code.
 Choose a Codex model and select **Continue**. This option uses the development

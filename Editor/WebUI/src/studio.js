@@ -483,6 +483,7 @@ export class Studio {
   }
   clearAssistantCredentials() {
     this.agent?.abort();
+    this.chatGPTPlan?.reset();
     this.endpoint = null;
     this.apiKey = "";
     if (this.billingMode === "byok") {

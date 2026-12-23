@@ -59,6 +59,40 @@ configured by default. Set `STUDIO_PROVIDERS` and its named key environment
 variables to exercise a provider, following the Cloud `docs/studio-web.md` guide.
 The launcher never saves those keys.
 
+### Use your ChatGPT plan locally
+
+Use the development launcher on the same machine as your browser. Existing
+installations should run `.local/venv/bin/python -m pip install -r scripts/dev-requirements.txt`
+from `Editor/WebUI` and restart the launcher. For a custom environment use the
+Python interpreter that starts the server. On Windows with WSL, keep the state
+directory in a private Linux filesystem and enable localhost forwarding.
+
+1. Sign in to your local Ada account and open **Your assistant → ChatGPT plan**.
+2. Select **Continue with ChatGPT**. Allow the popup and approve plan use for
+   Ada Playground. Return to the original window and choose an available model.
+3. Select **Continue**. Check **Using ChatGPT plan** near the composer before
+   sending. Requests use the selected ChatGPT account's allowance or credits.
+   **Manage usage** opens ChatGPT settings. No Ada AI credits or API key are needed.
+4. In a 3D project with tool permission set to **Ask**, request “Add one cube
+   named Test Cube.” Review the proposed edit, approve it and check the scene
+   hierarchy. Use **Undo** to remove the cube. Declining leaves the scene alone.
+
+The local server sends conversation context, supported images, editor tools and
+tool results to OpenAI. Project and chat saves continue through the development
+workspace. The launcher keeps private registration and session files under
+`chatgpt-plan` in its state directory. Keep that directory private and outside
+web roots. Returning to the same Ada account can reuse its connection. Use
+**Change ChatGPT account** to switch, or **Disconnect** to remove local tokens.
+If revocation cannot be confirmed, disconnect the app in ChatGPT settings too.
+Signing out of Ada alone leaves the saved connection available to that owner.
+
+If you close the popup, start again. The callback uses a free port on
+`127.0.0.1`. A refused connection on Windows can indicate that WSL forwarding
+is unavailable. Retry a failed catalog load before signing in again. Account
+policy and usage limits can still prevent a listed model from completing a turn.
+Choose another billing mode explicitly if needed. This flow is independent of
+Codex CLI and does not enable a hosted site or a static preview.
+
 ### Local Codex instead of an API key
 
 The local development launcher can connect an installed Codex CLI to your

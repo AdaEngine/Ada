@@ -1,5 +1,33 @@
 import { LocalizedError } from "./localization.js";
 export const encoder = new TextEncoder();
+export function planFailure(reason) {
+  switch (reason) {
+    case "declined":
+      return new LocalizedError(
+        "Plan usage is disabled. Reconnect to grant permission.",
+      );
+    case "limited":
+      return new LocalizedError("This app reached a ChatGPT usage limit.");
+    case "throttled":
+      return new LocalizedError(
+        "Too many ChatGPT requests. Wait a moment and try again.",
+      );
+    case "empty":
+      return new LocalizedError(
+        "No compatible ChatGPT models were found. Try again or change accounts.",
+      );
+    case "vision":
+      return new LocalizedError(
+        "Image attachments are unavailable for this ChatGPT plan model.",
+      );
+    case "reauthorize":
+      return new LocalizedError(
+        "Connect your ChatGPT plan before sending a request.",
+      );
+    default:
+      return new LocalizedError("ChatGPT plan is unavailable. Try again.");
+  }
+}
 export const decode = (base64) => new TextDecoder().decode(bytes(base64));
 export const bytes = (base64) =>
   Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
@@ -42,7 +70,13 @@ export async function api(
       value?.error?.message || value?.reason
         ? new Error(value?.error?.message || value?.reason)
         : new LocalizedError("Server error: {0}", response.status);
-    if (path === "/v1/ai/chatgpt-plan/generate" && response.status === 429) {
+    if (path.startsWith("/v1/ai/chatgpt-plan") && value?.planError) {
+      error = planFailure(value.planError);
+      error.planError = value.planError;
+    } else if (
+      path === "/v1/ai/chatgpt-plan/generate" &&
+      response.status === 429
+    ) {
       error = new LocalizedError("This app reached a ChatGPT usage limit.");
     } else if (
       path.startsWith("/v1/ai/") &&

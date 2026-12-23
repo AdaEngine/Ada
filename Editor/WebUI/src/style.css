@@ -3357,6 +3357,43 @@ button.completion-status:hover {
   font-size: 0.85rem;
 }
 
+.local-plan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.05rem;
+  overflow-wrap: anywhere;
+}
+.local-plan .button {
+  max-width: 100%;
+  border: 1px solid #ffffff12;
+}
+.local-plan .plan-sign-in {
+  background: #f5f5f5;
+  color: #111;
+}
+.local-plan .plan-sign-in:hover:enabled {
+  background: #dedede;
+}
+.local-plan .chatgpt-plan-actions .button {
+  padding-inline: 0.65rem;
+  font-size: 0.83rem;
+  flex: auto;
+}
+.local-plan a.button {
+  color: var(--scene-icon-camera);
+}
+.assistant-connection:has(.plan-sign-in) > .button.wide {
+  display: none;
+}
+.local-plan strong {
+  color: #e9e9ed;
+}
+@media (max-width: 375px) {
+  .assistant-connection .segmented:has(button:nth-child(3)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .chatgpt-plan-settings {
   display: grid;
   gap: 0.6rem;

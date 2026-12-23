@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Ada Playground · ChatGPT plan · Preview 1</title>
+<style>
+:root{color-scheme:dark;font:101.5625% Inter,"Segoe UI",Arial,sans-serif;background:#101112;color:#e9e9ed;--muted:#a7aab2;--line:#ffffff12;--accent:#688bff}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;padding:14px;display:grid;place-items:center;grid-template-columns:minmax(0,1fr)}
+main{width:min(32.30769rem,100%)}
+section{background:#1b1c1f;border:1px solid var(--line);border-radius:1.23rem;box-shadow:0 12px 40px #0005}
+header,.actions,.tabs,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{padding:.75rem 1rem .75rem 1.65rem;justify-content:space-between;border-bottom:1px solid #ffffff08}
+h1{font-size:1.08rem;font-weight:600;margin:0}
+.body,label,.info{display:grid;grid-template-columns:minmax(0,1fr);gap:1.05rem}
+.body{padding:1.5rem 1.65rem 1.65rem}
+button,select{font:inherit;font-size:.92rem;min-height:44px;min-width:0;max-width:100%;border:1px solid var(--line);border-radius:.48rem;background:#ffffff0b;padding:7px 13px;color:inherit;cursor:pointer;overflow-wrap:anywhere}
+button{font-weight:550}
+button:enabled:hover{background:#ffffff19}
+button:enabled:active{filter:brightness(1.16)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid #8b80f9;outline-offset:2px}
+.close{width:44px;display:grid;place-items:center;background:transparent;color:var(--muted);border-color:transparent;padding:0}
+label{color:var(--muted);font-size:.85rem;gap:.45rem}
+select{appearance:none;background:#151619;color:#e1e2e8;width:100%;padding-right:46px;border-color:#ffffff1c;text-overflow:ellipsis}
+select:hover{border-color:#ffffff38}
+.pick{position:relative}
+.pick svg{pointer-events:none;position:absolute;right:16px;top:50%;transform:translateY(-50%)}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tabs{padding:3px;gap:3px;background:#121315;border-radius:.54rem;align-items:stretch}
+.tabs button{flex:1;background:transparent;border:none;color:var(--muted);font-size:.85rem;font-weight:500;padding:6px 4px}
+.tabs button[aria-pressed=true]{color:#ded9fa;background:#33303f}
+.tabs button[aria-pressed=true]:hover{background:#403b50}
+p{margin:0;font-size:.84rem;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
+strong{color:#e9e9ed;font-weight:600}
+.primary{color:#10192b;background:var(--accent)}
+.primary:enabled:hover{background:#8fa8ff}
+.sign{background:#f5f5f5;color:#111}
+.sign:enabled:hover{background:#dedede}
+.small{color:#b4c5ff}
+.actions button,footer button{font-size:.83rem;font-weight:500}
+footer{justify-content:center;margin-top:18px;gap:4px}
+footer p{width:100%;text-align:center;font-size:.76rem}
+footer button{background:transparent;border-color:transparent;color:var(--muted);padding:5px 9px}
+footer button[aria-pressed=true]{color:#ded9fa;border-color:#ffffff28}
+@media(max-width:500px){body{padding:9px}.body{padding:18px;gap:14px}header{padding-left:18px}select{font-size:16px}.actions button{flex:auto}}
+@media(max-width:375px){.tabs{display:grid;grid-template-columns:1fr}}
+</style></head>
+<body><main><section id="panel"></section><footer id="demo"></footer></main>
+<script>
+const params=new URLSearchParams(location.search)
+let ru=params.get("lang")==="ru", state=params.get("state")||"start", model="", tab="plan", changing=false
+const t=(a,b)=>ru?b:a
+const button=(text,action,style="",extra="")=>`<button class="${style}" data-action="${action}" ${extra}>${text}</button>`
+function field(title,id,items,current){
+ return `<label>${title}<span class="pick"><select id="${id}">${items.map(([id,text])=>`<option value="${id}" ${id===current?"selected":""}>${text}</option>`).join("")}</select><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span></label>`
+}
+function render(){
+ document.documentElement.lang=ru?"ru":"en"
+ const start=t("Continue with ChatGPT","Продолжить через ChatGPT")
+ const cancel=button(t("Cancel","Отмена"),changing?"connected":"start")
+ const usage=button(t("Manage usage","Управление использованием"),"usage","small")
+ const off=button(t("Disconnect","Отключить"),"start")
+ const next=button(t("Continue","Продолжить"),"applied","primary",model?"":"disabled")
+ const picker=field(t("Model","Модель"),"model",[["",t("Choose a model","Выберите модель")],["one","GPT-6.1 Sol"],["two","GPT-6.2 Sol"]],model)
+ const states={
+ start:`<p>${t("Use your ChatGPT plan for assistant requests. Ada AI credits stay untouched.","Запросы ассистента используют ваш план ChatGPT. Кредиты Ada AI не расходуются.")}</p>${button(start,"waiting","sign")}`,
+ waiting:`<p>${t("Sign in to ChatGPT in the new window. Then return here to choose a model.","Завершите вход в окне ChatGPT и вернитесь сюда, чтобы выбрать модель.")}</p>${cancel}`,
+ welcome:`<p><strong>${t("ChatGPT is connected","ChatGPT подключён")}</strong><br>${t("Eligible requests will use your ChatGPT plan. Manage usage in ChatGPT settings.","Запросы будут расходовать лимит вашего плана. Расход можно проверить в настройках ChatGPT.")}</p>${button(t("Got it","Понятно"),"connected","primary")}`,
+ connected:`<p><strong>${t("Connected","Подключено")}</strong> · alex@example.com</p>${picker}<div class="actions">${usage}${button(t("Change ChatGPT account","Сменить аккаунт ChatGPT"),"change")}${off}</div>${next}`,
+ change:`<p>${t("Your current account stays connected until you finish signing in.","Текущий аккаунт останется подключённым, пока вы не завершите вход.")}</p>${button(start,"waiting","sign")}${button(t("Cancel","Отмена"),"connected")}`,
+ failed:`<p>${t("Sign-in expired. Start again to connect ChatGPT.","Время для входа истекло. Войдите снова, чтобы подключить ChatGPT.")}</p>${button(start,"waiting","sign")}`,
+ limit:`<p>${t("You’ve reached a ChatGPT usage limit. Check when it resets in ChatGPT settings.","Достигнут лимит ChatGPT. Проверьте в настройках ChatGPT, когда он обновится.")}</p>${usage}${off}`,
+ applied:`<p><strong>${t("Using ChatGPT plan","Используется план ChatGPT")}</strong> · ${model==="two"?"GPT-6.2 Sol":"GPT-6.1 Sol"}</p>${usage}`,
+ usage:`<p>${t("In Playground this opens ChatGPT usage settings.","В Playground откроются настройки использования ChatGPT.")}</p>${button(t("Back","Назад"),"connected")}`
+ }
+ const tabs=[["ada","Ada AI"],["key",t("Your API key","Свой API-ключ")],["plan",t("ChatGPT plan","План ChatGPT")]]
+ const label=t("Close window","Закрыть окно")
+ const content=tab==="plan"?states[state]||states.start:`<p>${t("This panel stays unchanged. Select ChatGPT plan to return to the preview.","Эта вкладка остаётся прежней. Выберите «План ChatGPT», чтобы вернуться к макету.")}</p>`
+ document.querySelector("#panel").innerHTML=state==="closed"?button(t("Your assistant","Ваш ассистент"),"start"):`<header><h1>${t("Your assistant","Ваш ассистент")}</h1>${button('<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg>',"closed","close",`title="${label}" aria-label="${label}"`)}</header><div class="body">${field(t("Interface language","Язык интерфейса"),"lang",[["en","English"],["ru","Русский"]],ru?"ru":"en")}<div class="tabs">${tabs.map(([id,title])=>button(title,id,"",`aria-pressed="${tab===id}"`)).join("")}</div><div class="info" aria-live="polite">${content}</div></div>`
+ const options=[["start","Sign in","Вход"],["waiting","Waiting","Ожидание"],["welcome","First use","Первый вход"],["connected","Models","Модели"],["failed","Expired","Ошибка"],["limit","Limit","Лимит"]]
+ document.querySelector("#demo").innerHTML=`<p>${t("Preview only · Simulated accounts and models","Макет · Аккаунты и модели для примера")}</p>`+options.map(([id,a,b])=>button(t(a,b),id,"",`aria-pressed="${state===id}"`)).join("")
+}
+document.addEventListener("change",e=>{
+ if(e.target.id==="lang")ru=e.target.value==="ru"
+ if(e.target.id==="model")model=e.target.value
+ render()
+ document.getElementById(e.target.id)?.focus()
+})
+document.addEventListener("click",e=>{
+ const action=e.target.closest("button")?.dataset.action
+ if(!action)return
+ if(["key","ada","plan"].includes(action))tab=action
+ else {
+   if(action==="change")changing=true
+   if(["start","connected","closed","welcome"].includes(action))changing=false
+   tab="plan";state=action
+   if(state==="start"||state==="welcome")model=""
+ }
+ render()
+ document.querySelector(".info button:enabled,#model")?.focus()
+})
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){state="closed";render()}})
+render()
+</script></body></html>

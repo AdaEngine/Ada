@@ -327,3 +327,101 @@ test("Plan actions recheck the card owner after refreshing the connection", asyn
   assert.notEqual(identity(studio), expectedOwner);
   assert.ok(!studio.running);
 });
+
+test("closing the local popup cancels before an authorized callback can commit", async () => {
+  const calls = [];
+  const { plan, page, studio, win } = makePlan(async (path, body, method) => {
+    calls.push(method);
+    if (path === endpoint + "/attempts")
+      return {
+        id: "local",
+        accountID: "ada-owner",
+        authorizationURL: origin + endpoint + "/authorize?launch=local",
+      };
+    if (method === "GET") {
+      page.closed = true;
+      return { status: "authorized", accountID: "ada-owner" };
+    }
+    return {};
+  });
+  studio.config.localChatGPTPlan = true;
+  await plan.connect(win);
+  assert.deepEqual(calls, ["POST", "GET", "DELETE"]);
+  assert.equal(plan.connection, null);
+  assert.match(plan.error.message, /cancelled/);
+});
+
+test("local sign-in confirms in the initiating session and retries the catalog independently", async () => {
+  let commits = 0,
+    loads = 0;
+  const { plan, studio, win } = makePlan(async (path, body, method) => {
+    const accountID = "ada-owner";
+    if (path === endpoint + "/attempts")
+      return {
+        id: "local",
+        accountID,
+        authorizationURL: origin + endpoint + "/authorize?launch=local",
+      };
+    if (path === endpoint + "/attempts/local" && method === "GET")
+      return { status: "authorized", accountID };
+    if (path === endpoint + "/attempts/local" && method === "POST") {
+      commits++;
+      return { status: "complete", firstConnection: true, accountID };
+    }
+    if (path === endpoint)
+      return { status: "connected", connectionID: "active", accountID };
+    if (path === endpoint + "/models") {
+      assert.equal(body.connectionID, "active");
+      if (++loads === 1) throw new Error("offline");
+      return {
+        id: "local-chatgpt-plan",
+        connectionID: "active",
+        transport: "chatgpt-plan",
+        hosted: true,
+        models: [{ id: "model", tools: true }],
+      };
+    }
+    throw new Error("Unexpected route");
+  });
+  studio.config.localChatGPTPlan = true;
+  await plan.connect(win);
+  assert.equal(commits, 1);
+  assert.ok(plan.error);
+  await plan.refresh();
+  assert.equal(plan.error, null);
+  assert.equal(commits, 1);
+  assert.equal(studio.providers[0].models[0].id, "model");
+  assert.deepEqual(await plan.requireConnection(), {
+    accountID: "ada-owner",
+    connectionID: "active",
+  });
+  assert.equal(loads, 2);
+});
+
+test("lost Ada session hides local plan without deleting project recovery", async () => {
+  const { studio, plan } = makePlan(async () => {
+    throw Object.assign(new Error("Expired"), { status: 401 });
+  });
+  studio.config.localChatGPTPlan = true;
+  await plan.refresh();
+  assert.equal(studio.status, "signedout");
+  assert.equal(plan.enabled, false);
+  assert.equal(studio.account.id, "ada-owner");
+});
+
+test("revoked local grant clears models and offers sign-in without another reload", async () => {
+  const { studio, plan } = makePlan(async (path) => {
+    if (path === endpoint)
+      return {
+        accountID: "ada-owner",
+        status: "connected",
+        connectionID: "revoked",
+      };
+    throw Object.assign(new Error("Revoked"), { planError: "reauthorize" });
+  });
+  studio.config.localChatGPTPlan = true;
+  await plan.refresh();
+  assert.equal(plan.connection?.status, "disconnected");
+  assert.deepEqual(studio.providers, []);
+  assert.ok(plan.error);
+});

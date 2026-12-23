@@ -3954,6 +3954,17 @@
       },
       {
         "kind": "text",
+        "text": "On a local development server, open **ChatGPT plan → Continue with ChatGPT**.\nAllow the popup, authorize plan use, select a model and press **Continue**.\nThe composer shows **Using ChatGPT plan** and a **Manage usage** link.\nYou can change accounts or disconnect in the same panel. This connection\nuses your ChatGPT allowance independently of Ada AI and your Codex CLI login.\nSee Develop Ada Studio for the web for local setup, privacy, limits and a scene example.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Develop Ada Studio for the web",
+            "destination": "https://docs.adaengine.org/adaengine/studiowebdevelopment/"
+          }
+        ]
+      },
+      {
+        "kind": "text",
         "text": "On a development server with local Codex support, choose **Your API key** and\nselect **Codex** under **Provider**. If prompted, sign in with the device code.\nChoose a Codex model and select **Continue**. This option uses the development\nserver's Codex connection and requires no API key or gateway test.",
         "level": 0,
         "links": []
