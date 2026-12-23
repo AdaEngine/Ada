@@ -267,6 +267,8 @@ jobs:
             recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","EditorStudioPluginLibraryTests|EditorAssetStoreTests|EditorWorkbenchSplitTests|EditorStudioToolsTests"]')
           elif jq -e 'any(.[]; startswith("Sources/AdaPlatform/Mado/") or startswith("Sources/AdaPlatform/Web/BrowserMado"))' "$paths" >/dev/null; then
             recipes+=(--runtime-command '["swift","test","--scratch-path",".build-tools/contribution/swift-build","--skip-build","--no-parallel","--filter","MacOSFramePacingWindowTests|UIWindowInputRoutingTests|UIWindowPointerCaptureTests"]')
+          elif jq -e 'any(.[]; . == "Sources/AdaUI/CoreUI/UIWindow+InputEvents.swift")' "$paths" >/dev/null; then
+            recipes+=(--runtime-command '["swift","test","--scratch-path",".build-tools/contribution/swift-build","--skip-build","--no-parallel","--filter","WindowInputCoalescingTests|UIWindowInputRoutingTests|ScrollDeltaTests|ScrollInputTests"]')
           elif jq -e 'any(.[]; startswith("Editor/Sources/AdaEditor/Player/WindowPlay") or startswith("Editor/Sources/AdaEditor/Player/WindowsPlay"))' "$paths" >/dev/null; then
             recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","WindowPlayChannelTests"]')
           elif jq -e 'any(.[]; startswith("Editor/Sources/AdaEditor/Notifications/EditorProjectRecovery") or . == "Editor/Sources/AdaEditor/UI/Editor/EditorViewModel+Recovery.swift" or startswith("Editor/Tests/AdaEditorTests/ProjectRecovery"))' "$paths" >/dev/null; then

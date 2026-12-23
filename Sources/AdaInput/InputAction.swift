@@ -1,3 +1,4 @@
+import AdaUtils
 import Foundation
 
 /// One named gameplay action. Any binding may activate it; the strongest binding wins.
@@ -140,8 +141,15 @@ extension Input {
         }
     }
 
-    /// Remove UI-owned sources from named gameplay actions. Raw events remain available for UI dispatch.
-    package mutating func consumeUIActions(modal: Bool, textInput: Bool, focusedButton: Bool) {
+    /// Remove UI-owned input from gameplay while preserving the raw events for UI dispatch.
+    /// A nil window routes the whole input pool to a single surface.
+    package mutating func consumeUIActions(modal: Bool, textInput: Bool, focusedButton: Bool, window: RID? = nil) {
+        if modal {
+            for event in eventsPool where window == nil || event.window == window {
+                guard (event as? MouseEvent)?.button == .scrollWheel else { continue }
+                blockScenePicking(for: event)
+            }
+        }
         guard !actionDefinitions.isEmpty else {
             return
         }

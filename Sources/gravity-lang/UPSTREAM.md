@@ -14,6 +14,9 @@ compiler support selected by AdaEngine and the pinned Swan dependency.
 
 Local Swift binding fixes:
 
+- `OptionalMethodArguments.swift` lets a bridged method receive up to two
+  optional values. Omitted arguments are nil so calls with no arguments can
+  share the same exported name as their filtered form.
 - `GSValue.swift`: copy Swift strings with the C VM's allocator and count UTF-8 bytes.
 - `GravityCompiler.swift`: pass the source's UTF-8 byte count to the C compiler.
 - `GravityVirtualMachine+Bridge.swift`: imported files also report UTF-8 bytes.
