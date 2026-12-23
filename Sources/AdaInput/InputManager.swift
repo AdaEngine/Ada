@@ -51,6 +51,10 @@ public struct Input: Resource, Sendable {
     private weak var pointerDriver: (any InputPointerDriver)?
     private var gameplayInputEnabled = true
     private var gameplayPointerCaptureSuspended = false
+    // Windowed games can opt into mouse bindings without sending duplicate events to AdaUI.
+    var mapsTouchToMouse = false
+    var touchPanActive = false
+    var lastTouchSpan: Float?
     var actionTouchPhases: Set<InputTouchPhase> = []
 
     var gamepads: [Int: Gamepad] = [:]
@@ -196,6 +200,8 @@ public struct Input: Resource, Sendable {
         keyEvents.removeAll(keepingCapacity: true)
         mouseEvents.removeAll(keepingCapacity: true)
         touches.removeAll(keepingCapacity: true)
+        touchPanActive = false
+        lastTouchSpan = nil
         pointerLocations.removeAll(keepingCapacity: true)
         scenePickingBlockedPointers.removeAll(keepingCapacity: true)
         scenePickingBlockedEvents.removeAll(keepingCapacity: true)

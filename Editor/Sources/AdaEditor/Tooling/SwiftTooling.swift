@@ -495,7 +495,9 @@ enum EditorRunDestination: String, CaseIterable, Equatable, Sendable {
     }
 
     static var toolbarDestinations: [Self] {
-        #if os(visionOS)
+        #if os(macOS)
+            availableCases.filter { $0 != .visionOS || EditorDistribution.current == .standalone }
+        #elseif os(visionOS)
             [.visionOS, .player]
         #else
             availableCases.filter { $0 != .visionOS }

@@ -156,7 +156,7 @@ private struct EditorHierarchyComponentTrigger: View {
     }
 }
 
-private struct EditorHierarchySearchField: View {
+struct EditorHierarchySearchField: View {
     let placeholder: String
     let identifier: String
     let clearIdentifier: String
@@ -165,6 +165,7 @@ private struct EditorHierarchySearchField: View {
     var autofocus = false
     var onSubmit: (() -> Void)?
     var onMove: ((Int) -> Void)?
+    var onEscape: (() -> Void)?
 
     @Environment(\.theme) private var theme
     @Environment(\.viewProxy) private var viewProxy
@@ -184,6 +185,11 @@ private struct EditorHierarchySearchField: View {
                         return false
                     }
                     switch event.keyCode {
+                    case .escape:
+                        guard let onEscape else {
+                            return false
+                        }
+                        onEscape()
                     case .arrowUp: onMove(-1)
                     case .arrowDown: onMove(1)
                     default: return false

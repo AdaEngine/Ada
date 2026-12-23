@@ -65,8 +65,12 @@ authorized USB debugging; host-side export remains standalone macOS only. See
 Build & Export settings group Android, iOS, Web, Windows, Linux, macOS and VR / XR
 tool paths, with file browsing, path checks and host-local persistence. Android JDK,
 SDK/NDK and optional Gradle settings retain the existing preference key. SwiftPM,
-Web and macOS AdaScript exports consume the selected tools; iOS/XR game export and
-cross-platform Windows/Linux packaging from macOS remain unavailable.
+Web and macOS AdaScript exports consume the selected tools. Standalone macOS Studio
+builds AdaScript games for iOS and visionOS through Xcode and XcodeGen. Select a
+concrete device or simulator beside Play. Generic destinations support Build only.
+Set a development team for hardware. The SDK owns temporary app generation in
+Tools/Apple. Keep game configuration and spatial content in the game project.
+Cross-platform Windows/Linux packaging from macOS remains unavailable.
 Android startup is generated from a top-level, nongeneric `@main App` in the
 export copy; private types and explicit target source lists are supported.
 

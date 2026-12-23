@@ -15,10 +15,12 @@ import Math
 public struct InputPlugin: Plugin {
     @Local private var controllerEngine: GameControllerEngine?
 
+    private let mapsTouchToMouse: Bool
     private let actions: [InputAction]?
 
     /// Uses an explicit map, or loads `.ada/project.json` from the working directory for Swift games.
-    public init(actions: [InputAction]? = nil) {
+    public init(actions: [InputAction]? = nil, mapsTouchToMouse: Bool = false) {
+        self.mapsTouchToMouse = mapsTouchToMouse
         self.actions = actions
     }
 
@@ -32,6 +34,7 @@ public struct InputPlugin: Plugin {
         #endif
 
         var input = Input(gameControllerEngine: controllerEngine)
+        input.mapsTouchToMouse = mapsTouchToMouse
         do {
             if let actions {
                 try input.setInputActions(actions)
@@ -58,6 +61,43 @@ public struct InputPlugin: Plugin {
     public func destroy(for app: borrowing AppWorlds) {
         app.main.getResource(Input.self)?.releasePointerCapture()
         controllerEngine?.stopMonitoring()
+    }
+}
+
+private extension Input {
+    mutating func updateTouchPointer(_ touch: TouchEvent) {
+        let contacts = touches.filter { $0.window == touch.window }
+        let wasPanning = touchPanActive
+        let previous = mousePosition
+        if contacts.count >= 2 {
+            touchPanActive = true
+            let locations = contacts.map(\.location)
+            let delta = locations[0] - locations[1]
+            let span = (delta.x * delta.x + delta.y * delta.y).squareRoot()
+            if let baseline = lastTouchSpan, abs(span - baseline) >= 8 {
+                actionScrollDirections.insert(span > baseline ? .positive : .negative)
+                lastTouchSpan = span
+            } else if lastTouchSpan == nil {
+                lastTouchSpan = span
+            }
+            mousePosition = (locations[0] + locations[1]) * 0.5
+        } else {
+            lastTouchSpan = nil
+            if !wasPanning { mousePosition = touch.location }
+            if contacts.isEmpty { touchPanActive = false }
+        }
+        if touch.phase == .moved && wasPanning == touchPanActive {
+            mouseDelta += mousePosition - previous
+            actionMouseMoved = true
+        }
+        func event(_ button: MouseButton, _ phase: MouseEvent.Phase) -> MouseEvent {
+            MouseEvent(window: touch.window, button: button, mousePosition: mousePosition, phase: phase, modifierKeys: [], time: touch.time)
+        }
+        if !wasPanning && touchPanActive { mouseEvents[.left] = event(.left, .cancelled) }
+        let button: MouseButton = wasPanning || touchPanActive ? .middle : .left
+        let active = button == .middle ? contacts.count >= 2 : !contacts.isEmpty
+        let phase: MouseEvent.Phase = touch.phase == .cancelled ? .cancelled : active ? .changed : .ended
+        mouseEvents[button] = event(button, phase)
     }
 }
 
@@ -119,6 +159,7 @@ public struct InputEventParseSystem {
                     .cancelled:
                     break
                 }
+                if input.mapsTouchToMouse { input.updateTouchPointer(touchEvent) }
                 switch touchEvent.phase {
                 case .began: input.actionTouchPhases.insert(.began)
                 case .moved: input.actionTouchPhases.insert(.moved)

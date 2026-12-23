@@ -89,6 +89,10 @@ final class EditorViewModel {
         @ObservationIgnored var androidRunner: EditorProcessRunner?
         @ObservationIgnored var androidTools: EditorAndroidTools?
     #endif
+    #if os(macOS) && canImport(GravityAOT)
+    let appleDestinations = EditorAppleDestinations()
+    var appleBuildActive = false
+    #endif
     var selectedRunDestination: EditorRunDestination
     var dependencyLocation = ""
     var dependencyRequirement = #"from: "1.0.0""#
@@ -409,6 +413,9 @@ final class EditorViewModel {
             self.workbench.configureAnimationAuthoring(projectURL: projectURL, assetsURL: assetsURL)
         }
         self.workbench.achievementAdaScriptProject = savedProject?.build.system.isAdaScript == true
+        #if os(macOS) && canImport(GravityAOT)
+        if selectedRunDestination == nil, let savedProject { restoreAppleDestination(savedProject) }
+        #endif
         libraries.load(for: self)
         configureDebugger()
         if workbench == nil {

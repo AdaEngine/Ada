@@ -28,6 +28,8 @@ struct EditorTopToolbar: View {
     var cinematicOpen = false
     var onOpenCinematic: (() -> Void)?
     var onMovieSettings: (() -> Void)?
+    var destinationName: String?
+    var destinationSymbol: String?
 
     @Environment(\.metrics) private var metrics
     @Environment(\.theme) private var theme
@@ -257,15 +259,19 @@ struct EditorTopToolbar: View {
     private var runDestinationControls: some View {
         Button(action: onToggleRunDestinationMenu) {
             HStack(spacing: 5) {
-                Text(runDestination.rawValue)
+                if let destinationSymbol {
+                    Text(destinationSymbol).font(AdaEditorMaterialSymbolFont.font(size: 16)).foregroundColor(theme.editorColors.controlInfo)
+                }
+                Text(destinationName ?? runDestination.rawValue)
+                    .lineLimit(1)
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(theme.editorColors.blue)
+                    .foregroundColor(destinationName == nil ? theme.editorColors.blue : theme.editorColors.text)
                 Text(isRunDestinationMenuPresented ? "\u{E5CE}" : "\u{E5CF}")
                     .font(AdaEditorMaterialSymbolFont.font(size: 15))
                     .foregroundColor(theme.editorColors.muted)
             }
             .padding(.horizontal, 8)
-            .frame(width: metrics.toolbarRunDestinationWidth, height: compact ? 26 : 28)
+            .frame(width: destinationName == nil ? metrics.toolbarRunDestinationWidth : (metrics.size.width < 1120 ? 128 : 190), height: compact ? 26 : 28)
         }
         .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
         .background {
@@ -280,7 +286,8 @@ struct EditorTopToolbar: View {
             }
         }
         .editorCommandHelp("Run Destination", shortcut: EditorWorkspaceShortcut.runDestination.label)
-        .accessibilityLabel(L10n.text("Run Destination"))
+        .disabled(destinationName != nil && !canChangeBuildTarget)
+        .accessibilityLabel(destinationName ?? L10n.text("Run Destination"))
         .accessibilityIdentifier("AdaEditor.RunDestination.Button")
     }
 

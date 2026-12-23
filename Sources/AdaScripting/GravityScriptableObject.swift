@@ -6,7 +6,7 @@ import Foundation
 import Gravity
 import Logging
 
-public struct AdaScriptObjectSchema: Equatable, Sendable {
+public struct AdaScriptObjectSchema: Codable, Equatable, Sendable {
     public let aliases: [String]
     public let bindings: [AdaScriptObjectBinding]
     public let className: String
@@ -31,8 +31,8 @@ public struct AdaScriptObjectSchema: Equatable, Sendable {
     }
 }
 
-public struct AdaScriptObjectBinding: Equatable, Sendable {
-    public enum Kind: Equatable, Sendable {
+public struct AdaScriptObjectBinding: Codable, Equatable, Sendable {
+    public enum Kind: Codable, Equatable, Sendable {
         case component(required: Bool)
         case resource(optional: Bool)
     }
@@ -386,7 +386,9 @@ private final class GravityScriptableObject: ScriptableObject, @unchecked Sendab
 
     @MainActor
     override func uiActionArity(_ method: String) -> Int? {
-        guard instanceID != nil else { return nil }
+        guard instanceID != nil else {
+            return nil
+        }
         return definition.runtime.uiActions[definition.schema.className]?[method]
     }
 
@@ -859,8 +861,11 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
     }
 
     func callUIAction(
-        instanceID: Foundation.UUID, method: String, arguments: [String: ReflectedFieldValue],
-        context: ScriptableObjectContext, bindings: [ResolvedGravityScriptableBinding]
+        instanceID: Foundation.UUID,
+        method: String,
+        arguments: [String: ReflectedFieldValue],
+        context: ScriptableObjectContext,
+        bindings: [ResolvedGravityScriptableBinding]
     ) throws {
         try AdaScriptRuntimeCoordinator.lock.withLock {
             guard !hasFailed, let instance = instances[instanceID], instance.hasMethod(named: method) else {
