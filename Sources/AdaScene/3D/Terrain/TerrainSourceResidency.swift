@@ -23,7 +23,7 @@ struct TerrainRegionOverride: Sendable {
 
 struct TerrainSourceResidency: Sendable {
     var transactionPins: Set<TerrainRegionCoordinate> = []
-    let cache: TerrainRegionCache
+    var cache: TerrainRegionCache
     let visible: Set<TerrainRegionCoordinate>
     let baseline: [TerrainRegionCoordinate: TerrainRegionAsset]
     let overrides: [TerrainRegionCoordinate: TerrainRegionOverride]

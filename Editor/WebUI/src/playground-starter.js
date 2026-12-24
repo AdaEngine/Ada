@@ -1,8 +1,17 @@
 import { LocalizedError, t } from "./localization.js";
 
-export const starterAssetFile = "starter-3d-v3.json";
+export const starterAssetFile = "starter-3d-v4.json";
 
-const floorSize = 52;
+export const starterLighting = {
+  shadows: { cascadeCount: 3, resolution: 1024 },
+  shadowDistance: 96,
+};
+export const adventureLighting = {
+  shadows: { cascadeCount: 1, resolution: 256 },
+  shadowDistance: 16,
+};
+
+const floorSize = 104;
 const color = (red, green, blue) => ({ red, green, blue, alpha: 1 });
 const mesh = (scale, position, tint) => ({
   "AdaTransform.Transform": { position, scale, rotation: [0, 0, 0, 1] },
@@ -10,6 +19,8 @@ const mesh = (scale, position, tint) => ({
     mesh: "Cube",
     size: 1,
     color: tint,
+    baseColorTexture: "@res://Textures/Kenney/Light/texture_02.png",
+    textureRepeat: [13, 13],
     roughness: 0.88,
     castShadows: false,
   },
@@ -22,6 +33,8 @@ export async function loadStarterAssets() {
       const assets = await response.json();
       const required = [
         "Assets/Characters/Mannequin.glb",
+        "Assets/Textures/Kenney/Light/texture_02.png",
+        "Docs/Kenney-Prototype.txt",
         "Sources/ThirdPerson.ada",
       ];
       if (
@@ -48,8 +61,7 @@ export function populateThirdPersonStarter(entities, add, addSun, meta) {
   camera.components["playground.camera"] = { distance: 4.8 };
   const sky = camera.components["AdaRender.Environment3D"].skybox;
   camera.components["AdaRender.Environment3D"].shadows = {
-    cascadeCount: 1,
-    resolution: 256,
+    ...starterLighting.shadows,
   };
   sky.zenithColor = color(0.31, 0.49, 0.72);
   sky.horizonColor = color(0.57, 0.68, 0.77);
@@ -103,26 +115,13 @@ export function populateThirdPersonStarter(entities, add, addSun, meta) {
   const environment = add(t("Environment"), {});
   const sunID = addSun(environment);
   const sun = entities.find((entity) => entity.id === sunID);
-  sun.components["AdaScene.DirectionalLightComponent"].shadowDistance = 16;
+  sun.components["AdaScene.DirectionalLightComponent"].shadowDistance =
+    starterLighting.shadowDistance;
   add(
     t("Ground"),
-    mesh([floorSize, 0.25, floorSize], [0, -0.125, 0], color(0.48, 0.55, 0.62)),
+    mesh([floorSize, 0.25, floorSize], [0, -0.125, 0], color(0.82, 0.89, 0.96)),
     environment,
   );
-  const markings = add(t("Ground markings"), {}, environment);
-  for (let offset = -24; offset <= 24; offset += 4) {
-    const tint = color(0.39, 0.46, 0.53);
-    add(
-      t("Ground marking"),
-      mesh([0.026, 0.002, 50], [offset, 0.001, 0], tint),
-      markings,
-    );
-    add(
-      t("Ground marking"),
-      mesh([50, 0.002, 0.026], [0, 0.001, offset], tint),
-      markings,
-    );
-  }
   const key = (name) => ({ key: { _0: name } });
   const movement = (name, keyboard, arrow) => ({
     name,

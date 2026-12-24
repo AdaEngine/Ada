@@ -1,3 +1,6 @@
 boto3>=1.40,<2
 moto[server]>=5.2,<6
-Pillow>=11,<13
+Pillow>=13,<14
+PyJWT[crypto]>=2.12,<3
+requests>=2.32,<3
+pywin32>=308; sys_platform == "win32"

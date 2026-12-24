@@ -20,13 +20,16 @@ struct EditorSceneToolbarButton: View {
 
     @Environment(\.theme) private var theme
 
+    private var buttonWidth: Float { size ?? (compact ? (AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 26 : 24) : 28) }
+    private var buttonHeight: Float { size ?? 26 }
+
     var body: some View {
         let iconSize: Double = AdaEngineStyleLayoutSpec.usesCompactWorkspace ? AdaEngineStyleLayoutSpec.workspaceIconSize : 17
         Button(action: action) {
             Text(symbol)
                 .font(emphasized ? AdaEditorMaterialSymbolFont.toolbarFont(for: symbol) : AdaEditorMaterialSymbolFont.font(size: iconSize))
                 .foregroundColor(tint ?? (isSelected ? theme.editorColors.blue : theme.editorColors.text))
-                .frame(width: size ?? (compact ? (AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 26 : 24) : 28), height: size ?? 26)
+                .frame(width: buttonWidth, height: buttonHeight)
         }
         .buttonStyle(EditorPickerRowButtonStyle(
             theme: theme,
@@ -194,6 +197,92 @@ private struct EditorToolbarHintLayer: View {
             let center = min(frame.width - trailing, max(margin, position))
             hint.frame(width: frame.width, height: 30)
                 .offset(x: center - frame.width * 0.5, y: height + 4)
+        }
+    }
+}
+
+/// Keep the label outside the horizontal scroll clip and give hover precedence over keyboard focus.
+struct EditorViewportActionRow<Content: View>: View {
+    let geometry: GeometryProxy
+    let content: (EditorViewportHelp) -> Content
+    @Environment(\.theme) private var theme
+    @State private var hovered: EditorViewportHelp.Item?
+    @State private var focused: EditorViewportHelp.Item?
+
+    var body: some View {
+        content(EditorViewportHelp(hovered: $hovered, focused: $focused))
+            .overlay(anchor: .topLeading) {
+                if let item = hovered ?? focused {
+                    let center = item.frame.midX - geometry.frame(in: .global).minX
+                    let width = min(geometry.size.width, 200)
+                    let origin = max(0, min(center - width / 2, geometry.size.width - width))
+                    Text(L10n.tr(item.title))
+                        .font(.system(size: 12))
+                        .foregroundColor(theme.editorColors.text)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 6)
+                        .background(RoundedRectangleShape(cornerRadius: 5).fill(theme.editorColors.surfaceElevated))
+                        .overlay { adaEditorPanelBorder(theme: theme, cornerRadius: 5) }
+                        .accessibilityIdentifier(item.identifier + ".Tooltip")
+                        .frame(width: width, alignment: .center)
+                        .offset(x: origin, y: geometry.size.height + 4)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+}
+
+struct EditorViewportHelp {
+    struct Item {
+        let identifier: String
+        let title: String
+        let frame: Rect
+    }
+
+    let hovered: Binding<Item?>
+    let focused: Binding<Item?>
+}
+
+extension EditorSceneToolbarButton {
+    func viewportAction(_ help: EditorViewportHelp, tint: Color) -> some View {
+        var button = self
+        button.tint = isEnabled ? tint : theme.editorColors.muted
+        button.showsTooltip = false
+        if isEnabled && help.hovered.wrappedValue?.identifier == identifier {
+            button.restingFill = theme.editorColors.text.opacity(0.10)
+        }
+        let styled = button
+        return GeometryReader { proxy in
+            styled
+                .onHover { inside in
+                    update(help.hovered, active: inside, proxy: proxy)
+                    // A click can give the button focus. Only a new keyboard focus should reopen the hint.
+                    if !inside { help.focused.wrappedValue = nil }
+                }
+                .onContainedFocusChange { update(help.focused, active: $0, proxy: proxy) }
+                .onChange(of: title) { _, _ in
+                    if help.hovered.wrappedValue?.identifier == identifier {
+                        update(help.hovered, active: true, proxy: proxy)
+                    }
+                    if help.focused.wrappedValue?.identifier == identifier {
+                        update(help.focused, active: true, proxy: proxy)
+                    }
+                }
+                .onDisappear {
+                    update(help.hovered, active: false, proxy: proxy)
+                    update(help.focused, active: false, proxy: proxy)
+                }
+        }
+        .frame(width: buttonWidth, height: buttonHeight)
+    }
+
+    private func update(_ target: Binding<EditorViewportHelp.Item?>, active: Bool, proxy: GeometryProxy) {
+        if active {
+            target.wrappedValue = .init(identifier: identifier, title: title, frame: proxy.frame(in: .global))
+        } else if target.wrappedValue?.identifier == identifier {
+            target.wrappedValue = nil
         }
     }
 }

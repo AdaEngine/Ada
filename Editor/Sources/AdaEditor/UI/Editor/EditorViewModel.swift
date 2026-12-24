@@ -126,7 +126,13 @@ final class EditorViewModel {
 
     var showLeftPanel = true
     var showRightPanel = false
-    var showBottomPanel = false
+    var showBottomPanel = false {
+        didSet {
+            if !showBottomPanel { leaveAuthoringTool() }
+        }
+    }
+
+    @ObservationIgnored private var sceneDocks: [String: SceneDockState] = [:]
     var isSessionPanelPresented = false
     @ObservationIgnored var tweaksStorage: EditorTweaksViewModel?
 
@@ -429,5 +435,87 @@ final class EditorViewModel {
             }
         }
         synchronizeAgentSceneContext()
+    }
+}
+
+
+extension EditorViewModel {
+    private struct SceneDockState {
+        let tool: String
+        let tab: String
+        let shown: Bool
+        let isTimeline: Bool
+        let sequence: String?
+        let key: String?
+        let time: Double
+        let span: Double?
+        let origin: Double
+    }
+
+    func switchSceneDock(from previous: String?, to next: String?) {
+        if let previous {
+            sceneDocks[previous] = SceneDockState(
+                tool: toolStrip.activeLeftBottomTool, tab: activeOutputTab, shown: showBottomPanel,
+                isTimeline: cinematic.isOpen, sequence: cinematic.sequenceID, key: cinematic.selectedKey,
+                time: cinematic.time, span: cinematic.visibleDuration, origin: cinematic.origin
+            )
+            sceneDocks = sceneDocks.filter { workbench.sceneDocument(id: $0.key) != nil }
+            cinematic.stop()
+        }
+        let saved = next.flatMap { sceneDocks[$0] }
+        cinematic.sequenceID = saved?.sequence
+        cinematic.selectedKey = saved?.key
+        cinematic.time = saved?.time ?? 0
+        cinematic.origin = saved?.origin ?? 0
+        cinematic.visibleDuration = saved?.span
+        cinematic.message = nil
+        if let saved {
+            cinematic.isOpen = saved.isTimeline
+            toolStrip.activeLeftBottomTool = saved.tool
+            activeOutputTab = saved.tab
+            showBottomPanel = saved.shown
+        } else if toolStrip.activeLeftBottomTool == "terrain" {
+            toolStrip.activeLeftBottomTool = "build"
+            showBottomPanel = false
+        }
+    }
+
+    var usesAuthoringDock: Bool {
+        #if os(macOS) || os(Windows) || os(Linux)
+        workbench.activeSceneDocument != nil && workbench.animationAssetDocument == nil
+        #else
+        false
+        #endif
+    }
+
+    func leaveAuthoringTool() {
+        if let viewport = inspectorSidebar.numericViewport, viewport.terrainEditing.isEnabled { viewport.setTerrainEditing(false) }
+        cinematic.stop()
+    }
+
+    func showTerrainDock(_ viewport: EditorSceneViewportModel, vegetation: Bool = false) {
+        viewport.setMeshEditing(false)
+        if usesAuthoringDock && !viewport.hasTerrainSelection {
+            viewport.setTerrainEditing(false)
+        }
+        if vegetation {
+            viewport.terrainEditing.dockTab = "Mesh Instancing"
+            viewport.terrainEditing.sourceTool = .scatter
+        }
+        if usesAuthoringDock {
+            cinematic.stop()
+            toolStrip.activeLeftBottomTool = "terrain"
+            showBottomPanel = true
+            if !viewport.hasTerrainSelection {
+                viewport.refreshTerrainSourceControls()
+                return
+            }
+        }
+        if viewport.terrainSourceEntity(for: viewport.selectedEditorID) == nil || (viewport.isMeshTerrainSource(for: viewport.selectedEditorID) && viewport.terrainEditing.dockTab == "Height Generator") {
+            viewport.terrainEditing.dockTab = "Sculpt"
+            viewport.terrainEditing.sourceTool = .sculpt
+        }
+        if usesAuthoringDock { viewport.editSelectedTerrain() }
+        else { viewport.setTerrainEditing(true) }
     }
 }

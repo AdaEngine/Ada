@@ -1,0 +1,3 @@
+# Local state
+
+The installation has one persistent opaque host ID. A verified Ada owner has a selected registration, validated subject, account label, issued client ID, rotating grant and connection ID. Replacing or disconnecting rotates the connection. Keep registration metadata for future sign-in. Only owner-scoped status and models enter WebUI. Attempts have a random ID, owner, session, expected prior connection, nonce, verifier, state, expiry and listener. They transition from pending to authorized then committed, or terminate on denial, cancellation, conflict or timeout. A completed callback alone cannot activate credentials.

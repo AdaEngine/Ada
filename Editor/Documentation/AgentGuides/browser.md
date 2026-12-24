@@ -40,13 +40,44 @@ the A2UI prompt at build time. Conversations, drafts, attachments, selected skil
 progress and interactive forms persist with the project. Hosted Ada AI uses a
 shared grouped catalog with per-action availability and approval when the server
 advertises contract 2. BYOK and local development agents use the legacy registry.
+The loopback development launcher owns ChatGPT plan authorization, protected
+per-owner credentials and Responses streaming in `scripts/dev_plan*.py`.
+The authenticated local capability is separate from the hosted plan contract
+and from local Codex CLI. Verify the callback in a browser and run the plan
+fixtures before claiming sign-in or tool coverage. Fixtures do not prove live access.
+When the launcher sets `ADA_PLAYGROUND_AGENT` to the Swift executable built by
+`scripts/build-agent.py`, local ChatGPT Plan turns use Sloppy Runtime. The open
+browser retains editor permissions, revisions, tools and Undo. Keep the tab open.
+In the same conversation, ask for a Store search and follow up with a specific
+choice. Check credits and actual scene references before reporting use. Stop or
+disconnect cancels a turn. Inspect the saved state before retrying. To roll back
+for future turns, unset the variable, restart the launcher and reload Studio.
+
+Assistant replies use the same React renderer during streaming and replay.
+Use GFM tables for controls. A fenced `ada-preview` block supports local project
+images or pinned Store previews, captions and user-activated HTTPS links.
+Keep actions in a separate `a2ui` JSONL fence. Verified Store candidates can
+produce a selection form if the answer omits one. Recheck account, conversation,
+project and catalog before applying. Report imports, active scene references,
+generated files and omissions separately. Confirm visible and audible results
+in Play. See Studio Web for examples.
+
 A2UI uses validated DOM
 controls and native action envelopes; local scene actions and their durable Undo
 are atomic and revision checked. The isolated Player runs native procedural asset
 generators and exports `.ui` through AdaA2UI. Browser chrome, inspector, source search and embedded Cloud panels use the shared
 en/ru catalogs and language preference enum. Language changes preserve mounted input;
 the frontend build rejects hardcoded Russian UI literals and missing translations. OS/process,
-external MCP, search, TestWorld and publication tools remain unavailable here.
+external MCP, search and publication tools remain unavailable here.
+
+The testing catalog exposes solo Play scenarios and saved AdaScript `@test`
+runs when the Player and provider support them. Use `editor_play/run_scenario`
+for timed keyboard, mouse or touch sequences, fixed ticks and typed game-state
+assertions. Use `editor_task/test` for fast rule regressions in an isolated
+browser runtime. The corresponding flat tools are `editor_play_run_scenario`
+and `editor_script_tests`. Wait for the viewport to load before requesting a
+test. Report checks and actual values from the tested revision. Use Stop on an
+active run and rerun after saving or applying a gameplay edit.
 
 While a build is active in a 3D project, committed agent scene edits schedule
 edit frames during the turn. The projected status uses editor viewport bounds
@@ -90,3 +121,11 @@ page IDs separate from private workspace IDs and retain native/Store auth callba
 creation. Its mannequin, root controller, camera and level floor are editable
 project data. Keep the bundled assets in each project snapshot and reuse the
 AdaScript input actions and ordinary Player Edit/Play paths.
+
+New projects have a 104 × 104 floor, a controller half extent of 52,
+silver-white metallic armor with black joints and a three-cascade sun.
+Ground uses Kenney Light 02 with 13 × 13 repeats. Keep older scenes intact.
+To change a primitive mesh, open Texture, choose Orange and pattern 06,
+set Repeat U and V and choose Apply. Higher counts make smaller tiles.
+Cancel drops the draft. None clears the assignment. Preserve the local PNG
+in Assets/Textures/Kenney and the CC0 notice in Docs when exporting the ZIP.

@@ -15,13 +15,18 @@ import JavaScriptKit
 final class PlayerAgentBridge {
     var runtimeDiagnostics: (() -> [String])?
     var gameInput: PlayerGameInput?
+    var testProject: (project: AdaWebPlayerProject, directory: URL)?
+    private var runningScriptTests = false
     #if os(WASI)
     private var callback: JSClosure?
+    private var testCallback: JSClosure?
     #endif
 
     func install() {
         #if os(WASI)
-        guard JSObject.global["__adaStudioPreview"].boolean == true else { return }
+        guard JSObject.global["__adaStudioPreview"].boolean == true else {
+            return
+        }
         let handler = JSClosure { [weak self] values in
             let input = values.first?.string ?? "{}"
             let result = MainActor.assumeIsolated { self?.execute(input) ?? "{\"error\":\"Host closed\"}" }
@@ -29,7 +34,94 @@ final class PlayerAgentBridge {
         }
         callback = handler
         JSObject.global["__adaStudioTool"] = handler.jsValue
+        let tests = JSClosure.async { @MainActor [weak self] values in
+            let input = values.first?.string ?? "{}"
+            return .string(await self?.executeTest(input) ?? "{\"error\":\"Host closed\"}")
+        }
+        testCallback = tests
+        JSObject.global["__adaStudioTestTool"] = tests.jsValue
         #endif
+    }
+
+    private func executeTest(_ input: String) async -> String {
+        do {
+            #if os(WASI)
+            guard PlayerBrowserSession.testSession else { throw Failure("Gameplay test session required") }
+            #endif
+            guard input.utf8.count <= 16_384,
+                  let fields = try JSONSerialization.jsonObject(with: Data(input.utf8)) as? [String: Any],
+                  let name = fields["name"] as? String else {
+                throw Failure("Invalid gameplay test request")
+            }
+            let result: [String: Any]
+            switch name {
+            case "test-snapshot":
+                guard let gameInput, let entities = fields["entities"] as? [String], entities.count <= 24,
+                      let components = fields["components"] as? [String], components.count <= 24 else {
+                    throw Failure("Invalid test snapshot request")
+                }
+                result = try await gameInput.snapshot(entities: entities, components: components)
+            case "test-step":
+                guard let gameInput, let count = fields["count"] as? Int else { throw Failure("Invalid game tick count") }
+                result = ["tick": try await gameInput.advance(count: count)]
+            case "test-key":
+                guard let gameInput, let key = fields["key"] as? String, let down = fields["down"] as? Bool else { throw Failure("Invalid test key") }
+                try await gameInput.sendBetweenUpdates(key: key, down: down)
+                result = ["ok": true]
+            case "test-capture":
+                guard let gameInput, fields["tick"] == nil || fields["tick"] is Int else {
+                    throw Failure("Invalid game capture request")
+                }
+                result = ["image": try await gameInput.captureFrame(at: fields["tick"] as? Int)]
+            case "script-tests":
+                result = try await runScriptTests(filter: fields["filter"] as? String)
+            default:
+                throw Failure("Unknown gameplay test request")
+            }
+            let output = try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
+            let outputLimit = name == "test-capture" ? 4 * 1024 * 1024 : 96 * 1024
+            guard output.count <= outputLimit, let response = String(bytes: output, encoding: .utf8) else {
+                throw Failure("Test output exceeded its limit. Narrow the test filter or watched state.")
+            }
+            return response
+        } catch {
+            let value = ["error": String(describing: error)]
+            let data = try? JSONSerialization.data(withJSONObject: value)
+            return data.flatMap { String(bytes: $0, encoding: .utf8) } ?? "{}"
+        }
+    }
+
+    private func runScriptTests(filter: String?) async throws -> [String: Any] {
+        guard let (project, directory) = testProject, !runningScriptTests, (filter?.utf8.count ?? 0) <= 120 else {
+            throw Failure("AdaScript test session is unavailable or already running")
+        }
+        runningScriptTests = true
+        defer { runningScriptTests = false }
+        PlayerScene.registerScriptComponents()
+        let inputs = try project.loadTestSources(at: directory)
+        guard inputs.reduce(0, { $0 + $1.source.utf8.count }) <= 2 * 1024 * 1024 else { throw Failure("AdaScript test sources exceed 2 MiB") }
+        let plugin = try AdaScriptPlugin(
+            sources: inputs,
+            name: project.moduleName ?? project.title,
+            startupSystemIdentifier: project.startupSystem,
+            communityPolicy: .projectTests,
+            includeTests: true
+        )
+        let outcomes = try await plugin.runTestsCooperatively(matching: filter)
+        let passed = outcomes.filter { $0.outcome == .passed }.count
+        let failed = outcomes.count - passed
+        let status = outcomes.isEmpty ? (filter?.isEmpty == false ? "no_matches" : "no_tests") : failed == 0 ? "passed" : "failed"
+        let tests = outcomes.map { outcome in
+            [
+                "name": String(outcome.test.displayName.prefix(160)),
+                "path": outcome.test.path,
+                "line": outcome.test.line,
+                "passed": outcome.outcome == .passed,
+                "durationSeconds": Double(outcome.duration.components.seconds) + Double(outcome.duration.components.attoseconds) / 1e18,
+                "diagnostics": outcome.diagnostics.prefix(8).map { String($0.prefix(300)) }
+            ] as [String: Any]
+        }
+        return ["status": status, "passed": passed, "failed": failed, "tests": tests]
     }
 
     func execute(_ input: String) -> String {
@@ -40,10 +132,12 @@ final class PlayerAgentBridge {
                 throw Failure("Invalid tool request")
             }
             let result = try run(name, fields)
-            return String(decoding: try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]), as: UTF8.self)
+            let data = try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
+            return String(bytes: data, encoding: .utf8) ?? "{}"
         } catch {
             let value = ["error": String(describing: error)]
-            return (try? String(decoding: JSONSerialization.data(withJSONObject: value), as: UTF8.self)) ?? "{}"
+            let data = try? JSONSerialization.data(withJSONObject: value)
+            return data.flatMap { String(bytes: $0, encoding: .utf8) } ?? "{}"
         }
     }
 
@@ -136,10 +230,17 @@ final class PlayerAgentBridge {
 
     private func run(_ name: String, _ fields: [String: Any]) throws -> [String: Any] {
         if name == "capabilities" {
-            return ["runtimeAPI": 4, "agentToolsVersion": 2, "sourceSchemas": true, "adaScriptDrafts": true]
+            return [
+                "runtimeAPI": 4, "agentToolsVersion": 2, "sourceSchemas": true, "adaScriptDrafts": true,
+                "playScenarios": true, "adaScriptTests": true
+            ]
         }
-        if name == "validate-component-values" { return try validateComponentValues(fields) }
-        if name == "runtime-diagnostics" { return ["diagnostics": Array((runtimeDiagnostics?() ?? []).suffix(30))] }
+        if name == "validate-component-values" {
+            return try validateComponentValues(fields)
+        }
+        if name == "runtime-diagnostics" {
+            return ["diagnostics": Array((runtimeDiagnostics?() ?? []).suffix(30))]
+        }
         if name == "game-input" {
             guard let key = fields["key"] as? String, let down = fields["down"] as? Bool, let gameInput else { throw Failure("Gameplay input unavailable") }
             try gameInput.send(key: key, down: down)
@@ -164,11 +265,13 @@ final class PlayerAgentBridge {
             let query = (fields["query"] as? String ?? "").lowercased()
             let environment = AdaScriptTypeEnvironment.standard
             let types = environment.members.keys.sorted().filter { query.isEmpty || $0.lowercased().contains(query) }
-            return ["source": "Linked AdaScript compiler type environment", "types": types.prefix(30).map { type in
-                ["name": type, "members": (environment.members[type] ?? [:]).sorted { $0.key < $1.key }.map { name, member in
+            let listedTypes = types.prefix(30).map { type in
+                let members = (environment.members[type] ?? [:]).sorted { $0.key < $1.key }.map { name, member in
                     ["name": name, "type": member.type.displayName, "description": member.detail ?? "", "insertText": member.insertText ?? name]
-                }] as [String: Any]
-            }]
+                }
+                return ["name": type, "members": members] as [String: Any]
+            }
+            return ["source": "Linked AdaScript compiler type environment", "types": listedTypes]
         }
         if name == "a2ui-export" {
             guard let surface = fields["surface"] as? [String: Any], let id = surface["id"] as? String,
@@ -249,9 +352,13 @@ final class PlayerAgentBridge {
                 default: context = nil
                 }
                 let field = context?.codingPath.map(\.stringValue).joined(separator: ".") ?? ""
-                diagnostics.append(["entityID": entity, "component": name,
+                diagnostics.append([
+                    "entityID": entity,
+                    "component": name,
                     "path": "entities.\(entity).components.\(name)" + (field.isEmpty ? "" : "." + field),
-                    "message": String(describing: error), "repairTool": "editor_components_describe"])
+                    "message": String(describing: error),
+                    "repairTool": "editor_components_describe"
+                ])
             }
         }
         return ["valid": diagnostics.isEmpty, "diagnostics": diagnostics]

@@ -1,0 +1,5 @@
+# Implementation plan
+
+Ship a browser inspector for existing mesh primitives. Keep the portable mesh payload's optional project texture path and repeat values through WebUI validation. Resolve them with the Player resource resolver and apply them to PBR base color using the engine's transform and mip filters. Keep the existing primitive fallback. The web build publishes the CC0 source files and adds only the selected Light 02 and notice to new starters. Edits use one document transaction, retaining original user data and checking the selected entity at completion.
+
+Use a 104-unit ground, matching AdaScript limits, and modify only material factors in the generated GLB. Keep legacy quest lighting when replacing the scene. The supplied color revision is silver-white with black joints. Verify on WebGPU, profile walk and orbit, and compare near and far captures. Validate the WebUI suites, player, applicable GPU checks, English and Russian UI, offline documentation and guide example. Update StudioWeb.md and browser.md under existing AdaEngine.md navigation. No new framework or service. The package and editor boundaries remain unchanged.

@@ -60,12 +60,14 @@ For more details and guides, check out the tutorials below.
 - <doc:StudioPerformancePanel>
 - <doc:StudioInteractionFlows>
 - <doc:StudioWindowsPerformance>
+- <doc:SceneViewQuality>
 - <doc:StudioTools>
 - <doc:StudioTweaks>
 
 ### Scenes, animation and gameplay
 
 - <doc:StudioTerrain>
+- <doc:SceneAuthoring3D>
 - <doc:StudioCSG>
 - <doc:StudioAnimationAuthoring>
 - <doc:StudioSpine2D>

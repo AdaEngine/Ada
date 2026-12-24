@@ -5790,7 +5790,7 @@
     "Sources/AdaCorePipelines/CorePipelines/Terrain3DUniforms.swift": "4403e6db34bbafecbccb482477c6339ed39717c48b4014ed145c5eb763ae1dcd",
     "Sources/AdaCorePipelines/CorePipelines/UIRenderPipelines.swift": "236a2b652a9eb36c1ded6d2df89f9e6c0dce277e6bc4a847c4ee927c83a0ce59",
     "Sources/AdaCorePipelines/CorePipelines/Upscaling.swift": "b8d4fffeac0f0eef80e9a79737362bc5009cc3f3f0a2a20db2b52bc31e022518",
-    "Sources/AdaCorePipelines/CorePipelines/VisibleMesh3DLists.swift": "a2648070298f817d6aa928798f925aa00b36d1479ddaf8d2bbdb49258159b996",
+    "Sources/AdaCorePipelines/CorePipelines/VisibleMesh3DLists.swift": "024b0c9a766cc05a23bf96bc404a17951de22b619521b2e8fa504504803137f5",
     "Sources/AdaCorePipelines/CorePipelines/VolumetricClouds3D.swift": "2d9b640f62388cf9bb5cf825188c9b1adcdf3024f6d0f2dfe2461d5028429062",
     "Sources/AdaCorePipelines/CorePipelines/Wireframe3DResources.swift": "d8c2123bc3a1ccc378ed3dae26317d1ba5846eaa0e6c96bc1a4be19400e00375",
     "Sources/AdaCorePipelines/ResourceBundle.swift": "d7a9febed53c3f8b79953cc43d38ec09188a9f5a8811451eed6eabf457a2beba",
@@ -6448,7 +6448,7 @@
     "Tools/AdaWebPlayer/PlayerAgentBridge.swift": "d36f89feb8ec931e227b2acdcb4a3bc9e6b4ab284df7e538f3b9e52547565149",
     "Tools/AdaWebPlayer/PlayerGameInput.swift": "a8654e168f67955132beda367001449462e5e29a15cb832d1bb36c6442e5ed25",
     "Tools/AdaWebPlayer/PlayerScene.swift": "ce6f704290c552e291d70b266ed7f1e354c50fb6ceb3627bb2549ad251830ba4",
-    "Tools/AdaWebPlayer/PlayerSceneComponents.swift": "ac3cc8024df32963fd8d3239c6e16b24e0c4da1756888da1369bad45372fd02c",
+    "Tools/AdaWebPlayer/PlayerSceneComponents.swift": "acb033949a9d0d4ef4af56071bb05fb35ae29ef94fa610349e8d23ea307ab721",
     "Tools/AdaWebPlayer/PlayerSceneUI.swift": "4c09e5846ec6940b4d3ba66b55fc28f41ef3ec32b95d1d429f9e0d46597cb241"
   },
   "version": 1

@@ -44,7 +44,9 @@ Use **WASD** or the arrow keys to walk and hold **Shift** while moving to run.
 Press **Space** to jump and drag with the left mouse button to look around the
 character. Movement follows the camera. The mannequin blends between idle,
 walking, running and jumping and turns smoothly toward the new travel direction.
-The starter sun casts shadows near the player. Walking off the test ground returns it
+In new projects the mannequin wears silver-white metallic armor with matte
+black joints. The sun casts shadows out to 96 units in three cascades.
+Walking off the test ground returns the player
 to its saved starting position. **Stop** returns to the editable scene.
 
 Move the **Player** root to change where the character starts. Edit the
@@ -54,6 +56,26 @@ The project includes `Sources/ThirdPerson.ada`, the animated mannequin under
 controller uses the dimensions of the starter floor. When resizing the
 floor, update the corresponding setting in the script. Save or export the
 project as ZIP to take these editable files with the scene.
+
+### Choose a prototype texture
+
+Select **Ground** in **Scene objects**, open **Texture** on its 3D mesh,
+choose **Orange** and select **06**. Set **Repeat** to 13 on both U and V.
+Choose **Apply**, then **Run** to inspect the orange grid. Higher values
+fit more copies of the image across each face. The mesh color tints the
+image. Choose white for the original colors.
+
+The new floor spans 104 × 104 units. Its **Light 02** grid repeats 13 times
+on each axis, placing major lines four units apart. Keep the controller's
+half extent at 52 for this floor. Existing scenes keep their sizes, materials
+and lighting. You can apply textures to their primitive meshes too.
+
+**Cancel** or Escape discards the draft. **None** followed by **Apply**
+removes the texture while keeping the tint. Undo restores the previous
+assignment. Applying a texture copies the PNG to `Assets/Textures/Kenney`
+and the Kenney CC0 notice to `Docs`. These files travel with the ZIP.
+If an image is missing, the mesh retains its tint. Select the pattern
+again and apply it to restore the file.
 
 ### Make a third-person game with one request
 
@@ -425,9 +447,11 @@ The browser's unload guard protects unsaved cloud changes and active agent work.
 ## Local development
 
 Use the real Cloud services for project creation and persistence. A static server
-cannot handle `/v1/workspaces` or sign-in. From `Editor/WebUI`, run
-`npm run dev:setup` once, then `npm run dev`. The isolated stack serves Studio at
-`http://localhost:8080/studio/`, normal Cloud sign-in at `/cloud`, and email codes
+cannot handle `/v1/workspaces` or sign-in. After preparing your environment,
+run `npm run dev` from the AdaEngine root or `Editor/WebUI`. On Windows the
+frontend builds on the host and Cloud runs in WSL. Refresh the browser after
+the launcher reports a WebUI rebuild. The isolated stack serves Studio at
+`http://localhost:8080/create`, normal Cloud sign-in at `/cloud`, and email codes
 at `http://127.0.0.1:28088/`. It keeps PostgreSQL, Redis, Kafka and mirrored S3
 objects in ignored local state. See <doc:StudioWebDevelopment> for
 prerequisites, the separate Player export, ports and restart checks.
@@ -513,6 +537,13 @@ in tab memory and goes only to that endpoint. Reloading or signing out clears
 it. Project and chat autosave still use Ada Cloud. Never paste secrets into the
 chat or project files.
 
+On a local development server, open **ChatGPT plan → Continue with ChatGPT**.
+Allow the popup, authorize plan use, select a model and press **Continue**.
+The composer shows **Using ChatGPT plan** and a **Manage usage** link.
+You can change accounts or disconnect in the same panel. This connection
+uses your ChatGPT allowance independently of Ada AI and your Codex CLI login.
+See <doc:StudioWebDevelopment> for local setup, privacy, limits and a scene example.
+
 On a development server with local Codex support, choose **Your API key** and
 select **Codex** under **Provider**. If prompted, sign in with the device code.
 Choose a Codex model and select **Continue**. This option uses the development
@@ -552,7 +583,7 @@ could not load.
 
 ### Authoring tools and forms
 
-The 35 browser tools include file search/patch, revision-checked scene batches,
+The browser tools include file search/patch, revision-checked scene batches,
 project configuration, selection, Player diagnostics/frames and asset generation.
 Sprite, sound, model and voxel scripts execute in the fixed WASM Player using
 the native bounded generators and PNG/WAV/GLB/VOX writers. Assets enter the common
@@ -601,9 +632,32 @@ images enter a request. The final composer text, including manual edits, is the
 instruction; original popup text is not replayed as a second instruction.
 
 Native ACP processes, shell/SwiftPM, SourceKit-LSP, external MCP, native Git,
-network search, TestWorld simulation and publication tools are explicitly absent
+network search and publication tools are explicitly absent
 from the browser host. Their shared workflow text is reference material, not an
 implementation of those capabilities. No ChatGPT/Codex OAuth was added.
+
+### Test a browser game with the assistant
+
+Open the `side-scroller-3d` example and wait for its viewport to load. Choose
+**Build** in the assistant with a tool-capable model. Ask it to run a fresh Play
+scenario that passes one obstacle, checks that the score increases exactly once,
+then presses R and checks that the current score resets. The assistant can watch
+the `runner.state` component on `Game` and report expected and actual scores at
+each checkpoint. Ask it to rerun the same scenario after changing the scoring
+rule. Each result names the tested revision.
+
+A current AdaPlayer and the provider's testing tool catalog are required.
+The Play scenario runs in an isolated solo session. It can replay keyboard,
+mouse and touch input at a chosen viewport size. For timing-sensitive checks,
+ask the assistant to count game ticks. A vision-capable model can request
+game frames. Score and other state assertions work with text-only models.
+Use **Stop** to interrupt testing. The next run starts a fresh game session.
+
+Ask the assistant to run all saved AdaScript tests, or to run tests matching
+`passing an obstacle`. The report shows each test's result and source diagnostics.
+Tests run in a local browser context with the project's current source. Use Play
+scenarios to check rendering, built-in physics, and game input. A test-world
+assertion checks the systems and values explicitly installed by that test.
 
 The retained legacy publishing UI captures a source snapshot, checks Pro and uses the existing upload,
 validation and moderation pipeline. An agent cannot call publication. Draft saves
@@ -632,6 +686,56 @@ different loopback hosts (for example `localhost` and `127.0.0.1`). Hosted
 previews still require HTTPS on a distinct hostname. Set
 `STUDIO_PUBLISHING_ENABLED=false` in Cloud to hide publication/Pro controls
 while testing project editing.
+
+## Interactive answers in the Playground
+
+The web assistant can show controls, a visual example and a decision in one conversation. Use **Copy Markdown** to keep the original message, including any code fences. Wide tables scroll inside the conversation. For example, ask the assistant to show the controls as a table.
+
+| Key | Action |
+| --- | --- |
+| A / D | Move |
+| Space | Jump |
+| J / Left click | Shoot |
+| S | Sneak |
+| R | Restart |
+
+### Show a preview
+
+Ask for a fenced `ada-preview` example. Change the image path to a PNG, JPEG or WebP already in your project or attached to the conversation.
+
+```ada-preview
+<figure>
+  <img src="Assets/map.png" alt="The route to the gate">
+  <figcaption>Use <kbd>E</kbd> at the terminal. <a href="https://store.adaengine.org/">Browse the Store</a></figcaption>
+</figure>
+```
+
+Previews support headings, paragraphs, lists, emphasis, figures, captions, key labels and HTTPS links. For a Store thumbnail, use `store:` followed by the exact catalog path starting with `Assets/Store/`. The browser does not load external image URLs. Scripts, custom styles, frame embeds and event handlers are unsupported. Other HTML examples stay in code blocks. If a preview is unavailable, check the file path or retry the Store search.
+
+### Choose resources in the conversation
+
+Ask “Find a terminal and a gate for my station and let me choose.” Expand the results for author and license links. On the A2UI card, choose an asset or **Choose individually**, check the items and use **Send selection**. The choice is sent as a follow-up. Plan mode only explores options. In Build mode the usual editor permissions apply.
+
+If the project changed, ask for a fresh selection. If a download fails, ask to retry that asset or choose a replacement by name. Check the imported files against `Docs/Store.json.txt` and the active scene references. Use Play to confirm visibility and sound. Undo reverses the project edit. Reloading history never submits a form.
+
+## Local ChatGPT Plan with Sloppy Runtime
+
+The optional local launcher runs a Swift agent for each request. Keep the project tab open. Studio still asks for permission, edits the open document, builds it and controls Play. Other providers keep their existing behavior.
+
+For example, ask “Find a CC0 terminal and gate for the laboratory and show me the choices.” Continue in the same conversation with “Use the terminal and keep the existing gate.” The agent can recover the catalog IDs and inspect the selection again. A search result is only a candidate. Check the saved scene references and the Store credits in `Docs/Store.json.txt`, then use Play to check the result. Undo reverses a committed editor action.
+
+Use Stop to interrupt the current request. If the tab disconnects or an action repeatedly fails, inspect the last saved revision before asking the assistant to continue. A new request uses the selected conversation and current account. A failed runtime does not switch providers. Refresh the page after the server changes. The usage display adds the provider's counts for all model steps in a request.
+
+### Developer setup
+
+On Linux or inside the Windows Ubuntu worker, use Swift 6.3.2 and Python 3.12. Start from the engine root with the usual local Playground dependencies and a Sloppy checkout containing revision `e7195f4cc24befea91e9e44265427706e3b6260a`. Run the following in the same shell as the local launcher.
+
+```sh
+agent=$(python3 Editor/WebUI/scripts/build-agent.py --sloppy ../Sloppy | tail -n 1)
+test -x "$agent" && export ADA_PLAYGROUND_AGENT="$agent"
+```
+
+Start the existing local Playground launcher with its normal state directory and arguments. Only the local ChatGPT Plan route uses this process. The launcher retains login credentials. It communicates with the agent over private pipes. For a deliberate rollback, stop active work, unset `ADA_PLAYGROUND_AGENT`, restart the launcher and reload Studio. Existing projects require no conversion.
 
 ## ChatGPT plan in Your assistant
 

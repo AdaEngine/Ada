@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Outdoor rendering references</title>
+  <style>
+    body {
+      background: #101718;
+      color: #f1f5ee;
+      font: 16px/1.5 system-ui;
+      margin: 4vw auto;
+      max-width: 1180px;
+      padding: 0 4vw;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr));
+      gap: 22px;
+    }
+    h1 {
+      font-size: clamp(28px, 4vw, 48px);
+      letter-spacing: -0.04em;
+      margin: 0;
+    }
+    h2 {
+      font-size: 23px;
+      margin: 9px 0;
+    }
+    article {
+      display: flex;
+      flex-direction: column;
+      border-top: 1px solid #536961;
+      padding: 18px 0 8px;
+    }
+    p {
+      color: #bacac6;
+      margin: 8px 0 20px;
+    }
+    a {
+      color: #a7e4bf;
+      text-underline-offset: 4px;
+    }
+    small,
+    .source {
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      color: #a6c1b6;
+    }
+    .source {
+      margin-top: auto;
+    }
+    a:hover,
+    a:focus {
+      color: white;
+    }
+    footer {
+      margin-top: 32px;
+      border-top: 1px solid #536961;
+      padding: 12px 0;
+    }
+  </style>
+  <h1>Outdoor rendering references</h1>
+  <p>
+    Three.js r188 &amp; Zephyr · Open one scene at a time. Compare one variable within each scene. Use Back to
+    return.
+  </p>
+  <main>
+    <article>
+      <small>01 &nbsp; / &nbsp; WEBGPU RENDERER</small>
+      <h2><a href="examples/webgpu_custom_fog.html">Alpine valley ↗</a></h2>
+      <b>Depth, canopy coverage, fog</b>
+      <p>
+        Use seed 1. Compare the valley floor with the distant ridge. Adjust haze separately from the fog band.
+      </p>
+      <a
+        class="source"
+        href="https://github.com/mrdoob/three.js/blob/ef8cc6431ec0caea30aa9326dcf5d55d83f77391/examples/webgpu_custom_fog.html"
+        >Source</a
+      >
+    </article>
+    <article>
+      <small>02 &nbsp; / &nbsp; WEBGL</small>
+      <h2><a href="examples/webgl_shaders_sky.html">Sky at sunset ↗</a></h2>
+      <b>Sky, exposure, sun direction</b>
+      <p>Move the sun from 3° to 35°. Lock exposure and the sky preset.</p>
+      <a
+        class="source"
+        href="https://github.com/mrdoob/three.js/blob/ef8cc6431ec0caea30aa9326dcf5d55d83f77391/examples/webgl_shaders_sky.html"
+        >Source</a
+      >
+    </article>
+    <article>
+      <small>03 &nbsp; / &nbsp; WEBGPU RENDERER</small>
+      <h2><a href="examples/webgpu_fog_height.html">Height fog ↗</a></h2>
+      <b>Distance and height</b>
+      <p>Keep height at 2. Compare density 0.04 with 0.01 across the columns.</p>
+      <a
+        class="source"
+        href="https://github.com/mrdoob/three.js/blob/ef8cc6431ec0caea30aa9326dcf5d55d83f77391/examples/webgpu_fog_height.html"
+        >Source</a
+      >
+    </article>
+    <article>
+      <small>04 &nbsp; / &nbsp; WEBGL</small>
+      <h2><a href="examples/webgl_shadowmap_csm.html">Cascade shadows ↗</a></h2>
+      <b>Shadow transitions</b>
+      <p>Toggle fade with four cascades. Use one page load, as box heights vary.</p>
+      <a
+        class="source"
+        href="https://github.com/mrdoob/three.js/blob/ef8cc6431ec0caea30aa9326dcf5d55d83f77391/examples/webgl_shadowmap_csm.html"
+        >Source</a
+      >
+    </article>
+    <article>
+      <small>05 &nbsp; / &nbsp; WEBGL</small>
+      <h2><a href="examples/webgl_volume_cloud.html">Volume cloud ↗</a></h2>
+      <b>Silhouette and sampling</b>
+      <p>Compare 100 and 50 steps. This scene does not test shadows on the ground.</p>
+      <a
+        class="source"
+        href="https://github.com/mrdoob/three.js/blob/ef8cc6431ec0caea30aa9326dcf5d55d83f77391/examples/webgl_volume_cloud.html"
+        >Source</a
+      >
+    </article>
+    <article>
+      <small>06 &nbsp; / &nbsp; WEBGL</small>
+      <h2><a href="examples/webgl_geometry_terrain.html">Heightfield ↗</a></h2>
+      <b>Terrain detail and slope</b>
+      <p>Inspect the same ridge up close and at the horizon. Keep the pointer centred.</p>
+      <a
+        class="source"
+        href="https://github.com/mrdoob/three.js/blob/ef8cc6431ec0caea30aa9326dcf5d55d83f77391/examples/webgl_geometry_terrain.html"
+        >Source</a
+      >
+    </article>
+    <article>
+      <small>07 &nbsp; / &nbsp; WEBGPU RENDERER</small>
+      <h2><a href="examples/webgpu_postprocessing_ssgi.html">Indirect light ↗</a></h2>
+      <b>Colour bleeding, AO, temporal stability</b>
+      <p>Switch between Combined, Direct, GI, AO and Coverage. Inspect the white blocks.</p>
+      <a
+        class="source"
+        href="https://github.com/mrdoob/three.js/blob/ef8cc6431ec0caea30aa9326dcf5d55d83f77391/examples/webgpu_postprocessing_ssgi.html"
+        >Source</a
+      >
+    </article>
+    <article>
+      <small>08 &nbsp; / &nbsp; REACT THREE FIBER</small>
+      <h2><a href="zephyr/">Zephyr ↗</a></h2>
+      <b>Grass and gusts</b>
+      <p>Observe a single gust across several tufts. Keep the page open to preserve random colours.</p>
+      <a
+        class="source"
+        href="https://github.com/RetherSzu/zephyr/tree/bd74c81efa0c49a8f8acc6cab41550dd2f0d95b0"
+        >Source</a
+      >
+    </article>
+  </main>
+  <footer>
+    <b>Shared glTF assets</b> · <a href="models/MetalRoughSpheres.glb" download>Metal / roughness</a> ·
+    <a href="models/AlphaBlendModeTest.glb" download>Alpha modes</a> ·
+    <a href="models/Lantern.glb" download>Lantern</a>
+    <p>
+      MetalRoughSpheres © 2017 and AlphaBlendModeTest © 2018 Analytical Graphics, Inc. ·
+      <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Lantern by Microsoft and Frank
+      Galligan · CC0. Unmodified
+      <a
+        href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models"
+        >Khronos originals</a
+      >. <a href="models/">Model credits</a> · <a href="LICENSE">Three.js license</a> ·
+      <a href="zephyr/LICENSE">Zephyr license</a>
+    </p>
+  </footer>
+</html>

@@ -801,7 +801,7 @@
       },
       {
         "kind": "text",
-        "text": "• Ada Studio guide\n• Ada Studio CLI\n• Ada Studio Web\n• Develop Ada Studio for the web\n• Examples in the Studio HUB\n• Large scene loading\n• Git and Lore in Ada Studio\n• Tests and terminal\n• Debugging in AdaEditor\n• Playtest a game in Ada Studio\n• Ada Script Language Server\n• Find references from the code editor\n• AdaScript style checks\n• Notifications and Activity\n• Inspector groups and scene hierarchy\n• Edit numeric fields\n• NumberInput for AdaUI and AdaEditor\n• Texture import settings\n• AdaEditor achievements\n• Game Performance panel\n• Studio interaction flows\n• Windows Studio performance\n• Studio tools with .ui panels\n• Tweaks",
+        "text": "• Ada Studio guide\n• Ada Studio CLI\n• Ada Studio Web\n• Develop Ada Studio for the web\n• Examples in the Studio HUB\n• Large scene loading\n• Git and Lore in Ada Studio\n• Tests and terminal\n• Debugging in AdaEditor\n• Playtest a game in Ada Studio\n• Ada Script Language Server\n• Find references from the code editor\n• AdaScript style checks\n• Notifications and Activity\n• Inspector groups and scene hierarchy\n• Edit numeric fields\n• NumberInput for AdaUI and AdaEditor\n• Texture import settings\n• AdaEditor achievements\n• Game Performance panel\n• Studio interaction flows\n• Windows Studio performance\n• Choose 3D editing quality\n• Studio tools with .ui panels\n• Tweaks",
         "level": 0,
         "links": [
           {
@@ -893,6 +893,10 @@
             "destination": "https://docs.adaengine.org/adaengine/studiowindowsperformance/"
           },
           {
+            "title": "Choose 3D editing quality",
+            "destination": "https://docs.adaengine.org/adaengine/sceneviewquality/"
+          },
+          {
             "title": "Studio tools with .ui panels",
             "destination": "StudioTools"
           },
@@ -910,12 +914,16 @@
       },
       {
         "kind": "text",
-        "text": "• Edit terrain in Ada Studio\n• Build a level with CSG\n• Editing bone animation\n• Spine 2D in Studio\n• Sprite layout and tile orientation\n• Write shaders under the scene\n• Shader Graph\n• Movie Maker in Ada Studio\n• UI scenes\n• Procedural rigs in AdaScript\n• AdaScript gameplay recipes",
+        "text": "• Edit terrain in Ada Studio\n• Author a 3D scene in Studio\n• Build a level with CSG\n• Editing bone animation\n• Spine 2D in Studio\n• Sprite layout and tile orientation\n• Write shaders under the scene\n• Shader Graph\n• Movie Maker in Ada Studio\n• UI scenes\n• Procedural rigs in AdaScript\n• AdaScript gameplay recipes",
         "level": 0,
         "links": [
           {
             "title": "Edit terrain in Ada Studio",
             "destination": "EditorTerrain"
+          },
+          {
+            "title": "Author a 3D scene in Studio",
+            "destination": "SceneAuthoring3D"
           },
           {
             "title": "Build a level with CSG",
@@ -3416,13 +3424,37 @@
       },
       {
         "kind": "text",
-        "text": "The DOM WebUI now starts with the Playground library. Its rail has Games, Create,\nMy projects and Account. Games reads the public `/v1/catalog` independently of\nStudio sign-in and AI availability; an empty catalog is shown honestly. Create\nopens new 3D projects with **3D Starter**. The first scene has a humanoid, a\ntest ground, sunlight, and a sky. Choose **Run** in the scene toolbar\nor **Play** from the project overview, then click the game view.\nUse **WASD** or the arrow keys to walk and hold **Shift** while moving to run.\nPress **Space** to jump and drag with the left mouse button to look around the\ncharacter. Movement follows the camera. The mannequin blends between idle,\nwalking, running and jumping and turns smoothly toward the new travel direction.\nThe starter sun casts shadows near the player. Walking off the test ground returns it\nto its saved starting position. **Stop** returns to the editable scene.",
+        "text": "The DOM WebUI now starts with the Playground library. Its rail has Games, Create,\nMy projects and Account. Games reads the public `/v1/catalog` independently of\nStudio sign-in and AI availability; an empty catalog is shown honestly. Create\nopens new 3D projects with **3D Starter**. The first scene has a humanoid, a\ntest ground, sunlight, and a sky. Choose **Run** in the scene toolbar\nor **Play** from the project overview, then click the game view.\nUse **WASD** or the arrow keys to walk and hold **Shift** while moving to run.\nPress **Space** to jump and drag with the left mouse button to look around the\ncharacter. Movement follows the camera. The mannequin blends between idle,\nwalking, running and jumping and turns smoothly toward the new travel direction.\nIn new projects the mannequin wears silver-white metallic armor with matte\nblack joints. The sun casts shadows out to 96 units in three cascades.\nWalking off the test ground returns the player\nto its saved starting position. **Stop** returns to the editable scene.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
         "text": "Move the **Player** root to change where the character starts. Edit the\nwalk speed, run speed or camera distance in the corresponding scene components.\nThe project includes `Sources/ThirdPerson.ada`, the animated mannequin under\n`Assets/Characters`, and the input actions in project metadata. The\ncontroller uses the dimensions of the starter floor. When resizing the\nfloor, update the corresponding setting in the script. Save or export the\nproject as ZIP to take these editable files with the scene.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Choose a prototype texture",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Select **Ground** in **Scene objects**, open **Texture** on its 3D mesh,\nchoose **Orange** and select **06**. Set **Repeat** to 13 on both U and V.\nChoose **Apply**, then **Run** to inspect the orange grid. Higher values\nfit more copies of the image across each face. The mesh color tints the\nimage. Choose white for the original colors.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The new floor spans 104 × 104 units. Its **Light 02** grid repeats 13 times\non each axis, placing major lines four units apart. Keep the controller's\nhalf extent at 52 for this floor. Existing scenes keep their sizes, materials\nand lighting. You can apply textures to their primitive meshes too.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Cancel** or Escape discards the draft. **None** followed by **Apply**\nremoves the texture while keeping the tint. Undo restores the previous\nassignment. Applying a texture copies the PNG to `Assets/Textures/Kenney`\nand the Kenney CC0 notice to `Docs`. These files travel with the ZIP.\nIf an image is missing, the mesh retains its tint. Select the pattern\nagain and apply it to restore the file.",
         "level": 0,
         "links": []
       },
@@ -3859,7 +3891,7 @@
       },
       {
         "kind": "text",
-        "text": "Use the real Cloud services for project creation and persistence. A static server\ncannot handle `/v1/workspaces` or sign-in. From `Editor/WebUI`, run\n`npm run dev:setup` once, then `npm run dev`. The isolated stack serves Studio at\n`http://localhost:8080/studio/`, normal Cloud sign-in at `/cloud`, and email codes\nat `http://127.0.0.1:28088/`. It keeps PostgreSQL, Redis, Kafka and mirrored S3\nobjects in ignored local state. See Develop Ada Studio for the web for\nprerequisites, the separate Player export, ports and restart checks.",
+        "text": "Use the real Cloud services for project creation and persistence. A static server\ncannot handle `/v1/workspaces` or sign-in. After preparing your environment,\nrun `npm run dev` from the AdaEngine root or `Editor/WebUI`. On Windows the\nfrontend builds on the host and Cloud runs in WSL. Refresh the browser after\nthe launcher reports a WebUI rebuild. The isolated stack serves Studio at\n`http://localhost:8080/create`, normal Cloud sign-in at `/cloud`, and email codes\nat `http://127.0.0.1:28088/`. It keeps PostgreSQL, Redis, Kafka and mirrored S3\nobjects in ignored local state. See Develop Ada Studio for the web for\nprerequisites, the separate Player export, ports and restart checks.",
         "level": 0,
         "links": [
           {
@@ -3954,6 +3986,17 @@
       },
       {
         "kind": "text",
+        "text": "On a local development server, open **ChatGPT plan → Continue with ChatGPT**.\nAllow the popup, authorize plan use, select a model and press **Continue**.\nThe composer shows **Using ChatGPT plan** and a **Manage usage** link.\nYou can change accounts or disconnect in the same panel. This connection\nuses your ChatGPT allowance independently of Ada AI and your Codex CLI login.\nSee Develop Ada Studio for the web for local setup, privacy, limits and a scene example.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Develop Ada Studio for the web",
+            "destination": "https://docs.adaengine.org/adaengine/studiowebdevelopment/"
+          }
+        ]
+      },
+      {
+        "kind": "text",
         "text": "On a development server with local Codex support, choose **Your API key** and\nselect **Codex** under **Provider**. If prompted, sign in with the device code.\nChoose a Codex model and select **Continue**. This option uses the development\nserver's Codex connection and requires no API key or gateway test.",
         "level": 0,
         "links": []
@@ -4002,7 +4045,7 @@
       },
       {
         "kind": "text",
-        "text": "The 35 browser tools include file search/patch, revision-checked scene batches,\nproject configuration, selection, Player diagnostics/frames and asset generation.\nSprite, sound, model and voxel scripts execute in the fixed WASM Player using\nthe native bounded generators and PNG/WAV/GLB/VOX writers. Assets enter the common\ndocument transaction and undo path. WAV/GLB inspection reports measured metadata;\nit does not establish audible playback or visual correctness.",
+        "text": "The browser tools include file search/patch, revision-checked scene batches,\nproject configuration, selection, Player diagnostics/frames and asset generation.\nSprite, sound, model and voxel scripts execute in the fixed WASM Player using\nthe native bounded generators and PNG/WAV/GLB/VOX writers. Assets enter the common\ndocument transaction and undo path. WAV/GLB inspection reports measured metadata;\nit does not establish audible playback or visual correctness.",
         "level": 0,
         "links": []
       },
@@ -4032,7 +4075,31 @@
       },
       {
         "kind": "text",
-        "text": "Native ACP processes, shell/SwiftPM, SourceKit-LSP, external MCP, native Git,\nnetwork search, TestWorld simulation and publication tools are explicitly absent\nfrom the browser host. Their shared workflow text is reference material, not an\nimplementation of those capabilities. No ChatGPT/Codex OAuth was added.",
+        "text": "Native ACP processes, shell/SwiftPM, SourceKit-LSP, external MCP, native Git,\nnetwork search and publication tools are explicitly absent\nfrom the browser host. Their shared workflow text is reference material, not an\nimplementation of those capabilities. No ChatGPT/Codex OAuth was added.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Test a browser game with the assistant",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open the `side-scroller-3d` example and wait for its viewport to load. Choose\n**Build** in the assistant with a tool-capable model. Ask it to run a fresh Play\nscenario that passes one obstacle, checks that the score increases exactly once,\nthen presses R and checks that the current score resets. The assistant can watch\nthe `runner.state` component on `Game` and report expected and actual scores at\neach checkpoint. Ask it to rerun the same scenario after changing the scoring\nrule. Each result names the tested revision.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A current AdaPlayer and the provider's testing tool catalog are required.\nThe Play scenario runs in an isolated solo session. It can replay keyboard,\nmouse and touch input at a chosen viewport size. For timing-sensitive checks,\nask the assistant to count game ticks. A vision-capable model can request\ngame frames. Score and other state assertions work with text-only models.\nUse **Stop** to interrupt testing. The next run starts a fresh game session.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Ask the assistant to run all saved AdaScript tests, or to run tests matching\n`passing an obstacle`. The report shows each test's result and source diagnostics.\nTests run in a local browser context with the project's current source. Use Play\nscenarios to check rendering, built-in physics, and game input. A test-world\nassertion checks the systems and values explicitly installed by that test.",
         "level": 0,
         "links": []
       },
@@ -4069,6 +4136,114 @@
       {
         "kind": "text",
         "text": "For local development only, the editor and isolated player may use HTTP on\ndifferent loopback hosts (for example `localhost` and `127.0.0.1`). Hosted\npreviews still require HTTPS on a distinct hostname. Set\n`STUDIO_PUBLISHING_ENABLED=false` in Cloud to hide publication/Pro controls\nwhile testing project editing.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Interactive answers in the Playground",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The web assistant can show controls, a visual example and a decision in one conversation. Use **Copy Markdown** to keep the original message, including any code fences. Wide tables scroll inside the conversation. For example, ask the assistant to show the controls as a table.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| Key | Action |\n| --- | --- |\n| A / D | Move |\n| Space | Jump |\n| J / Left click | Shoot |\n| S | Sneak |\n| R | Restart |",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Show a preview",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Ask for a fenced `ada-preview` example. Change the image path to a PNG, JPEG or WebP already in your project or attached to the conversation.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "<figure>\n  <img src=\"Assets/map.png\" alt=\"The route to the gate\">\n  <figcaption>Use <kbd>E</kbd> at the terminal. <a href=\"https://store.adaengine.org/\">Browse the Store</a></figcaption>\n</figure>",
+        "language": "ada-preview",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Previews support headings, paragraphs, lists, emphasis, figures, captions, key labels and HTTPS links. For a Store thumbnail, use `store:` followed by the exact catalog path starting with `Assets/Store/`. The browser does not load external image URLs. Scripts, custom styles, frame embeds and event handlers are unsupported. Other HTML examples stay in code blocks. If a preview is unavailable, check the file path or retry the Store search.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Choose resources in the conversation",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Ask “Find a terminal and a gate for my station and let me choose.” Expand the results for author and license links. On the A2UI card, choose an asset or **Choose individually**, check the items and use **Send selection**. The choice is sent as a follow-up. Plan mode only explores options. In Build mode the usual editor permissions apply.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If the project changed, ask for a fresh selection. If a download fails, ask to retry that asset or choose a replacement by name. Check the imported files against `Docs/Store.json.txt` and the active scene references. Use Play to confirm visibility and sound. Undo reverses the project edit. Reloading history never submits a form.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Local ChatGPT Plan with Sloppy Runtime",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The optional local launcher runs a Swift agent for each request. Keep the project tab open. Studio still asks for permission, edits the open document, builds it and controls Play. Other providers keep their existing behavior.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For example, ask “Find a CC0 terminal and gate for the laboratory and show me the choices.” Continue in the same conversation with “Use the terminal and keep the existing gate.” The agent can recover the catalog IDs and inspect the selection again. A search result is only a candidate. Check the saved scene references and the Store credits in `Docs/Store.json.txt`, then use Play to check the result. Undo reverses a committed editor action.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use Stop to interrupt the current request. If the tab disconnects or an action repeatedly fails, inspect the last saved revision before asking the assistant to continue. A new request uses the selected conversation and current account. A failed runtime does not switch providers. Refresh the page after the server changes. The usage display adds the provider's counts for all model steps in a request.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Developer setup",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On Linux or inside the Windows Ubuntu worker, use Swift 6.3.2 and Python 3.12. Start from the engine root with the usual local Playground dependencies and a Sloppy checkout containing revision `e7195f4cc24befea91e9e44265427706e3b6260a`. Run the following in the same shell as the local launcher.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "agent=$(python3 Editor/WebUI/scripts/build-agent.py --sloppy ../Sloppy | tail -n 1)\ntest -x \"$agent\" && export ADA_PLAYGROUND_AGENT=\"$agent\"",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Start the existing local Playground launcher with its normal state directory and arguments. Only the local ChatGPT Plan route uses this process. The launcher retains login credentials. It communicates with the agent over private pipes. For a deliberate rollback, stop active work, unset `ADA_PLAYGROUND_AGENT`, restart the launcher and reload Studio. Existing projects require no conversion.",
         "level": 0,
         "links": []
       },
@@ -7482,9 +7657,14 @@
     "blocks": [
       {
         "kind": "text",
-        "text": "Open a native Studio scene and select **Terrain** in the viewport toolbar. The\nterrain dock opens **below the viewport**. It includes **Sculpt**, **Materials**,\n**Joining**, **Mesh Instancing**, and **Height Generator**. The Inspector keeps\nordinary entity components. **Mesh Instancing** also has its own viewport toolbar\nbutton. Play uses a separate runtime and does not show the authoring dock.",
+        "text": "Select **Terrain** in the viewport toolbar. In a desktop scene, Terrain shares the lower dock with Animation. Choose an existing terrain and **Edit Terrain** or create one. Available modes depend on the surface. The **Meshes** palette accepts any supported model you import. Follow Author a 3D scene in Studio to combine a painted patch with camera keys.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Author a 3D scene in Studio",
+            "destination": "SceneAuthoring3D"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -7590,13 +7770,13 @@
       },
       {
         "kind": "text",
-        "text": "In **Materials**, choose a card to paint its layer. **Add Materialâ€¦** opens the\nsystem file picker and imports a PNG or JPEG as a new layer, with a thumbnail.\nImported textures are copied into the terrain resource directory. Terrain layers\nhave stable IDs; choosing another card does not renumber saved paint.",
+        "text": "Select **Textures** to open **Materials**. Choose a layer thumbnail and check the file path under the palette. Adjust the radius and strength above the cards. **Add Texture…** opens the\nsystem file picker and imports a PNG or JPEG as a new layer, with a thumbnail.\nImported textures are copied into the terrain resource directory. Terrain layers\nhave stable IDs; choosing another card does not renumber saved paint.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
-        "text": "**Automatic Grass / Rock / Snow** initializes height and slope rules. Grass covers\nlower gentle ground, rock covers steeper surfaces, and snow covers higher ground.\nExisting layers are retained when applying variation settings again. Painted\nmaterial overrides these rules; **Erase material paint** reveals them again.",
+        "text": "**Auto layers** initializes height and slope rules. Grass covers\nlower gentle ground, rock covers steeper surfaces, and snow covers higher ground.\nExisting layers are retained when applying variation settings again. Painted\nmaterial overrides these rules; **Erase** reveals them again.",
         "level": 0,
         "links": []
       },
@@ -7608,7 +7788,7 @@
       },
       {
         "kind": "text",
-        "text": "New texture layers use deterministic flips, quarter-turn rotations, random offsets,\nmacro variation and triplanar projection. Terrain-local coordinates keep variation\nstable across chunk boundaries and camera movement. Volume material fields evaluate\nactual surface height and normal, including multiple strata at the same X/Z.",
+        "text": "Use **Variation** to reduce visible repetition across layers. New texture layers use deterministic flips, quarter-turn rotations, random offsets,\nmacro variation and triplanar projection. Terrain-local coordinates keep variation\nstable across chunk boundaries and camera movement. Volume material fields evaluate\nactual surface height and normal, including multiple strata at the same X/Z.",
         "level": 0,
         "links": []
       },
@@ -7620,19 +7800,25 @@
       },
       {
         "kind": "text",
-        "text": "Select the separate **Mesh Instancing** button, then **Add Meshâ€¦** to import a\nself-contained GLB or VOX. Choose its palette entry, density and brush radius.\n**Paint meshes** and **Erase meshes** edit persistent instance records. Copies share\nmesh buffers rather than becoming thousands of authored hierarchy entities.\nDecorative instances do not create per-instance physics bodies by default.",
+        "text": "Select **Meshes** in the terrain Inspector, then **Add Model…** to import a\nself-contained GLB or VOX. Choose its palette entry, density and brush radius.\n**Paint** and **Erase** edit persistent instance records. Copies share\nmesh buffers rather than becoming thousands of authored hierarchy entities.\nDecorative instances do not create per-instance physics bodies by default.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
-        "text": "On Mesh Terrain, **Paint meshes** records where to generate the selected\nprototype. **Erase meshes** clears its generated coverage without deleting\nmanual placements or pinned overrides. A pin that loses its supporting surface\nis retained in the resource for recovery. If a joined object moves, the ground\nit uncovers can grow the painted vegetation again. The area around its new\nposition clears according to the rule's exclusion distance.",
+        "text": "On a heightfield, painting keeps your palette and selected model available for\nthe next stroke. When spacing prevents any new placement, repeating a dab\ncreates no extra Undo step. To place more copies, try reducing **Spacing**\nor changing the seed.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
-        "text": "**Add solid** and **Subtract solid** use a sphere, box, capsule or a registered\npalette mesh as an ordered volume operation. Position it with the brush and release\nto apply. Caves and overhangs are real generated surfaces, with matching runtime\ncollision. Mesh operands must be supported closed static solids. Self-contained\nmodels avoid silently omitting external model dependencies. Invalid resources keep\nthe last valid terrain generation.",
+        "text": "On Mesh Terrain, **Paint** records where to generate the selected\nprototype. **Erase** clears its generated coverage without deleting\nmanual placements or pinned overrides. A pin that loses its supporting surface\nis retained in the resource for recovery. If a joined object moves, the ground\nit uncovers can grow the painted vegetation again. The area around its new\nposition clears according to the rule's exclusion distance.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In **Sculpt** on a heightfield, **Add solid** and **Subtract solid** use a sphere, box, capsule or a registered\npalette mesh as an ordered volume operation. Position it with the brush and release\nto apply. Caves and overhangs are real generated surfaces, with matching runtime\ncollision. Mesh operands must be supported closed static solids. Self-contained\nmodels avoid silently omitting external model dependencies. Invalid resources keep\nthe last valid terrain generation.",
         "level": 0,
         "links": []
       },
@@ -8714,6 +8900,166 @@
         "text": "For local alerts, enable notifications in the packaged application, start a build\nor agent run, deactivate the app, and inspect the result and Open action. Repeat\nwith notification permission denied and with the app relaunched from a delivered\nnotification. Verify that the original project/chat opens without duplicating the\nevent.",
         "level": 0,
         "links": []
+      }
+    ]
+  },
+  {
+    "id": "SceneAuthoring3D",
+    "title": "Author a 3D scene in Studio",
+    "section": "Editor",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/SceneAuthoring3D.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Create a patch of ground, frame a moving shot and key a spray effect in the same scene. Start in the desktop 3D viewport with a writable project open.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Hover over an icon in the Scene View toolbar or focus it with the keyboard to read its action. The green mountain opens terrain editing. The purple grid opens the mesh brush for placing models on the ground. Use the bone icon beside the shading menu to show or hide the skeleton overlay. A highlighted background marks an active tool.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Fly through the Scene View",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Hold the right mouse button and move the mouse to look around. Fly with **WASD** and move down or up with **Q** or **E**.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• **Hold the right mouse button and roll the wheel** to change flight speed without moving the camera. The amber gauge shows metres per second. A new view starts at 8 m/s. Roll up three notches to reach 16 m/s, or down three to halve the speed. Release the button to keep the new speed in that view. Hold **Shift** for a temporary fourfold boost.\n• **Roll the wheel alone** to move along the viewing direction. The blue magnifier shows the net distance moved during this scroll in metres. For example, roll up three notches and back one to move two metres forward. The distance starts over when the gauge disappears after one idle second.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "These controls move the desktop editor view. They leave the scene camera and its animation keys untouched.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Sculpt and plant",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Open the entity picker and choose **3D → Terrain**. Allow the heightfield to finish loading. Select it in the hierarchy and choose **Edit Terrain** in the inspector.\n2\\. In **Sculpt**, raise a mound with a small brush. Undo a stroke and redo it. Press Escape to cancel an active stroke. Press Escape again or choose **Finish editing** to leave the tool.\n3\\. Choose **Meshes** in the Inspector, then **Add Model…** in **Models**. Pick a self-contained GLB or VOX file. A new palette starts empty. Bring your own models, such as a rock and a tuft of grass. Keep the terrain manifest and the model files together.\n4\\. Choose the rock and check its path under the thumbnails. Choose **Paint** and drag on the terrain. Add the grass model and paint over part of the same patch. Use **Erase** with grass selected. The rocks stay in place. Undo to bring the grass back.\n5\\. Adjust radius, density and spacing above the palette. On a heightfield, lower spacing and raise density for closer cover. Open **Placement** to set the scale range, maximum slope and seed. Close the panel with its close button or press **Placement** again. Disabled fields do not affect that tool. Choose **Done** before selecting a camera.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To reuse a model in the open scene, choose **From Scene**, select the owner and check the file path. **LOD 0** is the original model. Other numbers match the alternatives on its Model 3D component. Only self-contained GLB and VOX files inside the project assets can be added. If a level is missing, check its file format. Choose **Add to palette** to copy just the selected level as a static prototype. The original scene entity stays in place. The copy does not switch levels with distance or follow later changes to the source.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use the left tool strip to switch to sculpting or material painting. **Textures** opens the terrain material layers. Return to **Meshes** to place models. On a heightfield, hover over **Rotation** or **Offset** to inspect the controls and click to keep them open. Set random spin to zero to give every new instance the same heading. Enable **Align to normal** to follow the slope. A positive height offset lifts new instances above the surface.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Terrain and Animation share the bottom of the desktop workspace. Drag the divider to resize it. Switch tabs to see the other tool without covering more of the scene. The palette belongs to the terrain resource. Existing projects keep their models. See Edit terrain in Ada Studio and Terrain.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Edit terrain in Ada Studio",
+            "destination": "EditorTerrain"
+          },
+          {
+            "title": "Terrain",
+            "destination": "Terrain"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Compose a shot",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Select **Camera 3D** and choose **Create clip**. The camera track belongs to the current cinematic sequence. No separate Animator entity is required. Open **More** on the transport row and set the sequence duration to at least four seconds. The same menu contains sequence creation, cuts, cues and render settings.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. With preview stopped, frame the first pose in the 3D viewport. At zero seconds press **Key from view**.\n2\\. Move the playhead to four seconds. Stop preview to return to the free camera, move to the second view and press **Key from view** again.\n3\\. Choose the first key and select **Linear**, **Smooth** or **Hold** for the outgoing segment. Preview at two seconds. Linear motion puts the camera halfway between the positions. Hold keeps the first pose until the next key.\n4\\. To switch shots, select a second camera, position the playhead and use **Add Camera Cut**. A cut at a given time selects that camera immediately. **Stop** returns to the editor view.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Drag along the time ruler to scrub. Zoom around the playhead to separate close keys. Select a diamond on the position or rotation row and edit **Selected key** in the camera Inspector. These rows share a pose and time. Rotation uses degrees. Changing a position leaves rotation intact.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Re-keying updates the pose at the current time. The sequence duration field rejects a range that would lose keys. Once a camera has two keys, use **Clip start (s)** to move the track or **Retime keys (s)** to stretch the interval between its first and last keys. A cut at the first key moves with that start. Other cuts stay in place. Previous and next frame step at 30 frames per second. Previous and next key select neighboring poses on the selected camera.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Mount a camera beside a wheel",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Give the hub a transform that moves with the suspension. Place the spinning tyre below the hub. Keep the camera outside the assembly.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "Vehicle\n    Hub       follows suspension\n        Tyre  spins\n    Spray\nCamera        position from Hub, orientation from Vehicle",
+        "language": "text",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "With a keyed camera selected, pick **Hub** under **Follow position** and **Vehicle** under **Orientation**. The keyed offsets are expressed in that frame. Select **World** for fixed axes. The editor requests the reference pose at each key time when you change the binding. Without a project time sampler it uses the current scene transform. For a moving rig check the framing at each key after rebinding.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Time an emitter",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Choose **3D → 3D Particles**, select **Spray** and move the source to the contact point. Use **Key emission** at the start of the splash. Edit the key in the 3D Particles lane. For a single burst set the rate to zero and the burst count to 16. A second key can change rate and size over time. Play through the key to fire the burst. Scrubbing only samples continuous values.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A standalone emitter uses manual timing. Projects with contact logic can gate the effect when the wheel leaves the water. Contact detection depends on the project. See 3D particles: smoke, rain and snow for the simulation controls.",
+        "level": 0,
+        "links": [
+          {
+            "title": "3D particles: smoke, rain and snow",
+            "destination": "https://docs.adaengine.org/adaengine/engineparticles3d/"
+          }
+        ]
       }
     ]
   },
@@ -14594,7 +14940,7 @@
       },
       {
         "kind": "text",
-        "text": "Run synchronous `TestWorld` steps on the host. Browser players cannot block their\nsingle thread while awaiting the scheduler; they report a diagnostic if asked to\nstep a test world. Gameplay systems continue through the normal async frame loop.",
+        "text": "Native test runners can wait synchronously for `TestWorld` steps. The Playground\nassistant runs saved tests in an isolated browser context and suspends the test\nfiber while the scheduler advances. Existing `run`, `runSystem` and `advance`\ncalls work in helpers without changing test source. The browser runner applies\nexecution and tick limits. Gameplay uses the normal async frame loop.",
         "level": 0,
         "links": []
       },

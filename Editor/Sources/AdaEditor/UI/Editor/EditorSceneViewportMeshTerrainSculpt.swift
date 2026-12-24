@@ -38,19 +38,6 @@ extension EditorSceneViewportModel {
                 return true
             }
             beginMeshTerrainSculpt(at: point, editorID: editorID, tool: tool, application: context.application, assetsRoot: context.assetsRoot)
-        } else {
-            terrainEditing.sourceHoverTask?.cancel()
-            terrainEditing.sourceHoverTask = Task { @MainActor [weak self] in
-                guard let self else {
-                    return
-                }
-                let hit = try? await context.application.withWorldAccess { self.meshTerrainSculptHit(at: point, editorID: editorID) }
-                guard !Task.isCancelled, !self.terrainEditing.isSourceBusy, self.selectedEditorID == editorID, self.terrainEditing.usesBrush else {
-                    return
-                }
-                self.terrainEditing.hover = hit.map { .init(editorID: $0.editorID, point: $0.sample.position, matrix: $0.matrix, queries: $0.surface.queries) }
-                self.terrainEditing.brushRevision &+= 1
-            }
         }
         return true
     }
@@ -134,7 +121,6 @@ extension EditorSceneViewportModel {
         let radius = terrainEditing.radius, strength = terrainEditing.strength, tab = terrainEditing.dockTab
         let generation = UUID()
         terrainEditing.sourceGeneration = generation
-        terrainEditing.sourceHoverTask?.cancel()
         terrainEditing.sourceReleaseRequested = false
         terrainEditing.meshSculptPointerActive = true
         terrainEditing.meshBrushLastPoint = point
@@ -148,8 +134,10 @@ extension EditorSceneViewportModel {
             }
             defer { self.finishSourceTerrainTask(generation: generation) }
             let isCurrent = {
-                self.terrainEditing.sourceGeneration == generation && self.terrainEditing.usesBrush && self.terrainEditing.dockTab == tab
-                    && self.selectedEditorID == editorID && self.matchesMeshTerrainSculptModel(baseline)
+                self.terrainEditing.sourceGeneration == generation
+                    && (self.terrainEditing.sourceReleaseRequested
+                        || (self.terrainEditing.usesBrush && self.terrainEditing.dockTab == tab && self.selectedEditorID == editorID))
+                    && self.matchesMeshTerrainSculptModel(baseline)
                     && self.terrainSourceContext?.application === application && self.terrainSourceContext?.assetsRoot == assetsRoot
             }
             var captured: EditorMeshTerrainSculptStroke?
@@ -267,7 +255,7 @@ extension EditorSceneViewportModel {
         return current == expected
     }
 
-    private func meshTerrainSculptHit(at point: Point, editorID: String) -> EditorMeshTerrainSculptStroke.Hit? {
+    func meshTerrainSculptHit(at point: Point, editorID: String) -> EditorMeshTerrainSculptStroke.Hit? {
         guard !isPerspectiveTransitionActive, let owner = runtimeEntity(for: editorID), let source = owner.components[Terrain3DSource.self],
             let surface = owner.components[MeshTerrain3DSourceSurface.self], let matrix = EditorPicking.worldMatrix(for: owner, requiringVisible: true),
             let sample = meshTerrainSample(at: point, matrix: matrix, queries: surface.queries) else { return nil }

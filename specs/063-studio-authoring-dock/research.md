@@ -1,0 +1,1 @@
+Reuse the bottom tool strip and viewport editing session. A second viewport-local body caused stacking. Use local model data for previews because projects may be offline. Never infer content from a filename.

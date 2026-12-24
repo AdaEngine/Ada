@@ -3,6 +3,7 @@
 import argparse
 import http.client
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import importlib.util
 from io import BytesIO
 import json
 import logging
@@ -23,6 +24,7 @@ from playground_static import PlayerHandler, redirect as frontend_redirect, targ
 from dev_inbox import inject_html, mailbox_handler, script as inbox_script
 from dev_codex import Bridge, handle as handle_codex
 from dev_codex_login import DeviceLogin, handle_login
+from dev_plan import LocalPlan, PLAN_PATH
 
 UI = Path(__file__).resolve().parents[1]
 ENGINE = UI.parents[1]
@@ -36,6 +38,8 @@ HOP_HEADERS = {'connection', 'transfer-encoding', 'keep-alive', 'upgrade', 'host
 def route(path):
     """Only public API routes are reachable through the browser edge."""
     path = urlsplit(path).path
+    if path == PLAN_PATH or path.startswith(PLAN_PATH + '/'):
+        return None
     for prefix, service in [('/v1/ai', 'AIService'), ('/v1/workspaces', 'Workspace'),
                             ('/v1/settings', 'Settings'), ('/v1/billing', 'Billing'),
                             ('/v1/uploads', 'Publishing'), ('/v1/publications', 'Publishing'),
@@ -143,6 +147,12 @@ def development_studio_config(provider, device_login=False):
         config['codexDeviceLogin'] = True
     return config
 
+def check_private_state(state, *roots):
+    private = state.resolve()
+    for root in roots:
+        if private.is_relative_to(root.resolve()) or root.resolve().is_relative_to(private / 'chatgpt-plan'):
+            raise ValueError('Keep launcher state outside all served folders.')
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cloud', type=Path, default=ENGINE.parent / 'adaengine-service')
@@ -161,6 +171,7 @@ def main():
     state = args.state.resolve()
     requested_codex = args.codex
     try:
+        check_private_state(state, args.website, UI / 'dist', args.player)
         options = codex_options(state)
         args.codex = options['codex'] if requested_codex is None else requested_codex
         codex_owner = options.get('codexOwner')
@@ -177,6 +188,8 @@ def main():
         from moto.server import ThreadedMotoServer
     except ImportError:
         missing.append('Python packages: pip install -r scripts/dev-requirements.txt')
+    if not importlib.util.find_spec('jwt'):
+        missing.append('PyJWT: pip install -r scripts/dev-requirements.txt')
     if missing:
         parser.error('Missing prerequisites:\n' + '\n'.join(missing))
     codex_executable = shutil.which('codex')
@@ -196,6 +209,7 @@ def main():
                 parser.error(f'Port {port} is occupied: {error}')
     state.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(state, 0o700)
+    local_plan = LocalPlan(state)
     config = state / 'configuration.json'
     if not config.exists():
         private = {key: secrets.token_hex(32) for key in
@@ -317,6 +331,10 @@ num.partitions=1
 
         class Edge(SimpleHTTPRequestHandler):
             def __init__(self, *a, **kw): super().__init__(*a, directory=str(args.website), **kw)
+            def log_request(self, code='-', size='-'):
+                if not self.path.startswith(PLAN_PATH):
+                    super().log_request(code, size)
+
             def dispatch(self):
                 if self.headers.get('Host') != f'localhost:{args.port}':
                     self.send_response(307)
@@ -347,6 +365,8 @@ num.partitions=1
                     self.end_headers()
                     if self.command == 'GET':
                         self.wfile.write(data)
+                    return
+                if local_plan.handle(self, origin, codex_provider, codex_owner):
                     return
                 if handle_login(self, device_login, origin):
                     return
@@ -401,6 +421,7 @@ num.partitions=1
             server.shutdown()
             server.server_close()
         device_login.close()
+        local_plan.close()
         # Stop consumers before persistence services. Preserve all state on disk.
         for group in [children[3:], children[:3]]:
             for _, child in reversed(group):

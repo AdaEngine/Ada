@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { posix } from "node:path";
 import test from "node:test";
 import { browserExamples } from "../scripts/browser-examples.mjs";
 import { Document, scene, metadata, validPath } from "../src/documents.js";
@@ -47,12 +48,26 @@ test("all browser examples are complete portable projects, with only supported c
     assert.equal(bytes.subarray(8, 12).toString(), "WAVE");
     assert.ok(bytes.length > 44);
   }
-  assert.equal(runner.files["Sources/Systems/HudSystem.ada"], undefined);
+  assert.equal(runner.files["Sources/UI/Hud.ada"], undefined);
   const keyboard = examples.find((e) => e.id === "keyboard-movement");
   assert.match(
     keyboard.files["Sources/Game.ada"],
     /@query\(PlayerState, Transform\)/,
   );
+});
+test("the browser runner ships the dependencies of its authored test suite", () => {
+  const { files } = examples.find(
+    (example) => example.id === "side-scroller-3d",
+  );
+  assert.ok(files["Tests/RoundTests.ada"]);
+  assert.match(files["Sources/Systems/HudSystem.ada"], /HudModel\.status =/);
+  for (const [file, contents] of Object.entries(files)) {
+    if (!file.startsWith("Tests/") || !file.endsWith(".ada")) continue;
+    for (const [, imported] of contents.matchAll(/\bfrom\s+"(\.[^"]+)"/g)) {
+      const dependency = posix.join(posix.dirname(file), imported);
+      assert.ok(files[dependency], `${file} imports missing ${dependency}`);
+    }
+  }
 });
 test("flappy retrieval finds the complete runner and read returns bounded asset metadata instead of base64 in context", async () => {
   const result = await knowledge({}, "editor_examples_list", {

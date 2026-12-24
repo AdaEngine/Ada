@@ -1,6 +1,8 @@
 import { LocalizedError } from "./localization.js";
 import { file, scene, scenePath, validPath } from "./documents.js";
 import { stringifySceneValue } from "./scene-codec.js";
+import { texturePath, validRepeat } from "./prototype-textures.js";
+import { starterLighting, adventureLighting } from "./playground-starter.js";
 
 const object = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -401,7 +403,53 @@ export function normalizeScene(snapshot, contract, schemas = [], saved) {
         typeName === "AdaScene.ScriptableComponents"
           ? [{ path: ["scripts"] }]
           : schema.fields;
-      checkKeys(input, fields, defaults, kept, [], path, context);
+      if (typeName === "AdaScene.Mesh3DComponent") {
+        const { baseColorTexture, textureRepeat, ...standard } = input;
+        if (baseColorTexture !== undefined || textureRepeat !== undefined) {
+          const image = texturePath(baseColorTexture);
+          if (
+            !image ||
+            (!file(snapshot, image) &&
+              kept?.baseColorTexture !== baseColorTexture)
+          )
+            reject(
+              "component.asset",
+              path + ".baseColorTexture",
+              new LocalizedError("An existing asset reference is required"),
+              context,
+            );
+          if (textureRepeat !== undefined && !validRepeat(textureRepeat))
+            reject(
+              "component.range",
+              path + ".textureRepeat",
+              new LocalizedError(
+                "Repeat must be greater than 0 and at most 1024.",
+              ),
+              context,
+            );
+        }
+        checkKeys(standard, fields, defaults, kept, [], path, context);
+      } else if (
+        typeName === "AdaRender.Environment3D" &&
+        kept?.shadows?.cascadeCount === starterLighting.shadows.cascadeCount &&
+        kept.shadows.resolution === starterLighting.shadows.resolution &&
+        input.shadows?.cascadeCount ===
+          adventureLighting.shadows.cascadeCount &&
+        input.shadows.resolution === adventureLighting.shadows.resolution &&
+        Object.keys(input.shadows).length === 2
+      ) {
+        // The adventure generator restores its original, smaller shadow budget.
+        // These two Player-only settings are absent from the native inspector.
+        const { shadows, ...standard } = input;
+        checkKeys(standard, fields, defaults, kept, [], path, context);
+      } else if (
+        typeName === "AdaScene.DirectionalLightComponent" &&
+        kept?.shadowDistance === starterLighting.shadowDistance &&
+        input.shadowDistance === adventureLighting.shadowDistance
+      ) {
+        const { shadowDistance, ...standard } = input;
+        checkKeys(standard, fields, defaults, kept, [], path, context);
+      } else checkKeys(input, fields, defaults, kept, [], path, context);
       const payload = merge(defaults, input);
       for (const field of schema.fields.filter((f) =>
         ["enumCase", "spriteImageMode"].includes(f.coding),

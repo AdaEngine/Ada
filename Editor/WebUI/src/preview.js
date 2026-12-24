@@ -56,10 +56,12 @@ export class Preview {
     changed,
     debugFrameRate = typeof __STUDIO_DEBUG_FPS__ !== "undefined" &&
       __STUDIO_DEBUG_FPS__,
+    testSession = false,
   ) {
     this.changed = changed;
     this.debugFrameRate = debugFrameRate;
-    window.addEventListener("message", (event) => {
+    this.testSession = testSession;
+    this.receive = (event) => {
       if (
         event.source !== this.frame?.contentWindow ||
         event.origin !== this.origin ||
@@ -120,7 +122,13 @@ export class Preview {
       event.data.error
         ? entry.reject(new Error(event.data.error))
         : entry.resolve(event.data.value);
-    });
+    };
+    window.addEventListener("message", this.receive);
+  }
+
+  dispose() {
+    this.stop();
+    window.removeEventListener("message", this.receive);
   }
 
   clearStartup() {
@@ -183,6 +191,11 @@ export class Preview {
         files: snapshot.files,
         editMode,
         revision,
+        ...(this.testSession && {
+          testSession: true,
+          fixedTicks: this.testSession.fixedTicks,
+          testSuite: this.testSession.suite,
+        }),
         ...(debugFrameRate ? { debugFrameRate } : {}),
       });
       if (epoch !== this.epoch) throw cancelled();
@@ -233,6 +246,14 @@ export class Preview {
     const frame = document.createElement("iframe");
     this.frame = frame;
     frame.title = t("AdaEngine — scene and game preview");
+    if (this.testSession) {
+      frame.tabIndex = -1;
+      Object.assign(frame.style, {
+        width: "100%",
+        height: "100%",
+        border: "0",
+      });
+    }
     frame.setAttribute(
       "sandbox",
       "allow-scripts allow-same-origin allow-pointer-lock",
@@ -272,7 +293,11 @@ export class Preview {
           this.pending.delete(id);
           reject(new LocalizedError("AdaPlayer is not responding"));
         },
-        type === "load" ? 120000 : 30000,
+        type === "load"
+          ? 120000
+          : payload?.name === "script-tests"
+            ? 95000
+            : 30000,
       );
       this.pending.set(id, {
         resolve: (value) => {

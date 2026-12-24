@@ -6,6 +6,7 @@ import { useState, useEffect, useMemo } from "react";
 import { Icon, Mark, Button, act, entityIcon } from "./controls.jsx";
 import { isNumeric, NumericField } from "./numeric-field.jsx";
 import { AddComponentMenu, ComponentActions } from "./authoring-menus.jsx";
+import { TextureField, PrototypePicker } from "./prototype-picker.jsx";
 
 const componentLabels = {
   Transform: () => t("Transform"),
@@ -104,7 +105,25 @@ function Inspector({ readOnly = false }) {
       ? revision
       : null;
   }
+  const [picker, setPicker] = useState(null);
+  const trigger = React.useRef(null);
+  const canTexture =
+    !readOnly && !s.running && s.sceneEditable && !document?.sharedSceneWrites;
+  useEffect(() => {
+    if (!canTexture || picker !== revision) setPicker(null);
+  }, [canTexture, picker, revision]);
   if (!e) return null;
+  if (canTexture && picker === revision)
+    return (
+      <PrototypePicker
+        revision={revision}
+        currentRevision={currentRevision}
+        close={() => {
+          setPicker(null);
+          requestAnimationFrame(() => trigger.current?.focus());
+        }}
+      />
+    );
   return (
     <section className="panel inspector-panel">
       <div className="panel-heading">
@@ -171,41 +190,52 @@ function Inspector({ readOnly = false }) {
                 />
               )}
             </h3>
-            {Object.entries(fields).map(([name, value]) => (
-              <Property
-                key={`${e.id}.${name}`}
-                component={component.split(".").at(-1)}
-                name={name}
-                value={value}
-                readOnly={readOnly}
-                revision={revision}
-                currentRevision={currentRevision}
-                onPreview={
-                  component === "AdaTransform.Transform" ||
-                  component === "AdaEngine.Transform"
-                    ? (candidate) =>
-                        s.previewInspectorTransform(
-                          document,
-                          generation,
-                          e.id,
-                          {
-                            ...e.components[component],
-                            [name]: candidate ?? value,
-                          },
-                        )
-                    : undefined
-                }
-                onChange={(v) => {
-                  try {
-                    s.setField(component, name, v);
-                    return true;
-                  } catch (error) {
-                    s.fail(error);
-                    return false;
-                  }
-                }}
+            {component === "AdaScene.Mesh3DComponent" && (
+              <TextureField
+                mesh={fields}
+                trigger={trigger}
+                disabled={!canTexture}
+                open={() => setPicker(revision)}
               />
-            ))}
+            )}
+            {Object.entries(fields).map(([name, value]) =>
+              component === "AdaScene.Mesh3DComponent" &&
+              ["baseColorTexture", "textureRepeat"].includes(name) ? null : (
+                <Property
+                  key={`${e.id}.${name}`}
+                  component={component.split(".").at(-1)}
+                  name={name}
+                  value={value}
+                  readOnly={readOnly}
+                  revision={revision}
+                  currentRevision={currentRevision}
+                  onPreview={
+                    component === "AdaTransform.Transform" ||
+                    component === "AdaEngine.Transform"
+                      ? (candidate) =>
+                          s.previewInspectorTransform(
+                            document,
+                            generation,
+                            e.id,
+                            {
+                              ...e.components[component],
+                              [name]: candidate ?? value,
+                            },
+                          )
+                      : undefined
+                  }
+                  onChange={(v) => {
+                    try {
+                      s.setField(component, name, v);
+                      return true;
+                    } catch (error) {
+                      s.fail(error);
+                      return false;
+                    }
+                  }}
+                />
+              ),
+            )}
           </div>
         ))}
         {!readOnly && (

@@ -1,10 +1,6 @@
 # Edit terrain in Ada Studio
 
-Open a native Studio scene and select **Terrain** in the viewport toolbar. The
-terrain dock opens **below the viewport**. It includes **Sculpt**, **Materials**,
-**Joining**, **Mesh Instancing**, and **Height Generator**. The Inspector keeps
-ordinary entity components. **Mesh Instancing** also has its own viewport toolbar
-button. Play uses a separate runtime and does not show the authoring dock.
+Select **Terrain** in the viewport toolbar. In a desktop scene, Terrain shares the lower dock with Animation. Choose an existing terrain and **Edit Terrain** or create one. Available modes depend on the surface. The **Meshes** palette accepts any supported model you import. Follow <doc:SceneAuthoring3D> to combine a painted patch with camera keys.
 
 ## Create and join Mesh Terrain
 
@@ -96,15 +92,15 @@ Height tools edit the base heightfield; volume tools address additional strata.
 
 ## Materials and texture variation
 
-In **Materials**, choose a card to paint its layer. **Add Materialâ€¦** opens the
+Select **Textures** to open **Materials**. Choose a layer thumbnail and check the file path under the palette. Adjust the radius and strength above the cards. **Add Texture…** opens the
 system file picker and imports a PNG or JPEG as a new layer, with a thumbnail.
 Imported textures are copied into the terrain resource directory. Terrain layers
 have stable IDs; choosing another card does not renumber saved paint.
 
-**Automatic Grass / Rock / Snow** initializes height and slope rules. Grass covers
+**Auto layers** initializes height and slope rules. Grass covers
 lower gentle ground, rock covers steeper surfaces, and snow covers higher ground.
 Existing layers are retained when applying variation settings again. Painted
-material overrides these rules; **Erase material paint** reveals them again.
+material overrides these rules; **Erase** reveals them again.
 
 On Mesh Terrain, select its entity in the hierarchy before painting. Each stroke
 follows the connected side under the brush. Paint on the ground stays in place;
@@ -113,27 +109,32 @@ the surface disappears, the stroke stays saved and can apply again when a
 matching surface returns. Erasing reveals the current contact and automatic
 layers. Paint and erase each create one Undo step and leave the mesh shape alone.
 
-New texture layers use deterministic flips, quarter-turn rotations, random offsets,
+Use **Variation** to reduce visible repetition across layers. New texture layers use deterministic flips, quarter-turn rotations, random offsets,
 macro variation and triplanar projection. Terrain-local coordinates keep variation
 stable across chunk boundaries and camera movement. Volume material fields evaluate
 actual surface height and normal, including multiple strata at the same X/Z.
 
 ## Mesh instancing and solids
 
-Select the separate **Mesh Instancing** button, then **Add Meshâ€¦** to import a
+Select **Meshes** in the terrain Inspector, then **Add Model…** to import a
 self-contained GLB or VOX. Choose its palette entry, density and brush radius.
-**Paint meshes** and **Erase meshes** edit persistent instance records. Copies share
+**Paint** and **Erase** edit persistent instance records. Copies share
 mesh buffers rather than becoming thousands of authored hierarchy entities.
 Decorative instances do not create per-instance physics bodies by default.
 
-On Mesh Terrain, **Paint meshes** records where to generate the selected
-prototype. **Erase meshes** clears its generated coverage without deleting
+On a heightfield, painting keeps your palette and selected model available for
+the next stroke. When spacing prevents any new placement, repeating a dab
+creates no extra Undo step. To place more copies, try reducing **Spacing**
+or changing the seed.
+
+On Mesh Terrain, **Paint** records where to generate the selected
+prototype. **Erase** clears its generated coverage without deleting
 manual placements or pinned overrides. A pin that loses its supporting surface
 is retained in the resource for recovery. If a joined object moves, the ground
 it uncovers can grow the painted vegetation again. The area around its new
 position clears according to the rule's exclusion distance.
 
-**Add solid** and **Subtract solid** use a sphere, box, capsule or a registered
+In **Sculpt** on a heightfield, **Add solid** and **Subtract solid** use a sphere, box, capsule or a registered
 palette mesh as an ordered volume operation. Position it with the brush and release
 to apply. Caves and overhangs are real generated surfaces, with matching runtime
 collision. Mesh operands must be supported closed static solids. Self-contained

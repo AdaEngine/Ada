@@ -320,17 +320,7 @@ struct PlayerScene {
     let script: PlayerSceneScript
     let gameInput = PlayerGameInput()
 
-    init(
-        project: AdaWebPlayerProject,
-        sources: [AdaScriptSource],
-        directory: URL,
-        canKeepPreview: Bool = false,
-        onFrameRendered: (@MainActor (Texture2D) -> Void)? = nil
-    ) throws {
-        let scene = try PlayerSceneDocument.load(project: project, directory: directory)
-        let tileMaps = try scene.loadTileMaps(project: project, directory: directory)
-        let settings = try PlayerAdaProjectSettings.load(from: directory)
-
+    static func registerScriptComponents() {
         RuntimeTypeRegistry.registerComponent(
             Transform.self,
             names: ["Transform"],
@@ -345,6 +335,19 @@ struct PlayerScene {
         ComponentReflectionRegistry.register(AudioSource.componentDescriptor)
         ComponentReflectionRegistry.register(Transform.componentDescriptor)
         ComponentReflectionRegistry.register(Sprite.componentDescriptor)
+    }
+
+    init(
+        project: AdaWebPlayerProject,
+        sources: [AdaScriptSource],
+        directory: URL,
+        canKeepPreview: Bool = false,
+        onFrameRendered: (@MainActor (Texture2D) -> Void)? = nil
+    ) throws {
+        let scene = try PlayerSceneDocument.load(project: project, directory: directory)
+        let tileMaps = try scene.loadTileMaps(project: project, directory: directory)
+        let settings = try PlayerAdaProjectSettings.load(from: directory)
+        Self.registerScriptComponents()
 
         let script: PlayerSceneScript
         if PlayerBrowserSession.editMode {
@@ -440,7 +443,8 @@ struct PlayerScene {
                     case let .play(plugin): app.addPlugin(plugin)
                     }
                     app.addPlugin(PlayerSceneEntryPlugin(scene: scene, tileMaps: tileMaps, components: components, editor: editor))
-                    gameInput.world = app.main
+                    gameInput.app = app
+                    if PlayerBrowserSession.fixedTicks { gameInput.prepareFixedTicks() }
                 },
                 updateContent: { _, _ in },
                 onFrameRendered: onFrameRendered
@@ -449,6 +453,10 @@ struct PlayerScene {
             #if os(WASI)
             .queuesCompletedFrames(PlayerBrowserSession.isStudioPlay)
             .onPrepareFramePresentation { PlayerBrowserSession.prepareFramePresentation() }
+            .frameCaptureLabel(PlayerBrowserSession.testSession ? PlayerGameInput.captureLabel : nil)
+            .onPrepareRenderedFrame(
+                PlayerBrowserSession.fixedTicks ? { @MainActor @Sendable _, _ in gameInput.prepareRenderedTick() } : nil
+            )
             #endif
         )
     }

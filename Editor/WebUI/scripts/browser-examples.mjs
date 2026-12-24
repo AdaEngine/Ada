@@ -38,8 +38,8 @@ export function browserExamples(contract) {
       }
       for (const name of Object.keys(files)) {
         if (
-          name.startsWith("Sources/UI/") ||
-          name === "Sources/Systems/HudSystem.ada" ||
+          // Keep the presentation model and its system for the authored tests.
+          name === "Sources/UI/Hud.ada" ||
           name.startsWith("Assets/UI/")
         )
           delete files[name];

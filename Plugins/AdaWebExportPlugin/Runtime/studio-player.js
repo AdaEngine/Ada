@@ -10,6 +10,8 @@ const config = fetch('./studio-player-config.json', {cache:'no-store',credential
 const originalFetch = globalThis.fetch.bind(globalThis);
 const logs = [];
 let ready, failed, loaded = false, frameWaiter, currentResources;
+let previousTestPointer;
+let testMouseButtons = 0;
 let activeRevision = null, lastDiagnostics = '';
 let frameSample = null;
 const gameReady = new Promise((resolve,reject) => {ready=resolve;failed=reject;});
@@ -71,6 +73,11 @@ async function load(snapshot) {
   globalThis.__adaStudioRequestID = id;
   globalThis.__adaSoloMode = true;
   globalThis.__adaStudioEditMode = snapshot.editMode === true;
+  globalThis.__adaStudioTestSession = snapshot.testSession === true && !globalThis.__adaStudioEditMode;
+  globalThis.__adaStudioFixedTicks = globalThis.__adaStudioTestSession && snapshot.fixedTicks === true;
+  globalThis.__adaStudioTestSuite = globalThis.__adaStudioTestSession && snapshot.testSuite === true;
+  previousTestPointer = undefined;
+  testMouseButtons = 0;
   frameSample = null;
   const measureFPS = snapshot.debugFrameRate === true && !globalThis.__adaStudioEditMode;
   globalThis.__adaStudioCountFrame = measureFPS ? countSceneFrame : undefined;
@@ -121,7 +128,7 @@ async function load(snapshot) {
   }
   await frame;
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  await editor.load(snapshot.editMode===true,snapshot.revision,metadata.runtime?.plugins?.preset);
+  if(!globalThis.__adaStudioTestSuite)await editor.load(snapshot.editMode===true,snapshot.revision,metadata.runtime?.plugins?.preset);
   if (cover && snapshot.editMode===true) await modelsSettled();
   activeRevision = snapshot.revision; lastDiagnostics = '';
   if (measureFPS) {
@@ -182,7 +189,9 @@ async function modelsSettled() {
 async function execute(type,payload) {
   if(type==='agent-tool') {
     if(!loaded||typeof globalThis.__adaStudioTool!=='function')throw new Error('Update AdaPlayer to enable agent host tools');
-    const result=JSON.parse(globalThis.__adaStudioTool(JSON.stringify(payload)));
+    const tool=['test-snapshot','test-step','script-tests'].includes(payload?.name)?globalThis.__adaStudioTestTool:globalThis.__adaStudioTool;
+    if(typeof tool!=='function')throw new Error('Update AdaPlayer to enable gameplay testing');
+    const result=JSON.parse(await tool(JSON.stringify(payload)));
     if(result.error)throw new Error(result.error);
     return result;
   }
@@ -192,8 +201,43 @@ async function execute(type,payload) {
   if(type==='editor-input')return editor.input(payload||{});
   const canvas=document.querySelector('canvas');
   if(!loaded||!canvas)throw new Error('Game is not ready');
+  if(type==='test-pointer') {
+    if(!globalThis.__adaStudioTestSession)throw new Error('Gameplay test session required');
+    const {kind,phase,x,y,button=0}=payload;
+    if(!['mouse','touch'].includes(kind)||!['down','move','up'].includes(phase)||
+       ![x,y].every(value=>Number.isFinite(value)&&value>=0&&value<=1)||![0,1,2].includes(button))throw new Error('Invalid test pointer');
+    const rect=canvas.getBoundingClientRect();
+    const clientX=rect.left+x*rect.width,clientY=rect.top+y*rect.height;
+    const mask=[1,4,2][button];
+    if(kind==='mouse'&&phase==='down')testMouseButtons|=mask;
+    if(kind==='mouse'&&phase==='up')testMouseButtons&=~mask;
+    const movement=previousTestPointer?.kind===kind?previousTestPointer:{clientX,clientY};
+    canvas.dispatchEvent(new PointerEvent(`pointer${phase}`, {
+      bubbles:true,cancelable:true,pointerType:kind,pointerId:kind==='touch'?2:1,isPrimary:true,
+      clientX,clientY,movementX:clientX-movement.clientX,movementY:clientY-movement.clientY,
+      button:phase==='move'?-1:button,buttons:kind==='touch'?Number(phase!=='up'):testMouseButtons,
+    }));
+    previousTestPointer={kind,clientX,clientY};
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    return {ok:true};
+  }
   if(type==='capture') {
-    const image=await captureLiveFrame(canvas);
+    let image;
+    if(globalThis.__adaStudioTestSession) {
+      const tool=globalThis.__adaStudioTestTool;
+      if(typeof tool!=='function')throw new Error('Update AdaPlayer to enable gameplay testing');
+      const result=JSON.parse(await tool(JSON.stringify({name:'test-capture',tick:payload?.tick})));
+      if(result.error)throw new Error(result.error);
+      const rendered=new Image();
+      rendered.src=result.image;
+      await rendered.decode();
+      image=document.createElement('canvas');
+      image.width=rendered.naturalWidth;
+      image.height=rendered.naturalHeight;
+      image.getContext('2d').drawImage(rendered,0,0);
+    } else {
+      image=await captureLiveFrame(canvas);
+    }
     if(payload?.point) {
       const p=payload.point;
       if(![p.x,p.y].every(n=>Number.isFinite(n)&&n>=0&&n<=1))throw new Error('Invalid annotation point');
@@ -219,14 +263,18 @@ async function execute(type,payload) {
   if(type==='input') {
     if(!['down','up','press'].includes(payload.phase)||!/^([a-zA-Z0-9]|Arrow(Left|Right|Up|Down)|Space|Enter|Escape)$/.test(payload.key||''))throw new Error('Unsupported input');
     if(typeof globalThis.__adaStudioTool!=='function')throw new Error('Update AdaPlayer to enable gameplay input');
-    const dispatch=down=>{
-      const value=JSON.parse(globalThis.__adaStudioTool(JSON.stringify({name:'game-input',key:payload.key,down})));
+    const isolated=globalThis.__adaStudioTestSession===true;
+    const dispatch=async down=>{
+      const tool=isolated?globalThis.__adaStudioTestTool:globalThis.__adaStudioTool;
+      if(typeof tool!=='function')throw new Error('Update AdaPlayer to enable gameplay testing');
+      const value=JSON.parse(await tool(JSON.stringify({name:isolated?'test-key':'game-input',key:payload.key,down})));
       if(value.error)throw new Error(value.error);
     };
-    canvas.focus();dispatch(payload.phase!=='up');
+    if(!isolated)canvas.focus();
+    await dispatch(payload.phase!=='up');
     if(payload.phase==='press') {
       await new Promise(resolve=>setTimeout(resolve,Math.max(16,Math.min(5000,Number(payload.durationMs)||100))));
-      dispatch(false);
+      await dispatch(false);
     }
     return {ok:true};
   }

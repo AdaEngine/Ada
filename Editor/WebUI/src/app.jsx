@@ -26,6 +26,7 @@ import { OpenRepository, RepositoryControls } from "./ui/repository.jsx";
 import { finishGitHubAuthorization } from "./repository-auth.js";
 import "./style.css";
 import "./numeric-field.css";
+import "./prototype-textures.css";
 import "./playground.css";
 import "./repository.css";
 import "./scene-layout.css";

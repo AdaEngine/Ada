@@ -4,6 +4,128 @@ import Testing
 
 @MainActor
 struct SceneViewTests {
+    @Test
+    func editingQualityResetsWhenLeaving3D() {
+        var navigation = SceneViewNavigationResolution()
+        let full = SizeInt(width: 1919, height: 1079)
+        let now = ContinuousClock.now
+        navigation.configure(.init(mode: .performance))
+        #expect(navigation.target(for: full, at: now) == SizeInt(width: 1439, height: 809))
+        navigation.configure(nil)
+        #expect(navigation.target(for: full, at: now) == full)
+        let quality = SceneViewQualitySource { nil }
+        #expect(quality.read(aspect: 1.5) == nil)
+        #expect(quality.current.quality == nil)
+        #expect(quality.current.aspect == 1.5)
+    }
+
+    @Test
+    func warmEditingTextureRetainsMipChain() throws {
+        let image = AdaRender.Image(width: 256, height: 192, color: .white)
+        let bytes = try image.pngData()
+        var settings = TextureImportSettings()
+        settings.purpose = .data
+        settings.generateMipmaps = true
+        let source = try #require(ProgressiveTexture(source: bytes, settings: settings))
+        _ = try source.initial()
+        let warm = try source.initial()
+        #expect(warm.needsRefinement)
+        #expect(warm.data.descriptor.width == 128)
+        #expect(warm.data.descriptor.height == 96)
+        #expect(warm.data.faces.first?.last?.width == 1)
+        let full = try source.refined()
+        #expect(full.descriptor.width == 256)
+        #expect(full.faces.first?[1].data == warm.data.faces.first?.first?.data)
+        settings.generateMipmaps = false
+        #expect(ProgressiveTexture(source: bytes, settings: settings) == nil)
+    }
+
+    @Test
+    func coarseGridKeepsBorderVerticesAndWinding() throws {
+        let patch = try #require(TerrainGridDetail(columns: 2..<19, rows: 4..<18, stride: 24))
+        let indices = patch.indices(coarse: true)
+        #expect(indices.count < patch.indices(coarse: false).count)
+        let vertices = Set(indices.map(Int.init))
+        for x in 2...19 {
+            #expect(vertices.contains(24 * 4 + x))
+            #expect(vertices.contains(24 * 18 + x))
+        }
+        var area = 0
+        for offset in stride(from: 0, to: indices.count, by: 3) {
+            let a = Int(indices[offset])
+            let b = Int(indices[offset + 1])
+            let c = Int(indices[offset + 2])
+            let twice = (b / 24 - a / 24) * (c % 24 - a % 24) - (b % 24 - a % 24) * (c / 24 - a / 24)
+            #expect(twice > 0)
+            area += twice
+        }
+        #expect(area == 17 * 14 * 2)
+    }
+
+    @Test
+    func editingQualityReservesHeadroomForSlowFrames() {
+        let full = SizeInt(width: 2402, height: 1863)
+        var navigation = SceneViewNavigationResolution()
+        navigation.configure(.init())
+        var now = ContinuousClock.now
+        navigation.recordMovement(at: now)
+        #expect(navigation.target(for: full, at: now) == full)
+        // The mean is under budget but one in six frames misses 60 Hz.
+        for index in 0..<72 {
+            now += .milliseconds(index.isMultiple(of: 6) ? 24 : 13)
+            navigation.recordMovement(at: now)
+            navigation.published(at: now)
+            let size = navigation.target(for: full, at: now)
+            if index < 12 { #expect(size == full) }
+        }
+        let preview = navigation.target(for: full, at: now)
+        #expect(preview.width <= 1802)
+        #expect(preview.width >= 1201)
+        #expect(navigation.target(for: full, at: now + .seconds(1)) == full)
+    }
+
+    @Test
+    func editingQualityRestoresUnhelpfulReductions() {
+        let full = SizeInt(width: 2402, height: 1863)
+        var navigation = SceneViewNavigationResolution()
+        var now = ContinuousClock.now
+        navigation.configure(.init())
+        func publish(_ count: Int, _ delta: Duration) -> SizeInt {
+            for _ in 0..<count {
+                now += delta
+                navigation.recordMovement(at: now)
+                _ = navigation.target(for: full, at: now)
+                navigation.published(at: now)
+            }
+            return navigation.target(for: full, at: now)
+        }
+        #expect(publish(150, .microseconds(16667)) == full)
+        #expect(publish(54, .milliseconds(23)).width < full.width)
+        #expect(publish(95, .milliseconds(23)) == full)
+    }
+
+    @Test
+    func editingQualityTracksPublishedFramesAndRecovers() {
+        let full = SizeInt(width: 1920, height: 1080)
+        var navigation = SceneViewNavigationResolution()
+        var now = ContinuousClock.now
+        navigation.configure(.init(mode: .auto, target: 60))
+        for _ in 0..<54 {
+            navigation.recordMovement(at: now)
+            navigation.published(at: now)
+            _ = navigation.target(for: full, at: now)
+            now += .milliseconds(25)
+        }
+        let moving = navigation.target(for: full, at: now)
+        #expect(moving.width < full.width)
+        #expect(moving.width >= 960)
+        #expect(navigation.target(for: full, at: now + .seconds(1)) == full)
+        navigation.configure(.init(mode: .performance, target: 120))
+        #expect(navigation.target(for: full, at: now).width == 1440)
+        navigation.configure(.init(mode: .cinematic, target: 120))
+        #expect(navigation.target(for: full, at: now) == full)
+    }
+
     init() {
         if unsafe RenderEngine.shared == nil {
             unsafe RenderEngine.configurations.preferredBackend = .headless

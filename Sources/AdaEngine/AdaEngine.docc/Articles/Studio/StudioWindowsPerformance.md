@@ -1,5 +1,9 @@
 # Windows Studio performance
 
+For the editing controls, see <doc:SceneViewQuality>. Record the selected mode and target
+alongside the camera's physical viewport dimensions. At the same window size two modes
+can render a different number of pixels.
+
 Measure the Release executable on a visible, foreground window after startup and
 shader compilation have finished. Compilation, screenshots and detailed CPU tracing
 must not run during the FPS capture. Repeat with the same project, viewport,

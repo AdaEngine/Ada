@@ -1,0 +1,1 @@
+Run swift test --package-path Editor --filter SceneAuthoringTests. Open a 3D scene, create terrain and add a local GLB or VOX. Paint, erase, undo and reopen. Repeat on the migrated project. Open Wheel and scrub through 26 seconds. Change one channel, undo, stop and compare with Play. Check all three scenarios and sizes in spec.md on Windows and macOS.

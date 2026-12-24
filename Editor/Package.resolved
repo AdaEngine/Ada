@@ -1,5 +1,5 @@
 {
-  "originHash" : "34c788ef48854476d8d8f41911b50bbf399fc1c3bab83fadaf98168dfe9089f2",
+  "originHash" : "326164bea6c66d6ec9f193f16d47e61ed1be1896075d0de39168fb5c0fc9bd3b",
   "pins" : [
     {
       "identity" : "adamcp",
@@ -146,8 +146,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tayloraswift/swift-png",
       "state" : {
-        "revision" : "2d17c6c51c098628574c0383f1119892655a73a2",
-        "version" : "4.5.2"
+        "revision" : "f4a0a2149fe46789dfea35794911dee7b086aff2",
+        "version" : "4.5.3"
       }
     },
     {
@@ -182,8 +182,16 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tree-sitter/swift-tree-sitter",
       "state" : {
-        "revision" : "08ef81eb8620617b55b08868126707ad72bf754f",
-        "version" : "0.25.0"
+        "revision" : "f97df585296977d8fcaf644cbde567151d1367b8",
+        "version" : "0.10.0"
+      }
+    },
+    {
+      "identity" : "swiftterm",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/migueldeicaza/SwiftTerm.git",
+      "state" : {
+        "revision" : "caa1bdd3f1396c5b0ed66121f299d1c8b42bc94c"
       }
     },
     {

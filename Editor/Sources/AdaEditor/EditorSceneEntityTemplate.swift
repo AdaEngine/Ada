@@ -20,6 +20,8 @@ enum EditorSceneEntityTemplate: String, CaseIterable, Hashable, Sendable {
     case tileMap
     case light2D
     case camera3D
+    case terrain3D
+    case emitter3D
     case model3D
     case importedModel3D
     case character3D
@@ -45,7 +47,7 @@ enum EditorSceneEntityTemplate: String, CaseIterable, Hashable, Sendable {
             .tileMap,
             .light2D:
             .twoD
-        case .camera3D,
+        case .camera3D, .terrain3D, .emitter3D,
             .model3D,
             .importedModel3D,
             .character3D,
@@ -73,6 +75,8 @@ enum EditorSceneEntityTemplate: String, CaseIterable, Hashable, Sendable {
         case .mesh2D: "Mesh Entity 2D"
         case .tileMap: "Tile Map"
         case .light2D: "Light 2D"
+        case .terrain3D: "Terrain"
+        case .emitter3D: "3D Particles"
         case .camera3D: "Camera 3D"
         case .model3D: "Model Entity 3D"
         case .importedModel3D: "Imported Model 3D"
@@ -99,6 +103,8 @@ enum EditorSceneEntityTemplate: String, CaseIterable, Hashable, Sendable {
         case .mesh2D: "Built-in 2D mesh and material"
         case .tileMap: "Editable empty tile map"
         case .light2D: "2D light and visibility"
+        case .terrain3D: "Sculpt terrain and paint vegetation"
+        case .emitter3D: "Rain, spray and dust"
         case .camera3D: "Perspective camera and visibility"
         case .model3D: "PBR mesh, material, and visibility"
         case .importedModel3D: "GLB/glTF hierarchy, materials and animation"

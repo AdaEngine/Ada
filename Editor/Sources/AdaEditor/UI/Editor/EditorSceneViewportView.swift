@@ -1,6 +1,45 @@
 @_spi(AdaEngine) import AdaEngine
 import AdaSpine
+@_spi(Internal) import AdaUI
 import Foundation
+#if canImport(StudioProjectPreview)
+import StudioProjectPreview
+#endif
+
+enum EditorSceneViewportDisplayMode: String {
+    case twoD = "2D"
+    case threeD = "3D"
+}
+
+enum EditorSceneViewportRenderingMode: String, CaseIterable {
+    case shaded = "Shaded"
+    case wireframe = "Wireframe"
+    case shadedWireframe = "Shaded + Wireframe"
+
+    var debugView: DebugView3D {
+        switch self {
+        case .shaded: .none
+        case .wireframe: .wireframe
+        case .shadedWireframe: .shadedWireframe
+        }
+    }
+}
+
+enum EditorSceneViewportTool: String, CaseIterable {
+    case select = "Select"
+    case translate = "Move"
+    case scale = "Scale"
+    case rotate = "Rotate"
+
+    var shortcut: KeyCode {
+        switch self {
+        case .select: .num1
+        case .translate: .num2
+        case .scale: .num3
+        case .rotate: .num4
+        }
+    }
+}
 
 struct EditorSceneViewportView: View {
     let document: EditorSceneDocument
@@ -24,9 +63,11 @@ struct EditorSceneViewportView: View {
     var isDocumentActive = true
     var sessionViewer: EditorSessionViewerModel?
 
+    @State private var sequencePlayer = EditorSceneSequencePlayer()
     @State private var performanceSession = EditorGamePerformanceSession()
     @State private var playtest = EditorGameWindowControls(projectSize: .zero)
     @State var viewportPresentation = EditorViewportPresentation()
+    @State var projectWarning: String?
     @State var runtimeWarnings: [String] = []
     @State private var playMeshCollisionIssue: String?
     private let meshCollisionOwners = EntityQuery(where: .has(SceneMeshCollisionStatus.self))
@@ -43,6 +84,7 @@ struct EditorSceneViewportView: View {
     @Environment(\.theme) var theme
     @Environment(\.viewProxy) var viewProxy
     @Environment(\.workbenchInspection) private var workbenchInspection
+    @Environment(\.sceneAuthor) private var author
     @Environment(\.cinematicPreview) private var cinematicPreview
     @Environment(\.openPlayPerformance) private var openPlayPerformance
 
@@ -67,6 +109,7 @@ struct EditorSceneViewportView: View {
                     .onDisappear {
                         performanceSession.stop()
                         playtest.finish()
+                        sequencePlayer.stop()
                         playMeshCollisionIssue = nil
                     }
             } else {
@@ -82,6 +125,7 @@ struct EditorSceneViewportView: View {
             if hasModels { selectViewportMode(.threeD) }
         }
         .onChange(of: activeCinematicPreview) { _, preview in
+            viewportModel.endNavigationGesture()
             do { try viewportModel.updateCinematicPreview(preview, assets: resourceRootURL) } catch {
                 cinematicPreview?.message = L10n.tr(error.localizedDescription)
             }
@@ -105,8 +149,13 @@ struct EditorSceneViewportView: View {
             viewportModel.disconnect()
             inspectorViewModel.clearSceneViewportActions(owner: viewportModel)
         }
+        .onChange(of: isPlayingThisDocument) { _, playing in
+            viewportModel.endNavigationGesture()
+            if playing && viewportModel.terrainEditing.isEnabled { viewportModel.setTerrainEditing(false) }
+        }
         .onChange(of: isDocumentActive) { _, active in
             if !active {
+                if viewportModel.terrainEditing.isEnabled { viewportModel.setTerrainEditing(false) }
                 viewportModel.decalEditing.cancel()
                 viewportModel.meshEditing.cancelGesture()
                 inspectorViewModel.clearSceneViewportActions(owner: viewportModel)
@@ -161,6 +210,7 @@ struct EditorSceneViewportView: View {
                         isInteractive: isDocumentActive,
                         updatesWhenWindowInactive: false,
                         make: { app in
+                            viewportModel.allowsFlightAdjustment = !isAssetPreview && sessionViewer == nil
                             if isAssetPreview {
                                 viewportModel.threeDPosition = Vector3(0, 0, -5)
                                 viewportModel.threeDPitch = 0
@@ -226,6 +276,9 @@ struct EditorSceneViewportView: View {
                             if isDocumentActive && updateSession(deltaTime: deltaTime, playing: false) {
                                 didChangeViewport = true
                             }
+                            #if canImport(StudioProjectPreview)
+                            if displayMode == .threeD { publishPreview(world, deltaTime: Float(deltaTime)) }
+                            #endif
                             if didChangeViewport {
                                 redrawViewport()
                             }
@@ -266,6 +319,9 @@ struct EditorSceneViewportView: View {
                     #endif
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .accessibilityIdentifier("AdaEditor.SceneViewport.Surface")
+                    .onContainedFocusChange { focused in
+                        if !focused { viewportModel.endNavigationGesture() }
+                    }
 
                     // Retained scenes stay prepared behind asset tabs. Their custom drawing
                     // layers must be removed while inactive; inherited opacity does not hide them.
@@ -325,14 +381,18 @@ struct EditorSceneViewportView: View {
                     onChange: redrawViewport
                 )
                 .frame(maxWidth: .infinity)
-            } else if !isLoadingScene, viewportModel.terrainEditing.isEnabled, !isAssetPreview {
+            } else if !isLoadingScene, viewportModel.terrainEditing.isEnabled, !isAssetPreview, author?.usesAuthoringDock != true {
                 EditorTerrainDockPanel(state: viewportModel.terrainEditing, onChange: redrawViewport)
                     .frame(maxWidth: .infinity)
             }
         }
         .overlay(anchor: .top) {
             EditorViewportToolbar(height: viewportToolbarHeight) { width in
-                toolbar(width: width)
+                GeometryReader { geometry in
+                    EditorViewportActionRow(geometry: geometry) { help in
+                        toolbar(width: width, help: help)
+                    }
+                }
             }
         }
     }
@@ -359,8 +419,14 @@ struct EditorSceneViewportView: View {
                         isInteractive: isDocumentActive && playtest.inputEnabled,
                         make: configurePlayWorld,
                         updateContent: { world, deltaTime in
+                            #if canImport(StudioProjectPreview)
+                            publishPreview(world, deltaTime: Float(deltaTime))
+                            #endif
                             world.getResource(EditorSkeleton3DOverlay.self)?.isEnabled = showsBones && displayMode == .threeD
-                            if isDocumentActive { _ = updateSession(deltaTime: deltaTime, playing: true) }
+                            if isDocumentActive {
+                                _ = updateSession(deltaTime: deltaTime, playing: true)
+                                if let warning = sequencePlayer.advance(world: world, delta: Double(deltaTime)) { runtimeWarnings = [warning] }
+                            }
                             updatePlayMeshCollisionIssue(in: world)
                             playtest.refresh()
                         }
@@ -385,6 +451,38 @@ struct EditorSceneViewportView: View {
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         }
     }
+
+    #if canImport(StudioProjectPreview)
+    private func disableCustomParticles(_ source: any SceneTimelinePreview, world: World, ids: [String: Entity.ID]) {
+        for id in source.customEmitterIDs {
+            guard let runtimeID = ids[id], let entity = world.getEntityByID(runtimeID),
+                  var emitter = entity.components[ParticleEmitter3D.self], !emitter.isPaused else { continue }
+            emitter.isPaused = true
+            entity.components[ParticleEmitter3D.self] = emitter
+        }
+    }
+
+    private func publishPreview(_ world: World, deltaTime: Float) {
+        guard let preview = world.getResource(ProjectViewport.self) else {
+            return
+        }
+        let p = viewportModel.threeDPosition
+        let f = viewportModel.front3D
+        let text = isPlayingThisDocument || viewportModel.sceneContent.isEmpty ? document.content : viewportModel.sceneContent
+        if let source = preview as AnyObject as? any SceneTimelinePreview {
+            if isPlayingThisDocument {
+                source.setPreviewTime(sequencePlayer.elapsed, sequenceID: cinematicPreview?.sequenceID)
+            } else {
+                let sample = viewportModel.timelineSample
+                source.setPreviewTime(sample?.time, sequenceID: sample?.sequence ?? cinematicPreview?.sequenceID)
+                disableCustomParticles(source, world: world, ids: viewportModel.entitiesByEditorID)
+                viewportModel.timelineSource = source
+            }
+        }
+        let warning = preview.update(document: text, position: [p.x, p.y, p.z], direction: [f.x, f.y, f.z], delta: deltaTime)
+        if projectWarning != warning { projectWarning = warning }
+    }
+    #endif
 
     func configurePlayWorld(_ app: inout AppWorlds) {
         let project = Result { try loadScenePlayProject() }
@@ -436,7 +534,16 @@ struct EditorSceneViewportView: View {
                     EditorAchievementBootstrap.center?.record(EditorAchievementRules.playedScene(model, adaScript: playRuntime != nil))
                 }
             },
-            csgProducts: document.csgPlayProducts
+            csgProducts: document.csgPlayProducts,
+            onInitialScenePrepared: { world, result in
+                let sequence = model.cinematics?.first(where: { $0.id == cinematicPreview?.sequenceID }) ?? model.cinematics?.first
+                #if canImport(StudioProjectPreview)
+                if let source = world.getResource(ProjectViewport.self) as AnyObject? as? any SceneTimelinePreview {
+                    disableCustomParticles(source, world: world, ids: result.entitiesByEditorID)
+                }
+                #endif
+                sequencePlayer.bind(sequence, model: model, world: world, result: result)
+            }
         ))
     }
 
@@ -530,6 +637,16 @@ struct EditorSceneViewportView: View {
         let cacheEditShadows = !isPlayingThisDocument && !isAssetPreview
         app.addPlugin(cacheEditShadows ? core3D.cachingStudioEditShadows() : core3D)
         if !isPlayingThisDocument { app.addPlugin(ScenePanelPlugin(interactive: false)) }
+        #if os(macOS) || os(Windows)
+        if cacheEditShadows && sessionViewer == nil {
+            app.main.insertResource(SceneViewQualitySource { [weak model = viewportModel, loading = $isLoadingScene] in
+                guard model?.displayMode == .threeD, !loading.wrappedValue else {
+                    return nil
+                }
+                return EditorSettingsWindowViewModel.appliedQuality
+            })
+        }
+        #endif
         #if os(Windows)
             if cacheEditShadows && sessionViewer == nil {
                 app.main.insertResource(SceneViewFrameReuse { [weak model = viewportModel, weak presentation = viewportPresentation] in
@@ -543,6 +660,12 @@ struct EditorSceneViewportView: View {
         #endif
         app.addPlugin(Light2DPlugin())
         app.addPlugin(UpscalePlugin())
+        #if canImport(StudioProjectPreview)
+        if let assets = resourceRootURL, sessionViewer == nil, !isAssetPreview,
+           let preview = ProjectViewport(assets: assets, document: document.content, playing: isPlayingThisDocument, app: &app) {
+            app.main.insertResource(preview)
+        }
+        #endif
         return true
     }
 
@@ -575,6 +698,9 @@ struct EditorSceneViewportView: View {
             viewportGizmoLayer
             viewportCoordinateRulerLayer
             if displayMode == .threeD {
+                if !isAssetPreview, sessionViewer == nil {
+                    EditorNavigationGauge(viewport: viewportModel, floatingTools: usesFloatingTools)
+                }
                 EditorSceneViewportOrientationCompass(viewportModel: viewportModel, presentation: viewportPresentation)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .padding(12)
@@ -586,20 +712,20 @@ struct EditorSceneViewportView: View {
     }
 
     @ViewBuilder
-    private func toolbar(width: Float) -> some View {
+    private func toolbar(width: Float, help: EditorViewportHelp) -> some View {
         let minimumToolbarWidth: Float = showsMeshesTool && displayMode == .threeD ? 374 : 248
         if (showsMeshesTool || AdaEngineStyleLayoutSpec.usesCompactWorkspace) && width < minimumToolbarWidth {
             ScrollView(.horizontal, showsIndicators: true) {
-                toolbarContents(width: minimumToolbarWidth)
+                toolbarContents(width: minimumToolbarWidth, help: help)
                     .frame(width: minimumToolbarWidth)
             }
             .frame(width: width, height: viewportToolbarHeight)
         } else {
-            toolbarContents(width: width)
+            toolbarContents(width: width, help: help)
         }
     }
 
-    private func toolbarContents(width: Float) -> some View {
+    private func toolbarContents(width: Float, help: EditorViewportHelp) -> some View {
         let compact = width < 540
         let inline = usesInlineSceneControls(width: width)
         let iconCount = (isAssetPreview ? 1 : (annotationAgent == nil ? 4 : 5)) + (showsDecalTool ? 1 : 0) + (showsMeshesTool ? 2 : 0)
@@ -616,7 +742,7 @@ struct EditorSceneViewportView: View {
                     .foregroundColor(theme.editorColors.text)
                     .lineLimit(1)
             }
-            if !compact && !inline {
+            if !inline && width >= 800 {
                 #if !os(iOS)
                 Text(document.relativePath)
                     .font(.system(size: 11))
@@ -626,10 +752,10 @@ struct EditorSceneViewportView: View {
             }
             Spacer(minLength: 0)
             if !isAssetPreview && sessionViewer == nil {
-                entityMarkerVisibilityButton(compact: compact)
+                entityMarkerVisibilityButton(compact: compact, help: help)
                 if showsDecalTool {
                     EditorSceneToolbarButton(
-                        title: "Decals",
+                        title: "Edit decals",
                         symbol: "\u{E3F4}",
                         identifier: "AdaEditor.SceneViewport.Decals",
                         isSelected: viewportModel.decalEditing.enabled,
@@ -644,11 +770,11 @@ struct EditorSceneViewportView: View {
                         viewportModel.decalEditing.setEnabled(enabled)
                         if enabled { onSceneInspectorRequested?() }
                         redrawViewport()
-                    }
+                    }.viewportAction(help, tint: theme.editorColors.controlInfo)
                 }
                 if let agent = annotationAgent {
                     EditorSceneToolbarButton(
-                        title: "Annotate",
+                        title: "Annotate element",
                         symbol: "\u{E3C9}",
                         identifier: "AdaEditor.SceneViewport.Annotate",
                         isSelected: agent.sceneAnnotations.isSelecting,
@@ -658,10 +784,10 @@ struct EditorSceneViewportView: View {
                         agent.sceneAnnotations.toggleSelection()
                         viewportModel.setAnnotationMode(agent.sceneAnnotations.isSelecting)
                         redrawViewport()
-                    }
+                    }.viewportAction(help, tint: theme.editorColors.controlWarning)
                 }
                 EditorSceneToolbarButton(
-                    title: "Terrain",
+                    title: viewportModel.terrainEditing.isEnabled ? "Finish terrain editing" : "Edit Terrain",
                     symbol: "\u{E564}",
                     identifier: "AdaEditor.SceneViewport.Terrain",
                     isSelected: viewportModel.terrainEditing.isEnabled,
@@ -672,14 +798,17 @@ struct EditorSceneViewportView: View {
                     viewportModel.setMeshEditing(false)
                     let enabled = !viewportModel.terrainEditing.isEnabled
                     if enabled { selectViewportMode(.threeD) }
-                    viewportModel.setTerrainEditing(enabled)
-                    if enabled { viewportModel.refreshTerrainSourceControls() }
+                    if let author, author.usesAuthoringDock {
+                        if enabled { author.showTerrainDock(viewportModel) } else { author.showBottomPanel = false }
+                    } else {
+                        viewportModel.setTerrainEditing(enabled)
+                    }
                     redrawViewport()
-                }
+                }.viewportAction(help, tint: theme.editorColors.controlPositive)
             }
             if !isAssetPreview && sessionViewer == nil {
                 EditorSceneToolbarButton(
-                    title: "Mesh Instancing",
+                    title: "Paint meshes",
                     symbol: "\u{E8F1}",
                     identifier: "AdaEditor.SceneViewport.MeshInstancing",
                     isSelected: viewportModel.terrainEditing.isEnabled && viewportModel.terrainEditing.dockTab == "Mesh Instancing",
@@ -688,13 +817,17 @@ struct EditorSceneViewportView: View {
                 ) {
                     viewportModel.setMeshEditing(false)
                     selectViewportMode(.threeD)
-                    viewportModel.setTerrainEditing(true)
-                    viewportModel.terrainEditing.dockTab = "Mesh Instancing"
-                    viewportModel.terrainEditing.sourceTool = .scatter
+                    if let author {
+                        author.showTerrainDock(viewportModel, vegetation: true)
+                    } else {
+                        viewportModel.setTerrainEditing(true)
+                        viewportModel.terrainEditing.dockTab = "Mesh Instancing"
+                        viewportModel.terrainEditing.sourceTool = .scatter
+                    }
                     redrawViewport()
-                }
+                }.viewportAction(help, tint: theme.editorColors.controlInspect)
             }
-            if showsMeshesTool { meshToolbarButtons(compact: compact) }
+            if showsMeshesTool { meshToolbarButtons(compact: compact, help: help) }
             if displayMode == .threeD {
                 if !isPlayingThisDocument {
                     EditorEnumField(
@@ -717,23 +850,13 @@ struct EditorSceneViewportView: View {
                     ).frame(width: modeWidth)
                         .editorCommandHelp("Viewport shading", identifier: "AdaEditor.SceneViewport.RenderingMode.Tooltip")
                 }
-                if compact {
-                    EditorSceneToolbarButton(
-                        title: showsBones ? "Hide bones" : "Show bones",
-                        symbol: "\u{E84E}",
-                        identifier: "AdaEditor.SceneViewport.Bones",
-                        isSelected: showsBones,
-                        compact: true,
-                        action: { showsBones.toggle() }
-                    )
-                } else {
-                    skeletonVisibilityButton
-                }
+                skeletonVisibilityButton(compact: compact, help: help)
             }
             if !compact && !inline {
                 Text(isPlayingThisDocument ? L10n.text("PLAY MODE") : isAssetPreview ? L10n.text("MODEL PREVIEW") : L10n.text("SCENE"))
                     .font(.system(size: 10))
                     .foregroundColor(isPlayingThisDocument ? theme.editorColors.purple : theme.editorColors.muted)
+                    .fixedSize(horizontal: true, vertical: false)
             }
         }
         .padding(.horizontal, compact ? 4 : 12)
@@ -743,9 +866,9 @@ struct EditorSceneViewportView: View {
     }
 
     @ViewBuilder
-    private func meshToolbarButtons(compact: Bool) -> some View {
+    private func meshToolbarButtons(compact: Bool, help: EditorViewportHelp) -> some View {
         EditorSceneToolbarButton(
-            title: "Meshes",
+            title: "Edit meshes",
             symbol: "\u{E9FE}",
             identifier: "AdaEditor.SceneViewport.Meshes",
             isSelected: viewportModel.meshEditing.isEnabled,
@@ -758,7 +881,7 @@ struct EditorSceneViewportView: View {
             if enabled { selectViewportMode(.threeD) }
             viewportModel.setMeshEditing(enabled)
             redrawViewport()
-        }
+        }.viewportAction(help, tint: theme.editorColors.controlWarning)
         if displayMode == .threeD {
             EditorSceneToolbarButton(
                 title: viewportModel.showsMeshColliders ? "Hide Colliders" : "Show Colliders",
@@ -770,7 +893,7 @@ struct EditorSceneViewportView: View {
             ) {
                 viewportModel.showsMeshColliders.toggle()
                 redrawViewport()
-            }
+            }.viewportAction(help, tint: theme.editorColors.controlPositive)
         }
     }
 
@@ -790,7 +913,7 @@ struct EditorSceneViewportView: View {
         max(AdaEngineStyleLayoutSpec.workspaceHeaderHeight, meshToolbarTouchSize ?? 0)
     }
 
-    private func entityMarkerVisibilityButton(compact: Bool) -> some View {
+    private func entityMarkerVisibilityButton(compact: Bool, help: EditorViewportHelp) -> some View {
         EditorSceneToolbarButton(
             title: showsEntityMarkers ? "Hide object points" : "Show object points",
             symbol: "\u{E3B4}",
@@ -801,25 +924,18 @@ struct EditorSceneViewportView: View {
             showsEntityMarkers.toggle()
             viewportModel.showsEntityMarkers = showsEntityMarkers
             redrawViewport()
-        }
+        }.viewportAction(help, tint: theme.editorColors.controlInfo)
     }
 
-    private var skeletonVisibilityButton: some View {
-        Button(action: { showsBones.toggle() }) {
-            Text(L10n.tr(showsBones ? "Hide bones" : "Show bones"))
-                .font(.system(size: 11))
-                .foregroundColor(theme.editorColors.text)
-                .lineLimit(1)
-                .padding(.horizontal, 6)
-                .frame(height: 26)
-        }
-        .buttonStyle(EditorPickerRowButtonStyle(
-            theme: theme,
-            selectionColor: showsBones ? theme.editorColors.blue.opacity(0.14) : .clear,
-            cornerRadius: AdaEngineStyleLayoutSpec.workspaceControlRadius
-        ))
-        .editorCommandHelp(showsBones ? "Hide bones" : "Show bones", identifier: "AdaEditor.SceneViewport.Bones.Tooltip")
-        .accessibilityIdentifier("AdaEditor.SceneViewport.Bones")
+    private func skeletonVisibilityButton(compact: Bool, help: EditorViewportHelp) -> some View {
+        EditorSceneToolbarButton(
+            title: showsBones ? "Hide bones" : "Show bones",
+            symbol: "\u{F891}",
+            identifier: "AdaEditor.SceneViewport.Bones",
+            isSelected: showsBones,
+            compact: compact,
+            action: { showsBones.toggle() }
+        ).viewportAction(help, tint: theme.editorColors.controlWarning)
     }
 
     private var playToolbar: some View {
@@ -828,13 +944,23 @@ struct EditorSceneViewportView: View {
                 .font(.system(size: 12))
                 .foregroundColor(theme.editorColors.text)
             Spacer()
-            if displayMode == .threeD { skeletonVisibilityButton }
+            if displayMode == .threeD {
+                EditorSceneToolbarButton(
+                    title: showsBones ? "Hide bones" : "Show bones",
+                    symbol: "\u{F891}",
+                    identifier: "AdaEditor.SceneViewport.Bones",
+                    isSelected: showsBones,
+                    tint: theme.editorColors.controlWarning,
+                    size: 44,
+                    action: { showsBones.toggle() }
+                )
+            }
             Text(L10n.text("PLAY MODE"))
                 .font(.system(size: 10))
                 .foregroundColor(theme.editorColors.purple)
         }
         .padding(.horizontal, 12)
-        .frame(height: 34)
+        .frame(height: 44)
         .background(theme.editorColors.surface)
     }
 
@@ -940,7 +1066,7 @@ struct EditorSceneViewportView: View {
             EditorViewportStatusLabel(
                 presentation: viewportPresentation,
                 viewportModel: viewportModel,
-                warning: (document.loadSummary.warnings + runtimeWarnings).first,
+                warning: ([projectWarning].compactMap { $0 } + document.loadSummary.warnings + runtimeWarnings).first,
                 entityCount: document.loadSummary.entityCount
             )
                 .font(.system(size: 11))
@@ -972,7 +1098,7 @@ struct EditorSceneViewportView: View {
         if let playMeshCollisionIssue {
             return playMeshCollisionIssue
         }
-        let warnings = document.loadSummary.warnings + runtimeWarnings
+        let warnings = [projectWarning].compactMap { $0 } + document.loadSummary.warnings + runtimeWarnings
         if let firstWarning = warnings.first {
             return "Play warning: \(firstWarning)"
         }
@@ -981,11 +1107,11 @@ struct EditorSceneViewportView: View {
     }
 
     private var statusColor: Color {
-        (document.loadSummary.warnings + runtimeWarnings).isEmpty ? theme.editorColors.muted : theme.editorColors.purple
+        ([projectWarning].compactMap { $0 } + document.loadSummary.warnings + runtimeWarnings).isEmpty ? theme.editorColors.muted : theme.editorColors.purple
     }
 
     private var playStatusColor: Color {
-        playMeshCollisionIssue == nil && (document.loadSummary.warnings + runtimeWarnings).isEmpty ? theme.editorColors.muted : theme.editorColors.purple
+        playMeshCollisionIssue == nil && ([projectWarning].compactMap { $0 } + document.loadSummary.warnings + runtimeWarnings).isEmpty ? theme.editorColors.muted : theme.editorColors.purple
     }
 
     private func updatePlayMeshCollisionIssue(in world: World) {

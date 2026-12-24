@@ -5,6 +5,17 @@ import AdaTransform
 import Foundation
 import Math
 
+/// The edit world's streaming focus survives render-target suspension.
+/// Worlds without an editor viewport continue to follow all active cameras.
+@_spi(Internal)
+public struct TerrainPreviewCamera: Resource {
+    public let id: Entity.ID
+
+    public init(id: Entity.ID) {
+        self.id = id
+    }
+}
+
 /// Loads terrain references and maintains generated tile geometry beneath their authored owners.
 @PlainSystem
 public struct Terrain3DSourceSystem {
@@ -19,6 +30,7 @@ public struct Terrain3DSourceSystem {
     @Query<Entity, Terrain3DSaveStatus> private var saveStatuses
     @Res<Physics3DWorldHolder?> private var physicsWorld
     @Res<FixedTime?> private var fixedTime
+    @Res<TerrainPreviewCamera?> private var previewCamera
     @Local private var saveQueue = TerrainSourceSaveQueue()
     @Local private var ownedSources: Set<Entity.ID> = []
     @Local private var jobs: [Entity.ID: TerrainSourceJob] = [:]
@@ -28,7 +40,7 @@ public struct Terrain3DSourceSystem {
 
     public init(world _: World) {}
 
-    public func update(context _: UpdateContext) async {
+    public func update(context: UpdateContext) async {
         guard
             sources.first != nil || instances.first != nil || heightEdits.first != nil || meshEdits.first != nil || saves.first != nil || !ownedSources.isEmpty
                 || !jobs.isEmpty || saveQueue.hasJobs
@@ -46,7 +58,7 @@ public struct Terrain3DSourceSystem {
         instances.forEach { entity, state in states[entity.id] = state }
         let acknowledging = saveQueue.drain(states: states, busy: Set(jobs.keys), commands: commands.queue)
         cancelStaleSaveStatuses(requests: saveRequests, states: states)
-        let cameraPositions = activeCameraPositions()
+        let cameraPositions = activeCameraPositions(in: context.world)
         let physicsBounds = TerrainPhysicsBounds.collect(bodies: bodies, characters: characters, physics: physicsWorld, deltaTime: fixedTime?.deltaTime ?? 0)
         var live: Set<Entity.ID> = []
         var edits: [Entity.ID: Terrain3DHeightEdit] = [:]
@@ -400,7 +412,15 @@ public struct Terrain3DSourceSystem {
         state.matrix != matrix || state.attemptedMatrix.map { $0 != matrix } == true || state.focus != focus
     }
 
-    private func activeCameraPositions() -> [Vector3]? {
+    private func activeCameraPositions(in world: World) -> [Vector3]? {
+        if let focus = previewCamera,
+           let entity = world.getEntityByID(focus.id), entity.isActive,
+           entity.components[Camera.self] != nil, entity.components[Transform.self] != nil {
+            let position = Self.worldMatrix(entity).origin
+            if position.x.isFinite && position.y.isFinite && position.z.isFinite {
+                return [position]
+            }
+        }
         var positions: [Vector3] = []
         var overflow = false
         cameras.forEach { entity, camera in

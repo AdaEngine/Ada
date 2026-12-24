@@ -1,6 +1,6 @@
 // The starter floor is centered at the origin. Change its size here and in the scene together.
 class ThirdPersonSettings {
-    static var groundHalfSize = 26.0;
+    static var groundHalfSize = 52.0;
     static var jumpSpeed = 5.4;
     static var gravity = 15.0;
     static var resetHeight = -5.0;

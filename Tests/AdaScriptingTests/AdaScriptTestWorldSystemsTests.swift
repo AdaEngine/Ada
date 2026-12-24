@@ -134,4 +134,42 @@ struct AdaScriptTestWorldSystemsTests {
             #expect(result.outcome == .passed, "\(name): \(result.diagnostics)")
         }
     }
+
+    @Test("The cooperative runner resumes a test helper after each real world update")
+    @MainActor
+    func cooperativeWorldSteps() async throws {
+        let tests = """
+
+            func advanceForTest(world) {
+                world.runSystem(FirstSystem, 2);
+                world.run(3);
+                world.advance(0.125);
+            }
+            @test func cooperative() {
+                var world = TestWorld();
+                var row = world.spawn([Counter()]);
+                advanceForTest(world);
+                expectEqual(world.read(row, "Counter", "a"), 6);
+                expectEqual(world.read(row, "Counter", "b"), 4);
+            }
+            @test func assertionFailure() {
+                require(false);
+                fail("An aborted test should never reach this line");
+            }
+            """
+        let plugin = try AdaScriptPlugin(
+            sources: [AdaScriptSource(path: "Main.ada", source: Self.gameplay + tests)],
+            name: "CooperativeTests",
+            communityPolicy: AdaScriptCommunityPolicy(),
+            includeTests: true
+        )
+        let results = try await plugin.runTestsCooperatively()
+        let passing = try #require(results.first { $0.test.name == "cooperative" })
+        #expect(passing.outcome == .passed, "\(passing.diagnostics)")
+        let failing = try #require(results.first { $0.test.name == "assertionFailure" })
+        #expect(failing.outcome == .failed)
+        #expect(failing.diagnostics.count == 1)
+        #expect(failing.diagnostics.first?.contains("requirement failed") == true)
+        #expect(try await plugin.runTestsCooperatively(matching: "missing").isEmpty)
+    }
 }

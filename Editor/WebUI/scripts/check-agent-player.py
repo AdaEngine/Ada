@@ -64,6 +64,11 @@ def main():
             self.end_headers()
             self.wfile.write(body)
     class Player(http.server.SimpleHTTPRequestHandler):
+        # Windows may register ES modules as text/plain.
+        extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
+                          '.js': 'application/javascript', '.mjs': 'application/javascript',
+                          '.wasm': 'application/wasm'}
+
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(options.player), **kwargs)
         def do_GET(self):

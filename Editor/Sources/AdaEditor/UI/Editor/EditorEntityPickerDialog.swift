@@ -8,6 +8,7 @@ struct EditorEntityPickerRequest: Hashable {
 struct EditorEntityPickerDialog: View {
     let workbench: EditorWorkbenchViewModel
     let request: EditorEntityPickerRequest
+    var viewport: EditorSceneViewportModel?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
@@ -166,6 +167,11 @@ struct EditorEntityPickerDialog: View {
 
     private func templateButton(_ template: EditorSceneEntityTemplate) -> some View {
         Button {
+            if template == .terrain3D, let viewport, workbench.activeSceneDocument?.id == request.documentID {
+                viewport.createTerrainSource(parentID: request.parentID, backend: .heightfield)
+                dismiss()
+                return
+            }
             workbench.addSceneEntity(
                 documentID: request.documentID,
                 parentID: request.parentID,
@@ -247,6 +253,8 @@ extension EditorSceneEntityTemplate {
         case .empty: "\u{E86F}"
         case .scriptable: "\u{E87B}"
         case .sceneInstance: "\u{F720}"
+        case .terrain3D: "\u{E564}"
+        case .emitter3D: "\u{E3A7}"
         case .csgGroup: "\u{E53B}"
         case .camera2D,
             .camera3D:

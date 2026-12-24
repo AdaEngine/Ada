@@ -74,6 +74,15 @@ private struct PlayerContent: View {
             guard let project = currentProject else {
                 throw AdaWebPlayerProjectError.invalid(loadError ?? "Missing project.")
             }
+            #if os(WASI)
+            if JSObject.global["__adaStudioTestSuite"].boolean == true {
+                agentBridge.testProject = (project, directory)
+                let frameID = requestID ?? JSObject.global["__adaStudioRequestID"].string
+                if let frameID, let ready = JSObject.global["__adaStudioFrameReady"].function { _ = ready(frameID) }
+                print("[AdaWebPlayer] Ready: AdaScript test suite")
+                return nil
+            }
+            #endif
             let sources = reload ? try project.loadSources(at: directory) : sources
             if project.entryScene != nil {
                 #if os(WASI)

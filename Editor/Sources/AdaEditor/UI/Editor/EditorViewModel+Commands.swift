@@ -1,3 +1,6 @@
+#if canImport(StudioProjectPreview)
+import StudioProjectPreview
+#endif
 @_spi(AdaEngine) import AdaEngine
 import AdaPackageManifestTool
 import Foundation
@@ -264,7 +267,11 @@ extension EditorViewModel {
         guard workbench.activeSceneDocument?.previewOwner == nil else {
             return false
         }
-        guard nativeAdaScriptLauncher != nil else {
+        var requiresSave = nativeAdaScriptLauncher != nil
+        #if canImport(StudioProjectPreview)
+        if let projectURL, ProjectViewport.supports(projectURL) { requiresSave = true }
+        #endif
+        guard requiresSave else {
             return true
         }
         guard workbench.saveAllDocuments() else {

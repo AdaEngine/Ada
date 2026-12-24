@@ -827,7 +827,10 @@ fn cascadeVisibility(cascade: i32, normal: vec3f, lightDirection: vec3f) -> f32 
     let uv = vec2f((localUV.x + f32(cascade)) / count, localUV.y);
     let minimum = vec2f(f32(cascade) / count, 0.0) + atlas.xy * 0.5;
     let maximum = vec2f(f32(cascade + 1) / count, 1.0) - atlas.xy * 0.5;
-    let bias = directional.u_ShadowParameters.y + directional.u_ShadowParameters.z * (1.0 - max(dot(normal, lightDirection), 0.0));
+    // A receive-only surface (flag 2) has no depth in the caster map. Applying the
+    // self-shadow offset here would erase contact with objects resting on it.
+    let selfBias = directional.u_ShadowParameters.y + directional.u_ShadowParameters.z * (1.0 - max(dot(normal, lightDirection), 0.0));
+    let bias = select(selfBias, 0.0, Input.shadowFlags.x > 1.5);
     @if(!ADA_DIRECT_PCF) if surfaceLighting.u_ShadowFilter.x > 0.5 {
         return adaDirectionalShadowPCSS(
             u_DirectionalShadowTexture,

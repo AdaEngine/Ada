@@ -131,6 +131,13 @@
     "topic": "StudioNotifications",
     "offline": "Notifications"
   },
+  "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/SceneViewQuality.md": {
+    "topic": "SceneViewQuality"
+  },
+  "Editor/Documentation/SceneAuthoring3D.md": {
+    "topic": "SceneAuthoring3D",
+    "offline": "SceneAuthoring3D"
+  },
   "Editor/Documentation/NumberInput.md": {
     "topic": "StudioNumberInput"
   },

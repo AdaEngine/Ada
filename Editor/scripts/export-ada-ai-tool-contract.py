@@ -10,16 +10,17 @@ EXTERNAL_CATALOG = CATALOG.with_name("AdaAIExternalToolContract.json")
 PLUGIN_CATALOG = CATALOG.with_name("AdaAIStudioPluginContract.json")
 STORE_CATALOG = CATALOG.with_name("AdaAIAssetStoreContract.json")
 RANKED_STORE_CATALOG = CATALOG.with_name("AdaAIAssetStoreSearchContract.json")
+PLAYGROUND_TEST_CATALOG = CATALOG.with_name("AdaAIPlaygroundTestContract.json")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--check", action="store_true")
-    parser.add_argument("--version", type=int, choices=(2, 3, 4, 5, 6, 7), default=2)
+    parser.add_argument("--version", type=int, choices=(2, 3, 4, 5, 6, 7, 8), default=2)
     args = parser.parse_args()
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
-    if args.version == 7:
+    if args.version in (7, 8):
         drafts = json.loads(CATALOG.with_name("AdaAIDraftContract.json").read_text(encoding="utf-8"))
         catalog["version"] = drafts["version"]
         for extension in drafts["families"]:
@@ -37,6 +38,13 @@ def main():
         addition = json.loads((RANKED_STORE_CATALOG if args.version == 6 else STORE_CATALOG).read_text(encoding="utf-8"))
         catalog["version"] = addition["version"]
         catalog["families"] += addition["families"]
+    if args.version == 8:
+        testing = json.loads(PLAYGROUND_TEST_CATALOG.read_text(encoding="utf-8"))
+        catalog["version"] = testing["version"]
+        for extension in testing["families"]:
+            family = next(item for item in catalog["families"] if item["name"] == extension["name"])
+            actions = {action["name"]: action for action in extension["actions"]}
+            family["actions"] = [actions.get(action["name"], action) for action in family["actions"]]
     raw = json.dumps(catalog, ensure_ascii=False, separators=(",", ":"))
     # Use an extended delimiter that cannot occur in valid JSON strings.
     swift = '// Generated from AdaEngine with Editor/scripts/export-ada-ai-tool-contract.py.\n'

@@ -1,5 +1,35 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+
+test("the web test catalog adds scenario and regression execution only in Build", async () => {
+  const { groupedTools, resolveGroupedCall } = await import(
+    "../src/ada-ai-tools.js"
+  );
+  const build = groupedTools({ planning: false, vision: false, testing: true });
+  const plan = groupedTools({ planning: true, vision: false, testing: true });
+  const old = groupedTools({ planning: false, vision: false, drafts: true });
+  const scenario = {
+    action: "run_scenario",
+    arguments: { steps: [{ t: 0, snapshot: "state" }] },
+  };
+  const suite = { action: "test", arguments: { filter: "score" } };
+  assert.equal(
+    resolveGroupedCall(build.families, "editor_play", scenario).name,
+    "editor_play_run_scenario",
+  );
+  assert.equal(
+    resolveGroupedCall(build.families, "editor_task", suite).name,
+    "editor_script_tests",
+  );
+  for (const catalog of [plan, old]) {
+    assert.throws(() =>
+      resolveGroupedCall(catalog.families, "editor_play", scenario),
+    );
+    assert.throws(() =>
+      resolveGroupedCall(catalog.families, "editor_task", suite),
+    );
+  }
+});
 import { runAgent } from "../src/agent.js";
 import { Document, file, template } from "../src/documents.js";
 import { Studio } from "../src/studio.js";

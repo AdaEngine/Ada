@@ -10,7 +10,7 @@ export function isNumeric(value) {
   return typeof value === "number" || typeof value === "bigint";
 }
 
-function typedValue(draft, integer) {
+export function typedValue(draft, integer) {
   const text = draft.trim().replace("−", "-");
   if (integerText.test(text)) {
     const parsed = parseSceneValue(text);

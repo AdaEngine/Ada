@@ -122,7 +122,8 @@ private final class OffscreenViewportNode: ViewNode, ViewportTabTarget {
     private var updatesWhenWindowInactive: Bool
     private var isRenderingEnabled = true
     private var pressedKeys: [KeyCode: KeyEvent] = [:]
-    private var pressedMouse: MouseEvent?
+    private var pressedButtons: [MouseButton: MouseEvent] = [:]
+    private var pendingWheel: MouseEvent?
     private var activeTouches: [RID: TouchEvent] = [:]
 
     private static weak var currentActiveViewport: OffscreenViewportNode?
@@ -293,15 +294,33 @@ private final class OffscreenViewportNode: ViewNode, ViewportTabTarget {
         )
         localEvent.hasPreciseScrollingDeltas = event.hasPreciseScrollingDeltas
 
-        if event.phase == .began {
-            activateViewport()
-            pressedMouse = localEvent
-        } else if event.phase == .ended || event.phase == .cancelled {
-            pressedMouse = nil
-        }
-
+        trackButton(localEvent)
         viewportRenderer.updateMousePosition(localPosition)
         viewportRenderer.receiveInputEvent(localEvent)
+    }
+
+    private func trackButton(_ event: MouseEvent) {
+        // A trackpad can begin and end a wheel gesture while a button is held.
+        if event.button == .scrollWheel {
+            // The navigation readout outlives a trackpad's .ended. A wheel may only send .changed.
+            // Neither should replace a held pointer button or take keyboard focus.
+            if !updatesWhenWindowInactive {
+                pendingWheel = event.phase == .cancelled ? nil : event
+            }
+            return
+        }
+        guard event.button != .none else {
+            return
+        }
+        switch event.phase {
+        case .began:
+            activateViewport()
+            pressedButtons[event.button] = event
+        case .ended, .cancelled:
+            pressedButtons[event.button] = nil
+        case .changed:
+            break
+        }
     }
 
     override func onTouchesEvent(_ touches: Set<TouchEvent>) {
@@ -384,7 +403,11 @@ private final class OffscreenViewportNode: ViewNode, ViewportTabTarget {
             )
         }
         pressedKeys.removeAll()
-        if let event = pressedMouse {
+        if let pendingWheel {
+            pressedButtons[.scrollWheel] = pendingWheel
+            self.pendingWheel = nil
+        }
+        for event in pressedButtons.values {
             viewportRenderer.receiveInputEvent(
                 MouseEvent(
                     window: event.window,
@@ -395,8 +418,8 @@ private final class OffscreenViewportNode: ViewNode, ViewportTabTarget {
                     time: event.time
                 )
             )
-            pressedMouse = nil
         }
+        pressedButtons.removeAll()
         for touch in activeTouches.values {
             viewportRenderer.receiveInputEvent(
                 TouchEvent(window: touch.window, location: touch.location, phase: .cancelled, time: touch.time, contactID: touch.contactID)

@@ -187,3 +187,34 @@ test("hosted ChatGPT plan settings depend on Cloud capability and follow locale"
     /Продолжить через ChatGPT/,
   );
 });
+
+test("plan usage stays with the composer controls in Create and the editor", () => {
+  const { Composer, studio } = presentation;
+  const previous = studio.chatGPTPlan;
+  try {
+    studio.billingMode = "chatgpt-plan";
+    studio.chatGPTPlan = { connection: { status: "connected" } };
+    for (const home of [true, false]) {
+      for (const [locale, label] of [
+        ["en", "Manage usage"],
+        ["ru", "Управление использованием"],
+      ]) {
+        language = locale;
+        const html = renderToString(React.createElement(Composer, { home }));
+        const footer = html.split('class="composer-footer"')[1];
+        assert.ok(
+          footer.includes(label),
+          "Plan usage belongs in the composer footer",
+        );
+        assert.match(footer, /href="https:\/\/chatgpt\.com\/settings\/usage"/);
+      }
+    }
+    studio.chatGPTPlan.connection = null;
+    assert.doesNotMatch(
+      renderToString(React.createElement(Composer)),
+      /chatgpt\.com\/settings\/usage/,
+    );
+  } finally {
+    studio.chatGPTPlan = previous;
+  }
+});

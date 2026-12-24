@@ -23,15 +23,23 @@ final class EditorWorkspaceResizeState {
     @ObservationIgnored private var dragStart: Float?
 
     func layout(in size: Size, viewModel: EditorViewModel) -> EditorWorkspaceLayout {
-        EditorWorkspaceLayout(
+        let requested: Float
+        if ["animator", "terrain"].contains(viewModel.toolStrip.activeLeftBottomTool) {
+            // Reserve room for the second viewport toolbar when the sidebars squeeze the scene.
+            let fraction: Float = size.width < 1300 ? 0.29 : 0.35
+            let preferred = viewModel.usesAuthoringDock ? min(272, size.height * fraction) : min(animatorHeight, size.height * 0.46)
+            requested = animatorWasResized ? animatorHeight : preferred
+        } else {
+            requested = viewModel.activeOutputTab == "Shader Editor" ? shaderHeight : bottomHeight
+        }
+        return EditorWorkspaceLayout(
             size: size,
             showsLeftPanel: viewModel.showLeftPanel,
             showsRightPanel: viewModel.showRightPanel,
             showsBottomPanel: viewModel.showBottomPanel && !viewModel.performance.isExpanded,
             requestedLeftPanelWidth: leftWidth,
             requestedRightPanelWidth: rightWidth,
-            requestedBottomPanelHeight: viewModel.toolStrip.activeLeftBottomTool == "animator"
-                ? (animatorWasResized ? animatorHeight : min(animatorHeight, max(0, size.height * 0.46))) : (viewModel.activeOutputTab == "Shader Editor" ? shaderHeight : bottomHeight),
+            requestedBottomPanelHeight: requested,
             fallbackLeftPanelWidth: AdaEngineStyleLayoutSpec.projectSidebarWidth,
             fallbackRightPanelWidth: AdaEngineStyleLayoutSpec.inspectorWidth
         )
@@ -63,13 +71,13 @@ final class EditorWorkspaceResizeState {
                 rightWidth = width
             }
         case .bottom:
-            if viewModel.toolStrip.activeLeftBottomTool == "animator" { animatorWasResized = true }
+            if ["animator", "terrain"].contains(viewModel.toolStrip.activeLeftBottomTool) { animatorWasResized = true }
             let start = dragStart ?? before.bottomPanelHeight
             dragStart = start
             let height = start - translation.height
             if height < EditorWorkspaceLayout.minimumBottomPanelHeight {
                 viewModel.showBottomPanel = false
-                if viewModel.toolStrip.activeLeftBottomTool == "animator" {
+                if ["animator", "terrain"].contains(viewModel.toolStrip.activeLeftBottomTool) {
                     animatorHeight = start
                 } else if viewModel.activeOutputTab == "Shader Editor" {
                     shaderHeight = start
@@ -79,7 +87,7 @@ final class EditorWorkspaceResizeState {
                 dragStart = nil
             } else {
                 let adjusted = EditorWorkspaceLayout.clampedBottomPanelHeight(height, in: size)
-                if viewModel.toolStrip.activeLeftBottomTool == "animator" {
+                if ["animator", "terrain"].contains(viewModel.toolStrip.activeLeftBottomTool) {
                     animatorHeight = adjusted
                 } else if viewModel.activeOutputTab == "Shader Editor" {
                     shaderHeight = adjusted

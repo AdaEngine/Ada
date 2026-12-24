@@ -1,0 +1,3 @@
+# Local authorization choices
+
+The existing chatgpt-plan client already guards the popup URL and isolates billing. Extend this contract instead of duplicating settings. The hosted route returns identity only. The development launcher can authenticate the Ada session through Identity and keep private files outside served roots. OpenAI's [local sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) permits variable loopback ports. Reuse issued registration IDs, including on renewal. Use the public [Responses endpoint](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) directly to avoid shared Codex credentials. Verify the issuer's published keys using PyJWT and the installed cryptography library.

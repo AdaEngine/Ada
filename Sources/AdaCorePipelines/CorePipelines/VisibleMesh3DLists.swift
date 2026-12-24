@@ -81,6 +81,11 @@ public struct VisibleMesh3DLists: Resource {
         var decalReceiver: Entity.ID?
         var cast: Bool
         var receive: Bool
+
+        // Flat 3D uses shadowFlags.x for disabled, self-shadowing and receive-only surfaces.
+        var shadowReceiver: Float {
+            receive ? (cast ? 1 : 2) : 0
+        }
     }
 
     private enum MaterialKey: Hashable {
@@ -280,7 +285,7 @@ public struct VisibleMesh3DLists: Resource {
                                 Self.makeTemplate(
                                     material: material,
                                     descriptor: descriptor,
-                                    receivesShadows: sources[sourceIndex].receiveShadows,
+                                    shadowReceiver: batchKey.shadowReceiver,
                                     blended: pbr?.effectiveAlphaMode == .blend,
                                     shadowOnly: isShadowPass
                                 )
@@ -543,7 +548,7 @@ public struct VisibleMesh3DLists: Resource {
         return source.previousTransform * local
     }
 
-    private static func makeTemplate(material: Material, descriptor: VertexDescriptor, receivesShadows: Bool, blended: Bool, shadowOnly: Bool) -> BatchTemplate {
+    private static func makeTemplate(material: Material, descriptor: VertexDescriptor, shadowReceiver: Float, blended: Bool, shadowOnly: Bool) -> BatchTemplate {
         let pbr = material as? PBRMaterial
         if shadowOnly {
             // The shadow vertex shader only reads transform, alpha and fade.
@@ -563,7 +568,7 @@ public struct VisibleMesh3DLists: Resource {
                 hasUV(2) && pbr?.normalTexture != nil ? 1 : 0,
                 descriptor.attributes.containsAttribute(by: MeshDescriptor.tangents.id.name) ? 1 : 0,
             ],
-            shadowFlags: [receivesShadows ? 1 : 0, atmosphere?.fresnelPower ?? 0, atmosphere?.atmosphereIntensity ?? 0, 0],
+            shadowFlags: [shadowReceiver, atmosphere?.fresnelPower ?? 0, atmosphere?.atmosphereIntensity ?? 0, 0],
             blended: blended,
             rank: -1
         )

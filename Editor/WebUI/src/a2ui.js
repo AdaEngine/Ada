@@ -336,8 +336,10 @@ export function receive(records, envelope, owner) {
     };
   } else {
     if (!old) throw new LocalizedError("Create the surface before updating");
+    if (old.storeChoice) throw new LocalizedError("Form is invalid");
     next = structuredClone(old);
     delete next.error;
+    delete next.incomplete;
     if (kind === "deleteSurface") {
       if (Object.keys(v).length !== 1)
         throw new LocalizedError("Invalid deletion");
@@ -388,16 +390,25 @@ export function decodeFences(source, finish = false) {
         fence = "a2ui";
         continue;
       }
-      if (/^\s*```/.test(line)) fence = "code";
+      const code = line.match(/^ {0,3}(`{3,}|~{3,})/);
+      if (code) fence = code[1];
       prose.push(line);
       continue;
     }
-    if (/^\s*```\s*$/.test(line)) {
-      if (fence === "code") prose.push(line);
+    const close = fence === "a2ui" ? "```" : fence;
+    if (
+      line.trim().startsWith(close) &&
+      !line
+        .trim()
+        .slice(close.length)
+        .split("")
+        .some((c) => c !== close[0])
+    ) {
+      if (fence !== "a2ui") prose.push(line);
       fence = null;
       continue;
     }
-    if (fence === "code") {
+    if (fence !== "a2ui") {
       prose.push(line);
       continue;
     }
@@ -412,7 +423,12 @@ export function decodeFences(source, finish = false) {
       }
     }
   }
-  return { prose: prose.join("\n"), frames, errors };
+  return {
+    prose: prose.join("\n"),
+    frames,
+    errors,
+    incomplete: fence === "a2ui",
+  };
 }
 export function actionEnvelope(surface, id) {
   const c = surface.components[id];

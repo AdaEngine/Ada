@@ -1,0 +1,278 @@
+.conversation .chat-message,
+.chat-message .markdown,
+.chat-message .a2ui-control {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.chat-message .markdown {
+  color: #c7cbcd;
+  line-height: 1.55;
+  font-size: 0.88rem;
+}
+.chat-message .markdown :is(h1, h2, h3, h4, h5, h6) {
+  color: #e9e9ed;
+  font-size: 1.04rem;
+  line-height: 1.35;
+  margin: 1.1rem 0 0.45rem;
+}
+.chat-message .markdown :is(h1, h2) {
+  font-size: 1.15rem;
+}
+.chat-message .markdown p {
+  margin: 0.4rem 0;
+  line-height: 1.6;
+  font-size: inherit;
+}
+.chat-message .markdown > :first-child {
+  margin-top: 0;
+}
+.markdown :is(ul, ol) {
+  padding-inline-start: 1.35rem;
+  margin: 0.5rem 0;
+}
+.markdown li {
+  margin: 0.32rem 0;
+}
+.markdown li::marker {
+  color: var(--scene-icon-character);
+}
+.chat-message :is(.markdown, .store-reply) a {
+  color: #b4adff;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.chat-message :is(.markdown, .store-reply) a:hover {
+  color: #e9e9ed;
+}
+.chat-message :is(a, button, select, input, .reply-table):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.markdown :is(kbd, :not(pre) > code) {
+  background: #ffffff09;
+  color: #e9e9ed;
+  padding: 0.06rem 0.29rem;
+  border: 1px solid #ffffff20;
+  border-radius: 0.32rem;
+  font-size: 0.85em;
+}
+.markdown pre code {
+  white-space: pre;
+}
+.reply-table,
+.reply-preview,
+.store-reply .store-list {
+  border: 1px solid #ffffff1a;
+  border-radius: 0.75rem;
+  max-width: 100%;
+  margin: 0.65rem 0;
+}
+.reply-table {
+  overflow: auto;
+}
+.reply-table table {
+  border-spacing: 0;
+  font: inherit;
+  width: 100%;
+  color: #e9e9ed;
+}
+.reply-table :is(td, th) {
+  border-bottom: 1px solid #ffffff12;
+  padding: 0.51rem 0.69rem;
+  text-align: left;
+  overflow-wrap: normal;
+  word-break: normal;
+  min-width: 5rem;
+}
+.reply-table th {
+  color: #c7cbcd;
+  font-weight: 600;
+  background: #ffffff08;
+}
+.reply-table tr:last-child td {
+  border-bottom: none;
+}
+.reply-table tbody tr:hover {
+  background: #ffffff04;
+}
+.reply-preview {
+  padding: 0.8rem;
+  background: #ffffff03;
+}
+.reply-preview figure {
+  margin: 0.45rem 0;
+}
+.reply-preview figcaption,
+.store-reply small,
+.missing-media,
+.media-status {
+  font-size: 0.79rem;
+  line-height: 1.4;
+  color: #b1b2bd;
+}
+.markdown img,
+.store-list img {
+  display: block;
+  max-width: 100%;
+  max-height: 17rem;
+  object-fit: contain;
+  border-radius: 0.48rem;
+  margin: 0.35rem 0;
+}
+.message-author .reply-copy,
+.store-summary .button {
+  padding: 0.32rem 0.46rem;
+  background: #ffffff04;
+  border: 1px solid #ffffff14;
+  font-size: 0.74rem;
+  line-height: 1.2;
+  color: #bdbcc7;
+}
+.message-author .reply-copy {
+  margin-left: auto;
+}
+.message-author .reply-copy:hover,
+.store-summary .button:hover {
+  background: #ffffff12;
+  color: #fff;
+}
+.store-reply .store-list {
+  padding: 0;
+  list-style: none;
+  margin: 0.75rem 0 0.3rem;
+}
+.store-list li,
+.store-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.store-list li {
+  padding: 0.64rem 0.73rem;
+}
+.store-list li + li {
+  border-top: 1px solid #ffffff12;
+}
+.store-thumb {
+  flex: none;
+  width: 3.6rem;
+  min-height: 3.6rem;
+  display: grid;
+  place-items: center;
+  background: #ffffff0b;
+  border-radius: 0.43rem;
+}
+.store-thumb img {
+  width: 3.55rem;
+  height: 3.55rem;
+  margin: 0;
+}
+.store-list .store-audio {
+  display: block;
+}
+.store-list audio {
+  margin-top: 0.4rem;
+  width: 100%;
+  height: 2.55rem;
+}
+.store-list li > div:not(.store-thumb) {
+  min-width: 0;
+  display: grid;
+  gap: 0.18rem;
+}
+.store-list strong {
+  font-weight: 600;
+  font-size: 0.86rem;
+}
+.chat-message .store-list a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  text-decoration: none;
+  width: fit-content;
+}
+.chat-message .store-list a:hover {
+  text-decoration: underline;
+}
+.store-summary {
+  justify-content: space-between;
+}
+.chat-message .a2ui-card {
+  padding: 0.9rem;
+  border-color: #9f8be355;
+}
+.chat-message .a2ui-card header {
+  margin-bottom: 0.75rem;
+  gap: 0.48rem;
+  align-items: baseline;
+}
+.chat-message .a2ui-card header strong {
+  overflow-wrap: anywhere;
+}
+.chat-message .a2ui-card header span {
+  font-size: 0.75rem;
+  color: #c0bbde;
+}
+.chat-message .a2ui-control input,
+.chat-message .a2ui-control select {
+  border-color: #ffffff30;
+  caret-color: white;
+  min-width: 0;
+  max-width: 100%;
+}
+.chat-message .a2ui-control select {
+  cursor: pointer;
+}
+.chat-message .a2ui-control select:enabled:hover {
+  border-color: var(--accent);
+}
+.chat-message .a2ui-control label {
+  font-size: 0.85rem;
+  gap: 0.42rem;
+}
+.chat-message .a2ui-control label:has(input[type="checkbox"]) {
+  flex-wrap: nowrap;
+  cursor: pointer;
+}
+.chat-message .store-choice .a2ui-control .button {
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+}
+.chat-message .a2ui-card .button:disabled {
+  opacity: 0.55;
+}
+.chat-message .a2ui-card .button:enabled:active,
+.message-author .reply-copy:active,
+.store-summary .button:active {
+  filter: brightness(0.85);
+}
+@media (pointer: coarse) {
+  .chat-message :is(.button, select, .a2ui-control label, .store-list a) {
+    min-height: 44px;
+  }
+}
+
+.reply-preview figure img {
+  margin-inline: auto;
+}
+.chat-message .store-choice > strong {
+  font-size: 0.86rem;
+  color: #c0bbde;
+}
+.chat-message .store-choice > p {
+  margin: 0.36rem 0 0;
+}
+.chat-message .message-author .reply-copy,
+.chat-message .store-summary .button {
+  min-height: 1.75rem;
+  height: auto;
+}
+@media (pointer: coarse) {
+  .chat-message .message-author .reply-copy,
+  .chat-message .store-summary .button {
+    min-height: 44px;
+  }
+}

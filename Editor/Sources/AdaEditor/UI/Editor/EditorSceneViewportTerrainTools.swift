@@ -33,7 +33,7 @@ extension EditorSceneViewportModel {
                 guard let self else {
                     return
                 }
-                if !self.cancelActiveMeshTerrainTransform() { self.endTerrainStroke(cancelled: true) }
+                if !self.cancelActiveMeshTerrainTransform() { self.cancelUnreleasedTerrainStroke() }
             }
         )
         refreshMeshTerrainControls()
@@ -41,38 +41,77 @@ extension EditorSceneViewportModel {
             return
         }
         let selection = selectedEditorID
+        let payload = terrainSourceEntity(for: selection)?.components[EditorBuiltInComponentType.terrain3DSource]
+        let generation = terrainEditing.sourceGeneration
+        let authored = payload.flatMap { try? EditorTerrainSourcePayload.decode($0).source }
+        @MainActor func resolve(_ path: String?) -> URL? {
+            guard let path else { return nil }
+            return try? EditorTerrainResource.resolve(path, sourceURL: self.sceneSourceURL, resourceRootURL: context.assetsRoot)
+        }
+        let authoredURL = resolve(authored)
+        // The source component can already point at the next file while the
+        // previous surface is still published. Never pair those two resources.
+        let changedSource = payload != nil && terrainEditing.sourceManifestURL?.path != authoredURL?.path
+        if changedSource {
+            terrainEditing.sourceManifest = nil
+            terrainEditing.sourceManifestURL = nil
+        }
         Task { @MainActor [weak self] in
-            guard let self else {
-                return
-            }
+            guard let self else { return }
             let metadata = try? await context.application.withWorldAccess { () -> (TerrainManifestAsset?, String?) in
-                if let entity = self.terrainSourceEntity(for: selection), let owner = self.runtimeEntity(for: entity.id),
-                    let resources = owner.components[MeshTerrain3DSourceResources.self] {
-                    return (resources.manifest, owner.components[Terrain3DSource.self]?.source)
+                if let entity = self.terrainSourceEntity(for: selection), let owner = self.runtimeEntity(for: entity.id) {
+                    let source = owner.components[Terrain3DSource.self]?.source
+                    guard owner.components[Terrain3DSourceStatus.self]?.isReady == true else { return (nil, source) }
+                    let manifest = owner.components[MeshTerrain3DSourceResources.self]?.manifest ?? owner.components[Terrain3DSourceSurface.self]?.manifest
+                    return (manifest, source)
                 }
                 let hit = self.selectedTerrainSourceHit(for: selection)
                 let source = hit.flatMap { try? EditorTerrainSourcePayload.decode($0.payload).source }
                 return (hit?.surface.manifest, source)
             }
-            guard self.selectedEditorID == selection, self.terrainSourceContext?.application === context.application,
-                self.terrainSourceContext?.assetsRoot == context.assetsRoot else { return }
-            self.terrainEditing.sourceManifest = metadata?.0
-            self.terrainEditing.sourceAssetFolder = metadata?.1.flatMap {
-                try? EditorTerrainResource.resolve($0, sourceURL: context.assetsRoot.appendingPathComponent("scene.ascn"), resourceRootURL: context.assetsRoot)
-                    .deletingLastPathComponent()
+            let runtimeURL = resolve(metadata?.1)
+            let file = payload == nil ? runtimeURL : authoredURL
+            var manifest = !changedSource && file == runtimeURL ? metadata?.0 : nil
+            // A runtime swap can briefly have no published surface. Read just the
+            // immutable manifest, without clearing the selected palette in the meantime.
+            if manifest == nil, let file {
+                manifest = try? await Self.readTerrainPalette(at: file)
             }
-            if let palette = metadata?.0?.materials {
+            guard self.selectedEditorID == selection, self.terrainSourceContext?.application === context.application,
+                  self.terrainSourceContext?.assetsRoot == context.assetsRoot, self.terrainEditing.sourceGeneration == generation,
+                  self.terrainSourceEntity(for: selection)?.components[EditorBuiltInComponentType.terrain3DSource] == payload else { return }
+            self.terrainEditing.sourceManifest = manifest
+            self.terrainEditing.sourceManifestURL = manifest == nil ? nil : file
+            guard let manifest else { return }
+            if let palette = manifest.materials {
                 if !palette.layers.contains(where: { $0.id == self.terrainEditing.sourceLayerID }) {
                     self.terrainEditing.sourceLayerID = palette.fallbackLayerID
                 }
                 self.terrainEditing.usesTextureVariation = palette.layers.allSatisfy { $0.variation.isEnabled }
             }
-            if let first = metadata?.0?.meshPrototypes.first { self.terrainEditing.sourcePrototypeID = first.id }
+            if let first = manifest.meshPrototypes.first,
+               !self.terrainEditing.hasPrototypeSelection || !manifest.meshPrototypes.contains(where: { $0.id == self.terrainEditing.sourcePrototypeID }) {
+                self.terrainEditing.sourcePrototypeID = first.id
+            }
         }
     }
 
-    func makeTerrainSourceCommand(at point: Vector3) -> EditorTerrainStrokeCommand {
-        let points: [TerrainBrushPoint] = [.init(position: point, time: 0), .init(position: point, time: 1 / 60)]
+    @concurrent
+    private static func readTerrainPalette(at file: URL) async throws -> TerrainManifestAsset {
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        let limit = TerrainManifestAsset.maximumEncodedBytes ?? 4 * 1_024 * 1_024
+        guard let data = try handle.read(upToCount: limit + 1), data.count <= limit else {
+            throw EditorTerrainSourceAuthoring.Failure.manifestTooLarge
+        }
+        return try TerrainManifestAsset(data: data)
+    }
+
+    /// Capture the tool before asynchronous picking. Only the hit point is resolved later.
+    func terrainCommandAtPointerDown() -> (Vector3) -> EditorTerrainStrokeCommand {
+        func points(_ point: Vector3) -> [TerrainBrushPoint] {
+            [.init(position: point, time: 0), .init(position: point, time: 1 / 60)]
+        }
         switch terrainEditing.sourceTool {
         case .sculpt:
             let preset = EditorTerrainBrushPreset.all.first { $0.name == terrainEditing.sourcePresetName }
@@ -85,11 +124,14 @@ extension EditorSceneViewportModel {
             }
             var settings = TerrainHeightBrushSettings(operation: preset?.operation ?? operation, radius: terrainEditing.radius, strength: terrainEditing.strength)
             settings.shape = preset?.shape ?? .softRound
-            settings.targetHeight = point.y
             settings.terraceStep = preset?.step ?? 1
             settings.seed = terrainEditing.noise.seed
             settings.noiseAmplitude = terrainEditing.strength
-            return .height(.init(settings: settings, points: points))
+            return { [settings] point in
+                var brush = settings
+                brush.targetHeight = point.y
+                return .height(.init(settings: brush, points: points(point)))
+            }
         case .paint, .erasePaint:
             var settings = TerrainSurfaceBrushSettings(
                 operation: terrainEditing.sourceTool == .paint ? .paintLayer : .eraseLayer,
@@ -97,7 +139,7 @@ extension EditorSceneViewportModel {
                 strength: terrainEditing.strength
             )
             settings.layerID = terrainEditing.sourceLayerID
-            return .surface(.init(settings: settings, points: points))
+            return { [settings] in .surface(.init(settings: settings, points: points($0))) }
         case .scatter, .eraseMeshes:
             var settings = TerrainInstanceBrushSettings(
                 prototypeID: terrainEditing.sourcePrototypeID,
@@ -106,8 +148,14 @@ extension EditorSceneViewportModel {
                 density: Float(terrainEditing.meshDensity)
             )
             settings.seed = terrainEditing.noise.seed
-            settings.minimumDistance = 0.8
-            return .instances(.init(settings: settings, points: points))
+            let start = Float(terrainEditing.fixedSpin) * .pi / 180
+            settings.yawRange = start...(start + Float(terrainEditing.randomSpin) * .pi / 180)
+            settings.heightOffset = Float(terrainEditing.heightOffset)
+            settings.alignToNormal = terrainEditing.alignToNormal
+            settings.minimumDistance = Float(terrainEditing.vegetationSpacing)
+            settings.scaleRange = Float(terrainEditing.vegetationScaleMin)...Float(terrainEditing.vegetationScaleMax)
+            if settings.operation == .paint { settings.slopeRange = 0...Float(terrainEditing.vegetationSlope) }
+            return { [settings] in .instances(.init(settings: settings, points: points($0))) }
         case .add, .subtract:
             let operand: TerrainVolumeOperand
             switch terrainEditing.volumeOperand {
@@ -117,18 +165,23 @@ extension EditorSceneViewportModel {
                 .map { .mesh(assetPath: $0.assetPath, scene: $0.scene) } ?? .primitive(.sphere(radius: 1))
             default: operand = .primitive(.sphere(radius: 1))
             }
-            return .volume(.init(
-                operation: terrainEditing.sourceTool == .add ? .union : .subtract,
-                operand: operand,
-                transform: .init(translation: point, rotation: .identity, scale: Vector3(terrainEditing.radius))
-            ))
+            let add = terrainEditing.sourceTool == .add
+            let scale = Vector3(terrainEditing.radius)
+            return { point in
+                .volume(.init(
+                    operation: add ? .union : .subtract,
+                    operand: operand,
+                    transform: .init(translation: point, rotation: .identity, scale: scale)
+                ))
+            }
         }
     }
 
     private func configureTerrainMaterials(addRules: Bool = true) {
+        guard let manifest = terrainEditing.sourceManifest else { return }
         let variation = TerrainTextureVariation(isEnabled: terrainEditing.usesTextureVariation, seed: terrainEditing.noise.seed)
         guard let palette = EditorTerrainAutoPalette.make(
-            existing: terrainEditing.sourceManifest?.materials,
+            existing: manifest.materials,
             variation: variation,
             addRules: addRules
         ) else {
@@ -136,6 +189,20 @@ extension EditorSceneViewportModel {
             return
         }
         performTerrainResourceCommand(.materials(palette))
+    }
+
+    /// Re-read the entity before importing. A scene edit can invalidate a displayed level.
+    func addTerrainModel(_ choice: TerrainSceneModel, level: Int) -> Bool {
+        guard terrainEditing.isEnabled, !terrainEditing.isSourceBusy, let context = terrainSourceContext,
+            terrainEditing.lastTarget == selectedEditorID, hasTerrainSelection,
+            let entity = sceneModel?.entities.first(where: { $0.id == choice.id }),
+            let current = TerrainSceneModel(entity), let path = choice.levels[level], current.levels[level] == path,
+            let file = try? EditorModelResource.resolve(path, sourceURL: sceneSourceURL, resourceRootURL: context.assetsRoot) else {
+            terrainEditing.sourceFailure = "Check the selected model and its path in the scene."
+            return false
+        }
+        performTerrainResourceCommand(.mesh(file))
+        return true
     }
 
     private func registerTerrainMesh() {
@@ -161,11 +228,12 @@ extension EditorSceneViewportModel {
         guard !terrainEditing.isSourceBusy else {
             return
         }
-        let used = Set(terrainEditing.sourceManifest?.materials?.layers.map(\.id) ?? [])
+        guard let manifest = terrainEditing.sourceManifest else { return }
+        let used = Set(manifest.materials?.layers.map(\.id) ?? [])
         guard let id = (UInt16(0)...UInt16(31)).first(where: { !used.contains($0) }) else {
             return
         }
-        terrainEditing.sourceLayerID = id
+        let source = terrainEditing.sourceManifestURL
         if let file = terrainProjectFile(terrainEditing.textureReference) {
             performTerrainResourceCommand(.texture(file, layerID: id))
             return
@@ -177,6 +245,9 @@ extension EditorSceneViewportModel {
                 self.terrainSourceContext?.assetsRoot == context?.assetsRoot else {
                 return
             }
+            guard self.terrainEditing.sourceManifestURL == source,
+                  let current = self.terrainEditing.sourceManifest,
+                  current.materials?.layers.contains(where: { $0.id == id }) != true else { return }
             self.performTerrainResourceCommand(.texture(file, layerID: id))
         }
     }
@@ -215,6 +286,8 @@ extension EditorSceneViewportModel {
             return
         }
         let selection = selectedEditorID
+        // Explicit commands (including the first model import) have no active brush gesture.
+        terrainEditing.sourceReleaseRequested = true
         terrainEditing.sourceGeneration = UUID()
         let generation = terrainEditing.sourceGeneration
         terrainEditing.isSourceBusy = true
@@ -235,12 +308,12 @@ extension EditorSceneViewportModel {
         }
     }
 
-    private func createTerrainSource() {
+    func createTerrainSource(parentID: String? = nil, backend override: EditorTerrainCreationBackend? = nil) {
         guard !terrainEditing.isSourceBusy, let context = terrainSourceContext, let baseline = sceneModel else {
             return
         }
         let settings = terrainEditing.noise
-        let backend = terrainEditing.creationBackend
+        let backend = override ?? terrainEditing.creationBackend
         terrainEditing.sourceGeneration = UUID()
         let generation = terrainEditing.sourceGeneration
         terrainEditing.isSourceBusy = true
@@ -262,7 +335,7 @@ extension EditorSceneViewportModel {
                     return
                 }
                 var model = baseline
-                let parent = model.entities.first(where: { $0.name == "Environment" })?.id ?? model.addEntity(name: "Environment", parentID: nil).id
+                let parent = parentID ?? model.entities.first(where: { $0.name == "Environment" })?.id ?? model.addEntity(name: "Environment", parentID: nil).id
                 let id = model.addEntity(name: L10n.tr(backend == .mesh ? "Mesh Terrain" : "Terrain"), parentID: parent).id
                 model.addComponent(typeName: EditorBuiltInComponentType.visibility, to: id)
                 guard let index = model.entities.firstIndex(where: { $0.id == id }) else {
@@ -278,6 +351,12 @@ extension EditorSceneViewportModel {
                 }
                 model.editor?.selectedEntity = id
                 self.sceneModel = model
+                if self.terrainEditing.isEnabled, self.terrainEditing.lastTarget != nil {
+                    self.terrainEditing.lastTarget = id
+                    self.terrainEditing.sourceManifest = nil
+                    self.terrainEditing.sourcePrototypeID = 0
+                    self.terrainEditing.hasPrototypeSelection = false
+                }
                 self.selectedEditorID = id
                 self.publishTerrainDocument()
                 meshReceipt = nil
@@ -304,6 +383,29 @@ extension EditorSceneViewportModel {
         for coordinate in storage.resourceCoordinates {
             if let region = try storage.regionAsset(at: coordinate) { regions.append(region) }
         }
-        _ = try await AssetsManager.saveTerrainRegions(regions, manifest: .init(spacing: 1, originX: -64, originZ: -64), at: file.path)
+        let manifest = TerrainManifestAsset(spacing: 1, originX: -64, originZ: -64)
+        _ = try await AssetsManager.saveTerrainRegions(regions, manifest: manifest, at: file.path)
+    }
+}
+
+/// Preserve authored indices even when an intermediate file needs external resources.
+struct TerrainSceneModel {
+    let id: String
+    let name: String
+    let levels: [Int: String]
+
+    init?(_ entity: EditorSceneEntity) {
+        guard let payload = entity.components[EditorBuiltInComponentType.model3DSource],
+            case let .string(base)? = payload["source"] else { return nil }
+        var files = [0: base]
+        if case let .object(lod)? = payload["lod"], case let .array(sources)? = lod["sources"] {
+            for (index, value) in sources.enumerated() {
+                if case let .string(path) = value { files[index + 1] = path }
+            }
+        }
+        levels = files.filter { ["glb", "vox"].contains(URL(fileURLWithPath: $0.value).pathExtension.lowercased()) }
+        guard !levels.isEmpty else { return nil }
+        id = entity.id
+        name = entity.name
     }
 }

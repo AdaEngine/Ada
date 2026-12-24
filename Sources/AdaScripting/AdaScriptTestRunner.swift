@@ -48,7 +48,56 @@ enum AdaScriptTestPrelude {
     extern var __adaTestFactory;
     var __adaTestFailures = [];
 
-    func TestWorld() { return __adaTestFactory.make(); }
+    var __adaTestCooperative = false;
+    var __adaTestFiber = null;
+    var __adaTestPendingWorld = null;
+
+    class __AdaCooperativeTestWorld {
+        var backing = null;
+        func spawn(components) { return backing.spawn(components); }
+        func insert(entity, component) { return backing.insert(entity, component); }
+        func remove(entity, component) { return backing.remove(entity, component); }
+        func despawn(entity) { return backing.despawn(entity); }
+        func has(entity, component) { return backing.has(entity, component); }
+        func read(entity, component, field) { return backing.read(entity, component, field); }
+        func count(component) { return backing.count(component); }
+        func run(ticks) {
+            if (backing.stageRun(ticks)) { __adaTestDrainWorld(backing); }
+        }
+        func runSystem(system, ticks) {
+            if (backing.stageRunSystem(system, ticks)) { __adaTestDrainWorld(backing); }
+        }
+        func advance(seconds) {
+            if (backing.stageAdvance(seconds)) { __adaTestDrainWorld(backing); }
+        }
+    }
+
+    func __adaTestDrainWorld(backing) {
+        while (backing.hasPending()) {
+            __adaTestPendingWorld = backing;
+            Fiber.yield();
+        }
+    }
+
+    func TestWorld() {
+        var nativeWorld = __adaTestFactory.make();
+        if (!__adaTestCooperative) { return nativeWorld; }
+        var world = __AdaCooperativeTestWorld();
+        world.backing = nativeWorld;
+        return world;
+    }
+
+    func __adaTestBeginCooperative(body) {
+        __adaTestCooperative = true;
+        __adaTestFailures = [];
+        __adaTestFiber = Fiber.create(body);
+    }
+
+    func __adaTestResumeCooperative() {
+        __adaTestPendingWorld = null;
+        __adaTestFiber.try();
+        return __adaTestFiber.isDone();
+    }
 
     func __adaTest_expect(location, condition) {
         if (!condition) { __adaTestFailures.push(location + ": expectation failed"); }

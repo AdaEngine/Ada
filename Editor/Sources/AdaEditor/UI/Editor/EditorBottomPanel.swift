@@ -15,13 +15,14 @@ struct EditorBottomPanel: View {
     }
 
     let viewModel: EditorViewModel
+    var showsTabs = true
     @Environment(\.metrics) private var metrics
     @Environment(\.theme) private var theme
     private var compact: Bool { AdaEngineStyleLayoutSpec.usesCompactWorkspace }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if viewModel.activeOutputTab != "Terminal" || EditorDistribution.current != .standalone {
+            if showsTabs && (viewModel.activeOutputTab != "Terminal" || EditorDistribution.current != .standalone) {
                 ScrollView(.horizontal) {
                     HStack(spacing: compact ? 0 : 8) {
                         ForEach(metrics.outputTabs, id: \.self) { tab in
@@ -387,5 +388,76 @@ private struct EditorOutputControlButtonStyle: ButtonStyle {
                 RoundedRectangleShape(cornerRadius: 5)
                     .fill(configuration.state.isHighlighted ? theme.editorColors.surfaceElevated : Color.clear)
             )
+    }
+}
+
+/// The surrounding workspace owns resizing, including the drag-to-collapse gesture.
+struct EditorAuthoringDock: View {
+    let viewModel: EditorViewModel
+    @Environment(\.metrics) private var metrics
+    @Environment(\.theme) private var theme
+    private var tool: String { viewModel.toolStrip.activeLeftBottomTool }
+    private var viewport: EditorSceneViewportModel? {
+        _ = viewModel.inspectorSidebar.numericViewportID
+        return viewModel.inspectorSidebar.numericViewport
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 0) {
+                        tab("Terrain", "\u{E564}", active: tool == "terrain") {
+                            if let viewport { viewModel.showTerrainDock(viewport) }
+                        }.disabled(viewport == nil)
+                        tab("Animation", "\u{E02C}", active: tool == "animator") {
+                            viewModel.openCinematicPanel()
+                        }
+                        ForEach(["Output", "Problems"] + metrics.outputTabs.filter { !["Output", "Problems"].contains($0) }, id: \.self) { name in
+                            tab(name, name == "Output" ? "\u{E89E}" : name == "Problems" ? "\u{E001}" : "",
+                                active: tool != "terrain" && tool != "animator" && viewModel.activeOutputTab == name) {
+                                viewModel.leaveAuthoringTool()
+                                viewModel.toolStrip.activeLeftBottomTool = "build"
+                                viewModel.selectOutputTab(name)
+                            }
+                        }
+                    }
+                }
+                EditorSceneToolbarButton(title: "Close", symbol: "\u{E5CD}", identifier: "AdaEditor.Dock.Close", isSelected: false, compact: true) {
+                    viewModel.showBottomPanel = false
+                }
+            }.frame(height: 32).background(theme.editorColors.surfaceElevated)
+            if tool == "terrain" {
+                if let viewport {
+                    EditorTerrainDockPanel(state: viewport.terrainEditing, onChange: viewport.invalidatePreviewFrame, viewport: viewport) {
+                        viewModel.showBottomPanel = false
+                    }
+                    .id(ObjectIdentifier(viewport))
+                } else {
+                    Text(L10n.tr("Select a terrain")).padding(10)
+                }
+            } else if tool == "animator" {
+                EditorAnimationPanel(viewModel: viewModel)
+            } else {
+                EditorBottomPanel(viewModel: viewModel, showsTabs: false)
+            }
+        }
+        .background(theme.editorColors.background)
+    }
+
+    private func tab(_ title: String, _ symbol: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if !symbol.isEmpty {
+                    Text(symbol).font(AdaEditorMaterialSymbolFont.font(size: 15))
+                }
+                Text(L10n.tr(title)).font(.system(size: 12, weight: .semibold)).fixedSize(horizontal: true, vertical: false)
+            }
+            .foregroundColor(active ? theme.editorColors.text : theme.editorColors.muted)
+            .padding(.horizontal, 12).frame(height: 32)
+        }
+        .buttonStyle(EditorChromeHoverButtonStyle(theme: theme, cornerRadius: 0))
+        .modifier(EditorWorkspaceTabChrome(isSelected: active))
+        .accessibilityIdentifier("AdaEditor.Output.Tab.\(title)")
     }
 }

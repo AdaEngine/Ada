@@ -1,4 +1,5 @@
 @_spi(AdaEngine) import AdaEngine
+@_spi(Internal) import AdaScene
 import Foundation
 
 /// Runs worker edits on a private resource; the caller commits its URI through scene history.
@@ -36,29 +37,33 @@ enum EditorTerrainSourceAuthoring {
         onProgress: @escaping @MainActor @Sendable (Phase) -> Void = { _ in },
         commit: (URL) throws -> Void = { _ in },
         nextCommand: (() -> (command: EditorTerrainStrokeCommand?, finished: Bool))? = nil,
-        onPublished: (Terrain3DSourceSurface) -> Void = { _ in }
+        onPublished: (Terrain3DSourceSurface, URL, TerrainHeightDelta) -> Void = { _, _, _ in },
+        onDiscard: (URL) -> Void = { _ in }
     ) async throws -> URL? {
         try Task.checkCancellation()
-        let (original, loadedSurface) = try await application.withWorldAccess {
+        let (original, loadedSurface, ready) = try await application.withWorldAccess {
             guard owner.world === application.main,
                   let original = owner.components[Terrain3DSource.self],
                   let surface = owner.components[Terrain3DSourceSurface.self],
                   surface.storage === expectedStorage, surface.manifest != nil else { throw Failure.unavailable }
             guard expectedStorage.revision == expectedRevision, isCurrent() else { throw Failure.sourceChanged }
             guard owner.components[Terrain3DHeightEdit.self] == nil, owner.components[Terrain3DSave.self] == nil else { throw Failure.busy }
-            return (original, surface)
+            let status = owner.components[Terrain3DSourceStatus.self]
+            return (original, surface, status?.isReady == true && status?.isPreparing == false && status?.error == nil)
         }
         guard let manifest = loadedSurface.manifest else { throw Failure.unavailable }
         // A completed save can immediately schedule residency/LOD publication. Retain the
         // captured surface and wait for that coherent generation instead of dropping input.
-        let _: Bool = try await wait(application: application, owner: owner, source: original, isCurrent: isCurrent) {
-            guard owner.components[Terrain3DSourceSurface.self]?.storage === expectedStorage,
-                expectedStorage.revision == expectedRevision else { throw Failure.sourceChanged }
-            guard let status = owner.components[Terrain3DSourceStatus.self] else {
-                return nil
+        if !ready {
+            let _: Bool = try await wait(application: application, owner: owner, source: original, isCurrent: isCurrent) {
+                guard owner.components[Terrain3DSourceSurface.self]?.storage === expectedStorage,
+                    expectedStorage.revision == expectedRevision else { throw Failure.sourceChanged }
+                guard let status = owner.components[Terrain3DSourceStatus.self] else {
+                    return nil
+                }
+                if let error = status.error { throw Failure.failed(error) }
+                return status.isReady && !status.isPreparing ? true : nil
             }
-            if let error = status.error { throw Failure.failed(error) }
-            return status.isReady && !status.isPreparing ? true : nil
         }
         let url = try EditorTerrainResource.resolve(
             original.source,
@@ -76,18 +81,40 @@ enum EditorTerrainSourceAuthoring {
             if operation.changesResource {
                 try await EditorTerrainResourceWriter.apply(operation, to: fork, manifest: manifest)
             }
-            try await application.withWorldAccess {
+            // Submit the first live batch in the same frame as the checkpoint.
+            // Re-entering the world between these steps can cost an entire render frame.
+            var firstEdit: Terrain3DHeightEdit?
+            let checkpoint = try await application.withWorldAccess { () throws -> Terrain3DSourceSurface? in
                 try check(owner: owner, source: original, isCurrent: isCurrent)
                 guard expectedStorage.revision == expectedRevision else { throw Failure.sourceChanged }
+                if case .instances = operation, try Terrain3DSourceSystem.beginInstanceCheckpoint(
+                    owner: owner, original: original, destination: fork, expectedStorage: expectedStorage, expectedRevision: expectedRevision
+                ) {
+                    guard let surface = owner.components[Terrain3DSourceSurface.self] else { throw Failure.unavailable }
+                    if let batch = nextCommand?().command {
+                        guard case let .instances(stroke) = batch else { throw Failure.unavailable }
+                        let edit = Terrain3DHeightEdit(storage: surface.storage, brush: stroke)
+                        editID = edit.id
+                        firstEdit = edit
+                        owner.components[Terrain3DHeightEdit.self] = edit
+                    }
+                    return surface
+                }
                 owner.components.remove(Terrain3DSourceStatus.self)
                 owner.components[Terrain3DSource.self] = prepared
+                return nil
             }
-            var surface: Terrain3DSourceSurface = try await wait(application: application, owner: owner, source: prepared, isCurrent: isCurrent) {
-                guard let status = owner.components[Terrain3DSourceStatus.self] else {
-                    return nil
+            var surface: Terrain3DSourceSurface
+            if let checkpoint {
+                surface = checkpoint
+            } else {
+                surface = try await wait(application: application, owner: owner, source: prepared, isCurrent: isCurrent) {
+                    guard let status = owner.components[Terrain3DSourceStatus.self] else {
+                        return nil
+                    }
+                    if let error = status.error { throw Failure.failed(error) }
+                    return status.isReady && !status.isPreparing ? owner.components[Terrain3DSourceSurface.self] : nil
                 }
-                if let error = status.error { throw Failure.failed(error) }
-                return status.isReady && !status.isPreparing ? owner.components[Terrain3DSourceSurface.self] : nil
             }
             if operation.changesResource {
                 try await EditorTerrainAssetFork.verify(url, expected: manifest)
@@ -101,51 +128,65 @@ enum EditorTerrainSourceAuthoring {
             var once = false
             while true {
                 try Task.checkCancellation()
-                let input = nextCommand?() ?? (command: once ? nil : operation, finished: true)
-                guard let batch = input.command else {
-                    if input.finished { break }
-                    try await Task.sleep(for: .milliseconds(16))
-                    continue
-                }
-                once = true
-                onProgress(.applying)
-                    let edit = try await application.withWorldAccess {
+                let edit: Terrain3DHeightEdit
+                if let submitted = firstEdit {
+                    firstEdit = nil
+                    edit = submitted
+                } else {
+                    let input = nextCommand?() ?? (command: once ? nil : operation, finished: true)
+                    guard let batch = input.command else {
+                        if input.finished { break }
+                        try await Task.sleep(for: .milliseconds(16))
+                        continue
+                    }
+                    edit = try await application.withWorldAccess {
                         try check(owner: owner, source: prepared, isCurrent: isCurrent)
-                        let edit: Terrain3DHeightEdit
+                        let request: Terrain3DHeightEdit
                         switch batch {
-                        case let .height(stroke): edit = .init(storage: surface.storage, brush: stroke)
-                        case let .surface(stroke): edit = .init(storage: surface.storage, brush: stroke)
-                        case let .instances(stroke): edit = .init(storage: surface.storage, brush: stroke)
+                        case let .height(stroke): request = .init(storage: surface.storage, brush: stroke)
+                        case let .surface(stroke): request = .init(storage: surface.storage, brush: stroke)
+                        case let .instances(stroke): request = .init(storage: surface.storage, brush: stroke)
                         default: throw Failure.unavailable
                         }
-                        owner.components[Terrain3DHeightEdit.self] = edit
-                        return edit
+                        owner.components[Terrain3DHeightEdit.self] = request
+                        return request
                     }
-                    editID = edit.id
-                    let delta: TerrainHeightDelta = try await wait(application: application, owner: owner, source: prepared, isCurrent: isCurrent) {
-                        guard let status = owner.components[Terrain3DHeightEditStatus.self], status.id == edit.id else {
-                            return nil
-                        }
-                        switch status.phase {
-                        case .pending: return nil
-                        case .applied:
-                            guard let delta = status.delta else { throw Failure.unavailable }
-                            return delta
-                        case .cancelled: throw CancellationError()
-                        case .failed: throw Failure.failed(status.error ?? "Terrain edit failed")
-                        }
-                    }
-                    try await application.withWorldAccess { owner.components.remove(Terrain3DHeightEdit.self) }
-                    editID = nil
-                changed = changed || !delta.changes.isEmpty || !delta.instanceChanges.isEmpty || !delta.surfaceChanges.isEmpty || !delta.maskChanges.isEmpty
-                surface = try await application.withWorldAccess {
-                    guard let value = owner.components[Terrain3DSourceSurface.self] else { throw Failure.unavailable }
-                    return value
                 }
-                onPublished(surface)
+                once = true
+                editID = edit.id
+                onProgress(.applying)
+                let (delta, published): (TerrainHeightDelta, Terrain3DSourceSurface) = try await wait(
+                    application: application, owner: owner, source: prepared, isCurrent: isCurrent
+                ) {
+                    guard let status = owner.components[Terrain3DHeightEditStatus.self], status.id == edit.id else { return nil }
+                    switch status.phase {
+                    case .pending: return nil
+                    case .applied:
+                        guard let delta = status.delta, let value = owner.components[Terrain3DSourceSurface.self] else { throw Failure.unavailable }
+                        if owner.components[Terrain3DHeightEdit.self]?.id == edit.id { owner.components.remove(Terrain3DHeightEdit.self) }
+                        return (delta, value)
+                    case .cancelled: throw CancellationError()
+                    case .failed: throw Failure.failed(status.error ?? "Terrain edit failed")
+                    }
+                }
+                editID = nil
+                changed = changed || !delta.changes.isEmpty || !delta.instanceChanges.isEmpty || !delta.surfaceChanges.isEmpty || !delta.maskChanges.isEmpty
+                surface = published
+                onPublished(surface, fork, delta)
                 if nextCommand == nil { break }
             }
             guard changed else {
+                // A fully occupied dab changes nothing. Rebind the identical
+                // generation before discarding its file so the next dab can start.
+                if checkpoint != nil, original.source == url.path, surface.storage.revision == expectedRevision {
+                    try await EditorTerrainAssetFork.verify(url, expected: manifest)
+                    try await application.withWorldAccess {
+                        try check(owner: owner, source: prepared, isCurrent: isCurrent)
+                        _ = try Terrain3DSourceSystem.beginInstanceCheckpoint(
+                            owner: owner, original: prepared, destination: url, expectedStorage: surface.storage, expectedRevision: expectedRevision
+                        )
+                    }
+                }
                 await cleanup(owner: owner, application: application, original: original, prepared: prepared, fork: fork, editID: nil, save: nil)
                 return nil
             }
@@ -154,9 +195,18 @@ enum EditorTerrainSourceAuthoring {
                 await onProgress(.writing(completed: completed, total: total))
             })
             saveRequest = save
-            try await application.withWorldAccess {
-                try check(owner: owner, source: prepared, isCurrent: isCurrent)
+            // The edit can already be visible while the changed instance cells
+            // are still preparing their meshes. Submitting a save during this
+            // window fails as busy. Check and enqueue at the same world boundary.
+            let _: Bool = try await wait(application: application, owner: owner, source: prepared, isCurrent: isCurrent) {
+                guard let status = owner.components[Terrain3DSourceStatus.self] else { return nil }
+                if let error = status.error { throw Failure.failed(error) }
+                guard status.isReady, !status.isPreparing else { return nil }
+                guard owner.components[Terrain3DSourceSurface.self]?.storage === surface.storage,
+                      surface.storage.revision == save.expectedRevision else { throw Failure.sourceChanged }
+                guard owner.components[Terrain3DSave.self] == nil else { throw Failure.busy }
                 owner.components[Terrain3DSave.self] = save
+                return true
             }
             let _: Bool = try await wait(application: application, owner: owner, source: prepared, isCurrent: isCurrent) {
                 guard let status = owner.components[Terrain3DSaveStatus.self], status.id == save.id else {
@@ -177,6 +227,7 @@ enum EditorTerrainSourceAuthoring {
             }
             return fork
         } catch {
+            onDiscard(fork)
             await cleanup(owner: owner, application: application, original: original, prepared: prepared, fork: fork, editID: editID, save: saveRequest)
             throw error
         }

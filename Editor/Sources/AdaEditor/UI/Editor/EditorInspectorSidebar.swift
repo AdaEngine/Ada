@@ -1,8 +1,10 @@
 @_spi(AdaEngine) import AdaEngine
+import Math
 
 struct EditorInspectorSidebar: View {
     let viewModel: EditorInspectorSidebarViewModel
     var showsTitle = true
+    @Environment(\.sceneAuthor) private var sceneAuthor
 
     @State var activeAssetFieldID: String?
     @State var assetSearchText = ""
@@ -60,6 +62,9 @@ struct EditorInspectorSidebar: View {
                                 Text(selectedEntity.editorID)
                                     .font(.system(size: 11))
                                     .foregroundColor(theme.editorColors.muted)
+                            }
+                            if let author = sceneAuthor, let viewport = viewModel.numericViewport {
+                                authoringTools(author, viewport: viewport, id: selectedEntity.editorID)
                             }
                             if let viewport = viewModel.decalViewport, viewport.decalEditing.enabled || !viewport.decalEditing.entries.isEmpty {
                                 inspectorSection("Decals") { decalInspector(viewport) }
@@ -595,5 +600,263 @@ struct EditorInspectorSidebar: View {
 
     private func shortComponentName(_ componentName: String) -> String {
         componentName.components(separatedBy: ".").last ?? componentName
+    }
+}
+
+extension EditorInspectorSidebar {
+    private func authorButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(L10n.tr(title)).font(.system(size: 12)).fixedSize(horizontal: true, vertical: false).padding(.horizontal, 8).frame(minHeight: 29)
+        }.buttonStyle(EditorFieldButtonStyle(theme: theme))
+            .accessibilityIdentifier("AdaEditor.Author.\(title)")
+    }
+
+    @ViewBuilder
+    private func authoringTools(_ author: EditorViewModel, viewport: EditorSceneViewportModel, id: String) -> some View {
+        if let model = author.workbench.activeSceneDocument?.sceneModel, let entity = model.entities.first(where: { $0.id == id }) {
+            if entity.components[EditorBuiltInComponentType.terrain3DSource] != nil || entity.components[EditorTerrainPayload.typeName] != nil {
+                inspectorSection("Terrain") {
+                    authorButton(viewport.terrainEditing.isEnabled ? "Finish editing" : "Edit Terrain") {
+                        if viewport.terrainEditing.isEnabled {
+                            viewport.setTerrainEditing(false)
+                            if author.usesAuthoringDock { author.showBottomPanel = false }
+                        } else {
+                            viewport.setMeshEditing(false)
+                            viewport.terrainEditing.dockTab = "Sculpt"
+                            viewport.terrainEditing.sourceTool = .sculpt
+                            author.showTerrainDock(viewport)
+                        }
+                    }
+                    if entity.components[EditorBuiltInComponentType.terrain3DSource] != nil {
+                        authorButton("Meshes") {
+                            author.showTerrainDock(viewport, vegetation: true)
+                        }
+                    }
+                }
+                let brush = viewport.terrainEditing
+                if brush.isEnabled, brush.lastTarget == id, brush.dockTab == "Mesh Instancing",
+                   let model = brush.sourceManifest?.meshPrototypes.first(where: { $0.id == brush.sourcePrototypeID }) {
+                    inspectorSection("Meshes") {
+                        HStack(spacing: 10) {
+                            EditorTerrainModelCard(path: model.assetPath, folder: brush.sourceAssetFolder, selected: true)
+                                .id(brush.sourceAssetFolder?.appendingPathComponent(model.assetPath))
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(verbatim: model.assetPath).font(.system(size: 12)).lineLimit(3)
+                                EditorEnumField(
+                                    cases: ["Paint", "Erase"],
+                                    selection: Binding(get: { brush.sourceTool == .eraseMeshes ? "Erase" : "Paint" }, set: { value in
+                                        if brush.sourceStroke != nil || brush.meshSculptPointerActive { brush.sourceActions?.cancel?() }
+                                        brush.sourceTool = value == "Erase" ? .eraseMeshes : .scatter
+                                        viewport.invalidatePreviewFrame()
+                                    }),
+                                    accessibilityID: "AdaEditor.Author.Brush",
+                                    compact: true
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if let payload = entity.components[String(reflecting: ParticleEmitter3D.self)] {
+                inspectorSection("3D Particles") {
+                    HStack(spacing: 4) {
+                        authorButton("Rain") { author.emitterAction("Rain", id: id) }
+                        authorButton("Spray") { author.emitterAction("Spray", id: id) }
+                        authorButton("Dust") { author.emitterAction("Dust", id: id) }
+                    }
+                    HStack(spacing: 4) {
+                        authorButton(payload["isPaused"]?.boolValue == true ? "Resume" : "Pause") { author.emitterAction("Pause", id: id) }
+                        authorButton("Restart") { author.emitterAction("Restart", id: id) }
+                    }
+                    authorButton("Key emission") { author.keyEmitter(id) }
+                }
+            }
+            if entity.components[EditorBuiltInComponentType.camera]?["projection"]?.stringValue == "perspective" {
+                inspectorSection("Camera clip") {
+                    cameraTrack(author, viewport: viewport, model: model, entity: entity)
+                }
+                if let sequence = author.activeCinematic, sequence.poses.contains(where: { $0.camera == id }) {
+                    inspectorSection("Follow") {
+                        followPicker(author, viewport: viewport, model: model, entity: entity, orientation: false)
+                        if sequence.follows?[id] != nil {
+                            followPicker(author, viewport: viewport, model: model, entity: entity, orientation: true)
+                        }
+                    }
+                    if let pose = sequence.poses.first(where: { $0.camera == id && $0.id == author.cinematic.selectedKey }) {
+                        inspectorSection("Selected key") {
+                            EditorCameraKeyFields(author: author, pose: pose, duration: sequence.duration).id(pose.id)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func cameraTrack(_ author: EditorViewModel, viewport: EditorSceneViewportModel, model: EditorSceneModel, entity: EditorSceneEntity) -> some View {
+        if let sequence = author.activeCinematic, sequence.poses.contains(where: { $0.camera == entity.id }) {
+            EditorEnumField(
+                cases: author.cinematics.map(\.id),
+                selection: Binding(get: { sequence.id }, set: { value in
+                    author.cinematic.stop()
+                    author.cinematic.sequenceID = value
+                    author.cinematic.selectedKey = nil
+                    author.cinematic.time = 0
+                    author.cinematic.visibleDuration = nil
+                    author.cinematic.origin = 0
+                }),
+                accessibilityID: "AdaEditor.Author.Clip",
+                labels: Dictionary(author.cinematics.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }),
+                localizesValues: false
+            )
+            if let start = sequence.poses.filter({ $0.camera == entity.id }).map(\.time).min(),
+               let end = sequence.poses.filter({ $0.camera == entity.id }).map(\.time).max(), end > start {
+                clipField("Clip start (s)", value: start, maximum: sequence.duration) { value in
+                    author.editCinematic { draft, _ in try draft.retime(camera: entity.id, start: value, length: end - start) }
+                }
+                clipField("Retime keys (s)", value: end - start, maximum: sequence.duration) { value in
+                    author.editCinematic { draft, _ in try draft.retime(camera: entity.id, start: start, length: value) }
+                }
+            }
+            authorButton("Open timeline") { author.openCameraTrack(entity.id) }
+            authorButton("Key from view") { author.captureCamera(fromView: true) }.disabled(author.cinematic.preview != nil)
+        } else {
+            authorButton("Create clip") {
+                author.openCameraTrack(entity.id)
+                author.insertCinematicPose()
+            }
+        }
+        if let message = author.cinematic.message {
+            Text(message).font(.system(size: 12)).foregroundColor(theme.editorColors.danger)
+        }
+    }
+
+    private func clipField(_ title: String, value: Double, maximum: Double, commit: @escaping (Double) -> Void) -> some View {
+        HStack {
+            Text(L10n.tr(title)).font(.system(size: 12))
+            Spacer()
+            EditorNumericField.bound(title, text: Binding(get: { String(value) }, set: { if let number = Double($0) { commit(number) } }),
+                rule: .init(minimum: 0, maximum: maximum), height: 26).frame(width: 92)
+        }
+    }
+
+    private func followPicker(
+        _ author: EditorViewModel,
+        viewport: EditorSceneViewportModel,
+        model: EditorSceneModel,
+        entity: EditorSceneEntity,
+        orientation: Bool
+    ) -> some View {
+        let choices = model.entities.filter { $0.id != entity.id && $0.enabled }
+        let follow = author.activeCinematic?.follows?[entity.id]
+        let current = orientation ? follow?.orientation : follow?.target
+        let title = orientation ? "Orientation" : "Follow position"
+        var labels = Dictionary(choices.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        if let current, labels[current] == nil { labels[current] = L10n.tr("Missing target") }
+        labels[""] = L10n.tr(orientation ? "World" : "No constraint")
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(L10n.tr(title)).font(.system(size: 12))
+            EditorEnumField(
+                cases: [""] + choices.map(\.id),
+                selection: Binding(get: { current ?? "" }, set: { value in
+                    author.editCinematic { draft, _ in
+                        var next = follow
+                        if orientation {
+                            next?.orientation = value.isEmpty ? nil : value
+                        } else {
+                            next = value.isEmpty ? nil : .init(target: value, orientation: follow == nil ? value : follow?.orientation)
+                        }
+                        try draft.rebind(entity.id, parent: entity.parent, to: next, sample: viewport.authoredMatrix)
+                    }
+                }),
+                accessibilityID: "AdaEditor.Author.\(title)",
+                labels: labels,
+                localizesValues: false
+            )
+            .disabled(orientation && follow == nil)
+        }
+    }
+}
+
+private struct EditorCameraKeyFields: View {
+    typealias Pose = EditorCinematicSequence.Pose
+    let author: EditorViewModel
+    let pose: Pose
+    let duration: Double
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(L10n.tr("Key Time"))
+                Spacer()
+                number("Key Time", String(pose.time), rule: .init(minimum: 0, maximum: duration)) { key, text in
+                    if let value = Double(text) { key.time = value }
+                }.frame(width: 108)
+            }
+            HStack {
+                Text(L10n.tr("Interpolation"))
+                Spacer()
+                EditorEnumField(cases: EditorCinematicSequence.Interpolation.allCases.map(\.rawValue),
+                    selection: Binding(get: { pose.interpolation?.rawValue ?? "linear" }, set: { value in
+                        update { $0.interpolation = .init(rawValue: value) }
+                    }), accessibilityID: "AdaEditor.Cinematic.Interpolation",
+                    labels: ["linear": "Linear", "smooth": "Smooth", "hold": "Hold"]).frame(width: 128)
+            }
+            axes(rotation: false)
+            axes(rotation: true)
+            HStack {
+                Text(L10n.tr("Field of view"))
+                Spacer()
+                number("Field of view", pose.fieldOfView.map { String($0) } ?? "", rule: .init(minimum: 1, maximum: 179, acceptsEmpty: true)) { key, text in
+                    key.fieldOfView = Float(text)
+                }.frame(width: 108)
+            }
+            Button(action: {
+                author.editCinematic { draft, _ in draft.poses.removeAll { $0.id == pose.id } }
+                if author.cinematic.message == nil { author.cinematic.selectedKey = nil }
+            }) {
+                Text(L10n.tr("Delete Key")).frame(height: 27).frame(maxWidth: .infinity)
+            }.buttonStyle(EditorFieldButtonStyle(theme: theme))
+        }.font(.system(size: 12))
+    }
+
+    private func axes(rotation: Bool) -> some View {
+        let title = rotation ? "Rotation (°)" : "Position"
+        let values = components(pose, rotation)
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(L10n.tr(title)).foregroundColor(theme.editorColors.muted)
+            HStack(spacing: 4) {
+                ForEach(Array(values.indices), id: \.self) { i in
+                    number(title, String(values[i]), axis: ["X", "Y", "Z"][i]) { key, text in
+                        guard let value = Float(text), value.isFinite else { return }
+                        var current = components(key, rotation)
+                        guard current.indices.contains(i) else { return }
+                        current[i] = value
+                        let vector = Vector3(current[0], current[1], current[2])
+                        if rotation { key.rotation = Quat.euler(vector * (Float.pi / 180)) }
+                        else { key.position = vector }
+                    }
+                }
+            }
+        }
+    }
+
+    private func components(_ key: Pose, _ rotation: Bool) -> [Float] {
+        let q = key.rotation
+        return rotation ? EditorAnimationTimelineModel.eulerDegrees([q.x, q.y, q.z, q.w]) : [key.position.x, key.position.y, key.position.z]
+    }
+
+    private func number(_ title: String, _ text: String, axis: String? = nil, rule: EditorNumericField.Rule = .init(),
+                        change: @escaping (inout Pose, String) -> Void) -> some View {
+        EditorNumericField.bound(title, text: Binding(get: { text }, set: { value in update { change(&$0, value) } }),
+            axis: axis, rule: rule, context: { pose.id }, height: 26)
+    }
+
+    private func update(_ change: (inout Pose) -> Void) {
+        author.editCinematic { sequence, _ in
+            guard let index = sequence.poses.firstIndex(where: { $0.id == pose.id }) else { throw EditorCinematicSequence.Failure.staleRevision }
+            change(&sequence.poses[index])
+        }
     }
 }

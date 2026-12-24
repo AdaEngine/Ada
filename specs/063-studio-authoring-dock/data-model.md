@@ -1,0 +1,1 @@
+Each scene owns terrain target, mode and model identity, brush settings and timeline window. Navigation never mutates authored data. Only an explicit edit on the selected terrain may start a stroke. Pose orientation remains a quaternion until an angle edit.

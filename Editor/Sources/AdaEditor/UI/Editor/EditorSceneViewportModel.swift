@@ -3,43 +3,9 @@ import Android
 #endif
 @_spi(Internal) import AdaApp
 @_spi(AdaEngine) import AdaEngine
+@_spi(Internal) import AdaScene
 import Foundation
 import Math
-
-enum EditorSceneViewportDisplayMode: String {
-    case twoD = "2D"
-    case threeD = "3D"
-}
-
-enum EditorSceneViewportRenderingMode: String, CaseIterable {
-    case shaded = "Shaded"
-    case wireframe = "Wireframe"
-    case shadedWireframe = "Shaded + Wireframe"
-
-    var debugView: DebugView3D {
-        switch self {
-        case .shaded: .none
-        case .wireframe: .wireframe
-        case .shadedWireframe: .shadedWireframe
-        }
-    }
-}
-
-enum EditorSceneViewportTool: String, CaseIterable {
-    case select = "Select"
-    case translate = "Move"
-    case scale = "Scale"
-    case rotate = "Rotate"
-
-    var shortcut: KeyCode {
-        switch self {
-        case .select: .num1
-        case .translate: .num2
-        case .scale: .num3
-        case .rotate: .num4
-        }
-    }
-}
 
 @MainActor
 final class EditorSceneViewportModel {
@@ -57,10 +23,15 @@ final class EditorSceneViewportModel {
     }
     private(set) var cameraEntityID: Entity.ID?
     private var sceneEnvironmentCameraID: Entity.ID?
-    private var cinematicShot: EditorCinematicSequence.Sample?
-    private var cinematicPlaybackID: UUID?
-    private var cinematicCueTime: Double?
-    private var cinematicSound: [String: AudioPlaybackController] = [:]
+    weak var timelineSource: (any SceneTimelinePreview)?
+
+    var shotFrame: Transform3D?
+    var timelineSample: (time: Double, sequence: String)?
+    var previewedEmission = false
+    var cinematicShot: EditorCinematicSequence.Sample?
+    var cinematicPlaybackID: UUID?
+    var cinematicCueTime: Double?
+    var cinematicSound: [String: AudioPlaybackController] = [:]
     var displayMode: EditorSceneViewportDisplayMode = .twoD
     var renderingMode: EditorSceneViewportRenderingMode = .shaded
     var viewportSize: Size = .zero
@@ -147,7 +118,14 @@ final class EditorSceneViewportModel {
     var selectedEditorID: String? {
         didSet {
             decalEditing.sync(ownerID: selectedEditorID, model: sceneModel)
-            if selectedEditorID != oldValue, terrainEditing.isEnabled { refreshTerrainSourceControls() }
+            if selectedEditorID != oldValue, terrainEditing.isEnabled {
+                let leavingTarget = terrainEditing.lastTarget.map { selectedEditorID != $0 } ?? (selectedEditorID != nil && !hasTerrainSelection)
+                if terrainEditing.dockTab != "Joining", leavingTarget {
+                    setTerrainEditing(false)
+                } else {
+                    refreshTerrainSourceControls()
+                }
+            }
         }
     }
     var showsEntityMarkers = false
@@ -263,6 +241,16 @@ final class EditorSceneViewportModel {
     private var onLocomotionInspectorChanged: ((String, EditorLocomotionInspectorState) -> Void)?
     var onDocumentContentChanged: ((String) -> Void)?
     private(set) var onTransformChanged: ((String, EditorComponentPayload) -> Void)?
+    var navigation = EditorViewportNavigation()
+    var allowsFlightAdjustment = true
+
+    func endNavigationGesture() {
+        navigation.clearReading()
+        navigation.setBoost(false)
+        isThreeDRotating = false
+        lastMousePosition = nil
+        pressedKeys.removeAll()
+    }
 
     private struct TransformDrag {
         var editorID: String
@@ -294,6 +282,8 @@ final class EditorSceneViewportModel {
         let contentChanged = self.sceneContent != sceneContent
         let contextChanged = (replacesDocument && contentChanged) || sceneSourceURL != sourceURL || sceneResourceRootURL != resourceRootURL
         if contextChanged {
+            endNavigationGesture()
+            navigation = EditorViewportNavigation()
             csgPreview.clear()
             csgTargets = [:]
             meshEditing.cancelGesture()
@@ -329,7 +319,6 @@ final class EditorSceneViewportModel {
         if runtimeChanged {
             _ = cancelActiveMeshTerrainTransform()
             if !supersedingHistory { endTerrainStroke(cancelled: true) }
-            terrainEditing.hover = nil
             meshEditing.cancelGesture()
         }
         cancelTransformInspectorUpdate()
@@ -388,6 +377,9 @@ final class EditorSceneViewportModel {
             world?.removeEntity(entityID, recursively: true)
         }
         depthGridEntityIDs.removeAll()
+        if let world, let cameraEntityID, world.getResource(TerrainPreviewCamera.self)?.id == cameraEntityID {
+            world.removeResource(TerrainPreviewCamera.self)
+        }
         world = nil
         csgPreview.clear()
         csgTargets.removeAll()
@@ -398,12 +390,10 @@ final class EditorSceneViewportModel {
         sceneEnvironmentCameraID = nil
         entitiesByEditorID.removeAll()
         editorIDsByEntityID.removeAll()
-        pressedKeys.removeAll()
-        lastMousePosition = nil
+        endNavigationGesture()
         mouseDownPosition = nil
         transformDrag = nil
         isTwoDPanning = false
-        isThreeDRotating = false
         lastTouchPosition = nil
         touchDownPosition = nil
         hoveredGizmoHandle = nil
@@ -615,12 +605,10 @@ final class EditorSceneViewportModel {
         isPresentationActive = active
         invalidatePreviewFrame()
         if !active {
-            endTerrainStroke(cancelled: true)
+            endNavigationGesture()
+            cancelUnreleasedTerrainStroke()
             endTransformDrag(cancelled: true)
-            pressedKeys.removeAll()
             isTwoDPanning = false
-            isThreeDRotating = false
-            lastMousePosition = nil
             lastTouchPosition = nil
             touchDownPosition = nil
             lastPinchScale = nil
@@ -729,16 +717,14 @@ final class EditorSceneViewportModel {
 
         endTransformDrag(cancelled: true)
         hoveredGizmoHandle = nil
+        endNavigationGesture()
         displayMode = mode
         if mode == .twoD { setMeshEditing(false) }
-        endTerrainStroke(cancelled: true)
-        terrainEditing.hover = nil
+        cancelUnreleasedTerrainStroke()
         if let world {
             EditorSceneViewportDepthGrid.setVisibility(mode == .threeD, entityIDs: depthGridEntityIDs, in: world)
         }
-        lastMousePosition = nil
         isTwoDPanning = false
-        isThreeDRotating = false
         applyCamera()
     }
 
@@ -787,7 +773,7 @@ final class EditorSceneViewportModel {
         var didChange = advancePerspectiveTransition(deltaTime: deltaTime)
         if updateTerrainStroke(deltaTime: deltaTime) { didChange = true }
         if depthGridEntityIDs.isEmpty, let world, unsafe RenderEngine.shared != nil {
-            depthGridEntityIDs = EditorSceneViewportDepthGrid.install(in: world, isVisible: displayMode == .threeD)
+            depthGridEntityIDs = EditorSceneViewportDepthGrid.install(in: world, isVisible: displayMode == .threeD && cinematicShot == nil)
             didChange = !depthGridEntityIDs.isEmpty || didChange
         }
         // SceneView creates its camera after the scene-loading callback. Bind it
@@ -799,8 +785,7 @@ final class EditorSceneViewportModel {
         if displayMode == .threeD, transformDrag == nil {
             let movement = movementVector()
             if movement.squaredLength > 0 {
-                let speedMultiplier: Float = pressedKeys.contains(.shift) ? 4 : 1
-                let speed = deltaTime * 8 * speedMultiplier
+                let speed = deltaTime * navigation.effectiveSpeed
                 threeDPosition += movement.normalized * speed
                 didChange = true
             }
@@ -809,7 +794,7 @@ final class EditorSceneViewportModel {
         if didChange {
             applyCamera()
         }
-        return didChange
+        return updateTerrainHover() || didChange
     }
 
     var perspectiveTransitionProgress: Float {
@@ -1012,6 +997,9 @@ extension EditorSceneViewportModel {
     }
 
     func handleKeyEvent(_ event: KeyEvent) -> Bool {
+        let shifted = event.keyCode == .shift ? event.status == .down : event.modifiers.contains(.shift) || pressedKeys.contains(.shift)
+        navigation.setBoost(shifted)
+        if event.keyCode == .escape, event.status == .down { navigation.clearReading() }
         switch event.status {
         case .down:
             if event.keyCode == .escape, cancelMeshPlacement() {
@@ -1037,8 +1025,12 @@ extension EditorSceneViewportModel {
                 onCancelAnnotation?()
                 return true
             }
-            if event.keyCode == .escape, terrainEditing.stroke != nil || terrainEditing.isSourceBusy {
+            if event.keyCode == .escape, terrainEditing.stroke != nil || terrainEditing.sourceStroke != nil || terrainEditing.meshSculptPointerActive || terrainEditing.isSourceBusy {
                 endTerrainStroke(cancelled: true)
+                return true
+            }
+            if event.keyCode == .escape, terrainEditing.isEnabled {
+                setTerrainEditing(false)
                 return true
             }
             if event.keyCode == .escape, transformDrag != nil {
@@ -1072,8 +1064,24 @@ extension EditorSceneViewportModel {
                 return true
             }
         }
+        if terrainEditing.usesBrush, event.button == .right || event.button == .scrollWheel {
+            if event.phase == .cancelled {
+                terrainEditing.clearHover()
+            } else {
+                terrainEditing.hoverPointer = event.mousePosition
+            }
+        }
+        if event.phase == .cancelled {
+            if event.button == .right { endNavigationGesture() } else { navigation.clearReading() }
+        }
         if event.button == .scrollWheel {
+            if event.phase == .cancelled {
+                return true
+            }
             return terrainEditing.stroke != nil || terrainEditing.sourceStroke != nil || transformDrag != nil || handleScroll(event)
+        }
+        if isThreeDRotating, event.button != .right, event.phase == .began || event.phase == .ended {
+            return true
         }
         if decalEditing.isPlacing, displayMode == .threeD, !isThreeDRotating, !pressedKeys.contains(.space),
            event.button == .none || event.button == .left {
@@ -1179,6 +1187,7 @@ extension EditorSceneViewportModel {
             guard event.button == .right else {
                 return event.button == .left
             }
+            if case .travel = navigation.visible() { navigation.clearReading() }
             isThreeDRotating = true
             lastMousePosition = event.mousePosition
             return true
@@ -1468,8 +1477,20 @@ extension EditorSceneViewportModel {
                 zoom2D(by: event.scrollDelta.y)
             }
         case .threeD:
-            let speedMultiplier: Float = event.modifierKeys.contains(.shift) ? 4 : 1
-            threeDPosition += front3D * event.scrollDelta.y * speedMultiplier
+            if !allowsFlightAdjustment || cinematicShot != nil || isImmersive {
+                threeDPosition += front3D * event.scrollDelta.y * (event.modifierKeys.contains(.shift) ? 4 : 1)
+                applyCamera()
+                return true
+            }
+            let distance = navigation.scroll(
+                event.scrollDelta.y,
+                adjustingSpeed: isThreeDRotating,
+                boosted: event.modifierKeys.contains(.shift) || pressedKeys.contains(.shift)
+            )
+            guard distance != 0 else {
+                return true
+            }
+            threeDPosition += front3D * distance
             applyCamera()
         }
 
@@ -1580,32 +1601,6 @@ extension EditorSceneViewportModel {
         applyCamera()
     }
 
-    func rotate3D(by delta: Vector2) {
-        threeDYaw += delta.x * 0.008
-        threeDPitch = min(1.45, max(-1.45, threeDPitch - delta.y * 0.008))
-        applyCamera()
-    }
-
-    func advancePerspectiveTransition(deltaTime: Float) -> Bool {
-        let target: Float = displayMode == .threeD ? 1 : 0
-        guard perspectiveBlend != target else {
-            return false
-        }
-
-        let step = max(0, deltaTime) / 0.5
-        if target > perspectiveBlend {
-            perspectiveBlend = min(target, perspectiveBlend + step)
-        } else {
-            perspectiveBlend = max(target, perspectiveBlend - step)
-        }
-        return true
-    }
-
-    var smoothPerspectiveBlend: Float {
-        let value = min(max(perspectiveBlend, 0), 1)
-        return value * value * (3 - 2 * value)
-    }
-
     func movementVector() -> Vector3 {
         var movement = Vector3.zero
         let front = front3D
@@ -1633,39 +1628,20 @@ extension EditorSceneViewportModel {
         return movement
     }
 
-    var front3D: Vector3 {
-        Vector3(
-            Math.sin(threeDYaw) * Math.cos(threeDPitch),
-            Math.sin(threeDPitch),
-            Math.cos(threeDYaw) * Math.cos(threeDPitch)
-        )
-        .normalized
-    }
-
-    var right3D: Vector3 {
-        Vector3(Math.cos(threeDYaw), 0, -Math.sin(threeDYaw)).normalized
-    }
-
-    var up3D: Vector3 {
-        front3D.cross(right3D).normalized
-    }
-
     func applyCamera() {
         invalidatePreviewFrame()
-        guard !isImmersive else {
-            return
-        }
-        guard let cameraEntity = cameraEntity() else {
-            return
-        }
-
         guard
+            !isImmersive, let cameraEntity = cameraEntity(),
             var camera = cameraEntity.components[Camera.self],
             var transform = cameraEntity.components[Transform.self]
         else {
             return
         }
+        if let world, world.getResource(TerrainPreviewCamera.self)?.id != cameraEntity.id {
+            world.insertResource(TerrainPreviewCamera(id: cameraEntity.id))
+        }
 
+        let sceneCamera = sceneEnvironmentCameraID.flatMap { world?.getEntityByID($0) }
         if let shot = cinematicShot, let world, let id = entitiesByEditorID[shot.camera],
            let owner = world.getEntityByID(id), var source = owner.components[Camera.self], var pose = owner.components[Transform.self] {
             if let key = shot.pose {
@@ -1673,7 +1649,9 @@ extension EditorSceneViewportModel {
                 pose.rotation = key.rotation.normalized
                 if let fov = key.fieldOfView { source.fieldOfViewDegrees = fov }
             }
-            if let parent = sceneModel?.entities.first(where: { $0.id == shot.camera })?.parent,
+            if let shotFrame, shot.pose != nil {
+                pose = Transform(matrix: shotFrame * pose.matrix)
+            } else if let parent = sceneModel?.entities.first(where: { $0.id == shot.camera })?.parent,
                let matrix = previewMatrix(for: parent) { pose = Transform(matrix: matrix * pose.matrix) }
             source.projection.updateView(width: max(1, viewportSize.width), height: max(1, viewportSize.height))
             camera.projection = source.projection
@@ -1684,13 +1662,14 @@ extension EditorSceneViewportModel {
             cameraEntity.components += pose
             let graph: RenderGraph.Label = source.fieldOfViewDegrees > 0 ? .main3D : .main2D
             cameraEntity.components += owner.components[CameraRenderGraph.self] ?? CameraRenderGraph(subgraphLabel: graph, inputSlot: "view")
-            cameraEntity.components += owner.components[Environment3D.self] ?? Environment3D()
+            cameraEntity.components += owner.components[Environment3D.self] ?? sceneCamera?.components[Environment3D.self] ?? Environment3D()
+            EditorSceneViewportDepthGrid.setVisibility(false, entityIDs: depthGridEntityIDs, in: world)
             return
         }
         let state = cameraState(for: viewportSize)
         camera.projection = state.projection
         transform = state.transform
-        let sceneCamera = sceneEnvironmentCameraID.flatMap { world?.getEntityByID($0) }
+        camera.clearFlags = .solid
         camera.backgroundColor = sceneCamera?.components[Camera.self]?.backgroundColor ?? Color.fromHex(0x15181D)
         let effect = smoothPerspectiveBlend == 0 ? sceneCamera?.components[Camera.self]?.postEffect : nil
         do {
@@ -1714,46 +1693,8 @@ extension EditorSceneViewportModel {
         environment.screenSpaceReflection.isEnabled = environment.screenSpaceReflection.isEnabled && smoothPerspectiveBlend > 0
         cameraEntity.components += environment
         if let world {
+            EditorSceneViewportDepthGrid.setVisibility(displayMode == .threeD, entityIDs: depthGridEntityIDs, in: world)
             EditorSceneViewportDepthGrid.centerGrid(at: threeDPosition, entityIDs: depthGridEntityIDs, in: world)
-        }
-    }
-
-    func updateCinematicPreview(_ preview: EditorCinematicViewModel.Preview?, assets: URL?) throws {
-        if cinematicPlaybackID != preview?.playbackID {
-            for player in cinematicSound.values { player.stop() }
-            cinematicSound.removeAll()
-            if cinematicPlaybackID != nil { _ = reloadSceneRuntimeIfReady() }
-            cinematicPlaybackID = preview?.playbackID
-            cinematicCueTime = nil
-        }
-        let defaultCamera = sceneModel.flatMap(EditorCinematicSequence.defaultCamera(in:))
-        cinematicShot = preview.flatMap { $0.sequence.sample(at: $0.time, fallbackCamera: defaultCamera) }
-        applyCamera()
-        guard let preview, preview.playbackID != nil, let world else {
-            return
-        }
-        let cues = preview.sequence.cues(after: cinematicCueTime, through: preview.time)
-        cinematicCueTime = preview.time
-        for cue in cues {
-            guard let id = entitiesByEditorID[cue.entity], let entity = world.getEntityByID(id) else { continue }
-            if cue.kind == .sound {
-                guard let assets, let sound = entity.components[AudioSource.self], sound.source.hasPrefix("@res://") else { continue }
-                let root = assets.resolvingSymlinksInPath().standardizedFileURL
-                let url = root.appendingPathComponent(String(sound.source.dropFirst(7))).resolvingSymlinksInPath().standardizedFileURL
-                guard url.path.hasPrefix(root.path + "/") else { throw EditorCinematicSequence.Failure.missingBinding(cue.entity) }
-                cinematicSound[cue.entity]?.stop()
-                let player = try AudioServer.preparePreview(from: Data(contentsOf: url))
-                player.volume = sound.volume
-                player.setLoop(sound.loops)
-                player.play()
-                cinematicSound[cue.entity] = player
-            } else {
-                try EditorCinematicPlayback.perform(cue, on: entity, in: world)
-            }
-        }
-        if preview.ended {
-            for player in cinematicSound.values { player.stop() }
-            cinematicSound.removeAll()
         }
     }
 

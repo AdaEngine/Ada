@@ -1,6 +1,15 @@
 import AdaECS
 import Foundation
 
+/// Optional adapter for a project renderer that replaces the normal ECS terrain pass.
+/// Each batch replaces the listed cells. Keep it until the saved checkpoint arrives
+/// in the scene document or the editor withdraws the stroke.
+@_spi(Internal)
+public protocol TerrainInstancePreview: AnyObject {
+    @MainActor func previewInstances(ownerID: String, checkpoint: URL, surface: Terrain3DSourceSurface, cells: [TerrainInstanceCellChange])
+    @MainActor func discardInstancePreview(checkpoint: URL)
+}
+
 /// Saves dirty resident and hidden regions to the loaded source's native manifest.
 /// Capture after a completed edit. Removal cancels an unpublished save; a committed save still reports success.
 public struct Terrain3DSave: Component, Sendable {
@@ -139,6 +148,45 @@ extension Terrain3DSourceSystem {
         return true
     }
 
+    /// Adopt a verified, private sibling manifest before an editor instance stroke.
+    /// The old storage remains immutable for undo. Unchanged tiles, query indices,
+    /// prototype resources and colliders stay published until the stroke changes them.
+    @_spi(Internal)
+    public static func beginInstanceCheckpoint(
+        owner: Entity,
+        original: Terrain3DSource,
+        destination: URL,
+        expectedStorage: TerrainHeightStorage,
+        expectedRevision: UInt64
+    ) throws -> Bool {
+        guard owner.components[Terrain3DSource.self] == original,
+              var state = owner.components[TerrainSourceState.self],
+              saveIsCoherent(original, state: state, owner: owner),
+              state.storage === expectedStorage, state.revision == expectedRevision,
+              state.saveJob == nil, owner.components[Terrain3DSave.self] == nil,
+              state.diagnostic == nil, state.failedLoad == nil,
+              var residency = state.residency, residency.transactionPins.isEmpty,
+              let surface = owner.components[Terrain3DSourceSurface.self], surface.storage === expectedStorage,
+              destination.isFileURL, destination.path != original.source,
+              destination.deletingLastPathComponent().standardizedFileURL == URL(fileURLWithPath: original.source).deletingLastPathComponent().standardizedFileURL
+        else { return false }
+        let storage = try expectedStorage.snapshotForBrush(expectedRevision: expectedRevision)
+        residency.cache = try residency.cache.editingCopy(at: destination.path)
+        var checkpoint = original
+        checkpoint.source = destination.path
+        state.attempted = checkpoint
+        state.publishedSettings = checkpoint
+        state.key = TerrainSourceKey(checkpoint)
+        state.residency = residency
+        state.storage = storage
+        owner.components[TerrainSourceState.self] = state
+        owner.components[Terrain3DSourceSurface.self] = .init(
+            storage: storage, queries: surface.queries, manifest: surface.manifest, residentRegionCount: surface.residentRegionCount
+        )
+        owner.components[Terrain3DSource.self] = checkpoint
+        return true
+    }
+
     static func saveIsCoherent(_ source: Terrain3DSource, state: TerrainSourceState?, owner: Entity) -> Bool {
         guard let state, let storage = state.storage else {
             return false
@@ -163,7 +211,7 @@ extension Terrain3DSourceSystem {
             if state.saveJob === job { state.saveJob = nil }
             owner.components[TerrainSourceState.self] = state
             if let surface = owner.components[Terrain3DSourceSurface.self], surface.storage === job.snapshot.storage {
-                owner.components[Terrain3DSourceSurface.self] = .init(storage: surface.storage, queries: surface.queries, manifest: cache.manifest)
+                owner.components[Terrain3DSourceSurface.self] = .init(storage: surface.storage, queries: surface.queries, manifest: cache.manifest, residentRegionCount: surface.residentRegionCount)
             }
         }
         if owner.components[Terrain3DSaveStatus.self]?.id == job.request.id || owner.components[Terrain3DSave.self]?.id == job.request.id {

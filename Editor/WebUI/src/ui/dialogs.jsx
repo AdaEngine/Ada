@@ -2,7 +2,7 @@ import { contractPolicy, changeContractPolicy } from "../adascript-drafts.js";
 import { AssistantConnection } from "./assistant-connection.jsx";
 import React from "react";
 import { studio } from "./state.js";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon, Mark, Button, act, entityIcon } from "./controls.jsx";
 import { t, currentLanguage } from "../localization.js";
 import { chatGPTUsageURL } from "../chatgpt-plan.js";
@@ -37,7 +37,160 @@ function Modal({ title, onClose, children }) {
     </div>
   );
 }
-function ChatGPTPlanSettings({ plan, disabled }) {
+function LocalPlanSettings({ plan, disabled, picker }) {
+  const [change, setChange] = useState(false);
+  const panel = useRef(null);
+  const connection = plan.connection;
+  const connected = connection?.status === "connected";
+  const waiting = plan.phase === "authorize";
+  const welcome = connected && plan.firstConnection && !plan.error;
+  const lastPhase = useRef(plan.phase);
+  useEffect(() => {
+    if (
+      lastPhase.current &&
+      !plan.busy &&
+      document.activeElement === document.body
+    )
+      panel.current?.querySelector("select:enabled,button:enabled")?.focus();
+    lastPhase.current = plan.phase;
+  }, [plan.phase]);
+  const acknowledge = () => {
+    plan.dismissConfirmation();
+    requestAnimationFrame(() =>
+      panel.current?.querySelector("select:enabled")?.focus(),
+    );
+  };
+  const signIn = (fresh, registration) => {
+    setChange(false);
+    void plan.connect(window, fresh, registration);
+  };
+  return (
+    <div ref={panel} className="local-plan" aria-live="polite">
+      {plan.error && (
+        <p role="alert" className="fine-print">
+          {plan.error.message}
+        </p>
+      )}
+      {plan.busy ? (
+        <>
+          <p className="fine-print">
+            {waiting
+              ? t("Waiting for ChatGPT…")
+              : plan.phase === "disconnect"
+                ? t("Disconnecting ChatGPT…")
+                : t("Checking ChatGPT connection…")}
+          </p>
+          {waiting && (
+            <button className="button" onClick={() => plan.cancel()}>
+              {t("Cancel")}
+            </button>
+          )}
+        </>
+      ) : welcome ? (
+        <>
+          <p className="fine-print">
+            {t(
+              "Your ChatGPT plan is connected. Manage usage in ChatGPT settings.",
+            )}
+          </p>
+          <button className="button primary" onClick={acknowledge}>
+            {t("Got it")}
+          </button>
+        </>
+      ) : change || !connected ? (
+        <>
+          <p className="fine-print">
+            {change
+              ? t(
+                  "Your current account stays connected until you finish signing in.",
+                )
+              : t(
+                  "Use your ChatGPT plan for assistant requests. Ada AI credits stay untouched.",
+                )}
+          </p>
+          {connection?.alternatives?.map(({ id, account }) => (
+            <button
+              key={id}
+              className="button"
+              disabled={disabled}
+              onClick={() => signIn(false, id)}
+            >
+              {t("Continue with ChatGPT")} · {account}
+            </button>
+          ))}
+          <button
+            className="button plan-sign-in"
+            disabled={disabled}
+            onClick={() => signIn(change)}
+          >
+            {t("Continue with ChatGPT")}
+          </button>
+          {change ? (
+            <button className="button" onClick={() => setChange(false)}>
+              {t("Cancel")}
+            </button>
+          ) : (
+            connection?.registered && (
+              <button
+                className="button"
+                disabled={disabled}
+                onClick={() => signIn(true)}
+              >
+                {t("Change ChatGPT account")}
+              </button>
+            )
+          )}
+        </>
+      ) : (
+        <>
+          <p className="fine-print">
+            <strong>{t("Connected")}</strong> · {connection.account}
+          </p>
+          {picker}
+          <div className="chatgpt-plan-actions">
+            {plan.error && (
+              <button
+                className="button"
+                disabled={disabled}
+                onClick={() => plan.refresh()}
+              >
+                {t("Try again")}
+              </button>
+            )}
+            <a
+              className="button"
+              href={chatGPTUsageURL}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t("Manage usage")}
+            </a>
+            <button
+              className="button"
+              disabled={disabled}
+              onClick={() => setChange(true)}
+            >
+              {t("Change ChatGPT account")}
+            </button>
+            <button
+              className="button"
+              disabled={disabled}
+              onClick={() => plan.disconnect()}
+            >
+              {t("Disconnect")}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ChatGPTPlanSettings({ plan, disabled, picker }) {
+  if (plan.local)
+    return (
+      <LocalPlanSettings plan={plan} disabled={disabled} picker={picker} />
+    );
   const connection = plan.connection;
   const connected = connection?.status === "connected";
   const limited = connection?.status === "limited";
@@ -168,9 +321,15 @@ export function ProjectSettings() {
 }
 
 function Settings() {
+  const trigger = useRef(globalThis.document?.activeElement);
   function close() {
     studio.settings = false;
     studio.emit();
+    requestAnimationFrame(() => {
+      const target = trigger.current;
+      if (target?.isConnected && target !== document.body) target.focus();
+      else document.querySelector(".model-picker")?.focus();
+    });
   }
   return (
     <Modal title={t("Your assistant")} onClose={close}>

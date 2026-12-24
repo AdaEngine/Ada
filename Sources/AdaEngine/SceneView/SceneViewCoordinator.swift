@@ -31,6 +31,75 @@ public struct SceneViewFrameReuse: Resource {
 /// Resolution hysteresis for editable 3D previews. Ignore a single camera cut.
 /// Keep the full layout size separate so picking and overlay coordinates stay stable.
 struct SceneViewNavigationResolution {
+    private var policy: SceneViewQuality?
+    private var step = 8
+    private var lastPublication: ContinuousClock.Instant?
+    private var samples = 0
+    private var total = 0.0
+    private var beforeReduction: (cost: Double, step: Int)?
+    private var navigationStep = 8
+    private var fastWindows = 0
+    private var limitedUntil: ContinuousClock.Instant?
+    private var nextAdjustment: ContinuousClock.Instant?
+
+    mutating func configure(_ value: SceneViewQuality?) {
+        guard value != policy else { return }
+        self = .init()
+        policy = value
+        step = value?.steps.upperBound ?? 8
+    }
+
+    mutating func resetSamples() {
+        lastPublication = nil
+        beforeReduction = nil
+        nextAdjustment = nil
+        limitedUntil = nil
+        fastWindows = 0
+        samples = 0
+        total = 0
+    }
+
+    // Sample completed images, never a UI tick or an empty slot. Test one step
+    // before sacrificing more resolution on a CPU- or refresh-limited view.
+    mutating func published(at now: ContinuousClock.Instant) {
+        guard let policy, policy.mode != .cinematic, reduced else { return }
+        defer { lastPublication = now }
+        guard let previous = lastPublication, now > previous, now - previous < .milliseconds(100),
+              nextAdjustment.map({ now >= $0 }) ?? true else { return }
+        let duration = Double((now - previous).components.attoseconds) * 1e-18
+        // A good average can conceal regularly missed deadlines. Give late
+        // images more weight but don't let a single upload dominate the window.
+        let budget = policy.frameBudget
+        let cost = min(duration, 2 * budget)
+        total += cost + max(0, cost - budget) * 2
+        samples += 1
+        guard samples >= 48 else { return }
+        let mean = total / Double(samples)
+        samples = 0
+        total = 0
+        let range = policy.steps
+        let oldStep = step
+        // Compare with the last measured size. Native can be just as fast on
+        // a refresh-limited display, even if the target is 90 or 120 Hz.
+        if let baseline = beforeReduction, mean > baseline.cost * 0.96, mean > budget * 1.02 {
+            step = baseline.step
+            limitedUntil = now + .seconds(8)
+            beforeReduction = nil
+        } else if mean > budget * 1.02, step > range.lowerBound,
+                  limitedUntil.map({ now >= $0 }) ?? true {
+            beforeReduction = (mean, step)
+            step = step == 8 ? min(step - 1, navigationStep) : step - 1
+        } else {
+            beforeReduction = nil
+            fastWindows = mean < budget * 0.65 ? fastWindows + 1 : 0
+            if fastWindows >= 4 { step = min(range.upperBound, step + 1) }
+        }
+        if oldStep != step {
+            fastWindows = 0
+            nextAdjustment = now + .milliseconds(650)
+        }
+    }
+
     private var lastMovement: ContinuousClock.Instant?
     private(set) var reduced = false
 
@@ -42,6 +111,22 @@ struct SceneViewNavigationResolution {
     }
 
     mutating func target(for size: SizeInt, at now: ContinuousClock.Instant) -> SizeInt {
+        if let policy {
+            if reduced, let lastMovement, now - lastMovement >= .milliseconds(450) {
+                reduced = false
+                resetSamples()
+                step = policy.steps.upperBound
+            }
+            guard size.width > 0, size.height > 0 else { return size }
+            // Only try the established navigation pixel budget after measuring
+            // sustained pressure at native resolution.
+            if step == 8 {
+                let ratio = (1_600_000 / (Double(size.width) * Double(size.height))).squareRoot()
+                navigationStep = min(8, max(policy.steps.lowerBound, Int((ratio * 8).rounded())))
+            }
+            guard step != 8 else { return size }
+            return SizeInt(width: max(1, (size.width * step + 4) / 8), height: max(1, (size.height * step + 4) / 8))
+        }
         guard reduced, let lastMovement, now - lastMovement < .milliseconds(450) else {
             reduced = false
             return size
@@ -274,6 +359,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
         hostWorlds = nil
         standaloneTickInFlight = false
         navigation = .init()
+        spareSlots.removeAll()
         layoutSize = .zero
         currentSize = .zero
         scaleFactor = 1
@@ -331,7 +417,11 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
             return
         }
         applyPendingSizeIfReady()
-        if navigation.reduced, pendingResize == nil {
+        let quality = editingQuality
+        let wasConfigured = hasEditingQuality
+        hasEditingQuality = quality != nil
+        navigation.configure(quality)
+        if (navigation.reduced || hasEditingQuality || wasConfigured), pendingResize == nil {
             let target = navigation.target(for: layoutSize, at: resizeClock())
             if target != currentSize { applyRenderSize(target) }
         }
@@ -361,6 +451,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
             return
         }
         isRenderingEnabled = enabled
+        navigation.resetSamples()
         appWorlds?.isHostedUpdateSuspended = !enabled
     }
 
@@ -448,6 +539,13 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
 
     // MARK: - Private
 
+    private var hasEditingQuality = false
+    private var editingQuality: SceneViewQuality? {
+        guard !useSceneCameras, let world = appWorlds?.main,
+              cameraEntity?.components[CameraRenderGraph.self]?.subgraphLabel == .main3D else { return nil }
+        return world.getResource(SceneViewQualitySource.self)?.read(aspect: Float(layoutSize.width) / Float(max(1, layoutSize.height)))
+    }
+
     private func updateSceneContent(in world: World) {
         guard isRenderingEnabled, hasCalledSetup, !isShutdown else {
             return
@@ -460,7 +558,8 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
             let transform = cameraEntity.components[Transform.self], transform != previousPose {
             cameraEntity.components += GlobalTransform(matrix: transform.matrix)
             // Studio opts in via its edit-preview resource. Never resize Play or authored cameras.
-            if !useSceneCameras, world.getResource(SceneViewFrameReuse.self) != nil,
+            let legacy = world.getResource(SceneViewQualitySource.self) == nil && world.getResource(SceneViewFrameReuse.self) != nil
+            if !useSceneCameras, (hasEditingQuality || legacy),
                cameraEntity.components[CameraRenderGraph.self]?.subgraphLabel == .main3D {
                 navigation.recordMovement(at: resizeClock())
             }
@@ -537,12 +636,18 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     }
 
     private func applySize(_ size: SizeInt, scaleFactor: Float) {
+        navigation.resetSamples()
+        spareSlots.removeAll()
+        renderTexturePool.removeAll()
         layoutSize = size
         self.scaleFactor = scaleFactor
         applyRenderSize(navigation.target(for: size, at: resizeClock()))
     }
 
     private func applyRenderSize(_ size: SizeInt) {
+        if Self.tracesInput {
+            print("[viewport-latency]", Time.absolute, "resolution", size.width, size.height, "layout", layoutSize.width, layoutSize.height)
+        }
         currentSize = size
         rebuildRenderTexturePool(size: size, scaleFactor: scaleFactor)
 
@@ -629,8 +734,18 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
         1 + 2 * max(1, unsafe RenderEngine.configurations.maxFramesInFlight)
     }
 
+    // Only pool idle slots. In-flight and still displayed surfaces retain their own lifetime.
+    private var spareSlots: [RenderTexture] = []
+    private var spareSize = SizeInt.zero
+
     private func rebuildRenderTexturePool(size: SizeInt, scaleFactor: Float) {
-        renderTexturePool = (0..<Self.renderTexturePoolSize)
+        let reused = hasEditingQuality && size == spareSize ? spareSlots : []
+        spareSlots.removeAll()
+        if hasEditingQuality, let old = renderTexturePool.first {
+            spareSize = old.size
+            spareSlots = renderTexturePool.filter { !isDisplayUnavailable($0) && $0 !== targetRenderTexture }
+        }
+        renderTexturePool = reused + (reused.count..<Self.renderTexturePoolSize)
             .map { index in
                 let texture = RenderTexture(
                     size: size,
@@ -699,6 +814,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
             if queuesCompletedFrames { break }
         }
         if didPublish {
+            if hasEditingQuality { navigation.published(at: resizeClock()) }
             traceInput("publish", texture: frontRenderTexture)
             completedFrameCount += 1
             present?()
