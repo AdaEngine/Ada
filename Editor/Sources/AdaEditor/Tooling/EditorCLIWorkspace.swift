@@ -347,7 +347,11 @@ final class EditorCLIWorkspaceServer {
                 return .init(result: try EditorCinematicCommands.run(request.action, arguments: request.arguments, workspace: workspace))
             } catch { return .init(error: error.localizedDescription) }
         case (EditorCLIWorkspace.projectCommandGroup, _):
+            #if os(macOS) || os(Windows)
             return EditorCLIProjectCommands.handle(request, in: workspace)
+            #else
+            return .init(error: "Studio project commands are available on macOS and Windows.")
+            #endif
         case ("projects", "close"):
             #if os(macOS) || os(Windows)
             guard !workspace.workbench.openDocuments.contains(where: \.isDirty) else {
