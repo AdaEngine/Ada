@@ -6,6 +6,7 @@ enum EditorSettingsPage {
     static let runtimeEntry = "RUNTIME ENTRY"
     static let movieMaker = "MOVIE MAKER"
     static let editorDisplay = "EDITOR DISPLAY"
+    static let graphics = "GRAPHICS"
     static let studioTools = "STUDIO TOOLS"
     static let blenderMCP = "BLENDER MCP"
     static let localMCP = "LOCAL MCP SERVERS"
@@ -30,7 +31,10 @@ extension EditorSettingsWindowViewModel {
     func pages(in section: EditorSettingsSection) -> [String] {
         switch section {
         case .general:
-            let globalPages = ["ADA CLOUD", EditorSettingsPage.language, "APPEARANCE", EditorSettingsPage.editorDisplay]
+            var globalPages = ["ADA CLOUD", EditorSettingsPage.language, "APPEARANCE", EditorSettingsPage.editorDisplay]
+            #if os(Windows) || os(macOS)
+            globalPages.insert(EditorSettingsPage.graphics, at: 3)
+            #endif
             return editorViewModel == nil ? globalPages : globalPages + ["EDITOR FONT", "SYNTAX APPEARANCE"]
         case .buildExport:
             return EditorBuildPlatform.allCases.map(\.rawValue)

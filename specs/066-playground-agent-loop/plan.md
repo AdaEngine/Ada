@@ -1,0 +1,7 @@
+# Local agent host plan
+
+Use the approved 066 behavior and the existing 061 local plan bridge. Build a standalone SwiftPM executable pinned to the tested portable package. Give each accepted turn its own supervised process and explicit channel. Exchange bounded JSON lines with the launcher. Route model requests through the same token owner, using the existing streaming response decoder and tool schema validation. Keep one active operation per connection, project and conversation. Correlate each callback with a single-use ticket. Terminate on EOF, cancellation, deadline or disconnect.
+
+Use the actual Sloppy RuntimeSystem with a restricted provider and native tool delegate. Budget instructions, goal, images, schemas, selected history and tool results. The only tools are browser capabilities. The browser sends the initial goal once, handles validated callbacks using the existing approval and editing paths, and supplies revision-bound evidence. Keep other provider loops intact. Retain scoped pending Store IDs and reload the validated catalog for follow-ups. Do not copy a project to the host filesystem.
+
+Verify the Swift executable in Ubuntu WSL, bridge fixtures with controlled model streams, Node and Chrome. Compare repeated context against the existing algorithm on a synthetic replay. Exercise cancellation, isolation, limits, authorization and history. Update StudioWeb and its existing DocC navigation and offline guide with prerequisites, a two-turn example and rollback. Validate using the contribution workflow and independent review.

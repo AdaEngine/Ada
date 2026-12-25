@@ -38,6 +38,10 @@ extension EditorSceneViewportModel {
                         let path = file.resolvingSymlinksInPath().standardizedFileURL.path
                         guard path.hasPrefix(root + "/") else { throw EditorTerrainSourceAuthoring.Failure.sourceChanged }
                         self.sceneModel?.entities[index].components[EditorBuiltInComponentType.terrain3DSource]?["source"] = .string("@res://" + path.dropFirst(root.count + 1))
+                        if self.selectedEditorID == editorID {
+                            self.terrainEditing.sourceManifestURL = file
+                            if case let .texture(_, layerID) = command { self.terrainEditing.sourceLayerID = layerID }
+                        }
                         self.publishTerrainDocument()
                         self.refreshTerrainSourceControls()
                     })

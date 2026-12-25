@@ -1,0 +1,190 @@
+{
+  "version": 8,
+  "families": [
+    {
+      "name": "editor_task",
+      "actions": [
+        {
+          "name": "test",
+          "description": "Run the current revision's saved AdaScript @test suite locally. Results include pass/fail, locations and assertion diagnostics. Optionally select tests by name.",
+          "plan": false,
+          "approval": false,
+          "bindings": {
+            "web": "editor_script_tests"
+          },
+          "schema": {
+            "type": "object",
+            "properties": {
+              "filter": {
+                "type": "string",
+                "maxLength": 120
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "editor_play",
+      "actions": [
+        {
+          "name": "run_scenario",
+          "description": "Replay keyboard, mouse or touch input in fresh isolated Play. Check live state at named snapshots. Use t in seconds or clock=ticks with tick in every step. Pointer coordinates are normalized to the game surface. Use capture only if images are supported.",
+          "plan": false,
+          "approval": false,
+          "bindings": {
+            "web": "editor_play_run_scenario"
+          },
+          "schema": {
+            "type": "object",
+            "properties": {
+              "clock": {
+                "type": "string",
+                "enum": [
+                  "time",
+                  "ticks"
+                ]
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 160,
+                "maximum": 1280
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 160,
+                "maximum": 1280
+              },
+              "watch": {
+                "type": "object",
+                "properties": {
+                  "entities": { "type": "array", "maxItems": 24, "items": { "type": "string" } },
+                  "components": { "type": "array", "maxItems": 24, "items": { "type": "string" } }
+                }
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "t": {
+                      "type": "number"
+                    },
+                    "tick": {
+                      "type": "integer"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "phase": {
+                      "type": "string",
+                      "enum": [
+                        "down",
+                        "up"
+                      ]
+                    },
+                    "snapshot": {
+                      "type": "string"
+                    },
+                    "capture": {
+                      "type": "string"
+                    },
+                    "pointer": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "mouse",
+                            "touch"
+                          ]
+                        },
+                        "phase": {
+                          "type": "string",
+                          "enum": [
+                            "down",
+                            "move",
+                            "up"
+                          ]
+                        },
+                        "x": {
+                          "type": "number"
+                        },
+                        "y": {
+                          "type": "number"
+                        },
+                        "button": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 2
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "phase",
+                        "x",
+                        "y"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 100
+              },
+              "assertions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "checkpoint": {
+                      "type": "string"
+                    },
+                    "entity": {
+                      "type": "string"
+                    },
+                    "component": {
+                      "type": "string"
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "equals": {
+                      "type": [
+                        "number",
+                        "string",
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "exists": {
+                      "type": "boolean"
+                    },
+                    "near": {
+                      "type": "number"
+                    },
+                    "tolerance": {
+                      "type": "number"
+                    },
+                    "lessThan": {
+                      "type": "number"
+                    },
+                    "greaterThan": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "checkpoint",
+                    "entity"
+                  ]
+                },
+                "maxItems": 24
+              }
+            },
+            "required": [
+              "steps"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

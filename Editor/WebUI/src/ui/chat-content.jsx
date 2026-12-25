@@ -1,56 +1,44 @@
+import { storeChoice, storeStale } from "../store-replies.js";
 import { t } from "../localization.js";
 import React from "react";
-import { decodeFences, resolve, failures } from "../a2ui.js";
+import { resolve, failures } from "../a2ui.js";
 import { studio } from "./state.js";
 import { identity } from "../chat.js";
 import { Button, act } from "./controls.jsx";
-function Inline({ text }) {
-  return text
-    .split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
-    .map((part, i) =>
-      part.startsWith("**") ? (
-        <strong key={i}>{part.slice(2, -2)}</strong>
-      ) : part.startsWith("`") ? (
-        <code key={i}>{part.slice(1, -1)}</code>
-      ) : (
-        part
-      ),
-    );
-}
-export function Markdown({ text = "", interactive = false }) {
-  const prose = interactive ? decodeFences(text, true).prose : text,
-    blocks = prose.split(/(```[^\n]*\n[\s\S]*?```)/g);
-  return (
-    <div className="markdown">
-      {blocks.map((block, i) =>
-        block.startsWith("```") ? (
-          <pre key={i}>
-            <code>{block.replace(/^```[^\n]*\n/, "").replace(/```$/, "")}</code>
-          </pre>
-        ) : (
-          block
-            .split(/\n\s*\n/)
-            .filter(Boolean)
-            .map((p, j) =>
-              /^#{1,4} /.test(p) ? (
-                <h3 key={`${i}-${j}`}>
-                  <Inline text={p.replace(/^#{1,4} /, "")} />
-                </h3>
-              ) : (
-                <p key={`${i}-${j}`}>
-                  <Inline text={p} />
-                </p>
-              ),
-            )
-        ),
-      )}
-    </div>
-  );
-}
+export { Markdown } from "./rich-reply.jsx";
 export function A2UICard({ surface }) {
   const s = studio,
     r = surface;
+  if (r.storeChoice && r.status === "submitted") {
+    const labels = Object.values(r.components)
+      .filter(
+        (c) =>
+          c.component === "Toggle" &&
+          (r.data.preset === "all" ||
+            (r.data.preset === "custom"
+              ? r.data[c.id]
+              : c.id === "item" + r.data.preset)),
+      )
+      .map((c) => c.label);
+    return (
+      <section className="a2ui-card store-choice">
+        <strong>{t("Sent")}</strong>
+        <p>{t("Selected: {0}", labels.join(", "))}</p>
+      </section>
+    );
+  }
+  const stale = storeStale(s, r) && r.status === "ready";
+  let choiceError = "";
+  if (r.storeChoice && !stale && r.status === "ready") {
+    try {
+      storeChoice(s, r);
+    } catch (error) {
+      choiceError = error.message;
+    }
+  }
   const disabled =
+    r.incomplete ||
+    stale ||
     s.running ||
     r.owner !== identity(s) ||
     ["receiving", "submitting", "submitted", "cancelled", "failed"].includes(
@@ -102,6 +90,7 @@ export function A2UICard({ surface }) {
         );
         break;
       case "Toggle":
+        if (r.storeChoice && r.data.preset !== "custom") return null;
         control = (
           <label>
             <input
@@ -177,6 +166,7 @@ export function A2UICard({ surface }) {
               disabled={
                 disabled ||
                 errors.length > 0 ||
+                !!choiceError ||
                 (s.session.mode === "plan" && event.name.startsWith("editor."))
               }
               onClick={act(() => s.submitSurface(r.id, r.generation, id))}
@@ -201,9 +191,14 @@ export function A2UICard({ surface }) {
     );
   };
   return (
-    <section className="a2ui-card" aria-label={t("Interactive card {0}", r.id)}>
+    <section
+      className={r.storeChoice ? "a2ui-card store-choice" : "a2ui-card"}
+      aria-label={t("Interactive card {0}", r.id)}
+    >
       <header>
-        <strong>{r.id}</strong>
+        <strong>
+          {r.storeChoice ? t("What should we add to the scene?") : r.id}
+        </strong>
         <span>
           {
             {
@@ -218,6 +213,12 @@ export function A2UICard({ surface }) {
         </span>
       </header>
       {render("root")}
+      {stale && (
+        <p className="field-error">{t("Review this Store selection again.")}</p>
+      )}
+      {choiceError && r.data.preset && (
+        <p className="field-error">{choiceError}</p>
+      )}
       {r.error && (
         <p className="field-error" role="status">
           {r.error}
@@ -228,36 +229,42 @@ export function A2UICard({ surface }) {
           {t("Select the original agent to use this card.")}
         </p>
       )}
-      <footer>
-        {["failed", "cancelled"].includes(r.status) && r.components.root && (
+      {(!r.storeChoice ||
+        r.status === "failed" ||
+        r.status === "cancelled") && (
+        <footer>
+          {!r.incomplete &&
+            ["failed", "cancelled"].includes(r.status) &&
+            r.components.root && (
+              <Button
+                disabled={s.running || r.owner !== identity(s)}
+                onClick={act(() => s.restoreSurface(r.id, r.generation))}
+              >
+                {t("Restore card")}
+              </Button>
+            )}
           <Button
-            disabled={s.running || r.owner !== identity(s)}
-            onClick={act(() => s.restoreSurface(r.id, r.generation))}
+            icon="code"
+            disabled={
+              s.running ||
+              r.owner !== identity(s) ||
+              !["ready", "submitted"].includes(r.status)
+            }
+            onClick={act(() => s.exportSurface(r.id, r.generation))}
           >
-            {t("Restore card")}
+            {t("Open .ui")}
           </Button>
-        )}
-        <Button
-          icon="code"
-          disabled={
-            s.running ||
-            r.owner !== identity(s) ||
-            !["ready", "submitted"].includes(r.status)
-          }
-          onClick={act(() => s.exportSurface(r.id, r.generation))}
-        >
-          {t("Open .ui")}
-        </Button>
-        {r.lastApplication && (
-          <Button
-            icon="undo"
-            disabled={disabled}
-            onClick={act(() => s.undoSurface(r.id, r.generation))}
-          >
-            {t("Undo application")}
-          </Button>
-        )}
-      </footer>
+          {r.lastApplication && (
+            <Button
+              icon="undo"
+              disabled={disabled}
+              onClick={act(() => s.undoSurface(r.id, r.generation))}
+            >
+              {t("Undo application")}
+            </Button>
+          )}
+        </footer>
+      )}
     </section>
   );
 }

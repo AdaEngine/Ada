@@ -1,4 +1,5 @@
 @_spi(AdaEngine) import AdaEngine
+@_spi(Internal) import AdaScene
 import Foundation
 import Math
 
@@ -41,11 +42,13 @@ extension EditorSceneViewportModel {
             guard !terrainEditing.isSourceBusy else {
                 return true
             }
-            terrainEditing.sourceHoverTask?.cancel()
             terrainEditing.sourceGeneration = UUID()
             let generation = terrainEditing.sourceGeneration
             terrainEditing.isSourceBusy = true
             terrainEditing.sourceReleaseRequested = false
+            let selected = selectedEditorID
+            let locked = terrainSourceEntity(for: selected)?.id
+            let commandAtHit = terrainCommandAtPointerDown()
             terrainEditing.sourceStatus = "Preparing terrain stroke…"
             terrainEditing.sourceTask = Task { @MainActor [weak self] in
                 guard let self else {
@@ -57,6 +60,9 @@ extension EditorSceneViewportModel {
                     guard !Task.isCancelled, self.terrainEditing.sourceGeneration == generation else {
                         return
                     }
+                    guard self.selectedEditorID == selected || (locked != nil && self.terrainEditing.sourceReleaseRequested), locked == nil || locked == hit?.editorID else {
+                        return
+                    }
                     guard let hit else {
                         let released = self.terrainEditing.sourceReleaseRequested
                         self.terrainEditing.isSourceBusy = false
@@ -64,8 +70,10 @@ extension EditorSceneViewportModel {
                         if released { self.endTerrainStroke() }
                         return
                     }
-                    self.terrainEditing.sourceManifest = hit.surface.manifest
-                    let command = self.makeTerrainSourceCommand(at: hit.point)
+                    if self.terrainEditing.lastTarget == nil, let manifest = hit.surface.manifest {
+                        self.terrainEditing.sourceManifest = manifest
+                    }
+                    let command = commandAtHit(hit.point)
                     let lastPoint = self.terrainEditing.pointer.flatMap { self.sourceTerrainPoint(at: $0, hit: hit) } ?? hit.point
                     self.terrainEditing.sourceStroke = .init(
                         hit: hit,
@@ -87,20 +95,6 @@ extension EditorSceneViewportModel {
                         self.terrainEditing.sourceStatus = "Terrain stroke could not be saved. Try again."
                     }
                 }
-            }
-        } else if !terrainEditing.isSourceBusy {
-            terrainEditing.sourceHoverTask?.cancel()
-            terrainEditing.sourceHoverTask = Task { @MainActor [weak self] in
-                guard let self else {
-                    return
-                }
-                let hit = try? await context.application.withWorldAccess { self.preferredSourceTerrainHit(at: point) }
-                guard !Task.isCancelled, !self.terrainEditing.isSourceBusy else {
-                    return
-                }
-                self.terrainEditing.hover = hit.map { .init(editorID: $0.editorID, point: $0.point, matrix: $0.matrix, storage: $0.surface.storage, queries: $0.surface.queries) }
-                    ?? self.terrainHit(at: point, lockedTo: nil)
-                self.terrainEditing.brushRevision &+= 1
             }
         }
         return true
@@ -135,7 +129,7 @@ extension EditorSceneViewportModel {
         terrainEditing.sourceGeneration = UUID()
         let generation = terrainEditing.sourceGeneration
         terrainEditing.sourceTask?.cancel()
-        terrainEditing.sourceHoverTask?.cancel()
+        terrainEditing.clearHover()
         terrainEditing.sourceStroke = nil
         terrainEditing.sourceReleaseRequested = true
         if let task = terrainEditing.sourceTask {
@@ -155,6 +149,7 @@ extension EditorSceneViewportModel {
             return owner
         }
         let brush = TerrainHeightBrushStroke(settings: .init(operation: .raise), points: [.init(position: hit.point, time: 0), .init(position: hit.point, time: 1 / 60)])
+        let preview = timelineSource as? any TerrainInstancePreview
         _ = try await EditorTerrainSourceAuthoring.applyHeightStroke(
             to: owner,
             application: context.application,
@@ -181,6 +176,10 @@ extension EditorSceneViewportModel {
                 let path = fork.resolvingSymlinksInPath().standardizedFileURL.path
                 guard path.hasPrefix(root.path + "/") else { throw EditorTerrainSourceAuthoring.Failure.sourceChanged }
                 self.sceneModel?.entities[index].components[EditorBuiltInComponentType.terrain3DSource]?["source"] = .string("@res://" + path.dropFirst(root.path.count + 1))
+                if self.selectedEditorID == hit.editorID {
+                    self.terrainEditing.sourceManifestURL = fork
+                    if case let .texture(_, layerID) = command { self.terrainEditing.sourceLayerID = layerID }
+                }
                 self.publishTerrainDocument()
                 self.refreshTerrainSourceControls()
                 if let model = self.sceneModel { self.onSelectionChanged?(self.selectedEntityViewModel(editorID: self.selectedEditorID, model: model)) }
@@ -197,10 +196,14 @@ extension EditorSceneViewportModel {
                 self.terrainEditing.sourceStroke = stroke
                 return (self.terrainCommand(stroke.command, with: points), false)
             } : nil,
-            onPublished: { [weak self] surface in
+            onPublished: { [weak self] surface, checkpoint, delta in
                 self?.terrainEditing.sourceStroke?.hit.surface = surface
                 self?.terrainEditing.brushRevision &+= 1
-            }
+                if case .instances = command, !delta.instanceChanges.isEmpty {
+                    preview?.previewInstances(ownerID: hit.editorID, checkpoint: checkpoint, surface: surface, cells: delta.instanceChanges)
+                }
+            },
+            onDiscard: { preview?.discardInstancePreview(checkpoint: $0) }
         )
     }
 
@@ -214,7 +217,9 @@ extension EditorSceneViewportModel {
     }
 
     private func isCurrentSourceStroke(_ hit: EditorTerrainEditingState.SourceHit, generation: UUID) -> Bool {
-        terrainEditing.sourceGeneration == generation && terrainEditing.usesBrush && displayMode == .threeD
+        terrainEditing.sourceGeneration == generation
+            && (terrainEditing.sourceReleaseRequested || (terrainEditing.isEnabled && displayMode == .threeD
+                && (terrainSourceEntity(for: selectedEditorID)?.id ?? hit.editorID) == hit.editorID))
             && entitiesByEditorID[hit.editorID] == hit.ownerID
             && sceneModel?.entities.first(where: { $0.id == hit.editorID })?.components[EditorBuiltInComponentType.terrain3DSource] == hit.payload
     }
@@ -233,7 +238,7 @@ extension EditorSceneViewportModel {
         if terrainEditing.sourceFailure == nil, terrainEditing.sourceStatus != "Terrain stroke could not be saved. Try again." { terrainEditing.sourceStatus = nil }
     }
 
-    private func preferredSourceTerrainHit(at point: Point) -> EditorTerrainEditingState.SourceHit? {
+    func preferredSourceTerrainHit(at point: Point) -> EditorTerrainEditingState.SourceHit? {
         guard let source = sourceTerrainHit(at: point) else {
             return nil
         }
@@ -247,15 +252,23 @@ extension EditorSceneViewportModel {
     }
 
     func terrainSourceEntity(for editorID: String?) -> EditorSceneEntity? {
-        guard let editorID else { return nil }
+        guard let editorID else {
+            return nil
+        }
         return sceneModel?.entities.first { $0.id == editorID && $0.components[EditorBuiltInComponentType.terrain3DSource] != nil }
     }
 
     func isMeshTerrainSource(for editorID: String?) -> Bool {
-        guard let entity = terrainSourceEntity(for: editorID) else { return false }
+        guard let entity = terrainSourceEntity(for: editorID) else {
+            return false
+        }
         if let owner = runtimeEntity(for: entity.id) {
-            if owner.components[MeshTerrain3DSourceSurface.self] != nil { return true }
-            if owner.components[Terrain3DSourceSurface.self] != nil { return false }
+            if owner.components[MeshTerrain3DSourceSurface.self] != nil {
+                return true
+            }
+            if owner.components[Terrain3DSourceSurface.self] != nil {
+                return false
+            }
         }
         return entity.components[String(reflecting: MeshTerrain3DIdentity.self)] != nil
     }

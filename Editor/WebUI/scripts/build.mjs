@@ -9,8 +9,15 @@ import { starterAssets } from "./starter-assets.mjs";
 import { publishStore } from "./store-pack.mjs";
 import { starterAssetFile } from "../src/playground-starter.js";
 await mkdir("dist", { recursive: true });
-await agentResources("dist");
+// A local WebUI checkout may target a player exported from another checkout.
+// Validate the full agent contract against that checkout in this case too.
+const agentRoot =
+  process.argv[2] === "--dev-agent-root" ? resolve(process.argv[3]) : undefined;
+await agentResources("dist", agentRoot);
 await publishStore("dist");
+await cp("assets/kenney-prototype", "dist/kenney-prototype", {
+  recursive: true,
+});
 await writeFile(
   `dist/${starterAssetFile}`,
   JSON.stringify(await starterAssets()),

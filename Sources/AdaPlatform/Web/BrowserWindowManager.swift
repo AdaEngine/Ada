@@ -19,6 +19,7 @@
         private var eventClosures: [UIWindow.ID: [JSClosure]] = [:]
         private var resizeObservers: [UIWindow.ID: JSObject] = [:]
         private var surfaces: [UIWindow.ID: BrowserRenderSurface] = [:]
+        private var touchContacts: [UIWindow.ID: [Int: (id: RID, location: Point)]] = [:]
 
         init(screenManager: BrowserScreenManager) {
             self.screenManager = screenManager
@@ -46,7 +47,9 @@
         override func showWindow(_ window: UIWindow, isFocused: Bool) {
             if isFocused {
                 setActiveWindow(window)
-                _ = surfaces[window.id]?.canvas.focus?()
+                if JSObject.global["__adaStudioTestSession"].boolean != true {
+                    _ = surfaces[window.id]?.canvas.focus?()
+                }
             }
             window.windowDidAppear()
         }
@@ -61,6 +64,7 @@
             _ = surfaces[window.id]?.canvas.remove?()
             surfaces[window.id] = nil
             eventClosures[window.id] = nil
+            touchContacts[window.id] = nil
             removeWindow(window)
         }
 
@@ -152,8 +156,12 @@
                 }
             )
             closures.append(
-                addEventListener("pointercancel", to: canvas) { [weak self, weak window] _ in
-                    self?.releaseFocusedInput(window: window, releaseKeys: false)
+                addEventListener("pointercancel", to: canvas) { [weak self, weak window, weak surface] event in
+                    if event.pointerType.string == "touch" {
+                        self?.handlePointer(event, window: window, surface: surface, phase: .cancelled)
+                    } else {
+                        self?.releaseFocusedInput(window: window, releaseKeys: false)
+                    }
                 }
             )
             closures.append(
@@ -283,7 +291,7 @@
             }
 
             _ = event.preventDefault?()
-            if phase == .began {
+            if phase == .began && event.isTrusted.boolean == true {
                 setActiveWindow(window)
                 _ = surface.canvas.focus?()
                 if let pointerID = event.pointerId.number {
@@ -291,11 +299,35 @@
                 }
             }
 
-            inputRef.wrappedValue.mousePosition = surface.location(from: event)
+            let location = surface.location(from: event)
+            if event.pointerType.string == "touch", let identifier = event.pointerId.number, let pointer = Int(exactly: identifier) {
+                let touchPhase: TouchEvent.Phase
+                switch phase {
+                case .began: touchPhase = .began
+                case .changed: touchPhase = .moved
+                case .ended: touchPhase = .ended
+                case .cancelled: touchPhase = .cancelled
+                }
+                let contact = touchContacts[window.id]?[pointer]?.id ?? (phase == .began ? RID() : nil)
+                guard let contact else {
+                    return
+                }
+                if phase == .ended || phase == .cancelled {
+                    touchContacts[window.id]?[pointer] = nil
+                } else {
+                    touchContacts[window.id, default: [:]][pointer] = (contact, location)
+                }
+                inputRef.wrappedValue.receiveEvent(
+                    TouchEvent(window: window.id, location: location, phase: touchPhase, time: Float(Time.absolute), contactID: contact)
+                )
+                return
+            }
+            inputRef.wrappedValue.mousePosition = location
             inputRef.wrappedValue.receiveEvent(
                 MouseEvent(
                     window: window.id,
                     button: mouseButton(from: event, phase: phase),
+                    motionDelta: phase == .changed ? Vector2(Float(event.movementX.number ?? 0), Float(event.movementY.number ?? 0)) : nil,
                     mousePosition: inputRef.wrappedValue.mousePosition,
                     phase: phase,
                     modifierKeys: KeyModifier(browserEvent: event),
@@ -309,6 +341,13 @@
                 return
             }
             let input = inputRef.wrappedValue
+            if releaseKeys, let contacts = touchContacts.removeValue(forKey: window.id) {
+                for contact in contacts.values {
+                    inputRef.wrappedValue.receiveEvent(
+                        TouchEvent(window: window.id, location: contact.location, phase: .cancelled, time: Float(Time.absolute), contactID: contact.id)
+                    )
+                }
+            }
             var keys = releaseKeys ? input.keyEvents : []
             var buttons = Set(MouseButton.allCases.filter { input.isMouseButtonPressed($0) })
             for event in input.pendingEventsPool {

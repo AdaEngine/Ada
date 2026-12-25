@@ -8,7 +8,7 @@
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.mjs",
     "dev:setup": "python3 scripts/dev-setup.py",
-    "dev": ".local/venv/bin/python scripts/dev-cloud.py",
+    "dev": "node scripts/dev.mjs",
     "test:dev": ".local/venv/bin/python -m unittest discover -s scripts -p \"test_dev_*.py\"",
     "test:cloud": ".local/venv/bin/python scripts/smoke-dev-cloud.py",
     "test:codex": ".local/venv/bin/python scripts/smoke-dev-codex.py",

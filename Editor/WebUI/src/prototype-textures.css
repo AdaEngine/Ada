@@ -1,0 +1,140 @@
+.prototype-field .button,
+.prototype-picker .prototype-row,
+.prototype-picker .prototype-actions,
+.prototype-picker .prototype-repeat label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-direction: row;
+}
+.prototype-field .button {
+  width: 100%;
+  min-height: 44px;
+  height: auto;
+  margin-bottom: 0.8rem;
+  white-space: normal;
+}
+.prototype-field span {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: auto;
+  overflow-wrap: anywhere;
+}
+.prototype-field img {
+  width: 1.55rem;
+  height: 1.55rem;
+  border-radius: 0.25rem;
+}
+.prototype-field [role="alert"],
+.prototype-picker [role="alert"] {
+  font-size: 0.8rem;
+  color: #ffa49b;
+}
+.prototype-picker .panel-heading span,
+.prototype-picker .prototype-row {
+  color: #afb3b6;
+  font-size: 0.8rem;
+}
+.prototype-picker .prototype-row {
+  margin: 0.85rem 0;
+  flex-wrap: wrap;
+}
+.prototype-picker strong {
+  color: #e9e9ed;
+}
+.prototype-picker .prototype-row select {
+  width: 48%;
+  min-width: 7rem;
+}
+.prototype-picker .field-label :is(input, select) {
+  min-height: 44px;
+  background: var(--panel);
+  border-color: #ffffff26;
+  caret-color: white;
+  padding: 0 0.45rem;
+}
+.prototype-picker input[aria-invalid="true"] {
+  border-color: #ffa49b;
+}
+.prototype-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(max(44px, 21%), 1fr));
+  gap: 0.45rem;
+}
+.prototype-grid button {
+  position: relative;
+  border-radius: 0.43rem;
+  color: #e9e9ed;
+  border: 1px solid #ffffff26;
+  background: #ffffff05;
+  padding: 0;
+  min-height: 44px;
+  aspect-ratio: 1;
+  font-size: 0.76rem;
+  overflow: hidden;
+}
+.prototype-grid img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+.prototype-grid button span,
+.prototype-grid button svg {
+  position: absolute;
+  background: #171819db;
+  color: white;
+}
+.prototype-grid button span {
+  font-size: 0.66rem;
+  padding: 0.08rem 0.18rem;
+  border-radius: 0.2rem;
+  bottom: 0.22rem;
+  left: 0.22rem;
+}
+.prototype-grid button svg {
+  top: 0.22rem;
+  right: 0.22rem;
+  background: #475ed2;
+  border-radius: 50%;
+}
+.prototype-grid button[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.prototype-grid button:is(:hover, :focus-visible):enabled {
+  background: #ffffff12;
+  border-color: white;
+}
+.prototype-grid button:is(:hover, :focus-visible):enabled img {
+  transform: scale(2.4);
+}
+.prototype-grid button:active:enabled {
+  filter: brightness(0.8);
+}
+.prototype-picker :is(button, input, select):focus-visible,
+.prototype-field button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+.prototype-picker .prototype-repeat span {
+  margin-right: auto;
+}
+.prototype-picker .prototype-repeat label {
+  margin: 0;
+  gap: 0.25rem;
+}
+.prototype-picker .prototype-repeat input {
+  width: 3.55rem;
+  font-variant-numeric: tabular-nums;
+}
+.prototype-picker :disabled {
+  opacity: 0.55;
+}
+.prototype-picker .prototype-actions button {
+  flex: 1;
+  min-height: 44px;
+  white-space: normal;
+}

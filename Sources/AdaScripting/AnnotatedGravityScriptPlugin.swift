@@ -52,6 +52,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
     private var runtime: AnnotatedGravityRuntime
     private let nativeSystemFactories: [String: AdaScriptNativeSystemFactory]
     private let communityPolicy: AdaScriptCommunityPolicy?
+    private let startupSystemIdentifier: String?
     private var interfaceSources: [AdaScriptSource]
     @MainActor private var interfaceRegistry: AdaScriptInterfaceRegistry?
 
@@ -84,8 +85,10 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         testTimeout: Duration? = nil,
         nativeSystemFactories: [String: AdaScriptNativeSystemFactory] = [:]
     ) throws {
-        if communityPolicy != nil {
-            for source in sources { try AdaScriptCommunityLowerer.validate(source: source.source) }
+        if let communityPolicy {
+            for source in sources {
+                try AdaScriptCommunityLowerer.validate(source: source.source, allowsProjectInputBinding: communityPolicy.allowsProjectInputBinding)
+            }
         }
         let componentConstructors = AdaScriptComponentRuntime.linkedConstructors()
         let metadata = try AdaScriptSchemaParser.runtimeMetadata(sources: sources)
@@ -161,13 +164,20 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         self.plans = plans
         self.nativeSystemFactories = nativeSystemFactories
         self.communityPolicy = communityPolicy
+        self.startupSystemIdentifier = startupSystemIdentifier
         try runtime.instantiateSystems(plans)
-        runtime.testWorldFactory?.build = { [unowned self, runtime] in
+        runtime.testWorldFactory?.build = { [weak self, weak runtime] in
+            guard let self, let runtime else {
+                return nil
+            }
             let world = World(name: "Ada Script test")
             self.registerComponentsForTesting(in: world)
             let startupSystems = Set(self.plans.filter { $0.scheduler == .startup }.map(\.className))
-            return runtime.makeTestWorld(world: world, startupSystems: startupSystems) { [unowned self] className, installed in
-                self.installSystemsForTesting(into: world, className: className, alreadyInstalled: installed)
+            return runtime.makeTestWorld(world: world, startupSystems: startupSystems) { [weak self, weak world] className, installed in
+                guard let self, let world else {
+                    return []
+                }
+                return self.installSystemsForTesting(into: world, className: className, alreadyInstalled: installed)
             }
         }
     }
@@ -194,6 +204,43 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
             onResult?(result)
             return result
         }
+    }
+
+    /// Runs saved tests cooperatively in an isolated runtime, yielding around asynchronous ECS updates.
+    /// Use a fresh, budgeted plugin instance and do not install it in a running game.
+    @MainActor
+    public func runTestsCooperatively(matching filter: String? = nil) async throws -> [AdaScriptTestResult] {
+        let selected = tests.filter { test in
+            guard let filter, !filter.isEmpty else {
+                return true
+            }
+            return test.name.contains(filter) || test.displayName.contains(filter)
+        }
+        guard let communityPolicy, selected.count <= 64 else {
+            throw AdaScriptError.invalidManifest("A cooperative test run requires a restricted VM and at most 64 tests. Apply a filter.")
+        }
+        let deadline = ContinuousClock.now + .seconds(85)
+        var results: [AdaScriptTestResult] = []
+        for test in selected {
+            try Task.checkCancellation()
+            let start = ContinuousClock.now
+            guard start < deadline else { throw AdaScriptError.invalidManifest("AdaScript test suite timed out") }
+            // A test can mutate static script fields and allocate world/VM state.
+            // Give each test its own lifetime, even within an all-tests request.
+            let isolated = try AdaScriptPlugin(
+                sources: interfaceSources,
+                name: name,
+                startupSystemIdentifier: startupSystemIdentifier,
+                communityPolicy: communityPolicy,
+                includeTests: true,
+                nativeSystemFactories: nativeSystemFactories
+            )
+            defer { withExtendedLifetime(isolated) {} }
+            let execution = try await isolated.runtime.runTestCooperatively(named: test.name, deadline: min(start + .seconds(8), deadline))
+            results.append(AdaScriptTestResult(test: test, execution: execution, duration: start.duration(to: .now)))
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        return results
     }
 
     /// Compiles and validates a plugin while keeping its complete VM lifetime serialized.
@@ -1605,6 +1652,67 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
             },
             didAbort: reply.first?.toInteger == 1
         )
+    }
+
+    @MainActor
+    func runTestCooperatively(named name: String, deadline: ContinuousClock.Instant) async throws -> AdaScriptTestExecution {
+        let lock = AdaScriptRuntimeCoordinator.lock
+        let (errorsBefore, globals, loaded) = lock.withLock {
+            let globals = snapshotGlobals()
+            let errors = delegate.errors.count
+            let body = virtualMachine.getValue(forKey: name)
+            let begin = virtualMachine.getValue(forKey: "__adaTestBeginCooperative")
+            guard body.isClosure, begin.isClosure else {
+                return (errors, globals, false)
+            }
+            communityBudget?.reset()
+            _ = virtualMachine.execute(closure: begin.toGravityClosure, params: [body])
+            return (errors, globals, true)
+        }
+        guard loaded else {
+            return AdaScriptTestExecution(failures: [], runtimeErrors: ["Test '\(name)' is not loaded"], didAbort: true)
+        }
+        defer {
+            lock.withLock {
+                virtualMachine.setValue(GSValue(boolean: false, in: virtualMachine), forKey: "__adaTestCooperative")
+                for key in ["__adaTestFiber", "__adaTestPendingWorld", "__adaTestFailures"] {
+                    virtualMachine.setValue(GSValue(nullIn: virtualMachine), forKey: key)
+                }
+                restoreGlobals(globals)
+            }
+        }
+        var remaining = 1200
+        var finished = false
+        var failureMessage: String?
+        while ContinuousClock.now < deadline {
+            try Task.checkCancellation()
+            let (done, pending) = lock.withLock {
+                communityBudget?.reset()
+                let resume = virtualMachine.getValue(forKey: "__adaTestResumeCooperative")
+                let result = virtualMachine.execute(closure: resume.toGravityClosure, params: [])
+                let world = virtualMachine.getValue(forKey: "__adaTestPendingWorld").toObjectOf(AdaScriptTestWorld.self)
+                return (result?.toBoolean == true, world)
+            }
+            if done { finished = true; break }
+            guard let pending else { break }
+            do {
+                remaining -= try await pending.runPending(remainingTicks: remaining, deadline: deadline)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                failureMessage = error.localizedDescription
+                break
+            }
+        }
+        if failureMessage == nil && !finished && ContinuousClock.now >= deadline {
+            failureMessage = "AdaScript test timed out"
+        }
+        return lock.withLock {
+            let failures = virtualMachine.getValue(forKey: "__adaTestFailures").toList.prefix(30).map(\.toString)
+            var diagnostics = Array(delegate.errors.dropFirst(errorsBefore).prefix(30))
+            if let failureMessage { diagnostics.append(failureMessage) }
+            return AdaScriptTestExecution(failures: failures, runtimeErrors: diagnostics, didAbort: !finished)
+        }
     }
 
     func pumpTasks(deltaTime: Double, worldID: String) {

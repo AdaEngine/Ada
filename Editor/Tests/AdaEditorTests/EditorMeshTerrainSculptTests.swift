@@ -56,7 +56,8 @@ struct EditorMeshTerrainSculptTests {
         let oldMesh = try #require(original.entities.first { $0.id == meshID }?.components[EditorBuiltInComponentType.terrain3DSource])
         let oldLegacy = try #require(original.entities.first { $0.id == fixture.id }?.components[EditorBuiltInComponentType.terrain3DSource])
         let count = fixture.workbench.sceneUndoHistory["terrain"]?.count ?? 0
-        let ray = Ray(origin: [0, 5, 0], direction: [0, -1, 0])
+        // The held brush can raise the surface past five metres before a delayed preview arrives.
+        let ray = Ray(origin: [0, 100, 0], direction: [0, -1, 0])
         func height() throws -> Float {
             try #require(owner.components[MeshTerrain3DSourceSurface.self]?.queries?.raycast(ray)?.position.y)
         }

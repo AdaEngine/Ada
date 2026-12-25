@@ -177,6 +177,15 @@ struct EditorWindowContentView: View {
             .foregroundColor(theme.editorColors.text)
             .environment(\.metrics, metrics)
             .environment(\.cinematicPreview, viewModel.cinematic)
+            .environment(\.sceneAuthor, viewModel)
+            .onChange(of: viewModel.workbench.activeSceneDocument?.id) { previous, next in
+                viewModel.switchSceneDock(from: previous, to: next)
+            }
+            .onChange(of: viewModel.toolStrip.activeLeftBottomTool) { old, new in
+                if old == "terrain", new != "terrain", viewModel.inspectorSidebar.numericViewport?.terrainEditing.isEnabled == true {
+                    viewModel.inspectorSidebar.numericViewport?.setTerrainEditing(false)
+                }
+            }
             .overlay(anchor: .bottomTrailing) {
                 EditorNotificationOverlay(model: viewModel, size: geometry.size)
             }
@@ -350,7 +359,7 @@ struct EditorWindowContentView: View {
                     set: { viewModel.workbench.entityPickerRequest = $0 }
                 )
             ) { request in
-                EditorEntityPickerDialog(workbench: viewModel.workbench, request: request)
+                EditorEntityPickerDialog(workbench: viewModel.workbench, request: request, viewport: viewModel.inspectorSidebar.numericViewport)
             }
             .fullScreenCover(
                 item: Binding(
@@ -605,7 +614,9 @@ private struct EditorWorkspaceRegion: View {
                         EditorRightSidebarContent(viewModel: viewModel)
                     },
                     bottomPanel: {
-                        if viewModel.toolStrip.activeLeftBottomTool == "animator" {
+                        if viewModel.usesAuthoringDock && viewModel.toolStrip.activeLeftBottomTool != "debug" {
+                            EditorAuthoringDock(viewModel: viewModel)
+                        } else if viewModel.toolStrip.activeLeftBottomTool == "animator" {
                             EditorAnimationPanel(viewModel: viewModel)
                         } else if viewModel.toolStrip.activeLeftBottomTool == "debug" {
                             EditorDebugPanel(debugger: viewModel.debugger)

@@ -142,6 +142,12 @@ public actor TerrainRegionCache {
         return try TerrainRegionCache(manifest: manifest, sourcePath: sourcePath, scopeID: scopeID, limits: limits, prototypeImportLimits: prototypeImportLimits)
     }
 
+    /// The editor has already copied and validated this manifest beside its source.
+    /// Keep resource resolution and import limits, but direct all writes to the copy.
+    nonisolated func editingCopy(at path: String) throws -> TerrainRegionCache {
+        try TerrainRegionCache(manifest: manifest, sourcePath: path, scopeID: scopeID, limits: limits, prototypeImportLimits: prototypeImportLimits)
+    }
+
     /// Writes in the asset scope that opened this immutable generation, then creates its next reader.
     nonisolated func saveChanges(
         _ regions: [TerrainRegionAsset],

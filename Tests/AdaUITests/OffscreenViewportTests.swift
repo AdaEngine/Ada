@@ -5,17 +5,17 @@
 //  Created by AdaEngine on 04.04.2026.
 //
 
-import Testing
-@testable import AdaUI
+import AdaInput
 @testable import AdaPlatform
 @_spi(Internal) import AdaRender
-import AdaInput
+@testable import AdaUI
 import AdaUtils
 import Math
+import Testing
 
 @MainActor
 final class MockViewportDelegate: OffscreenViewportDelegate {
-    var renderTexture: Texture2D? = nil
+    var renderTexture: Texture2D?
     var renderTextureDidChange: (@MainActor @Sendable () -> Void)?
     var renderFrameDidChange: (@MainActor @Sendable () -> Void)?
     var bootstrapCallCount = 0
@@ -78,7 +78,6 @@ private struct InteractiveViewport: View {
 @MainActor
 @Suite(.serialized)
 struct OffscreenViewportTests {
-
     init() async throws {
         try Application.prepareForTest()
     }
@@ -196,8 +195,17 @@ struct OffscreenViewportTests {
         let tester = ViewTester {
             OffscreenViewportView(delegate: delegate).padding(20)
         }.setSize(Size(width: 400, height: 300)).performLayout()
-        tester.containerView.onMouseEvent(MouseEvent(window: RID(), button: .none, motionDelta: [12, -7],
-            mousePosition: [100, 80], phase: .changed, modifierKeys: [], time: 0))
+        tester.containerView.onMouseEvent(
+            MouseEvent(
+                window: RID(),
+                button: .none,
+                motionDelta: [12, -7],
+                mousePosition: [100, 80],
+                phase: .changed,
+                modifierKeys: [],
+                time: 0
+            )
+        )
         let event = try #require(delegate.receivedInputEvents.first as? MouseEvent)
         #expect(event.mousePosition == [80, 60])
         #expect(event.motionDelta == [12, -7])
@@ -379,8 +387,11 @@ struct OffscreenViewportTests {
             OffscreenViewportContainer(
                 delegateFactory: { delegate },
                 contentBuilder: { d in
-                    let showsPlaceholder = d.renderTexture == nil
-                    let _ = placeholderStates.append(showsPlaceholder)
+                    let showsPlaceholder: Bool = {
+                        let visible = d.renderTexture == nil
+                        placeholderStates.append(visible)
+                        return visible
+                    }()
                     ZStack {
                         OffscreenViewportView(delegate: d)
                         if showsPlaceholder {
@@ -558,6 +569,52 @@ struct OffscreenViewportTests {
 
         let keyEvents = delegate.receivedInputEvents.compactMap { $0 as? KeyEvent }
         #expect(!keyEvents.isEmpty)
+    }
+
+    @Test(arguments: [true, false])
+    func deactivationEndsWheelWithoutHeldButtons(endsBeforePause: Bool) {
+        let delegate = MockViewportDelegate()
+        let tester = ViewTester {
+            OffscreenViewportView(delegate: delegate, updatesWhenWindowInactive: false)
+        }.setSize(Size(width: 400, height: 300)).performLayout()
+        let window = UIWindow(configuration: .init())
+        window.addSubview(tester.containerView)
+        window.isActive = true
+        tester.containerView.update(0.016)
+        tester.sendMouseEvent(at: Point(200, 150), button: .scrollWheel, phase: .changed, time: 0)
+        if endsBeforePause {
+            tester.sendMouseEvent(at: Point(200, 150), button: .scrollWheel, phase: .ended, time: 0.01)
+        }
+        window.isActive = false
+        tester.containerView.update(0.016)
+        tester.containerView.update(0.016)
+        window.isActive = true
+        tester.containerView.update(0.016)
+        tester.sendMouseEvent(at: Point(200, 150), button: .scrollWheel, phase: .changed, time: 0.1)
+        let wheels = delegate.receivedInputEvents.compactMap { $0 as? MouseEvent }.filter { $0.button == .scrollWheel }
+        let expected: [MouseEvent.Phase] = endsBeforePause ? [.changed, .ended, .cancelled, .changed] : [.changed, .cancelled, .changed]
+        #expect(wheels.map(\.phase) == expected)
+    }
+
+    @Test
+    func wheelPhasesPreserveRightButtonCancellation() {
+        let delegate = MockViewportDelegate()
+        let interaction = ViewportInteractionState()
+        let tester = ViewTester {
+            InteractiveViewport(delegate: delegate, interaction: interaction)
+        }
+        .setSize(Size(width: 400, height: 300))
+        .performLayout()
+
+        let point = Point(200, 150)
+        tester.sendMouseEvent(at: point, button: .right, phase: .began, time: 0)
+        tester.sendMouseEvent(at: point, button: .scrollWheel, phase: .began, time: 0.1)
+        tester.sendMouseEvent(at: point, button: .scrollWheel, phase: .ended, time: 0.2)
+        interaction.isInteractive = false
+        tester.invalidateContent().performLayout()
+
+        let buttons = delegate.receivedInputEvents.compactMap { $0 as? MouseEvent }
+        #expect(buttons.filter { $0.button == .right }.map(\.phase) == [.began, .cancelled])
     }
 
     @Test

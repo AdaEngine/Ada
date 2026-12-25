@@ -84,6 +84,28 @@ final class EditorSettingsWindowViewModel {
     var keywordFontWeight: EditorCodeFontWeight
     var codePalettePreset: EditorCodePalettePreset
     var generalSettingsStatusMessage = ""
+    private static let qualityKey = "AdaStudio.sceneQuality"
+    private static let targetKey = "AdaStudio.sceneTargetFPS"
+    private(set) static var appliedQuality = loadQuality(from: .standard)
+    var graphics: SceneViewQuality
+
+    var showsGraphics: Bool {
+        selectedSection == .general && selectedPage == EditorSettingsPage.graphics
+    }
+
+    static func loadQuality(from defaults: UserDefaults) -> SceneViewQuality {
+        SceneViewQuality(
+            mode: SceneViewQuality.Mode(rawValue: defaults.string(forKey: qualityKey) ?? "") ?? .auto,
+            target: defaults.integer(forKey: targetKey)
+        )
+    }
+
+    func applyGraphics() {
+        buildExportDefaults.set(graphics.mode.rawValue, forKey: Self.qualityKey)
+        buildExportDefaults.set(graphics.target, forKey: Self.targetKey)
+        if buildExportDefaults === UserDefaults.standard { Self.appliedQuality = graphics }
+        generalSettingsStatusMessage = "Applied to open editors"
+    }
     var buildExportConfiguration: EditorBuildExportConfiguration
     let buildExportDefaults: UserDefaults
     var buildExportSettingsStatusMessage = ""
@@ -107,6 +129,7 @@ final class EditorSettingsWindowViewModel {
         let runtimeSettings = Self.loadRuntimeSettings(from: editorViewModel)
         self.editorViewModel = editorViewModel
         self.buildExportDefaults = buildExportDefaults
+        self.graphics = Self.loadQuality(from: buildExportDefaults)
         self.buildExportConfiguration = .load(defaults: buildExportDefaults)
         self.selectedSection = selectedSection
         self.codeFontSize = editorViewModel?.workbench.codeFontSize ?? 14
@@ -146,6 +169,7 @@ final class EditorSettingsWindowViewModel {
     }
 
     var scopeTitle: String {
+        if showsGraphics { return L10n.text("All Projects") }
         if selectedSection == .buildExport {
             return L10n.text("This Computer")
         }
@@ -160,6 +184,7 @@ final class EditorSettingsWindowViewModel {
         self.editorViewModel = editorViewModel
         self.selectedSection = selectedSection
         let availablePages = pages(in: selectedSection)
+        graphics = Self.loadQuality(from: buildExportDefaults)
         self.selectedPage = selectedPage.flatMap { availablePages.contains($0) ? $0 : nil } ?? availablePages.first
         if let workbench = editorViewModel?.workbench {
             codeFontSize = workbench.codeFontSize
@@ -560,7 +585,7 @@ struct EditorSettingsWindowView: View {
             .frame(minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(viewModel.usesGlobalAgentSettings || viewModel.selectedSection == .buildExport ? L10n.text("APPLIES TO") : L10n.text("CURRENT PROJECT"))
+                Text(viewModel.showsGraphics || viewModel.usesGlobalAgentSettings || viewModel.selectedSection == .buildExport ? L10n.text("APPLIES TO") : L10n.text("CURRENT PROJECT"))
                     .font(.system(size: 9))
                     .foregroundColor(theme.editorColors.muted)
                 Text(viewModel.scopeTitle)
@@ -582,7 +607,7 @@ struct EditorSettingsWindowView: View {
                 settingsScroll
                     .id("\(viewModel.selectedSection.rawValue).\(viewModel.selectedPage ?? "overview")")
 
-                if (viewModel.editorViewModel != nil || viewModel.selectedSection == .buildExport || showsACPConnection),
+                if (viewModel.showsGraphics || viewModel.editorViewModel != nil || viewModel.selectedSection == .buildExport || showsACPConnection),
                    viewModel.selectedSection != .achievements,
                    viewModel.selectedPage != EditorSettingsPage.movieMaker,
                    !viewModel.showsPage(EditorSettingsPage.studioTools), !viewModel.showsPage(EditorSettingsPage.localMCP) {
@@ -660,7 +685,9 @@ struct EditorSettingsWindowView: View {
 
     @ViewBuilder
     private var selectedSectionContent: some View {
-        if viewModel.selectedSection == .buildExport {
+        if viewModel.showsGraphics {
+            EditorGraphicsSettings(model: viewModel)
+        } else if viewModel.selectedSection == .buildExport {
             if let platform = viewModel.selectedPage.flatMap(EditorBuildPlatform.init(rawValue:)) {
                 EditorBuildExportSettingsView(model: viewModel, platform: platform)
             }
@@ -1172,6 +1199,9 @@ struct EditorSettingsWindowView: View {
     }
 
     private var footerConfiguration: (title: String, status: String, action: () -> Void) {
+        if viewModel.showsGraphics {
+            return ("Apply", viewModel.generalSettingsStatusMessage, viewModel.applyGraphics)
+        }
         if viewModel.selectedSection == .buildExport {
             return ("Save Build Settings", viewModel.buildExportSettingsStatusMessage, viewModel.applyBuildExportSettings)
         }

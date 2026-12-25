@@ -168,6 +168,9 @@ export function AssistantConnection({ studio: s, PlanSettings, close }) {
   const own = mode === "byok";
   const codex = own && format === "codex";
   const plan = mode === "chatgpt-plan";
+  const localPlan = plan && s.chatGPTPlan.local;
+  const connection = localPlan && s.chatGPTPlan.connection;
+  const welcome = localPlan && s.chatGPTPlan.firstConnection;
   const providers = providersForMode(s, codex ? "codex" : mode);
   const provider =
     own && !codex
@@ -176,7 +179,7 @@ export function AssistantConnection({ studio: s, PlanSettings, close }) {
   const models = provider?.models || [];
   const selected =
     models.find((m) => m.id === modelID && m.tools) ||
-    (!own && models.find((m) => m.tools));
+    (!own && !localPlan && models.find((m) => m.tools));
   const showModels = own
     ? models.length > 0
     : !plan || s.chatGPTPlan.connection?.status === "connected";
@@ -189,7 +192,38 @@ export function AssistantConnection({ studio: s, PlanSettings, close }) {
 
   useEffect(() => {
     if (plan) void s.chatGPTPlan.refresh();
+    if (localPlan) {
+      const cancel = () => s.chatGPTPlan.cancel();
+      window.addEventListener("pagehide", cancel);
+      return () => {
+        window.removeEventListener("pagehide", cancel);
+        cancel();
+      };
+    }
   }, [plan, accountID]);
+  useEffect(() => {
+    if (localPlan)
+      setModelID(s.billingMode === "chatgpt-plan" ? s.modelID : "");
+  }, [localPlan, connection?.connectionID]);
+  const picker = showModels && (
+    <FieldSelect
+      label={t("Model")}
+      disabled={disabled || !models.length || (localPlan && s.chatGPTPlan.busy)}
+      value={selected?.id || ""}
+      onChange={setModelID}
+    >
+      {(!models.length || own || localPlan) && (
+        <option value="" disabled>
+          {models.length ? t("Choose a model") : t("No models available")}
+        </option>
+      )}
+      {models.map((m) => (
+        <option key={m.id} value={m.id} disabled={!m.tools}>
+          {m.tools ? m.title : t("{0} — no tools", m.title)}
+        </option>
+      ))}
+    </FieldSelect>
+  );
   function changeConnection(value) {
     setEndpoint(value);
     setModelID("");
@@ -248,7 +282,13 @@ export function AssistantConnection({ studio: s, PlanSettings, close }) {
         ))}
       </div>
       {mode === "ada" && <AICredits details />}
-      {plan && <PlanSettings plan={s.chatGPTPlan} disabled={disabled} />}
+      {plan && (
+        <PlanSettings
+          plan={s.chatGPTPlan}
+          disabled={disabled}
+          picker={picker}
+        />
+      )}
       {own ? (
         <FieldSelect
           label={t("Provider")}
@@ -264,7 +304,8 @@ export function AssistantConnection({ studio: s, PlanSettings, close }) {
           {codexAvailable && <option value="codex">Codex</option>}
         </FieldSelect>
       ) : (
-        showModels && (
+        showModels &&
+        !localPlan && (
           <FieldSelect
             label={t("Provider")}
             disabled={disabled || !providers.length}
@@ -318,32 +359,20 @@ export function AssistantConnection({ studio: s, PlanSettings, close }) {
           />
         </>
       )}
-      {showModels && (
-        <FieldSelect
-          label={t("Model")}
-          disabled={disabled || !models.length}
-          value={selected?.id || ""}
-          onChange={setModelID}
+      {!localPlan && picker}
+      {(!localPlan ||
+        (showModels &&
+          !welcome &&
+          !s.chatGPTPlan.busy &&
+          models.length > 0)) && (
+        <button
+          className="button primary wide"
+          disabled={!canApply}
+          onClick={apply}
         >
-          {(!models.length || own) && (
-            <option value="" disabled>
-              {models.length ? t("Choose a model") : t("No models available")}
-            </option>
-          )}
-          {models.map((m) => (
-            <option key={m.id} value={m.id} disabled={!m.tools}>
-              {m.tools ? m.title : t("{0} — no tools", m.title)}
-            </option>
-          ))}
-        </FieldSelect>
+          {t("Continue")}
+        </button>
       )}
-      <button
-        className="button primary wide"
-        disabled={!canApply}
-        onClick={apply}
-      >
-        {t("Continue")}
-      </button>
     </div>
   );
 }

@@ -1,0 +1,35 @@
+# Playground rich replies and Store selections
+
+**Work item** 065-playground-rich-replies · **Type** Improvement · **Status** Proposed
+**Scope** Browser Playground, including local ChatGPT Plan. The creator approved the illustrated visual direction on 2026-12-23. This document covers the behavior behind it.
+
+## Problem and intended outcome
+
+Creators should be able to read a controls table, inspect a proposed asset by image and source, make a choice in the conversation, and verify exactly what changed. The current web formatter leaves table pipes in paragraphs. Forms require an explicit A2UI response. Consecutive catalog queries replace the active selection and a subsequent turn cannot pick it up. Applying fewer assets than the last search returned fails with an opaque error. The creator can end up with generated substitutes.
+
+## User stories and acceptance
+
+1. **Read an answer (P1).** A Russian or English answer containing headings, emphasis, links, ordered and unordered lists, inline and fenced code and a GFM table renders as semantic content. The supplied controls example has two columns and five rows, including the key combinations. Code remains literal. Wide tables scroll inside their own region and ordinary text wraps at 346 px. Old history, streaming and the completed answer agree. Copying preserves the source.
+2. **Inspect resources (P1).** An assistant can compose a small HTML layout with headings, paragraphs, figures, captions, images, links, key labels and lists in an explicit preview block. The browser maps the documented subset to themed elements. Ordinary HTML code samples stay code. For Store results, the host supplies verified thumbnails or a labeled fallback, author, license, descriptive link and truthful source state even when the answer omits a preview. Expand the first three to inspect all results. Provide accessible audio controls for supported local clips. Show a useful explanation when an image or download fails.
+3. **Choose in chat (P1).** Use the existing A2UI forms catalog for meaningful choices such as which assets to add. The agent receives instructions and a working example. When a selection needs a decision and the model returns only prose, offer a host-rendered choice based on the verified candidates. Do not duplicate an existing valid form. Submit through the existing conversation with a visible choice summary. Keep actions disabled while incomplete, submitted, stale or owned by another user. Plan mode can explore but cannot write. Straightforward authorized work does not require an extra questionnaire.
+4. **Continue and apply (P1).** Retain pending candidates and selected roles within the same project, account and conversation across follow-up messages and reload. Revalidate project revision, catalog identity, permissions and files before use. A second search can refine a selection without silently replacing earlier choices. A confirmation such as “go ahead” resumes the current unambiguous proposal. Ask for clarification if multiple proposals conflict. On changed projects refresh or invalidate stale selections explicitly.
+5. **See evidence (P1).** From ten candidates the creator can select just the terminal and gate. Apply those two and needed dependencies in one undoable edit with references, validated files and an accurate Store report. Missing selected references, invalid roles and incompatible assets produce specific, recoverable errors with no partial changes. Preserve existing files and prior credits. Continue to enforce explicit Store-only and silent requests. Distinguish found, imported, referenced by the active scene, generated and skipped. A reference does not prove a rendered frame or audible sound. Offer a replacement after a failed import and explain its source before substituting for an explicitly selected asset. Never silently substitute a generated asset on retry.
+
+## Boundaries and decisions
+
+- Keep the current browser agent loop, local plan bridge and existing model and tool permissions. The same presentation rules apply to other web providers. No Sloppy Runtime migration, native editor changes, provider billing changes or new authentication flows.
+- HTML previews are inert. Accept bounded, declarative content in an explicit `ada-preview` fence. No raw HTML insertion, scripts, event handlers, arbitrary CSS, remote page embeds, tracking fetches, navigations on render or tool actions. Use host-resolved project images, Store thumbnails and existing attachments. Open validated HTTPS links only on user activation, isolated from the editor. Retain readable text or literal code for unsupported or incomplete content. Keep A2UI actions separate from layout. Never infer authorization from a message, thumbnail, filename or link.
+- Extend the existing Store workflow to eligible follow-up Build turns. Keep only bounded identifiers and intent in scoped state. Resolve real catalog entries again before use. Do not save raw preview bytes in conversation history or bypass download, compatibility, budget or consent checks. Treat the candidate set separately from the required selection. Preserve the existing all-or-nothing rule for selected assets including their dependencies. Historical messages must not retroactively execute actions.
+- Retain the current 3D starter, Kenney picker, shadow fix and ChatGPT Plan when testing an updated integration against current main. No automatic migration or changes to the creator’s saved game. A runtime swap is a separate deployment action.
+
+## Visual proposal and verification
+
+[Two example replies](../../.build-tools/065-preview.png) · [Narrow submitted form](../../.build-tools/065-narrow.png) · [Local interactive mockup](../../.build-tools/065-preview.html)
+
+The two examples represent individual messages in the existing single conversation column. Follow the compact hierarchy of the current Studio assistant and Zed-style editor panels. Keep existing typography and theme. Use visible focus, pointer feedback, labeled controls, accessible table headers, image alternatives and touch targets. Distinguish loading, unavailable, awaiting input, submitted and failed states in text.
+
+Verify streamed split fences, malformed layouts, safe destinations and image handling, keyboard and touch, narrow and normal layouts, EN/RU, offline recovery, session isolation, persistence, stale replies, undo, retries and denied changes. Reproduce the laboratory search sequence with multiple queries and a later confirmation. Check the actual saved references and credits after reopen and compare the Play capture. Verify no provider-only dependency, no double submission, and no new project edits on replay.
+
+## Documentation
+
+Update [Studio Web](../../Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioWeb.md) through its existing DocC navigation and the [offline browser guide](../../Editor/Documentation/AgentGuides/browser.md). Include a controls table, preview syntax, A2UI choice, an asset retry and how to verify the scene. Check navigation, examples, offline catalog, localization and browser tests with the contribution runner.

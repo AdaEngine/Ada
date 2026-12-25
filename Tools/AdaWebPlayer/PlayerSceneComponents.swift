@@ -7,6 +7,7 @@ import Foundation
 @MainActor enum PlayerSceneComponents {
     static func prepare(scene: PlayerSceneDocument, script: PlayerSceneScript, project: AdaWebPlayerProject, directory: URL) throws -> [String: [any Component]] {
         var result: [String: [any Component]] = [:]
+        var meshTextures: [URL: Texture2D] = [:]
         let ids = Set(scene.entities.map(\.id))
         guard ids.count == scene.entities.count else { throw invalid("Duplicate scene entity ID") }
         let parents = Dictionary(uniqueKeysWithValues: scene.entities.compactMap { item in item.parent.map { (item.id, $0) } })
@@ -48,13 +49,27 @@ import Foundation
                     let tint = payload["tintColor"] == .null ? Color.white : try decode(Color.self, payload["tintColor"])
                     let anchor = payload["anchor"] == .null ? SpriteAnchor.center : try decode(SpriteAnchor.self, payload["anchor"])
                     let mode = payload["imageMode"] == .null ? SpriteImageMode.stretch : try decode(SpriteImageMode.self, payload["imageMode"])
-                    components.append(Sprite(texture: texture, tintColor: tint, flipX: payload["flipX"] == .bool(true), flipY: payload["flipY"] == .bool(true), size: size, anchor: anchor, imageMode: mode))
-                case "AdaScene.Mesh3DComponent": components.append(try mesh(payload))
+                    components.append(Sprite(
+                        texture: texture,
+                        tintColor: tint,
+                        flipX: payload["flipX"] == .bool(true),
+                        flipY: payload["flipY"] == .bool(true),
+                        size: size,
+                        anchor: anchor,
+                        imageMode: mode
+                    ))
+                case "AdaScene.Mesh3DComponent":
+                    components.append(try mesh(payload, project: project, directory: directory, textures: &meshTextures))
                 case "AdaSprite.Mesh2D": components.append(try mesh2D(payload))
                 case "AdaScene.Model3DSource":
                     guard let source = payload["source"].string else { throw invalid("Model source is required") }
                     _ = try resource(source, project: project, directory: directory)
-                    components.append(Model3DSource(source: source, animation: payload["animation"].string ?? "", autoplay: !PlayerBrowserSession.editMode && payload["autoplay"] == .bool(true), repeats: payload["repeats"] != .bool(false)))
+                    components.append(Model3DSource(
+                        source: source,
+                        animation: payload["animation"].string ?? "",
+                        autoplay: !PlayerBrowserSession.editMode && payload["autoplay"] == .bool(true),
+                        repeats: payload["repeats"] != .bool(false)
+                    ))
                 case "AdaScene.DirectionalLightComponent":
                     let color = payload["radiance"].array.compactMap(\.number)
                     guard color.isEmpty || (color.count == 3 && color.allSatisfy(\.isFinite)) else { throw invalid("Invalid light radiance") }
@@ -247,7 +262,12 @@ import Foundation
         return Mesh2D(mesh: mesh, materials: [CustomMaterial(ColorCanvasMaterial(color: color))])
     }
 
-    private static func mesh(_ payload: StudioValue) throws -> Mesh3DComponent {
+    private static func mesh(
+        _ payload: StudioValue,
+        project: AdaWebPlayerProject,
+        directory: URL,
+        textures: inout [URL: Texture2D]
+    ) throws -> Mesh3DComponent {
         guard let engine = unsafe RenderEngine.shared else { throw invalid("Renderer unavailable") }
         let size = Float(payload["size"].number ?? 1)
         guard size.isFinite, size > 0, size <= 100_000 else { throw invalid("Mesh size must be finite and positive") }
@@ -265,6 +285,59 @@ import Foundation
         material.baseColorFactor = Vector4(color.red, color.green, color.blue, color.alpha)
         material.metallicFactor = Float(min(1, max(0, payload["metallic"].number ?? 0)))
         material.roughnessFactor = Float(min(1, max(0, payload["roughness"].number ?? 0.6)))
+        if payload["baseColorTexture"] != .null {
+            guard let source = payload["baseColorTexture"].string,
+                  source.hasPrefix("@res://"), source.lowercased().hasSuffix(".png") else {
+                throw invalid("A mesh texture must be a project PNG")
+            }
+            let uv = payload["textureRepeat"] == .null ? [1.0, 1.0] : payload["textureRepeat"].array.compactMap(\.number)
+            guard uv.count == 2, payload["textureRepeat"] == .null || payload["textureRepeat"].array.count == 2,
+                  uv.allSatisfy({ $0.isFinite && $0 > 0 && $0 <= 1024 }) else {
+                throw invalid("Invalid mesh texture repeat")
+            }
+            let url = try resource(source, project: project, directory: directory, requireRegularFile: false)
+            // A removed dependency leaves the mesh editable with its existing tint.
+            if FileManager.default.fileExists(atPath: url.path) {
+                if textures[url] == nil {
+                    textures[url] = try meshTexture(at: url)
+                }
+                material.baseColorTexture = textures[url]
+                material.textureTransforms[0] = PBRTextureTransform(scale: Vector2(Float(uv[0]), Float(uv[1])))
+            }
+        }
         return Mesh3DComponent(mesh: mesh, materials: [material], castShadows: payload["castShadows"] != .bool(false), receiveShadows: payload["receiveShadows"] != .bool(false))
+    }
+
+    private static func meshTexture(at url: URL) throws -> Texture2D {
+        let levels = try ImageMipmaps.make(from: Image(contentsOf: url), colorSpace: .sRGB)
+        let image = levels[0]
+        let sampler = SamplerDescriptor(
+            minFilter: .linear, magFilter: .linear, mipFilter: .linear, addressModeU: .repeat, addressModeV: .repeat
+        )
+        let texture = Texture2D(descriptor: TextureDescriptor(
+            width: image.width,
+            height: image.height,
+            pixelFormat: .rgba8,
+            textureUsage: [.read],
+            textureType: .texture2D,
+            mipmapLevel: levels.count,
+            image: image,
+            debugLabel: url.lastPathComponent,
+            samplerDescription: sampler
+        ))
+        for (index, mip) in levels.enumerated().dropFirst() {
+            unsafe mip.data.withUnsafeBytes { bytes in
+                guard let base = bytes.baseAddress else {
+                    return
+                }
+                unsafe texture.replaceRegion(
+                    RectInt(x: 0, y: 0, width: mip.width, height: mip.height),
+                    mipmapLevel: index,
+                    withBytes: base,
+                    bytesPerRow: mip.width * 4
+                )
+            }
+        }
+        return texture
     }
 }

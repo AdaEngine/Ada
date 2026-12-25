@@ -1,0 +1,36 @@
+# Sloppy agent loop for local Playground
+
+**Work item** 066-playground-agent-loop · **Type** Improvement · **Status** Proposed
+**Scope** First delivery for the local ChatGPT Plan path in browser Studio. No UI redesign.
+
+## Outcome
+
+Give a creator one continuous conversation with a bounded tool loop. A follow-up should preserve an unfinished Store choice, failed writes should provide useful diagnostics, and one editor action should never execute twice. Use Sloppy's existing native agent loop and keep the open project authoritative in Studio.
+
+## Observed baseline
+
+The local web shell runs up to 40 model steps inside a tab. Each step adds the current goal, repeats the host guidance, advertises tools and walks backwards through history up to 145,000 serialized bytes plus 750,000 image characters. A reconstruction of the laboratory conversation produced 26 and 31 model steps. On the second request the history groups alone totaled 3,985,719 text bytes and 1,729,850 encoded image characters. These are replay estimates, not billed token measurements. The original Store search was held only in the first request. Four project applies failed, and the next request generated replacements.
+
+The local portable Sloppy package at e7195f4c builds in Ubuntu WSL with Swift 6.3.2. The mobile wrapper injects file tools and filesystem instructions into each project. Its latest-session ordering test is intermittent. Use explicit identifiers and test isolation independently.
+
+## User stories and acceptance
+
+1. **One request, one loop (P1).** A signed-in local ChatGPT Plan user starts a normal Build or Plan conversation. The local Swift process uses SloppyRuntimeBootstrap and RuntimeSystem for model iteration, context, tool calls, usage and the terminal outcome. One user action starts one turn. The browser streams the same conversation UI. It never runs the old model loop concurrently. Preserve Plan read-only behavior, approvals, stop, attachments, skill context, A2UI, selection, diagnostics, usage reporting and existing Undo.
+2. **Finish work across messages (P1).** After search, failure or a question, preserve a bounded record of the current objective, unresolved selections, rejected actions, actual committed edits and their revisions. A follow-up in the same project and conversation revalidates that state. Switching users, conversations or projects cannot expose or resume another turn. Reload offers the last committed state. Never auto-execute an interrupted write. Rebuild context from the selected conversation only. No latest-session lookup or raw project mirror.
+3. **Avoid repeated work (P1).** Budget the actual model input including tool schemas, history, images, guidance and the output reserve. Retain the current goal, relevant explicit instructions, active selections, errors, and complete pending tool pairs. Summarize older results, use stable references to unchanged large tool output and allow rereads. Do not silently drop the latest user request. Include an image when needed and avoid resending old captures by default. Deduplicate identical failing operations on an unchanged revision. Return an actionable reason and stop or request a correction instead of continuing identical attempts.
+4. **Trust the project (P1).** Only browser-advertised tools valid for the active mode can run. The browser checks the owner, project, revision, cancellation and authorization before executing each operation. Match results to the exact turn and call. Preserve ordering, apply each mutation at most once and return the committed revision, validation or Play result. Only committed assets with verified references count as used. Preserve pending choices for the Store work in 065. Do not infer completion from tool intent.
+5. **Recover safely (P1).** Stop on explicit cancellation, disconnect, account change, project switch, expired authorization or runtime crash. Reject stale or duplicate messages, dispose of pending callbacks and close upstream work. Keep saved edits visible. If the runtime is unavailable, state the problem and allow an explicit retry. No automatic replay, alternate billing mode, Codex sign-in or hidden second run.
+
+## Boundaries and decisions
+
+- The existing local Python launcher supervises an isolated Swift host over private, bounded IPC. Use the portable Sloppy runtime with a web-only provider and allowlisted tool adapter. No desktop daemon, shell, local workspace tools, unrestricted disk access or added public listener. Keep the existing browser editor as the executor for document tools, imports, build, viewport, Play, captures and consent. The browser must remain connected while a turn is active.
+- Keep the existing ChatGPT Plan account, dynamic registration, refresh ownership, model catalog and Responses transport in the local bridge. Tokens stay there. Preserve the existing streaming, tool namespace, model capability and usage contract. Model authorization is checked before each request. Preserve the current maximum of 40 model requests per user turn, counting recovery calls. No background model calls or storage of credentials in the project, transcript, diagnostics or subprocess arguments.
+- Support Windows through the existing WSL worker first. Verify build prerequisites and pin the tested Sloppy revision and package inputs. Keep project files portable. Retain the current path for hosted Ada AI, BYOK, Codex and other unsupported configurations. A deliberate launcher-level rollback for future turns must not reissue an active one.
+- This scope supersedes the browser-loop assumption of 065 only for local ChatGPT Plan. Formatting, HTML previews and the selection UI belong to 065. Native Studio, Sloppy source changes, provider billing changes, cloud deployment and automatic migration of existing games are out of scope.
+
+## Evidence required
+
+- Use deterministic local fixtures without spending plan allowance. Run the real Swift loop through model response, browser tool, result, second response and completion. Verify a single owner, stop, failure, late replies, duplicate calls, refresh, denied actions, concurrent tabs, history reload and the 40-request ceiling. Cover text snapshots versus deltas and exact usage totals.
+- Replay a synthetic two-turn laboratory fixture with 26 and 31 steps, several searches, a rejected edit, follow-up, tool images and Play verification. Compare serialized requests at the same transport boundary against the existing algorithm. Require a measurable reduction in repeated input and no loss of relevant constraints, revision or tool evidence. Report token usage separately when supplied by the provider. Keep all user source and private conversation data out of fixtures and logs.
+- Verify the local launcher in WSL and Chrome, regression tests for unaffected providers and existing saved projects, and controlled fixtures for missing runtime and disconnected tabs. Document unavailable platforms. No live paid prompts without separate authorization.
+- Update the existing [Studio Web guide](../../Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioWeb.md), its DocC navigation and the [offline browser guide](../../Editor/Documentation/AgentGuides/browser.md). Include prerequisites, a two-turn example, stop and recovery, account boundaries and rollback. Validate examples and offline navigation.

@@ -284,6 +284,10 @@ struct EditorSceneModel: Codable, Equatable, Sendable {
                 [EditorBuiltInComponentType.sceneInstance]
             case .camera2D:
                 [EditorBuiltInComponentType.camera, EditorBuiltInComponentType.visibility]
+            case .terrain3D:
+                [EditorBuiltInComponentType.visibility]
+            case .emitter3D:
+                [String(reflecting: ParticleEmitter3D.self), EditorBuiltInComponentType.visibility]
             case .camera3D:
                 [EditorBuiltInComponentType.camera, EditorBuiltInComponentType.visibility, EditorBuiltInComponentType.environment3D]
             case .sprite:
@@ -320,7 +324,9 @@ struct EditorSceneModel: Codable, Equatable, Sendable {
         guard let entityIndex = entities.firstIndex(where: { $0.id == entity.id }) else {
             return entity
         }
-        if template == .csgGroup {
+        if template == .terrain3D {
+            entities[entityIndex].components[EditorTerrainPayload.typeName] = EditorTerrainPayload.encode(Terrain3D())
+        } else if template == .csgGroup {
             entities[entityIndex].components[EditorCSGScene.groupType] = ["version": .int(1)]
             addCSGBox(to: entity.id)
             selectEntity(entity.id)

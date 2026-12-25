@@ -2,6 +2,10 @@
 import Foundation
 import PackageDescription
 
+// Explicit build-time opt-in. Opening a document cannot add package dependencies.
+let previewPath = ProcessInfo.processInfo.environment["ADA_STUDIO_PREVIEW_PACKAGE"]
+let previewPackage: [Package.Dependency] = previewPath.map { [.package(name: "StudioPreview", path: $0)] } ?? []
+let previewTarget: [Target.Dependency] = previewPath == nil ? [] : [.product(name: "StudioProjectPreview", package: "StudioPreview")]
 let adaEngineLocalPath = ProcessInfo.processInfo.environment["ADAENGINE_PACKAGE_PATH"] ?? ".."
 let editorPackageURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
 let adjacentAdaMCP = editorPackageURL.appendingPathComponent("../../AdaMCP").standardizedFileURL
@@ -102,7 +106,7 @@ let package = Package(
         .package(url: "https://github.com/swiftlang/swift-syntax", "602.0.0"..<"604.0.0"),
         .package(url: "https://github.com/tree-sitter/swift-tree-sitter", from: "0.9.0"),
         .package(url: "https://github.com/alex-pinkus/tree-sitter-swift", branch: "with-generated-files"),
-    ] + sloppyRuntimePackage + gravityAOTPackage + lorePackage,
+    ] + sloppyRuntimePackage + gravityAOTPackage + lorePackage + previewPackage,
     targets: [
         .target(name: "CEditorTerminal", linkerSettings: [.linkedLibrary("util", .when(platforms: [.linux]))]),
         .target(name: "CAndroidStudio", dependencies: [
@@ -167,7 +171,7 @@ let package = Package(
                 .product(name: "SwiftTerm", package: "SwiftTerm"),
                 "GravityLanguageCore",
                 .target(name: "CAndroidStudio", condition: .when(platforms: [.android])),
-            ] + sloppyRuntimeTarget + gravityAOTTarget + loreTarget,
+            ] + sloppyRuntimeTarget + gravityAOTTarget + loreTarget + previewTarget,
             exclude: [
                 "Platforms/iOS/Info.plist",
                 "Platforms/macOS/Info.plist",

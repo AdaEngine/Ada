@@ -1,0 +1,7 @@
+{
+  "name": "adaengine-workspace",
+  "private": true,
+  "scripts": {
+    "dev": "node Editor/WebUI/scripts/dev.mjs"
+  }
+}

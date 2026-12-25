@@ -10,6 +10,7 @@ import React from "react";
 import { studio } from "./state.js";
 import { useRef, useEffect, useState } from "react";
 import { sessionMessages } from "../chat.js";
+import { StoreReply, CopyReply } from "./rich-reply.jsx";
 import { Markdown, A2UICard } from "./chat-content.jsx";
 import { AnnotationChips } from "./annotations.jsx";
 import { SkillCommands, useSkillCommands } from "./skill-commands.jsx";
@@ -26,7 +27,7 @@ function Assistant({ collapsed, onToggle }) {
     (m) =>
       m.role !== "tool" &&
       m.kind !== "tool-images" &&
-      (m.content || m.toolCalls?.length),
+      (m.content || m.toolCalls?.length || m.storeReply),
   );
   const activeTurn = s.running && s.runningSessionID === s.session.id;
   const events = s.chat.events.filter((e) => e.sessionID === s.session.id);
@@ -104,6 +105,9 @@ function Assistant({ collapsed, onToggle }) {
                         <Mark size={15} /> Ada
                       </>
                     )}
+                    {m.role === "assistant" && m.content && (
+                      <CopyReply text={m.content} />
+                    )}
                   </div>
                   <Markdown
                     interactive={m.role === "assistant"}
@@ -115,6 +119,9 @@ function Assistant({ collapsed, onToggle }) {
                       )
                     }
                   />
+                  {m.role === "assistant" && m.storeReply && (
+                    <StoreReply reply={m.storeReply} />
+                  )}
                   {m.attachments?.length > 0 && (
                     <AttachmentChips items={m.attachments} />
                   )}
@@ -422,15 +429,6 @@ function Composer({ home = false }) {
           {t("Preparing files…")}
         </div>
       )}
-      {s.billingMode === "chatgpt-plan" &&
-        s.chatGPTPlan.connection?.status === "connected" && (
-          <p className="fine-print">
-            {t("Using ChatGPT plan")}{" "}
-            <a href={chatGPTUsageURL} target="_blank" rel="noopener noreferrer">
-              {t("Manage usage")}
-            </a>
-          </p>
-        )}
       <div className="composer-footer">
         <Button
           type="button"
@@ -532,6 +530,20 @@ function Composer({ home = false }) {
           </button>
         )}
         <span className="composer-spacer" />
+        {s.billingMode === "chatgpt-plan" &&
+          s.chatGPTPlan.connection?.status === "connected" && (
+            <span className="composer-plan">
+              <span>{t("Using ChatGPT plan")}</span>
+              <a
+                href={chatGPTUsageURL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t("Manage usage")}
+                <Icon name="arrow" size={11} />
+              </a>
+            </span>
+          )}
         {s.running ? (
           <Button
             type="button"

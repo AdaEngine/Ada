@@ -40,6 +40,9 @@ final class AdaScriptTestWorld: @unchecked Sendable, AdaScriptNonSendableBridge 
     private var didStart = false
 
     @GSExportableIgnore
+    private var pending: (ticks: Int, deltaTime: Float)?
+
+    @GSExportableIgnore
     static func make(
         world: World,
         exclusive: AnnotatedGravityExclusiveAccess,
@@ -148,6 +151,64 @@ final class AdaScriptTestWorld: @unchecked Sendable, AdaScriptNonSendableBridge 
     func advance(_ seconds: Double) {
         install(nil)
         step(Float(max(seconds, 0)))
+    }
+
+    func stageRun(_ ticks: Int) -> Bool {
+        stage(nil, ticks: ticks, deltaTime: Self.tickDuration)
+    }
+
+    func stageRunSystem(_ system: GSValue, _ ticks: Int) -> Bool {
+        guard let name = system.isString ? system.toString : system.isClass ? system.name : nil else {
+            reportDiagnostic("TestWorld.runSystem expects a system class or its name")
+            return false
+        }
+        return stage(name, ticks: ticks, deltaTime: Self.tickDuration)
+    }
+
+    func stageAdvance(_ seconds: Double) -> Bool {
+        guard seconds.isFinite, seconds <= 60 else {
+            reportDiagnostic("TestWorld.advance expects a finite step of at most 60 seconds")
+            return false
+        }
+        return stage(nil, ticks: 1, deltaTime: Float(max(seconds, 0)))
+    }
+
+    func hasPending() -> Bool {
+        pending != nil
+    }
+
+    @GSExportableIgnore
+    private func stage(_ className: String?, ticks: Int, deltaTime: Float) -> Bool {
+        guard ticks <= 1200, pending == nil else {
+            reportDiagnostic("TestWorld exceeded its per-call tick limit or already has a pending step")
+            return false
+        }
+        install(className)
+        guard ticks > 0 else {
+            return false
+        }
+        pending = (ticks, deltaTime)
+        return true
+    }
+
+    @GSExportableIgnore
+    func runPending(remainingTicks: Int, deadline: ContinuousClock.Instant) async throws -> Int {
+        guard let request = pending, request.ticks <= remainingTicks else {
+            throw AdaScriptError.invalidManifest("TestWorld exceeded its total tick limit")
+        }
+        try Task.checkCancellation()
+        guard ContinuousClock.now < deadline else {
+            throw AdaScriptError.invalidManifest("AdaScript test timed out")
+        }
+        // Return to the test fiber after each update, including batched TestWorld calls.
+        pending = request.ticks == 1 ? nil : (request.ticks - 1, request.deltaTime)
+        if !didStart, !installedSystems.isDisjoint(with: startupSystems) {
+            didStart = true
+            await world.runScheduler(.startup, deltaTime: request.deltaTime)
+        }
+        await world.runScheduler(.update, deltaTime: request.deltaTime)
+        try await Task.sleep(for: .milliseconds(1))
+        return 1
     }
 
     // MARK: Internals

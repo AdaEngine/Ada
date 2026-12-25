@@ -37,6 +37,22 @@ struct PlayerBrowserSession: Decodable {
         false
         #endif
     }
+
+    static var fixedTicks: Bool {
+        #if os(WASI)
+        JSObject.global["__adaStudioFixedTicks"].boolean == true
+        #else
+        false
+        #endif
+    }
+
+    static var testSession: Bool {
+        #if os(WASI)
+        JSObject.global["__adaStudioTestSession"].boolean == true
+        #else
+        false
+        #endif
+    }
     let sessionID: UUID
     let peerID: UUID
     let role: NetworkRole

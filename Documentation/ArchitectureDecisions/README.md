@@ -64,6 +64,23 @@ describes the intended design even when its implementation is still planned.
 | [ADR-0030](0030-backend-neutral-acceleration-structures.md) | Accepted | Partial (local foundation; not released) | Backend-neutral acceleration-structure API for GPU ray queries |
 | [ADR-0031](0031-procedural-atmosphere-and-clouds.md) | Accepted | Implemented on Vulkan (Metal and browser unverified; not released) | Hillaire-style atmosphere tables and a raymarched cloud layer as fullscreen fragment passes into 2D `rgba_16f` atlases, temporal reprojection, a 2D low tier, GPU-generated seeded noise |
 
+### Outdoor rendering proposals
+
+The [open reference scenes and comparison protocol](../Research/OutdoorRenderingReferences.md) map each proposal to visual checks.
+P0, P1 and P2 indicate the suggested order of investigation. Each proposal can be reviewed independently.
+
+| ADR | Status | Implementation | Decision |
+| --- | --- | --- | --- |
+| [ADR-0034](0034-outdoor-lighting-calibration.md) | Proposed | Planned | P0 · Calibrated outdoor lighting |
+| [ADR-0035](0035-foliage-lighting.md) | Proposed | Planned | P0 · Two-sided foliage lighting |
+| [ADR-0036](0036-procedural-grass.md) | Proposed | Planned | P0 · Procedural grass from terrain placements |
+| [ADR-0037](0037-canopy-light-transport.md) | Proposed | Planned | P1 · Canopy light transport in dynamic GI |
+| [ADR-0038](0038-cloud-shadows.md) | Proposed | Planned | P1 · Cloud shadows on outdoor surfaces |
+| [ADR-0039](0039-vegetation-lod.md) | Proposed | Planned | P1 · Vegetation LOD and distant canopies |
+| [ADR-0040](0040-terrain-cover-variation.md) | Proposed | Planned | P1 · Terrain variation across ground cover scales |
+| [ADR-0041](0041-wind-and-seasons.md) | Proposed | Planned | P2 · Shared wind and seasonal response |
+| [ADR-0042](0042-outdoor-environment-presets.md) | Proposed | Planned | P2 · Editable outdoor environment presets |
+
 ## 2D rendering decisions
 
 | ADR | Status | Implementation | Decision |

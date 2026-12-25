@@ -7,6 +7,17 @@ import Testing
 @Suite("Settings tree", .serialized)
 @MainActor
 struct EditorSettingsTreeTests {
+    #if os(macOS) || os(Windows)
+        @Test("Graphics belongs to global settings even before opening a project")
+        func globalGraphicsPage() {
+            for context in [nil, EditorViewModel(project: nil)] {
+                let settings = EditorSettingsWindowViewModel(editorViewModel: context, selectedSection: .general)
+                #expect(settings.pages(in: .general).contains("GRAPHICS"))
+                #expect(!settings.pages(in: .project).contains("GRAPHICS"))
+            }
+        }
+    #endif
+
     #if os(macOS) || os(Windows) || os(Linux)
         @Test("Image provider settings are reachable with an open project")
         func imageGenerationPage() async throws {

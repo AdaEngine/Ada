@@ -3,6 +3,52 @@
 Use the real local Cloud stack for development. A static HTTP server cannot create
 or save projects: WebUI sends same-origin requests to `/v1/*`.
 
+## Start a prepared workspace
+
+Run `npm run dev` from the AdaEngine root or `Editor/WebUI`. Both commands
+build the current WebUI, start the local Cloud services and serve the Player
+if you have exported it. Open <http://localhost:8080/create> once the launcher
+prints the Playground URL. Use Ctrl+C to stop the stack. Stop a running
+instance before launching another one against the same ports and state.
+
+Changes to WebUI source, assets, index.html and Studio translations trigger
+a rebuild. Refresh the browser after the rebuild message. Restart the command
+after changing server scripts or configuration. Pass `npm run dev -- --no-watch`
+for a single build followed by serving. Use `npm run dev -- --check` to check
+the prepared files and tools without building or starting services.
+
+### Windows and WSL
+
+Install the frontend dependencies in `Editor/WebUI` on Windows. The launcher
+uses Windows Node for builds and the default WSL distribution for the Cloud
+stack. Prepare the virtual environment, service binaries and dependencies
+inside Linux. By default the server command is
+`.local/venv/bin/python scripts/dev-cloud.py`, run from `Editor/WebUI`.
+Use Linux paths for server arguments such as `--player` and `--website`.
+
+Optional machine settings go in the ignored `Editor/WebUI/.local/dev.json`.
+For example, point the build at panels from a sibling website checkout.
+
+```json
+{
+  "distribution": "Ubuntu",
+  "panels": "../../../ada-website/dist-panels"
+}
+```
+
+The `panels` path and optional `agentRoot` are relative to WebUI on the Node
+host. An explicit `ADA_CLOUD_PANELS_DIST` takes precedence. Set `agentRoot`
+only when targeting a Player from a separate engine checkout. Agent resources
+and their native source fingerprints are read and validated in that checkout.
+Omit it to use this repository.
+
+If you already maintain a Linux environment outside the checkout, set
+`"profile": true` and put its launch command in `.local/dev-cloud.sh`.
+The launcher runs this file with Bash inside WebUI. Export the environment
+there and finish with `exec "$HOME/path/to/venv/bin/python" scripts/dev-cloud.py "$@"`.
+Keep the existing `--state` directory to reuse local accounts and projects.
+Keep credentials outside the repository and all served directories.
+
 ## Setup (macOS)
 
 The sibling `adaengine-service` checkout is required, together with Swift,
@@ -58,6 +104,40 @@ and multiplayer are disabled. AI uses the actual gateway; no provider is
 configured by default. Set `STUDIO_PROVIDERS` and its named key environment
 variables to exercise a provider, following the Cloud `docs/studio-web.md` guide.
 The launcher never saves those keys.
+
+### Use your ChatGPT plan locally
+
+Use the development launcher on the same machine as your browser. Existing
+installations should run `.local/venv/bin/python -m pip install -r scripts/dev-requirements.txt`
+from `Editor/WebUI` and restart the launcher. For a custom environment use the
+Python interpreter that starts the server. On Windows with WSL, keep the state
+directory in a private Linux filesystem and enable localhost forwarding.
+
+1. Sign in to your local Ada account and open **Your assistant → ChatGPT plan**.
+2. Select **Continue with ChatGPT**. Allow the popup and approve plan use for
+   Ada Playground. Return to the original window and choose an available model.
+3. Select **Continue**. Check **Using ChatGPT plan** near the composer before
+   sending. Requests use the selected ChatGPT account's allowance or credits.
+   **Manage usage** opens ChatGPT settings. No Ada AI credits or API key are needed.
+4. In a 3D project with tool permission set to **Ask**, request “Add one cube
+   named Test Cube.” Review the proposed edit, approve it and check the scene
+   hierarchy. Use **Undo** to remove the cube. Declining leaves the scene alone.
+
+The local server sends conversation context, supported images, editor tools and
+tool results to OpenAI. Project and chat saves continue through the development
+workspace. The launcher keeps private registration and session files under
+`chatgpt-plan` in its state directory. Keep that directory private and outside
+web roots. Returning to the same Ada account can reuse its connection. Use
+**Change ChatGPT account** to switch, or **Disconnect** to remove local tokens.
+If revocation cannot be confirmed, disconnect the app in ChatGPT settings too.
+Signing out of Ada alone leaves the saved connection available to that owner.
+
+If you close the popup, start again. The callback uses a free port on
+`127.0.0.1`. A refused connection on Windows can indicate that WSL forwarding
+is unavailable. Retry a failed catalog load before signing in again. Account
+policy and usage limits can still prevent a listed model from completing a turn.
+Choose another billing mode explicitly if needed. This flow is independent of
+Codex CLI and does not enable a hosted site or a static preview.
 
 ### Local Codex instead of an API key
 

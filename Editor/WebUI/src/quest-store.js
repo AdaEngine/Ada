@@ -1,6 +1,6 @@
 import index from "../assets/quest/store-index.json" with { type: "json" };
 import { base64, decode } from "./platform.js";
-import { file, textFile } from "./documents.js";
+import { file, scenePath, textFile } from "./documents.js";
 import { LocalizedError } from "./localization.js";
 
 const categories = {
@@ -132,6 +132,21 @@ export function selectPack(recipe) {
 const hex = (bytes) =>
   bytes.map((n) => n.toString(16).padStart(2, "0")).join("");
 
+export function catalogEntry(path) {
+  return index.assets.find(
+    (entry) => entry.path === path && entry.role !== "texture",
+  );
+}
+export function readCatalogMedia(entry, signal) {
+  if (catalogEntry(entry.path) !== entry)
+    throw new LocalizedError("Unknown example ID");
+  return verifiedBytes(
+    entry,
+    AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+    fetch,
+  );
+}
+
 async function verifiedBytes(entry, signal, fetchFile) {
   const ext = entry.path.split(".").pop();
   const response = await fetchFile("./store/" + hex(entry.sha256) + "." + ext, {
@@ -219,18 +234,83 @@ export async function loadPack(recipe, signal, fetchFile = fetch) {
   };
 }
 
+export function catalogIDFor(entry) {
+  return { path: entry.path, hash: hex(entry.sha256) };
+}
+
+export function exactEntry(ref) {
+  const entry = catalogEntry(ref?.path);
+  if (entry && hex(entry.sha256) === ref.hash) return entry;
+}
+
+// A confirmed choice is exact. Do not retry with a different rig or substitute.
+export async function selectedPack(choice, signal, fetchFile = fetch) {
+  if (
+    !Array.isArray(choice.entries) ||
+    !choice.entries.length ||
+    choice.entries.length > 20
+  )
+    throw new LocalizedError("Unknown example ID");
+  const files = new Map(),
+    roles = new Set();
+  for (const ref of choice.entries) {
+    const entry = exactEntry(ref);
+    if (
+      !entry ||
+      roles.has(entry.role) ||
+      (choice.silent && entry.path.endsWith(".wav"))
+    )
+      throw new LocalizedError("Review this Store selection again.");
+    roles.add(entry.role);
+    files.set(entry.path, entry);
+    for (const path of entry.dependencies || []) {
+      const dep = index.assets.find((e) => e.path === path);
+      if (!dep) throw new LocalizedError("Review this Store selection again.");
+      files.set(path, dep);
+    }
+  }
+  const budget = AbortSignal.any([signal, AbortSignal.timeout(12000)]);
+  const assets = await Promise.all(
+    [...files.values()].map(async (entry) => {
+      try {
+        return {
+          ...entry,
+          data: await verifiedBytes(entry, budget, fetchFile),
+        };
+      } catch {
+        signal.throwIfAborted();
+        throw new LocalizedError(
+          "Could not verify {0}. Retry or choose another asset.",
+          entry.title,
+        );
+      }
+    }),
+  );
+  return {
+    assets,
+    byRole: Object.fromEntries(assets.map((a) => [a.role, a])),
+    gaps: [],
+    failures: [],
+    silent: !!choice.silent,
+  };
+}
+
 export const resource = (entry) => "@res://" + entry.path.slice(7);
 
 export function attachPack(snapshot, pack) {
   const refs = new Set();
-  const scan = (value) => {
-    if (typeof value === "string" && value.startsWith("@res://"))
+  const activeRefs = new Set(),
+    active = scenePath(snapshot);
+  const scan = (value, current) => {
+    if (typeof value === "string" && value.startsWith("@res://")) {
       refs.add(value);
-    else if (value && typeof value === "object")
-      Object.values(value).forEach(scan);
+      if (current) activeRefs.add(value);
+    } else if (value && typeof value === "object")
+      for (const field of Object.values(value)) scan(field, current);
   };
   for (const f of snapshot.files) {
-    if (/\.(ascn|ui)$/.test(f.path)) scan(JSON.parse(decode(f.data)));
+    if (/\.(ascn|ui)$/.test(f.path))
+      scan(JSON.parse(decode(f.data)), f.path === active);
     if (f.path.endsWith(".ada"))
       for (const match of decode(f.data).matchAll(/"(@res:\/\/[^"\n]+)"/g))
         refs.add(match[1]);
@@ -244,7 +324,13 @@ export function attachPack(snapshot, pack) {
       direct.some((d) => d.dependencies?.includes(a.path)),
   );
   if (used.length !== pack.assets.length)
-    throw new LocalizedError("Invalid project transaction");
+    throw new LocalizedError(
+      "Missing Store references for {0}. Add them or narrow the selection.",
+      pack.assets
+        .filter((a) => !used.includes(a))
+        .map((a) => a.role)
+        .join(", "),
+    );
   const assets = [];
   for (const { data, worlds, bounds, ...entry } of used) {
     const adaptation =
@@ -304,10 +390,36 @@ export function attachPack(snapshot, pack) {
     ),
   };
   const path = "Docs/Store.json.txt";
-  if (file(snapshot, path)) throw new LocalizedError("Destination exists");
-  snapshot.files.push(textFile(path, JSON.stringify(report, null, 2)));
+  const existing = file(snapshot, path);
+  if (existing) {
+    const previous = JSON.parse(decode(existing.data));
+    if (previous.source !== index.catalog || !Array.isArray(previous.assets))
+      throw new LocalizedError("Destination exists");
+    const merge = (old, added) => [...new Set([...(old || []), ...added])];
+    const combined = {
+      ...previous,
+      ...report,
+      assets: [
+        ...new Map(
+          [...previous.assets, ...assets].map((a) => [a.path, a]),
+        ).values(),
+      ],
+      generated: [...(previous.generated || []), ...report.generated],
+      retained: merge(previous.retained, report.retained),
+      failures: [...(previous.failures || []), ...report.failures],
+      reasons: { ...previous.reasons, ...report.reasons },
+    };
+    for (const key of ["gaps", "omitted"])
+      combined[key] = merge(previous[key], report[key]).filter(
+        (role) => !combined.assets.some((a) => a.role === role),
+      );
+    existing.data = textFile(path, JSON.stringify(combined, null, 2)).data;
+  } else snapshot.files.push(textFile(path, JSON.stringify(report, null, 2)));
   return {
     credits: path,
+    referenced: direct
+      .filter((a) => activeRefs.has(resource(a)))
+      .map((a) => a.role),
     used: assets.map((a) => a.role),
     generated: report.generated,
     retained: report.retained,

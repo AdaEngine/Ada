@@ -1,19 +1,34 @@
 import extension from "../../Sources/AdaEditor/Assets/AdaAIDraftContract.json" with { type: "json" };
 import contract from "../../Sources/AdaEditor/Assets/AdaAIToolContract.json" with { type: "json" };
+import playgroundTests from "../../Sources/AdaEditor/Assets/AdaAIPlaygroundTestContract.json" with { type: "json" };
 import { LocalizedError } from "./localization.js";
 
 export const adaAIToolContract = contract.version;
 
 export const draftVersion = extension.version;
 export const draftActions = extension.families[0].actions;
+export const playgroundTestVersion = playgroundTests.version;
 
-export function groupedTools({ planning, vision, drafts = false }) {
+export function groupedTools({
+  planning,
+  vision,
+  drafts = false,
+  testing = false,
+}) {
   const families = new Map();
   for (const family of contract.families) {
-    const candidates =
-      drafts && family.name === "editor_adascript"
+    let candidates =
+      (drafts || testing) && family.name === "editor_adascript"
         ? [...family.actions, ...draftActions]
         : family.actions;
+    if (testing) {
+      const actions =
+        playgroundTests.families.find((item) => item.name === family.name)
+          ?.actions ?? [];
+      candidates = candidates.map(
+        (action) => actions.find((item) => item.name === action.name) ?? action,
+      );
+    }
     const actions = candidates.filter(
       (action) =>
         action.bindings.web &&

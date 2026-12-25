@@ -179,16 +179,28 @@ public struct AdaWebPlayerProject: Codable, Equatable, Sendable {
 
     /// Reads source bytes at launch, so replacing game content never requires relinking the player.
     public func loadSources(at directory: URL) throws -> [AdaScriptCompilerSource] {
+        try readSources(sources, at: directory)
+    }
+
+    /// Includes project test files and pinned libraries for the isolated regression runner.
+    public func loadTestSources(at directory: URL) throws -> [AdaScriptCompilerSource] {
+        let tests = try Self.regularFiles(under: "Tests", in: directory).filter { $0.hasSuffix(".ada") }
+        let inputs = try readSources(Array(Set(sources + tests)).sorted(), at: directory, prepare: false)
+        let libraries = try AdaScriptLibraryLock.load(at: directory).loadSources(at: directory)
+        return try AdaScriptContractReport.prepare(inputs + libraries, mode: adaScriptContracts ?? .auto)
+    }
+
+    private func readSources(_ paths: [String], at directory: URL, prepare: Bool = true) throws -> [AdaScriptCompilerSource] {
         try validate()
         let root = directory.resolvingSymlinksInPath().standardizedFileURL
-        let inputs = try sources.map { path in
+        let inputs = try paths.map { path in
             let url = root.appendingPathComponent(path).resolvingSymlinksInPath().standardizedFileURL
             guard url.path.hasPrefix(root.path.hasSuffix("/") ? root.path : root.path + "/") else {
                 throw AdaWebPlayerProjectError.invalid("Source escapes the Web Player project: \(path).")
             }
             return try AdaScriptCompilerSource(path: path, source: String(contentsOf: url, encoding: .utf8))
         }
-        return try AdaScriptContractReport.prepare(inputs, mode: adaScriptContracts ?? .auto)
+        return try prepare ? AdaScriptContractReport.prepare(inputs, mode: adaScriptContracts ?? .auto) : inputs
     }
 }
 

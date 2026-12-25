@@ -1,4 +1,5 @@
 import { attachPack, resource } from "./quest-store.js";
+import { adventureLighting } from "./playground-starter.js";
 import { storeModels, equipPlayer, dressCluster } from "./quest-models.js";
 import {
   file,
@@ -67,6 +68,9 @@ export function composeAdventure(snapshot, recipe, assets, pack) {
     colorGrading: { contrast: 1.08, saturation: 1.18 },
   };
   const keyLight = sun.components["AdaScene.DirectionalLightComponent"];
+  // Generated adventures replace the test floor and retain their original lighting budget.
+  env.shadows = { ...adventureLighting.shadows };
+  keyLight.shadowDistance = adventureLighting.shadowDistance;
   keyLight.intensity = skyNight ? 1.45 : 2.6;
   keyLight.radiance = ice || forest ? [0.8, 0.87, 1] : [1, 0.88, 0.76];
   camera.components["AdaTransform.Transform"] = transform(

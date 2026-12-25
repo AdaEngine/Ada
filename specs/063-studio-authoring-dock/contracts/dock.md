@@ -1,0 +1,1 @@
+One desktop bottom tool at a time. Changing tools ends input capture. Model selection uses resource identity. The ruler, playhead and every lane share a time range. Changes use existing document commands.

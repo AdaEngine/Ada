@@ -1,3 +1,5 @@
+import { storeChoice, storeStale, storeTitle } from "./store-replies.js";
+import { exactEntry } from "./quest-store.js";
 import { t, LocalizedError } from "./localization.js";
 import { encode } from "./platform.js";
 import { stringifySceneValue } from "./scene-codec.js";
@@ -24,7 +26,8 @@ export function receiveUI(s, text, messageID, sessionID, finish = false) {
   const progress = s.uiProgress,
     frames = decoded.frames.slice(progress.count),
     errors = decoded.errors.slice(progress.errors);
-  if (!frames.length && !errors.length) return decoded.prose;
+  const invalid = finish && (decoded.incomplete || decoded.errors.length > 0);
+  if (!frames.length && !errors.length && !invalid) return decoded.prose;
   progress.count = decoded.frames.length;
   progress.errors = decoded.errors.length;
   editChat(s, (c) => {
@@ -48,6 +51,19 @@ export function receiveUI(s, text, messageID, sessionID, finish = false) {
         if (previous) previous.error = e.message;
       }
     }
+    if (invalid)
+      for (const r of c.surfaces)
+        if (
+          r.messageID === messageID &&
+          r.sessionID === sessionID &&
+          r.status === "receiving"
+        ) {
+          r.status = "failed";
+          r.incomplete = true;
+          r.error =
+            decoded.errors[0] ||
+            t("Response interrupted. You can continue from the saved step.");
+        }
     for (const message of errors)
       c.events.push({
         id: crypto.randomUUID(),
@@ -86,6 +102,7 @@ function owned(s, id, generation) {
   const owner = identity(s);
   if (
     !surface ||
+    surface.incomplete ||
     !owner ||
     surface.owner !== owner ||
     s.running ||
@@ -94,6 +111,8 @@ function owned(s, id, generation) {
     throw new LocalizedError(
       "Card unavailable: select its original agent and wait for the response to finish.",
     );
+  if (storeStale(s, surface))
+    throw new LocalizedError("Review this Store selection again.");
   return surface;
 }
 export function editSurface(s, id, generation, path, value) {
@@ -112,6 +131,24 @@ export async function submitSurface(s, id, generation, componentID) {
     event = actionEnvelope(surface, componentID),
     name = event.envelope.action.name,
     context = event.envelope.action.context;
+  if (surface.storeChoice && name !== "store.select")
+    throw new LocalizedError("Form is invalid");
+  const selection = surface.storeChoice ? storeChoice(s, surface) : null;
+  if (selection) context.assets = selection.entries.map((a) => a.path);
+  const choiceSummary = selection
+    ? t(
+        "Selected: {0}",
+        selection.entries.map((ref) => storeTitle(exactEntry(ref))).join(", "),
+      )
+    : Object.values(surface.components)
+        .filter((c) => c.component === "ChoicePicker")
+        .map(
+          (c) =>
+            c.options.find((o) => o.value === get(surface.data, c.value.path))
+              ?.label,
+        )
+        .filter(Boolean)
+        .join(", ");
   if (name === "editor.color.pick")
     throw new LocalizedError(
       "Use the color picker on the card to set its color binding.",
@@ -185,7 +222,9 @@ export async function submitSurface(s, id, generation, componentID) {
   if (surface.status === "submitted")
     throw new LocalizedError("This form has already been submitted");
   editChat(s, (c) => {
-    c.surfaces.find((r) => r.generation === generation).status = "submitting";
+    const card = c.surfaces.find((r) => r.generation === generation);
+    card.status = "submitting";
+    if (selection) card.pending = context.assets;
   });
   try {
     const completed = await s.send(
@@ -193,7 +232,12 @@ export async function submitSurface(s, id, generation, componentID) {
         JSON.stringify(event.envelope) +
         "\nTransport metadata: " +
         JSON.stringify(event.metadata),
-      { preserveDraft: true, expectedOwner: surface.owner },
+      {
+        preserveDraft: true,
+        expectedOwner: surface.owner,
+        ...(choiceSummary && { choiceSummary }),
+        ...(selection && { storeSelection: selection }),
+      },
     );
     if (!completed)
       throw new LocalizedError(
@@ -201,7 +245,10 @@ export async function submitSurface(s, id, generation, componentID) {
       );
     editChat(s, (c) => {
       const r = c.surfaces.find((r) => r.generation === generation);
-      if (r?.status === "submitting") r.status = "submitted";
+      if (r?.status === "submitting") {
+        r.status = "submitted";
+        delete r.pending;
+      }
     });
   } catch (e) {
     editChat(s, (c) => {

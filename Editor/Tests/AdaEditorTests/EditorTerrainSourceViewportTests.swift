@@ -2,6 +2,7 @@
 @_spi(AdaEngine) @testable import AdaEngine
 import AdaInput
 @_spi(Internal) @testable import AdaRender
+@_spi(Internal) import AdaScene
 @_spi(Internal) import AdaUI
 import Foundation
 import Testing
@@ -257,6 +258,122 @@ struct EditorTerrainSourceViewportTests {
         #expect(try await height(in: fixture.file) == 0)
     }
 
+    @Test("An empty heightfield accepts the first model while the unconfigured brush stays disarmed")
+    func addFirstModel() async throws {
+        let fixture = try await fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let viewport = fixture.viewport
+        viewport.selectedEditorID = fixture.id
+        viewport.editSelectedTerrain()
+        viewport.terrainEditing.dockTab = "Mesh Instancing"
+        viewport.terrainEditing.sourceTool = .scatter
+        #expect(!viewport.terrainEditing.usesBrush)
+        let file = fixture.root.appendingPathComponent("CustomProp.vox")
+        let voxel = VOXModel(sizeX: 1, sizeY: 1, sizeZ: 1, voxels: [.init(x: 0, y: 0, z: 0, colorIndex: 1)])
+        try VOXWriter().encode(model: voxel, palette: .fallback).write(to: file)
+        viewport.performTerrainResourceCommand(.mesh(file))
+        try await finish(fixture)
+        try await pump(fixture, frames: 6)
+        let palette = try #require(viewport.terrainEditing.sourceManifest?.meshPrototypes)
+        #expect(palette.count == 1)
+        #expect(viewport.terrainEditing.usesBrush)
+        try await checkPlacement(fixture)
+    }
+
+    @MainActor
+    private final class StrokeMonitor: SceneTimelinePreview, TerrainInstancePreview {
+        var received: [String] = []
+        nonisolated func setPreviewTime(_ seconds: Double?, sequenceID: String?) {}
+        nonisolated func referenceMatrix(for id: String, at time: Double) -> Transform3D? { nil }
+        func previewInstances(ownerID: String, checkpoint: URL, surface: Terrain3DSourceSurface, cells: [TerrainInstanceCellChange]) {
+            if !cells.isEmpty { received.append(ownerID) }
+        }
+        func discardInstancePreview(checkpoint: URL) { received.removeAll() }
+    }
+
+    private func checkPlacement(_ fixture: Fixture) async throws {
+        let viewport = fixture.viewport
+        let monitor = StrokeMonitor()
+        viewport.timelineSource = monitor
+        let editing = viewport.terrainEditing
+        let selected = editing.sourcePrototypeID
+        let owner = try #require(viewport.runtimeEntity(for: fixture.id))
+        let initial = try #require(owner.components[Terrain3DSourceSurface.self])
+        let source = try #require(owner.components[Terrain3DSource.self])
+        let original = try Data(contentsOf: URL(fileURLWithPath: source.source))
+        // During a runtime handoff the previous surface may be absent for a frame.
+        owner.components.remove(Terrain3DSourceSurface.self)
+        viewport.refreshTerrainSourceControls()
+        for _ in 0..<12 { await Task.yield() }
+        #expect(editing.sourceManifest?.meshPrototypes.first?.id == selected)
+        owner.components[Terrain3DSourceSurface.self] = initial
+        viewport.refreshTerrainSourceControls()
+        try await pump(fixture, frames: 4)
+        let undoCount = fixture.workbench.sceneUndoHistory["terrain"]?.count ?? 0
+        let revision = initial.storage.revision
+        editing.meshDensity = 1
+        let point = try screenPoint(fixture)
+        _ = viewport.handleTerrainPointer(at: point, began: true)
+        _ = viewport.handleTerrainPointer(at: point, ended: true)
+        var reloadedBeforeEditing = false
+        let deadline = ContinuousClock.now.advanced(by: .seconds(15))
+        while editing.isSourceBusy, ContinuousClock.now < deadline {
+            try await pump(fixture, frames: 1)
+            // The edit itself reports preparing. A cold reload does so while
+            // the original storage is still published and before any edit.
+            if owner.components[Terrain3DSourceStatus.self]?.isReady != true,
+               owner.components[Terrain3DSourceSurface.self]?.storage === initial.storage {
+                reloadedBeforeEditing = true
+            }
+        }
+        #expect(monitor.received == [fixture.id])
+        #expect(!reloadedBeforeEditing)
+        #expect(!editing.isSourceBusy)
+        #expect(initial.storage.revision == revision)
+        #expect(try Data(contentsOf: URL(fileURLWithPath: source.source)) == original)
+        #expect(fixture.workbench.sceneUndoHistory["terrain"]?.count == undoCount + 1)
+        #expect(editing.sourceManifest?.meshPrototypes.first?.id == selected)
+        #expect(editing.usesBrush)
+        try await pump(fixture, frames: 6)
+        // The same deterministic samples are already occupied. A no-op must
+        // leave a usable source without rebuilding the entire terrain.
+        _ = viewport.handleTerrainPointer(at: point, began: true)
+        _ = viewport.handleTerrainPointer(at: point, ended: true)
+        try await finish(fixture)
+        #expect(fixture.workbench.sceneUndoHistory["terrain"]?.count == undoCount + 1)
+        #expect(owner.components[Terrain3DSourceStatus.self]?.isReady == true)
+        #expect(editing.usesBrush)
+        try await pump(fixture, frames: 6)
+        editing.sourceTool = .eraseMeshes
+        monitor.received.removeAll()
+        _ = viewport.handleTerrainPointer(at: point, began: true)
+        let eraseDeadline = ContinuousClock.now.advanced(by: .seconds(10))
+        while monitor.received.isEmpty, editing.isSourceBusy, ContinuousClock.now < eraseDeadline {
+            try await pump(fixture, frames: 1)
+        }
+        #expect(monitor.received == [fixture.id])
+        #expect(fixture.workbench.sceneUndoHistory["terrain"]?.count == undoCount + 1)
+        viewport.endSourceTerrainStroke(cancelled: true)
+        try await finish(fixture)
+        #expect(monitor.received.isEmpty)
+        #expect(fixture.workbench.sceneUndoHistory["terrain"]?.count == undoCount + 1)
+    }
+
+    @Test("An explicitly selected legacy patch gets the first brush point even beside a terrain source")
+    func explicitLegacyTerrain() async throws {
+        let fixture = try await fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let viewport = fixture.viewport
+        viewport.createTerrain()
+        viewport.editSelectedTerrain()
+        let point = try screenPoint(fixture)
+        #expect(viewport.handleTerrainPointer(at: point, began: true))
+        #expect(viewport.terrainEditing.pointer == point)
+        #expect(viewport.terrainEditing.stroke?.editorID == viewport.selectedEditorID)
+        #expect(viewport.terrainEditing.sourceStroke == nil)
+        viewport.endTerrainStroke(cancelled: true)
+    }
+
     @Test("A nearer legacy patch remains brushable in a mixed source scene without selecting it first")
     func mixedTerrain() async throws {
         let fixture = try await fixture()
@@ -341,6 +458,86 @@ struct EditorTerrainSourceViewportTests {
         #expect(fixture.workbench.sceneUndoHistory["terrain"]?.count == 1)
     }
 
+    @Test("The current frame uses the latest terrain pointer and keeps tracking stationary hover after camera motion")
+    func hoverTracksFrame() async throws {
+        let fixture = try await fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let viewport = fixture.viewport
+        let point = try screenPoint(fixture)
+        try await fixture.app.withWorldAccess {
+            for step in (0...60).reversed() {
+                _ = viewport.handleTerrainPointer(at: Point(x: point.x + Float(step), y: point.y))
+            }
+            _ = viewport.update(deltaTime: 1 / 60)
+            let first = try #require(viewport.terrainEditing.hover)
+            #expect(first.point.length < 0.02)
+            let revision = viewport.terrainEditing.brushRevision
+            _ = viewport.update(deltaTime: 1 / 60)
+            #expect(viewport.terrainEditing.brushRevision == revision)
+            viewport.threeDPosition.x += 3
+            _ = viewport.update(deltaTime: 1 / 60)
+            let moved = try #require(viewport.terrainEditing.hover)
+            #expect(abs(moved.point.x - 3) < 0.02)
+            viewport.threeDPosition.x += 100
+            _ = viewport.update(deltaTime: 1 / 60)
+            #expect(viewport.terrainEditing.hover == nil)
+            viewport.threeDPosition.x -= 100
+            _ = viewport.update(deltaTime: 1 / 60)
+            #expect(viewport.terrainEditing.hover != nil)
+            viewport.setTerrainEditing(false)
+            _ = viewport.update(deltaTime: 1 / 60)
+            #expect(viewport.terrainEditing.hover == nil)
+        }
+    }
+
+    @Test("Hover resumes at the newest pointer after a pending save, a camera turn and a surface reload")
+    func hoverTracksFrameAfterSave() async throws {
+        let fixture = try await fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let viewport = fixture.viewport
+        let point = try screenPoint(fixture)
+        let other = Point(x: point.x + 80, y: point.y)
+        try await fixture.app.withWorldAccess {
+            let state = viewport.terrainEditing
+            _ = viewport.handleTerrainPointer(at: other)
+            _ = viewport.update(deltaTime: 1 / 60)
+            state.isSourceBusy = true
+            state.sourceReleaseRequested = true
+            _ = viewport.handleTerrainPointer(at: point)
+            #expect(state.pointer == other)
+            state.isSourceBusy = false
+            _ = viewport.update(deltaTime: 1 / 60)
+            let resumed = try #require(state.hover)
+            #expect(resumed.point.length < 0.02)
+            _ = viewport.handleMouseEvent(MouseEvent(window: .empty, button: .right, mousePosition: point, phase: .began, modifierKeys: [], time: 0))
+            _ = viewport.handleMouseEvent(MouseEvent(window: .empty, button: .right, mousePosition: other, phase: .ended, modifierKeys: [], time: 0.1))
+            _ = viewport.update(deltaTime: 1 / 60)
+            let turned = try #require(state.hover)
+            #expect(turned.point.x > 0.5)
+            let owner = try #require(viewport.runtimeEntity(for: fixture.id))
+            let surface = try #require(owner.components[Terrain3DSourceSurface.self])
+            owner.components.remove(Terrain3DSourceSurface.self)
+            _ = viewport.update(deltaTime: 1 / 60)
+            owner.components[Terrain3DSourceSurface.self] = surface
+            _ = viewport.update(deltaTime: 1 / 60)
+            #expect(state.hover?.point == turned.point)
+            viewport.cancelUnreleasedTerrainStroke()
+            _ = viewport.update(deltaTime: 1 / 60)
+            #expect(state.hover?.editorID == nil)
+            var model = try #require(viewport.sceneModel)
+            let source = EditorBuiltInComponentType.terrain3DSource
+            let payload = try #require(model.entities.first(where: { $0.id == fixture.id })?.components[source])
+            let pending = model.addEntity(name: "Loading terrain", parentID: nil).id
+            let index = try #require(model.entities.firstIndex { $0.id == pending })
+            model.entities[index].components[source] = payload
+            viewport.sceneModel = model
+            viewport.selectedEditorID = pending
+            _ = viewport.handleTerrainPointer(at: point)
+            _ = viewport.update(deltaTime: 1 / 60)
+            #expect(state.hover?.editorID == nil)
+        }
+    }
+
     @Test("Source hover draws a surface ring inside the viewport and invalidates cached annotations", arguments: [false, true])
     func visibleBrush(noisy: Bool) async throws {
         let fixture = try await fixture(noisy: noisy)
@@ -356,6 +553,7 @@ struct EditorTerrainSourceViewportTests {
         let projected = try #require(fixture.viewport.project(target, size: fixture.viewport.viewportSize))
         fixture.viewport.terrainEditing.radius = 0.5
         _ = fixture.viewport.handleTerrainPointer(at: Point(x: projected.x, y: projected.y))
+        _ = fixture.viewport.update(deltaTime: 1 / 60)
         try await pump(fixture, frames: 8)
         var context = UIGraphicsContext()
         fixture.viewport.drawTerrainBrush(in: &context, size: fixture.viewport.viewportSize, theme: .adaEditor)
@@ -389,6 +587,7 @@ struct EditorTerrainSourceViewportTests {
         fixture.viewport.terrainEditing.radius = 0.5
         let point = try #require(fixture.viewport.project(Vector3(0, 2, -4), size: fixture.viewport.viewportSize))
         _ = fixture.viewport.handleTerrainPointer(at: Point(x: point.x, y: point.y))
+        _ = fixture.viewport.update(deltaTime: 1 / 60)
         try await pump(fixture, frames: 8)
         let hover = try #require(fixture.viewport.terrainEditing.hover)
         #expect(hover.point.y > 1)
@@ -397,7 +596,24 @@ struct EditorTerrainSourceViewportTests {
         #expect(!context.getDrawCommands().isEmpty)
     }
 
-    func fixture(noisy: Bool = false, volume: Bool = false) async throws -> Fixture {
+    @Test("The edit camera keeps its terrain loaded between render targets even with a distant game camera")
+    func suspendedEditorCameraKeepsTerrain() async throws {
+        let fixture = try await fixture(streamed: true)
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let viewport = fixture.viewport
+        let point = try screenPoint(fixture)
+        try await fixture.app.withWorldAccess {
+            #expect(viewport.cameraEntity()?.components[Camera.self]?.isActive == false)
+            _ = viewport.handleTerrainPointer(at: point)
+            _ = viewport.update(deltaTime: 1 / 60)
+            let hit = try #require(viewport.terrainEditing.hover)
+            #expect(hit.point.length < 0.02)
+            viewport.disconnect()
+            #expect(fixture.app.main.getResource(TerrainPreviewCamera.self) == nil)
+        }
+    }
+
+    func fixture(noisy: Bool = false, volume: Bool = false, streamed: Bool = false) async throws -> Fixture {
         if unsafe RenderEngine.shared == nil {
             unsafe RenderEngine.configurations.preferredBackend = .headless
             try RenderEngine.setupRenderEngine()
@@ -431,7 +647,7 @@ struct EditorTerrainSourceViewportTests {
         let id = model.addEntity(name: "Terrain", parentID: nil).id
         let index = try #require(model.entities.firstIndex { $0.id == id })
         model.entities[index].components[EditorBuiltInComponentType.terrain3DSource] = EditorTerrainSourcePayload.encode(
-            Terrain3DSource(source: "@res://original.aterrain", generatesCollision: false, streamingRadius: nil, queries: .init())
+            Terrain3DSource(source: "@res://original.aterrain", generatesCollision: false, streamingRadius: streamed ? 112 : nil, queries: .init())
         )
         let content = try model.encodedYAML()
         try content.write(to: scene, atomically: true, encoding: .utf8)
@@ -458,6 +674,15 @@ struct EditorTerrainSourceViewportTests {
         viewport.setViewportSize(Size(width: 800, height: 600))
         viewport.setTerrainEditing(true)
         viewport.perspectiveBlend = 1
+        if streamed {
+            app.main.spawn("Game") { Transform(position: [-900, 7, -900]); Camera() }
+            app.main.spawn("SceneView_Camera") { Transform(); Camera() }
+            viewport.applyCamera()
+            let editor = try #require(viewport.cameraEntity())
+            var camera = try #require(editor.components[Camera.self])
+            camera.isActive = false
+            editor.components += camera
+        }
         let fixture = Fixture(root: root, file: file, scene: scene, app: app, viewport: viewport, workbench: workbench, id: id)
         let deadline = ContinuousClock().now.advanced(by: .seconds(10))
         while ContinuousClock().now < deadline {

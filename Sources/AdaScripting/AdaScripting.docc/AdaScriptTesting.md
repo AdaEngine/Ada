@@ -31,9 +31,11 @@ func speedIsCapped() {
 
 `TestWorld()` creates an isolated world with the module's components and systems. Time moves only when the test says so.
 
-Run synchronous `TestWorld` steps on the host. Browser players cannot block their
-single thread while awaiting the scheduler; they report a diagnostic if asked to
-step a test world. Gameplay systems continue through the normal async frame loop.
+Native test runners can wait synchronously for `TestWorld` steps. The Playground
+assistant runs saved tests in an isolated browser context and suspends the test
+fiber while the scheduler advances. Existing `run`, `runSystem` and `advance`
+calls work in helpers without changing test source. The browser runner applies
+execution and tick limits. Gameplay uses the normal async frame loop.
 
 ```ada
 @test("a body falls")
