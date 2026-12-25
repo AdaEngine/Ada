@@ -273,6 +273,8 @@ jobs:
             recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","WindowPlayChannelTests"]')
           elif jq -e 'any(.[]; startswith("Editor/Sources/AdaEditor/Notifications/EditorProjectRecovery") or . == "Editor/Sources/AdaEditor/UI/Editor/EditorViewModel+Recovery.swift" or startswith("Editor/Tests/AdaEditorTests/ProjectRecovery"))' "$paths" >/dev/null; then
             recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","ProjectRecoveryActionTests|ProjectRecoveryTests"]')
+          elif jq -e 'index("Editor/Sources/AdaEditor/Tooling/EditorCLIWorkspace.swift") != null' "$paths" >/dev/null; then
+            recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","EditorCLIProjectCommandTests"]')
           elif jq -e '
             index("Editor/Sources/AdaEditor/UI/Editor/EditorDocumentWorkbench.swift") != null
             and index("Editor/Sources/AdaEditor/UI/Editor/EditorSceneViewportView.swift") != null
