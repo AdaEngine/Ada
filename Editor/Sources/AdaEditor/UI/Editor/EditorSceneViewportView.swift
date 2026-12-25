@@ -86,7 +86,7 @@ struct EditorSceneViewportView: View {
     @Environment(\.workbenchInspection) private var workbenchInspection
     @Environment(\.sceneAuthor) private var author
     @Environment(\.cinematicPreview) private var cinematicPreview
-    @Environment(\.openPlayPerformance) private var openPlayPerformance
+    @Environment(\.playPerformancePresenter) private var playPerformancePresenter
 
     private var activeCinematicPreview: EditorCinematicViewModel.Preview? {
         guard isDocumentActive, !isPlayingThisDocument, cinematicPreview?.preview?.documentID == document.id else {
@@ -498,7 +498,12 @@ struct EditorSceneViewportView: View {
             playtest.attach(inspector: inspectorViewModel, onEntitySelected: onSceneInspectorRequested ?? onEntitySelected)
             playtest.attach(world: app.main)
             playtest.attachPlaytest(to: app)
-            playtest.setPerformanceAction(target: performanceSession.targetID, open: openPlayPerformance)
+            playtest.setPerformanceAction(
+                target: performanceSession.targetID,
+                open: playPerformancePresenter.map { presenter in
+                    { [weak presenter] targetID in presenter?.presentGamePerformance(targetID) }
+                }
+            )
         #endif
         var runtimeInstalled = true
         do {

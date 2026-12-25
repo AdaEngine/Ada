@@ -274,6 +274,11 @@ jobs:
           elif jq -e 'any(.[]; startswith("Editor/Sources/AdaEditor/Notifications/EditorProjectRecovery") or . == "Editor/Sources/AdaEditor/UI/Editor/EditorViewModel+Recovery.swift" or startswith("Editor/Tests/AdaEditorTests/ProjectRecovery"))' "$paths" >/dev/null; then
             recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","ProjectRecoveryActionTests|ProjectRecoveryTests"]')
           elif jq -e '
+            index("Editor/Sources/AdaEditor/UI/Editor/EditorDocumentWorkbench.swift") != null
+            and index("Editor/Sources/AdaEditor/UI/Editor/EditorSceneViewportView.swift") != null
+          ' "$paths" >/dev/null; then
+            recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","EditorWindowLayoutScopeTests"]')
+          elif jq -e '
             map(select((startswith("Editor/Sources/") or startswith("Sources/") or startswith("Editor/WebUI/"))
                        and (endswith(".md") or contains(".docc/") or startswith("Editor/Sources/AdaEditor/Assets/Documentation/") | not)))
             | length > 0 and all(.[];
@@ -285,6 +290,8 @@ jobs:
           fi
           if [[ "$IPAD_VALIDATION" == true ]]; then
             recipes+=(--platform-command '["env","ADAENGINE_SKIP_SWIFTLINT=1","bash","script/shader_graph_apple_validation.sh","ipad-simulator",".build-tools/contribution/external-assets-ipad"]')
+          elif jq -e 'index("Editor/Package.resolved") != null and index("Editor/WebUI/assets/agent-contract.json") != null' "$paths" >/dev/null; then
+            recipes+=(--platform-command '["env","ADAENGINE_SKIP_SWIFTLINT=1","bash","script/shader_graph_apple_validation.sh","studio-web",".build-tools/contribution/studio-web"]')
           fi
           if jq -e 'any(.[]; endswith("Package.swift") or endswith("Package.resolved"))' "$paths" >/dev/null; then
             recipes+=(--dependency-command '["bash","script/check_ci_dependencies.sh"]')
@@ -303,6 +310,7 @@ jobs:
             AdaEngine/.build-tools/contribution/checks/**/*.log
             AdaEngine/.build-tools/contribution/checks/**/swiftlint-declarations.json
             AdaEngine/.build-tools/contribution/external-assets-ipad/
+            AdaEngine/.build-tools/contribution/studio-web/
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
