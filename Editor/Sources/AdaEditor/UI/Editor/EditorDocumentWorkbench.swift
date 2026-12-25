@@ -1,7 +1,7 @@
 @_spi(AdaEngine) import AdaEngine
 
 extension EnvironmentValues {
-    @Entry var openPlayPerformance: (@MainActor @Sendable (String) -> Void)?
+    @Entry var playPerformancePresenter: EditorViewModel?
 }
 
 /// Both interfaces use the same document model, renderer, and editing callbacks.
@@ -90,7 +90,7 @@ struct EditorDocumentWorkbench: View {
                 editor: viewModel
             )
             .frame(maxHeight: .infinity)
-            .environment(\.openPlayPerformance, { [weak viewModel] targetID in viewModel?.presentGamePerformance(targetID) })
+            .environment(\.playPerformancePresenter, viewModel)
             .allowsHitTesting(!viewModel.performance.isExpanded)
             if viewModel.performance.isExpanded {
                 EditorPerformancePanel(model: viewModel.performance, isWorkspace: true)
