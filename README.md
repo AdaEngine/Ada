@@ -7,7 +7,7 @@
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/AdaEngine/Ada/blob/main/LICENSE)
 [![](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2FAdaEngine%2FAda%2Fbadge%3Ftype%3Dswift-versions)](https://swiftpackageindex.com/AdaEngine/Ada)
 [![](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2FAdaEngine%2FAda%2Fbadge%3Ftype%3Dplatforms)](https://swiftpackageindex.com/AdaEngine/Ada)
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/AdaEngine/Ada)
+[![Ask DeepWiki](https://img.shields.io/badge/DeepWiki-Ask-blue)](https://deepwiki.com/AdaEngine/AdaEngine/1-adaengine-overview)
 
 
 ## What is Ada?
@@ -16,30 +16,23 @@ AdaEngine is a game engine written in Swift for building 2D and 3D games and use
 
 ## Games made with AdaEngine
 
-### Skeletal Garden
+### Storm Pass (3D)
 
-[Skeletal Garden](https://github.com/AdaEngine/AdaExamples/tree/main/Samples/SkeletalGarden) is a playable 3D demo with animated characters, textured props, lighting, shadows, and a landscape to explore.
+Storm Pass is a cinematic 3D showcase that follows a six-wheeled rover through a coastal valley, with wind-swept terrain, rain, and real-time water reflections.
 
 <p align="center">
-  <a href="https://github.com/AdaEngine/AdaExamples/tree/main/Samples/SkeletalGarden">
-    <img src="Assets/Screenshots/garden.png" width="800" alt="Garden: animated yellow robots in a courtyard with trees, textured props, and shadows">
+  <a href="Assets/Screenshots/storm-pass.jpg">
+    <img src="Assets/Screenshots/storm-pass.jpg" width="800" alt="An orange rover crosses a rain-swept river beneath misty mountains in Storm Pass">
   </a>
 </p>
 
-<details>
-  <summary>Explore the whole garden</summary>
-  <p align="center">
-    <img src="Assets/Screenshots/garden-overview.png" width="800" alt="Garden overview: wooded hills, paths, and a central courtyard">
-  </p>
-</details>
+### Horde Survival (2D)
 
-### 2D Demo
-
-[Medieval Arena](https://github.com/AdaEngine/AdaExamples/tree/main/Samples/MedievalArena) is a pixel-art arena game with tile maps, movement, sword combat, and multiplayer gameplay written in AdaScript.
+Horde Survival is a playable 2D sprite-batching benchmark where you defend a beacon against swarms of enemies. [Play Horde Survival in your browser](https://adaengine.org/demos/horde-survival/).
 
 <p align="center">
-  <a href="https://github.com/AdaEngine/AdaExamples/tree/main/Samples/MedievalArena">
-    <img src="Assets/Screenshots/2d-demo.png" width="800" alt="2D Demo — Medieval Arena: a knight with three hearts inside a pixel-art arena">
+  <a href="https://adaengine.org/demos/horde-survival/">
+    <img src="Assets/Screenshots/horde-bench.gif" width="800" alt="Horde Survival switches from close-up pixel-art combat to an overhead view of the enemy swarm">
   </a>
 </p>
 
