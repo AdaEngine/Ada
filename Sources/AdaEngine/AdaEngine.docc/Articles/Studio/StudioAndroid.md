@@ -39,6 +39,23 @@ Swift and the Android SDK/NDK stay external to the Studio build SDK. See
 Create an AVD in Android Studio to use an emulator. For a physical device, enable
 USB debugging, connect it, and authorize the computer on the device.
 
+## Install an existing APK
+
+Open a project in standalone Studio. Connect the headset or phone and authorize USB debugging. Select **Android** in Run Destination, select the connected device and reopen the menu. Choose **Install APK…** and select a local APK that you trust. Check the destination in the file picker before accepting. Installation uses the Android platform tools only. You can install a build from a different project, such as OpenXR Room.
+
+Studio updates the selected package in place and leaves it closed. Check Output for success. For an authorization error, approve debugging in the headset and refresh the device list. If the signatures differ, get a build signed with the original key. Studio never removes the installed application to resolve an update error.
+
+## Build a headset game
+
+1. Open **Settings → Project → OpenXR**. Enable **VR on Android**, choose **Meta Quest 3 / 3S** or **PICO 4**, and save the project settings. These settings are shared by all build targets of this project. The Android SDK location is still a per-computer setting.
+2. For AdaScript, select the 3D runtime profile and a startup scene with an active 3D camera. Put a visible object in front of that camera and add a script that moves it. The initial head position corresponds to the entry camera. The two eyes share one simulation.
+3. For Swift, open the package in `Tools/OpenXR/StudioExample` in a checkout with the OpenXR SDK prepared. Choose the VRGame executable. Its Android entry calls `AndroidRuntime.startImmersive` and creates an `OpenXRHost`. Expect a small cyan cube within reach. An ordinary windowed Swift App needs an immersive entry before VR export.
+4. Choose Android and a connected ARM64 headset, then **Run**. Studio builds, installs and starts your game. Wait for the first stereo frame. Use **Stop** to end this run. To build without a headset, use Android APK export instead. A phone emulator cannot validate headset rendering.
+
+**Hand tracking** enables optional finger and palm data. Enable tracking on the headset too. If the runtime cannot supply it, use controllers. Turn off **Hand grab** to keep joint poses without automatically picking up objects with a pinch or fist. **Controller vibration** permits feedback requested by game code. Turning it off leaves buttons and controller grabs available. Switching off VR disables these settings and keeps your choices for later.
+
+Save changes and rebuild after changing a switch. Selecting an existing APK installs its original settings. The Android switches leave the separate Windows SteamVR build unchanged. See <doc:OpenXRVR> for runtime dependencies, sample controls and troubleshooting.
+
 ## Run
 
 1. Open the project and save changes.

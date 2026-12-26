@@ -97,6 +97,7 @@ final class EditorViewModel {
     var dependencyLocation = ""
     var dependencyRequirement = #"from: "1.0.0""#
     var dependencyStatusMessage = ""
+    var projectXR = ProjectOpenXR()
     var projectDisplayNameText = ""
     var projectBundleIdentifierText = ""
     var projectMainSceneText = ""
@@ -333,6 +334,7 @@ final class EditorViewModel {
         #else
             self.selectedRunDestination = selectedRunDestination ?? Self.editorRunDestination(from: savedProject?.run.destination ?? .macOS)
         #endif
+        self.projectXR = savedProject?.openXR ?? ProjectOpenXR()
         self.projectDisplayNameText = savedProject?.project.displayName ?? savedProject?.project.name ?? project?.name ?? ""
         self.projectBundleIdentifierText = savedProject?.project.bundleIdentifier ?? ""
         self.projectMainSceneText = savedProject?.preferredEditorScene ?? ""

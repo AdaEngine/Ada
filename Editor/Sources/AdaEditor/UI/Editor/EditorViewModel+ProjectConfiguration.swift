@@ -391,6 +391,7 @@ extension EditorViewModel {
             if let adaScriptTypeChecking {
                 settings.build.adaScriptTypeChecking = adaScriptTypeChecking
             }
+            settings.openXR = projectXR
             settings.project.displayName = Self.optionalText(from: projectDisplayNameText)
             settings.project.bundleIdentifier = Self.optionalText(from: projectBundleIdentifierText)
             settings.paths.resourceRoots = Self.pathList(from: projectResourceRootsText)

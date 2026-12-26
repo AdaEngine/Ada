@@ -39,7 +39,14 @@ public final class RenderTexture: Texture2D, @unchecked Sendable {
         allowsDeferredCompletion = true
     }
 
+    #if ADA_OPENXR || os(WASI)
+    package var immersiveSubmission: (@Sendable (Bool) -> Void)?
+    #endif
+
     package func scheduleRenderCompletion(on command: any CommandBuffer) {
+        #if ADA_OPENXR || os(WASI)
+        if let immersiveSubmission { command.observeSubmissionResult(immersiveSubmission) }
+        #endif
         #if (SAGA_WEBGPU || (os(macOS) && SAGA_METAL)) && canImport(SAGACompiler)
         if let command = command as? SAGACommandBuffer,
             renderCompletedHandler == nil || allowsDeferredCompletion {

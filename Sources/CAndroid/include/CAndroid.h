@@ -19,3 +19,7 @@ void ada_android_log(const char *message);
 
 // Borrowed NativeActivity; main-looper access only, invalidated on destruction.
 void *ada_android_activity(void);
+// Main-looper access only. Immersive hosts provide their own compositor clock.
+void ada_android_use_external_frames(void);
+bool ada_android_is_resumed(void);
+uint64_t ada_android_activity_generation(void);

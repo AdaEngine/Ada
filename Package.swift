@@ -870,6 +870,25 @@ if isWebExportEnabled || !isAndroidBuildEnabled {
 }
 
 if isWebExportEnabled {
+    products.append(.executable(name: "WebXRRoom", targets: ["WebXRRoom"]))
+    targets.append(.executableTarget(
+        name: "WebXRRoom",
+        dependencies: ["AdaEngine", "AdaWebXR"],
+        path: "Sources/OpenXRRoom",
+        swiftSettings: swiftSettings,
+        linkerSettings: wasmExecutableLinkerSettings
+    ))
+    targets.append(.target(
+        name: "AdaWebXR",
+        dependencies: [
+            "AdaEngine", "AdaApp", "AdaRender", "AdaAssets", "AdaPlatform",
+            .product(name: "JavaScriptEventLoop", package: "JavaScriptKit", condition: .when(platforms: [.wasi])),
+            .product(name: "JavaScriptKit", package: "JavaScriptKit", condition: .when(platforms: [.wasi]))
+        ],
+        path: "Sources/AdaOpenXR",
+        exclude: ["OpenXRFrame.swift"],
+        swiftSettings: swiftSettings
+    ))
     products.append(.library(name: "AdaWGSLCompiler", targets: ["AdaWGSLCompiler"]))
     products.append(
         .plugin(name: "AdaWebExportPlugin", targets: [
@@ -1630,6 +1649,40 @@ private extension Target {
 }
 
 // MARK: - Traits
+
+if ProcessInfo.processInfo.environment["ADAENGINE_OPENXR"] == "1", isSAGANativeEnabled {
+    let platform = isAndroidBuildEnabled ? "android" : "windows"
+    var headers: [CSetting] = [.headerSearchPath("../../.build-tools/sdk/\(platform)/include")]
+    if let vulkan = ProcessInfo.processInfo.environment["VULKAN_SDK"], !isAndroidBuildEnabled {
+        headers.append(.unsafeFlags(["-I", vulkan + "/Include"], .when(platforms: [.windows])))
+    }
+    let xrSettings: [SwiftSetting] = [.define("ADA_OPENXR", .when(platforms: [.windows, .android]))]
+    if isAndroidBuildEnabled, let android = package.targets.first(where: { $0.name == "CAndroid" }) {
+        android.cSettings = (android.cSettings ?? []) + [.define("ADA_OPENXR")]
+    }
+    for render in package.targets where ["AdaRender", "AdaCorePipelines"].contains(render.name) {
+        render.swiftSettings = (render.swiftSettings ?? []) + xrSettings
+    }
+    package.products.append(.library(name: "AdaOpenXR", targets: ["AdaOpenXR"]))
+    package.targets.append(.target(name: "COpenXR", cSettings: headers))
+    package.targets.append(.target(
+        name: "AdaOpenXR",
+        dependencies: [
+            "AdaEngine", "COpenXR", "AdaApp", "AdaAssets", "AdaRender", "AdaPlatform",
+            .target(name: "CAndroid", condition: .when(platforms: [.android])),
+            .product(name: "SAGAVulkan", package: "SAGA")
+        ],
+        swiftSettings: swiftSettings
+    ))
+    package.targets.append(.testTarget(name: "AdaOpenXRTests", dependencies: ["AdaOpenXR", "COpenXR", "AdaEngine", "AdaRender"]))
+    if isAndroidBuildEnabled {
+        package.products.append(.library(name: "OpenXRRoom", type: .dynamic, targets: ["OpenXRRoom"]))
+        package.targets.append(.target(name: "OpenXRRoom", dependencies: ["AdaEngine", "AdaOpenXR", "CAndroid"]))
+    } else {
+        package.products.append(.executable(name: "OpenXRRoom", targets: ["OpenXRRoom"]))
+        package.targets.append(.executableTarget(name: "OpenXRRoom", dependencies: ["AdaEngine", "AdaOpenXR"]))
+    }
+}
 
 var defaultTraits: Set<String> = []
 

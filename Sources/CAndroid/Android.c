@@ -45,6 +45,11 @@ static bool uses_mado_input;
 static bool resumed = false, frame_pending = false;
 static uintptr_t frame_generation = 1;
 static bool started = false;
+static bool external_frames = false;
+static uint64_t activity_generation = 0;
+void ada_android_use_external_frames(void) { external_frames = true; frame_generation++; frame_pending = false; }
+bool ada_android_is_resumed(void) { return resumed; }
+uint64_t ada_android_activity_generation(void) { return activity_generation; }
 static pthread_t main_thread;
 static pthread_mutex_t window_lock = PTHREAD_MUTEX_INITIALIZER;
 static ANativeWindow *native_window = NULL;
@@ -103,7 +108,7 @@ static void frame_callback(int64_t time, void *data) {
     schedule_frame();
 }
 static void schedule_frame(void) {
-    if (resumed && native_window != NULL && !frame_pending) {
+    if (!external_frames && resumed && native_window != NULL && !frame_pending) {
         frame_pending = true;
         AChoreographer_postFrameCallback64(AChoreographer_getInstance(), frame_callback, (void *)frame_generation);
     }
@@ -153,6 +158,8 @@ static void on_destroy(ANativeActivity *a) {
     if (uses_mado_input) ada_android_mado_finish();
     uses_mado_input = false;
     activity = NULL;
+    activity_generation++;
+    if (external_frames) started = false;
     ada_android_state(-1);
 }
 static void on_focus_changed(ANativeActivity *a, int focused) {
@@ -273,6 +280,7 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
         if (started) ada_android_state(0);
     }
     activity=a;
+    activity_generation++;
     resumed=false; frame_generation++; frame_pending=false;
     if (!files_path) files_path=strdup(a->internalDataPath);
     if (!extract_resources(a)) { ada_android_log("Resource extraction failed"); ANativeActivity_finish(a); return; }
@@ -307,6 +315,12 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
     a->callbacks->onInputQueueCreated=input_created; a->callbacks->onInputQueueDestroyed=input_destroyed;
     ANativeActivity_setWindowFlags(a,AWINDOW_FLAG_FULLSCREEN,0);
     ada_android_log("NativeActivity created");
+#ifdef ADA_OPENXR
+    // The compositor owns presentation. Some runtimes never provide an ordinary window.
+    ada_android_use_external_frames();
+    started=true;
+    ada_android_start();
+#endif
 }
 void *ada_android_activity(void) { return activity; }
 bool ada_android_is_main_thread(void) { return pthread_equal(pthread_self(),main_thread); }

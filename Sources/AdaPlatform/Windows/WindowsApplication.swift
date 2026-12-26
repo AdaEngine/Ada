@@ -16,6 +16,17 @@
     import Foundation
     import WinSDK
 
+    @MainActor
+    package func pumpWindowsMessages() -> Bool {
+        var msg = unsafe MSG()
+        while unsafe PeekMessageW(&msg, nil, 0, 0, UInt32(1)) {
+            if msg.message == UInt32(WM_QUIT) { return false }
+            unsafe TranslateMessage(&msg)
+            unsafe DispatchMessageW(&msg)
+        }
+        return true
+    }
+
     final class WindowsApplication: Application {
         private let screenManager: WindowsScreenManager
         private var backgroundFrameDeadline: LongTimeInterval?

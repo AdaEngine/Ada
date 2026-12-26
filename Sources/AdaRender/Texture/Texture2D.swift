@@ -185,7 +185,28 @@ open class Texture2D: Texture, @unchecked Sendable {
 
 extension Texture2D {
     /// A white texture.
-    public static let whiteTexture = Texture2D(image: Image(width: 1, height: 1, color: .white))
+    public static var whiteTexture: Texture2D { fallback(.white) }
+
+    package enum Fallback: Sendable { case white, black, clear, flatNormal, neutralTerrain }
+
+    /// Keep default bindings with the renderer that allocated them across activity recreation.
+    package static func fallback(_ key: Fallback) -> Texture2D {
+        let engine: RenderEngine = unsafe RenderEngine.shared
+        return engine.fallbackTextures.withLock { textures in
+            if let texture = textures[key] { return texture }
+            let image: Image
+            switch key {
+            case .white: image = Image(width: 1, height: 1, color: .white)
+            case .black: image = Image(width: 1, height: 1, color: .black)
+            case .clear: image = Image(width: 1, height: 1, color: .clear)
+            case .flatNormal: image = Image(width: 1, height: 1, color: Color(red: 0.5, green: 0.5, blue: 1))
+            case .neutralTerrain: image = Image(width: 1, height: 2, data: Data([255, 255, 255, 0, 0, 0, 0, 0]))
+            }
+            let texture = Texture2D(image: image)
+            textures[key] = texture
+            return texture
+        }
+    }
 }
 
 extension Texture2D {

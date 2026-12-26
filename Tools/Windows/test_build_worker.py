@@ -1,8 +1,30 @@
 import os
 from pathlib import Path
 import unittest
+from unittest.mock import patch
+import tempfile
 
 import build_worker
+
+
+class AndroidWorkerTests(unittest.TestCase):
+    def test_openxr_options_reach_android_builder(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            swift = root / "swift"
+            swift.touch()
+            args = ["build_worker.py", "--mode", "android", "--swift", str(swift), "--package", directory,
+                    "--engine", directory, "--output", directory, "--product", "Example", "--application-id",
+                    "org.example.game", "--swift-sdk", "swift-6.4.0-RELEASE_android", "--openxr", "quest",
+                    "--no-hand-tracking", "--no-haptics"]
+            with patch("sys.argv", args), patch.object(build_worker, "HOME", root), patch("os.chdir"), \
+                 patch.object(build_worker, "run") as run:
+                build_worker.main()
+            command = run.call_args.args[0]
+            self.assertEqual(command[command.index("--openxr") + 1], "quest")
+            self.assertIn("--no-hand-tracking", command)
+            self.assertIn("--no-haptics", command)
+            self.assertNotIn("--no-hand-grab", command)
 
 
 @unittest.skipUnless(os.name == "posix", "The cross-build worker runs in WSL")

@@ -15,7 +15,18 @@
         throw EditorPreviewBuildFailure(
           message: "Android export requires standalone macOS Ada Studio.")
       }
+      guard !project.openXR.enabled || abi == "arm64-v8a" else {
+        throw EditorPreviewBuildFailure(message: "OpenXR requires an ARM64 headset.")
+      }
       var configuration = configuration
+      if project.openXR.enabled {
+        configuration.environment["ADAENGINE_OPENXR"] = "1"
+        let staged = sdk.engineRoot.deletingLastPathComponent().appendingPathComponent("SAGA")
+        if configuration.environment["ADAENGINE_SAGA_PACKAGE_PATH"] == nil,
+           FileManager.default.fileExists(atPath: staged.appendingPathComponent("Package.swift").path) {
+          configuration.environment["ADAENGINE_SAGA_PACKAGE_PATH"] = staged.path
+        }
+      }
       configuration.environment["ADAENGINE_PACKAGE_PATH"] = sdk.engineRoot.path
       configuration.environment["ADAENGINE_GRAVITY_PACKAGE_PATH"] = sdk.compilerRoot.path
       try configuration.validateBuildTools(engineRoot: sdk.engineRoot)
@@ -52,7 +63,7 @@
           arguments: ["package", "describe", "--type", "json"],
           workingDirectory: root,
           environment: [
-            "ADAENGINE_ANDROID": "0", "ADAENGINE_HEADLESS": "1",
+            "ADAENGINE_ANDROID": "0", "ADAENGINE_HEADLESS": "1", "ADAENGINE_PACKAGE_PATH": sdk.engineRoot.path,
             "ADAENGINE_GRAVITY_PACKAGE_PATH": sdk.compilerRoot.path,
           ]), output: log)
       try Task.checkCancellation()
@@ -71,14 +82,14 @@
       try copyProject(root, to: stage, excluding: output)
       try EditorAndroidSwiftPackage.prepare(
         at: stage, originalRoot: root, engineRoot: sdk.engineRoot, model: model, product: product,
-        compilerRoot: sdk.compilerRoot)
+        compilerRoot: sdk.compilerRoot, immersive: project.openXR.enabled)
       _ = try await Self.buildAPK(
         at: stage, product: product, applicationID: applicationID,
         label: project.project.displayName ?? product,
         engineRoot: sdk.engineRoot, configuration: configuration, abi: abi, scratch: scratch,
         buildConfiguration: buildConfiguration,
         signingKey: root.appendingPathComponent(".ada/android-signing/debug.keystore"),
-        runner: runner, log: log)
+        openXR: project.openXR, runner: runner, log: log)
       try Data(
         "{\"version\":1,\"applicationID\":\(String(reflecting: applicationID)),\"product\":\(String(reflecting: product))}"
           .utf8
@@ -93,7 +104,7 @@
       at package: URL, product: String, applicationID: String, label: String, engineRoot: URL,
       configuration: EditorAndroidConfiguration, abi: String, scratch: URL,
       buildConfiguration: String = "debug", signingKey: URL? = nil,
-      runner: any EditorProcessRunning,
+      openXR: ProjectOpenXR = ProjectOpenXR(), runner: any EditorProcessRunning,
       log: @Sendable @escaping (EditorProcessOutputEvent) async -> Void
     ) async throws -> URL {
       let output = package.appendingPathComponent("android")
@@ -106,13 +117,13 @@
           applicationID, "--label", label,
           "--abi", abi, "--configuration", buildConfiguration, "--scratch", scratch.path,
           "--output", output.path,
-        ] + signingArguments,
+        ] + signingArguments + openXR.arguments,
         workingDirectory: package, environment: configuration.environment)
       #if os(Windows)
       command = EditorWindowsBuildWorker.androidCommand(
         package: package, product: product, applicationID: applicationID, label: label,
         engineRoot: engineRoot, configuration: configuration, abi: abi, scratch: scratch,
-        buildConfiguration: buildConfiguration, signingKey: signingKey)
+        buildConfiguration: buildConfiguration, signingKey: signingKey, openXR: openXR)
       #endif
       let result = await runner.run(command, output: log)
       try Task.checkCancellation()

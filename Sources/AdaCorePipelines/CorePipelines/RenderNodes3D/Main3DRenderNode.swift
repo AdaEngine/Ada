@@ -552,13 +552,13 @@ public struct Main3DRenderNode: RenderNode {
     }
 
     /// As normals, no surface, so that upsampling falls back to bilinear weights.
-    private static let noSurface = Texture2D(image: Image(width: 1, height: 1, color: .black))
+    private static var noSurface: Texture2D { .fallback(.black) }
 
     /// No probe light: zero harmonics, so no sky and no bounced light, until the probes have resolved a frame.
-    private static let noProbeLight = Texture2D(image: Image(width: 1, height: 1, color: .clear))
+    private static var noProbeLight: Texture2D { .fallback(.clear) }
 
     /// No directional light is blocked.
-    private static let unblockedLights = Texture2D(image: Image(width: 1, height: 1, color: .white))
+    private static var unblockedLights: Texture2D { .whiteTexture }
 
     /// Keep pipeline specialization independent of material ordering and transparent depth order.
     private static func forwardDrawOrder(_ items: [Opaque3DRenderItem], viewMatrix: Transform3D) -> [Opaque3DRenderItem] {

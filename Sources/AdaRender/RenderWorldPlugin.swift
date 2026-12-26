@@ -230,6 +230,7 @@ struct RenderWorldExctractor: FrameDeferringWorldExtractor {
     }
 
     static func advanceClock(from main: World, to render: World) {
+        if main.getResource(OffscreenRenderWorld.self)?.reusesSimulationTime == true { return }
         var clock = render.getResource(ShaderGraphClock.self) ?? ShaderGraphClock()
         clock.advance(delta: main.getResource(DeltaTime.self)?.deltaTime ?? 0)
         render.insertResource(clock)
@@ -338,6 +339,7 @@ public struct RenderWindowScope: Resource {
 @_spi(Internal)
 public struct OffscreenRenderWorld: Resource {
     package var isWaitingForTarget = false
+    package var reusesSimulationTime = false
 
     public init() {}
 }

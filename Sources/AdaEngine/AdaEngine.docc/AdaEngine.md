@@ -120,6 +120,8 @@ For more details and guides, check out the tutorials below.
 
 ### 3D rendering
 
+- <doc:OpenXRVR>
+- <doc:WebXRRoom>
 - <doc:EngineBakedGI>
 - <doc:EngineColorCorrection>
 - <doc:EngineDistanceFields3D>

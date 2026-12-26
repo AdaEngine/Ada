@@ -5,7 +5,7 @@
   /// Generates the NativeActivity bridge in the app's own file so private app
   /// types and targets with an explicit sources list keep working.
   enum EditorAndroidAppBootstrap {
-    static func prepare(_ sources: [String]) throws -> [String] {
+    static func prepare(_ sources: [String], immersive: Bool = false) throws -> [String] {
       let trees = sources.map { Parser.parse(source: $0) }
       let detector = AndroidAppEntryDetector(viewMode: .sourceAccurate)
       for (index, tree) in trees.enumerated() {
@@ -17,6 +17,9 @@
       }
       guard detector.androidEntries <= 1 else {
         throw EditorPreviewBuildFailure(message: "Android export requires exactly one ada_android_start entry point.")
+      }
+      if immersive && (detector.androidEntries != 1 || !detector.startsImmersive) {
+        throw EditorPreviewBuildFailure(message: "OpenXR needs ada_android_start with AndroidRuntime.startImmersive. See the OpenXRVR guide.")
       }
       if detector.androidEntries == 1 { return sources }
       guard detector.mainTypes.count == 1, let entry = detector.mainTypes.first,
@@ -57,6 +60,7 @@
     var sourceIndex = 0
     var mainTypes: [Entry] = []
     var androidEntries = 0
+    var startsImmersive = false
 
     override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
       collect(node, name: node.name, attributes: node.attributes,
@@ -85,6 +89,12 @@
           literal.segments.first?.as(StringSegmentSyntax.self)?.content.text == "ada_android_start"
         else { continue }
         androidEntries += 1
+        startsImmersive = node.body?.statements.contains { statement in
+          guard let call = statement.item.as(FunctionCallExprSyntax.self),
+                let member = call.calledExpression.as(MemberAccessExprSyntax.self) else { return false }
+          return member.declName.baseName.text == "startImmersive"
+            && ["AndroidRuntime", "AdaEngine.AndroidRuntime"].contains(member.base?.trimmedDescription ?? "")
+        } == true
       }
       return .visitChildren
     }

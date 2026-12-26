@@ -2,6 +2,7 @@
 """Build, package and launch a native Swift AdaEngine Android app."""
 from __future__ import annotations
 import argparse
+import importlib.util
 import os
 from pathlib import Path
 import re
@@ -13,6 +14,9 @@ import zipfile
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
+_xr_spec = importlib.util.spec_from_file_location("openxr_sdk", ROOT / "Tools/OpenXR/sdk.py")
+openxr_sdk = importlib.util.module_from_spec(_xr_spec)
+_xr_spec.loader.exec_module(openxr_sdk)
 ABIS = {"arm64-v8a": ("aarch64", "aarch64-linux-android"), "x86_64": ("x86_64", "x86_64-linux-android")}
 SYSTEM_LIBRARIES = {"libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so", "libEGL.so", "libGLESv2.so", "libGLESv3.so", "libz.so", "libvulkan.so", "libaaudio.so", "libOpenSLES.so"}
 LEGACY_SHADER_EXTENSIONS = {".glsl", ".vert", ".frag", ".comp", ".geom", ".tesc", ".tese"}
@@ -49,6 +53,7 @@ def tool(path):
 def build_env():
     env = os.environ.copy()
     env["ADAENGINE_ANDROID"] = "1"
+    env.pop("ADAENGINE_OPENXR", None)
     env.pop("ADAENGINE_HEADLESS", None)
     # Android renders through SAGA Vulkan. SwiftPM resolves the pinned SAGA revision unless a local checkout is named.
     override = env.get("ADAENGINE_SAGA_PACKAGE_PATH")
@@ -91,6 +96,8 @@ def ndk_host(ndk):
     return hosts[0]
 
 def validate_options(args):
+    if args.openxr and args.abi != "arm64-v8a":
+        raise AndroidError("OpenXR requires --abi arm64-v8a")
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+", args.application_id):
         raise AndroidError("application-id must be a Java-style package name")
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", args.product):
@@ -108,10 +115,22 @@ def validate_options(args):
         if not args.java_source or not url.scheme or not url.hostname or url.query or url.fragment:
             raise AndroidError("callback-url requires a Java host and a scheme://host/path URL")
 
+def add_openxr_discovery(manifest):
+    ET.SubElement(manifest, "uses-feature", {ANDROID+"name": "android.hardware.vr.headtracking", ANDROID+"version": "1", ANDROID+"required": "true"})
+    for permission in ("OPENXR", "OPENXR_SYSTEM"):
+        ET.SubElement(manifest, "uses-permission", {ANDROID+"name": "org.khronos.openxr.permission." + permission})
+    queries = ET.SubElement(manifest, "queries")
+    ET.SubElement(queries, "provider", {ANDROID+"authorities": "org.khronos.openxr.runtime_broker;org.khronos.openxr.system_runtime_broker"})
+    for service in ("OpenXRRuntimeService", "OpenXRApiLayerService"):
+        ET.SubElement(ET.SubElement(queries, "intent"), "action", {ANDROID+"name": "org.khronos.openxr." + service})
+
 def write_manifest(path, args):
     manifest=ET.Element("manifest", {"package": args.application_id})
     ET.SubElement(manifest,"uses-sdk",{ANDROID+"minSdkVersion":str(args.min_sdk),ANDROID+"targetSdkVersion":str(args.target_sdk)})
-    ET.SubElement(manifest,"uses-feature",{ANDROID+"glEsVersion":"0x00030001",ANDROID+"required":"true"})
+    if args.openxr:
+        add_openxr_discovery(manifest)
+    else:
+        ET.SubElement(manifest,"uses-feature",{ANDROID+"glEsVersion":"0x00030001",ANDROID+"required":"true"})
     ET.SubElement(manifest,"uses-permission",{ANDROID+"name":"android.permission.INTERNET"})
     app=ET.SubElement(manifest,"application",{ANDROID+"label":args.label,ANDROID+"hasCode":str(bool(args.java_source)).lower(),ANDROID+"debuggable":str(args.configuration=="debug").lower(),ANDROID+"extractNativeLibs":"true",ANDROID+"theme":"@android:style/Theme.Material.NoActionBar.Fullscreen"})
     if args.java_source:
@@ -122,6 +141,23 @@ def write_manifest(path, args):
     intent=ET.SubElement(activity,"intent-filter")
     ET.SubElement(intent,"action",{ANDROID+"name":"android.intent.action.MAIN"})
     ET.SubElement(intent,"category",{ANDROID+"name":"android.intent.category.LAUNCHER"})
+    if args.openxr:
+        activity.set(ANDROID+"launchMode", "singleTask")
+        activity.set(ANDROID+"screenOrientation", "landscape")
+        activity.set(ANDROID+"resizeableActivity", "false")
+        activity.set(ANDROID+"theme", "@android:style/Theme.Black.NoTitleBar.Fullscreen")
+        if args.openxr == "quest":
+            if not args.no_hand_tracking:
+                ET.SubElement(manifest, "uses-permission", {ANDROID+"name": "com.oculus.permission.HAND_TRACKING"})
+                ET.SubElement(manifest, "uses-feature", {
+                    ANDROID+"name": "oculus.software.handtracking", ANDROID+"required": "false"
+                })
+            ET.SubElement(intent, "category", {ANDROID+"name": "com.oculus.intent.category.VR"})
+            ET.SubElement(app, "meta-data", {ANDROID+"name": "com.oculus.supportedDevices", ANDROID+"value": "quest3|quest3s"})
+        else:
+            ET.SubElement(app, "meta-data", {ANDROID+"name": "pvr.app.type", ANDROID+"value": "vr"})
+            if not args.no_hand_tracking:
+                ET.SubElement(app, "meta-data", {ANDROID+"name": "handtracking", ANDROID+"value": "1"})
     if args.callback_url:
         activity.set(ANDROID+"launchMode","singleTask")
         for callback in args.callback_url:
@@ -243,6 +279,15 @@ def select_swift_sdks(args,bundle):
 def build(args):
     validate_options(args)
     env=build_env()
+    if args.openxr:
+        try:
+            bundled = ROOT / "Tools/OpenXR"
+            staged = (bundled / openxr_sdk.PACKAGES["android"][0]).is_file()
+            xr = openxr_sdk.prepare(bundled if staged else openxr_sdk.CACHE, "android",
+                                   Path(args.scratch).expanduser().resolve() / "openxr" if staged else None)
+        except ValueError as error:
+            raise AndroidError(str(error)) from error
+        env["ADAENGINE_OPENXR"] = "1"
     sdk=sdk_path(args)
     tools=sdk/"build-tools"/args.build_tools
     swift_roots,bundle=swift_sdk_root(args)
@@ -271,6 +316,15 @@ def build(args):
         arch,ndk_triple=ABIS[abi]
         triple=f"{arch}-unknown-linux-android{args.min_sdk}"
         command=swift_command(args)+["build","--package-path",args.package,"--scratch-path",scratch,"--swift-sdks-path",selected_sdks,"--swift-sdk",triple,"--build-system","native","--product",args.product,"--configuration",args.configuration,"--jobs",str(args.jobs),"--no-static-swift-stdlib","-Xcc","-include","-Xcc",ROOT/"Tools/Android/c_compat.h"]
+        if args.openxr:
+            if staged:
+                command += ["-Xcc", "-I" + str(xr / "include")]
+            if args.no_hand_tracking:
+                command += ["-Xcc", "-DADA_XR_NO_HAND_TRACKING"]
+            if args.no_hand_grab:
+                command += ["-Xswiftc", "-DADA_XR_NO_HAND_GRAB"]
+            if args.no_haptics:
+                command += ["-Xcc", "-DADA_XR_NO_HAPTICS"]
         run(command,env=env)
         # --show-bin-path is queried with the same destination and configuration.
         binaries=Path(run(command+["--show-bin-path"],env=env,capture=True).strip())
@@ -284,6 +338,12 @@ def build(args):
             # APK copies do not need hundreds of MiB of embedded debug data.
             run([tool(host/"bin/llvm-strip"),"--strip-debug",target],capture=True)
         stage_resources(binaries,assets)
+        if args.openxr:
+            assets.mkdir(exist_ok=True)
+            shutil.copy2(xr / "OpenXR-LICENSE.txt", assets)
+            for name, path in collect_libraries(xr / "libopenxr_loader.so", [host/"sysroot/usr/lib"/ndk_triple], tool(host/"bin/llvm-readelf")).items():
+                if name not in dependencies:
+                    shutil.copy2(path, staging/"lib"/abi/name)
     manifest=output/"AndroidManifest.xml"
     write_manifest(manifest,args)
     unsigned=output/"unsigned.apk"
@@ -331,6 +391,9 @@ def parser():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command",choices=["doctor","build","run","devices"])
     parser.add_argument("--package", help="Swift package containing the Android entry point")
+    for flag in ("no-hand-tracking", "no-hand-grab", "no-haptics"):
+        parser.add_argument("--" + flag, action="store_true")
+    parser.add_argument("--openxr", choices=["quest", "pico"], help="Package an immersive OpenXR app for this headset family")
     parser.add_argument("--product",default="AndroidDemo",help="Name of the Swift dynamic library product")
     parser.add_argument("--application-id",default="org.adaengine.android.demo")
     parser.add_argument("--label",default="AdaEngine Android")

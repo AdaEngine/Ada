@@ -269,6 +269,12 @@
   "Tools/Android/README.md": {
     "topic": "AndroidApps"
   },
+  "Tools/OpenXR/README.md": {
+    "topic": "OpenXRVR"
+  },
+  "Tools/WebXR/README.md": {
+    "topic": "WebXRRoom"
+  },
   "Tools/Meshlets/README.md": {
     "topic": "MeshletPreparation"
   },

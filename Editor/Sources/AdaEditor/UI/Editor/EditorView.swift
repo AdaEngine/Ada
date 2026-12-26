@@ -238,6 +238,9 @@ struct EditorWindowContentView: View {
                     androidStatus: viewModel.androidStatus,
                     onSelectAndroid: viewModel.selectAndroidTarget,
                     onRefreshAndroid: viewModel.refreshAndroidTargets,
+                    canInstallAPK: viewModel.canInstallAPK,
+                    onInstallAPK: viewModel.installAndroidAPK,
+                    onOpenXRSettings: { viewModel.presentSettings(.project, page: EditorSettingsPage.openXR) },
                     onAndroidSettings: { viewModel.presentSettings(.buildExport, page: "ANDROID") },
                     editor: viewModel
                 )

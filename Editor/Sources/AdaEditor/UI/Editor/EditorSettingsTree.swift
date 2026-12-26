@@ -2,6 +2,7 @@
 import Foundation
 
 enum EditorSettingsPage {
+    static let openXR = "OpenXR"
     static let language = "LANGUAGE"
     static let runtimeEntry = "RUNTIME ENTRY"
     static let movieMaker = "MOVIE MAKER"
@@ -13,6 +14,7 @@ enum EditorSettingsPage {
     static let imageGeneration = "IMAGE GENERATION"
 
     @MainActor static func title(_ page: String) -> String {
+        if page == openXR { return openXR }
         if page == movieMaker { return L10n.tr("Movie Maker") }
         if page == blenderMCP {
             return L10n.tr("Blender MCP")
@@ -60,6 +62,9 @@ extension EditorSettingsWindowViewModel {
                 }
                 pages += ["RENDERING", "ASSETS", "DISPLAY", "RESOLVED RUNTIME"]
             }
+            #if os(Windows) || os(macOS)
+            if EditorDistribution.current.supportsSwiftProjects { pages.append(EditorSettingsPage.openXR) }
+            #endif
             pages += ["INPUT BINDINGS", "RESOURCE ROOTS", "BUILD FILE SELECTION", "RUN DESTINATION"]
             if !isAdaScriptProject {
                 pages.append("LAUNCH")

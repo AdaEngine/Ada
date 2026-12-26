@@ -199,15 +199,9 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
         active && albedo && emission
     }
 
-    private static let flatNormalTexture = Texture2D(
-        image: Image(width: 1, height: 1, color: Color(red: 0.5, green: 0.5, blue: 1))
-    )
-    private static let neutralTerrainSurfaceTexture = Texture2D(
-        image: Image(width: 1, height: 2, data: Data([255, 255, 255, 0, 0, 0, 0, 0]))
-    )
-    private static let blackTexture = Texture2D(
-        image: Image(width: 1, height: 1, color: .black)
-    )
+    private static var flatNormalTexture: Texture2D { .fallback(.flatNormal) }
+    private static var neutralTerrainSurfaceTexture: Texture2D { .fallback(.neutralTerrain) }
+    private static var blackTexture: Texture2D { .fallback(.black) }
 
     public init() {}
 

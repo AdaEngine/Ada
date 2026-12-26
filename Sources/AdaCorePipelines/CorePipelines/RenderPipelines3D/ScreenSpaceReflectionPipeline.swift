@@ -14,6 +14,9 @@ public struct ScreenSpaceReflectionPipeline: Resource {
     public let renderPipeline: RenderPipeline
     public let sampler: Sampler
     public let hdrRenderPipeline: RenderPipeline
+    #if ADA_OPENXR || os(WASI)
+    let rgbaRenderPipeline: RenderPipeline
+    #endif
     let nearest: Sampler
     let proceduralRenderPipeline: RenderPipeline?
     let supportsBentNormalLighting: Bool
@@ -41,6 +44,11 @@ public struct ScreenSpaceReflectionPipeline: Resource {
             RenderPipelineColorAttachmentDescriptor(format: .bgra8, isBlendingEnabled: false),
         ]
         renderPipeline = device.createRenderPipeline(from: descriptor)
+        #if ADA_OPENXR || os(WASI)
+        descriptor.colorAttachments = [.init(format: .rgba8, isBlendingEnabled: false)]
+        descriptor.debugName = "XR RGBA Environment Composite"
+        rgbaRenderPipeline = device.createRenderPipeline(from: descriptor)
+        #endif
         descriptor.colorAttachments = [.init(format: .rgba_16f)]
         descriptor.debugName = "HDR Environment Composite"
         hdrRenderPipeline = device.createRenderPipeline(from: descriptor)

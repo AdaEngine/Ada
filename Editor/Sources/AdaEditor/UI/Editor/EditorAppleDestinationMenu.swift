@@ -81,7 +81,7 @@ struct EditorAppleDestinationMenu: View {
         let width = min(388, max(1, metrics.size.width - 16))
         let android = model.selectedRunDestination == .android
         // Search, divider and action list stay pinned as the device list scrolls.
-        let chrome: Float = 18 + 30 + 3 * 5 + 1 + (android ? 4 : 3) * 28
+        let chrome: Float = 18 + 30 + 3 * 5 + 1 + (android ? 6 : 3) * 28
         let height = max(28, metrics.size.height - metrics.topToolbarHeight - 8 - chrome)
         let shape = RoundedRectangleShape(cornerRadius: 12)
         return VStack(alignment: .leading, spacing: 5) {
@@ -128,6 +128,16 @@ struct EditorAppleDestinationMenu: View {
             theme.editorColors.border.frame(height: 1)
             VStack(alignment: .leading, spacing: 0) {
                 if android {
+                    action(L10n.tr("Install APK…")) {
+                        dismiss()
+                        model.installAndroidAPK()
+                    }
+                    .disabled(!model.canInstallAPK)
+                    .opacity(model.canInstallAPK ? 1 : 0.55)
+                    action(L10n.tr("OpenXR settings")) {
+                        dismiss()
+                        model.presentSettings(.project, page: EditorSettingsPage.openXR)
+                    }
                     action(L10n.tr("Android Settings…")) { dismiss(); model.presentSettings(.buildExport, page: "ANDROID") }
                 }
                 action(L10n.tr("Manage Run Destinations…")) {
