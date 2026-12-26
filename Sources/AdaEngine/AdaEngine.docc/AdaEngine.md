@@ -144,6 +144,7 @@ For more details and guides, check out the tutorials below.
 
 ### Guides
 
+- <doc:GamepadCompatibility>
 - <doc:Release110Guides>
 - <doc:Building>
 - <doc:WindowingAndInput>

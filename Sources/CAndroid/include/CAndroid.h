@@ -1,6 +1,16 @@
 #pragma once
 #include <stdint.h>
 #include <stdbool.h>
+
+#if defined(__ANDROID__)
+#include <CGamepad.h>
+// Gamepad state is sampled and reset on the NativeActivity main looper.
+enum { ADA_ANDROID_GAMEPAD_TRANSITION_CAPACITY = 256 };
+size_t ada_android_gamepads_poll(AdaNativeGamepadState *states, size_t capacity);
+uint64_t ada_android_gamepads_sequence(void);
+size_t ada_android_gamepads_transitions(uint64_t *cursor, AdaNativeGamepadState *states, size_t capacity);
+void ada_android_gamepads_reset(bool remove_devices);
+#endif
 // Activity callbacks and Swift custom MainActor jobs share Android's main looper.
 void ada_android_enqueue_job(void *job);
 bool ada_android_is_main_thread(void);

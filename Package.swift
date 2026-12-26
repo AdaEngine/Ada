@@ -409,8 +409,15 @@ var targets: [Target] = [
     .testTarget(name: "AdaSpineTests", dependencies: ["AdaSpineRuntime"], resources: [.copy("Fixtures")]),
     .testTarget(name: "AdaSpineIntegrationTests", dependencies: ["AdaSpine", "AdaApp", "AdaAssets", "AdaCorePipelines", "AdaECS", "AdaRender", "AdaTransform", "AdaUtils", "Math"]),
     .target(
+        name: "CGamepad",
+        linkerSettings: [.linkedLibrary("xinput", .when(platforms: [.windows]))]
+    ),
+    .target(
         name: "CAndroid",
+        dependencies: [.target(name: "CGamepad", condition: .when(platforms: [.android]))],
         linkerSettings: [
+            // Sample gamepad input at the queue read shared by the NativeActivity hosts.
+            .unsafeFlags(["-Xlinker", "--wrap=AInputQueue_getEvent"], .when(platforms: [.android])),
             .linkedLibrary("android", .when(platforms: [.android])),
             .linkedLibrary("log", .when(platforms: [.android])),
         ]
@@ -712,6 +719,9 @@ var targets: [Target] = [
             "AdaApp",
             "AdaECS",
             "AdaTransform",
+            .target(name: "CGamepad", condition: .when(platforms: [.windows, .linux, .android])),
+            .target(name: "CAndroid", condition: .when(platforms: [.android])),
+            .product(name: "JavaScriptKit", package: "JavaScriptKit", condition: .when(platforms: [.wasi])),
         ],
         swiftSettings: swiftSettings
     ),

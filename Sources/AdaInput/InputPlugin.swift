@@ -34,6 +34,7 @@ public struct InputPlugin: Plugin {
         #endif
 
         var input = Input(gameControllerEngine: controllerEngine)
+        input.platformGamepads = PlatformGamepadInput.makeDefault()
         input.mapsTouchToMouse = mapsTouchToMouse
         do {
             if let actions {
@@ -59,7 +60,9 @@ public struct InputPlugin: Plugin {
     }
 
     public func destroy(for app: borrowing AppWorlds) {
-        app.main.getResource(Input.self)?.releasePointerCapture()
+        let input = app.main.getResource(Input.self)
+        input?.releasePointerCapture()
+        input?.platformGamepads?.stop()
         controllerEngine?.stopMonitoring()
     }
 }
@@ -114,6 +117,9 @@ public struct InputEventParseSystem {
     public func update(context _: UpdateContext) {
         input.beginActionFrame()
         input.mouseDelta = .zero
+        if let gamepads = input.platformGamepads {
+            gamepads.poll(into: &input)
+        }
         input.flushPendingEvents()
         for event in input.eventsPool {
             switch event {
@@ -170,6 +176,7 @@ public struct InputEventParseSystem {
                 input.keyboardState = Input.KeyboardState(event: keyboardEvent)
             case let gamepadConnectionEvent as GamepadConnectionEvent:
                 if gamepadConnectionEvent.isConnected {
+                    guard input.gamepads[gamepadConnectionEvent.gamepadId] == nil else { continue }
                     let controllerType = gamepadConnectionEvent.gamepadInfo?.type ?? "Unknown"
                     let controllerName = gamepadConnectionEvent.gamepadInfo?.name ?? "Unknown"
 

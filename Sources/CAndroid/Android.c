@@ -145,6 +145,7 @@ static void on_pause(ANativeActivity *a) {
     resumed = false;
     frame_generation++;
     frame_pending = false;
+    ada_android_gamepads_reset(false);
     if (uses_mado_input) ada_android_mado_state(false);
     ada_android_state(0);
 }
@@ -157,13 +158,16 @@ static void on_destroy(ANativeActivity *a) {
     if (clear_native_window(NULL)) ada_android_surface_lost();
     if (uses_mado_input) ada_android_mado_finish();
     uses_mado_input = false;
+    ada_android_gamepads_reset(true);
     activity = NULL;
     activity_generation++;
     if (external_frames) started = false;
     ada_android_state(-1);
 }
 static void on_focus_changed(ANativeActivity *a, int focused) {
-    if (a == activity && uses_mado_input) ada_android_mado_focus(focused != 0);
+    if (a != activity) return;
+    if (!focused) ada_android_gamepads_reset(false);
+    if (uses_mado_input) ada_android_mado_focus(focused != 0);
 }
 static void on_window_created(ANativeActivity *a, ANativeWindow *window) {
     if (a!=activity) return;
@@ -279,6 +283,7 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
         uses_mado_input = false;
         if (started) ada_android_state(0);
     }
+    ada_android_gamepads_reset(true);
     activity=a;
     activity_generation++;
     resumed=false; frame_generation++; frame_pending=false;
@@ -309,7 +314,7 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
     ALooper_addFd(ALooper_forThread(),wake_pipe[0],ALOOPER_POLL_CALLBACK,ALOOPER_EVENT_INPUT,drain_jobs,NULL);
     uses_mado_input = ada_android_mado_attach(a);
     a->callbacks->onResume=on_resume; a->callbacks->onPause=on_pause; a->callbacks->onDestroy=on_destroy;
-    if (uses_mado_input) a->callbacks->onWindowFocusChanged = on_focus_changed;
+    a->callbacks->onWindowFocusChanged = on_focus_changed;
     a->callbacks->onNativeWindowCreated=on_window_created; a->callbacks->onNativeWindowResized=on_window_resized;
     a->callbacks->onNativeWindowDestroyed=on_window_destroyed;
     a->callbacks->onInputQueueCreated=input_created; a->callbacks->onInputQueueDestroyed=input_destroyed;
