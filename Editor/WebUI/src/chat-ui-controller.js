@@ -134,7 +134,11 @@ export async function submitSurface(s, id, generation, componentID) {
   if (surface.storeChoice && name !== "store.select")
     throw new LocalizedError("Form is invalid");
   const selection = surface.storeChoice ? storeChoice(s, surface) : null;
-  if (selection) context.assets = selection.entries.map((a) => a.path);
+  if (selection) {
+    context.assets = selection.entries.map((a) => a.path);
+    context.primary = selection.primary;
+    context.notes = selection.notes;
+  }
   const choiceSummary = selection
     ? t(
         "Selected: {0}",
@@ -224,7 +228,13 @@ export async function submitSurface(s, id, generation, componentID) {
   editChat(s, (c) => {
     const card = c.surfaces.find((r) => r.generation === generation);
     card.status = "submitting";
-    if (selection) card.pending = context.assets;
+    if (selection) {
+      card.pending = context.assets;
+      card.pendingChoice = {
+        primary: selection.primary,
+        notes: selection.notes,
+      };
+    }
   });
   try {
     const completed = await s.send(
@@ -248,6 +258,7 @@ export async function submitSurface(s, id, generation, componentID) {
       if (r?.status === "submitting") {
         r.status = "submitted";
         delete r.pending;
+        delete r.pendingChoice;
       }
     });
   } catch (e) {

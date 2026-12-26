@@ -11,6 +11,7 @@ import { scene } from "./documents.js";
 import { stringifySceneValue } from "./scene-codec.js";
 import { sceneOperationsSchema } from "./scene-operation-schema.js";
 import { runtimePatchSchema, patchRuntime } from "./runtime-config.js";
+import { offerPlaytest, planProposal } from "./agent-work.js";
 const str = { type: "string" },
   obj = { type: "object" },
   integer = { type: "integer" };
@@ -22,6 +23,12 @@ export const tool = (name, description, properties = {}, required = []) => ({
     parameters: { type: "object", properties, required },
   },
 });
+export const playtestOfferTool = tool(
+  "editor_playtest_offer",
+  "Offer an optional guided manual or Ada playtest for a substantial gameplay change or explicit request. Provide 1–5 observable checks, without invented controls or results.",
+  { steps: { type: "array", items: str } },
+  ["steps"],
+);
 export const extraTools = [
   tool(
     "editor_project_context",
@@ -158,8 +165,24 @@ export const extraTools = [
   ),
   tool(
     "editor_plan_update",
-    "Show progress steps in the current conversation.",
+    "Show current progress. Include goal to propose a plan for review before editing. Optionally propose two independent code/scene workers using explicit file paths and active scene entity IDs.",
     {
+      goal: str,
+      assumptions: { type: "array", items: str },
+      later: { type: "array", items: str },
+      team: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            role: { type: "string", enum: ["code", "scene"] },
+            task: str,
+            targets: { type: "array", items: str },
+            focus: str,
+          },
+          required: ["role", "task", "targets"],
+        },
+      },
       steps: {
         type: "array",
         items: {
@@ -297,6 +320,11 @@ export async function extraTool(s, name, args, selection) {
   if (/^(editor_(skills|docs|api|components|examples|input)_)/.test(name))
     return knowledge(s, name, args);
   switch (name) {
+    case "editor_playtest_offer":
+      if (!Array.isArray(args.steps) || args.steps.length > 5)
+        throw new LocalizedError("Invalid progress plan");
+      offerPlaytest(s, args.steps, s.runningSessionID || s.session.id);
+      return { offered: true };
     case "editor_project_context":
       return {
         title: s.snapshot.title,
@@ -373,7 +401,8 @@ export async function extraTool(s, name, args, selection) {
               stringifySceneValue(value, 2),
             );
           }
-          if (selection?.pack) store = attachPack(snapshot, selection.pack);
+          if (selection?.pack)
+            store = attachPack(snapshot, selection.pack, s.snapshot);
         },
         selection?.signal,
       );
@@ -434,19 +463,22 @@ export async function extraTool(s, name, args, selection) {
         args.steps.length > 30 ||
         args.steps.some(
           (step) =>
+            !step ||
             typeof step.title !== "string" ||
             step.title.length > 300 ||
             !["pending", "running", "done"].includes(step.status),
         )
       )
         throw new LocalizedError("Invalid progress plan");
+      const proposal = args.goal === undefined ? null : planProposal(s, args);
       s.updateChat((c) => {
         const session = c.sessions.find(
           (c) => c.id === (s.runningSessionID || s.session.id),
         );
         session.plan = args.steps;
+        if (proposal) session.planProposal = proposal;
       });
-      return { ok: true };
+      return { ok: true, ...(proposal && { waitingForApproval: true }) };
     }
     case "editor_image_read": {
       if (!s.model?.vision)

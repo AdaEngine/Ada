@@ -8,8 +8,15 @@ import { creationOptions } from "../creation.js";
 import { t } from "../localization.js";
 import React from "react";
 import { studio } from "./state.js";
-import { useRef, useEffect, useState } from "react";
+import { useRef, useEffect, useMemo, useReducer, useState } from "react";
 import { sessionMessages } from "../chat.js";
+import { conversationRows } from "../agent-work.js";
+import {
+  ActiveWork,
+  ActivityLog,
+  PlanCard,
+  PlaytestCard,
+} from "./agent-work.jsx";
 import { StoreReply, CopyReply } from "./rich-reply.jsx";
 import { Markdown, A2UICard } from "./chat-content.jsx";
 import { AnnotationChips } from "./annotations.jsx";
@@ -20,17 +27,46 @@ import { Icon, Mark, Button, act, entityIcon } from "./controls.jsx";
 function Assistant({ collapsed, onToggle }) {
   const s = studio,
     chat = useRef();
+  const followChat = useRef(true);
   useEffect(() => {
-    if (chat.current) chat.current.scrollTop = chat.current.scrollHeight;
-  }, [s.streamText, s.snapshot.messages.length, s.running, s.session.id]);
-  const messages = sessionMessages(s.snapshot, s.session.id).filter(
-    (m) =>
-      m.role !== "tool" &&
-      m.kind !== "tool-images" &&
-      (m.content || m.toolCalls?.length || m.storeReply),
-  );
-  const activeTurn = s.running && s.runningSessionID === s.session.id;
-  const events = s.chat.events.filter((e) => e.sessionID === s.session.id);
+    followChat.current = true;
+  }, [s.document, s.session.id]);
+  useEffect(() => {
+    if (followChat.current && chat.current)
+      chat.current.scrollTop = chat.current.scrollHeight;
+  }, [
+    collapsed,
+    s.document,
+    s.session.id,
+    s.streamText,
+    s.snapshot.messages.length,
+    s.running,
+  ]);
+  const sessionID = s.session.id;
+  const activeTurn = s.running && s.runningSessionID === sessionID;
+  const { events, surfaces } = s.chat;
+  const history = s.snapshot.messages;
+  const { rows, surfacesByMessage } = useMemo(() => {
+    const surfacesByMessage = new Map();
+    for (const surface of surfaces) {
+      if (surface.sessionID !== sessionID) continue;
+      const list = surfacesByMessage.get(surface.messageID) ?? [];
+      list.push(surface);
+      surfacesByMessage.set(surface.messageID, list);
+    }
+    return {
+      surfacesByMessage,
+      rows: conversationRows(
+        sessionMessages({ messages: history }, sessionID),
+        events.filter((event) => event.sessionID === sessionID),
+        new Set(surfacesByMessage.keys()),
+      ),
+    };
+  }, [history, events, surfaces, sessionID]);
+  const messages = activeTurn
+    ? rows.filter((row) => row.id !== s.runProgress?.id)
+    : rows;
+  const notice = s.runNotice;
   return (
     <section
       className={`panel assistant-panel ${collapsed ? "collapsed" : ""}`}
@@ -38,7 +74,16 @@ function Assistant({ collapsed, onToggle }) {
       <div className="panel-heading">
         <h2>{t("Assistant")}</h2>
         <span className="assistant-state">
-          {s.running ? t("Creating…") : t("Here to help")}
+          {activeTurn
+            ? t("Creating…")
+            : s.session.planProposal?.status === "ready" ||
+                s.chat.surfaces.some(
+                  (surface) =>
+                    surface.sessionID === s.session.id &&
+                    surface.status === "ready",
+                )
+              ? t("Waiting for your input")
+              : t("Here to help")}
         </span>
         <Button
           icon={collapsed ? "plus" : "minus"}
@@ -50,23 +95,14 @@ function Assistant({ collapsed, onToggle }) {
         <>
           <ConversationToolbar />
           {s.billingMode === "ada" && <AICredits />}
-          <div className="conversation" ref={chat}>
-            {s.session.plan?.length > 0 && (
-              <ol className="agent-plan">
-                {s.session.plan.map((step, i) => (
-                  <li key={i} className={step.status}>
-                    <span>
-                      {step.status === "done"
-                        ? "✓"
-                        : step.status === "running"
-                          ? "◌"
-                          : "○"}
-                    </span>
-                    {step.title}
-                  </li>
-                ))}
-              </ol>
-            )}
+          <div
+            className="conversation"
+            ref={chat}
+            onScroll={({ currentTarget: view }) => {
+              followChat.current =
+                view.scrollHeight - view.clientHeight - view.scrollTop < 36;
+            }}
+          >
             {!messages.length ? (
               <div className="assistant-welcome">
                 <h3>{t("Let’s create something of your own")}</h3>
@@ -95,101 +131,68 @@ function Assistant({ collapsed, onToggle }) {
                 </div>
               </div>
             ) : (
-              messages.map((m) => (
-                <div className={`chat-message ${m.role}`} key={m.id}>
-                  <div className="message-author">
-                    {m.role === "user" ? (
-                      t("You")
-                    ) : (
-                      <>
-                        <Mark size={15} /> Ada
-                      </>
-                    )}
-                    {m.role === "assistant" && m.content && (
-                      <CopyReply text={m.content} />
-                    )}
-                  </div>
-                  <Markdown
-                    interactive={m.role === "assistant"}
-                    text={
-                      m.displayContent ||
-                      m.content.replace(
-                        /\n\[Selected (scene )?entity\][\s\S]*/,
-                        "",
-                      )
-                    }
+              messages.map((m) =>
+                m.run ? (
+                  <ActivityLog
+                    key={m.id}
+                    run={m.run}
+                    entries={m.entries}
+                    toolLabel={toolLabel}
                   />
-                  {m.role === "assistant" && m.storeReply && (
-                    <StoreReply reply={m.storeReply} />
-                  )}
-                  {m.attachments?.length > 0 && (
-                    <AttachmentChips items={m.attachments} />
-                  )}
-                  {s.chat.surfaces
-                    .filter(
-                      (r) =>
-                        r.messageID === m.id && r.sessionID === s.session.id,
-                    )
-                    .map((r) => (
+                ) : (
+                  <div className={`chat-message ${m.role}`} key={m.id}>
+                    <div className="message-author">
+                      {m.role === "user" ? (
+                        t("You")
+                      ) : (
+                        <>
+                          <Mark size={15} /> Ada
+                        </>
+                      )}
+                      {m.role === "assistant" && m.content && (
+                        <CopyReply text={m.content} />
+                      )}
+                    </div>
+                    <Markdown
+                      interactive={m.role === "assistant"}
+                      text={
+                        m.displayContent ||
+                        m.content.replace(
+                          /\n\[Selected (scene )?entity\][\s\S]*/,
+                          "",
+                        )
+                      }
+                    />
+                    {m.role === "assistant" && m.storeReply && (
+                      <StoreReply reply={m.storeReply} />
+                    )}
+                    {m.attachments?.length > 0 && (
+                      <AttachmentChips
+                        items={m.attachments}
+                        files={s.snapshot.files}
+                      />
+                    )}
+                    {surfacesByMessage.get(m.id)?.map((r) => (
                       <A2UICard key={r.generation} surface={r} />
                     ))}
-                  {events
-                    .filter((e) => e.messageID === m.id && e.type === "tool")
-                    .map((e) => (
-                      <details className="tool-event" key={e.id}>
-                        <summary>
-                          {e.status === "done" ? "✓" : "!"} {toolLabel(e.name)}
-                        </summary>
-                        <pre>{e.summary}</pre>
-                      </details>
-                    ))}
-                </div>
-              ))
+                  </div>
+                ),
+              )
             )}
-            {activeTurn && (
+            {activeTurn && s.streamText.trim() && (
               <div className="chat-message assistant">
                 <div className="message-author">
                   <Mark size={15} /> Ada
                 </div>
-                <Markdown
-                  interactive
-                  text={s.streamText || t("Thinking about the changes…")}
-                />
-                {s.chat.surfaces
-                  .filter(
-                    (r) =>
-                      r.messageID === s.streamMessageID &&
-                      r.sessionID === s.session.id,
-                  )
-                  .map((r) => (
-                    <A2UICard key={r.generation} surface={r} />
-                  ))}
-              </div>
-            )}
-            {activeTurn && s.activity.length > 0 && (
-              <div className="tool-activity">
-                {s.activity.slice(-3).map((a, i) => (
-                  <span key={i}>
-                    <Icon
-                      name={
-                        a.status === "done"
-                          ? "check"
-                          : a.status === "running" || a.status === "waiting"
-                            ? "rotate"
-                            : "close"
-                      }
-                      size={12}
-                    />
-                    {a.status === "waiting"
-                      ? t(
-                          "Waiting for write access to {0}",
-                          a.target || t("Shared text"),
-                        )
-                      : toolLabel(a.name)}
-                  </span>
+                <Markdown interactive text={s.streamText} />
+                {surfacesByMessage.get(s.streamMessageID)?.map((r) => (
+                  <A2UICard key={r.generation} surface={r} />
                 ))}
               </div>
             )}
+            <PlanCard studio={s} />
+            <PlaytestCard studio={s} />
+            {activeTurn && <ActiveWork studio={s} toolLabel={toolLabel} />}
           </div>
           <PermissionRequest />
           {s.session.usage && (
@@ -201,14 +204,11 @@ function Assistant({ collapsed, onToggle }) {
               )}
             </div>
           )}
-          {events
-            .filter((e) => e.type === "run-error" || e.type === "a2ui-error")
-            .slice(-1)
-            .map((e) => (
-              <p key={e.id} className="field-error" role="status">
-                {e.message}
-              </p>
-            ))}
+          {notice && (
+            <p key={notice.id} className="field-error" role="status">
+              {notice.message}
+            </p>
+          )}
           {s.selected && (
             <div className="context-chip">
               <Icon name="cube" size={12} />{" "}
@@ -262,18 +262,15 @@ function Composer({ home = false }) {
     attach = useRef(),
     input = useRef();
   const draft = home ? s.homePrompt : s.prompt;
+  const [, refreshDraft] = useReducer((version) => version + 1, 0);
   const updateDraft = (value) => {
     if (home) {
       s.homePrompt = value;
       s.emit();
       return;
     }
-    s.prompt = value;
-    if (s.document)
-      s.updateChat((c) => {
-        c.sessions.find((session) => session.id === s.session.id).draft = value;
-      });
-    else s.emit();
+    s.setComposerDraft(value);
+    refreshDraft();
   };
   const [dragging, setDragging] = useState(false);
   const attachments = attachmentEntries(s, home);
@@ -377,6 +374,7 @@ function Composer({ home = false }) {
           onBlur={() => {
             commands.onBlur();
             completion.onBlur();
+            if (!home) void s.action(() => s.flushComposerDraft());
           }}
           onSelect={(event) => {
             commands.onSelect(event);

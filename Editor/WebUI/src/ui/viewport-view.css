@@ -1,0 +1,167 @@
+.viewport-view-menu {
+  position: relative;
+}
+.workspace.has-scene-sidebar .viewport-controls {
+  right: calc(var(--viewport-right) + 0.65rem);
+}
+.viewport-controls:has(.viewport-view-options) {
+  z-index: 8;
+}
+.viewport-view-trigger.button {
+  min-height: 1.92308rem;
+  padding: 0.2rem 0.57rem;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+.viewport-view-trigger svg {
+  transform: rotate(90deg);
+}
+.viewport-view-options.panel {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 0.4rem);
+  width: min(15.5rem, calc(100vw - 3.5rem));
+  max-height: min(24rem, 55vh);
+  overflow: auto;
+  padding: 0.66rem;
+  font-size: 0.83rem;
+}
+.viewport-view-options small {
+  display: block;
+  color: #b7b9bf;
+  padding-bottom: 0.34rem;
+}
+.viewport-view-modes {
+  display: flex;
+  gap: 0.2rem;
+  padding: 0.2rem;
+  margin: 0.35rem 0;
+  border: 1px solid var(--border);
+  border-radius: 0.42rem;
+}
+.viewport-view-modes > button {
+  flex: 1;
+  min-width: 0;
+  padding: 0.2rem 0.3rem;
+}
+.viewport-view-option {
+  min-height: 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+}
+.viewport-view-option:hover {
+  background: #ffffff08;
+}
+:is(.viewport-view-option, .environment-fields .check-field)
+  input[role="switch"] {
+  appearance: none;
+  width: 2.15rem;
+  height: 1.17rem;
+  border: 1px solid #ffffff3b;
+  border-radius: 1rem;
+  background: #ffffff12;
+  display: grid;
+  align-items: center;
+  margin: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+:is(.viewport-view-option, .environment-fields .check-field)
+  input[role="switch"]::after {
+  content: "";
+  width: 0.79rem;
+  height: 0.79rem;
+  margin-inline-start: 0.14rem;
+  border-radius: 50%;
+  background: #e7e7ee;
+}
+:is(.viewport-view-option, .environment-fields .check-field)
+  input[role="switch"]:checked {
+  background: #7266e0;
+  border-color: var(--accent);
+}
+:is(.viewport-view-option, .environment-fields .check-field)
+  input[role="switch"]:checked::after {
+  margin-inline-start: 1rem;
+}
+:is(.viewport-view-option, .environment-fields .check-field)
+  input[role="switch"]:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.viewport-view-options hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.viewport-statistics {
+  position: absolute;
+  z-index: 3;
+  top: 4.5rem;
+  left: calc(var(--viewport-left) + 1.55rem);
+  display: grid;
+  gap: 0.35rem;
+  justify-items: start;
+  pointer-events: none;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+.viewport-statistics .panel {
+  padding: 0.35rem 0.5rem;
+}
+.viewport-statistics dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.25rem 0.55rem;
+  margin: 0.3rem 0 0;
+}
+.viewport-statistics dd {
+  margin: 0;
+  text-align: end;
+}
+.environment-fields {
+  border-top: 1px solid var(--border);
+  margin-block: 0.55rem;
+  padding-block-start: 0.3rem;
+}
+.environment-fields summary {
+  min-height: 1.65rem;
+  padding: 0.2rem 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.environment-fields summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.environment-fields .field-label select {
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.35rem 0.42rem;
+  border: 1px solid #ffffff24;
+  border-radius: 0.38rem;
+  background: #ffffff08;
+}
+@media (max-width: 700px) {
+  .workspace.has-scene-sidebar .viewport-controls {
+    left: 0.65rem;
+    right: auto;
+  }
+  .workspace.has-scene-sidebar .viewport-view-options.panel {
+    inset-inline-end: auto;
+    inset-inline-start: -4rem;
+  }
+  .scene-viewport:has(.viewport-view-options) .viewport-statistics {
+    visibility: hidden;
+  }
+}
+@media (pointer: coarse) {
+  .viewport-view-option,
+  .viewport-view-modes > button,
+  .viewport-view-trigger.button,
+  .environment-fields summary,
+  .environment-fields .field-label select {
+    min-height: 44px;
+  }
+}

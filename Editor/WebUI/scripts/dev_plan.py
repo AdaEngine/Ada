@@ -280,6 +280,7 @@ def cloud_config(handler, path, plan, codex, runtime=False):
                 value.update(chatGPTPlan=True, localChatGPTPlan=True)
                 if runtime:
                     value['localAgentLoop'] = True
+                    value['localAgentTeam'] = True
             else:
                 value = [p for p in value if p.get('transport') != 'chatgpt-plan']
                 if codex:

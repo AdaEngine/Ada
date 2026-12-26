@@ -106,7 +106,7 @@ export class StudioEditor {
   refreshEntities() {
     if (this.entitiesNeedRefresh) this.native({ type: "state" });
   }
-  async load(editMode, revision, preset) {
+  async load(editMode, revision, preset, authoredCameras = new Map()) {
     this.cancel();
     this.enabled = false;
     this.svg.remove();
@@ -123,6 +123,10 @@ export class StudioEditor {
     this.readOnly = false;
     this.revision = revision;
     this.is3DProject = preset === "game3d";
+    this.authoredCameras = authoredCameras;
+    this.gizmos = true;
+    this.grid = undefined;
+    this.renderMode = "solid";
     if (!editMode) return;
     this.native({ type: "state" });
     this.authoredCamera = this.pose();
@@ -135,16 +139,84 @@ export class StudioEditor {
   command(options) {
     if (!this.enabled)
       throw new Error("Инструменты доступны после остановки игры");
+    if (options.action === "viewportView") {
+      if (options.revision !== this.revision) return { ok: false };
+      if (options.gizmos === false && this.drag?.kind === "gizmo")
+        this.cancel();
+      this.gizmos = options.gizmos !== false;
+      this.grid = options.grid !== false;
+      const wireframe = this.is3DProject && this.state.wireframe === true;
+      if (
+        wireframe &&
+        ["solid", "wireframe"].includes(options.mode) &&
+        this.renderMode !== options.mode
+      ) {
+        this.native({ type: "renderMode", mode: options.mode });
+        this.renderMode = options.mode;
+      }
+      this.draw();
+      return {
+        ok: true,
+        viewportView: true,
+        wireframe,
+        skyboxTexture: this.state.skyboxTexture === true,
+      };
+    }
     if (options.action === "agentProgress") {
       if (options.revision !== this.revision) return { ok: false };
-      if (!Array.isArray(options.targets) || options.targets.length > this.state.entities.length ||
-          options.targets.some((id) => typeof id !== "string"))
+      if (
+        !Array.isArray(options.targets) ||
+        options.targets.length > this.state.entities.length ||
+        options.targets.some((id) => typeof id !== "string")
+      )
         throw new Error("Invalid agent scene targets");
       this.agentTargets = options.targets;
       this.lastAgentAnchor = "";
       clearTimeout(this.agentRefresh);
       this.agentRefresh = null;
       this.drawAgentAnchor(this.geometry(null));
+      return { ok: true };
+    }
+    if (options.action === "agentTeam") {
+      if (options.revision !== this.revision) return { ok: false };
+      if (
+        !Array.isArray(options.targets) ||
+        options.targets.length > 2 ||
+        options.targets.some(
+          (item) =>
+            !["code", "scene"].includes(item.role) ||
+            typeof item.target !== "string",
+        )
+      )
+        throw new Error("Invalid agent scene targets");
+      this.teamTargets = options.targets;
+      this.teamProjection = null;
+      this.draw();
+      return { ok: true };
+    }
+    if (options.action === "agentFocus") {
+      if (options.revision !== this.revision) return { ok: false };
+      if (options.role === null) {
+        const previous = this.beforeTeamFocus;
+        this.beforeTeamFocus = null;
+        if (previous) this.setCamera(previous);
+        return { ok: true };
+      }
+      if (this.drag) return { ok: false };
+      this.refreshEntities();
+      const target =
+        options.role === "ada"
+          ? this.agentTarget
+          : this.teamTargets?.find((item) => item.role === options.role)
+              ?.target;
+      const entity = this.state.entities.find(
+        (item) => item.id === target && item.visible,
+      );
+      if (!entity) return { ok: false };
+      const pose = this.beforeTeamFocus || this.pose();
+      this.beforeTeamFocus = pose;
+      this.stopFollowing();
+      this.setCamera(this.focusPose(entity, pose));
       return { ok: true };
     }
     // Session updates arrive while the viewer is working: leave their drag alone.
@@ -293,7 +365,8 @@ export class StudioEditor {
   framePresented(id) {
     const state = this.frames?.get(id);
     if (!state) return;
-    for (const key of this.frames.keys()) if (key <= id) this.frames.delete(key);
+    for (const key of this.frames.keys())
+      if (key <= id) this.frames.delete(key);
     if (state === this.shown) return;
     this.shown = state;
     this.draw();
@@ -444,22 +517,61 @@ export class StudioEditor {
   drawAgentAnchor({ vp, size }) {
     let anchor = null;
     let pending = false;
-    const entities = new Map(this.view().entities.map((entity) => [entity.id, entity]));
+    const entities = new Map(
+      this.view().entities.map((entity) => [entity.id, entity]),
+    );
     for (const id of this.agentTargets) {
       const entity = entities.get(id);
       if (!entity?.visible) continue;
       pending ||= entity.agentPending;
-      if (!entity.agentGeometry) continue;
+      if (
+        entity.agentGeometry === false ||
+        entity.agentPending ||
+        !entity.matrix ||
+        !entity.min ||
+        !entity.max
+      )
+        continue;
       const [min, max] = [entity.min, entity.max];
       const upperCenter = M.point(entity.matrix, [
-        (min[0] + max[0]) / 2, max[1], (min[2] + max[2]) / 2,
+        (min[0] + max[0]) / 2,
+        max[1],
+        (min[2] + max[2]) / 2,
       ]);
       const p = M.project(upperCenter, vp, size);
-      if (!p || p[2] < 0 || p[2] > 1 || p[0] < 0 || p[0] > size[0] ||
-          p[1] < 0 || p[1] > size[1]) continue;
-      anchor = { id, point: [p[0] / size[0], p[1] / size[1]] };
+      if (
+        !p ||
+        p[2] < 0 ||
+        p[2] > 1 ||
+        p[0] < 0 ||
+        p[0] > size[0] ||
+        p[1] < 0 ||
+        p[1] > size[1]
+      )
+        continue;
+      const pose =
+        this.state.camera &&
+        this.state.projection &&
+        this.focusPose(entity, this.pose());
+      const c = pose && M.project(pose.position, vp, size);
+      const camera =
+        c &&
+        c[2] >= 0 &&
+        c[2] <= 1 &&
+        c[0] >= 0 &&
+        c[0] <= size[0] &&
+        c[1] >= 0 &&
+        c[1] <= size[1]
+          ? [c[0] / size[0], c[1] / size[1]]
+          : null;
+      anchor = {
+        id,
+        point: [p[0] / size[0], p[1] / size[1]],
+        ...(camera && { camera }),
+      };
       break;
     }
+    this.agentTarget = anchor?.id;
     const key = JSON.stringify(anchor);
     if (key !== this.lastAgentAnchor) {
       this.lastAgentAnchor = key;
@@ -473,22 +585,75 @@ export class StudioEditor {
       }, 250);
     }
   }
+  cameraDescription(entity) {
+    return entity?.camera || this.authoredCameras?.get(entity?.id);
+  }
+  drawCameras(entities, { vp, size }) {
+    for (const entity of entities) {
+      const camera = this.cameraDescription(entity);
+      if (!camera || !entity.visible) continue;
+      const group = this.node("g", {
+        "data-camera-gizmo": entity.id,
+        "pointer-events": "none",
+        fill: "none",
+        stroke: "#ffc75a",
+        "stroke-width": this.selected === entity.id ? 2 : 1.5,
+        opacity: camera.active === false ? 0.48 : 0.92,
+      });
+      for (const [start, end] of M.cameraLines(
+        entity.matrix,
+        camera,
+        size,
+        this.is3DProject,
+      )) {
+        const segment = M.projectCameraSegment(start, end, vp, size);
+        if (!segment) continue;
+        const [[x1, y1], [x2, y2]] = segment;
+        this.node("line", { x1, y1, x2, y2 }, group);
+      }
+      const center = M.project(entity.matrix.slice(12, 15), vp, size);
+      if (center && center[2] >= 0 && center[2] <= 1)
+        this.node(
+          "rect",
+          { x: center[0] - 6, y: center[1] - 4, width: 12, height: 8, rx: 1 },
+          group,
+        );
+    }
+  }
   draw() {
     if (!this.enabled) return;
     // Keep the root/captured pointer alive while replacing only its visuals.
     this.svg.replaceChildren();
     const view = this.view();
-    const entity = view.entities.find((item) => item.id === this.selected);
-    const showGrid = this.is3DProject &&
-      !view.entities.some((item) => item.visible && item.pickable);
-    if (!entity && !showGrid && !this.agentTargets?.length && !this.peers?.size) return;
+    const gizmos = this.gizmos !== false;
+    const entity =
+      gizmos &&
+      view.entities.find(
+        (item) => item.id === this.selected && item.visible !== false,
+      );
+    const showGrid =
+      this.is3DProject &&
+      (this.grid ??
+        !view.entities.some((item) => item.visible && item.pickable));
+    if (
+      !entity &&
+      !showGrid &&
+      !gizmos &&
+      !this.agentTargets?.length &&
+      !this.teamTargets?.length &&
+      !this.peers?.size
+    )
+      return;
     const g = this.geometry(entity);
     if (this.agentTargets?.length) this.drawAgentAnchor(g);
+    if (this.teamTargets?.length) this.drawTeamTargets(g);
     if (showGrid) this.drawGroundGrid(g);
     this.peers?.draw(this, g);
-    if (!g.screen || !g.unit || g.screen[2] < 0 || g.screen[2] > 1) return;
+    if (gizmos) this.drawCameras(view.entities, g);
+    if (!entity || !g.screen || !g.unit || g.screen[2] < 0 || g.screen[2] > 1)
+      return;
     const corners = M.boxCorners(entity).map((p) => M.project(p, g.vp, g.size));
-    for (const [a, b] of edges)
+    for (const [a, b] of this.cameraDescription(entity) ? [] : edges)
       if (corners[a] && corners[b])
         this.node("line", {
           x1: corners[a][0],
@@ -658,7 +823,12 @@ export class StudioEditor {
       handle = event.target
         .closest("[data-handle]")
         ?.getAttribute("data-handle");
-    if (event.button === 0 && !event.altKey && handle != null) {
+    if (
+      this.gizmos !== false &&
+      event.button === 0 &&
+      !event.altKey &&
+      handle != null
+    ) {
       const entity = this.entity();
       const shown = this.view();
       const visible = shown.entities.find((item) => item.id === this.selected);
@@ -668,8 +838,7 @@ export class StudioEditor {
       const index = handle === "center" ? null : Number(handle),
         a = index === null ? null : g.basis[index],
         r = M.ray(p, g.inv, g.size);
-      const normal =
-        index === null ? M.norm(shown.camera.slice(8, 11)) : a;
+      const normal = index === null ? M.norm(shown.camera.slice(8, 11)) : a;
       const hit = M.planePoint(r, g.origin, normal);
       this.drag = {
         kind: "gizmo",
@@ -866,6 +1035,23 @@ export class StudioEditor {
     const shown = this.view();
     const g = this.geometry(null);
     if (!g.inv) return null;
+    if (this.gizmos !== false) {
+      const cameras = shown.entities
+        .flatMap((entity) => {
+          if (!entity.visible || !this.cameraDescription(entity)) return [];
+          const point = M.project(entity.matrix.slice(12, 15), g.vp, g.size);
+          if (!point || point[2] < 0 || point[2] > 1) return [];
+          const distance = Math.hypot(point[0] - p[0], point[1] - p[1]);
+          return distance <= 10 ? [{ entity, distance, depth: point[2] }] : [];
+        })
+        .sort(
+          (a, b) =>
+            a.distance - b.distance ||
+            a.depth - b.depth ||
+            a.entity.id.localeCompare(b.entity.id),
+        );
+      if (cameras.length) return cameras[0].entity;
+    }
     const r = M.ray(p, g.inv, g.size);
     const hits = shown.entities
       .filter((e) => e.visible && e.pickable)
@@ -936,14 +1122,16 @@ export class StudioEditor {
     const entity = this.entity();
     if (!entity) return;
     this.stopFollowing();
+    this.setCamera(this.focusPose(entity, this.pose()));
+  }
+  focusPose(entity, pose) {
     const corners = M.boxCorners(entity),
       center = M.mul(corners.reduce(M.add, [0, 0, 0]), 1 / 8),
       radius = Math.max(0.5, ...corners.map((p) => M.length(M.sub(p, center))));
-    const pose = this.pose();
     if (pose.zoom) {
       const size = M.sub(entity.max, entity.min),
         world = M.length(M.direction(entity.matrix, size));
-      this.setCamera({
+      return {
         ...pose,
         position: [center[0], center[1], pose.position[2]],
         zoom: M.clamp(
@@ -951,7 +1139,7 @@ export class StudioEditor {
           0.1,
           10000,
         ),
-      });
+      };
     } else {
       const aspect = innerWidth / innerHeight,
         fov = Math.atan(1 / Math.abs(this.state.projection[5])),
@@ -959,13 +1147,57 @@ export class StudioEditor {
           (radius /
             Math.sin(Math.min(fov, Math.atan(Math.tan(fov) * aspect)))) *
           1.25;
-      this.setCamera({
+      return {
         ...pose,
         position: M.sub(
           center,
           M.mul(this.state.camera.slice(8, 11), Math.max(1, fit)),
         ),
-      });
+      };
+    }
+  }
+  drawTeamTargets({ vp, size }) {
+    const points = [];
+    for (const { role, target } of this.teamTargets) {
+      const entity = this.view().entities.find(
+        (item) =>
+          item.id === target &&
+          item.visible &&
+          item.agentGeometry !== false &&
+          !item.agentPending &&
+          item.matrix &&
+          item.min &&
+          item.max,
+      );
+      if (!entity) continue;
+      const [min, max] = [entity.min, entity.max];
+      const world = M.point(entity.matrix, [
+        (min[0] + max[0]) / 2,
+        max[1],
+        (min[2] + max[2]) / 2,
+      ]);
+      const project = (location) => {
+        const p = M.project(location, vp, size);
+        return p &&
+          p[2] >= 0 &&
+          p[2] <= 1 &&
+          p[0] >= 0 &&
+          p[0] <= size[0] &&
+          p[1] >= 0 &&
+          p[1] <= size[1]
+          ? [p[0] / size[0], p[1] / size[1]]
+          : null;
+      };
+      const point = project(world);
+      if (point) {
+        const pose = this.focusPose(entity, this.pose());
+        points.push({ role, target, point, camera: project(pose.position) });
+      }
+    }
+    const signature = JSON.stringify(points);
+    if (signature !== this.teamProjection) {
+      this.teamProjection = signature;
+      this.notify("agent-team", points);
     }
   }
   key(event) {

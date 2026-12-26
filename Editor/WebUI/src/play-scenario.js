@@ -251,7 +251,6 @@ function evaluate(rule, snapshot) {
     ...rule,
     comparison: op,
     expected,
-    ...(op === "exists" ? { actual: !missing } : { actual }),
   };
   if (error || (missing && op !== "exists"))
     return { ...result, status: "failed", error: error ?? missing };
@@ -263,7 +262,11 @@ function evaluate(rule, snapshot) {
     lessThan: numeric && actual < expected,
     greaterThan: numeric && actual > expected,
   }[op];
-  return { ...result, status: passed ? "passed" : "failed" };
+  return {
+    ...result,
+    actual: op === "exists" ? !missing : actual,
+    status: passed ? "passed" : "failed",
+  };
 }
 
 export async function executeScenario(preview, scenario, current) {

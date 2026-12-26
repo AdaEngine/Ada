@@ -7,10 +7,19 @@ import { Icon, Mark, Button, act, entityIcon } from "./controls.jsx";
 import { isNumeric, NumericField } from "./numeric-field.jsx";
 import { AddComponentMenu, ComponentActions } from "./authoring-menus.jsx";
 import { TextureField, PrototypePicker } from "./prototype-picker.jsx";
+import { displayName, fileKind } from "../project-files.js";
+import {
+  environmentComponent,
+  environmentGroup,
+  shadowBounds,
+  skyboxTexture,
+  skyboxTexturePath,
+} from "../environment-inspector.js";
 
 const componentLabels = {
   Transform: () => t("Transform"),
   Camera: () => t("Camera"),
+  Environment3D: () => t("Environment 3D"),
   Mesh3DComponent: () => t("3D mesh"),
   DirectionalLightComponent: () => t("Directional light"),
   PointLightComponent: () => t("Point light"),
@@ -198,9 +207,29 @@ function Inspector({ readOnly = false }) {
                 open={() => setPicker(revision)}
               />
             )}
+            {environmentComponent(component) && (
+              <EnvironmentFields
+                key={e.id}
+                fields={fields}
+                revision={revision}
+                currentRevision={currentRevision}
+                readOnly={readOnly || s.running}
+                onChange={(path, value) => {
+                  if (!currentRevision()) return false;
+                  try {
+                    return s.setField(component, path, value);
+                  } catch (error) {
+                    s.fail(error);
+                    return false;
+                  }
+                }}
+              />
+            )}
             {Object.entries(fields).map(([name, value]) =>
-              component === "AdaScene.Mesh3DComponent" &&
-              ["baseColorTexture", "textureRepeat"].includes(name) ? null : (
+              environmentComponent(component) &&
+              ["skybox", "shadows"].includes(name) ? null : component ===
+                  "AdaScene.Mesh3DComponent" &&
+                ["baseColorTexture", "textureRepeat"].includes(name) ? null : (
                 <Property
                   key={`${e.id}.${name}`}
                   component={component.split(".").at(-1)}
@@ -259,6 +288,16 @@ function Inspector({ readOnly = false }) {
 const fieldLabels = {
   name: () => t("Name"),
   enabled: () => t("Enabled"),
+  isEnabled: () => t("Enabled"),
+  zenithColor: () => t("Zenith color"),
+  horizonColor: () => t("Horizon color"),
+  groundColor: () => t("Ground color"),
+  cascadeCount: () => t("Cascades"),
+  splitLambda: () => t("Cascade split"),
+  blendFraction: () => t("Blend fraction"),
+  lightAngularRadius: () => t("Light angular radius"),
+  maximumPenumbraTexels: () => t("Maximum penumbra (texels)"),
+  blockerSearchTexels: () => t("Blocker search (texels)"),
   backgroundColor: () => t("Background color"),
   radiance: () => t("Light color"),
   tintColor: () => t("Tint color"),
@@ -298,6 +337,134 @@ const fieldLabels = {
   massProperties: () => t("Mass properties"),
   shapes: () => t("Shapes"),
 };
+function EnvironmentFields({
+  fields,
+  revision,
+  currentRevision,
+  readOnly,
+  onChange,
+}) {
+  const sky = environmentGroup(fields, "skybox");
+  const shadows = environmentGroup(fields, "shadows");
+  const texturePath = skyboxTexturePath(sky.texture);
+  const textures = studio.snapshot.files.filter(
+    ({ path }) => path.startsWith("Assets/") && fileKind(path) === "image",
+  );
+  const canTexture =
+    studio.preview.ready &&
+    studio.viewportViewCapabilities?.revision ===
+      studio.preview.editorRevision &&
+    studio.viewportViewCapabilities?.skyboxTexture;
+  const property = (group, name, value) => (
+    <Property
+      key={name}
+      component="Environment3D"
+      name={name}
+      value={value}
+      readOnly={readOnly}
+      revision={revision}
+      currentRevision={currentRevision}
+      bounds={
+        group === "shadows"
+          ? shadowBounds[name]
+          : name === "intensity"
+            ? [0, 3.4e38]
+            : undefined
+      }
+      integer={name === "cascadeCount"}
+      onChange={(next) => onChange([group, name], next)}
+    />
+  );
+  const resolutions = [
+    ...new Set([256, 512, 1024, 2048, 4096, shadows.resolution]),
+  ].sort((a, b) => a - b);
+  return (
+    <>
+      <details className="environment-fields" open>
+        <summary>{t("Skybox")}</summary>
+        {["isEnabled", "zenithColor", "horizonColor", "groundColor"].map(
+          (name) => property("skybox", name, sky[name]),
+        )}
+        <label className="field-label">
+          {t("Texture")}
+          <select
+            disabled={readOnly || !canTexture}
+            value={texturePath || (sky.texture ? "authored" : "")}
+            onChange={(event) =>
+              onChange(["skybox", "texture"], skyboxTexture(event.target.value))
+            }
+          >
+            <option value="">{t("None")}</option>
+            {sky.texture &&
+              !textures.some(({ path }) => path === texturePath) && (
+                <option value={texturePath || "authored"} disabled>
+                  {typeof sky.texture.assetPath === "string"
+                    ? displayName(sky.texture.assetPath)
+                    : t("Current texture")}
+                </option>
+              )}
+            {textures.map(({ path }) => (
+              <option key={path} value={path}>
+                {displayName(path)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {property("skybox", "intensity", sky.intensity)}
+      </details>
+      <details className="environment-fields" open>
+        <summary>{t("Shadows")}</summary>
+        {property("shadows", "isEnabled", shadows.isEnabled)}
+        {property("shadows", "cascadeCount", shadows.cascadeCount)}
+        <label className="field-label">
+          {t("Map resolution")}
+          <select
+            disabled={readOnly}
+            value={shadows.resolution}
+            onChange={(event) =>
+              onChange(["shadows", "resolution"], Number(event.target.value))
+            }
+          >
+            {resolutions.map((size) => (
+              <option
+                key={size}
+                value={size}
+                disabled={size > 2048 && shadows.cascadeCount === 3}
+              >
+                {t("{0} px", size)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <details className="environment-fields">
+          <summary>{t("Advanced")}</summary>
+          {["splitLambda", "blendFraction"].map((name) =>
+            property("shadows", name, shadows[name]),
+          )}
+          <label className="field-label">
+            {t("Shadow filter")}
+            <select
+              disabled={readOnly}
+              value={shadows.filter}
+              onChange={(event) =>
+                onChange(["shadows", "filter"], event.target.value)
+              }
+            >
+              <option value="pcf">PCF</option>
+              <option value="pcss">PCSS</option>
+            </select>
+          </label>
+          {shadows.filter === "pcss" &&
+            [
+              "lightAngularRadius",
+              "maximumPenumbraTexels",
+              "blockerSearchTexels",
+            ].map((name) => property("shadows", name, shadows[name]))}
+        </details>
+      </details>
+    </>
+  );
+}
 function Property({
   component,
   name,
@@ -307,6 +474,8 @@ function Property({
   currentRevision,
   onPreview,
   onChange,
+  bounds,
+  integer = false,
 }) {
   const [draft, setDraft] = useState(stringifySceneValue(value));
   useEffect(
@@ -315,7 +484,7 @@ function Property({
     [stringifySceneValue(value)],
   );
   const label = fieldLabels[name] ? fieldLabels[name]() : name;
-  if (readOnly)
+  if (readOnly && component !== "Environment3D")
     return (
       <label className="field-label">
         {label}
@@ -373,7 +542,7 @@ function Property({
         </div>
       </div>
     );
-  if (isNumeric(value)) {
+  if (isNumeric(value) && !readOnly) {
     const materialFactor =
       component === "Mesh3DComponent" &&
       ["roughness", "metallic"].includes(name);
@@ -386,8 +555,10 @@ function Property({
           revision={revision}
           currentRevision={currentRevision}
           onChange={onChange}
-          bounds={materialFactor ? [0, 1] : undefined}
-          integer={component === "Camera" && name === "renderOrder"}
+          bounds={bounds ?? (materialFactor ? [0, 1] : undefined)}
+          integer={
+            integer || (component === "Camera" && name === "renderOrder")
+          }
         />
       </div>
     );
@@ -410,6 +581,7 @@ function Property({
             type="color"
             aria-label={fieldLabels[name] ? fieldLabels[name]() : name}
             value={hex}
+            disabled={readOnly}
             onChange={(e) => {
               const v = e.target.value;
               onChange({
@@ -431,6 +603,8 @@ function Property({
         {fieldLabels[name] ? fieldLabels[name]() : name}
         <input
           type="checkbox"
+          role={component === "Environment3D" ? "switch" : undefined}
+          disabled={readOnly}
           checked={value}
           onChange={(e) => onChange(e.target.checked)}
         />
@@ -441,8 +615,10 @@ function Property({
       {fieldLabels[name] ? fieldLabels[name]() : name}
       <input
         value={draft}
+        readOnly={readOnly}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => {
+          if (readOnly) return;
           try {
             onChange(
               typeof value === "string" ? draft : parseSceneValue(draft),

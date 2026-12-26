@@ -6,12 +6,17 @@ import { nativeAgentContract } from "./native-agent-contract.mjs";
 import { webAuthoringDocs } from "./web-authoring-docs.mjs";
 import { browserExamples } from "./browser-examples.mjs";
 const repositoryRoot = fileURLToPath(new URL("../../..", import.meta.url));
-export async function agentResources(output, root = repositoryRoot) {
+export async function agentResources(
+  output,
+  root = repositoryRoot,
+  workflowRoot = root,
+) {
   const nativeContract = await nativeAgentContract(root);
   const read = (p) => readFile(path.join(root, p), "utf8");
+  const readWorkflow = (p) => readFile(path.join(workflowRoot, p), "utf8");
   const skills = [];
   const base = "Editor/Sources/AdaEditor/Assets/AgentSkills";
-  for (const entry of await readdir(path.join(root, base), {
+  for (const entry of await readdir(path.join(workflowRoot, base), {
     withFileTypes: true,
   })) {
     if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
@@ -19,7 +24,7 @@ export async function agentResources(output, root = repositoryRoot) {
     // Shared native workflows keep notes/generator recipes beside Sources.
     // Cloud workspaces deliberately allow supporting text only under Docs.
     // Adapt bundled guidance at export; never rewrite user project workflows.
-    const content = (await read(`${base}/${dir}/SKILL.md`))
+    const content = (await readWorkflow(`${base}/${dir}/SKILL.md`))
       .replaceAll("`Design/`", "`Docs/Design/`")
       .replaceAll("`Generators/`", "`Docs/Generators/`");
     const front = parse(content.split("---")[1] || "") || {};
@@ -81,7 +86,9 @@ export async function agentResources(output, root = repositoryRoot) {
     content: contract,
   });
   const docs = JSON.parse(
-    await read("Editor/Sources/AdaEditor/Assets/Documentation/catalog.json"),
+    await readWorkflow(
+      "Editor/Sources/AdaEditor/Assets/Documentation/catalog.json",
+    ),
   );
   const browserDocs = webAuthoringDocs(nativeContract);
   docs.unshift(...browserDocs);

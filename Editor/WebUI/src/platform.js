@@ -2,6 +2,10 @@ import { LocalizedError } from "./localization.js";
 export const encoder = new TextEncoder();
 export function planFailure(reason) {
   switch (reason) {
+    case "interrupted":
+      return new LocalizedError(
+        "Response interrupted. You can continue from the saved step.",
+      );
     case "limit":
       return new LocalizedError(
         "The 40-step limit was reached. Continue from the saved result.",

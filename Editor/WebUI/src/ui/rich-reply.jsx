@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { t } from "../localization.js";
+import { currentLanguage, t } from "../localization.js";
 import { decodeFences } from "../a2ui.js";
 import { blocks, destination, previewTree } from "../reply-format.js";
 import { file } from "../documents.js";
@@ -214,10 +214,25 @@ function Table({ block, interactive }) {
 }
 
 export function Markdown({ text = "", interactive = false }) {
-  const prose = interactive ? decodeFences(text, true).prose : text;
+  return (
+    <MarkdownContent
+      text={text}
+      interactive={interactive}
+      files={interactive ? studio.snapshot?.files : undefined}
+      language={currentLanguage()}
+    />
+  );
+}
+
+// Project images and translated fallback labels can change without rewriting a reply.
+const MarkdownContent = React.memo(function MarkdownContent({
+  text,
+  interactive,
+}) {
+  const parsed = blocks(interactive ? decodeFences(text, true).prose : text);
   return (
     <div className="markdown">
-      {blocks(prose).map((block, i) => {
+      {parsed.map((block, i) => {
         const Tag = block.type;
         if (Tag === "table")
           return <Table key={i} block={block} interactive={interactive} />;
@@ -248,7 +263,7 @@ export function Markdown({ text = "", interactive = false }) {
       })}
     </div>
   );
-}
+});
 
 export function CopyReply({ text }) {
   const [status, setStatus] = useState("");

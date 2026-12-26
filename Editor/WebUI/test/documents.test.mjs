@@ -16,6 +16,31 @@ import {
 } from "../src/documents.js";
 import { decode, encode } from "../src/platform.js";
 
+test("chat edits keep validated project files and previously saved messages", () => {
+  const project = template(2);
+  project.files.push({
+    path: "Assets/Imports/reference.png",
+    data: Buffer.alloc(1024 * 1024).toString("base64"),
+  });
+  const doc = new Document(project);
+  const files = doc.snapshot.files;
+  doc.append({ role: "user", content: "Use my reference" });
+  assert.ok(doc.snapshot.files === files, "Chat must reuse validated assets");
+  const snapshot = doc.snapshot;
+  doc.chat((chat) => {
+    chat.sessions[0].draft = "New draft";
+  });
+  assert.ok(doc.snapshot.files === files, "Chat must reuse validated assets");
+  assert.equal(doc.snapshot.messages[0], snapshot.messages[0]);
+  const valid = doc.snapshot;
+  assert.throws(
+    () => doc.chat((chat) => (chat.sessions[0].draft = "a".repeat(65537))),
+    /Invalid chat session/,
+  );
+  assert.equal(doc.snapshot, valid);
+  assert.equal(doc.contentGeneration, 0);
+});
+
 test("HUD documents and project fonts survive portable ZIP round trips", () => {
   const project = template(3);
   const assets = [

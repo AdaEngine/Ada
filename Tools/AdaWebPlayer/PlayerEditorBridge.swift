@@ -11,6 +11,8 @@ import JavaScriptKit
 final class PlayerEditorBridge {
     private var entities: [String: Entity] = [:]
     private var cameraEntity: Entity?
+    private var editorCameras: [Entity.ID: Entity] = [:]
+    private var viewCameras: [(entity: Entity, original: DebugView3D)] = []
     #if os(WASI)
     private var callback: JSClosure?
     #endif
@@ -36,7 +38,11 @@ final class PlayerEditorBridge {
             if let environment = source.components[Environment3D.self] { editor.components += environment }
             if let graph = source.components[CameraRenderGraph.self] { editor.components += graph }
             SceneRuntimeBootstrap.prepareCamera(on: editor, in: world)
+            if case .perspective = camera.projection, let environment = editor.components[Environment3D.self] {
+                viewCameras.append((editor, environment.debugView))
+            }
             cameraEntity = editor
+            editorCameras[source.id] = editor
             source.components[Camera.self]?.isActive = false
         }
         #if os(WASI)
@@ -94,13 +100,23 @@ final class PlayerEditorBridge {
                     camera.projection = .orthographic(projection)
                     cameraEntity.components += camera
                 }
+            case "renderMode":
+                guard !viewCameras.isEmpty, let mode = command["mode"] as? String, mode == "solid" || mode == "wireframe" else {
+                    throw AdaWebPlayerProjectError.invalid("Unsupported viewport rendering mode")
+                }
+                for (entity, original) in viewCameras {
+                    guard var environment = entity.components[Environment3D.self] else { continue }
+                    environment.debugView = mode == "wireframe" ? .wireframe : original
+                    entity.components += environment
+                }
             case "state": break
             default: throw AdaWebPlayerProjectError.invalid("Unknown editor command")
             }
             let cameraMatrix = Self.matrix(cameraEntity)
             let projection = camera.projection.makeClipView()
             var result: [String: Any] = [
-                "camera": Self.array(cameraMatrix), "projection": Self.array(projection)
+                "camera": Self.array(cameraMatrix), "projection": Self.array(projection),
+                "wireframe": !viewCameras.isEmpty, "skyboxTexture": true
             ]
             if type != "camera" || command["cameraOnly"] as? Bool != true {
                 result["entities"] = entities.sorted { $0.key < $1.key }.map { id, entity -> [String: Any] in
@@ -110,7 +126,7 @@ final class PlayerEditorBridge {
                     let modelState = entity.components[Model3DSourceState.self]
                     let modelCurrent = modelState?.reference == modelSource
                     let modelReady = modelCurrent && modelState?.rootEntityID != nil && modelState?.error == nil
-                    return [
+                    var state: [String: Any] = [
                         "id": id,
                         "matrix": Self.array(Self.matrix(entity)),
                         "parent": Self.array(entity.parent.map(Self.matrix) ?? .identity),
@@ -130,6 +146,11 @@ final class PlayerEditorBridge {
                         "agentPending": modelSource != nil && !modelCurrent,
                         "sprite": entity.components[Sprite.self] != nil
                     ]
+                    if let camera = entity.components[Camera.self] {
+                        let editor = self.editorCameras[entity.id]
+                        state["camera"] = Self.gizmoCamera(camera, editor: editor?.components[Camera.self])
+                    }
+                    return state
                 }
             }
             if case let .orthographic(projection) = camera.projection { result["zoom"] = projection.scale }
@@ -139,6 +160,27 @@ final class PlayerEditorBridge {
             let encoded = (try? JSONSerialization.data(withJSONObject: ["error": String(describing: error)])) ?? Data()
             return String(bytes: encoded, encoding: .utf8) ?? ""
         }
+    }
+
+    private static func gizmoCamera(_ camera: Camera, editor: Camera?) -> [String: Any] {
+        var state: [String: Any] = ["active": editor != nil]
+        let size = (editor ?? camera).logicalViewport.rect.size
+        switch camera.projection {
+        case let .perspective(projection):
+            state["projection"] = "perspective"
+            state["fieldOfView"] = projection.fieldOfView.radians
+            if size.width > 0, size.height > 0 {
+                state["aspect"] = size.width / size.height
+            }
+        case let .orthographic(projection):
+            state["projection"] = "orthographic"
+            state["scale"] = projection.scale
+            state["viewport"] = [size.width, size.height]
+            state["origin"] = [projection.viewportOrigin.x, projection.viewportOrigin.y]
+        case .custom:
+            state["projection"] = "custom"
+        }
+        return state
     }
 
     private func numbers(_ value: Any?, count: Int) throws -> [Float] {

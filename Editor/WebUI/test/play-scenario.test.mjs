@@ -243,6 +243,7 @@ test("a missing ancestor does not satisfy a field absence assertion", async () =
     () => {},
   );
   assert.equal(result.verdict, "passed");
+  assert.equal(result.assertions[0].actual, false);
   const invalid = await executeScenario(
     fixture(1),
     parseScenario({
@@ -283,6 +284,11 @@ test("an ambiguous watched name cannot satisfy an absence assertion", async () =
   );
   assert.equal(result.verdict, "failed");
   assert.match(result.assertions[0].error, /ambiguous/i);
+  assert.equal(
+    Object.hasOwn(result.assertions[0], "actual"),
+    false,
+    "An ambiguous name must not report an observed value",
+  );
 });
 
 test("unreadable integer and container values never satisfy assertions", async () => {

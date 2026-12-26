@@ -320,26 +320,100 @@ extension EditorViewModel {
     }
 }
 
+@MainActor
+private final class EditorCinematicPreviewEffects: Resource {
+    private struct VisibilitySnapshot {
+        var editorID: String
+        var runtime: Visibility?
+        var enabled: Bool?
+        var authored: EditorComponentPayload?
+    }
+
+    private var emitters: [Entity.ID: ParticleEmitter3D] = [:]
+    private var visibility: [Entity.ID: VisibilitySnapshot] = [:]
+    var playedClip = false
+
+    func captureEmitter(on entity: Entity) {
+        guard emitters[entity.id] == nil else {
+            return
+        }
+        emitters[entity.id] = entity.components[ParticleEmitter3D.self]
+    }
+
+    func captureVisibility(on entity: Entity, editorID: String, authored: EditorSceneEntity?) {
+        guard visibility[entity.id] == nil else {
+            return
+        }
+        visibility[entity.id] = VisibilitySnapshot(
+            editorID: editorID,
+            runtime: entity.components[Visibility.self],
+            enabled: authored?.enabled,
+            authored: authored?.components[EditorBuiltInComponentType.visibility]
+        )
+    }
+
+    func restoreEmitters(in world: World, retaining targets: Set<Entity.ID> = []) {
+        for id in emitters.keys.filter({ !targets.contains($0) }) {
+            guard var emitter = emitters.removeValue(forKey: id), let entity = world.getEntityByID(id),
+                  let current = entity.components[ParticleEmitter3D.self] else { continue }
+            emitter.isPaused = current.isPaused
+            emitter.restartCount &+= 1
+            entity.components[ParticleEmitter3D.self] = emitter
+        }
+    }
+
+    func restore(in world: World, authoredEntity: (String) -> EditorSceneEntity?) {
+        restoreEmitters(in: world)
+        let visibilityType = EditorBuiltInComponentType.visibility
+        for (id, snapshot) in visibility {
+            guard let entity = world.getEntityByID(id) else { continue }
+            let authored = authoredEntity(snapshot.editorID)
+            let payload = authored?.components[visibilityType]
+            let original: Visibility?
+            if let authored, authored.enabled != snapshot.enabled || payload != snapshot.authored {
+                original = authored.enabled
+                    ? payload.flatMap { try? EditorComponentRegistry.decode(typeName: visibilityType, payload: $0) as? Visibility } ?? .defaultValue
+                    : .hidden
+            } else {
+                original = snapshot.runtime
+            }
+            if let original {
+                entity.components[Visibility.self] = original
+            } else {
+                entity.components.remove(Visibility.self)
+            }
+        }
+        visibility.removeAll(keepingCapacity: true)
+        playedClip = false
+    }
+}
+
 extension EditorSceneViewportModel {
     func authoredMatrix(for id: String, at time: Double) -> Transform3D? {
         timelineSource?.referenceMatrix(for: id, at: time) ?? previewMatrix(for: id)
     }
 
     func updateCinematicPreview(_ preview: EditorCinematicViewModel.Preview?, assets: URL?) throws {
-        if preview == nil, cinematicShot != nil || previewedEmission, cinematicPlaybackID == nil {
-            _ = reloadSceneRuntimeIfReady()
+        let effects = world.flatMap { $0.getResource(EditorCinematicPreviewEffects.self) }
+        let hasEmission = preview?.sequence.emissions?.isEmpty == false
+        let changesPlayback = cinematicPlaybackID != preview?.playbackID
+        let changesSequence = timelineSample?.sequence != preview?.sequence.id
+        if changesPlayback || changesSequence || (previewedEmission && !hasEmission) {
+            for player in cinematicSound.values { player.stop() }
+            cinematicSound.removeAll()
+            if let world, let effects {
+                let needsSceneRestore = effects.playedClip
+                effects.restore(in: world, authoredEntity: indexedEntity)
+                // Keyframe clips can write arbitrary scene components.
+                if needsSceneRestore { _ = reloadSceneRuntimeIfReady() }
+            }
+            cinematicPlaybackID = preview?.playbackID
+            cinematicCueTime = nil
         }
         // The SceneView frame callback can outlive the environment used to build its view.
         timelineSample = preview.map { ($0.time, $0.sequence.id) }
         timelineSource?.setPreviewTime(timelineSample?.time, sequenceID: timelineSample?.sequence)
-        previewedEmission = preview?.sequence.emissions?.isEmpty == false
-        if cinematicPlaybackID != preview?.playbackID {
-            for player in cinematicSound.values { player.stop() }
-            cinematicSound.removeAll()
-            if cinematicPlaybackID != nil { _ = reloadSceneRuntimeIfReady() }
-            cinematicPlaybackID = preview?.playbackID
-            cinematicCueTime = nil
-        }
+        previewedEmission = hasEmission
         let defaultCamera = sceneModel.flatMap(EditorCinematicSequence.defaultCamera(in:))
         cinematicShot = preview.flatMap { $0.sequence.sample(at: $0.time, fallbackCamera: defaultCamera) }
         shotFrame = nil
@@ -347,12 +421,30 @@ extension EditorSceneViewportModel {
             shotFrame = try sequence.referenceFrame(for: shot.camera, parent: nil) { authoredMatrix(for: $0, at: preview?.time ?? 0) }
         }
         applyCamera()
-        if let preview, let world {
+        guard let preview, let world else {
+            return
+        }
+        let previewEffects: EditorCinematicPreviewEffects
+        if let effects {
+            previewEffects = effects
+        } else {
+            previewEffects = EditorCinematicPreviewEffects()
+            world.insertResource(previewEffects)
+        }
+        if hasEmission {
+            if preview.playbackID == nil {
+                let targets = Set((preview.sequence.emissions ?? []).compactMap { entitiesByEditorID[$0.entity] })
+                previewEffects.restoreEmitters(in: world, retaining: targets)
+            }
             preview.sequence.applyEmissions(at: preview.time, after: preview.playbackID == nil ? nil : cinematicCueTime ?? -.infinity) {
-                entitiesByEditorID[$0].flatMap(world.getEntityByID)
+                guard let entity = entitiesByEditorID[$0].flatMap(world.getEntityByID) else {
+                    return nil
+                }
+                previewEffects.captureEmitter(on: entity)
+                return entity
             }
         }
-        guard let preview, preview.playbackID != nil, let world else {
+        guard preview.playbackID != nil else {
             return
         }
         let cues = preview.sequence.cues(after: cinematicCueTime, through: preview.time)
@@ -371,7 +463,11 @@ extension EditorSceneViewportModel {
                 player.play()
                 cinematicSound[cue.entity] = player
             } else {
+                if cue.kind != .clip {
+                    previewEffects.captureVisibility(on: entity, editorID: cue.entity, authored: indexedEntity(cue.entity))
+                }
                 try EditorCinematicPlayback.perform(cue, on: entity, in: world)
+                if cue.kind == .clip { previewEffects.playedClip = true }
             }
         }
         if preview.ended {
