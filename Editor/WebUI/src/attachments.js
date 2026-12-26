@@ -6,6 +6,21 @@ export const attachmentAccept =
   ".png,.jpg,.jpeg,.webp,.glb,.vox,.wav,.ogg,.mp3,.m4a,.aac,.flac,.md,.txt,.ada";
 export const maximumAttachments = 4;
 const maximumBytes = 16 * 1024 * 1024;
+function imageType(path) {
+  if (/\.png$/i.test(path)) return "image/png";
+  if (/\.jpe?g$/i.test(path)) return "image/jpeg";
+  if (/\.webp$/i.test(path)) return "image/webp";
+}
+
+export function attachmentImageSource(item, files) {
+  const mime = imageType(item.path);
+  if (!mime) return;
+  const data = files
+    ? files.find(({ path }) => path === item.path)?.data
+    : item.data;
+  if (data) return `data:${mime};base64,${data}`;
+}
+
 export function attachmentKind(name) {
   if (/\.(png|jpe?g|webp)$/i.test(name)) return "image";
   if (/\.(glb|vox)$/i.test(name)) return "model";
@@ -78,13 +93,8 @@ async function audioToWAV(data) {
   }
 }
 async function readImage(data, name) {
-  const mime = /\.webp$/i.test(name)
-    ? "image/webp"
-    : /\.png$/i.test(name)
-      ? "image/png"
-      : "image/jpeg";
   const source = new Image();
-  source.src = `data:${mime};base64,${base64(data)}`;
+  source.src = `data:${imageType(name)};base64,${base64(data)}`;
   try {
     await source.decode();
   } catch {
@@ -202,7 +212,7 @@ export function attachmentEntries(studio, home = !studio.document) {
             : /\.(wav|ogg|mp3|m4a)$/i.test(path)
               ? "audio"
               : "text",
-        size: bytes(asset.data).length,
+        size: details?.size ?? atob(asset.data).length,
         ...details,
       },
     ];

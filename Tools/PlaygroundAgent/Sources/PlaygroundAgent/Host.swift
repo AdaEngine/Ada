@@ -98,7 +98,7 @@ struct Host {
             onResponseChunk: { _ in !Task.isCancelled },
             toolInvoker: { request in await bridge.invoke(request) },
             forceInlineResponse: true,
-            nativeLoopConfig: NativeAgentLoopConfig(maxToolRounds: 40, maxOutputTokens: 16_384),
+            nativeLoopConfig: NativeAgentLoopConfig(enforceToolRoundLimit: false, maxOutputTokens: 16_384),
             nativeLoopOutcomeHandler: { result in await bridge.finish(result) }
         )
         try Wire.send(["kind": await bridge.status])

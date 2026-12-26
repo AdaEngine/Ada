@@ -53,7 +53,6 @@ actor Bridge {
     private var failures: Set<String> = []
     private var revision: Int
     private var started = false
-    private var steps = 0
     private var finished = false
     private(set) var status = "interrupted"
     var goal: String { context.goal.content }
@@ -71,11 +70,6 @@ actor Bridge {
 
     func next() async throws -> Step {
         guard pending.isEmpty else { throw TurnError.interrupted }
-        guard steps < 40 else {
-            status = "limit"
-            throw TurnError.interrupted
-        }
-        steps += 1
         do {
             try Wire.send(Request(messages: context.request()))
         } catch TurnError.oversized {

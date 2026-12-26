@@ -109,19 +109,17 @@ class LoopTests(unittest.TestCase):
             text = ''.join(e['text'] for e in loop.events(stream, set()) if e['type'] == 'text')
             self.assertEqual(text, 'Done')
 
-    def test_refresh_cannot_exceed_budget_or_resume_expired_session(self):
-        for remaining, reason in [(1, 'limit'), (2, 'reauthorize')]:
-            self.body = request()
-            turn = self.start()
-            turn.requests = 40 - remaining
-            checks = iter([(200, SESSION), (401, None)])
-            self.plan.token = lambda *args, **kwargs: 'fixture'
-            with patch('dev_plan_responses.http.client.HTTPSConnection') as connect, turn.supervise():
-                client = connect.return_value
-                client.getresponse.return_value.__enter__.return_value.status = 401
-                with self.assertRaisesRegex(PlanError, reason):
-                    loop.drive(turn, self.body, True, lambda _: None, checks.__next__)
-                self.assertEqual(client.request.call_count, 1)
+    def test_refresh_cannot_resume_expired_session_after_long_run(self):
+        turn = self.start()
+        turn.requests = 45
+        checks = iter([(200, SESSION), (401, None)])
+        self.plan.token = lambda *args, **kwargs: 'fixture'
+        with patch('dev_plan_responses.http.client.HTTPSConnection') as connect, turn.supervise():
+            client = connect.return_value
+            client.getresponse.return_value.__enter__.return_value.status = 401
+            with self.assertRaisesRegex(PlanError, 'reauthorize'):
+                loop.drive(turn, self.body, True, lambda _: None, checks.__next__)
+            self.assertEqual(client.request.call_count, 1)
 
     def test_disconnect_while_waiting(self):
         turn = self.start()
@@ -217,24 +215,33 @@ class LoopTests(unittest.TestCase):
         print('Replay bytes, legacy and Sloppy:', sum(baseline), sum(sent))
         self.assertLess(sum(sent), sum(baseline))
 
-    def test_model_call_ceiling(self):
+    def test_long_turn_completes_after_45_tool_rounds(self):
         turn = self.start()
-        invoked = []
+        events = []
+        invoked = 0
 
         def send(event):
+            nonlocal invoked
+            events.append(event)
             if event['type'] == 'invoke':
-                invoked.append(event)
+                invoked += 1
                 loop.tool_result(self.plan, SESSION, dict(self.body, ticket=event['ticket'],
-                                 callID=event['call']['id'], generation=len(invoked), failed=False, output='ok'))
+                                 callID=event['call']['id'], generation=invoked, failed=False, output='ok'))
 
         def model(_, data, consume):
-            action = call(str(len(invoked)))
-            action['arguments'] = json.dumps({'page':len(invoked)})
+            if invoked == 45:
+                return consume(response([], 'Done'))
+            action = call(str(invoked))
+            action['arguments'] = json.dumps({'page':invoked})
             return consume(response([action]))
 
-        with turn.supervise(), patch.object(loop, 'request_model', model), self.assertRaisesRegex(PlanError, 'limit'):
+        with turn.supervise(), patch.object(loop, 'request_model', model):
             loop.drive(turn, self.body, True, send)
-        self.assertEqual(len(invoked), 40)
+        self.assertEqual(invoked, 45)
+        self.assertEqual(turn.requests, 46)
+        self.assertEqual(sum(event['inputTokens'] for event in events if event['type'] == 'usage'), 46 * 8)
+        self.assertIn(dict(type='text', text='Done'), events)
+        self.assertEqual(events[-1], dict(type='complete'))
 
     def test_expired_session_stops_before_request(self):
         turn = self.start()

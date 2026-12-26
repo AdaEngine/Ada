@@ -109,7 +109,20 @@ import Foundation
                     try validatePhysicsBody3D(payload)
                     components.append(try decode(PhysicsBody3DComponent.self, payload))
                 // The editor writes the native module name for built-in pipeline components.
-                case "AdaRender.Environment3D", "AdaCorePipelines.Environment3D": components.append(try decode(Environment3D.self, payload))
+                case "AdaRender.Environment3D", "AdaCorePipelines.Environment3D":
+                    var environment = try decode(Environment3D.self, payload)
+                    if let source = payload["skybox"]["texture"]["assetPath"].string, source.hasPrefix("@res://") {
+                        do {
+                            let url = try resource(source, project: project, directory: directory)
+                            let texture = try meshTextures[url] ?? Texture2D(image: Image(contentsOf: url))
+                            meshTextures[url] = texture
+                            environment.skybox.texture = AssetHandle(texture)
+                        } catch {
+                            environment.skybox.texture = nil
+                            print("[AdaWebPlayer] Skybox texture unavailable: \(source)")
+                        }
+                    }
+                    components.append(environment)
                 case "AdaUI.UIComponent":
                     do {
                         let component = try PlayerSceneUI.decode(payload)

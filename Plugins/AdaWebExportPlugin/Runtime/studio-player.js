@@ -14,6 +14,7 @@ let previousTestPointer;
 let testMouseButtons = 0;
 let activeRevision = null, lastDiagnostics = '';
 let frameSample = null;
+let editFrameID = null;
 const gameReady = new Promise((resolve,reject) => {ready=resolve;failed=reject;});
 gameReady.catch(()=>{});
 for (const level of ['log','info','warn','error']) {
@@ -35,7 +36,10 @@ const editor = new StudioEditor((type, value) => {
 globalThis.__adaStudioPreview = true;
 // The engine reports which scene frame is on screen so overlays stay on it.
 globalThis.__adaStudioFramePrepared = () => editor.framePrepared();
-globalThis.__adaStudioFramePresented = id => editor.framePresented(id);
+globalThis.__adaStudioFramePresented = id => {
+  editor.framePresented(id);
+  if (editFrameID) countSceneFrame(editFrameID);
+};
 globalThis.__adaStudioFrameReady = id => {
   if (frameWaiter?.id === id) frameWaiter.resolve();
 };
@@ -45,7 +49,10 @@ function countSceneFrame(id) {
 }
 
 function reportFrameRate(fps) {
-  parent.postMessage({protocol,event:'frame-rate',revision:frameSample.revision,fps},requestedOrigin);
+  const frameTime = frameSample.frames > 0
+    ? (performance.now() - frameSample.started) / frameSample.frames
+    : null;
+  parent.postMessage({protocol,event:'frame-rate',revision:frameSample.revision,fps,frameTime},requestedOrigin);
 }
 
 document.addEventListener('visibilitychange', () => {
@@ -79,6 +86,7 @@ async function load(snapshot) {
   previousTestPointer = undefined;
   testMouseButtons = 0;
   frameSample = null;
+  editFrameID = snapshot.editMode === true && !globalThis.__adaStudioTestSession ? id : null;
   const measureFPS = snapshot.debugFrameRate === true && !globalThis.__adaStudioEditMode;
   globalThis.__adaStudioCountFrame = measureFPS ? countSceneFrame : undefined;
   currentResources = resources;
@@ -128,7 +136,12 @@ async function load(snapshot) {
   }
   await frame;
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  if(!globalThis.__adaStudioTestSuite)await editor.load(snapshot.editMode===true,snapshot.revision,metadata.runtime?.plugins?.preset);
+  const authoredCameras = new Map(editFrameID && Array.isArray(snapshot.cameras)
+    ? snapshot.cameras.filter(entry => Array.isArray(entry) && typeof entry[0] === 'string'
+        && ['perspective','orthographic'].includes(entry[1]?.projection))
+        .map(([id,camera]) => [id,{projection:camera.projection,active:camera.active!==false}])
+    : []);
+  if(!globalThis.__adaStudioTestSuite)await editor.load(snapshot.editMode===true,snapshot.revision,metadata.runtime?.plugins?.preset,authoredCameras);
   if (cover && snapshot.editMode===true) await modelsSettled();
   activeRevision = snapshot.revision; lastDiagnostics = '';
   if (measureFPS) {
@@ -199,6 +212,13 @@ async function execute(type,payload) {
   if(type==='logs')return logs;
   if(type==='editor')return editor.command(payload||{});
   if(type==='editor-input')return editor.input(payload||{});
+  if(type==='view-telemetry') {
+    if(!editFrameID || payload?.revision!==activeRevision) return {ok:false};
+    frameSample = payload.enabled===true
+      ? {id:editFrameID,revision:activeRevision,started:performance.now(),frames:0,receivedFrame:false}
+      : null;
+    return {ok:true};
+  }
   const canvas=document.querySelector('canvas');
   if(!loaded||!canvas)throw new Error('Game is not ready');
   if(type==='test-pointer') {

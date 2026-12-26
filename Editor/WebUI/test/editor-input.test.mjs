@@ -3,6 +3,27 @@ import assert from "node:assert/strict";
 import { StudioEditor } from "../../../Plugins/AdaWebExportPlugin/Runtime/studio-editor.js";
 import * as M from "../../../Plugins/AdaWebExportPlugin/Runtime/studio-editor-math.js";
 
+test("the orthographic camera frame retains the inherited world scale", () => {
+  const matrix = [...M.identity];
+  matrix[0] = 2;
+  matrix[5] = 3;
+  matrix[12] = 8;
+  const lines = M.cameraLines(
+    matrix,
+    { projection: "orthographic", viewport: [100, 50], scale: 2 },
+    [800, 600],
+    false,
+  );
+  assert.deepEqual(lines[0], [
+    [-42, -37.5, 0],
+    [58, -37.5, 0],
+  ]);
+  assert.deepEqual(lines[1], [
+    [58, -37.5, 0],
+    [58, 37.5, 0],
+  ]);
+});
+
 test("ground guide follows the project mode and visible geometry", () => {
   const editor = Object.create(StudioEditor.prototype);
   const drawn = [];

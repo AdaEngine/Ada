@@ -98,6 +98,82 @@ test.after(async () => {
 async function render(Component) {
   await act(() => root.render(React.createElement(Component)));
 }
+test("typing in a long project chat updates the field before saving or publishing", async () => {
+  const { studio, Composer, Document, template } = ui;
+  const previous = {
+    document: studio.document,
+    workspace: studio.workspace,
+    changed: studio.changed,
+    prompt: studio.prompt,
+    projectBrowser: studio.projectBrowser,
+  };
+  const snapshot = template(2);
+  for (let index = 0; index < 580; index++)
+    snapshot.messages.push({
+      id: String(index),
+      role: "tool",
+      content: "Project tool history ".repeat(120),
+    });
+  const doc = new Document(snapshot);
+  doc.chat((chat) => {
+    chat.sessions.push({
+      ...chat.sessions[0],
+      id: "other",
+      draft: "Other draft",
+    });
+  });
+  let saves = 0;
+  let hostRenders = 0;
+  Object.assign(studio, {
+    document: doc,
+    workspace: { id: "long-chat" },
+    prompt: "",
+    projectBrowser: false,
+    changed() {
+      saves++;
+      studio.emit();
+    },
+  });
+  function Host() {
+    React.useSyncExternalStore(studio.subscribe, studio.getVersion);
+    hostRenders++;
+    return React.createElement(Composer);
+  }
+  try {
+    await render(Host);
+    const rendersBefore = hostRenders;
+    const field = host.querySelector("textarea");
+    const type = (value) => {
+      Object.getOwnPropertyDescriptor(
+        window.HTMLTextAreaElement.prototype,
+        "value",
+      ).set.call(field, value);
+      field.dispatchEvent(new window.Event("input", { bubbles: true }));
+    };
+    for (const draft of ["One", "One more", "One more revision"])
+      await act(() => type(draft));
+    assert.equal(field.value, "One more revision");
+    assert.equal(studio.prompt, field.value);
+    assert.equal(saves, 0, "Keystrokes must not save the full project");
+    assert.equal(
+      hostRenders,
+      rendersBefore,
+      "Keystrokes must not redraw the editor",
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    assert.equal(saves, 1);
+    assert.equal(studio.session.draft, "One more revision");
+    await act(() => type("Keep this when switching"));
+    await act(() => studio.switchSession("other"));
+    assert.equal(studio.chat.sessions[0].draft, "Keep this when switching");
+    assert.equal(field.value, "Other draft");
+    await act(() => studio.switchSession("main"));
+    assert.equal(field.value, "Keep this when switching");
+  } finally {
+    Object.assign(studio, previous);
+    await act(() => root.render(null));
+  }
+});
 test("opening the runtime console mounts its polling effect and shows current Player logs", async () => {
   language("en");
   const { studio, RuntimeConsole } = ui;

@@ -105,7 +105,7 @@ export class Preview {
         return;
       }
       if (event.data.event === "frame-rate") {
-        const { fps, revision } = event.data;
+        const { fps, frameTime, revision } = event.data;
         if (
           this.ready &&
           this.measuringFrameRate &&
@@ -113,6 +113,11 @@ export class Preview {
           (fps === null || (Number.isSafeInteger(fps) && fps >= 0))
         ) {
           this.onFrameRate?.(fps);
+          this.onFrameTiming?.({
+            fps,
+            frameTime:
+              Number.isFinite(frameTime) && frameTime > 0 ? frameTime : null,
+          });
         }
         return;
       }
@@ -149,6 +154,7 @@ export class Preview {
     this.ready = false;
     this.measuringFrameRate = false;
     this.onFrameRate?.(null);
+    this.onFrameTiming?.(null);
     this.editorRevision = null;
     this.hasFrame = false;
     this.key = "";
@@ -161,7 +167,7 @@ export class Preview {
     this.changed("idle");
   }
 
-  load(snapshot, config, editMode = false) {
+  load(snapshot, config, editMode = false, cameras) {
     const key = JSON.stringify({ files: snapshot.files, editMode });
     if (this.loading && this.requestedKey === key) return this.loading;
     const epoch = this.epoch,
@@ -178,6 +184,7 @@ export class Preview {
       this.ready = false;
       this.measuringFrameRate = false;
       this.onFrameRate?.(null);
+      this.onFrameTiming?.(null);
       this.changed("loading");
       if (!this.frame) await this.mount(config);
       active();
@@ -191,6 +198,7 @@ export class Preview {
         files: snapshot.files,
         editMode,
         revision,
+        ...(cameras && { cameras }),
         ...(this.testSession && {
           testSession: true,
           fixedTicks: this.testSession.fixedTicks,
@@ -218,6 +226,22 @@ export class Preview {
     };
     result.then(clear, clear);
     return result;
+  }
+
+  async measureEditorFrames(enabled, revision) {
+    if (
+      !this.ready ||
+      revision !== this.editorRevision ||
+      enabled === this.measuringFrameRate
+    )
+      return;
+    this.measuringFrameRate = enabled;
+    if (!enabled) this.onFrameTiming?.(null);
+    try {
+      await this.message("view-telemetry", { enabled, revision });
+    } catch {
+      // Older fixed Players can still display editor overlays.
+    }
   }
 
   async mount(config) {

@@ -85,7 +85,7 @@ export function validate(snapshot) {
   const names = new Set();
   let total = 0;
   for (const f of snapshot.files) {
-    const size = bytes(f.data).length;
+    const size = atob(f.data).length;
     if (
       !validPath(f.path) ||
       names.has(f.path.toLowerCase()) ||
@@ -121,16 +121,19 @@ export function validate(snapshot) {
     throw new LocalizedError(
       "Use the Sources and Assets folders inside the project",
     );
-  if (
-    (snapshot.messages?.length ?? 0) > 1000 ||
-    new TextEncoder().encode(JSON.stringify(snapshot.messages ?? [])).length >
-      4 * 1024 * 1024
-  )
-    throw new LocalizedError("Chat history exceeds the project limit");
-  validateChat(snapshot);
+  validateMessages(snapshot);
   const open = scenePath(snapshot);
   scene(snapshot, startup);
   if (open !== startup) scene(snapshot, open);
+}
+function validateMessages(snapshot) {
+  const messages = snapshot.messages ?? [];
+  if (
+    messages.length > 1000 ||
+    new TextEncoder().encode(JSON.stringify(messages)).length > 4 * 1024 * 1024
+  )
+    throw new LocalizedError("Chat history exceeds the project limit");
+  validateChat(snapshot);
 }
 export function portable(snapshot, newIdentity = false) {
   validate(snapshot);
@@ -570,28 +573,33 @@ export class Document {
   }
   append(value) {
     if (!this.sessionChat) this.assertEditable();
-    const next = clone(this.snapshot);
-    next.messages.push({ id: crypto.randomUUID(), ...value });
-    validate(next);
+    const messages = [
+      ...this.snapshot.messages,
+      { id: crypto.randomUUID(), ...value },
+    ];
+    const next = { ...this.snapshot, messages };
+    validateMessages(next);
     this.snapshot = next;
     this.generation++;
   }
   chat(update) {
     if (this.readOnly && !this.sessionChat) return;
-    const next = clone(this.snapshot);
-    let marker = next.messages.find((m) => m.kind === "studio-state");
-    if (!marker) {
-      marker = {
-        id: crypto.randomUUID(),
-        role: "assistant",
-        content: "",
-        kind: "studio-state",
-        studio: defaultChat(),
-      };
-      next.messages.push(marker);
-    }
+    const messages = [...this.snapshot.messages];
+    const index = messages.findIndex((m) => m.kind === "studio-state");
+    const marker =
+      index >= 0
+        ? clone(messages[index])
+        : {
+            id: crypto.randomUUID(),
+            role: "assistant",
+            content: "",
+            kind: "studio-state",
+            studio: defaultChat(),
+          };
     update(marker.studio);
-    validate(next);
+    messages[index >= 0 ? index : messages.length] = marker;
+    const next = { ...this.snapshot, messages };
+    validateMessages(next);
     this.snapshot = next;
     this.generation++;
   }

@@ -26,20 +26,31 @@ import {
   validate,
   scene,
   scenePath,
+  validPath,
 } from "./documents.js";
 import {
   extraTool,
   extraTools,
+  playtestOfferTool,
   writeTools,
   unavailable,
   authorFile,
 } from "./agent-tools.js";
 import { skills } from "./knowledge.js";
-import { sessionMessages, identity } from "./chat.js";
+import { dismissRunNotices, sessionMessages, identity } from "./chat.js";
 import { sceneRevision, sceneApply } from "./scene-tools.js";
+import { contentKey } from "./project-files.js";
 import { annotationNumber } from "./annotations.js";
 import { mentionedSkills } from "./slash-commands.js";
 import { sceneToolJSON } from "./scene-codec.js";
+import {
+  offerPlaytest,
+  projectStamp,
+  proposalCurrent,
+  updateProposal,
+  writeRun,
+} from "./agent-work.js";
+import { mergeTeam, teamInput } from "./team-proposals.js";
 import { authoringEdit, authoredSceneFile } from "./authoring.js";
 import { boundedRuntimeLines } from "./runtime-output.js";
 import {
@@ -122,10 +133,16 @@ export async function runAgent(studio, text, options = {}) {
   const creation = creating
     ? creationOptions(options.creation || studio.creation)
     : null;
+  const sessionAtAdmission = !creating && studio.session?.id;
   studio.admitting = true;
   let planConnection;
-  studio.emit();
   try {
+    if (sessionAtAdmission) {
+      studio.updateChat?.((chat) =>
+        dismissRunNotices(chat, sessionAtAdmission),
+      );
+    }
+    studio.emit();
     if (studio.billingMode === "ada" && studio.refreshAI) {
       try {
         await requireHostedAI(studio);
@@ -213,6 +230,10 @@ export async function runAgent(studio, text, options = {}) {
     studio.admitting = false;
     studio.emit();
   }
+  if (!creating && studio.document !== previousDocument)
+    throw new LocalizedError("A different project is open");
+  if (sessionAtAdmission && studio.session?.id !== sessionAtAdmission)
+    return false;
   checkEndpoint();
   const send = endpoint ? streamEndpoint.bind(null, endpoint) : stream;
   const document = studio.document,
@@ -266,7 +287,33 @@ export async function runAgent(studio, text, options = {}) {
         : adaAIToolContract
     : undefined;
   const fileReads = new Map();
-  const append = (value) => studio.append({ ...value, sessionID: session.id });
+  const approvedPlan = options.approvedPlan;
+  const playtestID = options.playtestID;
+  const playtestRevision = playtestID && session.playtest?.revision;
+  if (
+    playtestID &&
+    (session.playtest?.id !== playtestID ||
+      playtestRevision !== projectStamp(document) ||
+      !testing.playScenarios)
+  )
+    throw new LocalizedError("Tool not available in this mode");
+  if (
+    approvedPlan &&
+    (!proposalCurrent(studio, approvedPlan) ||
+      session.planProposal?.id !== approvedPlan.id ||
+      session.planProposal.status !== "running" ||
+      session.mode !== "build")
+  )
+    throw new LocalizedError("Project changed");
+  const run = {
+    id: crypto.randomUUID(),
+    sessionID: session.id,
+    status: "running",
+    startedAt: Date.now(),
+    waitMs: 0,
+  };
+  const append = (value) =>
+    studio.append({ ...value, sessionID: session.id, runID: run.id });
   const history = () => sessionMessages(studio.snapshot, session.id);
   studio.agent = controller;
   studio.running = true;
@@ -279,9 +326,15 @@ export async function runAgent(studio, text, options = {}) {
     studio.prompt = "";
   }
   studio.activity = [];
+  studio.runProgress = run;
   let completed = false,
+    applied = false,
+    verificationFailed = false,
+    approvedRevision = approvedPlan?.checkpoint ?? approvedPlan?.revision,
+    approvedReceipts = new Set(approvedPlan?.receipts),
     usage = { inputTokens: 0, outputTokens: 0 };
   try {
+    writeRun(studio, run);
     const answered = new Set(
       history()
         .map((m) => m.toolCallID)
@@ -397,7 +450,35 @@ export async function runAgent(studio, text, options = {}) {
             history(),
           )
         : null;
-    const storeTurn = new StoreTurn(studio, options.storeSelection, text);
+    const parallel =
+      local &&
+      studio.config.localAgentTeam === true &&
+      approvedPlan?.team?.length === 2 &&
+      !approvedPlan.checkpoint &&
+      !studio.collab?.role;
+    let teamEdit;
+    if (parallel) {
+      local.loop.team = teamInput(studio, approvedPlan);
+      run.team = true;
+      studio.teamScene = {
+        runID: run.id,
+        document,
+        generation: document.contentGeneration,
+        roles: approvedPlan.team
+          .map(({ role, targets, focus }) => ({
+            role,
+            target: focus || (role === "scene" ? targets[0] : null),
+          }))
+          .filter(({ target }) => target),
+        points: {},
+      };
+    }
+    const storeTurn = new StoreTurn(
+      studio,
+      options.storeSelection,
+      text,
+      options.storeRefine,
+    );
     let adventure = adventureTurn(
       creation,
       session,
@@ -406,12 +487,34 @@ export async function runAgent(studio, text, options = {}) {
       grouped || billingMode !== "ada",
       document,
     );
-    if (storeTurn.selection) adventure = null;
+    if (storeTurn.selection || approvedPlan) adventure = null;
+    const approvedCurrent = () =>
+      proposalCurrent(studio, {
+        ...approvedPlan,
+        checkpoint: approvedRevision,
+      });
     let draftRevision;
     const context =
       (await agentContext(studio, session, grouped, adventure)) +
       "\n" +
       replyGuide +
+      "\nFor explicit design interviews, or new games with decisions that materially change the first playable version, read game-design-interview and offer a short A2UI form. Skip the interview for straightforward edits. In Plan mode, or when the user asks for an executable plan, use editor_plan_update with goal, assumptions, later and steps and end the reply. Do not edit while approval is pending." +
+      "\nAfter a substantial gameplay edit or on request, offer a playtest with editor_playtest_offer if available. Use real scenario and assertion tools to report results." +
+      (approvedPlan
+        ? "\nApproved plan: " +
+          JSON.stringify({
+            goal: approvedPlan.goal,
+            steps: approvedPlan.progress ?? approvedPlan.steps,
+            ...(approvedPlan.checkpoint && {
+              instruction:
+                "Continue only remaining steps on the saved revision. Do not replay committed edits.",
+            }),
+            assumptions: approvedPlan.assumptions,
+          })
+        : "") +
+      (playtestID
+        ? "\nThis is a test-only request. Run editor_play_run_scenario with observable assertions against the current game. No changes are authorized."
+        : "") +
       (storeTurn.selection ? "" : local?.guidance || "") +
       storeTurn.guidance +
       (session.mode !== "plan" &&
@@ -424,6 +527,7 @@ export async function runAgent(studio, text, options = {}) {
     const testTools =
       session.mode !== "plan" && billingMode !== "ada"
         ? [
+            playtestOfferTool,
             ...(testing.playScenarios ? [scenarioTool] : []),
             ...(testing.adaScriptTests ? [scriptTestsTool] : []),
           ]
@@ -446,20 +550,29 @@ export async function runAgent(studio, text, options = {}) {
         : [...tools, ...testTools]
       ).filter(
         ({ function: { name } }) =>
+          (!playtestID ||
+            (!writeTools.has(name) && name !== "editor_playtest_offer")) &&
           (session.mode !== "plan" || !writeTools.has(name)) &&
           (billingMode !== "ada" || !legacyHostedUnavailable.has(name)),
       );
+    const executedCalls = new Set();
     async function executeCalls(calls, messageID) {
       const frames = [];
       const generationBeforeTools = document.contentGeneration;
       let committedGeneration = generationBeforeTools;
       for (const call of calls) {
         controller.signal.throwIfAborted();
+        if (executedCalls.has(call.id)) continue;
+        executedCalls.add(call.id);
         const entry = {
           id: call.id,
           name: call.function.name,
           status: "running",
           sessionID: session.id,
+          runID: run.id,
+          step: studio.session.plan?.find((step) => step.status === "running")
+            ?.title,
+          startedAt: Date.now(),
         };
         studio.activity.push(entry);
         studio.emit();
@@ -479,7 +592,71 @@ export async function runAgent(studio, text, options = {}) {
             throw new LocalizedError("Tool not available in this mode");
           }
           const toolName = action?.name ?? entry.name;
-          if (writeTools.has(toolName) && !adventure?.repair)
+          entry.actionName = toolName;
+          if (
+            playtestID &&
+            (writeTools.has(toolName) ||
+              toolName === "editor_playtest_offer" ||
+              playtestRevision !== projectStamp(document))
+          )
+            throw new LocalizedError("Tool not available in this mode");
+          let input = action?.args ?? args;
+          const writes = writeTools.has(toolName);
+          let receipt;
+          if (approvedPlan && writes) {
+            if (!approvedCurrent()) throw new LocalizedError("Project changed");
+            const { expectedGeneration, ...change } = input;
+            receipt = contentKey(sceneToolJSON([toolName, change]));
+            if (
+              approvedReceipts.has(receipt) ||
+              (approvedPlan.checkpoint &&
+                approvedPlan.team.length === 2 &&
+                approvedPlan.parallelCommit)
+            ) {
+              append({
+                role: "tool",
+                toolCallID: call.id,
+                toolContract: contractVersion,
+                content: sceneToolJSON({
+                  alreadyApplied: true,
+                  generation: document.contentGeneration,
+                }),
+              });
+              entry.status = "done";
+              continue;
+            }
+          }
+          if (approvedPlan && toolName === "editor_plan_update") {
+            if (
+              input.goal !== undefined ||
+              input.steps?.length !== approvedPlan.steps.length ||
+              input.steps.some(
+                (step, index) =>
+                  step?.title !== approvedPlan.steps[index].title,
+              )
+            )
+              throw new LocalizedError("Invalid progress plan");
+          }
+          if (parallel && writeTools.has(toolName)) {
+            if (
+              toolName !== "editor_project_apply" ||
+              !teamEdit ||
+              teamEdit.expectedGeneration !== document.contentGeneration ||
+              !approvedCurrent()
+            )
+              throw new LocalizedError("Invalid project transaction");
+            input = teamEdit;
+          }
+          if (
+            writeTools.has(toolName) &&
+            studio.session?.planProposal?.status === "ready" &&
+            studio.session?.planProposal.runID === run.id
+          )
+            throw new LocalizedError("Tool not available in this mode");
+          if (
+            writeTools.has(toolName) &&
+            (!adventure?.repair || options.storeRefine)
+          )
             storeTurn.authorizeWrite(toolName);
           if (adventure?.applied && writeTools.has(toolName)) {
             if (!adventure.repair)
@@ -509,15 +686,23 @@ export async function runAgent(studio, text, options = {}) {
               throw new LocalizedError("Tool not available in this mode");
           }
           try {
-            await studio.requestTool?.(
+            const permission = studio.requestTool?.(
               entry.name,
-              action?.args ?? args,
+              input,
               controller.signal,
               action,
             );
+            if (studio.permissionRequest?.sessionID === session.id)
+              run.waitingSince = Date.now();
+            await permission;
           } catch (error) {
             if (adventure && writeTools.has(toolName)) adventure.denied = true;
             throw error;
+          } finally {
+            if (run.waitingSince !== undefined) {
+              run.waitMs += Date.now() - run.waitingSince;
+              delete run.waitingSince;
+            }
           }
           controller.signal.throwIfAborted();
           if (planConnection && studio.chatGPTPlan.local) {
@@ -534,9 +719,18 @@ export async function runAgent(studio, text, options = {}) {
           if (local) await local.authorize();
           if (studio.document !== document)
             throw new LocalizedError("A different project is open");
+          if (approvedPlan && writes && !approvedCurrent())
+            throw new LocalizedError("Project changed");
           const beforeEdit = document.snapshot;
           const beforeGeneration = document.contentGeneration;
-          const options = {
+          if (
+            parallel &&
+            writeTools.has(toolName) &&
+            (input.expectedGeneration !== beforeGeneration ||
+              !approvedCurrent())
+          )
+            throw new LocalizedError("Project changed");
+          const toolOptions = {
             signal: controller.signal,
             fileReads,
             onWaiting: (waiting) => {
@@ -544,7 +738,6 @@ export async function runAgent(studio, text, options = {}) {
               studio.emit();
             },
           };
-          const input = action?.args ?? args;
           if (
             draftRevision &&
             (toolName === "editor_project_apply" ||
@@ -588,7 +781,9 @@ export async function runAgent(studio, text, options = {}) {
                 studio,
                 controller.signal,
               );
-              storeTurn.observe({ assets, gaps, failures }, recipe);
+              storeTurn.observe({ assets, gaps, failures }, recipe, {
+                alternatives: true,
+              });
               result.store = {
                 ...result.store,
                 assets: assets.map(({ data, worlds, ...asset }) => asset),
@@ -604,7 +799,29 @@ export async function runAgent(studio, text, options = {}) {
             toolName === "editor_project_apply"
           ) {
             const signal = controller.signal;
-            const pack = await selectedPack(storeTurn.selection, signal);
+            const progress = (asset, status, bytes) => {
+              run.imports ??= {};
+              const old = run.imports[asset.path];
+              run.imports[asset.path] = {
+                path: asset.path,
+                title: asset.title,
+                size: asset.size,
+                status,
+                bytes,
+              };
+              if (
+                !old ||
+                old.status !== status ||
+                Math.abs(old.bytes - bytes) >= 65536
+              )
+                studio.emit();
+            };
+            const pack = await selectedPack(
+              storeTurn.selection,
+              signal,
+              fetch,
+              progress,
+            );
             if (
               studio.document !== document ||
               document.contentGeneration !== beforeGeneration ||
@@ -614,6 +831,8 @@ export async function runAgent(studio, text, options = {}) {
             if (local) await local.authorize();
             result = await extraTool(studio, toolName, input, { pack, signal });
             storeTurn.applied(result.store, pack);
+            for (const asset of pack.assets)
+              progress(asset, "imported", asset.size);
           } else if (
             adventure?.example?.recipe.roles &&
             (toolName === "editor_project_apply" || generating)
@@ -656,8 +875,8 @@ export async function runAgent(studio, text, options = {}) {
               : undefined;
           } else
             result = action
-              ? await runGroupedAction(studio, action, options)
-              : await studio.runTool(entry.name, args, options);
+              ? await runGroupedAction(studio, action, toolOptions)
+              : await studio.runTool(entry.name, input, toolOptions);
           if (
             adventure &&
             !adventure.applied &&
@@ -670,9 +889,92 @@ export async function runAgent(studio, text, options = {}) {
             };
           }
           entry.status = "done";
+          if (
+            toolName === "editor_scene_get" &&
+            (input.entityID || studio.selected)
+          )
+            await studio.observeAgentScene?.(
+              document,
+              controller,
+              input.entityID || studio.selected,
+            );
+          if (
+            playtestID &&
+            toolName === "editor_play_run_scenario" &&
+            Array.isArray(result.assertions)
+          ) {
+            studio.updateChat((chat) => {
+              const test = chat.sessions.find(
+                (item) => item.id === session.id,
+              )?.playtest;
+              if (
+                test?.id !== playtestID ||
+                playtestRevision !== projectStamp(document)
+              )
+                return;
+              const previous = test.report || { passed: 0, total: 0 };
+              test.report = {
+                revision: playtestRevision,
+                passed:
+                  previous.passed +
+                  result.assertions.filter((item) => item.status === "passed")
+                    .length,
+                total: previous.total + result.assertions.length,
+                outcomes: [
+                  ...(previous.outcomes || []),
+                  ...result.assertions.map((item) => ({
+                    check: [item.entity, item.component, item.field]
+                      .filter((name) => typeof name === "string")
+                      .join(" · ")
+                      .slice(0, 160),
+                    status: item.status,
+                  })),
+                ].slice(-24),
+              };
+              test.status =
+                result.verdict === "passed" &&
+                test.report.passed === test.report.total
+                  ? "done"
+                  : result.verdict === "failed"
+                    ? "failed"
+                    : "blocked";
+            });
+          }
           const editedGeneration = document.contentGeneration;
+          if (
+            parallel &&
+            writeTools.has(toolName) &&
+            editedGeneration !== beforeGeneration
+          )
+            teamEdit = null;
           if (writeTools.has(toolName))
             committedGeneration = result?.generation ?? editedGeneration;
+          applied ||= editedGeneration !== beforeGeneration;
+          if (
+            approvedPlan &&
+            receipt &&
+            editedGeneration !== beforeGeneration
+          ) {
+            approvedRevision = projectStamp(document);
+            approvedReceipts.add(receipt);
+            updateProposal(
+              studio,
+              approvedPlan.id,
+              (plan) => {
+                plan.checkpoint = approvedRevision;
+                plan.receipts = [...approvedReceipts].slice(-40);
+                plan.parallelCommit ||= !!parallel;
+              },
+              session.id,
+            );
+          }
+          if (
+            approvedPlan &&
+            (result?.verdict === "failed" ||
+              result?.verdict === "incomplete" ||
+              result?.assertions?.some?.((item) => item.status !== "passed"))
+          )
+            verificationFailed = true;
           if (editedGeneration !== beforeGeneration)
             await waitForAgentViewport(
               studio.presentAgentSceneEdit?.(
@@ -719,6 +1021,12 @@ export async function runAgent(studio, text, options = {}) {
             ...(e.diagnostics ? { diagnostics: e.diagnostics } : {}),
           };
           entry.status = "error";
+          if (
+            approvedPlan &&
+            (writeTools.has(entry.actionName || entry.name) ||
+              /^(editor_build|editor_play|editor_tests)/.test(entry.name))
+          )
+            verificationFailed = true;
         }
         controller.signal.throwIfAborted();
         if (studio.document !== document)
@@ -750,15 +1058,14 @@ export async function runAgent(studio, text, options = {}) {
             ...entry,
             messageID,
             type: "tool",
-            summary: [
-              entry.target,
-              typeof result === "string" && !image
-                ? result
-                : sceneToolJSON(image ? "Image" : result),
-            ]
-              .filter(Boolean)
-              .join("\n")
-              .slice(0, 1500),
+            elapsed: Math.max(0, Date.now() - entry.startedAt),
+            target: undefined,
+            summary:
+              typeof entry.target === "string" &&
+              validPath(entry.target) &&
+              file(document.snapshot, entry.target)
+                ? entry.target
+                : "",
           });
           c.events = c.events.slice(-100);
         });
@@ -797,8 +1104,7 @@ export async function runAgent(studio, text, options = {}) {
         });
       return committedGeneration;
     }
-    const requests = local ? 1 : 40;
-    for (let step = 0; step < requests; step++) {
+    while (true) {
       controller.signal.throwIfAborted();
       let messageID = crypto.randomUUID();
       studio.streamMessageID = messageID;
@@ -872,6 +1178,84 @@ export async function runAgent(studio, text, options = {}) {
         },
         controller.signal,
         (event) => {
+          if (event.type === "team-worker" && parallel) {
+            local.check();
+            if (
+              !["code", "scene"].includes(event.role) ||
+              !["running", "done", "failed"].includes(event.status)
+            )
+              throw new LocalizedError("Invalid project transaction");
+            const id = run.id + ":" + event.role;
+            const previous = studio.activity.findIndex(
+              (entry) => entry.id === id,
+            );
+            const entry = {
+              id,
+              type: "worker",
+              runID: run.id,
+              sessionID: session.id,
+              worker: event.role,
+              step: approvedPlan.team.find(({ role }) => role === event.role)
+                ?.task,
+              name: "editor_team_" + event.role,
+              status: event.status,
+              elapsed: Number(event.elapsed) || 0,
+            };
+            if (previous < 0) studio.activity.push(entry);
+            else studio.activity[previous] = entry;
+            studio.updateChat((chat) => {
+              chat.events = [
+                ...chat.events.filter((row) => row.id !== id),
+                entry,
+              ].slice(-100);
+            });
+            studio.refreshTeamFocus?.();
+            studio.emit();
+            return;
+          }
+          if (event.type === "team-proposals" && parallel) {
+            local.check();
+            if (teamEdit || applied)
+              throw new LocalizedError("Invalid project transaction");
+            try {
+              teamEdit = mergeTeam(studio, approvedPlan, event.proposals);
+            } catch (error) {
+              studio.updateChat((chat) => {
+                for (const entry of chat.events)
+                  if (entry.runID === run.id && entry.worker)
+                    entry.status = "blocked";
+              });
+              throw error;
+            }
+            const names = new Map(
+              studio.scene.entities.map((entity) => [entity.id, entity.name]),
+            );
+            for (const { role, files, operations } of event.proposals) {
+              const worker = studio.activity.find(
+                (entry) => entry.worker === role && entry.runID === run.id,
+              );
+              if (!worker) continue;
+              worker.changes = [
+                ...files.map(({ path }) => path),
+                ...new Set(
+                  operations.map(({ entityID, typeName }) =>
+                    [names.get(entityID), typeName]
+                      .filter(Boolean)
+                      .join(" · ")
+                      .slice(0, 180),
+                  ),
+                ),
+              ].slice(0, 12);
+            }
+            studio.updateChat((chat) => {
+              for (const entry of chat.events)
+                if (entry.runID === run.id && entry.worker)
+                  entry.changes = studio.activity.find(
+                    (active) => active.id === entry.id,
+                  )?.changes;
+            });
+            return;
+          }
           if (event.type === "invoke" && local) {
             return local.invoke(event, async (call) => {
               studio.receiveUI?.(
@@ -900,8 +1284,16 @@ export async function runAgent(studio, text, options = {}) {
           if (event.type === "text") {
             studio.streamText += event.text || "";
             studio.receiveUI?.(studio.streamText, messageID, session.id);
+            if (studio.emitStream) studio.emitStream();
+            else studio.emit();
+            return;
           }
-          if (event.type === "tool") calls.push(event.call);
+          if (
+            event.type === "tool" &&
+            !executedCalls.has(event.call.id) &&
+            !calls.some((call) => call.id === event.call.id)
+          )
+            calls.push(event.call);
           if (event.type === "usage") {
             usage.inputTokens += event.inputTokens || 0;
             usage.outputTokens += event.outputTokens || 0;
@@ -951,10 +1343,6 @@ export async function runAgent(studio, text, options = {}) {
       }
       await executeCalls(calls, messageID);
     }
-    if (!completed)
-      throw new LocalizedError(
-        "The 40-step limit was reached. Continue from the saved result.",
-      );
   } catch (e) {
     if (!controller.signal.aborted) studio.fail(e);
     try {
@@ -965,15 +1353,8 @@ export async function runAgent(studio, text, options = {}) {
           content: studio.streamText,
           agentIdentity: owner,
         });
-      studio.updateChat?.((c) => {
-        c.events.push({
-          id: crypto.randomUUID(),
-          sessionID: session.id,
-          type: "run-error",
-          message: e.message,
-        });
-        c.events = c.events.slice(-100);
-      });
+      if (!controller.signal.aborted)
+        studio.recordRunError?.(session.id, e.message);
     } catch (error) {
       studio.fail(error);
     }
@@ -989,12 +1370,67 @@ export async function runAgent(studio, text, options = {}) {
       );
       studio.updateChat?.((c) => {
         const live = c.sessions.find((s) => s.id === session.id);
+        if (!live) return;
         live.usage = usage;
+        if (approvedPlan && live.planProposal?.id === approvedPlan.id) {
+          const plan = live.planProposal;
+          if (
+            plan.parallelCommit &&
+            live.plan?.length === 1 &&
+            completed &&
+            !verificationFailed
+          )
+            live.plan[0].status = "done";
+          plan.progress = live.plan;
+          const hasRemaining = live.plan?.some(
+            (step) => step.status !== "done",
+          );
+          plan.status = controller.signal.aborted
+            ? "stopped"
+            : completed &&
+                !verificationFailed &&
+                (applied || plan.checkpoint) &&
+                !hasRemaining
+              ? "done"
+              : "blocked";
+        }
+        for (const entry of studio.activity) {
+          if (entry.runID !== run.id || entry.status !== "running") continue;
+          entry.status = controller.signal.aborted ? "cancelled" : "failed";
+          const event = c.events.find((event) => event.id === entry.id);
+          if (event) event.status = entry.status;
+        }
       });
+      if (completed && applied && approvedPlan && !studio.session?.playtest)
+        offerPlaytest(studio, [t("Verify the playable result")], session.id);
+      run.status = controller.signal.aborted
+        ? "cancelled"
+        : completed
+          ? "done"
+          : "failed";
+      run.waitingFor =
+        studio.session?.planProposal?.runID === run.id &&
+        studio.session?.planProposal.status === "ready"
+          ? "plan"
+          : undefined;
+      if (
+        !run.waitingFor &&
+        studio.chat?.surfaces.some(
+          (surface) =>
+            surface.sessionID === session.id &&
+            surface.messageID === studio.streamMessageID &&
+            surface.status === "ready",
+        )
+      )
+        run.waitingFor = "input";
+      writeRun(studio, run, Date.now());
     } catch (error) {
       studio.fail(error);
     }
     studio.running = false;
+    studio.clearTeamFocus?.();
+    studio.teamScene = null;
+    studio.runProgress = null;
     studio.endAgentScene?.(controller);
     studio.agent = null;
     studio.runningSessionID = null;
@@ -1254,7 +1690,7 @@ export async function runTool(studio, name, args, options) {
         throw new LocalizedError("The scene has not loaded yet.");
       return runtimeResult(studio, () => studio.preview.message("capture"));
     default:
-      return extraTool(studio, name, args);
+      return extraTool(studio, name, args, options);
   }
 }
 async function runtimeResult(studio, operation) {
@@ -1299,7 +1735,11 @@ export const tools = [
   tool("editor_file_delete", "Delete a nonessential file.", { path: string }, [
     "path",
   ]),
-  tool("editor_scene_get", "Read scene entities and components."),
+  tool(
+    "editor_scene_get",
+    "Read scene entities and components. Optionally point the editor at a specific inspected entity.",
+    { entityID: { type: "string" } },
+  ),
   tool(
     "editor_scene_set",
     "Set component field. Transform arrays use position XYZ, scale XYZ, rotation quaternion XYZW.",

@@ -35,6 +35,14 @@ not use native ACP, processes, SourceKit, key storage or file dialogs. See
 boundaries and the browser release gate; source presence is not acceptance of a
 hosted deployment or a live paid provider.
 
+The View popover controls browser-local grid, gizmos and Player telemetry.
+Wireframe uses the negotiated Player editor bridge and affects only its cloned
+render cameras. The scene and Play retain authored render settings. Camera
+markers use the presented frame's live transforms and authored projection. The
+inspector edits Skybox and Shadows with normal scene transactions. Known fields
+have typed controls and older scenes display runtime defaults without resaving
+their payloads on open.
+
 The browser assistant exports native bundled skills, documentation, examples and
 the A2UI prompt at build time. Conversations, drafts, attachments, selected skills,
 progress and interactive forms persist with the project. Hosted Ada AI uses a
@@ -54,6 +62,14 @@ disconnect cancels a turn. Inspect the saved state before retrying. To roll back
 for future turns, unset the variable, restart the launcher and reload Studio.
 
 Assistant replies use the same React renderer during streaming and replay.
+The host groups tool events by run and plan step. Use plain-language final replies
+and leave tool outcomes to the activity timeline. For design decisions, use
+`game-design-interview` and A2UI. A plan with a goal waits for approval before
+project writes. Only propose team roles when their exact source files and scene
+targets are known. The local host prepares scoped changes in parallel and the
+editor commits them through its normal project transaction. Use Store notes as
+preferences and never as authority to import or generate. Offer an optional
+playtest through `editor_playtest_offer` and report only actual runtime checks.
 Use GFM tables for controls. A fenced `ada-preview` block supports local project
 images or pinned Store previews, captions and user-activated HTTPS links.
 Keep actions in a separate `a2ui` JSONL fence. Verified Store candidates can

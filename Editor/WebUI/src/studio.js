@@ -14,6 +14,7 @@ import {
   newSession,
   switchSession,
   identity,
+  visibleRunNotice,
 } from "./chat.js";
 import {
   receiveUI,
@@ -38,6 +39,15 @@ import {
 import { json, recovery, Preview, base64, download } from "./platform.js";
 import { Collaboration } from "./collab/controller.js";
 import { previewConfig } from "./preview.js";
+import {
+  readViewportView,
+  saveViewportView,
+  viewportViewOptions,
+} from "./viewport-view.js";
+import {
+  environmentComponent,
+  updateEnvironmentField,
+} from "./environment-inspector.js";
 import {
   Document,
   clone,
@@ -72,6 +82,7 @@ export class Studio {
   workspace = null;
   repository = new RepositoryWorkspace(this);
   document = null;
+  runErrorIDs = null;
   view = "editor";
   projectBrowser = false;
   libraryView = "games";
@@ -111,6 +122,8 @@ export class Studio {
   allowedTools = new Set();
   runtime = "idle";
   playing = false;
+  viewportView = readViewportView();
+  viewportViewCapabilities = null;
   viewportIssue = "";
   get viewportError() {
     return this.viewportIssue?.message ?? String(this.viewportIssue ?? "");
@@ -139,8 +152,14 @@ export class Studio {
   savedGeneration = 0;
   timer = null;
   recoveryQueue = Promise.resolve();
+  recoveryPending = new Map();
+  composerDraftTimer = null;
+  pendingComposerDraft = null;
+  streamFrame = null;
   agent = null;
   agentScene = null;
+  teamScene = null;
+  manualPlaytest = null;
   checkpointPending = false;
   latestCodeSelection = "";
   tool = "move";
@@ -197,6 +216,7 @@ export class Studio {
       if (this.document) this.save().catch((e) => this.fail(e));
     });
     window.addEventListener("pagehide", () => {
+      void this.action(() => this.flushComposerDraft());
       this.agent?.abort();
       this.preview.stop();
     });
@@ -206,6 +226,7 @@ export class Studio {
         this.attachmentBusy ||
         this.homeAttachments.length > 0 ||
         !!this.homePrompt.trim() ||
+        !!this.pendingComposerDraft ||
         !!this.annotationDraft?.note.trim() ||
         (this.document &&
           !this.document.readOnly &&
@@ -281,6 +302,14 @@ export class Studio {
     this.version++;
     for (const fn of this.listeners) fn();
   }
+  emitStream() {
+    if (typeof requestAnimationFrame !== "function") return this.emit();
+    if (this.streamFrame != null) return;
+    this.streamFrame = requestAnimationFrame(() => {
+      this.streamFrame = null;
+      this.emit();
+    });
+  }
   fail(error) {
     if (error?.name === "AbortError") return;
     if (error?.workspaceSessionExpired) {
@@ -309,8 +338,49 @@ export class Studio {
       this.chat.sessions[0]
     );
   }
+  get runNotice() {
+    const sessionID = this.session.id;
+    return visibleRunNotice(
+      this.chat.events,
+      sessionID,
+      this.runErrorIDs?.get(sessionID),
+    );
+  }
   updateChat(update) {
     editChat(this, update);
+  }
+  setComposerDraft(value) {
+    this.prompt = value;
+    const document = this.document;
+    if (!document || (document.readOnly && !document.sessionChat)) return;
+    this.pendingComposerDraft = { document, sessionID: this.session.id };
+    clearTimeout(this.composerDraftTimer);
+    this.composerDraftTimer = setTimeout(
+      () => void this.action(() => this.flushComposerDraft()),
+      350,
+    );
+  }
+  flushComposerDraft() {
+    clearTimeout(this.composerDraftTimer);
+    this.composerDraftTimer = null;
+    const pending = this.pendingComposerDraft;
+    this.pendingComposerDraft = null;
+    if (!pending || this.document !== pending.document) return;
+    const session = this.session;
+    if (session.id !== pending.sessionID || session.draft === this.prompt)
+      return;
+    this.updateChat((chat) => {
+      chat.sessions.find(({ id }) => id === session.id).draft = this.prompt;
+    });
+  }
+  recordRunError(sessionID, message) {
+    const id = crypto.randomUUID();
+    this.runErrorIDs ??= new Map();
+    this.runErrorIDs.set(sessionID, id);
+    this.updateChat((chat) => {
+      chat.events.push({ id, sessionID, type: "run-error", message });
+      chat.events = chat.events.slice(-100);
+    });
   }
   toggleAnnotations() {
     toggleAnnotations(this);
@@ -340,9 +410,11 @@ export class Studio {
     attachDrawing(this, image, note);
   }
   newSession() {
+    this.flushComposerDraft();
     newSession(this);
   }
   switchSession(id) {
+    this.flushComposerDraft();
     switchSession(this, id);
   }
   receiveUI(text, messageID, sessionID, final = false) {
@@ -600,17 +672,35 @@ export class Studio {
     this.repository.current = repository;
     this.workspace = record;
     this.document = document;
+    this.runErrorIDs = null;
     this.allowedTools.clear();
     this.prompt = this.session.draft || "";
     if (
       this.chat.surfaces.some((s) =>
         ["receiving", "submitting"].includes(s.status),
+      ) ||
+      this.chat.sessions.some(
+        ({ planProposal, playtest }) =>
+          planProposal?.status === "running" ||
+          ["running", "waiting"].includes(playtest?.status),
       )
     ) {
       this.document.chat((c) => {
         for (const surface of c.surfaces)
           if (["receiving", "submitting"].includes(surface.status))
             surface.status = "cancelled";
+        for (const session of c.sessions) {
+          if (session.planProposal?.status === "running")
+            session.planProposal.status = "stopped";
+          if (["running", "waiting"].includes(session.playtest?.status))
+            session.playtest.status = "blocked";
+        }
+        for (const event of c.events)
+          if (
+            ["run", "worker"].includes(event.type) &&
+            event.status === "running"
+          )
+            event.status = "cancelled";
       });
     }
     this.selected = null;
@@ -679,6 +769,11 @@ export class Studio {
   navigate(view) {
     if (!this.document) return;
     this.projectBrowser = false;
+    if (view !== "preview") this.finishManualPlaytest("ready");
+    if (view !== "editor") {
+      if (this.agentScene?.follow) void this.followAda(false);
+      this.clearTeamFocus();
+    }
     this.view = view;
     if (view === "editor") this.playing = false;
     this.filePreview = null;
@@ -731,6 +826,7 @@ export class Studio {
         !this.repository.current
       ) {
         // Confirm the durable write, including any queued edits, before leaving.
+        this.flushComposerDraft();
         await this.recoveryQueue;
         await recovery("save", this.account.id, this.workspace.id, {
           revision: this.workspace.revision,
@@ -768,22 +864,27 @@ export class Studio {
       return;
     }
     const record = this.workspace,
-      snapshot = clone(this.snapshot),
+      snapshot = { ...this.snapshot },
       account = this.account.id;
     delete snapshot.openScene;
-    this.recoveryQueue = this.recoveryQueue
-      .then(() =>
-        recovery("save", account, record.id, {
-          revision: record.revision,
-          snapshot,
-        }),
-      )
-      .catch((e) => this.fail(e));
+    const key = `${account}:${record.id}`;
+    const queued = this.recoveryPending.has(key);
+    this.recoveryPending.set(key, { revision: record.revision, snapshot });
+    if (!queued) {
+      this.recoveryQueue = this.recoveryQueue
+        .then(() => {
+          const draft = this.recoveryPending.get(key);
+          this.recoveryPending.delete(key);
+          return recovery("save", account, record.id, draft);
+        })
+        .catch((e) => this.fail(e));
+    }
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.save().catch((e) => this.fail(e)), 900);
     this.emit();
   }
   async save(checkpoint = false) {
+    this.flushComposerDraft();
     if (this.document?.readOnly) return;
     if (this.repository.current) return this.repository.save();
     this.checkpointPending ||= checkpoint;
@@ -958,6 +1059,55 @@ export class Studio {
       })
       .catch((error) => this.fail(error));
   }
+  async applyViewportView() {
+    const revision = this.preview.editorRevision;
+    if (!revision || !this.preview.ready || this.playing) return;
+    const options = this.viewportView;
+    try {
+      const { ok, viewportView, wireframe, skyboxTexture } =
+        await this.preview.message("editor", {
+          action: "viewportView",
+          revision,
+          ...options,
+        });
+      if (
+        !ok ||
+        revision !== this.preview.editorRevision ||
+        this.playing ||
+        options !== this.viewportView
+      )
+        return;
+      this.viewportViewCapabilities = {
+        revision,
+        overlays: viewportView === true,
+        wireframe,
+        skyboxTexture,
+      };
+      if (viewportView === true)
+        await this.preview.measureEditorFrames?.(
+          options.fps || options.statistics,
+          revision,
+        );
+    } catch {
+      if (
+        revision !== this.preview.editorRevision ||
+        this.playing ||
+        options !== this.viewportView
+      )
+        return;
+      this.viewportViewCapabilities = null;
+    }
+    this.emit();
+  }
+  setViewportView(key, value) {
+    this.viewportView = viewportViewOptions({
+      ...this.viewportView,
+      [key]: value,
+    });
+    saveViewportView(this.viewportView);
+    this.emit();
+    void this.applyViewportView();
+  }
   get agentSceneWorking() {
     const activity = this.agentScene;
     return Boolean(
@@ -1007,6 +1157,45 @@ export class Studio {
     )
       this.agentScene = { document, controller };
   }
+  async observeAgentScene(document, controller, id) {
+    const activity = this.agentScene;
+    if (
+      !this.agentSceneWorking ||
+      !this.preview.ready ||
+      activity.document !== document ||
+      activity.controller !== controller ||
+      !this.scene.entities.some((entity) => entity.id === id)
+    )
+      return;
+    Object.assign(activity, {
+      targets: [id],
+      point: null,
+      generation: document.contentGeneration,
+      revision: this.preview.editorRevision,
+    });
+    await this.preview
+      .message("editor", {
+        action: "agentProgress",
+        revision: activity.revision,
+        targets: activity.targets,
+      })
+      .catch(() => {});
+  }
+  async followAda(follow) {
+    const activity = this.agentScene;
+    if (!activity?.revision || (follow && !this.agentSceneAnchor)) return;
+    const result = await this.preview
+      .message("editor", {
+        action: "agentFocus",
+        revision: activity.revision,
+        role: follow ? "ada" : null,
+      })
+      .catch(() => null);
+    if (this.agentScene === activity && result?.ok) {
+      activity.follow = follow;
+      this.emit();
+    }
+  }
   presentAgentSceneEdit(document, controller, previous, authored) {
     const activity = this.agentScene;
     if (
@@ -1040,6 +1229,7 @@ export class Studio {
       previousPath === path
         ? agentTargets(scene(previous), scene(candidate))
         : [];
+    if (activity.follow) void this.followAda(false);
     Object.assign(activity, {
       targets,
       generation: document.contentGeneration,
@@ -1054,6 +1244,7 @@ export class Studio {
   endAgentScene(controller) {
     if (this.agentScene?.controller !== controller) return;
     const revision = this.agentScene.revision;
+    if (this.agentScene.follow) void this.followAda(false);
     this.agentScene = null;
     if (
       revision &&
@@ -1068,6 +1259,79 @@ export class Studio {
         })
         .catch(() => {});
     }
+  }
+  get teamFocusCurrent() {
+    const team = this.teamScene;
+    return (
+      !!team &&
+      this.runProgress?.id === team.runID &&
+      this.running &&
+      this.view === "editor" &&
+      !this.playing &&
+      this.runningSessionID === this.session.id &&
+      this.preview.ready &&
+      this.document === team.document &&
+      this.document.contentGeneration === team.generation
+    );
+  }
+  async refreshTeamFocus() {
+    if (!this.teamFocusCurrent) return;
+    const team = this.teamScene;
+    team.revision = this.preview.editorRevision;
+    const targets = team.roles.filter(({ role }) =>
+      this.activity.some(
+        (entry) => entry.worker === role && entry.status === "running",
+      ),
+    );
+    team.points = Object.fromEntries(
+      Object.entries(team.points).filter(([role]) =>
+        targets.some((entry) => entry.role === role),
+      ),
+    );
+    if (team.follow && !targets.some(({ role }) => role === team.follow))
+      await this.followTeamRole(null);
+    await this.preview
+      .message("editor", {
+        action: "agentTeam",
+        revision: team.revision,
+        targets,
+      })
+      .catch(() => {});
+  }
+  async followTeamRole(role) {
+    const team = this.teamScene;
+    if (!this.teamFocusCurrent || (role && !team.points[role])) return;
+    const result = await this.preview
+      .message("editor", {
+        action: "agentFocus",
+        revision: team.revision,
+        role,
+      })
+      .catch(() => null);
+    if (this.teamScene === team && result?.ok) {
+      team.follow = role;
+      this.emit();
+    }
+  }
+  clearTeamFocus() {
+    const team = this.teamScene;
+    if (!team?.revision || team.revision !== this.preview.editorRevision)
+      return;
+    if (team.follow)
+      void this.preview
+        .message("editor", {
+          action: "agentFocus",
+          revision: team.revision,
+          role: null,
+        })
+        .catch(() => {});
+    void this.preview
+      .message("editor", {
+        action: "agentTeam",
+        revision: team.revision,
+        targets: [],
+      })
+      .catch(() => {});
   }
   previewInspectorTransform(document, generation, id, transform) {
     if (
@@ -1104,6 +1368,40 @@ export class Studio {
     if (this.playing || !this.document || this.view !== "editor") return;
     if (type === "camera") return this.collab?.cameraMoved(value);
     if (type === "follow-stop") return this.collab?.stopFollowing();
+    if (type === "agent-team") {
+      if (
+        !this.teamFocusCurrent ||
+        this.teamScene.revision !== this.preview.editorRevision ||
+        !Array.isArray(value) ||
+        value.length > 2
+      )
+        return;
+      const valid = (point) =>
+        Array.isArray(point) &&
+        point.length === 2 &&
+        point.every(
+          (coordinate) =>
+            Number.isFinite(coordinate) && coordinate >= 0 && coordinate <= 1,
+        );
+      this.teamScene.points = Object.fromEntries(
+        value
+          .filter(
+            (entry) =>
+              entry &&
+              this.teamScene.roles.some(
+                ({ role, target }) =>
+                  entry.role === role && entry.target === target,
+              ) &&
+              valid(entry.point),
+          )
+          .map(({ role, target, point, camera }) => [
+            role,
+            { target, point, camera: valid(camera) ? camera : null },
+          ]),
+      );
+      this.emit();
+      return;
+    }
     if (
       !this.sceneEditable &&
       (type === "transform" ||
@@ -1129,6 +1427,12 @@ export class Studio {
             Number.isFinite(coordinate) && coordinate >= 0 && coordinate <= 1,
         )
           ? point
+          : null;
+      activity.camera =
+        Array.isArray(value?.camera) &&
+        value.camera.length === 2 &&
+        value.camera.every((n) => Number.isFinite(n) && n >= 0 && n <= 1)
+          ? value.camera
           : null;
       this.emit();
       return;
@@ -1224,9 +1528,20 @@ export class Studio {
     this.select(ids.get(selected));
   }
   setField(component, field, value) {
+    const nested = Array.isArray(field);
+    if (
+      nested &&
+      (!this.sceneEditable ||
+        !environmentComponent(component) ||
+        field.length !== 2)
+    )
+      throw new LocalizedError("Invalid environment setting.");
     return this.editScene((s) => {
       const entity = s.entities.find((e) => e.id === this.selected);
-      if (entity) entity.components[component][field] = value;
+      const fields = entity?.components[component];
+      if (!fields) return;
+      if (nested) updateEnvironmentField(fields, field, value);
+      else fields[field] = value;
     });
   }
   get dimension() {
@@ -1383,6 +1698,22 @@ export class Studio {
     const restored = await json(`/v1/workspaces/${id}`);
     this.install(restored, restored.snapshot);
   }
+  finishManualPlaytest(status) {
+    const manual = this.manualPlaytest;
+    if (!manual) return;
+    this.manualPlaytest = null;
+    if (manual.document !== this.document) return;
+    this.updateChat((chat) => {
+      const session = chat.sessions.find(({ id }) => id === manual.sessionID);
+      const test = session?.playtest;
+      if (test?.id !== manual.id) return;
+      const elapsed = Math.max(0, Date.now() - manual.startedAt);
+      test.status = status;
+      test.waitMs = (test.waitMs || 0) + elapsed;
+      const run = chat.events.find(({ id }) => id === test.runID);
+      if (run) run.waitMs += elapsed;
+    });
+  }
   async play(editMode = false) {
     if (!this.snapshot) return;
     this.playing = !editMode;
@@ -1414,7 +1745,24 @@ export class Studio {
       if (!this.preview.host) await new Promise(requestAnimationFrame);
       if (!current()) return;
       const config = previewConfig(this.config, this.repository?.current);
-      await this.preview.load(snapshot, config, editMode);
+      const cameras = editMode
+        ? scene(snapshot).entities.flatMap(({ id, components }) => {
+            const camera = components["AdaRender.Camera"];
+            return camera &&
+              ["perspective", "orthographic"].includes(camera.projection)
+              ? [
+                  [
+                    id,
+                    {
+                      projection: camera.projection,
+                      active: camera.isActive !== false,
+                    },
+                  ],
+                ]
+              : [];
+          })
+        : undefined;
+      await this.preview.load(snapshot, config, editMode, cameras);
       if (current()) {
         this.viewportError = "";
         this.renderedGeneration = generation;
@@ -1433,7 +1781,9 @@ export class Studio {
         };
         if (editMode) {
           await this.editorCommand();
+          await this.applyViewportView();
           this.collab?.viewportReady();
+          await this.refreshTeamFocus();
           const activity = this.agentScene;
           if (
             this.agentSceneWorking &&
@@ -1507,6 +1857,7 @@ export class Studio {
       this.document?.assertEditable();
     if (this.repository.current && !this.projectBrowser)
       throw new LocalizedError("Ada AI is unavailable in repository projects");
+    this.flushComposerDraft();
     return runAgent(this, text, options);
   }
   runTool(name, args, options) {

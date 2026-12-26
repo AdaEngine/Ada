@@ -3,6 +3,7 @@ import { t } from "../localization.js";
 import React from "react";
 import { resolve, failures } from "../a2ui.js";
 import { studio } from "./state.js";
+import { StorePicker } from "./agent-work.jsx";
 import { identity } from "../chat.js";
 import { Button, act } from "./controls.jsx";
 export { Markdown } from "./rich-reply.jsx";
@@ -44,6 +45,8 @@ export function A2UICard({ surface }) {
     ["receiving", "submitting", "submitted", "cancelled", "failed"].includes(
       r.status,
     );
+  if (r.storeChoice && r.status === "ready" && !stale)
+    return <StorePicker studio={s} surface={r} disabled={disabled} />;
   const edit = (path, value) =>
     s.action(() => s.editSurface(r.id, r.generation, path, value));
   const render = (id, depth = 0) => {

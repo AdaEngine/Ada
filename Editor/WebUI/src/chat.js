@@ -118,6 +118,23 @@ export const sessionMessages = (snapshot, id) =>
   snapshot.messages.filter(
     (m) => m.kind !== "studio-state" && (m.sessionID || "main") === id,
   );
+const runNotice = (event, sessionID) =>
+  event.sessionID === sessionID &&
+  (event.type === "run-error" || event.type === "a2ui-error") &&
+  !event.dismissed;
+
+export const visibleRunNotice = (events, sessionID, runErrorID) =>
+  events.findLast(
+    (event) =>
+      runNotice(event, sessionID) &&
+      (event.type === "a2ui-error" ||
+        (runErrorID !== undefined && event.id === runErrorID)),
+  );
+
+export function dismissRunNotices(chat, sessionID) {
+  for (const event of chat.events)
+    if (runNotice(event, sessionID)) event.dismissed = true;
+}
 export function identity(s) {
   const agent = s.providerID + ":" + s.modelID;
   if (s.billingMode !== "chatgpt-plan") return agent;

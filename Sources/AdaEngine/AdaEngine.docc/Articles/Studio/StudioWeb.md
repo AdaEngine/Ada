@@ -566,6 +566,14 @@ tool schemas; Ask mode pauses document changes for an explicit per-tool decision
 Closing the tab cancels the client loop. Incomplete forms/requests require an
 explicit continuation rather than replaying edits after reopening.
 
+### Inspect cameras and change the viewport display
+
+Open the **3D Starter** and select **Camera** in the scene hierarchy. Move around it with the editor camera to see the camera body and its viewing direction. An orthographic scene shows the camera's rectangular coverage. Selecting a camera keeps the normal Move, Rotate, and Scale tools available.
+
+Open **View** beside the viewport buttons. In a supported 3D Player, **Solid** uses the authored rendering and **Wireframe** shows mesh edges while editing. **Gizmos** hides camera markers and transform handles. **Grid** controls the editor grid, so grid textures on the floor are still visible. **FPS** measures presented Player frames. **Statistics** shows the viewport size, object count and measured frame interval. These preferences belong to the browser. Play uses the project's authored settings.
+
+With the camera selected, expand **Environment 3D**, then **Skybox** or **Shadows**. Try changing the horizon color or shadow map resolution, and use **Undo** to restore it. **Advanced** includes the cascade split, blend and filter. Choose an imported image for the sky when the Player supports sky textures. Editing these fields saves the scene, like other inspector edits.
+
 ### Watch Ada AI build in the scene
 
 Open a 3D project in **Scene** and ask the assistant in Build mode to add a ramp
@@ -580,6 +588,12 @@ The marker clears when the response ends or you enter Play. Stopping the
 assistant keeps edits it already applied. Use **Undo** to step back through
 those edits. The existing diagnostics explain a rejected edit or a model that
 could not load.
+
+Click an image thumbnail in an assistant message or draft to open the original
+attachment. Close the preview with **Close** or Escape. Sent images remain
+available when you reopen the project as long as their source files are still
+in the project. During an assistant response, scroll up to read older messages
+without losing your position. Scroll to the bottom to follow new replies again.
 
 ### Authoring tools and forms
 
@@ -714,9 +728,25 @@ Previews support headings, paragraphs, lists, emphasis, figures, captions, key l
 
 ### Choose resources in the conversation
 
-Ask “Find a terminal and a gate for my station and let me choose.” Expand the results for author and license links. On the A2UI card, choose an asset or **Choose individually**, check the items and use **Send selection**. The choice is sent as a follow-up. Plan mode only explores options. In Build mode the usual editor permissions apply.
+Ask “Find a terminal and a gate for my station and let me choose.” Expand the results for author and license links. Check the items in each role, select the model to place when choosing variants, then use **Send selection**. The choice is sent as a follow-up. Plan mode only explores options. In Build mode the usual editor permissions apply.
 
 If the project changed, ask for a fresh selection. If a download fails, ask to retry that asset or choose a replacement by name. Check the imported files against `Docs/Store.json.txt` and the active scene references. Use Play to confirm visibility and sound. Undo reverses the project edit. Reloading history never submits a form.
+
+## Follow an agent run in Playground
+
+Open **Activity** below a request to see the editor tools Ada actually ran. Repeated actions are grouped. An active card shows the current step, elapsed work and any wait for your input. Previous actions stay available in conversation history.
+
+Ask Ada to interview you about a new game. Answer the questions or let Ada choose defaults. Read the goal, assumptions and proposed steps, then choose **Run plan**. The mode changes to Build and the editor still applies its usual tool permissions. Use **Edit plan** to change the proposal first.
+
+On local ChatGPT Plan with the compatible Sloppy host, independent plan steps can be assigned to **Code** and **Scene**. Each agent prepares a change in its assigned scope. Ada checks and applies the combined result through a single project edit. If another edit changes the revision, review the plan again before retrying. Use the viewport camera selector to follow a role with a verified scene target, then choose **My view** to return. A code-only task appears in the activity card. Stop cancels the parent run and its outstanding requests.
+
+### Choose and import models
+
+Open the proposed Store groups. Inspect previews, select several models and choose which one to use in the scene when a group has multiple selections. The others are imported as variants. Leave notes next to each model or ask Ada to search again in that group. The import card reports download and verification before the transaction saves the files. A checked file has not yet been added to the project until the card shows it as imported.
+
+### Verify the game
+
+Ask Ada to offer a playtest after implementing a game mechanic. **Play myself** opens Play and a dismissible checklist with controls from the saved project. Mark an item as working or report an issue. **Let Ada test** uses Play scenarios when the active Player supports them. It reports assertions on the tested project revision. Use manual play for feedback about feel or difficulty.
 
 ## Local ChatGPT Plan with Sloppy Runtime
 

@@ -108,7 +108,10 @@ export function projectGroundLine(start, end, vp, size) {
   const endDepth = vector(vp, end)[2];
   if (startDepth < 0 && endDepth < 0) return null;
   if (startDepth < 0) {
-    start = add(start, mul(sub(end, start), startDepth / (startDepth - endDepth)));
+    start = add(
+      start,
+      mul(sub(end, start), startDepth / (startDepth - endDepth)),
+    );
   } else if (endDepth < 0) {
     end = add(end, mul(sub(start, end), endDepth / (endDepth - startDepth)));
   }
@@ -121,6 +124,102 @@ export function ray(p, invVP, size) {
   const near = point(invVP, [...xy, 0]),
     far = point(invVP, [...xy, 0.999]);
   return { origin: near, direction: norm(sub(far, near)) };
+}
+/** Clip a world-space segment to the visible volume before perspective division. */
+export function projectCameraSegment(start, end, vp, size) {
+  const clip = [vector(vp, start), vector(vp, end)];
+  const distances = ([x, y, z, w]) => [
+    w + x,
+    w - x,
+    w + y,
+    w - y,
+    z,
+    w - z,
+    w - 1e-6,
+  ];
+  const [first, last] = clip.map(distances);
+  let low = 0,
+    high = 1;
+  for (let i = 0; i < first.length; i++) {
+    const a = first[i],
+      b = last[i];
+    if (a < 0 && b < 0) return null;
+    if (a < 0) low = Math.max(low, a / (a - b));
+    if (b < 0) high = Math.min(high, a / (a - b));
+  }
+  if (low > high) return null;
+  const delta = sub(clip[1], clip[0]);
+  return [low, high].map((t) => {
+    const [x, y, , w] = add(clip[0], mul(delta, t));
+    return [((x / w + 1) * size[0]) / 2, ((1 - y / w) * size[1]) / 2];
+  });
+}
+
+export function cameraLines(matrix, camera, size, threeDimensional) {
+  const [right, up, forward] = [0, 4, 8].map((index) =>
+    norm(matrix.slice(index, index + 3)),
+  );
+  const origin = matrix.slice(12, 15);
+  const at = (x, y, z) =>
+    add(add(add(origin, mul(right, x)), mul(up, y)), mul(forward, z));
+  const outline = ([a, b, c, d]) => [
+    [a, b],
+    [b, c],
+    [c, d],
+    [d, a],
+  ];
+  const rect = (left, bottom, rightEdge, top, z) =>
+    [
+      [left, bottom],
+      [rightEdge, bottom],
+      [rightEdge, top],
+      [left, top],
+    ].map(([x, y]) => at(x, y, z));
+  if (camera.projection === "orthographic" && !threeDimensional) {
+    const [width, height] = size.map(
+      (fallback, i) =>
+        (camera.viewport?.[i] > 0 ? camera.viewport[i] : fallback) /
+        Math.max(0.1, camera.scale || 1),
+    );
+    const [x, y] = camera.origin || [0.5, 0.5];
+    const left = -width * x,
+      bottom = -height * y;
+    return outline(
+      [
+        [left, bottom],
+        [left + width, bottom],
+        [left + width, bottom + height],
+        [left, bottom + height],
+      ].map(([u, v]) => point(matrix, [u, v, 0])),
+    );
+  }
+  const box = (halfWidth, halfHeight, depth) =>
+    rect(-halfWidth, -halfHeight, halfWidth, halfHeight, depth);
+  const aspect =
+    camera.aspect > 0
+      ? camera.aspect
+      : Math.max(0.1, size[0] / Math.max(1, size[1]));
+  const tangent = Math.tan((camera.fieldOfView || (Math.PI * 70) / 180) / 2);
+  const depth = 3.8;
+  const orthographic = camera.projection === "orthographic";
+  const farHeight = orthographic
+    ? Math.min(
+        2.6,
+        Math.max(0.35, (size[1] / Math.max(0.1, camera.scale || 1)) * 0.012),
+      )
+    : Math.min(2.6, Math.max(0.12, tangent * depth));
+  const nearHeight = orthographic ? farHeight : (farHeight * 0.3) / depth;
+  const body = box(0.16, 0.11, -0.12);
+  const near = box(nearHeight * aspect, nearHeight, 0.3);
+  const far = box(farHeight * aspect, farHeight, depth);
+  return [
+    ...outline(body),
+    ...outline(near),
+    ...outline(far),
+    ...body.map((corner, i) => [corner, near[i]]),
+    ...near.map((corner, i) => [corner, far[i]]),
+    [at(0, 0, 0.3), at(0, 0, depth)],
+  ];
 }
 export function intersectBox(r, m, low, high) {
   const inv = inverse(m);

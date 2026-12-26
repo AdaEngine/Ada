@@ -57,6 +57,55 @@ import Testing
         #expect(!EditorCinematicPlayback.isOverlay(overlay, isShot: true))
     }
 
+    @Test func replayRestoresEffectsWithoutRecreatingTheScene() throws {
+        let content = """
+        {
+          "format": "ada.scene",
+          "schemaVersion": 1,
+          "scene": {"id": "preview", "name": "Preview"},
+          "entities": [{"id": "smoke", "name": "Smoke", "enabled": true, "components": {}}]
+        }
+        """
+        let viewport = EditorSceneViewportModel()
+        let world = World(name: "Cinematic replay")
+        viewport.sceneModel = try EditorSceneModel.decode(from: content)
+        viewport.loadSceneWorld(world, onLoadingChanged: { _ in }, onLoaded: { _ in })
+        let originalID = try #require(viewport.entitiesByEditorID["smoke"])
+        let entity = try #require(world.getEntityByID(originalID))
+        var emitter = ParticleEmitter3D()
+        emitter.emissionRate = 4
+        entity.components[ParticleEmitter3D.self] = emitter
+        entity.components[Visibility.self] = .visible
+
+        var sequence = EditorCinematicSequence(name: "Smoke")
+        sequence.emissions = [
+            .init(entity: "smoke", time: 0, rate: 4, size: 0.35),
+            .init(entity: "smoke", time: 1, rate: 17, size: 2, burst: 8)
+        ]
+        sequence.cues = [.init(kind: .hide, entity: "smoke", time: 1)]
+        var preview = EditorCinematicViewModel.Preview(documentID: "scene", sequence: sequence, time: 2, playbackID: UUID())
+        try viewport.updateCinematicPreview(preview, assets: nil)
+        #expect(entity.components[Visibility.self] == .hidden)
+        #expect(entity.components[ParticleEmitter3D.self]?.burstRequest == 1)
+
+        preview.playbackID = UUID()
+        preview.time = 0
+        try viewport.updateCinematicPreview(preview, assets: nil)
+        #expect(viewport.entitiesByEditorID["smoke"] == originalID)
+        let replayed = try #require(world.getEntityByID(originalID))
+        #expect(replayed.components[Visibility.self] == .visible)
+        #expect(replayed.components[ParticleEmitter3D.self]?.emissionRate == 4)
+
+        preview.time = 2
+        try viewport.updateCinematicPreview(preview, assets: nil)
+        #expect(replayed.components[Visibility.self] == .hidden)
+        #expect(replayed.components[ParticleEmitter3D.self]?.burstRequest == 1)
+        try viewport.updateCinematicPreview(nil, assets: nil)
+        #expect(viewport.entitiesByEditorID["smoke"] == originalID)
+        #expect(replayed.components[Visibility.self] == .visible)
+        #expect(replayed.components[ParticleEmitter3D.self]?.emissionRate == 4)
+    }
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["ADAEDITOR_MOVIE_ENCODER_TESTS"] == "1"))
     func encoderWritesBothPlayableFormatsWithoutOverwriting() async throws {
         let ffmpeg = EditorHostTools.executable("ffmpeg")

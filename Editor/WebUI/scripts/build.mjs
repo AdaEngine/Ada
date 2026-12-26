@@ -13,7 +13,11 @@ await mkdir("dist", { recursive: true });
 // Validate the full agent contract against that checkout in this case too.
 const agentRoot =
   process.argv[2] === "--dev-agent-root" ? resolve(process.argv[3]) : undefined;
-await agentResources("dist", agentRoot);
+await agentResources(
+  "dist",
+  agentRoot,
+  fileURLToPath(new URL("../../..", import.meta.url)),
+);
 await publishStore("dist");
 await cp("assets/kenney-prototype", "dist/kenney-prototype", {
   recursive: true,

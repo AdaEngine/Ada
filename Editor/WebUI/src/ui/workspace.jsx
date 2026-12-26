@@ -17,6 +17,8 @@ import { DrawingSurface, DrawingBar } from "./drawing-overlay.jsx";
 import { metadata, scenePath } from "../documents.js";
 import { t } from "../localization.js";
 import { StartupWorld } from "./startup-world.jsx";
+import { GuidedPlaytest, TeamFocus } from "./agent-work.jsx";
+import { ViewportViewMenu, ViewportStatistics } from "./viewport-view.jsx";
 import "../agent-stage.css";
 
 function DebugFrameRate({ preview }) {
@@ -145,6 +147,10 @@ function Workspace({ hidden = false }) {
           >
             <div className="stage-surface" ref={surface}>
               <div ref={host} className="player-host visible" />
+              {!hidden && viewport && <GuidedPlaytest studio={s} />}
+              {!hidden && viewport && (
+                <TeamFocus studio={s} surface={surface} />
+              )}
               {!hidden && viewport && <DrawingSurface />}
               {!hidden &&
                 s.view === "editor" &&
@@ -190,6 +196,44 @@ function Workspace({ hidden = false }) {
                 !hidden &&
                 s.runtime !== "error" &&
                 !s.preview.hasFrame && <StartupWorld preview={s.preview} />}
+              {showAgent &&
+                (agentAnchor || s.agentScene?.follow) &&
+                !s.teamFocusCurrent && (
+                  <label className="team-focus-control">
+                    <select
+                      aria-label={t("Scene camera")}
+                      value={s.agentScene?.follow ? "ada" : ""}
+                      onChange={(event) =>
+                        s.followAda(event.target.value === "ada")
+                      }
+                    >
+                      <option value="">{t("My view")}</option>
+                      <option value="ada">{t("Follow Ada")}</option>
+                    </select>
+                  </label>
+                )}
+              {showAgent &&
+                agentAnchor &&
+                s.agentScene?.camera &&
+                surface.current && (
+                  <i
+                    className="team-focus-ray"
+                    aria-hidden="true"
+                    style={(() => {
+                      const [x, y] = s.agentScene.camera;
+                      const dx =
+                        (agentAnchor[0] - x) * surface.current.clientWidth;
+                      const dy =
+                        (agentAnchor[1] - y) * surface.current.clientHeight;
+                      return {
+                        left: x * 100 + "%",
+                        top: y * 100 + "%",
+                        width: Math.hypot(dx, dy),
+                        transform: `rotate(${Math.atan2(dy, dx)}rad)`,
+                      };
+                    })()}
+                  />
+                )}
               {showAgent && (
                 <div
                   ref={agentBadge}
@@ -212,6 +256,12 @@ function Workspace({ hidden = false }) {
           </div>
           {viewport && !hidden && <DrawingBar />}
           {viewport && <FollowBanner />}
+          {viewport &&
+            !hidden &&
+            !s.playing &&
+            (s.viewportView.fps || s.viewportView.statistics) && (
+              <ViewportStatistics studio={s} surface={surface} />
+            )}
           {viewport && !showAgent && (
             <div
               className={`stage-badge${showFrameRate ? " debug-stage-badge" : ""}`}
@@ -248,6 +298,7 @@ function Workspace({ hidden = false }) {
                   active={mobile}
                   onClick={() => setMobile(true)}
                 />
+                {!hidden && !s.playing && <ViewportViewMenu studio={s} />}
               </div>
               <div className="viewport-toolbar">
                 <Button

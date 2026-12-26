@@ -116,3 +116,104 @@ for (const allow of [true, false]) {
     },
   );
 }
+
+for (const stop of [false, true]) {
+  test(`local Plan fallback ${stop ? "stops" : "completes"} after 40 requests`, async () => {
+    globalThis.window = { addEventListener() {} };
+    const studio = new Studio();
+    studio.document = new Document(template(3));
+    studio.workspace = { id: "level" };
+    studio.account = { id: "owner" };
+    studio.config = { chatGPTPlan: true, localChatGPTPlan: true };
+    studio.changed = () => {};
+    const name = "Long run cube";
+    const components = structuredClone(
+      studio.scene.entities.find(
+        (entity) => entity.components["AdaScene.Mesh3DComponent"],
+      ).components,
+    );
+    components["AdaTransform.Transform"].scale = [1, 1, 1];
+    const errors = [];
+    studio.fail = (error) => errors.push(error.message);
+    let saved = false;
+    studio.save = async () => {
+      saved = studio.scene.entities.some((entity) => entity.name === name);
+    };
+    let requests = 0;
+    globalThis.fetch = async (path, options) => {
+      if (path === "./agent-resources.json")
+        return Response.json({ contract, skills: [] });
+      if (path === endpoint)
+        return Response.json({
+          status: "connected",
+          connectionID: "one",
+          accountID: "owner",
+        });
+      if (path === endpoint + "/models")
+        return Response.json({
+          id: "local-chatgpt-plan",
+          connectionID: "one",
+          hosted: true,
+          transport: "chatgpt-plan",
+          models: [{ id: "fixture", tools: true }],
+        });
+      assert.equal(path, endpoint + "/generate");
+      const body = JSON.parse(options.body);
+      assert.equal(body.loop, undefined);
+      requests++;
+      if (requests > 1) {
+        const receipt = body.messages.find(
+          (message) => message.toolCallID === `action-${requests - 1}`,
+        );
+        assert.ok(receipt);
+        assert.equal(JSON.parse(receipt.content).error, undefined);
+      }
+      if (stop && requests === 42) studio.agent.abort();
+      assert.ok(requests <= 46, "Fixture must terminate at request 46");
+      const events = [
+        requests === 46
+          ? { type: "text", text: "Finished the long run" }
+          : {
+              type: "tool",
+              call: {
+                id: `action-${requests}`,
+                type: "function",
+                function:
+                  requests === 1
+                    ? {
+                        name: "editor_scene_add",
+                        arguments: JSON.stringify({ name, components }),
+                      }
+                    : { name: "editor_project_files", arguments: "{}" },
+              },
+            },
+        { type: "usage", inputTokens: 8, outputTokens: 3 },
+        { type: "complete" },
+      ];
+      return new Response(
+        events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+      );
+    };
+    await studio.chatGPTPlan.refresh();
+    studio.billingMode = "chatgpt-plan";
+    studio.providerID = "local-chatgpt-plan";
+    studio.modelID = "fixture";
+
+    const completed = await runAgent(studio, "Make and inspect a cube");
+    assert.equal(requests, stop ? 42 : 46, "Run must pass the old ceiling");
+    assert.equal(completed, !stop);
+    assert.deepEqual(errors, []);
+    assert.ok(saved);
+    assert.equal(studio.running, false);
+    if (!stop) {
+      assert.equal(
+        studio.snapshot.messages.at(-1).content,
+        "Finished the long run",
+      );
+      assert.deepEqual(studio.session.usage, {
+        inputTokens: 46 * 8,
+        outputTokens: 46 * 3,
+      });
+    }
+  });
+}

@@ -3263,7 +3263,7 @@ button.annotation-pin {
   border-radius: 0.8rem;
   background: #ffffff04;
 }
-.composer-attachment > img,
+.attachment-preview-trigger > img,
 .composer-attachment-icon {
   width: 2.8rem;
   height: 2.8rem;
@@ -3310,6 +3310,34 @@ button.annotation-pin {
 .composer-attachment > button:focus-visible {
   outline: 2px solid #a79aff;
   outline-offset: 2px;
+}
+.composer-attachment > .attachment-preview-trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 44px;
+  flex-shrink: 1;
+  color: inherit;
+  text-align: start;
+}
+.attachment-image-preview {
+  width: min(94vw, 56rem);
+}
+.attachment-image-preview header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.attachment-image-preview header strong {
+  overflow-wrap: anywhere;
+}
+.attachment-image-preview header button {
+  min-height: 44px;
 }
 .attachment-status {
   padding: 0 1.1rem 0.5rem;

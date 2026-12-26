@@ -139,6 +139,25 @@ policy and usage limits can still prevent a listed model from completing a turn.
 Choose another billing mode explicitly if needed. This flow is independent of
 Codex CLI and does not enable a hosted site or a static preview.
 
+Playground keeps the same turn open across model requests and tool actions until
+the assistant finishes, you press **Stop**, or an interruption ends the run.
+Long runs can continue past 40 model requests. After stopping an agent, you can
+inspect its saved edits and continue in the same conversation. Provider usage
+limits and the development server's timeouts still apply.
+
+To verify a long turn locally, activate the development Python environment and
+run the fixture from `Editor/WebUI/scripts`. Set `ADA_PLAYGROUND_AGENT` to the
+absolute path to the Swift worker built for your local launcher. On Windows,
+run this command inside WSL.
+
+```bash
+ADA_PLAYGROUND_AGENT=/path/to/PlaygroundAgent python -m unittest -v \
+  test_dev_agent_loop.LoopTests.test_long_turn_completes_after_45_tool_rounds
+```
+
+The fixture runs the real worker and local bridge through 45 tool actions and
+a final reply using deterministic model responses.
+
 ### Local Codex instead of an API key
 
 The local development launcher can connect an installed Codex CLI to your
