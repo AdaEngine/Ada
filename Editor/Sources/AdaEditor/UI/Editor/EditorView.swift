@@ -323,6 +323,7 @@ struct EditorWindowContentView: View {
     }
 
     var body: some View {
+        let editor = viewModel
         // Keep the window presentation value small as editor overlays grow.
         AnyView(editorContent)
             #if os(macOS) || os(Windows)
@@ -404,8 +405,8 @@ struct EditorWindowContentView: View {
                 }
             )
             .menuBar(
-                EditorMenuBar.makeMenus(workspace: viewModel, includesAssetStore: viewModel.projectURL != nil) { [weak viewModel] command in
-                    viewModel?.handleMenuCommand(command) ?? false
+                EditorMenuBar.makeMenus(workspace: viewModel, includesAssetStore: viewModel.projectURL != nil) { [weak editor] command in
+                    editor?.handleMenuCommand(command) ?? false
                 },
                 foregroundColor: theme.editorColors.text,
                 backgroundColor: theme.editorColors.surface
@@ -453,13 +454,13 @@ struct EditorWindowContentView: View {
                 viewModel.startStudioTools()
                 viewModel.startProjectFileWatching()
                 EditorNotificationRouter.shared.attach(viewModel)
-                EditorMenuCommandRouter.shared.install(owner: viewModel) { [weak viewModel] command in
-                    viewModel?.handleMenuCommand(command) ?? false
+                EditorMenuCommandRouter.shared.install(owner: editor) { [weak editor] command in
+                    editor?.handleMenuCommand(command) ?? false
                 }
                 EditorSearchShortcutMonitor.shared.start()
                 EditorNavigationMouseShortcutMonitor.shared.start(
-                    back: { [weak viewModel] in viewModel?.navigateBack() },
-                    forward: { [weak viewModel] in viewModel?.navigateForward() }
+                    back: { [weak editor] in editor?.navigateBack() },
+                    forward: { [weak editor] in editor?.navigateForward() }
                 )
             }
             .onChange(of: viewModel.projectURL) { previous, current in
@@ -751,13 +752,15 @@ struct EditorRightSidebarContent: View {
         } else if viewModel.toolStrip.activeRightTool == "inspector" {
             // Reading the active document would rebuild the scene Inspector on every selection, dirty flag
             // and status change. The scene Inspector follows its own view model instead.
+            let showsSceneInspector = viewModel.workbench.activeDocumentIsScene
             EditorContextualInspector(
-                document: viewModel.workbench.activeDocumentIsScene ? nil : viewModel.workbench.activeDocument,
-                showsSceneInspector: viewModel.workbench.activeDocumentIsScene,
+                document: showsSceneInspector ? nil : viewModel.workbench.activeDocument,
+                showsSceneInspector: showsSceneInspector,
                 workbench: viewModel.workbench,
                 sceneInspectorViewModel: viewModel.inspectorSidebar,
                 resourceRootURL: viewModel.projectAssetsURL
             )
+            .id(showsSceneInspector)
         } else {
             EditorProjectToolSidebar(viewModel: viewModel)
         }
