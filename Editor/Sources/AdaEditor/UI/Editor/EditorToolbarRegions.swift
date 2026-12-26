@@ -98,6 +98,9 @@ struct EditorRunDestinationOverlay: View {
     var androidStatus = ""
     var onSelectAndroid: ((EditorAndroidTarget) -> Void)?
     var onRefreshAndroid: (() -> Void)?
+    var canInstallAPK = false
+    var onInstallAPK: (() -> Void)?
+    var onOpenXRSettings: (() -> Void)?
     var onAndroidSettings: (() -> Void)?
     var editor: EditorViewModel?
     @Environment(\.metrics) private var metrics
@@ -136,6 +139,9 @@ struct EditorRunDestinationOverlay: View {
             androidStatus: androidStatus,
             onSelectAndroid: { target in onDismiss(); onSelectAndroid?(target) },
             onRefreshAndroid: onRefreshAndroid,
+            canInstallAPK: canInstallAPK,
+            onInstallAPK: { onDismiss(); onInstallAPK?() },
+            onOpenXRSettings: { onDismiss(); onOpenXRSettings?() },
             onAndroidSettings: { onDismiss(); onAndroidSettings?() }
         )
         .offset(

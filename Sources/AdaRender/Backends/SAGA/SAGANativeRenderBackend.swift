@@ -117,6 +117,20 @@
         var type: RenderBackendType { .saga }
         var renderDevice: RenderDevice { device }
 
+        #if ADA_OPENXR
+        init(external backend: VulkanDevice) {
+            native = .vulkan(backend)
+            context = SAGAContext(
+                capabilities: backend.capabilities,
+                supportsPresentation: false,
+                shaderOutput: .spirv,
+                makeDevice: { try await Device.make(backend: backend) }
+            )
+            device = SAGARenderDevice(context: context)
+            device.windows = self
+        }
+        #endif
+
         /// - Parameter windowless: Disable swapchain support for offscreen tests and tools.
         ///   Defaults to `ADAENGINE_SAGA_WINDOWLESS=1`.
         init(

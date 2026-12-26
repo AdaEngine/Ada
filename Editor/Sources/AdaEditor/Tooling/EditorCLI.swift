@@ -304,7 +304,7 @@ enum EditorCLI {
                             serial: serial,
                             configuration: configuration,
                             at: root,
-                            requiresAOTReady: project.build.system.isAdaScript,
+                            requiresAOTReady: project.build.system.isAdaScript, immersive: project.openXR.enabled,
                             log: log
                         )
                         report.details["device"] = serial

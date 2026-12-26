@@ -15,6 +15,26 @@
 
         private static var task: Task<Void, Never>?
 
+        /// A recreated activity must wait for the previous compositor to return its GPU images.
+        public nonisolated static func startImmersive(_ run: @escaping @MainActor @Sendable () async throws -> Void) {
+            let generation = ada_android_activity_generation()
+            Task { @MainActor in
+                guard generation == ada_android_activity_generation() else { return }
+                ada_android_use_external_frames()
+                let previous = task
+                task = Task { @MainActor in
+                    await previous?.value
+                    guard generation == ada_android_activity_generation(), unsafe ada_android_activity() != nil else { return }
+                    do {
+                        try await run()
+                    } catch {
+                        log("OpenXR startup or presentation failed: \(error)")
+                    }
+                    if generation == ada_android_activity_generation() { ada_android_finish() }
+                }
+            }
+        }
+
         /// Optional native host integration for AdaUI's software keyboard focus.
         public static var textInputFocusChanged: (@MainActor (Bool) -> Void)?
 

@@ -862,6 +862,12 @@ struct EditorSettingsWindowView: View {
                     viewModel: viewModel
                 )
             }
+            #if os(Windows) || os(macOS)
+            if EditorDistribution.current.supportsSwiftProjects, viewModel.showsPage(EditorSettingsPage.openXR) {
+                EditorOpenXRSettings(model: editorViewModel)
+                    .accessibilityIdentifier("AdaEditor.Settings.Group." + EditorSettingsPage.openXR)
+            }
+            #endif
             if viewModel.showsPage("INPUT BINDINGS") {
                 EditorInputBindingsSettings(draft: viewModel.inputBindingsDraft)
             }

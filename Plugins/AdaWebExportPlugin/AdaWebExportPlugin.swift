@@ -342,6 +342,12 @@ struct AdaWebExportPlugin: CommandPlugin {
             at: options.outputDirectory.appending(component: "startup.mjs"),
             with: Self.assetsDirectory.appending(components: "Runtime", "startup.mjs")
         )
+        if options.product == "WebXRRoom" {
+            try replaceItem(
+                at: options.outputDirectory.appending(component: "webxr-room.mjs"),
+                with: Self.assetsDirectory.appending(components: "Runtime", "webxr-room.mjs")
+            )
+        }
         if options.product == "AdaWebPlayer" {
             try replaceItem(
                 at: options.outputDirectory.appending(component: "player-audio.js"),
@@ -362,7 +368,7 @@ struct AdaWebExportPlugin: CommandPlugin {
             outputDirectory: options.outputDirectory,
             packageDirectory: packageDirectory,
             shaderTranspiler: shaderTranspiler,
-            requiresAllShaders: ["AdaWebPlayer", "AdaNativeGame"].contains(options.product)
+            requiresAllShaders: ["AdaWebPlayer", "AdaNativeGame", "WebXRRoom"].contains(options.product)
         )
         var graphBaker: URL?
         for bundle in resourceBundles {
@@ -1255,6 +1261,10 @@ private func mainJS(product: String) -> String {
     async function run() {
       updateLoader(2, "Loading WebAssembly…", { indeterminate: true });
       const wasmURL = new URL("./\(product).wasm", import.meta.url);
+      \(product == "WebXRRoom" ? """
+      if (!isSecureContext) throw new Error("Use trusted HTTPS on your headset or localhost for the preview.");
+      if (!navigator.gpu) throw new Error("Open WebXRRoom in a browser with hardware WebGPU enabled.");
+      """ : "")
       if (!navigator.gpu) {
         throw new Error("WebGPU is not supported in this browser.");
       }
@@ -1318,7 +1328,10 @@ private func mainJS(product: String) -> String {
       // The browser renders through SAGA. Presentation attaches to the engine canvas when its window is created.
       updateLoader(66, "Opening SAGA WebGPU host…");
       const { openWebGPU } = await import("./saga-webgpu.mjs");
-      globalThis.__adaSAGAHost = await openWebGPU(null, { deferCanvas: true });
+      \(product == "WebXRRoom" ? """
+      const { openRoom } = await import("./webxr-room.mjs");
+      globalThis.__adaSAGAHost = await openRoom(openWebGPU);
+      """ : "globalThis.__adaSAGAHost = await openWebGPU(null, { deferCanvas: true });")
       globalThis.__adaSAGADebug = new URLSearchParams(location.search).has("sagadebug");
 
       async function makeResourcePreopenDirectories() {

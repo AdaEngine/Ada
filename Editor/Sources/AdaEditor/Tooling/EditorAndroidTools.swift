@@ -8,6 +8,15 @@ struct EditorAndroidTarget: Identifiable, Equatable, Sendable {
   let serial: String?
   let avd: String?
   let state: String
+  func validateHeadset(_ profile: ProjectOpenXR.Profile) throws {
+    let model = name.components(separatedBy: " (").first?.lowercased() ?? ""
+    guard kind == .device, state == "device", serial != nil,
+          !(profile == .quest && model.contains("pico")),
+          !(profile == .pico && model.contains("quest")) else {
+      throw EditorPreviewBuildFailure(message: "Select an authorized headset matching the OpenXR profile.")
+    }
+  }
+
   var isAvailable: Bool { state == "device" || avd != nil }
   var title: String { name + (serial == nil ? " · Start emulator" : " · " + state) }
 }
@@ -213,8 +222,14 @@ struct EditorAndroidConfiguration: Equatable, Sendable {
       guard FileManager.default.isExecutableFile(atPath: configuration.emulator) else {
         return targets
       }
-      let avds = try await execute(
-        configuration.emulator, ["-list-avds"], configuration: configuration, at: root)
+      let avds: EditorProcessResult
+      do {
+        avds = try await execute(configuration.emulator, ["-list-avds"], configuration: configuration, at: root)
+      } catch {
+        try Task.checkCancellation()
+        if !targets.isEmpty { return targets }
+        throw error
+      }
       var runningNames: Set<String> = []
       for target in targets where target.kind == .emulator && target.state == "device" {
         if let serial = target.serial,
@@ -336,77 +351,145 @@ struct EditorAndroidConfiguration: Equatable, Sendable {
       return abi
     }
 
+    func install(
+      apk: URL, serial: String, configuration: EditorAndroidConfiguration, at root: URL,
+      log: @Sendable @escaping (EditorProcessOutputEvent) async -> Void = { _ in }
+    ) async throws {
+      guard !serial.isEmpty, apk.isFileURL, apk.pathExtension.lowercased() == "apk",
+        (try? apk.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+        FileManager.default.isReadableFile(atPath: apk.path) else {
+        throw EditorPreviewBuildFailure(message: "Choose a readable APK file.")
+      }
+      let state = try await execute(configuration.adb, ["-s", serial, "get-state"], configuration: configuration, at: root)
+      guard state.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines) == "device" else {
+        throw EditorPreviewBuildFailure(message: "Authorize USB debugging and reconnect the device.")
+      }
+      let result = try await execute(configuration.adb, ["-s", serial, "install", "--no-incremental", "-r", apk.path],
+                                     configuration: configuration, at: root, log: log)
+      guard result.standardOutput.split(whereSeparator: \.isNewline).contains("Success") else {
+        throw EditorPreviewBuildFailure(message: result.combinedOutput)
+      }
+    }
+
+    @discardableResult
     func launch(
       apk: URL, applicationID: String, serial: String, configuration: EditorAndroidConfiguration,
       at root: URL,
-      requiresAOTReady: Bool = false,
+      requiresAOTReady: Bool = false, immersive: Bool = false,
       log: @Sendable @escaping (EditorProcessOutputEvent) async -> Void = { _ in }
-    ) async throws {
-      _ = try await execute(
-        configuration.adb, ["-s", serial, "install", "--no-incremental", "-r", apk.path],
-        configuration: configuration, at: root, log: log)
+    ) async throws -> String {
+      try await install(apk: apk, serial: serial, configuration: configuration, at: root, log: log)
       _ = try await execute(
         configuration.adb, ["-s", serial, "shell", "am", "force-stop", applicationID],
         configuration: configuration, at: root, log: log)
-      _ = try await execute(
-        configuration.adb,
-        [
-          "-s", serial, "shell", "am", "start", "-W", "-n",
-          applicationID + "/android.app.NativeActivity",
-        ], configuration: configuration, at: root, log: log)
+      var logWindow: [String] = []
+      if immersive {
+        let clock = try await execute(configuration.adb, ["-s", serial, "shell", "date", "+%s.%N"], configuration: configuration, at: root)
+        let since = clock.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard Double(since) != nil else { throw EditorPreviewBuildFailure(message: "Could not read the headset clock.") }
+        logWindow = ["-T", since]
+      }
       var processID = ""
-      for _ in 0..<30 {
-        try Task.checkCancellation()
-        let pid = await runner.run(
-          EditorProcessCommand(
-            executablePath: configuration.adb,
-            arguments: ["-s", serial, "shell", "pidof", applicationID], workingDirectory: root,
-            environment: configuration.environment))
-        if pid.succeeded {
-          processID = pid.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
-          if !processID.isEmpty { break }
-        }
-        try await Task.sleep(for: .milliseconds(300))
-      }
-      guard !processID.isEmpty else {
-        throw EditorPreviewBuildFailure(
-          message: "Android did not start \(applicationID). Check logcat.")
-      }
-      var ready = false
-      for _ in 0..<45 {
-        try Task.checkCancellation()
-        let logs = try await execute(
-          configuration.adb,
-          ["-s", serial, "logcat", "-d", "--pid=" + processID, "-s", "AdaEngine:V"],
-          configuration: configuration, at: root)
-        if logs.standardOutput.contains("Android app failed:")
-          || logs.standardOutput.contains("[AdaScript AOT] Startup failed:")
-        {
-          throw EditorPreviewBuildFailure(message: logs.standardOutput)
-        }
-        if logs.standardOutput.contains("Android frame loop started"),
-          !requiresAOTReady || logs.standardOutput.contains("Native game ready")
-        {
-          ready = true
-          break
-        }
+      try Task.checkCancellation()
+      do {
         _ = try await execute(
-          configuration.adb, ["-s", serial, "shell", "pidof", applicationID],
-          configuration: configuration, at: root)
-        try await Task.sleep(for: .seconds(1))
+          configuration.adb,
+          [
+            "-s", serial, "shell", "am", "start", "-W", "-n",
+            applicationID + "/android.app.NativeActivity",
+          ], configuration: configuration, at: root, log: log)
+        for _ in 0..<30 {
+          try Task.checkCancellation()
+          let pid = await runner.run(
+            EditorProcessCommand(
+              executablePath: configuration.adb,
+              arguments: ["-s", serial, "shell", "pidof", applicationID], workingDirectory: root,
+              environment: configuration.environment))
+          if pid.succeeded {
+            processID = pid.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !processID.isEmpty { break }
+          }
+          try await Task.sleep(for: .milliseconds(300))
+        }
+        guard !processID.isEmpty else {
+          throw EditorPreviewBuildFailure(
+            message: "Android did not start \(applicationID). Check logcat.")
+        }
+        var ready = false
+        for _ in 0..<45 {
+          try Task.checkCancellation()
+          let logs = try await execute(
+            configuration.adb,
+            ["-s", serial, "logcat", "-d", "--pid=" + processID] + logWindow + ["-s", "AdaEngine:V"],
+            configuration: configuration, at: root)
+          if logs.standardOutput.contains("Android app failed:")
+            || logs.standardOutput.contains("OpenXR startup or presentation failed:")
+            || logs.standardOutput.contains("[AdaScript AOT] Startup failed:")
+          {
+            throw EditorPreviewBuildFailure(message: logs.standardOutput)
+          }
+          if logs.standardOutput.contains(immersive ? "OpenXR stereo frame submitted" : "Android frame loop started"),
+            !requiresAOTReady || logs.standardOutput.contains("Native game ready")
+          {
+            let current = try await execute(configuration.adb, ["-s", serial, "shell", "pidof", applicationID],
+                                            configuration: configuration, at: root)
+            guard current.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines) == processID else { break }
+            ready = true
+            break
+          }
+          _ = try await execute(
+            configuration.adb, ["-s", serial, "shell", "pidof", applicationID],
+            configuration: configuration, at: root)
+          try await Task.sleep(for: .seconds(1))
+        }
+        guard ready else {
+          throw EditorPreviewBuildFailure(
+            message: "Android app did not finish engine startup. Check logcat for \(applicationID).")
+        }
+        await log(
+          EditorProcessOutputEvent(
+            stream: .standardOutput, text: "Android app running on \(serial), PID \(processID).\n"))
+        try Task.checkCancellation()
+        return processID
+      } catch {
+        await cleanUpRun(applicationID: applicationID, serial: serial, processID: processID, configuration: configuration, at: root, log: log)
+        throw error
       }
-      guard ready else {
-        throw EditorPreviewBuildFailure(
-          message: "Android app did not finish engine startup. Check logcat for \(applicationID).")
+    }
+
+    /// The launch task may already be cancelled. Limit cleanup to this package on the original device.
+    func cleanUpRun(applicationID: String, serial: String, processID: String,
+                    configuration: EditorAndroidConfiguration, at root: URL,
+                    log: @Sendable @escaping (EditorProcessOutputEvent) async -> Void) async {
+      let confirmed = await Task {
+        guard !processID.isEmpty else { return false }
+        do {
+          try await stop(applicationID: applicationID, serial: serial, processID: processID, configuration: configuration, at: root)
+          return true
+        } catch {
+          return false
+        }
+      }.value
+      if !confirmed {
+        let warning = await MainActor.run { L10n.tr("Studio could not confirm that the app stopped. Check the device and close the app if needed.") }
+        await log(EditorProcessOutputEvent(stream: .standardError, text: warning + "\n"))
       }
-      await log(
-        EditorProcessOutputEvent(
-          stream: .standardOutput, text: "Android app running on \(serial), PID \(processID).\n"))
     }
 
     func stop(
-      applicationID: String, serial: String, configuration: EditorAndroidConfiguration, at root: URL
+      applicationID: String, serial: String, processID: String = "", configuration: EditorAndroidConfiguration, at root: URL
     ) async throws {
+      if !processID.isEmpty {
+        let current = await runner.run(EditorProcessCommand(
+          executablePath: configuration.adb, arguments: ["-s", serial, "shell", "pidof", applicationID],
+          workingDirectory: root, environment: configuration.environment))
+        let actual = current.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+        if current.exitCode == 1, current.combinedOutput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return }
+        guard current.succeeded else {
+          throw EditorPreviewBuildFailure(message: current.combinedOutput)
+        }
+        guard actual == processID else { return }
+      }
       _ = try await execute(
         configuration.adb, ["-s", serial, "shell", "am", "force-stop", applicationID],
         configuration: configuration, at: root)
@@ -425,6 +508,15 @@ struct EditorAndroidConfiguration: Equatable, Sendable {
       try Task.checkCancellation()
       guard result.succeeded else {
         let message = result.combinedOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+        if arguments.contains("get-state") || message.contains("unauthorized") || message.contains("device offline") {
+          throw EditorPreviewBuildFailure(message: "Authorize USB debugging and reconnect the device.")
+        }
+        if message.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") {
+          throw EditorPreviewBuildFailure(message: "Use an APK signed with the original key.")
+        }
+        if message.contains("INSTALL_FAILED_INSUFFICIENT_STORAGE") {
+          throw EditorPreviewBuildFailure(message: "Free up space on the device and try again.")
+        }
         throw EditorPreviewBuildFailure(
           message: message.isEmpty
             ? "Android command failed (\(result.exitCode)): \(arguments.joined(separator: " "))"

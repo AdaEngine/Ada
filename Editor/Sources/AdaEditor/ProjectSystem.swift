@@ -397,6 +397,25 @@ public enum ProjectSystemPath {
     public static let runtimeManifestFile = ".ada/runtime-manifest.json"
 }
 
+struct ProjectOpenXR: Codable, Equatable, Sendable {
+    enum Profile: String, Codable, CaseIterable, Sendable { case quest, pico }
+
+    var enabled = false
+    var profile = Profile.quest
+    var handTracking = true
+    var handGrab = true
+    var haptics = true
+
+    var arguments: [String] {
+        guard enabled else { return [] }
+        var result = ["--openxr", profile.rawValue]
+        if !handTracking { result.append("--no-hand-tracking") }
+        if !handTracking || !handGrab { result.append("--no-hand-grab") }
+        if !haptics { result.append("--no-haptics") }
+        return result
+    }
+}
+
 public struct AdaProject: Codable, Equatable, Sendable {
     public var schemaVersion: Int
     public var project: AdaProjectMetadata
@@ -405,6 +424,7 @@ public struct AdaProject: Codable, Equatable, Sendable {
     public var build: AdaProjectBuild
     public var run: AdaProjectRun
     public var inputActions: [InputAction]
+    var openXR = ProjectOpenXR()
     public var runtime: AdaProjectRuntime
     public var editor: AdaProjectEditor
     public var ai: AdaProjectAI
@@ -436,7 +456,7 @@ public struct AdaProject: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, project, engine, paths, build, run, runtime, editor, ai, inputActions, buildTargets, activeBuildTargetID
+        case schemaVersion, project, engine, paths, build, run, runtime, openXR, editor, ai, inputActions, buildTargets, activeBuildTargetID
         case legacyBuildSystem = "buildSystem"
     }
 
@@ -455,6 +475,7 @@ public struct AdaProject: Codable, Equatable, Sendable {
         }
         run = try container.decodeIfPresent(AdaProjectRun.self, forKey: .run) ?? AdaProjectRun()
         inputActions = try container.decodeIfPresent([InputAction].self, forKey: .inputActions) ?? []
+        openXR = try container.decodeIfPresent(ProjectOpenXR.self, forKey: .openXR) ?? ProjectOpenXR()
         runtime = try container.decodeIfPresent(AdaProjectRuntime.self, forKey: .runtime) ?? AdaProjectRuntime()
         editor = try container.decodeIfPresent(AdaProjectEditor.self, forKey: .editor) ?? AdaProjectEditor()
         ai = try container.decodeIfPresent(AdaProjectAI.self, forKey: .ai) ?? AdaProjectAI()
@@ -473,6 +494,7 @@ public struct AdaProject: Codable, Equatable, Sendable {
         if !inputActions.isEmpty {
             try container.encode(inputActions, forKey: .inputActions)
         }
+        if openXR != ProjectOpenXR() { try container.encode(openXR, forKey: .openXR) }
         if runtime != AdaProjectRuntime() {
             try container.encode(runtime, forKey: .runtime)
         }

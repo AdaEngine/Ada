@@ -4,6 +4,8 @@ AdaEngine can build a native Swift shared library, package it in a debug-signed
 APK, install it, and launch it on an authorized device or emulator. The host uses
 Android NativeActivity, SAGA Vulkan, Choreographer, and Swift Concurrency.
 
+For immersive Quest and PICO builds with headset-driven timing, optional hand tracking and automatic controller switching, see <doc:OpenXRVR>.
+
 ## Prerequisites
 
 - Open-source Swift **6.4.0** and the exactly matching Swift SDK for Android.

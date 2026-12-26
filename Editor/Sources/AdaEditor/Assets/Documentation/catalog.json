@@ -1134,9 +1134,17 @@
       },
       {
         "kind": "text",
-        "text": "• Baked diffuse lightmaps and spatial irradiance probes\n• Environment color correction\n• Static world distance fields\n• Dynamic local-light irradiance probes\n• 3D particles: smoke, rain and snow\n• Portable world-space path tracing\n• Diffuse transport, shadows and portable temporal reconstruction\n• Spatial upscaling\n• Voxels",
+        "text": "• Build an OpenXR game for Android and Windows\n• Play the throwing room in a WebXR browser\n• Baked diffuse lightmaps and spatial irradiance probes\n• Environment color correction\n• Static world distance fields\n• Dynamic local-light irradiance probes\n• 3D particles: smoke, rain and snow\n• Portable world-space path tracing\n• Diffuse transport, shadows and portable temporal reconstruction\n• Spatial upscaling\n• Voxels",
         "level": 0,
         "links": [
+          {
+            "title": "Build an OpenXR game for Android and Windows",
+            "destination": "https://docs.adaengine.org/adaengine/openxrvr/"
+          },
+          {
+            "title": "Play the throwing room in a WebXR browser",
+            "destination": "https://docs.adaengine.org/adaengine/webxrroom/"
+          },
           {
             "title": "Baked diffuse lightmaps and spatial irradiance probes",
             "destination": "https://docs.adaengine.org/adaengine/enginebakedgi/"
@@ -6956,6 +6964,23 @@
     "section": "Editor",
     "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioBuildExport.md",
     "blocks": [
+      {
+        "kind": "heading",
+        "text": "Install or build for a headset",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For a ready APK, select a connected device in the Android destination menu and choose **Install APK…**. To build your own headset game instead, enable **Project → OpenXR**, save the choices and use **Run**. Device tools belong to this computer. The headset profile, hand tracking, hand grab and controller vibration belong to the project. Follow Android export and run for both workflows.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Android export and run",
+            "destination": "https://docs.adaengine.org/adaengine/studioandroid/"
+          }
+        ]
+      },
       {
         "kind": "heading",
         "text": "Choose the project build system",

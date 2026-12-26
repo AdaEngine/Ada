@@ -51,6 +51,10 @@ def stage(engine, compiler, destination):
         copy_inputs(engine, staged / "AdaEngine", ["Package.swift", "Package.resolved", ".swiftlint.yml", "LICENSE", "NOTICE",
                                                    "Sources", "Plugins", "Tools", "Tests", "Assets", "script", "Editor/StudioCore", "Examples/CanvasShaders", "Benchmarks"],
                     excluded=("glslang", "SPIRVCompiler", "SPIRV-Cross"))
+        # Ship the pinned AAR when prepared. Extract only in the build scratch directory.
+        xr_cache = engine / ".build-tools/sdk"
+        for archive in xr_cache.glob("openxr_loader_for_android-*.aar"):
+            shutil.copy2(archive, staged / "AdaEngine/Tools/OpenXR" / archive.name)
         if saga is not None:
             copy_inputs(saga, staged / "SAGA", ["Package.swift", "LICENSE", "NOTICE", "Sources", "Tests", "web"])
         # These checked-in browser modules are required by the Web export plugin.

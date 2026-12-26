@@ -165,18 +165,38 @@ actor EditorAdaScriptNativeExporter {
         let assetsPrefix = (project.paths.assets ?? "Assets") + "/"
         let entry = project.runtime.entry.scene ?? ""
         let scene = entry.hasPrefix(assetsPrefix) ? String(entry.dropFirst(assetsPrefix.count)) : entry
+        let immersive = options.destination == .android && project.openXR.enabled
+        if immersive {
+            // Scene panel references are project-relative and can import sibling views.
+            let directory = assets.appendingPathComponent("Sources", isDirectory: true)
+            let root = assets.resolvingSymlinksInPath().standardizedFileURL
+            for source in sources {
+                let file = directory.appendingPathComponent(source.path).standardizedFileURL.resolvingSymlinksInPath()
+                guard file.path.hasPrefix(root.appendingPathComponent("Sources").path + "/") else {
+                    throw CocoaError(.fileReadInvalidFileName)
+                }
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try source.source.write(to: file, atomically: true, encoding: .utf8)
+            }
+            if interpreted {
+                try JSONEncoder().encode(catalog.playRuntime.schemas).write(to: assets.appendingPathComponent("scriptable-types.json"))
+            }
+        }
         let (usesCSG, usesCameraEffect) = try await Self.convertSceneAssets(
-            at: assets, originalRoot: originalAssets, sources: sources, entry: assets.appendingPathComponent(scene)
+            at: assets, originalRoot: originalAssets, sources: sources, entry: assets.appendingPathComponent(scene), immersive: immersive
         )
         try Self.convertShaderGraphs(at: assets, originalRoot: originalAssets)
         try JSONEncoder().encode(project.inputActions).write(to: assets.appendingPathComponent("input-actions.json"))
         try JSONEncoder().encode(project).write(to: stage.appendingPathComponent("project.json"))
-        let plugins = try EditorAdaScriptRuntimePluginResolver.resolve(project.runtime.plugins)
+        let plugins = try EditorAdaScriptRuntimePluginResolver.resolve(project.runtime.plugins, platform: immersive ? .android : .current)
         if usesCSG, !plugins.contains(.model3D) || !plugins.contains(.physics3D) {
             let message = await L10n.text("CSG export requires the Model 3D and Physics 3D runtime plugins.")
             throw EditorPreviewBuildFailure(message: message)
         }
-        try Self.manifest(options: options, interpreted: interpreted).write(to: stage.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
+        if immersive && (!plugins.contains(.core3D) || scene.isEmpty) {
+            throw EditorPreviewBuildFailure(message: "OpenXR requires a 3D entry scene and the Core 3D plugin.")
+        }
+        try Self.manifest(options: options, interpreted: interpreted, immersive: immersive).write(to: stage.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
         let gameSource = try Self.player(
             project: project,
             sources: sources,
@@ -189,7 +209,7 @@ actor EditorAdaScriptNativeExporter {
         let scriptDirectory = stage.appendingPathComponent("script")
         try FileManager.default.createDirectory(at: scriptDirectory, withIntermediateDirectories: true)
         let script = scriptDirectory.appendingPathComponent("build_and_run.sh")
-        try Self.buildRunScript(options: options).write(to: script, atomically: true, encoding: .utf8)
+        try Self.buildRunScript(options: options, openXR: project.openXR).write(to: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
         let codexDirectory = stage.appendingPathComponent(".codex/environments")
         try FileManager.default.createDirectory(at: codexDirectory, withIntermediateDirectories: true)
@@ -225,6 +245,7 @@ actor EditorAdaScriptNativeExporter {
                 scratch: options.scratchDirectory ?? stage.appendingPathComponent("build-android"),
                 buildConfiguration: options.configuration.rawValue,
                 signingKey: options.androidSigningKey,
+                openXR: project.openXR,
                 runner: runner,
                 log: log
             )
@@ -377,8 +398,9 @@ actor EditorAdaScriptNativeExporter {
 
     @MainActor
     static func convertSceneAssets(
-        at assets: URL, originalRoot: URL, sources: [AdaScriptSource], entry: URL?
+        at assets: URL, originalRoot: URL, sources: [AdaScriptSource], entry: URL?, immersive: Bool = false
     ) async throws -> (usesCSG: Bool, usesCameraEffect: Bool) {
+        var hasEntryCamera = false
         var usesCameraEffect = false
         if unsafe RenderEngine.shared == nil {
             // CLI exports decode textured components without starting Studio's render world.
@@ -437,6 +459,17 @@ actor EditorAdaScriptNativeExporter {
                     } else if name == String(reflecting: Camera.self), let camera = try EditorComponentRegistry.decode(typeName: name, payload: payload) as? Camera {
                         guard let committed = try EditorShaderFields.apply(camera, payload: payload, root: originalRoot, preview: false) as? Camera else {
                             throw CanvasError.invalidArtifact
+                        }
+                        if immersive, item.enabled, committed.isActive, case .perspective = committed.projection,
+                           entry?.standardizedFileURL.path == url.standardizedFileURL.path {
+                            var parent = item.parent
+                            var remaining = model.entities.count
+                            while let id = parent, remaining > 0,
+                                  let ancestor = model.entities.first(where: { $0.id == id }), ancestor.enabled {
+                                parent = ancestor.parent
+                                remaining -= 1
+                            }
+                            if parent == nil { hasEntryCamera = true }
                         }
                         if item.enabled, committed.isActive, committed.postEffect != nil, entry?.standardizedFileURL.path == url.standardizedFileURL.path {
                             usesCameraEffect = true
@@ -506,6 +539,9 @@ actor EditorAdaScriptNativeExporter {
             items += try await bakeCSG(products, at: assets)
             try JSONEncoder().encode(AdaScriptNativeSceneDocument(name: model.scene.name, entities: items)).write(to: url, options: .atomic)
         }
+        if immersive && !hasEntryCamera {
+            throw EditorPreviewBuildFailure(message: "OpenXR needs an active perspective camera in the entry scene.")
+        }
         return (usesCSG, usesCameraEffect)
     }
 
@@ -561,7 +597,7 @@ actor EditorAdaScriptNativeExporter {
         return "\"" + escaped + "\""
     }
 
-    private static func manifest(options: EditorAdaScriptNativeExportOptions, interpreted: Bool) -> String {
+    private static func manifest(options: EditorAdaScriptNativeExportOptions, interpreted: Bool, immersive: Bool) -> String {
         let product = options.destination == .android
             ? ".library(name: \"AdaNativeGame\", type: .dynamic, targets: [\"AdaNativeGame\"])"
             : ".executable(name: \"AdaNativeGame\", targets: [\"AdaNativeGame\"])"
@@ -574,6 +610,7 @@ actor EditorAdaScriptNativeExporter {
             publicHeadersPath: "include"
         ),
         """
+        let xrDependency = immersive ? ".product(name: \"AdaOpenXR\", package: \"AdaEngine\")," : ""
         let nativeDependency = interpreted ? "" : "\"GameplayNative\", "
         return """
         // swift-tools-version: 6.2
@@ -593,11 +630,13 @@ actor EditorAdaScriptNativeExporter {
                 name: "AdaNativeGame",
                 dependencies: [
                     \(nativeDependency).product(name: "AdaEngine", package: "AdaEngine"),
+                    \(xrDependency)
                     .product(name: "AdaMultiplayer", package: "AdaEngine"),
                     .product(name: "GravityAOT", package: "gravity-lang"),
                     .product(name: "JavaScriptKit", package: "JavaScriptKit", condition: .when(platforms: [.wasi]))
                 ],
                 resources: [.copy("GameAssets")],
+                \(immersive ? "swiftSettings: [.define(\"ADA_STUDIO_XR_PLAYER\")]," : "")
                 linkerSettings: [
                     .unsafeFlags([
                         "-Xclang-linker", "-mexec-model=reactor",
@@ -626,7 +665,17 @@ actor EditorAdaScriptNativeExporter {
         let assetsPlugin = storageIdentifier.map {
             "AssetsPlugin(directories: try ProjectDirectories(source: assets.deletingLastPathComponent(), assetsDirectory: assets, storageIdentifier: \(quote($0))))"
         } ?? "AssetsPlugin(assetDirectory: assets)"
-        let entryPoint = destination == .android ? """
+        let immersive = destination == .android && project.openXR.enabled
+        let entryPoint = immersive ? """
+        import AdaOpenXR
+        @_cdecl("ada_android_start")
+        public func adaNativeGameStart() {
+            AndroidRuntime.startImmersive {
+                let host = try OpenXRHost.scenePlayer { app in try GameView.configure(app) }
+                try await host.run(update: { _, _ in })
+            }
+        }
+        """ : destination == .android ? """
         #if os(Android)
         @_cdecl("ada_android_start")
         public func adaNativeGameStart() { AndroidRuntime.start { AdaNativeGame() } }
@@ -639,10 +688,12 @@ actor EditorAdaScriptNativeExporter {
         let title = project.runtime.window.title ?? project.project.displayName ?? project.project.name ?? "AdaScript Game"
         let metadata = sources.map { "AdaScriptSource(path: \(quote($0.path)), source: \(quote($0.source)))" }.joined(separator: ",\n")
         let pluginType = interpreted ? "AdaScriptPlugin" : "AdaScriptNativePlugin"
-        let appleSetup = """
+        let uiSetup = """
         let ui = UIComponentRuntime(resourceRoot: assets)
         ui.enableAdaScript(sourceRoot: assets)
         app.insertResource(UIComponentRuntimeResource(ui))
+        """
+        let scriptSetup = """
         let sources: [AdaScriptSource] = [\(metadata)]
         let schemaData = try Data(contentsOf: assets.appendingPathComponent("scriptable-types.json"))
         let schemas = try JSONDecoder().decode([AdaScriptObjectSchema].self, from: schemaData)
@@ -650,7 +701,7 @@ actor EditorAdaScriptNativeExporter {
             schemas: schemas, sources: sources, moduleName: \(quote(project.runtime.moduleName))
         )
         """
-        let moduleSetup = interpreted ? (appleApplication ? appleSetup : "") : """
+        let moduleSetup = interpreted ? (appleApplication || immersive ? scriptSetup : "") : """
         guard let pointer = ada_game_get_module() else { throw NativeRuntimeError.malformedMetadata("Missing native gameplay module") }
         let module = unsafe try NativeModule(module: pointer)
         """
@@ -662,7 +713,7 @@ actor EditorAdaScriptNativeExporter {
         let tileMaps = maps
         """
         let initializerArguments = interpreted
-            ? "sources: \(appleApplication ? "sources" : "[\(metadata)]"), name: \(quote(project.runtime.moduleName))"
+            ? "sources: \(appleApplication || immersive ? "sources" : "[\(metadata)]"), name: \(quote(project.runtime.moduleName))"
             : "module: module, name: \(quote(project.runtime.moduleName)), sources: [\(metadata)]"
         let upscalingModifier: String = switch plugins.rendering.upscaling {
         case .none: ""
@@ -712,6 +763,7 @@ actor EditorAdaScriptNativeExporter {
                 \(appleApplication ? ".main" : ".module")
                 #endif
             }
+            #if !ADA_STUDIO_XR_PLAYER
             \(destination == .android ? "" : "@main ")struct AdaNativeGame: App {
                 var body: some AppScene {
                 WindowGroup(content: { GameView() }, assetBundle: gameBundle)
@@ -721,9 +773,13 @@ actor EditorAdaScriptNativeExporter {
                     .windowResizable(\(project.runtime.window.isResizable))\(upscalingModifier)
             }
             }
+            #endif
             @MainActor private struct GameView: View {
                 var body: some View { SceneView(useSceneCameras: \(plugins.contains(.core3D) || usesCameraEffect), make: { app in
-                    do {
+                    do { try Self.configure(app) }
+                    catch { NativeGameLog.write("[AdaScript AOT] Startup failed: \\(error)") }
+                }, updateContent: { _, _ in }) }
+                static func configure(_ app: AppWorlds) throws {
                         let base = Bundle.main.bundleURL
                         let candidates = ["AdaNativeGame_AdaNativeGame.bundle", "AdaNativeGame_AdaNativeGame.resources"].map { base.appendingPathComponent($0 + "/GameAssets") }
                         guard let assetURL = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) })
@@ -739,6 +795,7 @@ actor EditorAdaScriptNativeExporter {
                             .addPlugin(ScriptableObjectPlugin())
                         \(pluginCode)
                         \(appleApplication ? "app.addPlugin(ViewportUIOverlayPlugin()).addPlugin(ScenePanelPlugin())" : "")
+                        \(appleApplication || immersive ? uiSetup : "")
                         \(moduleSetup)
                         let plugin = try \(pluginType)(
                             \(initializerArguments),
@@ -747,8 +804,7 @@ actor EditorAdaScriptNativeExporter {
                         app.addPlugin(plugin)
                         app.addPlugin(NativeGameEntry(plugin: plugin, assets: assets))
                         NativeGameLog.write("\(interpreted ? "[AdaScript] Interpreter module loaded" : "[AdaScript AOT] Native module linked")")
-                    } catch { NativeGameLog.write("[AdaScript AOT] Startup failed: \\(error)") }
-                }, updateContent: { _, _ in }) }
+                }
                 fileprivate static func preloadedAssetPaths(_ assets: URL) -> [String] {
                     guard let files = FileManager.default.enumerator(at: assets, includingPropertiesForKeys: [.isRegularFileKey]) else {
                         return []
@@ -834,7 +890,7 @@ actor EditorAdaScriptNativeExporter {
         """
     }
 
-    private static func buildRunScript(options: EditorAdaScriptNativeExportOptions) -> String {
+    private static func buildRunScript(options: EditorAdaScriptNativeExportOptions, openXR: ProjectOpenXR = ProjectOpenXR()) -> String {
         func shellQuote(_ value: String) -> String { "'" + value.replacingOccurrences(of: "'", with: "'\"'\"'") + "'" }
         if options.destination == .android {
             return """
@@ -844,7 +900,7 @@ actor EditorAdaScriptNativeExporter {
             ENGINE_ROOT="${ADAENGINE_PACKAGE_PATH:-${ADA_STUDIO_SDK:+$ADA_STUDIO_SDK/AdaEngine}}"
             : "${ENGINE_ROOT:?Set ADAENGINE_PACKAGE_PATH or ADA_STUDIO_SDK to an installed build SDK.}"
             exec /usr/bin/python3 "$ENGINE_ROOT/Tools/Android/android.py" run \
-              --package "$ANDROID_EXPORT_ROOT" --product AdaNativeGame --application-id \(shellQuote(options.androidApplicationID)) "$@"
+              --package "$ANDROID_EXPORT_ROOT" --product AdaNativeGame --application-id \(shellQuote(options.androidApplicationID)) \(openXR.arguments.joined(separator: " ")) "$@"
             """
         }
         return """

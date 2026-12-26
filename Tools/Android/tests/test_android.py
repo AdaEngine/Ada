@@ -12,6 +12,56 @@ android=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(android)
 
 class AndroidPackagingTests(unittest.TestCase):
+    def test_controller_only_project_keeps_vr_and_removes_all_hand_requests(self):
+        for profile in ("quest", "pico"):
+            with self.subTest(profile=profile), tempfile.TemporaryDirectory() as directory:
+                options = android.parser().parse_args(["build", "--openxr", profile])
+                options.no_hand_tracking = True
+                path = Path(directory) / "AndroidManifest.xml"
+                android.write_manifest(path, options)
+                names = {node.get(android.ANDROID + "name") for node in ET.parse(path).getroot().iter()}
+                self.assertIn("android.hardware.vr.headtracking", names)
+                self.assertTrue(names.isdisjoint({"handtracking", "oculus.software.handtracking",
+                                                 "com.oculus.permission.HAND_TRACKING"}), "unexpected hand request")
+
+    def test_desktop_xr_environment_does_not_change_default_phone_build(self):
+        from unittest.mock import patch
+        with patch.dict("os.environ", {"ADAENGINE_OPENXR": "1"}, clear=True):
+            self.assertNotIn("ADAENGINE_OPENXR", android.build_env())
+
+    def test_openxr_manifest_profiles_are_isolated(self):
+        for profile in ("quest", "pico", None):
+            with self.subTest(profile=profile), tempfile.TemporaryDirectory() as directory:
+                options = android.parser().parse_args(["build"])
+                options.openxr = profile
+                path = Path(directory) / "AndroidManifest.xml"
+                android.write_manifest(path, options)
+                root = ET.parse(path).getroot()
+                names = {node.get(android.ANDROID + "name") for node in root.iter()}
+                self.assertEqual("android.hardware.vr.headtracking" in names, bool(profile))
+                self.assertEqual("org.khronos.openxr.OpenXRRuntimeService" in names, bool(profile))
+                self.assertEqual("com.oculus.intent.category.VR" in names, profile == "quest")
+                self.assertEqual("com.oculus.supportedDevices" in names, profile == "quest")
+                self.assertEqual("com.oculus.permission.HAND_TRACKING" in names, profile == "quest")
+                self.assertEqual("oculus.software.handtracking" in names, profile == "quest")
+                if profile == "quest":
+                    feature = next(node for node in root.findall("uses-feature")
+                                   if node.get(android.ANDROID + "name") == "oculus.software.handtracking")
+                    self.assertEqual(feature.get(android.ANDROID + "required"), "false")
+                self.assertEqual("pvr.app.type" in names, profile == "pico")
+                self.assertEqual("handtracking" in names, profile == "pico")
+
+    def test_openxr_rejects_non_arm64_and_unverified_sdk(self):
+        options = android.parser().parse_args(["build", "--abi", "all"])
+        options.openxr = "pico"
+        with self.assertRaisesRegex(android.AndroidError, "arm64"):
+            android.validate_options(options)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "openxr_loader_for_android-1.1.65.aar"
+            path.write_bytes(b"corrupt")
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                android.openxr_sdk.prepare(path.parent, "android")
+
     def test_build_requires_explicit_external_package(self):
         for command in ("build", "run"):
             result = subprocess.run([sys.executable, str(Path(android.__file__)), command], capture_output=True, text=True)

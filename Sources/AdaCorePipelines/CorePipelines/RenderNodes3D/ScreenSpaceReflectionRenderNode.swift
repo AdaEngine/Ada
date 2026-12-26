@@ -294,9 +294,12 @@ public struct ScreenSpaceReflectionRenderNode: RenderNode {
                 pass.setResourceSet(RenderResourceSet(bindings: sharedBindings + optionalBindings), index: 0)
             }
             pass.setFragmentBuffer(constants, offset: 0, slot: 4)
-            pass.setRenderPipelineState(
-                proceduralPipeline ?? (target.temporalUpscalingActive ? pipeline.hdrRenderPipeline : pipeline.renderPipeline)
-            )
+            #if ADA_OPENXR || os(WASI)
+            let sdr = compositeTarget.pixelFormat == .rgba8 ? pipeline.rgbaRenderPipeline : pipeline.renderPipeline
+            #else
+            let sdr = pipeline.renderPipeline
+            #endif
+            pass.setRenderPipelineState(proceduralPipeline ?? (target.temporalUpscalingActive ? pipeline.hdrRenderPipeline : sdr))
             pass.draw(type: .triangle, vertexStart: 0, vertexCount: 3, instanceCount: 1)
             pass.endRenderPass()
             if notifiesCompletion, !overlays.hasOverlay, environment.antiAliasing == .none, !environment.laterPassesWriteOutput, let outputTexture = target.outputTexture,
