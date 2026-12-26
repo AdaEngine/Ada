@@ -1,9 +1,9 @@
-import AdaApp
 @_spi(Internal) import AdaECS
 @_spi(Internal) @testable import AdaRender
 import AdaTransform
 import AdaUtils
 import AdaUtilsTesting
+import Foundation
 import Math
 import Testing
 
@@ -11,6 +11,80 @@ import Testing
     $0.ecs.useSystemDependencies = false
 })
 struct CameraTargetAvailabilityTests {
+    @Test("The full-window 2D camera uses only the current drawable")
+    @MainActor
+    func nativeWindowCameraUsesDrawable() async throws {
+        let fixture = try Fixture(camera: Camera(), graph: .camera2D)
+        let device = unsafe RenderEngine.shared.renderDevice
+        let swapchain = try #require(await device.createSwapchain(from: RID()))
+        let backbuffer = RenderTexture(size: [16, 16], scaleFactor: 1, format: .bgra8)
+        fixture.surfaces.windows[.primary] = WindowSurface(swapchain: swapchain, currentDrawable: TestDrawable(renderTexture: backbuffer))
+
+        let first = try await fixture.prepareFrame()
+        let firstTarget = try #require(first.components[RenderViewTarget.self])
+        let firstOutput = try #require(firstTarget.outputTexture)
+        #expect(firstTarget.mainTexture === firstOutput)
+        #expect(firstOutput.gpuTexture === backbuffer.gpuTexture)
+        await fixture.render.runScheduler(.postUpdate)
+        let cached = try #require(fixture.cache.targets[fixture.source.id])
+        #expect(cached.mainTexture == nil)
+        #expect(cached.outputTexture == nil)
+
+        fixture.surfaces.windows[.primary] = WindowSurface(swapchain: swapchain, currentDrawable: nil)
+        let unavailable = try await fixture.prepareFrame()
+        #expect(unavailable.components[RenderViewTarget.self]?.mainTexture == nil)
+        #expect(unavailable.components[Camera.self]?.isActive == false)
+
+        let nextBackbuffer = RenderTexture(size: [16, 16], scaleFactor: 1, format: .bgra8)
+        fixture.surfaces.windows[.primary] = WindowSurface(swapchain: swapchain, currentDrawable: TestDrawable(renderTexture: nextBackbuffer))
+        let next = try await fixture.prepareFrame()
+        let nextTarget = try #require(next.components[RenderViewTarget.self])
+        let nextOutput = try #require(nextTarget.outputTexture)
+        #expect(nextTarget.mainTexture === nextOutput)
+        #expect(nextOutput.gpuTexture === nextBackbuffer.gpuTexture)
+        #expect(nextOutput !== firstOutput)
+    }
+
+    @Test("2D viewport composition, scaling, and post-effects keep their intermediate targets")
+    @MainActor
+    func windowCameraIntermediateTargets() async throws {
+        let fixture = try Fixture(camera: Camera(), graph: .camera2D)
+        let device = unsafe RenderEngine.shared.renderDevice
+        let swapchain = try #require(await device.createSwapchain(from: RID()))
+        let backbuffer = RenderTexture(size: [16, 16], scaleFactor: 1, format: .bgra8)
+        fixture.surfaces.windows[.primary] = WindowSurface(swapchain: swapchain, currentDrawable: TestDrawable(renderTexture: backbuffer))
+
+        var camera = try #require(fixture.source.components[Camera.self])
+        camera.windowViewport = Rect(x: 4, y: 4, width: 8, height: 8)
+        camera.viewport.rect = try #require(camera.windowViewport)
+        fixture.source.components[Camera.self] = camera
+        let partial = try await fixture.prepareFrame()
+        let partialTarget = try #require(partial.components[RenderViewTarget.self])
+        #expect(partialTarget.mainTexture !== partialTarget.outputTexture)
+        #expect(partialTarget.mainTexture?.size == SizeInt(width: 8, height: 8))
+        #expect(partialTarget.presentationViewport == camera.windowViewport)
+
+        camera.windowViewport = nil
+        camera.viewport.rect = Rect(x: 0, y: 0, width: 16, height: 16)
+        camera.pixelPerfect = PixelPerfectSettings(resolution: [8, 8])
+        fixture.source.components[Camera.self] = camera
+        let scaled = try await fixture.prepareFrame()
+        let scaledTarget = try #require(scaled.components[RenderViewTarget.self])
+        #expect(scaledTarget.mainTexture !== scaledTarget.outputTexture)
+        #expect(scaledTarget.mainTexture?.size == SizeInt(width: 8, height: 8))
+        #expect(scaledTarget.pixelPerfect == camera.pixelPerfect)
+
+        camera.pixelPerfect = nil
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let effectData = try Data(contentsOf: root.appendingPathComponent("Examples/CanvasShaders/GameAssets/grayscale.cameraeffect"))
+        try camera.setPostEffect(CameraPostEffect(data: effectData))
+        fixture.source.components[Camera.self] = camera
+        let effected = try await fixture.prepareFrame()
+        let effectedTarget = try #require(effected.components[RenderViewTarget.self])
+        #expect(effectedTarget.mainTexture !== effectedTarget.outputTexture)
+        #expect(effectedTarget.postEffectOutput != nil)
+    }
+
     @Test("Drawable samplers are reused only on their owning device")
     func drawableSamplerDeviceReplacement() {
         let backend = HeadlessRenderBackend()
@@ -130,7 +204,7 @@ private struct Fixture {
     let cache: Ref<ExtractedCameraRenderViewTargets>
     let source: Entity
 
-    init(camera: Camera) throws {
+    init(camera: Camera, graph: RenderGraph.Label = "TestCameraGraph") throws {
         try Self.initializeRenderer()
         var camera = camera
         camera.viewport = Viewport(rect: Rect(x: 0, y: 0, width: 16, height: 16))
@@ -139,7 +213,7 @@ private struct Fixture {
             Transform()
             VisibleEntities()
             GlobalViewUniform()
-            CameraRenderGraph(subgraphLabel: "TestCameraGraph", inputSlot: "view")
+            CameraRenderGraph(subgraphLabel: graph, inputSlot: "view")
         }
         main.insertResource(PrimaryWindowId(windowId: RID()))
         render.setSchedulers([.extract, .prepare, .postUpdate])

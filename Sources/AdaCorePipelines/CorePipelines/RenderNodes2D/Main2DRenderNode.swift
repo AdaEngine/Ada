@@ -8,7 +8,6 @@
 import AdaECS
 @_spi(Internal) import AdaRender
 import AdaUtils
-import Math
 
 /// This render node responsible for rendering ``Transparent2DRenderItem``.
 public struct Main2DRenderNode: RenderNode {
@@ -59,7 +58,7 @@ public struct Main2DRenderNode: RenderNode {
             guard let mainTex = target.mainTexture else {
                 return
             }
-            let texture: Texture =
+            let texture =
                 if target.lighting2DUsesDeferredTargets, let scene = target.sceneColorTexture {
                     scene
                 } else {
@@ -91,12 +90,7 @@ public struct Main2DRenderNode: RenderNode {
             }
 
             renderPass.endRenderPass()
-            if let outputTexture = target.outputTexture,
-                texture === outputTexture {
-                commandBuffer.addCompletedHandler { [outputTexture] in
-                    outputTexture.notifyRenderCompleted()
-                }
-            }
+            target.scheduleColorOutputCompletion(for: texture, on: commandBuffer)
             commandBuffer.commit()
         }
 
