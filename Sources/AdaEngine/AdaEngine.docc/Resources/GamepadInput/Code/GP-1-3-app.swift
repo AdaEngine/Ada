@@ -22,9 +22,15 @@ struct GamepadInputApp: App {
                     Sprite(tintColor: .red)
                 }
 
-                appWorld.addSystem(GamepadInputSystem.self)
+                appWorld.addPlugin(GamepadInputPlugin())
             }
             .windowMode(.windowed)
             .windowTitle("Gamepad Input")
+    }
+}
+
+private struct GamepadInputPlugin: Plugin {
+    func setup(in app: AppWorlds) {
+        app.addSystem(GamepadInputSystem.self)
     }
 }

@@ -2,7 +2,6 @@ import AdaEngine
 
 @PlainSystem
 struct GamepadInputSystem {
-
     @FilterQuery<Ref<Transform>, With<PlayerComponent>>
     private var playerQuery
 
@@ -30,7 +29,7 @@ struct GamepadInputSystem {
                 playerQuery.forEach { transform in
                     let speed: Float = 2.0
                     transform.position.x += leftStickX * Float(deltaTime.deltaTime) * speed
-                    transform.position.y -= leftStickY * Float(deltaTime.deltaTime) * speed
+                    transform.position.y += leftStickY * Float(deltaTime.deltaTime) * speed
                 }
             }
 

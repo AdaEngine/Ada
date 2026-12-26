@@ -126,8 +126,9 @@ and caches also stay inside the app's private files directory.
   Surface loss detaches the GPU swapchain. Recreation obtains a fresh native window lease.
 - SAGA compiles WESL/WGSL shaders to SPIR-V. Intermediate BGRA targets are composited
   into Android's RGBA output.
+- Connect or pair an Android-compatible hardware gamepad to use the standard AdaInput controls. See <doc:GamepadCompatibility> for supported controls and bindings.
 - Android URL opening, native alert dialogs, soft keyboard/text composition,
-  hardware keyboard/gamepad input, native filesystem watching, and multiple native windows need additional
+  hardware keyboard input, native filesystem watching, and multiple native windows need additional
   host implementations. The current touch/AdaUI demo does not exercise those APIs.
 
 For diagnostics:

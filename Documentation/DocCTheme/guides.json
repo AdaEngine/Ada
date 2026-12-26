@@ -275,6 +275,9 @@
   "Tools/WebXR/README.md": {
     "topic": "WebXRRoom"
   },
+  "Sources/AdaEngine/AdaEngine.docc/Articles/Guides/GamepadCompatibility.md": {
+    "topic": "GamepadCompatibility"
+  },
   "Tools/Meshlets/README.md": {
     "topic": "MeshletPreparation"
   },

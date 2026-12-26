@@ -58,6 +58,7 @@ public struct Input: Resource, Sendable {
     var actionTouchPhases: Set<InputTouchPhase> = []
 
     var gamepads: [Int: Gamepad] = [:]
+    var platformGamepads: PlatformGamepadInput?
 
     var cursorStates: [CursorShape] = [.arrow]
 
@@ -192,6 +193,7 @@ public struct Input: Resource, Sendable {
             return
         }
         gameplayInputEnabled = enabled
+        platformGamepads?.resetDeliveredControls()
         guard !enabled else {
             return
         }
