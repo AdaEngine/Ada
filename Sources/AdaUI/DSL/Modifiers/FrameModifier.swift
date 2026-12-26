@@ -107,6 +107,9 @@ final class FrameViewNode: ViewModifierNode {
     override func sizeThatFits(_ proposal: ProposedViewSize) -> Size {
         switch frameRule {
         case let .size(width, height, _):
+            if let width, let height {
+                return Size(width: width, height: height)
+            }
             var newSize = self.contentNode.sizeThatFits(
                 ProposedViewSize(
                     width: width ?? proposal.width,
@@ -133,6 +136,14 @@ final class FrameViewNode: ViewModifierNode {
                 maxHeight: maxH
             ) {
                 return self.contentNode.sizeThatFits(proposal)
+            }
+
+            // Both axes expand to the proposal regardless of the child's ideal size.
+            // Placement still measures the child with its actual bounds.
+            if maxW == .infinity, maxH == .infinity,
+               let width = proposal.width, width.isFinite || width == .infinity,
+               let height = proposal.height, height.isFinite || height == .infinity {
+                return Size(width: width, height: height)
             }
 
             let childProposal = ProposedViewSize(

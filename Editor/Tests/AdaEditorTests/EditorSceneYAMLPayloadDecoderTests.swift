@@ -121,6 +121,49 @@ struct EditorSceneYAMLPayloadDecoderTests {
         #expect(throws: (any Error).self) { try EditorSceneModel.decode(from: missingComponents) }
     }
 
+    @Test("Large scene preparation keeps entity order, parents, Unicode, nested values and the document tail")
+    func preparedDocumentMatchesSerialDecode() async throws {
+        let text = Self.largeScene
+        #expect(text.utf8.count > 256 * 1_024)
+        #expect(EditorSceneYAMLSections(text)?.blocks.count == 135)
+        let reference = try EditorSceneModel.decode(from: text)
+        let result = try await EditorSceneYAMLPayloadDecoder.decodeDocument(text)
+        #expect(result == reference)
+        #expect(result.entities.last?.id == "node-134")
+        #expect(result.entities.last?.parent == "node-0")
+        #expect(result.editor == reference.editor)
+    }
+
+    @Test("A bad last group cannot publish a partial scene")
+    func rejectsMalformedTail() async throws {
+        let text = Self.largeScene + "\n  broken: [unclosed"
+        await #expect(throws: (any Error).self) {
+            _ = try await EditorSceneYAMLPayloadDecoder.decodeDocument(text)
+        }
+    }
+
+    @Test("Cancelled loads skip decoding, including the serial fallback")
+    func cancelledScene() async {
+        await #expect(throws: CancellationError.self) {
+            try await Task {
+                withUnsafeCurrentTask { $0?.cancel() }
+                _ = try await EditorSceneYAMLPayloadDecoder.decodeDocument(Self.scene)
+            }.value
+        }
+    }
+
+    private static var largeScene: String {
+        let label = String(repeating: "панель ", count: 160)
+        var text = "format: ada.scene\nschemaVersion: 1\nscene: {id: main, name: Demo}\nentities:\n"
+        for index in 0..<135 {
+            text += "- id: node-\(index)\n  name: Entry \(index)\n  enabled: true\n"
+            if index > 0 { text += "  parent: node-0\n" }
+            text += "  components:\n    Custom.Values:\n      label: '\(label)'\n      points: [[\(index), 1.5], {ok: yes, az: null}]\n"
+        }
+        text += "animations: []\ncinematics: []\neditor:\n  selectedEntity: node-134\n  expandedEntities: [node-0]\n"
+        return text
+    }
+
     @Test("Profile decoding a real YAML scene", .enabled(if: ProcessInfo.processInfo.environment["ADAEDITOR_PERF_SCENE"] != nil))
     func realSceneDecode() throws {
         let path = try #require(ProcessInfo.processInfo.environment["ADAEDITOR_PERF_SCENE"])

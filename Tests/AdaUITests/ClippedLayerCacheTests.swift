@@ -13,6 +13,46 @@ struct ClippedLayerCacheTests {
         try Application.prepareForTest()
     }
 
+    @Test("Retained and new slices stay in order and render items copy independently")
+    func retainedAndNewSlices() async throws {
+        let world = makeWorld()
+        let bounds = Rect(x: 0, y: 0, width: 40, height: 40)
+        let first = UILayer(frame: bounds) { context, _ in
+            context.drawRect(bounds, color: .green)
+        }
+        let second = UILayer(frame: bounds) { context, _ in
+            context.drawRect(bounds, color: .blue)
+        }
+        func context() -> UIGraphicsContext {
+            let context = UIGraphicsContext()
+            first.drawLayer(in: context)
+            context.drawRect(bounds, color: .red)
+            second.drawLayer(in: context)
+            first.drawLayer(in: context)
+            context.drawRect(bounds, color: .white)
+            return context
+        }
+
+        let original = try await build(context(), in: world)
+        try #require(original.count == 5)
+        let buffer = try #require(original[3].drawData.quadVertexBuffer.buffer)
+        for step in 0..<3 {
+            if step == 1 { second.invalidate() }
+            let items = try await build(context(), in: world)
+            #expect(items.map(\.sortKey) == [0, 1, 2, 3, 4])
+            #expect(items.compactMap { $0.drawData.quadVertexBuffer.elements.first?.color } == [.green, .red, .blue, .green, .white])
+            #expect(items.first?.drawData.quadVertexBuffer.buffer === buffer)
+            var copy = try #require(items.first)
+            copy.drawData.quadVertexBuffer.elements.removeAll()
+            copy.drawData.clipRect = bounds
+            #expect(copy.drawData.quadVertexBuffer.elements.isEmpty)
+            #expect(items.first?.drawData.quadVertexBuffer.elements.isEmpty == false)
+            #expect(items.first?.drawData.clipRect == nil)
+        }
+        // Walking the sorted render list must not copy all fifteen buffers per item.
+        #expect(MemoryLayout<UITransparentRenderItem>.stride < MemoryLayout<UIDrawData>.stride)
+    }
+
     @Test
     func emptyClipDiscardsGeometryAndRestoresParentClip() async throws {
         let world = makeWorld()

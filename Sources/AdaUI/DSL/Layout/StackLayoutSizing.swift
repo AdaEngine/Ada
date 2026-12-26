@@ -5,6 +5,48 @@
 //  Created by OpenAI on 29.04.2026.
 //
 
+/// Membership only changes with the stack's inputs. The parent refreshes
+/// this together with its minimum and maximum child sizes.
+struct StackFlexibility {
+    private var spacers: [Int] = []
+    private var content: [Int] = []
+    private var expanding: [Int] = []
+
+    var isEmpty: Bool { spacers.isEmpty && content.isEmpty }
+
+    mutating func append(_ index: Int, spacer: Bool, expands: Bool) {
+        if spacer {
+            spacers.append(index)
+        } else {
+            content.append(index)
+            if expands { expanding.append(index) }
+        }
+    }
+
+    func indices(for availableSpace: Float) -> [Int] {
+        if availableSpace > 0 {
+            if !expanding.isEmpty {
+                return expanding
+            }
+            if !spacers.isEmpty {
+                return spacers
+            }
+        }
+        return content.isEmpty ? spacers : content
+    }
+
+    var growsSpacers: Bool { expanding.isEmpty && !spacers.isEmpty }
+
+    @MainActor
+    func hasMixedPriorities(in indices: [Int], subviews: LayoutSubviews) -> Bool {
+        guard indices.count > 1, let first = indices.first else {
+            return false
+        }
+        let priority = subviews[first].layoutPriority
+        return indices.dropFirst().contains { subviews[$0].layoutPriority != priority }
+    }
+}
+
 @MainActor
 func stackAssignedMainAxisSizes(
     idealSizes: [Float],

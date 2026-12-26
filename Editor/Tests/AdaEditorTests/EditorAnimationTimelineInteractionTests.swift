@@ -2,9 +2,102 @@
 import AdaScriptCompilerCore
 @_spi(Internal) import AdaUI
 import Foundation
+import Observation
+import Synchronization
 import Testing
 
 @testable import AdaEditor
+
+extension EditorAnimationAuthoringTests {
+    @Test func timelineEmptyChannelCannotMoveKeysFromOtherChannels() throws {
+        let fixture = try timelineInteractionFixture()
+        defer { fixture.workspace.cancel(); try? FileManager.default.removeItem(at: fixture.root) }
+        let model = fixture.workspace.timeline
+        model.expandedChannels = ["a"]
+        model.pixelsPerSecond = 100
+        model.viewportSize = Size(width: 700, height: 300)
+        let rows = model.rows
+        let index = try #require(rows.firstIndex { $0.nodeID == "a" && $0.channel == .rotation })
+        let summary = try #require(rows.first { $0.nodeID == "a" && $0.channel == nil })
+        #expect(model.keys(in: summary).count == 4)
+        #expect(model.keys(in: rows[index], timeRange: 0...2).isEmpty, "Empty channels cannot borrow another track's keys")
+        let input = EditorAnimationTimelineInputView(frame: Rect(origin: .zero, size: model.viewportSize))
+        input.model = model
+        let start = Point(EditorAnimationTimeline.labelsWidth + 100, EditorAnimationTimeline.rulerHeight + (Float(index) + 0.5) * EditorAnimationTimeline.rowHeight)
+        let original = fixture.document.library
+        for (phase, point) in [(MouseEvent.Phase.began, start), (.changed, start + Point(25, 0)), (.ended, start + Point(25, 0))] {
+            input.onMouseEvent(MouseEvent(window: RID(), button: .left, mousePosition: point, phase: phase, modifierKeys: [], time: 0))
+        }
+        #expect(model.selectedKeys.isEmpty)
+        #expect(fixture.document.library == original)
+        #expect(!fixture.document.canUndo)
+    }
+
+    @Test func timelineRulerScrubIgnoresRowFilters() throws {
+        let fixture = try timelineInteractionFixture()
+        defer { fixture.workspace.cancel(); try? FileManager.default.removeItem(at: fixture.root) }
+        let model = fixture.workspace.timeline
+        let input = EditorAnimationTimelineInputView(frame: Rect(x: 0, y: 0, width: 800, height: 350))
+        input.model = model
+        let observedFilter = Mutex(false)
+        withObservationTracking {
+            for phase in [MouseEvent.Phase.began, .changed, .ended] {
+                let point = Point(EditorAnimationTimeline.labelsWidth + 80, 10)
+                input.onMouseEvent(MouseEvent(window: RID(), button: .left, mousePosition: point, phase: phase, modifierKeys: [], time: 0))
+            }
+        } onChange: {
+            observedFilter.withLock { $0 = true }
+        }
+        model.search = "Bone A"
+        #expect(!observedFilter.withLock { $0 }, "Seeking on the ruler must not build the hierarchy")
+        #expect(model.timeText == "0.5000")
+    }
+
+    @Test func timelineScrolledMarqueeUsesVisibleRowCenters() throws {
+        let fixture = try timelineInteractionFixture()
+        defer { fixture.workspace.cancel(); try? FileManager.default.removeItem(at: fixture.root) }
+        var library = fixture.document.library
+        let count = 256
+        library.binding.nodes = (0..<count).map { index in
+            .init(id: "bone\(index)", name: "Bone \(index)", restTranslation: .zero, restRotation: [0, 0, 0, 1], restScale: [1, 1, 1])
+        }
+        library.clips[0].tracks = (0..<count).map { index in
+            .init(id: "t\(index)", nodeID: "bone\(index)", channel: .translation, keys: [.init(id: "k\(index)", time: 1, value: [1, 0, 0])])
+        }
+        fixture.workspace.sourceLibrary = library
+        fixture.workspace.mode = .clips
+        let model = fixture.workspace.timeline
+        model.viewportSize = Size(width: 700, height: 200)
+        model.pixelsPerSecond = 100
+        model.verticalOffset = 160 * EditorAnimationTimeline.rowHeight + 4
+        let input = EditorAnimationTimelineInputView(frame: Rect(origin: .zero, size: model.viewportSize))
+        input.model = model
+        let origin = Point(EditorAnimationTimeline.labelsWidth + 25, EditorAnimationTimeline.rulerHeight + 0.5 * EditorAnimationTimeline.rowHeight - 4)
+        let opposite = origin + Point(100, 2 * EditorAnimationTimeline.rowHeight)
+        let original: Set<EditorAnimationTimelineModel.Key> = [.init(track: "t0", key: "k0")]
+        let expected = Set((160...162).map { EditorAnimationTimelineModel.Key(track: "t\($0)", key: "k\($0)") })
+        func mouse(_ phase: MouseEvent.Phase, at point: Point) {
+            input.onMouseEvent(MouseEvent(window: RID(), button: .left, mousePosition: point, phase: phase, modifierKeys: [.control], time: 0))
+        }
+
+        model.selectedKeys = original
+        mouse(.began, at: origin)
+        let clock = ContinuousClock()
+        let start = clock.now
+        mouse(.changed, at: opposite)
+        print("Timeline marquee, \(count) tracks, 3 centers, one input update: \(start.duration(to: clock.now))")
+        #expect(model.selectedKeys == expected.union(original))
+        mouse(.cancelled, at: opposite)
+        #expect(model.selectedKeys == original)
+        mouse(.began, at: opposite)
+        mouse(.ended, at: origin)
+        #expect(model.selectedKeys == expected.union(original))
+        #expect(model.marquee == nil)
+        model.search = "Bone 255"
+        #expect(model.verticalOffset == 0)
+        #expect(model.rows.map(\.nodeID) == ["bone255"])
+    }
+}
 
 extension EditorAnimationAuthoringTests {
     @Test func nativeCurveFieldsCommitOneUndoAndShareTheirPayloadWithTheAgentAndRealToolVM() async throws {
@@ -80,8 +173,13 @@ extension EditorAnimationAuthoringTests {
         var track = try #require(document.library.clips[0].tracks.first)
         track.interpolation = .bezier
         track.keys[0].curve = .init(easing: .init(family: .elastic), outgoing: Array(repeating: .init(timeOffset: 0.1, valueOffset: 0), count: 3))
-        try document.apply([.init(kind: .removeTrack, clipID: "walk", trackID: track.id),
-                            .init(kind: .createTrack, clipID: "walk", track: track)], expectedRevision: document.revision)
+        try document.apply(
+            [
+                .init(kind: .removeTrack, clipID: "walk", trackID: track.id),
+                .init(kind: .createTrack, clipID: "walk", track: track)
+            ],
+            expectedRevision: document.revision
+        )
         fixture.workspace.refreshLibrary()
         model.selectKey(.init(track: track.id, key: track.keys[0].id))
         model.seek(track.keys[0].time)
@@ -144,7 +242,9 @@ extension EditorAnimationAuthoringTests {
         await settle()
         let reload = UINodeSelector.accessibilityIdentifier("AdaEditor.Animation.Library.DiscardReload")
         #expect(!container.uiFindNodes(matching: reload).isEmpty)
-        guard !container.uiFindNodes(matching: reload).isEmpty else { return }
+        guard !container.uiFindNodes(matching: reload).isEmpty else {
+            return
+        }
         _ = try container.uiScrollToNode(matching: reload)
         _ = try container.uiTapNode(matching: reload)
         #expect(document.library == external && !document.isDirty)
@@ -296,8 +396,11 @@ extension EditorAnimationAuthoringTests {
         container.bounds.size = container.frame.size
         for _ in 0..<5 { await Task.yield(); container.update(1 / 60); container.layoutIfNeeded() }
         let replacement = AnimationLibraryKey(id: "a0", time: 0, value: [2, 0, 0])
-        _ = try fixture.workspace.service?.apply(path: fixture.document.relativePath, expectedRevision: fixture.document.revision,
-            operations: [.init(kind: .putKey, clipID: "walk", trackID: "ta", key: replacement, replaceExisting: true)])
+        _ = try fixture.workspace.service?.apply(
+            path: fixture.document.relativePath,
+            expectedRevision: fixture.document.revision,
+            operations: [.init(kind: .putKey, clipID: "walk", trackID: "ta", key: replacement, replaceExisting: true)]
+        )
         for _ in 0..<5 { await Task.yield(); container.update(1 / 60); container.layoutIfNeeded() }
         _ = try container.uiScrollToNode(matching: .accessibilityIdentifier("AdaEditor.Animation.Key.Update"))
         _ = try container.uiTapNode(matching: .accessibilityIdentifier("AdaEditor.Animation.Key.Update"))
@@ -387,9 +490,18 @@ private func timelineInteractionFixture() throws -> (root: URL, workspace: Edito
     let document = try service.create("Assets/Robot.animlib", library: library)
     try document.save(expectedRevision: document.revision)
     document.selectedClipID = "walk"
-    let asset = EditorAssetDocument(id: "asset:Assets/Robot.glb", title: "Robot.glb", relativePath: "Assets/Robot.glb",
-        absolutePath: assets.appendingPathComponent("Robot.glb").path, assetReference: "@res://Robot.glb", kind: .model3D,
-        fileExtension: "glb", byteCount: nil, modifiedAt: nil, errorMessage: nil)
+    let asset = EditorAssetDocument(
+        id: "asset:Assets/Robot.glb",
+        title: "Robot.glb",
+        relativePath: "Assets/Robot.glb",
+        absolutePath: assets.appendingPathComponent("Robot.glb").path,
+        assetReference: "@res://Robot.glb",
+        kind: .model3D,
+        fileExtension: "glb",
+        byteCount: nil,
+        modifiedAt: nil,
+        errorMessage: nil
+    )
     let workspace = EditorAnimationAssetWorkspace(document: asset, service: service)
     workspace.library = document
     return (root, workspace, document)

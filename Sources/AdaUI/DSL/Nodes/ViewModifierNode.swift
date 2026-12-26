@@ -11,7 +11,16 @@ import AdaUtils
 import Math
 
 class ViewModifierNode: ViewNode {
-    var contentNode: ViewNode
+    var contentNode: ViewNode {
+        didSet {
+            forwardedSize = nil
+            invalidateCaptionContainment()
+        }
+    }
+
+    // Transparent modifiers often forward the same proposal all the way
+    // down a chain, then repeat the walk at each level during placement.
+    private var forwardedSize: (proposal: ProposedViewSize, size: Size, stamp: UInt64)?
 
     override var relativeLayoutPosition: Point? { contentNode.relativeLayoutPosition }
 
@@ -81,11 +90,11 @@ class ViewModifierNode: ViewNode {
         // accumulates offsets through modifier chains.
         let origin = Point(x: self.frame.width * 0.5, y: self.frame.height * 0.5)
 
-        self.contentNode.place(
-            in: origin,
-            anchor: .center,
-            proposal: proposal
-        )
+        if let measure = forwardedSize, measure.proposal == proposal, measure.stamp > layoutMutationStamp {
+            contentNode.place(in: origin, anchor: .center, proposal: proposal, measuredSize: measure.size)
+        } else {
+            contentNode.place(in: origin, anchor: .center, proposal: proposal)
+        }
     }
 
     override func findNodeById(_ id: AnyHashable) -> ViewNode? {
@@ -167,7 +176,13 @@ class ViewModifierNode: ViewNode {
     }
 
     override func sizeThatFits(_ proposal: ProposedViewSize) -> Size {
-        contentNode.sizeThatFits(proposal)
+        let size = contentNode.sizeThatFits(proposal)
+        if owner != nil {
+            forwardedSize = (proposal, size, Self.nextMeasurementStamp())
+        } else {
+            forwardedSize = nil
+        }
+        return size
     }
 
     override func hitTest(_ point: Point, with event: any InputEvent) -> ViewNode? {
@@ -180,6 +195,7 @@ class ViewModifierNode: ViewNode {
     }
 
     override func updateViewOwner(_ owner: ViewOwner) {
+        if self.owner !== owner { forwardedSize = nil }
         super.updateViewOwner(owner)
         contentNode.updateViewOwner(owner)
     }

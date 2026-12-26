@@ -16,6 +16,9 @@
     @_spi(Internal)
     public final class SAGARenderDevice: RenderDevice, RenderDeviceWithCommandCompletion, @unchecked Sendable {
         let context: SAGAContext
+        #if canImport(AdaWGSLCompiler) && !SAGA_WEBGPU
+            let builtinShaders = BuiltinShaderCache()
+        #endif
         weak var windows: (any SAGAWindowProvider)?
 
         public var supportsFloat32TextureFiltering: Bool { context.capabilities.features.contains(.float32Filterable) }

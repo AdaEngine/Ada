@@ -142,6 +142,39 @@ enum EditorModelResource {
     static let voxelExtension = "vox"
 
     static func resolve(_ reference: String, sourceURL: URL?, resourceRootURL: URL?) throws -> URL {
+        let rootPath = resourceRootURL?.resolvingSymlinksInPath().standardizedFileURL.path
+        return try resolve(reference, sourceURL: sourceURL, resourceRootURL: resourceRootURL, rootPath: rootPath)
+    }
+
+    /// One scene and one synchronous batch. Never reuse a filesystem
+    /// decision across an actor suspension or in a nested scene.
+    struct Batch {
+        let sourceURL: URL?
+        let resourceRootURL: URL?
+        private(set) var rootPath: String?
+        private var paths: [Data: URL] = [:]
+
+        init(sourceURL: URL?, resourceRootURL: URL?) {
+            self.sourceURL = sourceURL
+            self.resourceRootURL = resourceRootURL
+        }
+
+        mutating func resolve(_ reference: String) throws -> URL {
+            // Different filesystem names may compare equal as Swift strings.
+            let key = Data(reference.utf8)
+            if let url = paths[key] {
+                return url
+            }
+            if rootPath == nil {
+                rootPath = resourceRootURL?.resolvingSymlinksInPath().standardizedFileURL.path
+            }
+            let url = try EditorModelResource.resolve(reference, sourceURL: sourceURL, resourceRootURL: resourceRootURL, rootPath: rootPath)
+            paths[key] = url
+            return url
+        }
+    }
+
+    private static func resolve(_ reference: String, sourceURL: URL?, resourceRootURL: URL?, rootPath: String?) throws -> URL {
         let url: URL
         if reference.hasPrefix("@res://"), let resourceRootURL {
             url = resourceRootURL.appendingPathComponent(String(reference.dropFirst("@res://".count)))
@@ -151,9 +184,8 @@ enum EditorModelResource {
             throw AssetError.message("Unable to resolve model '\(reference)'.")
         }
         let resolved = url.resolvingSymlinksInPath().standardizedFileURL
-        if let resourceRootURL {
-            let root = resourceRootURL.resolvingSymlinksInPath().standardizedFileURL.path
-            guard resolved.path.hasPrefix(root + "/") else { throw AssetError.message("Model must be inside project assets.") }
+        if let rootPath, !resolved.path.hasPrefix(rootPath + "/") {
+            throw AssetError.message("Model must be inside project assets.")
         }
         guard extensions.contains(resolved.pathExtension.lowercased()), FileManager.default.fileExists(atPath: resolved.path) else {
             throw AssetError.message("Model is missing or is not a GLB, glTF or VOX file: \(reference)")

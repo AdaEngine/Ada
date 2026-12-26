@@ -327,6 +327,20 @@ public struct UITessellator {
         return generateQuadIndices(vertexOffset: vertexOffset)
     }
 
+    struct GlyphPaint {
+        let foreground: Color
+        let outline: Color
+        let width: Float
+
+        init(_ attributes: TextAttributeContainer, opacity: Float) {
+            let color = attributes.foregroundColor
+            let border = attributes.outlineColor
+            foreground = color.opacity(color.alpha * opacity)
+            outline = border.opacity(border.alpha * opacity)
+            width = attributes.outlineWidth
+        }
+    }
+
     /// Appends an unclipped glyph directly into retained build buffers.
     func appendGlyph(
         _ glyph: Glyph,
@@ -337,55 +351,72 @@ public struct UITessellator {
         vertices: inout [GlyphVertexData],
         indices: inout [UInt32]
     ) {
+        appendGlyph(
+            glyph,
+            transform: transform,
+            textureIndex: textureIndex,
+            offset: offset,
+            style: GlyphPaint(glyph.attributes, opacity: opacity),
+            vertices: &vertices,
+            indices: &indices
+        )
+    }
+
+    func appendGlyph(
+        _ glyph: Glyph,
+        transform: Transform3D,
+        textureIndex: Int,
+        offset: Vector2,
+        style: GlyphPaint,
+        vertices: inout [GlyphVertexData],
+        indices: inout [UInt32]
+    ) {
         let vertexOffset = UInt32(vertices.count)
-        let foreground = glyph.attributes.foregroundColor
-        let foregroundColor = foreground.opacity(foreground.alpha * opacity)
-        let outline = glyph.attributes.outlineColor
-        let outlineColor = outline.opacity(outline.alpha * opacity)
-        let outlineWidth = glyph.attributes.outlineWidth
         let textureCoordinates = glyph.textureCoordinates
         let position = glyph.position
-        let x1 = position.x + offset.x
-        let y1 = position.y + offset.y
-        let x2 = position.z + offset.x
-        let y2 = position.w + offset.y
+        // All four corners have z = 0 and w = 1. Share the four scaled
+        // basis vectors while retaining the full projected position.
+        let x1 = transform.x * (position.x + offset.x)
+        let y1 = transform.y * (position.y + offset.y)
+        let x2 = transform.x * (position.z + offset.x)
+        let y2 = transform.y * (position.w + offset.y)
 
         vertices.append(
             GlyphVertexData(
-                position: transform * Vector4(x: x2, y: y1, z: 0, w: 1),
-                foregroundColor: foregroundColor,
-                outlineColor: outlineColor,
-                outlineWidth: outlineWidth,
+                position: x2 + y1 + transform.w,
+                foregroundColor: style.foreground,
+                outlineColor: style.outline,
+                outlineWidth: style.width,
                 textureCoordinate: Vector2(textureCoordinates.z, textureCoordinates.y),
                 textureIndex: textureIndex
             )
         )
         vertices.append(
             GlyphVertexData(
-                position: transform * Vector4(x: x2, y: y2, z: 0, w: 1),
-                foregroundColor: foregroundColor,
-                outlineColor: outlineColor,
-                outlineWidth: outlineWidth,
+                position: x2 + y2 + transform.w,
+                foregroundColor: style.foreground,
+                outlineColor: style.outline,
+                outlineWidth: style.width,
                 textureCoordinate: Vector2(textureCoordinates.z, textureCoordinates.w),
                 textureIndex: textureIndex
             )
         )
         vertices.append(
             GlyphVertexData(
-                position: transform * Vector4(x: x1, y: y2, z: 0, w: 1),
-                foregroundColor: foregroundColor,
-                outlineColor: outlineColor,
-                outlineWidth: outlineWidth,
+                position: x1 + y2 + transform.w,
+                foregroundColor: style.foreground,
+                outlineColor: style.outline,
+                outlineWidth: style.width,
                 textureCoordinate: Vector2(textureCoordinates.x, textureCoordinates.w),
                 textureIndex: textureIndex
             )
         )
         vertices.append(
             GlyphVertexData(
-                position: transform * Vector4(x: x1, y: y1, z: 0, w: 1),
-                foregroundColor: foregroundColor,
-                outlineColor: outlineColor,
-                outlineWidth: outlineWidth,
+                position: x1 + y1 + transform.w,
+                foregroundColor: style.foreground,
+                outlineColor: style.outline,
+                outlineWidth: style.width,
                 textureCoordinate: Vector2(textureCoordinates.x, textureCoordinates.y),
                 textureIndex: textureIndex
             )
@@ -658,6 +689,7 @@ public struct UITessellator {
                 }
 
                 let vertexOffset = UInt32(vertices.count)
+                vertices.reserveCapacity(vertices.count + polygon.count)
                 for point in polygon {
                     let position: Vector4
                     if clipPolygons == nil {
@@ -674,7 +706,12 @@ public struct UITessellator {
                         )
                     )
                 }
-                indices.append(contentsOf: polygonIndices.map { $0 + vertexOffset })
+                if vertexOffset == 0 {
+                    indices = polygonIndices
+                } else {
+                    indices.reserveCapacity(indices.count + polygonIndices.count)
+                    for index in polygonIndices { indices.append(index + vertexOffset) }
+                }
             }
         }
 
@@ -1303,19 +1340,16 @@ public struct UITessellator {
         }
 
         func finishCurrentSubpath(closed: Bool) {
-            defer {
-                currentSubpath.removeAll(keepingCapacity: true)
-                currentPoint = nil
+            // appendPoint has already removed consecutive duplicates. Only the
+            // closing segment can repeat the first vertex.
+            if closed, let first = currentSubpath.first, let last = currentSubpath.last, arePointsEqual(first, last) {
+                currentSubpath.removeLast()
             }
-
-            guard closed else {
-                return
+            if closed, currentSubpath.count >= 3 {
+                closedSubpaths.append(currentSubpath)
             }
-
-            let polygon = normalizedPolygon(currentSubpath)
-            if polygon.count >= 3 {
-                closedSubpaths.append(polygon)
-            }
+            currentSubpath = []
+            currentPoint = nil
         }
 
         path.forEach { element in
@@ -1373,21 +1407,23 @@ public struct UITessellator {
         return closedSubpaths
     }
 
-    private func normalizedPolygon(_ points: [Vector2]) -> [Vector2] {
-        var normalized: [Vector2] = []
-
-        for point in points {
-            if let last = normalized.last, arePointsEqual(last, point) {
-                continue
+    /// With a strictly convex boundary, ear clipping always removes vertex zero.
+    /// A fan rooted at the last vertex produces those same triangles in linear time.
+    /// Check the turns and the sweep from the first ray, since a self-intersecting
+    /// star can have consistent local turns while winding around the origin twice.
+    private func supportsConvexFan(_ points: [Vector2], counterClockwise: Bool) -> Bool {
+        let last = points.count - 1
+        let root = points[last]
+        for index in 1..<last {
+            let previous = points[index - 1]
+            let point = points[index]
+            guard isConvex(a: root, b: previous, c: point, isCounterClockwise: counterClockwise),
+                isConvex(a: previous, b: point, c: points[index + 1], isCounterClockwise: counterClockwise),
+                isConvex(a: root, b: points[0], c: point, isCounterClockwise: counterClockwise) else {
+                return false
             }
-            normalized.append(point)
         }
-
-        if let first = normalized.first, let last = normalized.last, arePointsEqual(first, last) {
-            normalized.removeLast()
-        }
-
-        return normalized
+        return true
     }
 
     private func triangulatePolygon(_ polygon: [Vector2]) -> [UInt32] {
@@ -1396,8 +1432,22 @@ public struct UITessellator {
         }
 
         let isCounterClockwise = signedArea(of: polygon) >= 0
-        var remainingIndices = Array(polygon.indices)
         var triangleIndices: [UInt32] = []
+        triangleIndices.reserveCapacity(3 * (polygon.count - 2))
+        if polygon.count > 3, supportsConvexFan(polygon, counterClockwise: isCounterClockwise) {
+            let last = UInt32(polygon.count - 1)
+            for index in 0..<(last - 2) {
+                triangleIndices.append(last)
+                triangleIndices.append(index)
+                triangleIndices.append(index + 1)
+            }
+            triangleIndices.append(last - 2)
+            triangleIndices.append(last - 1)
+            triangleIndices.append(last)
+            return triangleIndices
+        }
+
+        var remainingIndices = Array(polygon.indices)
         var guardCounter = 0
         let maxIterations = polygon.count * polygon.count
 
@@ -1470,11 +1520,12 @@ public struct UITessellator {
             return 0
         }
 
+        // Subtract a local origin first. At large document coordinates the
+        // products of absolute positions can round a tiny clockwise area to zero.
         var area: Float = 0
-        for index in polygon.indices {
-            let nextIndex = (index + 1) % polygon.count
-            area += polygon[index].x * polygon[nextIndex].y
-            area -= polygon[nextIndex].x * polygon[index].y
+        let origin = polygon[0]
+        for index in 2..<polygon.count {
+            area += crossProduct(a: origin, b: polygon[index - 1], c: polygon[index])
         }
         return area * 0.5
     }

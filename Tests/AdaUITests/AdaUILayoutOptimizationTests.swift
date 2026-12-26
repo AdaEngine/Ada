@@ -932,10 +932,10 @@ private struct InspectorLikeView: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(model.selection.uppercased())
             section {
-                let _ = counter.recordGeometryBuild(size: .zero)
-                let _ = model.lastRenderedSelection = model.selection
-                let _ = model.lastRenderedDetail = model.detail
-                ForEach(0..<3, id: \.self) { index in
+                counter.recordGeometryBuild(size: .zero)
+                model.lastRenderedSelection = model.selection
+                model.lastRenderedDetail = model.detail
+                return ForEach(0..<3, id: \.self) { index in
                     Text("\(model.selection) \(index)")
                 }
             }
@@ -1098,8 +1098,8 @@ private struct StableSizeStateLeaf: View {
     @State private var value = 0
 
     var body: some View {
-        let _ = recorder.record(value: value, binding: $value)
-        CountingFixedView(counter: counter, size: Size(width: 80, height: 30))
+        recorder.record(value: value, binding: $value)
+        return CountingFixedView(counter: counter, size: Size(width: 80, height: 30))
             .accessibilityIdentifier("stable-state-leaf")
     }
 }
@@ -1112,8 +1112,8 @@ private struct AnimatedSelectionList: View {
     @State private var selection = 0
 
     var body: some View {
-        let _ = recorder.record(value: selection, binding: $selection)
-        VStack(spacing: 0) {
+        recorder.record(value: selection, binding: $selection)
+        return VStack(spacing: 0) {
             ForEach(0..<4, id: \.self) { _ in
                 HStack(spacing: 0) {
                     CountingFixedView(counter: rowCounter, size: Size(width: 120, height: 20))
@@ -1133,8 +1133,8 @@ private struct StableRowsSelectionList: View {
     @State private var selection = 0
 
     var body: some View {
-        let _ = recorder.record(value: selection, binding: $selection)
-        VStack(spacing: 0) {
+        recorder.record(value: selection, binding: $selection)
+        return VStack(spacing: 0) {
             ForEach(0..<6, id: \.self) { index in
                 HStack(spacing: 4) {
                     StableLeafView(counter: rowCounter, size: Size(width: 120, height: index == 2 && selection == 2 ? 50 : 20))
@@ -1158,8 +1158,8 @@ private struct GeometryReaderStateHost: View {
     @State private var value = 0
 
     var body: some View {
-        let _ = recorder.record(value: value, binding: $value)
-        GeometryReader { _ in
+        recorder.record(value: value, binding: $value)
+        return GeometryReader { _ in
             VStack(spacing: 0) {
                 EnvironmentCountingLeaf(counter: counter)
             }
@@ -1205,8 +1205,8 @@ private struct StableDecoratedRowsList: View {
     @State private var selection = 0
 
     var body: some View {
-        let _ = recorder.record(value: selection, binding: $selection)
-        VStack(spacing: 0) {
+        recorder.record(value: selection, binding: $selection)
+        return VStack(spacing: 0) {
             ForEach(0..<6, id: \.self) { _ in
                 StableDecoratedRow(counter: rowCounter)
             }
@@ -1240,8 +1240,8 @@ private struct StableRowsTextLabel: View {
     @State private var value = 0
 
     var body: some View {
-        let _ = recorder.record(value: value, binding: $value)
-        VStack(spacing: 0) {
+        recorder.record(value: value, binding: $value)
+        return VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Text(value == 0 ? "Short" : "A considerably longer label")
                     .accessibilityIdentifier("stable-rows-label")
@@ -1304,7 +1304,7 @@ private struct StableSizeSwappingStateLeaf: View {
     @State private var value = 0
 
     var body: some View {
-        let _ = recorder.record(value: value, binding: $value)
+        let _: Void = recorder.record(value: value, binding: $value)
         if value == 0 {
             CountingFixedView(counter: counter, size: Size(width: 80, height: 30))
                 .accessibilityIdentifier("stable-swap-a")
@@ -1321,8 +1321,8 @@ private struct StableSizeObservableLeaf: View {
     let counter: LayoutOptimizationCounter
 
     var body: some View {
-        let _ = recorder.record(value: model.value)
-        VStack(spacing: 0) {
+        recorder.record(value: model.value)
+        return VStack(spacing: 0) {
             CountingFixedView(counter: counter, size: Size(width: 80, height: 30))
                 .accessibilityIdentifier("stable-observable-leaf")
         }
@@ -1517,8 +1517,8 @@ private struct ErasedLayoutRoot: View {
     }
 
     var body: some View {
-        let _ = model.title
-        layout {
+        _ = model.title
+        return layout {
             CountingFixedView(counter: counter, size: Size(width: 10, height: 10))
                 .accessibilityIdentifier("erased-leading")
             CountingFixedView(counter: counter, size: Size(width: 10, height: 10))

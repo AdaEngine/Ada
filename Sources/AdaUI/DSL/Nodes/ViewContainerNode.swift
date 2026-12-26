@@ -17,7 +17,9 @@ import Observation
 ///
 /// When view did notify about changes, this container calls ``invalidateContent`` method to update it child and merge them if exists.
 class ViewContainerNode: ViewNode {
-    var nodes: [ViewNode]
+    var nodes: [ViewNode] {
+        didSet { invalidateCaptionContainment() }
+    }
 
     /// Virtual container nodes used to move their child from this nodes to another.
     var isVirtual: Bool = false
@@ -107,7 +109,11 @@ class ViewContainerNode: ViewNode {
         UILayoutDebugCounters.recordRebuild()
         let observationRevision = beginContentObservation()
         let stall = Self.observationTrackingDepth == 0 ? PerformanceStallProbe.begin() : nil
-        defer { if stall != nil { PerformanceStallProbe.end("UI.InvalidateContent.\(String(describing: type(of: content)).prefix(400))", since: stall) } }
+        defer {
+            if stall != nil {
+                PerformanceStallProbe.end("UI.InvalidateContent.\(UIInspectionTypeName.stallLabel(for: content))", since: stall)
+            }
+        }
         Self.observationTrackingDepth += 1
         let sink = ContentObservationSink(node: self, revision: observationRevision)
         contentObservationSink = sink
@@ -468,6 +474,10 @@ class ViewContainerNode: ViewNode {
         }
     }
 
+    /// A mounted clock or state store must evaluate its own builder even if the
+    /// incoming node has already evaluated a temporary copy.
+    var buildsFromMountedState: Bool { stateContainer != nil }
+
     /// Stateful subclasses can keep a builder tied to their mounted runtime state.
     func updateContentBuilder(from container: ViewContainerNode) {
         body = container.body
@@ -481,7 +491,7 @@ class ViewContainerNode: ViewNode {
         }
 
         updateContentBuilder(from: container)
-        if self.stateContainer != nil || container.nodes.isEmpty {
+        if buildsFromMountedState || container.nodes.isEmpty {
             if Self.isLayoutPropagationSuppressed {
                 self.invalidateContent(propagateLayout: false)
             } else {

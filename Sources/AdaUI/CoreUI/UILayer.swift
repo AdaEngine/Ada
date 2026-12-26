@@ -14,7 +14,7 @@ open class UILayer {
     private static let idGenerator = ManagedAtomic<UInt64>(1)
     let id: UInt64 = idGenerator.loadThenWrappingIncrement(ordering: .relaxed)
 
-    private var cachedCommands: [UIGraphicsContext.DrawCommand]?
+    private var cachedCommands: UIGraphicsContext.Recording?
     private var cachedCommandsVersion: UInt64 = 0
     private var cachedCommandsTransform: Transform3D?
     private var cachedCommandsOpacity: Float = 1
@@ -73,8 +73,8 @@ open class UILayer {
         transform: Transform3D,
         opacity: Float,
         allowsLayerCaching: Bool
-    ) -> (commands: [UIGraphicsContext.DrawCommand], version: UInt64, cacheable: Bool) {
-        if allowsLayerCaching, let cachedCommands,
+    ) -> (commands: UIGraphicsContext.Recording, version: UInt64, cacheable: Bool) {
+        if allowsLayerCaching, allowsCaching, let cachedCommands,
             cachedCommandsVersion == commandVersion,
             cachedCommandsTransform == transform,
             cachedCommandsOpacity == opacity,
@@ -95,8 +95,8 @@ open class UILayer {
         layerContext.environment = environment
         self.drawBlock(&layerContext, self.frame.size)
         layerContext.commitDraw()
-        let recordedCommands = layerContext.getDrawCommands()
-        let cacheable = allowsLayerCaching && allowsCaching && !containsNestedLayers(in: recordedCommands)
+        let recordedCommands = layerContext.commandQueue.snapshot()
+        let cacheable = allowsLayerCaching && allowsCaching && !recordedCommands.hasLayers
         if cacheable {
             self.cachedCommands = recordedCommands
             self.cachedCommandsVersion = commandVersion
@@ -110,14 +110,5 @@ open class UILayer {
             self.cachedCommandsEnvironment = nil
         }
         return (recordedCommands, commandVersion, cacheable)
-    }
-
-    private func containsNestedLayers(in commands: [UIGraphicsContext.DrawCommand]) -> Bool {
-        commands.contains { command in
-            if case .beginLayer = command {
-                return true
-            }
-            return false
-        }
     }
 }

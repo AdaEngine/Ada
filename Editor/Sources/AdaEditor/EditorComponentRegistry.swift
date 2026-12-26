@@ -851,7 +851,46 @@ extension EditorComponentRegistry {
 
 enum EditorComponentPayloadDecoder {
     static func decode(_ type: Decodable.Type, payload: EditorComponentPayload) throws -> Any {
-        try DynamicDecodableValue.decode(type, from: normalizedData(payload))
+        if type == Transform.self, let transform = transform(payload) {
+            return transform
+        }
+        return try decodeValue(type, payload: payload)
+    }
+
+    /// The common scene representation stores ten numeric components in three
+    /// arrays. Avoid constructing a second object graph and a JSON buffer for
+    /// each entity. All other shapes still go through the component decoder.
+    private static func transform(_ payload: EditorComponentPayload) -> Transform? {
+        guard payload.count == 3,
+              let position = vector(payload["position"]),
+              let scale = vector(payload["scale"]),
+              case let .array(rotation) = payload["rotation"], rotation.count == 4,
+              let x = scalar(rotation[0]), let y = scalar(rotation[1]),
+              let z = scalar(rotation[2]), let w = scalar(rotation[3]) else { return nil }
+        return Transform(rotation: Quat(x: x, y: y, z: z, w: w), scale: scale, position: position)
+    }
+
+    private static func vector(_ value: EditorSceneValue?) -> Vector3? {
+        guard case let .array(values) = value, values.count == 3,
+              let x = scalar(values[0]), let y = scalar(values[1]), let z = scalar(values[2]) else { return nil }
+        return Vector3(x, y, z)
+    }
+
+    private static func scalar(_ value: EditorSceneValue) -> Float? {
+        switch value {
+        case let .int(number):
+            return Float(number)
+        case let .uint(number):
+            return Float(number)
+        case let .double(number):
+            let scalar = Float(number)
+            guard scalar.isFinite, scalar != 0 || number == 0 else {
+                return nil
+            }
+            return scalar
+        default:
+            return nil
+        }
     }
 
     static func decodeValue<T: Decodable>(_ type: T.Type, payload: EditorComponentPayload) throws -> T {
@@ -881,27 +920,6 @@ enum EditorComponentPayloadDecoder {
         default:
             return value
         }
-    }
-}
-
-private struct DynamicDecodableValue: Decodable {
-    nonisolated(unsafe) private static var type: Decodable.Type?
-    let value: Any
-
-    static func decode(_ type: Decodable.Type, from data: Data) throws -> Any {
-        self.type = type
-        defer { self.type = nil }
-        return try JSONDecoder().decode(Self.self, from: data).value
-    }
-
-    init(from decoder: Decoder) throws {
-        guard let type = Self.type else {
-            throw DecodingError.dataCorrupted(
-                DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Missing dynamic component type")
-            )
-        }
-
-        self.value = try type.init(from: decoder)
     }
 }
 

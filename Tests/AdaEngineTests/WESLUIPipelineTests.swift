@@ -76,3 +76,33 @@ struct WESLUIPipelineTests {
         #expect(bindings.samplers.isEmpty)
     }
 }
+
+#if os(macOS) || os(Windows) || os(Linux)
+extension Render3DGPUTests {
+    @Test("Independent Studio worlds share compiled built-ins and own their mutable shader state",
+          .enabled(if: GoldenFrame.activeBackend == .saga))
+    static func reusableBuiltinStages() throws {
+        unsafe RenderEngine.configurations.preferredBackend = .saga
+        try RenderEngine.setupRenderEngine()
+        let first = try #require(CorePipelineShaders.loadRequiredBuiltin("quad").asset)
+        let quad = try #require(first.getShader(for: .fragment))
+        let compiled = try #require(quad.compiledShader)
+        let circle = try #require(CorePipelineShaders.loadRequiredBuiltin("circle").asset.getShader(for: .fragment))
+        #expect(circle.compiledShader !== compiled)
+
+        let second = try #require(CorePipelineShaders.loadRequiredBuiltin("quad").asset)
+        let other = try #require(second.getShader(for: .fragment))
+        #expect(second !== first)
+        #expect(other !== quad)
+        #expect(other.compiledShader === compiled)
+        #expect(other.reflectionData.descriptorSets.first?.sampledImages[0] != nil)
+
+        first.addShader(circle, for: .fragment)
+        try other.recompile()
+        let third = try #require(CorePipelineShaders.loadRequiredBuiltin("quad").asset.getShader(for: .fragment))
+        #expect(third !== other)
+        #expect(third.compiledShader === compiled)
+        #expect(third.source == quad.source)
+    }
+}
+#endif

@@ -67,12 +67,14 @@ struct EditorProjectSidebar: View {
     var onRevealActiveFile: (() -> Void)?
     var isRevealActiveFileEnabled = false
 
+    @State private var rowActions = EditorProjectRowActions()
     @Environment(\.metrics) private var metrics
     @Environment(\.theme) private var theme
     private var compact: Bool { AdaEngineStyleLayoutSpec.usesCompactWorkspace }
 
     var body: some View {
-        ZStack(anchor: .topLeading) {
+        rowActions.update(from: self)
+        return ZStack(anchor: .topLeading) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: compact ? 4 : 8) {
                     Button(action: {
@@ -152,11 +154,11 @@ struct EditorProjectSidebar: View {
                                         .foregroundColor(theme.editorColors.muted)
                                         .padding(8)
                                 }
-                                EditorProjectTreeRows(items: viewModel.visibleItems, order: viewModel.displayedItemOrder, rowHeight: rowHeight, onSettled: {
+                                EditorProjectTreeRows(model: viewModel, items: viewModel.visibleItems, order: viewModel.displayedItemOrder, rowHeight: rowHeight, onSettled: {
                                     if let id = viewModel.revealedItemID { proxy.scrollTo(id, anchor: .center) }
                                 }) { item in
-                                    AnyView(EditorProjectTreeSelectionRow(item: item, selection: viewModel.rowSelection(for: item)) { current in
-                                        projectTreeRow(current)
+                                    AnyView(EditorProjectTreeSelectionRow(item: item, selection: viewModel.rowSelection(for: item)) { [viewModel, rowActions] current in
+                                        EditorProjectItemRow(item: current, viewModel: viewModel, actions: rowActions)
                                     })
                                 }
                                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -281,7 +283,47 @@ struct EditorProjectSidebar: View {
             .accessibilityIdentifier("AdaEditor.ProjectTree.Background")
     }
 
-    private func projectTreeRow(_ item: EditorProjectSidebarViewModel.Item) -> some View {
+    private var rowHeight: Float { compact ? EditorAppearanceSettings.shared.treeSize.rowHeight : 26 }
+}
+
+/// Kept by the mounted sidebar. Retained rows must dispatch to the latest owner,
+/// without keeping an earlier sidebar (and its document callbacks) alive.
+@MainActor
+private final class EditorProjectRowActions {
+    typealias Item = EditorProjectSidebarViewModel.Item
+
+    var onOpenItem: (Item) -> Void = { _ in }
+    var onOpenRawItem: (Item) -> Void = { _ in }
+    var onNewFile: (EditorNewFileKind?) -> Void = { _ in }
+    var onRevealItem: (Item) -> Void = { _ in }
+    var onOpenInDefaultApplication: (Item) -> Void = { _ in }
+    var onOpenInTerminal: (Item) -> Void = { _ in }
+    var onFindInFolder: (Item) -> Void = { _ in }
+    var onCopyPath: (Item, Bool) -> Void = { _, _ in }
+    var onDeleteItem: (Item) -> Void = { _ in }
+
+    func update(from sidebar: EditorProjectSidebar) {
+        onOpenItem = sidebar.onOpenItem
+        onOpenRawItem = sidebar.onOpenRawItem
+        onNewFile = sidebar.onNewFile
+        onRevealItem = sidebar.onRevealItem
+        onOpenInDefaultApplication = sidebar.onOpenInDefaultApplication
+        onOpenInTerminal = sidebar.onOpenInTerminal
+        onFindInFolder = sidebar.onFindInFolder
+        onCopyPath = sidebar.onCopyPath
+        onDeleteItem = sidebar.onDeleteItem
+    }
+}
+
+private struct EditorProjectItemRow: View {
+    let item: EditorProjectSidebarViewModel.Item
+    let viewModel: EditorProjectSidebarViewModel
+    let actions: EditorProjectRowActions
+
+    @Environment(\.theme) private var theme
+    private var compact: Bool { AdaEngineStyleLayoutSpec.usesCompactWorkspace }
+
+    var body: some View {
         EditorHoverRow { isHovered in
             projectTreeRowContent(item, isHovered: isHovered)
         }
@@ -293,7 +335,7 @@ struct EditorProjectSidebar: View {
             if isSwiftTargetFolder {
                 viewModel.toggleFolder(item)
             } else {
-                onOpenItem(item)
+                actions.onOpenItem(item)
             }
         }) {
             HStack(spacing: 6) {
@@ -347,37 +389,37 @@ struct EditorProjectSidebar: View {
                     viewModel.toggleFolder(item)
                 }
             } else {
-                newFileAction
+                Button(L10n.text("New…")) { actions.onNewFile(nil) }
                 ContextMenuOption(
                     item.isFolder ? L10n.tr(viewModel.isCollapsed(item) ? "Expand" : "Collapse") : L10n.tr("Open"),
                     symbol: AdaEditorMaterialSymbolFont.menuSymbol(item.isFolder ? "\u{E2C8}" : "\u{E89E}")
-                ) { onOpenItem(item) }
+                ) { actions.onOpenItem(item) }
                 if item.kind == .scene {
                     Button(L10n.text("Open as Raw")) {
-                        onOpenRawItem(item)
+                        actions.onOpenRawItem(item)
                     }
                 }
                 Divider()
                 Button(L10n.text("Reveal in Finder")) {
-                    onRevealItem(item)
+                    actions.onRevealItem(item)
                 }
                 if !item.isFolder {
                     Button(L10n.text("Open in Default App")) {
-                        onOpenInDefaultApplication(item)
+                        actions.onOpenInDefaultApplication(item)
                     }
                 }
                 Button(L10n.text("Open in Terminal")) {
-                    onOpenInTerminal(item)
+                    actions.onOpenInTerminal(item)
                 }
                 Button(L10n.text("Find in Folder...")) {
-                    onFindInFolder(item)
+                    actions.onFindInFolder(item)
                 }
                 Divider()
                 Button(L10n.text("Copy Path")) {
-                    onCopyPath(item, false)
+                    actions.onCopyPath(item, false)
                 }
                 Button(L10n.text("Copy Relative Path")) {
-                    onCopyPath(item, true)
+                    actions.onCopyPath(item, true)
                 }
                 if item.isFolder {
                     Divider()
@@ -390,7 +432,7 @@ struct EditorProjectSidebar: View {
                 }
                 Divider()
                 Button(L10n.text("Delete"), role: .destructive) {
-                    onDeleteItem(item)
+                    actions.onDeleteItem(item)
                 }
             }
         }

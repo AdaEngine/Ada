@@ -9,6 +9,25 @@ import Foundation
 /// context-descriptor ABI (flags, relative parent, relative name), with bounded walks.
 /// See swift/docs/ABI/TypeMetadata.rst and swift/include/swift/Runtime/Metadata.h.
 enum UIInspectionTypeName {
+    /// A trace only needs a compact, unqualified label. Truncating a reflected
+    /// string after interpolation would first expand the entire generic tree.
+    static func stallLabel(of type: Any.Type) -> String {
+        let name = name(of: type)
+        guard let separator = name.lastIndex(of: ".") else {
+            return name
+        }
+        return String(name[name.index(after: separator)...])
+    }
+
+    /// Keep the leading view recognizable in existing toolbar traces.
+    @MainActor
+    static func stallLabel(for view: any View) -> String {
+        if let tuple = view as? any AnyViewTuple, let first = tuple.firstElementType {
+            return "ViewTuple<(\(stallLabel(of: first)), …)>"
+        }
+        return stallLabel(of: type(of: view))
+    }
+
     static func name(of type: Any.Type) -> String {
         guard let descriptor = unsafe contextDescriptor(type) else {
             return "Unknown"

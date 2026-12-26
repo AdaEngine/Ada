@@ -316,13 +316,23 @@ public struct UIDrawPass: DrawPass {
         view: Entity,
         item: UITransparentRenderItem
     ) throws {
-        let uiDrawData = item.drawData
+        try render(with: renderEncoder, world: world, view: view, item: item, data: item.drawData)
+    }
+
+    private func render(
+        with renderEncoder: RenderCommandEncoder,
+        world: World,
+        view: Entity,
+        item: borrowing UITransparentRenderItem,
+        data uiDrawData: borrowing UIDrawData
+    ) throws {
+        let isOverlay = item.isWindowOverlay
         let panel = item.windowId.flatMap { world.getResource(SpatialUITargets.self)?.textures[$0] }
         let renderBounds = panel.map { Rect(x: 0, y: 0, width: Float($0.width), height: Float($0.height)) }
-            ?? resolveRenderBounds(world: world, view: view, windowOutput: item.isWindowOverlay)
-        let viewportOrigin = item.isWindowOverlay ? .zero : resolveViewportOrigin(world: world, view: view)
+            ?? resolveRenderBounds(world: world, view: view, windowOutput: isOverlay)
+        let viewportOrigin = isOverlay ? .zero : resolveViewportOrigin(world: world, view: view)
         let clipScale = panel.map { Vector2($0.scaleFactor, $0.scaleFactor) }
-            ?? (item.isWindowOverlay ? .one : world.get(Camera.self, from: view.id).map(Self.clipScale(for:)) ?? .one)
+            ?? (isOverlay ? .one : world.get(Camera.self, from: view.id).map(Self.clipScale(for:)) ?? .one)
 
         switch resolveScissorDecision(
             clipRect: uiDrawData.clipRect,

@@ -84,16 +84,18 @@ public struct UIGraphicsContext: Sendable {
     /// - Parameter x: The amount to move in the horizontal direction.
     /// - Parameter y: The amount to move in the vertical direction.
     public mutating func translateBy(x: Float, y: Float) {
-        let translationMatrix = Transform3D(translation: [x, y, 0])
-        self.transform = self.transform * translationMatrix
+        guard x != 0 || y != 0 else {
+            return
+        }
+        transform.w = transform.x * x + transform.y * y + transform.w
     }
 
     /// Scales subsequent drawing operations by an amount in each dimension.
     /// - Parameter x: The amount to scale in the horizontal direction.
     /// - Parameter y: The amount to scale in the vertical direction.
     public mutating func scaleBy(x: Float, y: Float) {
-        let scaleMatrix = Transform3D(scale: [x, y, 1])
-        self.transform = self.transform * scaleMatrix
+        if x != 1 { transform.x = transform.x * x }
+        if y != 1 { transform.y = transform.y * y }
     }
 
     /// Rotates subsequent drawing operations by an angle.
@@ -120,13 +122,13 @@ public struct UIGraphicsContext: Sendable {
 
     /// Paints the area contained within the provided rectangle, using the passed color and texture.
     public func drawRect(_ rect: Rect, texture: Texture2D? = nil, color: Color) {
-        let transform = self.transform * rect.toTransform3D
+        let transform = rect.quadTransform(in: self.transform)
         self.commandQueue.push(.drawQuad(transform: transform, texture: texture, color: applyOpacityIfNeeded(color)))
     }
 
     /// Paints the provided rectangle using a reflected UI shader material.
     public func drawShaderEffect(_ rect: Rect, material: Material) {
-        let transform = self.transform * rect.toTransform3D
+        let transform = rect.quadTransform(in: self.transform)
         self.commandQueue.push(.drawShaderEffect(transform: transform, material: material))
     }
 
@@ -136,7 +138,7 @@ public struct UIGraphicsContext: Sendable {
         color: Color,
         thickness: Float = 1
     ) {
-        let transform = self.transform * rect.toTransform3D
+        let transform = rect.quadTransform(in: self.transform)
         self.commandQueue.push(
             .drawCircle(
                 transform: transform,
@@ -149,7 +151,7 @@ public struct UIGraphicsContext: Sendable {
 
     /// Paints the area contained within the provided rectangle, using the passed linear gradient.
     func drawLinearGradient(_ gradient: ResolvedLinearGradient, in rect: Rect) {
-        let transform = self.transform * rect.toTransform3D
+        let transform = rect.quadTransform(in: self.transform)
         self.commandQueue.push(
             .drawLinearGradient(
                 transform: transform,
@@ -178,7 +180,7 @@ public struct UIGraphicsContext: Sendable {
 
     /// Draws text into the graphics context.
     public func drawText(in rect: Rect, from textLayout: TextLayoutManager) {
-        let transform = self.transform * rect.toTransform3D
+        let transform = rect.quadTransform(in: self.transform)
         self.commandQueue.push(
             .drawText(
                 textLayout: textLayout,
@@ -193,7 +195,7 @@ public struct UIGraphicsContext: Sendable {
         let layout = TextLayoutManager()
         layout.setTextContainer(TextContainer(text: text))
         layout.fitToSize(rect.size)
-        let transform = self.transform * rect.toTransform3D
+        let transform = rect.quadTransform(in: self.transform)
         self.commandQueue.push(.drawText(textLayout: layout, transform: transform, opacity: self.opacity))
     }
 
@@ -279,6 +281,19 @@ public struct UIGraphicsContext: Sendable {
     /// - Returns: `false` when the transformed rectangle is not axis-aligned and
     ///   therefore cannot be represented by a GPU scissor rectangle.
     mutating func pushTransformedClipRect(_ rect: Rect) -> Bool {
+        if transform.x.y == 0 && transform.y.x == 0 {
+            // Unrotated clips are common on every panel, scroll view and
+            // text field. Project just the two extrema, including mirrors.
+            let left = transform.x.x * rect.minX + transform.w.x
+            let right = transform.x.x * rect.maxX + transform.w.x
+            let top = transform.y.y * rect.minY - transform.w.y
+            let bottom = transform.y.y * rect.maxY - transform.w.y
+            guard left.isFinite, right.isFinite, top.isFinite, bottom.isFinite else {
+                return false
+            }
+            pushClipRect(Rect(x: min(left, right), y: min(top, bottom), width: abs(right - left), height: abs(bottom - top)))
+            return true
+        }
         let corners = [
             Vector4(rect.minX, -rect.minY, 0, 1),
             Vector4(rect.maxX, -rect.minY, 0, 1),
@@ -351,10 +366,17 @@ public struct UIGraphicsContext: Sendable {
 
 extension Rect {
     var toTransform3D: Transform3D {
+        quadTransform(in: .identity)
+    }
+
+    /// Post-multiply by the rectangle's local translation and scale. The
+    /// parent's basis can include rotation, shear and perspective.
+    func quadTransform(in parent: Transform3D) -> Transform3D {
         Transform3D(
-            translation: [self.midX, -self.midY, 0],
-            rotation: .identity,
-            scale: [self.size.width, self.size.height, 1]
+            parent.x * width,
+            parent.y * height,
+            parent.z,
+            parent.x * midX + parent.y * -midY + parent.w
         )
     }
 }
@@ -363,18 +385,98 @@ extension UIGraphicsContext {
     /// Returns recorded draw commands.
     /// Use it for tesselation.
     public func getDrawCommands() -> [DrawCommand] {
-        self.commandQueue.snapshot()
+        self.commandQueue.snapshot().flattened()
+    }
+
+    /// Immutable layer and text snapshots can be replayed without copying
+    /// individual glyphs into the surrounding command stream.
+    struct Recording: Sendable {
+        private struct Insertion: Sendable {
+            enum Content: Sendable {
+                case layer(id: UInt64, version: UInt64, cacheable: Bool, contents: Recording)
+                case text(TextRun, Transform3D, Float)
+            }
+            let offset: Int
+            let content: Content
+        }
+
+        var commands: [DrawCommand] = []
+        private var insertions: [Insertion] = []
+        private var nestedCount = 0
+
+        var hasLayers: Bool {
+            insertions.contains { insertion in
+                if case .layer = insertion.content {
+                    return true
+                }
+                return false
+            } || commands.contains { command in
+                if case .beginLayer = command {
+                    return true
+                }
+                return false
+            }
+        }
+
+        mutating func appendLayer(id: UInt64, version: UInt64, cacheable: Bool, contents: Self) {
+            insertions.append(Insertion(offset: commands.count, content: .layer(id: id, version: version, cacheable: cacheable, contents: contents)))
+            nestedCount += contents.commands.count + contents.nestedCount + 2
+        }
+
+        mutating func appendRun(_ run: TextRun, transform: Transform3D, opacity: Float) {
+            insertions.append(Insertion(offset: commands.count, content: .text(run, transform, opacity)))
+            nestedCount += run.endIndex - run.startIndex
+        }
+
+        func replay(_ visit: (DrawCommand) -> Bool) {
+            replay(visit) { run, transform, opacity in
+                for glyph in run { _ = visit(.drawGlyph(glyph, transform: transform, opacity: opacity)) }
+            }
+        }
+
+        /// Returning false at a layer boundary skips the cached contents.
+        /// Always balance the boundary so the parent's draw state resumes.
+        func replay(_ visit: (DrawCommand) -> Bool, runs: (TextRun, Transform3D, Float) -> Void) {
+            var start = 0
+            for insertion in insertions {
+                for command in commands[start..<insertion.offset] { _ = visit(command) }
+                switch insertion.content {
+                case let .layer(id, version, cacheable, contents):
+                    if visit(.beginLayer(id: id, version: version, cacheable: cacheable)) {
+                        contents.replay(visit, runs: runs)
+                    }
+                    _ = visit(.endLayer(id: id))
+                case let .text(run, transform, opacity):
+                    runs(run, transform, opacity)
+                }
+                start = insertion.offset
+            }
+            for command in commands[start...] { _ = visit(command) }
+        }
+
+        func flattened() -> [DrawCommand] {
+            guard !insertions.isEmpty else {
+                return commands
+            }
+            var result: [DrawCommand] = []
+            result.reserveCapacity(commands.count + nestedCount)
+            replay { command in
+                result.append(command)
+                return true
+            }
+            return result
+        }
     }
 
     /// Thread-safe draw command buffer used by Sendable graphics contexts.
     final class CommandQueue: @unchecked Sendable {
         private let lock = NSLock()
-        private var commands: [DrawCommand] = []
+        private var recording = Recording()
 
         func push(_ command: DrawCommand) {
             lock.lock()
             defer { lock.unlock() }
-            commands.append(command)
+            recording.commands.append(command)
         }
 
         func pushGlyphs(_ run: TextRun, transform: Transform3D, opacity: Float) {
@@ -383,30 +485,25 @@ extension UIGraphicsContext {
             }
             lock.lock()
             defer { lock.unlock() }
-            for glyph in run {
-                commands.append(.drawGlyph(glyph, transform: transform, opacity: opacity))
-            }
+            recording.appendRun(run, transform: transform, opacity: opacity)
         }
 
         func push(contentsOf newCommands: [DrawCommand]) {
             lock.lock()
             defer { lock.unlock() }
-            commands.append(contentsOf: newCommands)
+            recording.commands.append(contentsOf: newCommands)
         }
 
-        func pushLayer(id: UInt64, version: UInt64, cacheable: Bool, commands layerCommands: [DrawCommand]) {
+        func pushLayer(id: UInt64, version: UInt64, cacheable: Bool, commands layerCommands: Recording) {
             lock.lock()
             defer { lock.unlock() }
-            commands.reserveCapacity(commands.count + layerCommands.count + 2)
-            commands.append(.beginLayer(id: id, version: version, cacheable: cacheable))
-            commands.append(contentsOf: layerCommands)
-            commands.append(.endLayer(id: id))
+            recording.appendLayer(id: id, version: version, cacheable: cacheable, contents: layerCommands)
         }
 
-        func snapshot() -> [DrawCommand] {
+        func snapshot() -> Recording {
             lock.lock()
             defer { lock.unlock() }
-            return commands
+            return recording
         }
     }
 

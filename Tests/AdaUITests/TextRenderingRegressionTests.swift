@@ -21,6 +21,52 @@ struct TextRenderingRegressionTests {
         try Application.prepareForTest()
     }
 
+    @Test("A run stays compact in a layer and expands in paint order only for inspection")
+    func compactRunRecording() throws {
+        let layout = TextLayoutManager()
+        layout.setTextContainer(TextContainer(text: AttributedText("Assets/Scenes/Main.ascn")))
+        layout.fitToSize(Size(width: 620, height: 60))
+        let run = try #require(layout.textLines.first?.first)
+        let count = run.count
+        try #require(count > 3)
+        var context = UIGraphicsContext()
+        let layer = UILayer(frame: Rect(x: 0, y: 0, width: 120, height: 20)) { group, _ in
+            group.draw(run)
+        }
+        context.draw(run)
+        let before = context.commandQueue.snapshot()
+        #expect(before.commands.count <= 1)
+        #expect(!before.hasLayers)
+        context.translateBy(x: 12, y: -3)
+        layer.drawLayer(in: context)
+        context.drawRect(.zero, color: .green)
+        context.draw(run)
+        let recording = context.commandQueue.snapshot()
+        #expect(recording.commands.count <= 3)
+        let commands = context.getDrawCommands()
+        try #require(commands.count == count * 3 + 4)
+        guard case .beginLayer(_, _, true) = commands[count],
+            case .commit = commands[2 * count + 1],
+            case .endLayer = commands[2 * count + 2],
+            case .drawQuad = commands[2 * count + 3],
+            case let .drawGlyph(_, lastTransform, _) = commands.last
+        else {
+            Issue.record("Text runs must preserve layer order and batching")
+            return
+        }
+        #expect(lastTransform == context.transform)
+        var outside = 0
+        recording.replay { command in
+            if case .drawGlyph = command { outside += 1 }
+            if case .beginLayer = command {
+                return false
+            }
+            return true
+        }
+        #expect(outside == count * 2)
+        #expect(before.flattened().count == count)
+    }
+
     @Test
     func drawingARunPreservesGlyphOrderAndContext() throws {
         let layout = TextLayoutManager()

@@ -15,6 +15,15 @@ struct UIInspectionTypeNameTests {
         #expect(name.count < 100)
     }
 
+    @MainActor
+    @Test func stallLabelsKeepIdentifiableTuplePrefixesWithoutExpandingTheirChildren() {
+        let button = Text("Play")
+        let tuple = ViewTuple(value: (button, Text("Stop")))
+        #expect(UIInspectionTypeName.stallLabel(for: tuple) == "ViewTuple<(Text, …)>")
+        #expect(UIInspectionTypeName.stallLabel(for: button) == "Text")
+        #expect(UIInspectionTypeName.stallLabel(of: Level20.self) == "GenericPair<…>")
+    }
+
     @Test func repeatedGenericArgumentsDoNotExpandExponentially() {
         // The full spelling contains millions of repeated generic argument names.
         // Inspection must name only the nominal type, not print that entire tree.

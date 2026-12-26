@@ -1,6 +1,11 @@
 import Foundation
 import Math
 
+private struct AnimationTrackTarget: Hashable {
+    let node: Int
+    let channel: AnimationLibraryTrack.Channel
+}
+
 extension AnimationLibrary {
     /// Checks portable data before saving, committing an edit, or compiling playback tracks.
     public func validate() throws(AnimationAuthoringError) {
@@ -86,14 +91,13 @@ extension AnimationLibrary {
             try validateIdentities(clip.tracks.map(\.id))
             keyCount += try validateRigTracks(clip)
             guard keyCount <= 100_000 else { throw .init(.limitExceeded, itemID: clip.id, message: "A library supports at most 100000 keys.") }
-            var targets: Set<String> = []
+            var targets = Set<AnimationTrackTarget>(minimumCapacity: clip.tracks.count)
             for track in clip.tracks {
                 guard let index = indices[track.nodeID] else {
                     throw .init(.missingTarget, itemID: track.id, message: "Track binding '\(track.nodeID)' does not exist.")
                 }
-                // Node IDs are length-delimited so channel-like suffixes cannot collide.
-                let target = "\(track.nodeID.utf8.count):\(track.nodeID):\(track.channel.rawValue)"
-                guard targets.insert(target).inserted else {
+                // Use the resolved index, including when two spellings are canonically equivalent.
+                guard targets.insert(.init(node: index, channel: track.channel)).inserted else {
                     throw .init(.invalidTrack, itemID: track.id, message: "Multiple tracks write the same node channel.")
                 }
                 let node = binding.nodes[index]
@@ -107,11 +111,13 @@ extension AnimationLibrary {
                 guard keyCount <= 100_000 else {
                     throw .init(.limitExceeded, itemID: track.id, message: "A library supports at most 100000 keys.")
                 }
-                try validateIdentities(track.keys.map(\.id))
+                var seen = Set<String>(minimumCapacity: track.keys.count)
+                var hasCurves = track.interpolation == .bezier
                 var previous: Double = -1
                 for key in track.keys {
+                    try validateIdentity(key.id, seen: &seen)
                     guard key.time.isFinite, key.time >= 0, key.time <= clip.duration, key.time > previous,
-                        key.value.count == width, key.value.allSatisfy(\.isFinite)
+                        key.value.count == width, key.value.allSatisfy({ $0.isFinite })
                     else {
                         throw .init(.invalidKey, itemID: key.id, message: "Keys need finite ordered times within the duration and correctly typed values.")
                     }
@@ -119,6 +125,8 @@ extension AnimationLibrary {
                     if track.channel == .rotation, abs(key.value.reduce(Float(0)) { $0 + $1 * $1 } - 1) >= 0.001 {
                         throw .init(.invalidKey, itemID: key.id, message: "Rotation keys need normalized XYZW quaternions.")
                     }
+                    if key.curve != nil { hasCurves = true }
+                    if key.incoming == nil && key.outgoing == nil && track.interpolation != .cubicSpline { continue }
                     for tangent in [key.incoming, key.outgoing] {
                         if let tangent {
                             guard tangent.count == width, tangent.allSatisfy(\.isFinite) else {
@@ -129,6 +137,7 @@ extension AnimationLibrary {
                         }
                     }
                 }
+                guard hasCurves else { continue }
                 curveComponents += CompiledAnimationCurves.componentCount(for: track, width: width)
                 guard curveComponents <= Self.maximumCurveComponents else {
                     throw .init(.limitExceeded, itemID: track.id, message: "Native curves support at most 500000 compiled scalar segments per library.")
@@ -180,14 +189,22 @@ extension AnimationLibrary {
     }
 
     private func validateIdentities(_ identities: [String]) throws(AnimationAuthoringError) {
-        var seen: Set<String> = []
+        var seen = Set<String>(minimumCapacity: identities.count)
         for identity in identities {
-            guard !identity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, identity.utf8.count <= 256 else {
-                throw .init(.invalidIdentity, itemID: identity, message: "IDs must be nonempty and at most 256 UTF-8 bytes.")
-            }
-            guard seen.insert(identity).inserted else {
-                throw .init(.duplicateIdentity, itemID: identity, message: "Duplicate authored ID: \(identity).")
-            }
+            try validateIdentity(identity, seen: &seen)
+        }
+    }
+
+    private func validateIdentity(_ identity: String, seen: inout Set<String>) throws(AnimationAuthoringError) {
+        // Generated IDs and UUIDs start with visible ASCII. Avoid a Foundation
+        // conversion per key while preserving Unicode whitespace handling.
+        guard identity.utf8.count <= 256, let first = identity.utf8.first,
+            (33...126).contains(first) || !identity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
+            throw .init(.invalidIdentity, itemID: identity, message: "IDs must be nonempty and at most 256 UTF-8 bytes.")
+        }
+        guard seen.insert(identity).inserted else {
+            throw .init(.duplicateIdentity, itemID: identity, message: "Duplicate authored ID: \(identity).")
         }
     }
 }

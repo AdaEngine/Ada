@@ -227,6 +227,21 @@ struct EnvironmentValuesTests {
         static let defaultValue = Tagged(id: 0, label: "")
     }
 
+    @Test("Equal local versions and partial hashes still compare the stored value")
+    func equalVersionsCheckPartialHashes() {
+        var first = EnvironmentValues()
+        first[TaggedKey.self] = Tagged(id: 5, label: "first")
+        var second = EnvironmentValues()
+        second[TaggedKey.self] = Tagged(id: 5, label: "second")
+
+        #expect(first.version == second.version)
+        #expect(first.environmentHash == second.environmentHash)
+        #expect(!first.hasEquivalentValues(as: second))
+        #expect(!first.hasSameSnapshot(as: second))
+        #expect(!first.hasEquivalentValues(as: second, ignoringKeyID: ObjectIdentifier(RefKey.self)))
+        #expect(first.hasEquivalentValues(as: second, ignoringKeyID: ObjectIdentifier(TaggedKey.self)))
+    }
+
     private struct Opaque: Sendable {
         var value: Int
     }
@@ -257,6 +272,123 @@ struct EnvironmentValuesTests {
         // Same keys and fingerprints, different versions: only `==` tells the labels apart.
         #expect(firstWithString.version != second.version)
         #expect(!firstWithString.hasEquivalentValues(as: second))
+    }
+
+    private struct MixedKey: EnvironmentKey {
+        static let defaultValue: any Sendable = 0
+    }
+
+    @Test("The order of writes and overrides does not affect a rebuilt environment")
+    func preservesKeysAcrossOverrides() {
+        var original = EnvironmentValues()
+        original[IntKey.self] = 8
+        original[StringKey.self] = "root"
+        original[TaggedKey.self] = Tagged(id: 5, label: "unchanged")
+        var changed = original
+        changed[StringKey.self] = "leaf"
+        changed[IntKey.self] = 12
+        changed[StringKey.self] = "edited"
+        var reversed = EnvironmentValues()
+        reversed[StringKey.self] = "edited"
+        reversed[IntKey.self] = 12
+        reversed[TaggedKey.self] = Tagged(id: 5, label: "unchanged")
+
+        #expect(changed.hasEquivalentValues(as: reversed))
+        #expect(reversed.hasEquivalentValues(as: changed))
+        #expect(original[StringKey.self] == "root")
+        #expect(original[IntKey.self] == 8)
+        let before = changed.version
+        changed.merge(reversed)
+        #expect(changed.version == before)
+        #expect(changed[StringKey.self] == "edited")
+
+        var action = EnvironmentValues()
+        action[ActionKey.self] = {}
+        var other = original
+        other.merge(action)
+        changed.merge(action)
+        #expect(!other.hasEquivalentValues(as: changed))
+        #expect(!other.hasChangedValues(forKeyIDs: [ObjectIdentifier(ActionKey.self)], comparedTo: changed))
+        #expect(other.hasChangedValues(forKeyIDs: [ObjectIdentifier(IntKey.self)], comparedTo: changed))
+        #expect(changed.hasEquivalentValues(as: reversed, ignoringKeyID: ObjectIdentifier(ActionKey.self)))
+    }
+
+    @Test("An existential key keeps the new value and compares equivalent numbers by value")
+    func preservesDynamicTypeAndEquality() {
+        let subscribed: Set = [ObjectIdentifier(MixedKey.self)]
+        var initial = EnvironmentValues()
+        initial[MixedKey.self] = 4
+        var rebuilt = EnvironmentValues()
+        rebuilt[MixedKey.self] = Int32(4)
+        #expect(!rebuilt.hasChangedValues(forKeyIDs: subscribed, comparedTo: initial))
+        #expect(rebuilt.hasEquivalentValues(as: initial))
+        #expect(rebuilt.hasEquivalentValues(as: initial, ignoringKeyID: ObjectIdentifier(ActionKey.self)))
+
+        var edited = initial
+        edited[MixedKey.self] = Int32(4)
+        #expect(edited.version == initial.version)
+        #expect(edited[MixedKey.self] is Int32)
+        edited.merge(initial)
+        #expect(edited.version == initial.version)
+        #expect(edited[MixedKey.self] is Int)
+        edited[MixedKey.self] = "4"
+        #expect(edited.hasChangedValues(forKeyIDs: subscribed, comparedTo: initial))
+    }
+
+    @Test("Repeatedly merging the same closure preserves its original assignment")
+    func mergeRetainsClosureIdentity() {
+        let subscribed: Set = [ObjectIdentifier(ActionKey.self)]
+        var source = EnvironmentValues()
+        source[ActionKey.self] = {}
+        var merged = EnvironmentValues()
+        merged[IntKey.self] = 1
+        merged.merge(source)
+        let previous = merged
+        merged.merge(source)
+        #expect(merged.version == previous.version)
+        #expect(!merged.hasChangedValues(forKeyIDs: subscribed, comparedTo: previous))
+        source[ActionKey.self] = {}
+        merged.merge(source)
+        #expect(merged.hasChangedValues(forKeyIDs: subscribed, comparedTo: previous))
+    }
+
+    @Test("An unrelated update preserves the assignment seen by a closure subscriber")
+    func subscriptionsKeepCopiedAssignments() {
+        var first = EnvironmentValues()
+        first[ActionKey.self] = {}
+        first[OpaqueKey.self] = Opaque(value: 2)
+        var copy = first
+        copy[IntKey.self] = 15
+        let keys: Set = [ObjectIdentifier(ActionKey.self), ObjectIdentifier(OpaqueKey.self)]
+        #expect(!copy.hasChangedValues(forKeyIDs: keys, comparedTo: first))
+        copy[ActionKey.self] = {}
+        #expect(copy.hasChangedValues(forKeyIDs: keys, comparedTo: first))
+        copy = first
+        copy[OpaqueKey.self] = Opaque(value: 2)
+        #expect(copy.hasChangedValues(forKeyIDs: keys, comparedTo: first))
+    }
+
+    @Test("Subscription checks preserve equality, identity and missing keys")
+    func compareSubscribedValues() {
+        let ref = RefObject()
+        var first = EnvironmentValues()
+        first[TaggedKey.self] = Tagged(id: 5, label: "first")
+        first[RefKey.self] = ref
+        var second = EnvironmentValues()
+        let reference: Set = [ObjectIdentifier(RefKey.self)]
+        let tagged: Set = [ObjectIdentifier(TaggedKey.self)]
+        let missing: Set = [ObjectIdentifier(StringKey.self)]
+        #expect(!second.hasChangedValues(forKeyIDs: missing, comparedTo: first))
+        #expect(second.hasChangedValues(forKeyIDs: reference, comparedTo: first))
+        second[RefKey.self] = ref
+        #expect(!second.hasChangedValues(forKeyIDs: reference, comparedTo: first))
+        second[TaggedKey.self] = Tagged(id: 5, label: "first")
+        #expect(!second.hasChangedValues(forKeyIDs: tagged, comparedTo: first))
+        second[TaggedKey.self] = Tagged(id: 5, label: "second")
+        #expect(first.environmentHash == second.environmentHash)
+        #expect(second.hasChangedValues(forKeyIDs: tagged, comparedTo: first))
+        second[RefKey.self] = RefObject()
+        #expect(second.hasChangedValues(forKeyIDs: reference, comparedTo: first))
     }
 
     @Test("a value that is neither Hashable nor a reference changes the snapshot on each assignment")

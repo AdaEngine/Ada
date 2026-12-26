@@ -23,7 +23,22 @@ class LayoutViewContainerNode: ViewContainerNode {
     private var bypassSingleChildLayout: Bool
     private var cache: AnyLayout.Cache?
     private var cacheNeedsUpdate = true
-    private var layoutPassMeasurementCache: LayoutMeasurementCache?
+    private struct PreparedSubviews {
+        let measurements: LayoutMeasurementCache
+        let elements: [LayoutSubview]
+    }
+    private var preparedSubviews: PreparedSubviews?
+    override var nodes: [ViewNode] {
+        didSet {
+            // LayoutSubview holds an unowned child. Drop the whole group with
+            // the old list, even if the new children have the same count.
+            if preparedSubviews != nil, !oldValue.elementsEqual(nodes, by: { $0 === $1 }) {
+                discardMeasurements()
+                markNeedsLayout(propagateToParent: false)
+            }
+        }
+    }
+    private var subviewMeasurementStamp: UInt64 = 0
     /// Sizes measured in earlier layout passes, valid while nothing in the subtree changed since
     /// `measuredSizesStamp` (see ``ViewNode/layoutMutationStamp``).
     private var measuredSizes: [ProposedViewSize: Size] = [:]
@@ -74,6 +89,20 @@ class LayoutViewContainerNode: ViewContainerNode {
         super.updateLayoutProperties(inherentLayoutProperties)
     }
 
+    private func discardMeasurements() {
+        preparedSubviews = nil
+        measuredSizesStamp = 0
+        cacheNeedsUpdate = true
+    }
+
+    override func updateViewOwner(_ owner: ViewOwner) {
+        if self.owner !== owner, preparedSubviews != nil || measuredSizesStamp != 0 {
+            discardMeasurements()
+            markNeedsLayout(propagateToParent: false)
+        }
+        super.updateViewOwner(owner)
+    }
+
     override func updateLayoutProperties(_ props: LayoutProperties) {
         let resolvedProps = inherentLayoutProperties.stackOrientation == nil ? props : inherentLayoutProperties
         guard resolvedProps != layoutProperties else {
@@ -81,6 +110,7 @@ class LayoutViewContainerNode: ViewContainerNode {
         }
 
         super.updateLayoutProperties(resolvedProps)
+        preparedSubviews = nil
         cacheNeedsUpdate = true
     }
 
@@ -107,14 +137,16 @@ class LayoutViewContainerNode: ViewContainerNode {
     func performLayout(in bounds: Rect, proposal: ProposedViewSize) {
         flushDeferredInitialContentBuildIfNeeded()
 
-        let measurementCache = layoutPassMeasurementCache ?? LayoutMeasurementCache()
+        let reusesMeasurements = owner != nil && !requiresLayoutOnEveryUpdate
+        let prepared = prepareSubviews(reusesMeasurements)
         defer {
-            layoutPassMeasurementCache = nil
+            if reusesMeasurements {
+                prepared.measurements.finishPlacement()
+            } else {
+                preparedSubviews = nil
+            }
         }
-        let subviews = LayoutSubviews(
-            self.nodes.map { LayoutSubview(node: $0, measurementCache: measurementCache) },
-            layoutDirection: environment.layoutDirection
-        )
+        let subviews = LayoutSubviews(prepared.elements, layoutDirection: environment.layoutDirection)
         ensureCache(for: subviews)
 
         guard var cache else {
@@ -142,7 +174,7 @@ class LayoutViewContainerNode: ViewContainerNode {
         var inputs = _ViewInputs(parentNode: self, environment: self.environment)
         inputs.layout = self.layout
         let listInputs = _ViewListInputs(input: inputs)
-        layoutPassMeasurementCache = nil
+        preparedSubviews = nil
         cacheNeedsUpdate = true
         if propagateLayout {
             self.invalidateContent(with: listInputs)
@@ -177,7 +209,7 @@ class LayoutViewContainerNode: ViewContainerNode {
             return size
         }
 
-        let size = measureSubviews(proposal)
+        let size = measureSubviews(proposal, reusing: reusesMeasurements)
         if reusesMeasurements {
             if measuredSizesStamp <= layoutMutationStamp || measuredSizes.count >= Self.measuredSizesLimit {
                 measuredSizes.removeAll(keepingCapacity: true)
@@ -188,13 +220,29 @@ class LayoutViewContainerNode: ViewContainerNode {
         return size
     }
 
-    private func measureSubviews(_ proposal: ProposedViewSize) -> Size {
-        let measurementCache = layoutPassMeasurementCache ?? LayoutMeasurementCache()
-        layoutPassMeasurementCache = measurementCache
-        let subviews = LayoutSubviews(
-            self.nodes.map { LayoutSubview(node: $0, measurementCache: measurementCache) },
-            layoutDirection: environment.layoutDirection
+    private func prepareSubviews(_ reusing: Bool) -> PreparedSubviews {
+        // A child can invalidate its intrinsic size between two size probes,
+        // without rebuilding this layout. Refresh the stack's extrema as well.
+        // Unmounted nodes cannot record mutations between probes.
+        if (reusing && subviewMeasurementStamp <= layoutMutationStamp) || (!reusing && owner == nil) {
+            discardMeasurements()
+        }
+        if let preparedSubviews {
+            return preparedSubviews
+        }
+        let measurements = LayoutMeasurementCache(retainingFor: nodes.count)
+        let prepared = PreparedSubviews(
+            measurements: measurements,
+            elements: nodes.map { LayoutSubview(node: $0, measurementCache: measurements) }
         )
+        subviewMeasurementStamp = reusing ? Self.nextMeasurementStamp() : 0
+        preparedSubviews = prepared
+        return prepared
+    }
+
+    private func measureSubviews(_ proposal: ProposedViewSize, reusing: Bool) -> Size {
+        let prepared = prepareSubviews(reusing)
+        let subviews = LayoutSubviews(prepared.elements, layoutDirection: environment.layoutDirection)
         ensureCache(for: subviews)
 
         guard var cache else {
@@ -209,7 +257,7 @@ class LayoutViewContainerNode: ViewContainerNode {
         super.updateEnvironment(environment)
         if self.environment.version != previousEnvironment.version,
             Self.environmentChangeAffectsLayout(self.environment, from: previousEnvironment) {
-            layoutPassMeasurementCache = nil
+            preparedSubviews = nil
             cacheNeedsUpdate = true
             self.markNeedsLayout()
         }
@@ -237,7 +285,7 @@ class LayoutViewContainerNode: ViewContainerNode {
                 updateLayoutProperties(node.layoutProperties)
             }
         }
-        layoutPassMeasurementCache = nil
+        preparedSubviews = nil
         cacheNeedsUpdate = true
         // An unchanged stack keeps its placement; reconciliation marks it when a child changes.
         if layoutChanged || requiresLayoutOnEveryUpdate {

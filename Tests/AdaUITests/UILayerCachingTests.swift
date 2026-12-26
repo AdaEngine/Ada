@@ -3,14 +3,13 @@
 //  AdaEngine
 //
 
+@testable import AdaUI
 import AdaUtils
 import Math
 import Testing
-@testable import AdaUI
 
 @MainActor
 struct UILayerCachingTests {
-
     @Test
     func unchangedCacheableLayerReusesRecordedDisplayList() throws {
         var recordingCount = 0
@@ -122,6 +121,34 @@ struct UILayerCachingTests {
         #expect(recordingCount == 2)
         #expect(changedMarker.id == firstMarker.id)
         #expect(changedMarker.version == firstMarker.version + 1)
+    }
+
+    @Test
+    func disabledCachingNeverReplaysTheOldLayer() throws {
+        var recordings = 0
+        let rect = Rect(x: 0, y: 0, width: 40, height: 20)
+        let layer = UILayer(frame: rect) { context, _ in
+            recordings += 1
+            context.drawRect(rect, color: recordings == 1 ? .red : .blue)
+        }
+        let first = UIGraphicsContext()
+        layer.drawLayer(in: first)
+        let before = try #require(layerMarker(in: first.getDrawCommands()))
+
+        layer.allowsCaching = false
+        let next = UIGraphicsContext()
+        layer.drawLayer(in: next)
+        let after = try #require(layerMarker(in: next.getDrawCommands()))
+        #expect(recordings == 2)
+        #expect(!after.isCacheable)
+        #expect(after.version > before.version)
+
+        layer.allowsCaching = true
+        let final = UIGraphicsContext()
+        layer.drawLayer(in: final)
+        layer.drawLayer(in: final)
+        #expect(recordings == 3)
+        #expect(layerMarker(in: first.getDrawCommands())?.version == before.version)
     }
 
     private func layerMarker(

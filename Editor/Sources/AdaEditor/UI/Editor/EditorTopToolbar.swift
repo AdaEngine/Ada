@@ -57,6 +57,7 @@ struct EditorTopToolbar: View {
                 }
                 #endif
             }
+            .drawingGroup()
 
             SearchBar(text: viewModel.searchTextBinding, prompt: viewModel.searchPrompt)
                 .searchBarStyle(EditorToolbarSearchBarStyle(theme: theme))

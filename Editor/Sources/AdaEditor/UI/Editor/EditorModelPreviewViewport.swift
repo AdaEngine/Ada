@@ -24,7 +24,9 @@ final class EditorModelPreviewCamera {
     @ObservationIgnored private(set) var target = Vector3.zero
     var isOrthographic = false { didSet { applyCamera() } }
     var backgroundStyle = "dark" { didSet { applyCamera() } }
-    var lightingIntensity: Float = 1 { didSet { applyCamera() } }
+    var lightingIntensity: Float = 1 {
+        didSet { if oldValue != lightingIntensity { applyCamera(refreshLighting: true) } }
+    }
     var showsGrid = true
     var showsAxes = true
 
@@ -248,11 +250,12 @@ final class EditorModelPreviewCamera {
         applyCamera()
     }
 
-    private func applyCamera() {
+    private func applyCamera(refreshLighting: Bool = false) {
         guard let world else {
             return
         }
-        if cameraID == nil {
+        let installing = cameraID == nil
+        if installing {
             cameraID = world.getEntities().first { $0.name == "SceneView_Camera" && $0.components[Camera.self] != nil }?.id
         }
         guard let cameraID, let entity = world.getEntityByID(cameraID), var camera = entity.components[Camera.self] else {
@@ -262,7 +265,14 @@ final class EditorModelPreviewCamera {
         camera.backgroundColor = Color.fromHex(backgroundStyle == "light" ? 0xD9DDE2 : backgroundStyle == "gray" ? 0x62656B : 0x24282F)
         entity.components[Camera.self] = camera
         entity.components[Transform.self] = cameraTransform()
-        entity.components[CameraRenderGraph.self] = CameraRenderGraph(subgraphLabel: .main3D, inputSlot: "view")
+        // Navigation and resizing only change projection and pose. Do not scan
+        // a model's entire world or invalidate the environment for every move.
+        guard installing || refreshLighting else {
+            return
+        }
+        if installing {
+            entity.components[CameraRenderGraph.self] = CameraRenderGraph(subgraphLabel: .main3D, inputSlot: "view")
+        }
         entity.components[Environment3D.self] = Environment3D(
             skybox: Skybox3D(isEnabled: false),
             screenSpaceReflection: ScreenSpaceReflection(isEnabled: false),

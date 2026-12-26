@@ -31,11 +31,12 @@ extension EditorViewModel {
 
         projectSidebar.select(item)
         let absolutePath = Self.absoluteFilePath(from: item.id)
+        var disk: (value: String, errorMessage: String?)?
         if let existing = workbench.openDocuments.first(where: { document in
             guard document.relativePath == item.relativePath, document.absolutePath == absolutePath else {
                 return false
             }
-            return Self.canReuseOpenDocument(document, for: item)
+            return Self.canReuseOpenDocument(document, for: item, disk: &disk)
         }) {
             // Selecting a file is navigation. Keep its edits, prepared scene and
             // tooling state; external reloads have their own conflict checks.
@@ -46,7 +47,9 @@ extension EditorViewModel {
             if case .ui = existing { refreshUIExports() }
             return
         }
-        let document = preparedDocument ?? Self.document(for: item)
+        // A clean open tab already read this revision for comparison. Decode
+        // exactly those bytes, including any read failure, without a second I/O.
+        let document = disk.map { Self.document(for: item, content: $0) } ?? preparedDocument ?? Self.document(for: item)
         workbench.open(document)
         if case let .asset(asset) = document, asset.kind == .tileSource {
             presentSceneInspector()
@@ -62,7 +65,11 @@ extension EditorViewModel {
         }
     }
 
-    private static func canReuseOpenDocument(_ document: EditorWorkbenchDocument, for item: EditorProjectSidebarViewModel.Item) -> Bool {
+    private static func canReuseOpenDocument(
+        _ document: EditorWorkbenchDocument,
+        for item: EditorProjectSidebarViewModel.Item,
+        disk: inout (value: String, errorMessage: String?)?
+    ) -> Bool {
         switch document {
         case let .scene(scene):
             if scene.isDirty {
@@ -71,8 +78,9 @@ extension EditorViewModel {
             guard scene.errorMessage == nil else {
                 return false
             }
-            let disk = sceneFileContent(for: item)
-            return disk.errorMessage == nil && disk.value == scene.content
+            let current = sceneFileContent(for: item)
+            disk = current
+            return current.errorMessage == nil && current.value == scene.content && scene.fileIsReadOnly == item.isSymbolicLink
         case let .text(text), let .ui(text):
             guard !text.id.hasPrefix("raw:") else {
                 return false
@@ -83,8 +91,9 @@ extension EditorViewModel {
             guard text.errorMessage == nil else {
                 return false
             }
-            let disk = textFileContent(for: item)
-            return disk.errorMessage == nil && disk.value == text.content
+            let current = textFileContent(for: item)
+            disk = current
+            return current.errorMessage == nil && current.value == text.content && text.isReadOnly == item.isSymbolicLink
         case .asset, .git:
             return false
         }

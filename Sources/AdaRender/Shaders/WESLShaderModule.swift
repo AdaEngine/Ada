@@ -21,8 +21,14 @@ extension ShaderModule {
     static func linkWESL(
         from file: URL, packageRoot: URL? = nil, features: [String: Bool] = [:]
     ) throws -> WESLHostCompiler.Artifact {
+        try linkedSource(from: file, packageRoot: packageRoot, features: features).validated()
+    }
+
+    static func linkedSource(
+        from file: URL, packageRoot: URL? = nil, features: [String: Bool]
+    ) throws -> WESLHostCompiler.LinkedSource {
         let engineRoot = Bundle.adaModule.resourceURL?.appendingPathComponent("Shaders/WESL", isDirectory: true)
-        return try WESLHostCompiler.compile(
+        return try WESLHostCompiler.link(
             sourceFile: file,
             packageRoot: packageRoot ?? file.deletingLastPathComponent(),
             features: features,

@@ -161,17 +161,41 @@ private final class EditorToolbarHelp {
     }
 }
 
+/// Only changes that affect the arranged controls invalidate the toolbar.
+/// A narrower scroll viewport still lays out the same minimum-width strip.
+struct EditorViewportToolbarLayout: Equatable {
+    let compact: Bool
+    let scrollingWidth: Float?
+    let modeWidth: Float
+    let fitsInlineTools: Bool
+    let fitsPath: Bool
+
+    init(width: Float, minimumWidth: Float, iconSpace: Float) {
+        let available = max(minimumWidth, width)
+        compact = available < 540
+        scrollingWidth = width < minimumWidth ? minimumWidth : nil
+        modeWidth = compact ? min(174, max(92, available - iconSpace)) : 174
+        fitsInlineTools = available >= 680
+        fitsPath = available >= 800
+    }
+}
+
 /// Keep help outside the scrollable toolbar and its height-constrained layout.
 struct EditorViewportToolbar<Content: View>: View {
     let height: Float
-    @ViewBuilder var content: (Float) -> Content
+    var minimumWidth: Float = 0
+    var iconSpace: Float = 0
+    @ViewBuilder var content: (EditorViewportToolbarLayout) -> Content
     @State private var help = EditorToolbarHelp()
 
     var body: some View {
-        GeometryReader { geometry in
-            content(geometry.size.width)
+        GeometryReader(projecting: { [minimumWidth, iconSpace] size in
+            EditorViewportToolbarLayout(width: size.width, minimumWidth: minimumWidth, iconSpace: iconSpace)
+        }) { layout in
+            content(layout)
                 .environment(\.viewportToolbarHelp, help)
-                .frame(width: geometry.size.width, height: height)
+                .frame(minWidth: 0, maxWidth: .infinity)
+                .frame(height: height)
         }
         .frame(height: height)
         .overlay(anchor: .top) {
@@ -203,7 +227,6 @@ private struct EditorToolbarHintLayer: View {
 
 /// Keep the label outside the horizontal scroll clip and give hover precedence over keyboard focus.
 struct EditorViewportActionRow<Content: View>: View {
-    let geometry: GeometryProxy
     let content: (EditorViewportHelp) -> Content
     @Environment(\.theme) private var theme
     @State private var hovered: EditorViewportHelp.Item?
@@ -213,22 +236,25 @@ struct EditorViewportActionRow<Content: View>: View {
         content(EditorViewportHelp(hovered: $hovered, focused: $focused))
             .overlay(anchor: .topLeading) {
                 if let item = hovered ?? focused {
-                    let center = item.frame.midX - geometry.frame(in: .global).minX
-                    let width = min(geometry.size.width, 200)
-                    let origin = max(0, min(center - width / 2, geometry.size.width - width))
-                    Text(L10n.tr(item.title))
-                        .font(.system(size: 12))
-                        .foregroundColor(theme.editorColors.text)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 6)
-                        .background(RoundedRectangleShape(cornerRadius: 5).fill(theme.editorColors.surfaceElevated))
-                        .overlay { adaEditorPanelBorder(theme: theme, cornerRadius: 5) }
-                        .accessibilityIdentifier(item.identifier + ".Tooltip")
-                        .frame(width: width, alignment: .center)
-                        .offset(x: origin, y: geometry.size.height + 4)
-                        .allowsHitTesting(false)
+                    GeometryReader { geometry in
+                        let center = item.frame.midX - geometry.frame(in: .global).minX
+                        let width = min(geometry.size.width, 200)
+                        let origin = max(0, min(center - width / 2, geometry.size.width - width))
+                        Text(L10n.tr(item.title))
+                            .font(.system(size: 12))
+                            .foregroundColor(theme.editorColors.text)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6)
+                            .background(RoundedRectangleShape(cornerRadius: 5).fill(theme.editorColors.surfaceElevated))
+                            .overlay { adaEditorPanelBorder(theme: theme, cornerRadius: 5) }
+                            .accessibilityIdentifier(item.identifier + ".Tooltip")
+                            .frame(width: width, alignment: .center)
+                            .offset(x: origin, y: geometry.size.height + 4)
+                            .allowsHitTesting(false)
+                    }
+                    .allowsHitTesting(false)
                 }
             }
     }

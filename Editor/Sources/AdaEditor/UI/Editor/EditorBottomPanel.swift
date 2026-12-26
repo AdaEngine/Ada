@@ -70,34 +70,31 @@ struct EditorBottomPanel: View {
             } else if viewModel.activeOutputTab == "Performance" {
                 EditorPerformancePanel(model: viewModel.performance)
             } else {
-                GeometryReader { geometry in
-                    ScrollViewReader { proxy in
-                        HStack(spacing: 0) {
-                            ScrollView([.horizontal, .vertical]) {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    RectangleShape()
-                                        .fill(Color.clear)
-                                        .frame(width: 1, height: 1)
-                                        .id(ScrollTarget.top)
-                                    panelContent
-                                    RectangleShape()
-                                        .fill(Color.clear)
-                                        .frame(width: 1, height: 1)
-                                        .id(ScrollTarget.bottom)
-                                }
-                                .fixedSize(horizontal: true, vertical: false)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 10)
+                ScrollViewReader { proxy in
+                    HStack(spacing: 0) {
+                        ScrollView([.horizontal, .vertical]) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                RectangleShape()
+                                    .fill(Color.clear)
+                                    .frame(width: 1, height: 1)
+                                    .id(ScrollTarget.top)
+                                panelContent
+                                RectangleShape()
+                                    .fill(Color.clear)
+                                    .frame(width: 1, height: 1)
+                                    .id(ScrollTarget.bottom)
                             }
-
-                            if showsOutputControls {
-                                outputControlRail(proxy)
-                            }
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
                         }
-                        .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
+
+                        if showsOutputControls {
+                            outputControlRail(proxy)
+                        }
                     }
+                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
         .background {
@@ -414,8 +411,11 @@ struct EditorAuthoringDock: View {
                             viewModel.openCinematicPanel()
                         }
                         ForEach(["Output", "Problems"] + metrics.outputTabs.filter { !["Output", "Problems"].contains($0) }, id: \.self) { name in
-                            tab(name, name == "Output" ? "\u{E89E}" : name == "Problems" ? "\u{E001}" : "",
-                                active: tool != "terrain" && tool != "animator" && viewModel.activeOutputTab == name) {
+                            tab(
+                                name,
+                                name == "Output" ? "\u{E89E}" : name == "Problems" ? "\u{E001}" : "",
+                                active: tool != "terrain" && tool != "animator" && viewModel.activeOutputTab == name
+                            ) {
                                 viewModel.leaveAuthoringTool()
                                 viewModel.toolStrip.activeLeftBottomTool = "build"
                                 viewModel.selectOutputTab(name)

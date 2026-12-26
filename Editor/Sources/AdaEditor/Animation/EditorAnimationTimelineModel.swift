@@ -13,6 +13,7 @@ final class EditorAnimationTimelineModel {
         var depth: Int
         var channel: AnimationLibraryTrack.Channel?
         var track: AnimationLibraryTrack?
+        var summaryTracks: [AnimationLibraryTrack] = []
     }
     @ObservationIgnored weak var workspace: EditorAnimationAssetWorkspace?
     var selectedNodes: Set<String> = [] { didSet { synchronizeBoneSelection() } }
@@ -31,12 +32,23 @@ final class EditorAnimationTimelineModel {
     var inspectorMode = "selection"
     private var requestedVerticalOffset: Float = 0
     var verticalOffset: Float {
-        get { min(requestedVerticalOffset, max(0, Float(rows.count) * EditorAnimationTimeline.rowHeight - viewportSize.height + EditorAnimationTimeline.rulerHeight)) }
+        get { verticalOffset(rowCount: rows.count) }
         set { requestedVerticalOffset = newValue.isFinite ? max(0, newValue) : 0 }
     }
+    func verticalOffset(rowCount: Int, viewportHeight: Float? = nil) -> Float {
+        let height = viewportHeight ?? viewportSize.height
+        return min(requestedVerticalOffset, max(0, Float(rowCount) * EditorAnimationTimeline.rowHeight - height + EditorAnimationTimeline.rulerHeight))
+    }
+
     var timeOffset: Double = 0
     var pixelsPerSecond: Float = 160
-    var viewportSize = Size.zero
+    var viewportSize = Size.zero {
+        didSet {
+            let wide = viewportSize.width >= EditorAnimationTimeline.wideTransportWidth
+            if wide != hasWideTransport { hasWideTransport = wide }
+        }
+    }
+    private(set) var hasWideTransport = false
     var snap: Double = 1 / 30
     var autoKey = false
     var speed: Double = 1
@@ -57,10 +69,11 @@ final class EditorAnimationTimelineModel {
     @ObservationIgnored private var selectionAnchor: String?
     @ObservationIgnored private var keyAnchor: Key?
     @ObservationIgnored private var dragRevision: String?
-    @ObservationIgnored private var dragClip: AnimationLibraryClip?
+    @ObservationIgnored private var dragClipID: String?
     @ObservationIgnored private var dragLibraryID: String?
     @ObservationIgnored private var dragMode: EditorAnimationAssetWorkspace.Mode?
-    @ObservationIgnored private var dragKeys: [(Key, AnimationLibraryKey)] = []
+    @ObservationIgnored private var dragKeys: Set<Key> = []
+    @ObservationIgnored private var cachedRows: (inputs: TimelineRowInputs, rows: [Row])?
 
     var isEditable: Bool { workspace?.library?.isDiscarded == false && workspace?.mode != .clips }
     var library: AnimationLibrary? { isEditable ? workspace?.library?.library : workspace?.sourceLibrary }
@@ -129,14 +142,33 @@ final class EditorAnimationTimelineModel {
     }
 
     var rows: [Row] {
-        let tracks = Dictionary(grouping: clip?.tracks ?? [], by: \.nodeID)
-        return hierarchyRows.flatMap { row -> [Row] in
+        // Read every input even on a hit so observation follows changes to the
+        // source, filters and language. Unchanged arrays share their storage.
+        let inputs = TimelineRowInputs(
+            nodes: nodes,
+            tracks: clip?.tracks ?? [],
+            expanded: expandedChannels,
+            collapsed: collapsedNodes,
+            search: search,
+            selection: selectedOnly ? selectedNodes : nil,
+            animatedOnly: animatedOnly,
+            channel: channelFilter,
+            language: EditorLocalization.shared.language
+        )
+        if let cachedRows, cachedRows.inputs == inputs {
+            return cachedRows.rows
+        }
+
+        let tracks = Dictionary(grouping: inputs.tracks, by: \.nodeID)
+        let result = hierarchyRows.flatMap { row -> [Row] in
             if selectedOnly && !selectedNodes.contains(row.nodeID) {
                 return []
             }
             if animatedOnly && tracks[row.nodeID, default: []].isEmpty {
                 return []
             }
+            var row = row
+            row.summaryTracks = tracks[row.nodeID] ?? []
             guard expandedChannels.contains(row.nodeID) || channelFilter != "all" else {
                 return [row]
             }
@@ -155,6 +187,8 @@ final class EditorAnimationTimelineModel {
                     )
                 }
         }
+        cachedRows = (inputs, result)
+        return result
     }
 
     func selectNode(_ id: String, additive: Bool = false, range: Bool = false, visibleOrder: [String]? = nil) {
@@ -166,6 +200,10 @@ final class EditorAnimationTimelineModel {
         } else {
             selectedNodes = [id]
         }
+        finishNodeSelection(anchor: id)
+    }
+
+    private func finishNodeSelection(anchor id: String) {
         selectionAnchor = id
         selectedTrackID = nil
         selectedChannel = nil
@@ -176,14 +214,17 @@ final class EditorAnimationTimelineModel {
     }
 
     func selectSubtree(_ id: String) {
-        selectNode(id)
-        var changed = true
-        while changed {
-            changed = false
-            for node in nodes where node.parentID.map(selectedNodes.contains) == true {
-                if selectedNodes.insert(node.id).inserted { changed = true }
+        let children = Dictionary(grouping: nodes, by: { $0.parentID })
+        var selection: Set<String> = [id]
+        var pending = [id]
+        while let parent = pending.popLast() {
+            for node in children[parent] ?? [] where selection.insert(node.id).inserted {
+                pending.append(node.id)
             }
         }
+        // Publish only the final selection to the bone overlay.
+        selectedNodes = selection
+        finishNodeSelection(anchor: id)
     }
 
     func seek(_ value: Double, discardPose: Bool = false) {
@@ -194,20 +235,33 @@ final class EditorAnimationTimelineModel {
             queuedTime = value
             return
         }
-        poseValues = [:]
+        if !poseValues.isEmpty { poseValues.removeAll() }
         poseRevision = nil
         poseIdentity = nil
         let clamped = max(0, min(duration, value))
         workspace?.preview.playsAnimation = false
-        workspace?.applyModePreview()
-        workspace?.preview.seekGraph(to: clamped)
+        workspace?.applyModePreview(at: clamped)
         timeText = String(format: "%.4f", clamped)
     }
 
     func step(_ direction: Double, byKey: Bool) {
-        let times = clip?.tracks.flatMap { $0.keys.map(\.time) }.sorted() ?? []
-        let next = direction > 0 ? times.first { $0 > time + 0.000001 } : times.last { $0 < time - 0.000001 }
-        seek(byKey ? next ?? (direction > 0 ? duration : 0) : time + direction * (snap > 0 ? snap : 1 / 30))
+        let current = time
+        guard byKey else {
+            seek(current + direction * (snap > 0 ? snap : 1 / 30))
+            return
+        }
+        let forward = direction > 0
+        var next = forward ? duration : 0
+        for track in clip?.tracks ?? [] {
+            if forward {
+                let index = track.keyBoundary(at: current + 0.000001, after: true)
+                if index < track.keys.count { next = min(next, track.keys[index].time) }
+            } else {
+                let index = track.keyBoundary(at: current - 0.000001)
+                if index > 0 { next = max(next, track.keys[index - 1].time) }
+            }
+        }
+        seek(next)
     }
 
     func selectClip(_ id: String) {
@@ -255,25 +309,14 @@ final class EditorAnimationTimelineModel {
     }
 
     func keys(in row: Row, timeRange: ClosedRange<Double>? = nil) -> [(Key, AnimationLibraryKey)] {
-        (row.track.map { [$0] } ?? (clip?.tracks.filter { $0.nodeID == row.nodeID } ?? [])).flatMap { track in
+        (row.track.map { [$0] } ?? row.summaryTracks).flatMap { track in
             guard let timeRange else {
                 return track.keys.map {
                     (Key(track: track.id, key: $0.id), $0)
                 }
             }
-            func lowerBound(_ time: Double) -> Int {
-                var low = 0, high = track.keys.count
-                while low < high {
-                    let middle = (low + high) / 2
-                    if track.keys[middle].time < time { low = middle + 1 } else { high = middle }
-                }
-                return low
-            }
             func visible(_ range: ClosedRange<Double>) -> [(Key, AnimationLibraryKey)] {
-                let start = lowerBound(range.lowerBound)
-                var end = lowerBound(range.upperBound)
-                if end < track.keys.count, track.keys[end].time == range.upperBound { end += 1 }
-                return track.keys[start..<end].map { (Key(track: track.id, key: $0.id), $0) }
+                track.keys[track.indices(in: range)].map { (Key(track: track.id, key: $0.id), $0) }
             }
             var result = visible(timeRange)
             if dragDelta != 0 {
@@ -294,7 +337,7 @@ final class EditorAnimationTimelineModel {
             let tracks = Set([anchor.track, reference.track])
             selectedKeys.formUnion(
                 (clip?.tracks ?? []).filter { tracks.contains($0.id) }.flatMap { track in
-                    track.keys.filter { span.contains($0.time) }.map { Key(track: track.id, key: $0.id) }
+                    track.keys[track.indices(in: span)].map { Key(track: track.id, key: $0.id) }
                 }
             )
         } else if !additive {
@@ -322,42 +365,31 @@ final class EditorAnimationTimelineModel {
 
     func beginKeyDrag() {
         dragRevision = workspace?.library?.revision
-        dragClip = clip
+        dragClipID = clip?.id
         dragLibraryID = library?.id
         dragMode = workspace?.mode
-        dragKeys = (clip?.tracks ?? []).flatMap { track in
-            track.keys.compactMap { key in
-                let ref = Key(track: track.id, key: key.id)
-                return selectedKeys.contains(ref) ? (ref, key) : nil
-            }
-        }
+        // Snapshot the set by value. Most drags touch a handful of keys.
+        dragKeys = selectedKeys
         dragDelta = 0
     }
 
     func endKeyDrag(cancel: Bool = false) {
-        defer { dragKeys = []; dragDelta = 0; dragRevision = nil; dragClip = nil; dragLibraryID = nil; dragMode = nil }
-        guard !cancel, dragDelta != 0, let original = dragClip else {
+        defer { dragKeys = []; dragDelta = 0; dragRevision = nil; dragClipID = nil; dragLibraryID = nil; dragMode = nil }
+        guard !cancel, dragDelta != 0, !dragKeys.isEmpty, let dragClipID else {
             return
         }
-        guard clip?.id == original.id, library?.id == dragLibraryID, workspace?.mode == dragMode else {
+        guard clip?.id == dragClipID, library?.id == dragLibraryID, workspace?.mode == dragMode, let dragRevision else {
             error = L10n.tr("Animation selection changed during the drag.")
             return
         }
         perform {
-            let refs = Set(dragKeys.map(\.0))
-            let trackIDs = Set(refs.map(\.track))
-            var edits: [AnimationEdit] = []
-            for track in original.tracks where trackIDs.contains(track.id) {
-                var replacement = track
-                for index in replacement.keys.indices where refs.contains(.init(track: track.id, key: replacement.keys[index].id)) {
-                    replacement.keys[index].time += dragDelta
-                }
-                replacement.keys.sort { $0.time < $1.time }
-                // Every intermediate operation remains valid, including two-key cubic morph tracks.
-                edits.append(.init(kind: .removeTrack, clipID: original.id, trackID: track.id))
-                edits.append(.init(kind: .createTrack, clipID: original.id, track: replacement))
+            guard isEditable, let workspace, let document = workspace.library, let service = workspace.service else {
+                throw AnimationAuthoringError(.conflict, itemID: "timeline", message: L10n.tr("Extract an editable copy before changing keys."))
             }
-            try apply(edits, revision: dragRevision)
+            let move = try service.moveKeys(
+                in: document, clipID: dragClipID, expectedRevision: dragRevision, selection: selectionByTrack(dragKeys), by: dragDelta
+            )
+            workspace.refreshLibrary(retiming: move)
         }
     }
 
@@ -384,11 +416,37 @@ final class EditorAnimationTimelineModel {
     }
 
     func deleteKeys() throws {
-        guard let clip else {
+        guard !selectedKeys.isEmpty else {
             return
         }
-        try apply(selectedKeys.map { .init(kind: .removeKey, clipID: clip.id, trackID: $0.track, keyID: $0.key) })
+        let selection = selectionByTrack(selectedKeys)
+        try editTracks(revision: nil) { tracks in
+            var remaining = selectedKeys.count
+            for index in tracks.indices {
+                guard let ids = selection[tracks[index].id] else { continue }
+                let before = tracks[index].keys.count
+                tracks[index].keys.removeAll { ids.contains($0.id) }
+                remaining -= before - tracks[index].keys.count
+            }
+            guard remaining == 0 else {
+                throw AnimationAuthoringError(.missingKey, itemID: "timeline", message: "Key does not exist.")
+            }
+        }
         selectedKeys = []
+    }
+
+    private func editTracks(revision: String?, _ change: (inout [AnimationLibraryTrack]) throws -> Void) throws {
+        guard isEditable, let clip, let workspace, let document = workspace.library, let service = workspace.service else {
+            throw AnimationAuthoringError(.conflict, itemID: "timeline", message: L10n.tr("Extract an editable copy before changing keys."))
+        }
+        try service.editTracks(in: document, clipID: clip.id, expectedRevision: revision ?? document.revision, change: change)
+        workspace.refreshLibrary()
+    }
+
+    private func selectionByTrack(_ references: Set<Key>) -> [String: Set<String>] {
+        var selection: [String: Set<String>] = [:]
+        for reference in references { selection[reference.track, default: []].insert(reference.key) }
+        return selection
     }
 
     func perform(_ action: () throws -> Void) {
@@ -396,58 +454,47 @@ final class EditorAnimationTimelineModel {
     }
 
     func insertKeys(channels requestedChannels: [AnimationLibraryTrack.Channel]? = nil) throws {
-        guard let library, let clip else {
+        guard let library, let clip, let workspace else {
             return
         }
         let channels = requestedChannels ?? selectedChannel.map { [$0] } ?? [.translation, .rotation, .scale]
         try requirePoseTarget()
-        let sampled = try library.sample(clipID: clip.id, at: time)
-        var edits: [AnimationEdit] = []
-        for (index, node) in library.binding.nodes.enumerated()
-        where selectedNodes.contains(node.id)
-            || channels.contains(where: { poseValues[node.id + ":" + $0.rawValue] != nil }) {
-            guard sampled.poses.indices.contains(index) else { continue }
-            let pose = sampled.poses[index]
-            for channel in channels {
-                guard channel == .weights || node.restTranslation != nil else { continue }
-                let value: [Float]
-                switch channel {
-                case .translation: value = [pose.translation.x, pose.translation.y, pose.translation.z]
-                case .rotation: value = [pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w]
-                case .scale: value = [pose.scale.x, pose.scale.y, pose.scale.z]
-                case .weights: value = sampled.morphWeights[index]
+        let clock = time
+        let sampled = try workspace.preview.sampleClip(clip, in: library, at: clock)
+        var hasChanges = false
+        try editTracks(revision: poseRevision) { tracks in
+            var indices: [String: [AnimationLibraryTrack.Channel: Int]] = [:]
+            for (index, track) in tracks.enumerated() {
+                indices[track.nodeID, default: [:]][track.channel] = index
+            }
+            for (index, node) in library.binding.nodes.enumerated() {
+                let selected = selectedNodes.contains(node.id)
+                for channel in channels {
+                    guard channel == .weights || node.restTranslation != nil else { continue }
+                    let draft = poseValues[node.id + ":" + channel.rawValue]
+                    guard selected || draft != nil else { continue }
+                    let values = draft ?? (channel == .weights ? sampled.morphWeights[index] : components(of: sampled, index: index, channel: channel))
+                    guard !values.isEmpty else { continue }
+                    let target = indices[node.id]?[channel] ?? tracks.count
+                    if target == tracks.count {
+                        indices[node.id, default: [:]][channel] = target
+                        tracks.append(.init(nodeID: node.id, channel: channel))
+                    }
+                    tracks[target].insertOrUpdateKey(at: clock, values: values)
+                    hasChanges = true
                 }
-                let values = poseValues[node.id + ":" + channel.rawValue] ?? value
-                guard !values.isEmpty else { continue }
-                var track = clip.tracks.first { $0.nodeID == node.id && $0.channel == channel }
-                if track == nil {
-                    track = .init(nodeID: node.id, channel: channel)
-                    edits.append(.init(kind: .createTrack, clipID: clip.id, track: track))
-                }
-                guard let track else { continue }
-                let existing = track.keys.first { abs($0.time - time) < 0.0000001 }
-                let zero = Array(repeating: Float(0), count: values.count)
-                let key = AnimationLibraryKey(
-                    id: existing?.id ?? UUID().uuidString,
-                    time: existing?.time ?? time,
-                    value: values,
-                    incoming: track.interpolation == .cubicSpline ? existing?.incoming ?? zero : nil,
-                    outgoing: track.interpolation == .cubicSpline ? existing?.outgoing ?? zero : nil,
-                    curve: existing?.curve
-                )
-                edits.append(.init(kind: .putKey, clipID: clip.id, trackID: track.id, key: key, replaceExisting: existing != nil))
             }
         }
-        guard !edits.isEmpty else {
+        guard hasChanges else {
             return
         }
-        try apply(edits, revision: poseRevision)
+        let hadPose = hasUnkeyedPose
         poseValues = poseValues.filter { entry in !channels.contains { entry.key.hasSuffix(":" + $0.rawValue) } }
         if poseValues.isEmpty {
             poseRevision = nil
             poseIdentity = nil
-            workspace?.refreshLibrary()
-        } else if let identity = poseIdentity, let revision = workspace?.library?.revision {
+            if hadPose { workspace.refreshLibrary() }
+        } else if let identity = poseIdentity, let revision = workspace.library?.revision {
             poseRevision = revision
             poseIdentity = .init(library: identity.library, clip: identity.clip, time: identity.time, revision: revision)
         }
@@ -463,6 +510,61 @@ final class EditorAnimationTimelineModel {
     }
 
     func synchronizeBoneSelection() {
-        workspace?.preview.selectedNodeIndices = Set(nodes.enumerated().filter { selectedNodes.contains($0.element.id) }.map(\.offset))
+        let selection = selectedNodes
+        var indices = Set<Int>()
+        for (index, node) in nodes.enumerated() where selection.contains(node.id) {
+            indices.insert(index)
+        }
+        workspace?.preview.selectedNodeIndices = indices
+    }
+}
+
+private struct TimelineRowInputs: Equatable {
+    let nodes: [AnimationRigBinding.Node]
+    let tracks: [AnimationLibraryTrack]
+    let expanded: Set<String>
+    let collapsed: Set<String>
+    let search: String
+    let selection: Set<String>?
+    let animatedOnly: Bool
+    let channel: String
+    let language: EditorLanguage
+}
+
+private extension AnimationLibraryTrack {
+    mutating func insertOrUpdateKey(at time: Double, values: [Float]) {
+        let tolerance = 0.0000001
+        let first = keyBoundary(at: time - tolerance)
+        let insertion = keyBoundary(at: time)
+        for index in first..<keys.count {
+            if abs(keys[index].time - time) < tolerance {
+                keys[index].value = values
+                return
+            }
+            if keys[index].time >= time { break }
+        }
+        let tangent = interpolation == .cubicSpline ? Array(repeating: Float(0), count: values.count) : nil
+        keys.insert(.init(time: time, value: values, incoming: tangent, outgoing: tangent), at: insertion)
+    }
+
+    /// Tracks are sorted by the authoring service. Find the first key at or
+    /// after a bound, or strictly after it for inclusive upper endpoints.
+    func keyBoundary(at time: Double, after: Bool = false) -> Int {
+        var low = 0
+        var high = keys.count
+        while low < high {
+            let middle = (low + high) / 2
+            let candidate = keys[middle].time
+            if candidate < time || (after && candidate == time) {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+        return low
+    }
+
+    func indices(in range: ClosedRange<Double>) -> Range<Int> {
+        keyBoundary(at: range.lowerBound)..<keyBoundary(at: range.upperBound, after: true)
     }
 }

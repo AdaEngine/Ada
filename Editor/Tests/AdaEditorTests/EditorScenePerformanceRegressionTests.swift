@@ -201,6 +201,74 @@ struct EditorScenePerformanceRegressionTests {
         #expect(host.getSubworldBuilder(by: name) == nil)
     }
 
+    @Test("An unchanged project tree retains visible rows and routes clicks to the latest owner")
+    func reusedProjectRows() throws {
+        let items = (0..<80).map { index in
+            EditorProjectSidebarViewModel.Item(
+                id: "s\(index)",
+                disclosure: "",
+                icon: "",
+                title: "s\(index).ascn",
+                relativePath: "s\(index).ascn",
+                level: 0,
+                isActive: false,
+                isFolder: false,
+                kind: .scene
+            )
+        }
+        let model = EditorProjectSidebarViewModel(items: items, displayMode: .files)
+        let first = HierarchySelection()
+        let second = HierarchySelection()
+        final class Owner {
+            var target: HierarchySelection
+            init(_ target: HierarchySelection) { self.target = target }
+        }
+        struct Host: View {
+            let model: EditorProjectSidebarViewModel
+            let owner: Owner
+            var body: some View {
+                let target = owner.target
+                EditorProjectSidebar(
+                    viewModel: model,
+                    projectRootItem: nil,
+                    onOpenItem: { target.id = $0.id },
+                    onOpenRawItem: { _ in },
+                    onNewFile: { _ in },
+                    onImportAssets: {},
+                    onDropFiles: { _ in true },
+                    onRevealItem: { _ in },
+                    onOpenInDefaultApplication: { _ in },
+                    onOpenInTerminal: { _ in },
+                    onFindInFolder: { _ in },
+                    onFindInProjectRoot: {},
+                    onCopyPath: { _, _ in },
+                    onDeleteItem: { _ in }
+                )
+            }
+        }
+        let owner = Owner(first)
+        let container = UIContainerView(rootView: Host(model: model, owner: owner))
+        container.frame = Rect(x: 0, y: 0, width: 360, height: 600)
+        container.bounds.size = container.frame.size
+        container.layoutIfNeeded()
+        let root = container.viewTree.rootNode
+        let identifier = "AdaEditor.ProjectTree.s2.ascn"
+        let row = try #require(root.findNodyByAccessibilityIdentifier(identifier))
+        let previous = UILayoutDebugCounters.isEnabled
+        UILayoutDebugCounters.isEnabled = true
+        defer { UILayoutDebugCounters.isEnabled = previous }
+        UILayoutDebugCounters.reset()
+        owner.target = second
+        root.invalidateContent()
+        container.layoutIfNeeded()
+        let work = UILayoutDebugCounters.snapshot
+        #expect(work.rebuilds < 120, "An unrelated parent update rebuilt \(work.rebuilds) nodes")
+        #expect(row === root.findNodyByAccessibilityIdentifier(identifier))
+        _ = try container.uiTapNode(matching: .accessibilityIdentifier(identifier))
+        #expect(first.id == nil)
+        #expect(second.id == "s2")
+    }
+
     @Test("A large asset tree mounts visible rows and opens a distant file after scrolling")
     func projectTreeUsesVisibleRows() throws {
         let items = (0..<600).map { index in

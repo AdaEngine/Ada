@@ -61,8 +61,8 @@ final class TextViewNode: ViewNode {
         self.applyResolvedEnvironmentSilently(inputs.environment)
     }
 
-    /// Cache the sizes while layoutmanager is consistent.
-    /// If layout manager did change, we should drop cache sizes.
+    // A continuous resize can propose thousands of distinct widths to one text node.
+    private static let maximumCachedSizes = 16
     private var sizeCache: [ProposedViewSize: Size] = [:]
 
     override func sizeThatFits(_ proposal: ProposedViewSize) -> Size {
@@ -75,6 +75,9 @@ final class TextViewNode: ViewNode {
             text: Text.Proxy(layoutManager: self.layoutManager)
         )
 
+        if sizeCache.count >= Self.maximumCachedSizes {
+            sizeCache = sizeCache.filter { $0.key == .unspecified || $0.key == .zero || $0.key == .infinity }
+        }
         self.sizeCache[proposal] = size
         return size
     }

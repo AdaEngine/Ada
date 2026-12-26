@@ -51,7 +51,9 @@ final class EditorAnimationTimelineInputView: UIView {
             } else if event.modifierKeys.contains(.shift) {
                 model.timeOffset = max(0, model.timeOffset - Double(event.scrollDelta.y * 20 / model.pixelsPerSecond))
             } else {
-                model.verticalOffset = max(0, min(max(0, Float(model.rows.count) * height - frame.height + ruler), model.verticalOffset - event.scrollDelta.y * height))
+                let count = model.rows.count
+                let maximum = max(0, Float(count) * height - frame.height + ruler)
+                model.verticalOffset = min(maximum, model.verticalOffset(rowCount: count) - event.scrollDelta.y * height)
             }
             return
         }
@@ -62,7 +64,6 @@ final class EditorAnimationTimelineInputView: UIView {
             operation = ""; start = nil
             return
         }
-        let rows = model.rows
         switch event.phase {
         case .began:
             epoch = model.pointerEpoch
@@ -74,7 +75,8 @@ final class EditorAnimationTimelineInputView: UIView {
                 model.seek(time(at: point.x))
                 return
             }
-            let index = Int((point.y - ruler + model.verticalOffset) / height)
+            let rows = model.rows
+            let index = Int((point.y - ruler + model.verticalOffset(rowCount: rows.count)) / height)
             guard rows.indices.contains(index), point.y >= ruler else {
                 operation = ""
                 return
@@ -132,10 +134,17 @@ final class EditorAnimationTimelineInputView: UIView {
             let rect = Rect(x: left, y: top, width: max(0, right - left), height: max(0, bottom - top))
             model.marquee = rect
             var selection = retainedSelection
-            for (index, row) in model.rows.enumerated() {
-                let y = EditorAnimationTimeline.rulerHeight + (Float(index) + 0.5) * EditorAnimationTimeline.rowHeight - model.verticalOffset
+            let rows = model.rows
+            let offset = model.verticalOffset(rowCount: rows.count)
+            let ruler = EditorAnimationTimeline.rulerHeight
+            let height = EditorAnimationTimeline.rowHeight
+            let first = min(rows.count, max(0, Int((rect.minY - ruler + offset) / height)))
+            let end = min(rows.count, max(first, Int((rect.maxY - ruler + offset) / height) + 1))
+            let times = time(at: rect.minX)...time(at: rect.maxX)
+            for index in first..<end {
+                let y = ruler + (Float(index) + 0.5) * height - offset
                 guard y >= rect.minY, y <= rect.maxY else { continue }
-                for (ref, _) in model.keys(in: row, timeRange: time(at: rect.minX)...time(at: rect.maxX)) { selection.insert(ref) }
+                for (ref, _) in model.keys(in: rows[index], timeRange: times) { selection.insert(ref) }
             }
             model.selectedKeys = selection
         default: break

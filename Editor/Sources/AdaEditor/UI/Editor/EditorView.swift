@@ -160,6 +160,7 @@ struct EditorWindowContentView: View {
 
                 EditorFooterRegion(viewModel: viewModel)
                     .frame(height: metrics.footerHeight)
+                    .drawingGroup()
                     .background(AdaEngineStyleLayoutSpec.usesCompactWorkspace ? theme.editorColors.surface : .clear)
                     .overlay(anchor: .top) {
                         if AdaEngineStyleLayoutSpec.usesCompactWorkspace {
@@ -642,6 +643,7 @@ private struct EditorWorkspaceRegion: View {
                         }
                     )
                     .frame(width: stripWidth, height: geometry.size.height)
+                    .drawingGroup()
 
                     EditorRightToolStrip(
                         viewModel: viewModel,
@@ -650,6 +652,7 @@ private struct EditorWorkspaceRegion: View {
                         }
                     )
                     .frame(width: stripWidth, height: geometry.size.height)
+                    .drawingGroup()
                     .offset(x: stripWidth + workspaceWidth)
                 }
             }
@@ -789,6 +792,7 @@ struct EditorResizeHandle: View {
     let axis: Axis
     let onResize: (Size) -> Void
     let onResizeEnded: () -> Void
+    let usesReleasePosition: Bool
     var showsGrip = false
     var showsDivider = false
     let hitSize: Float
@@ -801,6 +805,7 @@ struct EditorResizeHandle: View {
         axis: Axis,
         onResize: @escaping (Size) -> Void = { _ in },
         onResizeEnded: @escaping () -> Void = {},
+        usesReleasePosition: Bool = false,
         showsGrip: Bool = false,
         showsDivider: Bool = false,
         hitSize: Float = AdaEngineStyleLayoutSpec.dividerHitSize
@@ -808,6 +813,7 @@ struct EditorResizeHandle: View {
         self.axis = axis
         self.onResize = onResize
         self.onResizeEnded = onResizeEnded
+        self.usesReleasePosition = usesReleasePosition
         self.showsGrip = showsGrip
         self.showsDivider = showsDivider
         self.hitSize = hitSize
@@ -862,13 +868,17 @@ struct EditorResizeHandle: View {
             .gesture(
                 DragGesture(minimumDistance: 1)
                     .coalescingMouseMoves()
+                    .requiringMouseRelease(usesReleasePosition)
                     .onChanged { value in
                         if !isDragging {
                             isDragging = true
                         }
                         onResize(value.translation)
                     }
-                    .onEnded { _ in
+                    .onEnded { value in
+                        if usesReleasePosition && isDragging {
+                            onResize(value.translation)
+                        }
                         isDragging = false
                         onResizeEnded()
                     }

@@ -37,11 +37,7 @@ struct UIShapeGeometryTests {
         #expect(items[1].lineIndexBuffer.buffer === standalone)
     }
 
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["ADAENGINE_GOLDEN_SAGA"] == "1"))
-    func packedAndStandaloneGeometryRenderIdenticalPixelsOnVulkan() async throws {
-        unsafe RenderEngine.configurations.preferredBackend = .saga
-        try RenderEngine.setupRenderEngine()
-        let device = unsafe RenderEngine.shared.renderDevice
+    private func renderWorld(device: any RenderDevice) -> World {
         let world = World(name: "Shape upload regression")
         world.setSchedulers([.update])
         world.insertResource(RenderDeviceHandler(renderDevice: device))
@@ -58,6 +54,122 @@ struct UIShapeGeometryTests {
         world.insertResource(UIRenderBuildState())
         world.insertResource(UIGeometryBufferPool())
         world.addSystem(UIRenderTesselationSystem.self)
+        return world
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["ADAENGINE_GOLDEN_SAGA"] == "1"))
+    func retainedRowsSharePagesWithoutPinningWindowGeometry() async throws {
+        unsafe RenderEngine.configurations.preferredBackend = .saga
+        try RenderEngine.setupRenderEngine()
+        let world = renderWorld(device: unsafe RenderEngine.shared.renderDevice)
+        let bounds = Rect(x: 0, y: 0, width: 12, height: 12)
+        let layers = (0..<12).map { _ in
+            UILayer(frame: bounds) { context, _ in
+                context.drawEllipse(in: bounds, color: .green)
+                context.drawRect(bounds, color: .red)
+            }
+        }
+
+        func rebuild() async throws -> [UITransparentRenderItem] {
+            var context = UIGraphicsContext()
+            context.drawEllipse(in: bounds, color: .white)
+            context.drawRect(bounds, color: .blue)
+            for layer in layers { layer.drawLayer(in: context) }
+            var pending = PendingUIGraphicsContext()
+            pending.graphicContexts.append(context)
+            world.insertResource(pending)
+            world.getRefResource(UIRenderBuildState.self).needsRebuild = true
+            await world.runScheduler(.update)
+            let items = try #require(world.getResource(RenderItems<UITransparentRenderItem>.self)).items
+            try #require(items.count == layers.count + 1)
+            return items
+        }
+
+        let first = try await rebuild()
+        let shapes = try #require(first[1].drawData.shapeGeometry?.storage.buffer)
+        let quads = try #require(first[1].drawData.quadGlyphGeometry?.storage.buffer)
+        #expect(shapes !== first[0].drawData.shapeGeometry?.storage.buffer)
+        #expect(quads !== first[0].drawData.quadGlyphGeometry?.storage.buffer)
+        let shapePages = Set(first.dropFirst().compactMap { $0.drawData.shapeGeometry?.storage.buffer.map(ObjectIdentifier.init) })
+        #expect(shapePages.count == 1)
+        layers[0].invalidate()
+        let second = try await rebuild()
+        #expect(second[1].drawData.shapeGeometry?.storage.buffer !== shapes)
+        #expect(second[1].drawData.quadGlyphGeometry?.storage.buffer !== quads)
+        for row in second.dropFirst(2) {
+            #expect(row.drawData.shapeGeometry?.storage.buffer === shapes)
+            #expect(row.drawData.quadGlyphGeometry?.storage.buffer === quads)
+        }
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["ADAENGINE_GOLDEN_SAGA"] == "1"))
+    func textBatchesPreserveEachGlyphAcrossColorAndAtlasChanges() async throws {
+        unsafe RenderEngine.configurations.preferredBackend = .saga
+        try RenderEngine.setupRenderEngine()
+        let world = renderWorld(device: unsafe RenderEngine.shared.renderDevice)
+        var first = TextAttributeContainer()
+        first.font = .system(size: 16)
+        first.foregroundColor = .green
+        var accent = first
+        accent.foregroundColor = .orange
+        accent.outlineColor = .blue
+        accent.outlineWidth = 0.75
+        var code = first
+        code.font = .monospaced(size: 18)
+        let text = AttributedText("AB", attributes: first)
+            + AttributedText("CD", attributes: accent)
+            + AttributedText("12", attributes: code)
+            + AttributedText("EF", attributes: first)
+        let layout = TextLayoutManager()
+        layout.setTextContainer(TextContainer(text: text, textAlignment: .leading, lineBreakMode: .byCharWrapping, lineSpacing: 0, allowsShaping: false))
+        layout.fitToSize(Size(width: 350, height: 140))
+        let run = try #require(layout.textLines.first?.first)
+        try #require(run.count == 8)
+
+        var context = UIGraphicsContext()
+        context.concatenate(Transform3D(
+            x: [1.5, 0.5, 0, 0.1],
+            y: [-0.75, -1.25, 0.4, 0],
+            z: [0, 0, 1, 0],
+            w: [-3, 5, 0.5, 1]
+        ))
+        context.opacity = 0.35
+        context.draw(run)
+        var pending = PendingUIGraphicsContext()
+        pending.graphicContexts.append(context)
+        world.insertResource(pending)
+        world.getRefResource(UIRenderBuildState.self).needsRebuild = true
+        await world.runScheduler(.update)
+        let items = try #require(world.getResource(RenderItems<UITransparentRenderItem>.self)).items
+        let draw = try #require(items.first?.drawData)
+        let vertices = draw.glyphVertexBuffer.elements
+        try #require(vertices.count == 4 * run.count)
+        #expect(draw.glyphIndexBuffer.count == 6 * run.count)
+        #expect(draw.glyphBatches.reduce(0) { $0 + $1.indexCount } == 6 * run.count)
+        #expect(draw.fontAtlases.count == Set(run.map { ObjectIdentifier($0.textureAtlas) }).count)
+        for (index, glyph) in run.enumerated() {
+            let slot = try #require(draw.fontAtlases.firstIndex { $0 === glyph.textureAtlas })
+            let batch = try #require(draw.glyphBatches.first { $0.indexOffset + $0.indexCount > index * 6 })
+            #expect(batch.textureIndex == slot)
+            #expect(batch.indexOffset <= index * 6)
+            let expected = UITessellator().tessellateGlyph(glyph, transform: context.transform, textureIndex: slot, opacity: context.opacity)
+            for (actual, reference) in zip(vertices[(index * 4)...], expected) {
+                #expect(actual.position == reference.position)
+                #expect(actual.foregroundColor == reference.foregroundColor)
+                #expect(actual.outlineColor == reference.outlineColor)
+                #expect(actual.outlineWidth == reference.outlineWidth)
+                #expect(actual.textureCoordinate == reference.textureCoordinate)
+                #expect(actual.textureIndex == reference.textureIndex)
+            }
+        }
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["ADAENGINE_GOLDEN_SAGA"] == "1"))
+    func packedAndStandaloneGeometryRenderIdenticalPixelsOnVulkan() async throws {
+        unsafe RenderEngine.configurations.preferredBackend = .saga
+        try RenderEngine.setupRenderEngine()
+        let device = unsafe RenderEngine.shared.renderDevice
+        let world = renderWorld(device: device)
 
         let bounds = Rect(x: 0, y: 0, width: 64, height: 64)
         var textAttributes = TextAttributeContainer()
