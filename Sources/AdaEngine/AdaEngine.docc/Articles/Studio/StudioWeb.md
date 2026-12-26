@@ -746,6 +746,26 @@ Open the proposed Store groups. Inspect previews, select several models and choo
 
 ### Verify the game
 
+For a small first game, choose **Create**, **2D**, **Single player** and **Build**.
+Try “Move a square with the left and right arrows. Put a finish flag on the
+right. Reaching it wins. R starts over. Keep the game silent. Test both
+directions, winning and restarting.” The keyboard movement example supplies
+a player, camera and input bindings. The finish and restart still need game logic.
+
+Open **Activity** to see how far the assistant got. Saving keeps an edit in
+your project. A successful build checks that version in the editor. In **Play**,
+click the game, move left and right, then reach the flag. Look for a visible
+win and press **R**. Check that the square returns to the start and the win
+clears. Repeat these checks after changing the game. A result from an earlier
+version describes only that version.
+
+If a turn stops, open the same conversation and inspect the saved changes.
+For example, if the arrows work, try “Keep my controls and scene. Finish the
+win and restart rules and test them in Play.” The browser can shorten large
+tool results when sending context to the assistant. For an exact edit, name
+the file and ask the assistant to read its current contents. Use **Stop** to
+cancel pending work and **Undo** to reverse an edit that already landed.
+
 Ask Ada to offer a playtest after implementing a game mechanic. **Play myself** opens Play and a dismissible checklist with controls from the saved project. Mark an item as working or report an issue. **Let Ada test** uses Play scenarios when the active Player supports them. It reports assertions on the tested project revision. Use manual play for feedback about feel or difficulty.
 
 ## Local ChatGPT Plan with Sloppy Runtime

@@ -14,6 +14,25 @@ import {
 } from "../src/documents.js";
 import { decode } from "../src/platform.js";
 
+test("browser scene parsing keeps unsafe integers exact and rejects duplicate keys", () => {
+  for (const indent of [0, 2]) {
+    const value = {
+      bounds: [9007199254740992n, -9007199254740992n],
+      data: { id: 9223372036854775807n },
+      label: "9007199254740992",
+    };
+    assert.deepEqual(
+      parseSceneValue(stringifySceneValue(value, indent)),
+      value,
+    );
+  }
+  assert.throws(
+    () => parseSceneValue('{"name":"old","name":"new"}'),
+    /unique/i,
+  );
+  assert.equal(parseSceneValue("{name: 'from YAML'}").name, "from YAML");
+});
+
 test("scene integers survive native JSON/YAML parsing, edits, Undo and reopening without rounding", () => {
   const document = new Document(template(2));
   const maximum = 18_446_744_073_709_551_615n;

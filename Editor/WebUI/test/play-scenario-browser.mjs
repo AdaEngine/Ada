@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { resolve, relative, extname } from "node:path";
 import { build } from "esbuild";
 import { browserExamples } from "../scripts/browser-examples.mjs";
+import { questHud } from "../src/quest-hud.js";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.SAGA_PLAYWRIGHT ?? "playwright-core");
@@ -80,6 +81,25 @@ assert(example, "Bundled side-scroller-3d example is missing");
 const scorePath = "Sources/Systems/ScoreSystem.ada";
 const scoreSource = await readFile(resolve(sources, scorePath), "utf8");
 const config = await readFile(resolve(sources, "Sources/Config.ada"), "utf8");
+const feedback = await readFile(
+  new URL("../assets/quest/Feedback.ada", import.meta.url),
+  "utf8",
+);
+const hud = questHud(
+  "Escape",
+  "#31fae2",
+  "station",
+  {
+    goal: "Escape",
+    progress: "Run",
+    fill: 0,
+    finished: false,
+    unlocked: false,
+    won: false,
+    pulse: false,
+  },
+  {},
+);
 const correct = "game.gameState.score += passed;";
 const broken = "game.gameState.score += passed * 2;";
 assert(scoreSource.includes(correct));
@@ -128,6 +148,8 @@ try {
       scorePath,
       scoreSource,
       config,
+      feedback,
+      hud,
       correct,
       broken,
     }) => {
@@ -541,7 +563,49 @@ try {
         const failure = await studio.runTool("editor_script_tests", {
           filter: "fixtureFailure",
         });
+        // Drive the real script binding one unit per tick and observe its
+        // published width. Counting changes is independent of machine speed.
+        studio.document.write(
+          "Assets/UI/Quest.ui",
+          JSON.stringify(hud.document),
+        );
+        Object.assign(game.components, hud.components);
+        studio.document.write(sceneFile, JSON.stringify(gameScene));
+        studio.document.write(
+          "Sources/Feedback.ada",
+          feedback.replace(
+            "won = state.won;",
+            'won = state.won; print("Gauge " + state.fill + " " + fill);',
+          ) +
+            `
+            @system(id: "fixture.fill")
+            class MoveGauge {
+                @query(QuestDisplay) var displays;
+                var tick = 0;
+                func update(context) {
+                    tick += 1;
+                    for (var item in displays) {
+                        if (tick <= 14) item.questDisplay.fill = tick * 1.0;
+                        if (tick == 19) {
+                            item.questDisplay.fill = 13.0;
+                            item.questDisplay.finished = true;
+                        }
+                        if (tick == 21) {
+                            item.questDisplay.fill = 0.0;
+                            item.questDisplay.finished = false;
+                        }
+                    }
+                }
+            }
+          `,
+        );
+        const gauge = await studio.runTool("editor_play_run_scenario", {
+          clock: "ticks",
+          steps: [{ tick: 25, snapshot: "restarted" }],
+        });
+        console.log("068 gauge " + JSON.stringify(gauge.logs ?? gauge.error));
         return {
+          gauge,
           reports,
           suite,
           absent,
@@ -560,7 +624,39 @@ try {
         studio.preview.dispose();
       }
     },
-    { example, playerOrigin, scorePath, scoreSource, config, correct, broken },
+    {
+      example,
+      playerOrigin,
+      scorePath,
+      scoreSource,
+      config,
+      feedback,
+      hud,
+      correct,
+      broken,
+    },
+  );
+  assert.equal(
+    results.gauge.status,
+    "completed",
+    JSON.stringify(results.gauge),
+  );
+  const widths = results.gauge.logs
+    .filter((line) => line.startsWith("Gauge "))
+    .map((line) => line.slice(6).split(" ").map(Number));
+  const moving = widths.filter(([target]) => target > 0 && target < 13);
+  assert(moving.length >= 10, JSON.stringify(widths));
+  assert(moving.every(([target, shown]) => Math.abs(target - shown) < 6));
+  const updates = new Set(moving.map(([, shown]) => shown));
+  assert(updates.size > 1, "The progress bar never moves");
+  assert(updates.size <= 4, "Tiny steps rebuild the entire HUD every frame");
+  const held = widths.filter(([target]) => target === 14);
+  assert.equal(held.at(1)?.[1], 14, "The bar should settle when motion stops");
+  const finish = widths.findLastIndex(([target]) => target === 14) + 1;
+  assert.deepEqual(widths[finish], [13, 13]);
+  assert.deepEqual(
+    widths.slice(finish).find(([target]) => !target),
+    [0, 0],
   );
   assert.deepEqual(
     results.reports.map(({ verdict }) => verdict),

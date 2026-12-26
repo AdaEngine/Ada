@@ -81,8 +81,11 @@ export function applyOperations(value, operations) {
       case "setComponent": {
         const e = entity(id),
           name = safe(op.typeName);
-        if (op.op === "addComponent" && Object.hasOwn(e.components, name))
-          throw new LocalizedError("Component already exists");
+        if (op.op === "addComponent" && Object.hasOwn(e.components, name)) {
+          const error = new LocalizedError("Component already exists");
+          error.repairHint = `operations[${index}] targets an existing component. Read its current payload. For an authorized update use setComponent with the full payload, preserving unrelated fields.`;
+          throw error;
+        }
         if (
           !op.payload ||
           typeof op.payload !== "object" ||
@@ -102,7 +105,7 @@ export function applyOperations(value, operations) {
   if (value.entities.length > 4096)
     throw new LocalizedError("Scene entity limit reached");
 }
-export async function sceneApply(studio, args) {
+export async function sceneApply(studio, args, signal) {
   const document = studio.document,
     before = file(studio.snapshot, scenePath(studio.snapshot)).data;
   if (args.path && args.path !== scenePath(studio.snapshot))
@@ -116,13 +119,17 @@ export async function sceneApply(studio, args) {
     file(studio.snapshot, scenePath(studio.snapshot)).data !== before
   )
     throw new LocalizedError("Scene changed while validating revision");
-  const status = await authoringEdit(studio, (snapshot) => {
-    const value = scene(snapshot);
-    applyOperations(value, args.operations);
-    file(snapshot, scenePath(snapshot)).data = encode(
-      stringifySceneValue(value, 2),
-    );
-  });
+  const status = await authoringEdit(
+    studio,
+    (snapshot) => {
+      const value = scene(snapshot);
+      applyOperations(value, args.operations);
+      file(snapshot, scenePath(snapshot)).data = encode(
+        stringifySceneValue(value, 2),
+      );
+    },
+    signal,
+  );
   return {
     path: scenePath(studio.snapshot),
     revision: await sceneRevision(studio.snapshot),

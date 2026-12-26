@@ -51,8 +51,14 @@ export function planFailure(reason) {
   }
 }
 export const decode = (base64) => new TextDecoder().decode(bytes(base64));
-export const bytes = (base64) =>
-  Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+export function bytes(base64) {
+  // Avoid materializing an array of single-character strings for large
+  // scenes and assets. Keep atob's decoding and invalid-input semantics.
+  const raw = atob(base64);
+  const result = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) result[i] = raw.charCodeAt(i);
+  return result;
+}
 export function base64(data) {
   let text = "";
   for (let n = 0; n < data.length; n += 32768)
@@ -142,12 +148,14 @@ export async function stream(body, signal, event) {
       pending += decoder.decode(value, { stream: !done });
       if (pending.length > 2 * 1024 * 1024)
         throw new LocalizedError("The provider response is too large");
+      if (done && pending) pending += "\n";
       let end;
       while ((end = pending.indexOf("\n")) >= 0) {
         const line = pending.slice(0, end).trim();
         pending = pending.slice(end + 1);
-        if (line.startsWith("data:") && line.slice(5).trim() !== "[DONE]")
-          await event(JSON.parse(line.slice(5)));
+        if (!line.startsWith("data:")) continue;
+        const data = line.slice(5).trim();
+        if (data && data !== "[DONE]") await event(JSON.parse(data));
       }
       if (done) break;
     }

@@ -309,6 +309,16 @@ export class Preview {
   }
 
   message(type, payload) {
+    // The iframe exists before WASM installs the tool bridge. Inspection may
+    // still work after a scene error, but must never cross a project switch.
+    if (type === "agent-tool" && this.loading) {
+      const epoch = this.epoch;
+      const inspect = () => {
+        if (epoch !== this.epoch) throw cancelled();
+        return this.message(type, payload);
+      };
+      return this.loading.then(inspect, inspect);
+    }
     if (!this.frame) throw new LocalizedError("The scene has not loaded yet.");
     const id = crypto.randomUUID();
     return new Promise((resolve, reject) => {

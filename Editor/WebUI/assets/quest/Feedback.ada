@@ -19,11 +19,18 @@ class QuestHud {
     @export var pulse = false;
     @export var unlocked = false;
     @export var won = false;
+    var previousFill = 0.0;
 
     func update(context) {
         goal = state.goal;
         progress = state.progress;
-        fill = state.fill;
+        // Changing a bound width rebuilds the HUD. Batch small movements
+        // on the 200-point bar and show the exact value as soon as it settles.
+        var target = state.fill;
+        if (target == previousFill || target == 0.0 || state.finished || Math.abs(target - fill) >= 6.0) {
+            fill = target;
+        }
+        previousFill = target;
         finished = state.finished;
         pulse = state.pulse;
         unlocked = state.unlocked;
