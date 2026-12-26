@@ -35,8 +35,20 @@ const actualPath = args.find(arg => arg.startsWith("--actual="))?.slice("--actua
 
 const legacyShader = /\.(?:glsl|vert|frag|comp|geom|tesc|tese)$/i;
 const resourceManifest = JSON.parse(await readFile(join(bundle, "ada-resource-manifest.json"), "utf8"));
+const resourceURLs = new Set(resourceManifest.map(entry => decodeURIComponent(entry.url)));
 for (const { url } of resourceManifest) {
-    assert.ok(!legacyShader.test(decodeURIComponent(url)), `Legacy shader resource in web manifest: ${url}`);
+    const path = decodeURIComponent(url);
+    assert.ok(!legacyShader.test(path), `Legacy shader resource in web manifest: ${url}`);
+    // A view can add indirect lighting and then a reflection response target.
+    // Check both stages even if the current scene has no live particles.
+    if (path.endsWith("/AdaEngine_AdaCorePipelines.resources/Shaders/particles_3d.wesl")) {
+        for (const suffix of ["", ".PARTICLE_INDIRECT", ".PARTICLE_INDIRECT.PARTICLE_REFLECTION_RESPONSE"]) {
+            for (const stage of ["vert", "frag"]) {
+                const required = `${path}${suffix}.${stage}.wgsl`;
+                assert.ok(resourceURLs.has(required), `Missing web particle shader: ${required}`);
+            }
+        }
+    }
 }
 for (const entry of await readdir(bundle, { recursive: true, withFileTypes: true })) {
     assert.ok(entry.isDirectory() || !legacyShader.test(entry.name), `Legacy shader in web bundle: ${entry.name}`);

@@ -72,7 +72,10 @@
                 windowId: windowId,
                 size: size,
                 scaleFactor: surface.scaleFactor,
-                pixelFormat: surface.prefferedPixelFormat
+                pixelFormat: surface.prefferedPixelFormat,
+                // requestAnimationFrame can keep firing while the browser is
+                // compiling pipelines or retiring an earlier canvas copy.
+                limitsQueuedPresentations: true
             )
             windows.withLock { $0[windowId] = window }
         }
