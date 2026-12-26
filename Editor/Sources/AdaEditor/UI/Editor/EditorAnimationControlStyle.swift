@@ -51,8 +51,18 @@ struct EditorAnimationAxisField: View {
     let axis: String
     let text: Binding<String>
     let identifier: String
+    var sourceRevision: () -> String = { "" }
+
     var body: some View {
-        EditorNumericField.bound(axis, text: text, axis: axis)
-            .accessibilityIdentifier(identifier)
+        EditorNumericField(
+            title: axis,
+            value: "",
+            readValue: { text.wrappedValue },
+            liveRevision: { "\(sourceRevision())|\(text.wrappedValue)" },
+            axis: axis,
+            identity: identifier,
+            commit: { text.wrappedValue = $0 }
+        )
+        .accessibilityIdentifier(identifier)
     }
 }

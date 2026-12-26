@@ -227,10 +227,13 @@ threshold print tab-separated `ADA_STALL` lines with their duration.
 Besides engine phases (`App.Update.*`, `Schedule.*`, `System.<scheduler>.<system>`,
 `RenderNode.*`, `WGPU.*`) and AdaUI phases (`UI.SendInput`, `UI.WindowUpdate`,
 `UI.MenuUpdate`, `UI.Layout.<view>`, `UI.TreeUpdate` and
-`UI.InvalidateContent.<view type>` for a view body rebuilt outside another body; bodies
-rebuilt inside `GeometryReader` content during layout get their own lines), Studio reports
+`UI.InvalidateContent.<view type>` for a view body rebuilt outside another body), Studio reports
 `Studio.OpenFile`, `Studio.SceneDecode`, `Studio.Highlight` and
 `Studio.ProjectTree.Refresh` (columns: start ms, duration ms, phase, bytes, count).
+Bodies rebuilt inside `GeometryReader` content during layout get their own lines.
+Generic views use short names such as `ScrollViewReader<…>`. For a tuple, the
+first child identifies the group, for example `ViewTuple<(Text, …)>`. The probe
+avoids expanding repeated modifier types when constructing these names.
 
 ### GPU-driven shadows
 

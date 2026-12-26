@@ -30,7 +30,7 @@ final class EditorProjectTreePresentation {
     nonisolated static let rowHeight: Float = AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 26 : 28
     private static let maxAnimatedVisibilityChanges = 64
 
-    struct Row: Identifiable {
+    struct Row: Identifiable, Equatable {
         let item: Item
         let fraction: Float
         let isVisible: Bool
@@ -123,6 +123,13 @@ final class EditorProjectTreePresentation {
 }
 
 struct EditorProjectTreeRows<RowContent: View>: View {
+    private struct RowContext: Hashable {
+        let model: ObjectIdentifier
+        let rowHeight: Float
+        let language: EditorLanguage
+    }
+
+    private let modelID: ObjectIdentifier
     let items: [EditorProjectSidebarViewModel.Item]
     let order: [String]
     let rowHeight: Float
@@ -131,12 +138,14 @@ struct EditorProjectTreeRows<RowContent: View>: View {
     @State private var presentation: EditorProjectTreePresentation
 
     init(
+        model: EditorProjectSidebarViewModel,
         items: [EditorProjectSidebarViewModel.Item],
         order: [String],
         rowHeight: Float = EditorProjectTreePresentation.rowHeight,
         onSettled: @escaping () -> Void,
         @ViewBuilder row: @escaping (EditorProjectSidebarViewModel.Item) -> RowContent
     ) {
+        self.modelID = ObjectIdentifier(model)
         self.items = items
         self.order = order
         self.rowHeight = rowHeight
@@ -156,6 +165,7 @@ struct EditorProjectTreeRows<RowContent: View>: View {
                     .allowsHitTesting(entry.isVisible)
                     .accessibilityIdentifier("AdaEditor.ProjectTree.Row.\(entry.item.relativePath)")
             }
+            .reusingUnchangedRows(while: RowContext(model: modelID, rowHeight: rowHeight, language: EditorLocalization.shared.language))
             // Reveal after the new row IDs have reached the mounted lazy stack.
             .onChange(of: presentation.settledRevision) { _, _ in onSettled() }
             .onChange(of: context.date) { _, date in presentation.finishIfNeeded(at: date) }

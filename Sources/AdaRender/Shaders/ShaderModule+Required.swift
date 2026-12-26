@@ -42,9 +42,14 @@ public extension ShaderModule {
 }
 
 extension ShaderModule {
-
     package static func createBuiltinVariant(at path: String, from bundle: Bundle, defines: [String]) throws -> ShaderModule {
-        try createBundled(at: path, from: bundle, defines: defines)
+        #if SAGA_RENDER && canImport(SAGACompiler) && canImport(AdaWGSLCompiler) && !SAGA_WEBGPU
+            if let device = unsafe RenderEngine.shared?.renderDevice as? SAGARenderDevice,
+                let url = bundle.resourceURL?.appendingPathComponent(path), url.pathExtension.lowercased() == "wesl" {
+                return try device.builtinShaders.module(at: url, defines: defines, device: device)
+            }
+        #endif
+        return try createBundled(at: path, from: bundle, defines: defines)
     }
 
     package static func loadRequiredBuiltinVariant(at path: String, from bundle: Bundle, defines: [String] = []) -> AssetHandle<ShaderModule> {
@@ -54,5 +59,4 @@ extension ShaderModule {
             preconditionFailure("Required built-in shader '\(path)' with defines \(defines) could not be loaded: \(error)")
         }
     }
-
 }

@@ -29,6 +29,16 @@ public struct UIViewUniform: Resource {
     }
 }
 
+private extension UITransparentRenderItem {
+    func draw(with encoder: RenderCommandEncoder, world: World, view: Entity) throws {
+        if let pass = drawPass as? UIDrawPass {
+            try pass.render(with: encoder, world: world, view: view, item: self)
+        } else {
+            try AnyDrawPass(drawPass).render(with: encoder, world: world, view: view, item: self)
+        }
+    }
+}
+
 public struct UIRenderNode: RenderNode {
     /// Input slots of render node.
     public enum InputNode {
@@ -125,7 +135,7 @@ public struct UIRenderNode: RenderNode {
                     pass.setViewport(bounds)
                     for item in renderItems.items where item.windowId == target.key {
                         leases.append(contentsOf: item.drawData.geometryLeases)
-                        try AnyDrawPass(item.drawPass).render(with: pass, world: context.world, view: entity, item: item)
+                        try item.draw(with: pass, world: context.world, view: entity)
                     }
                     pass.endRenderPass()
                 }
@@ -315,13 +325,7 @@ public struct UIRenderNode: RenderNode {
                     // Reset scissor for each item so clip state from previous draws
                     // never leaks into non-clipped UI primitives.
                     activePass.setScissorRect(renderTargetScissor)
-                    try AnyDrawPass(item.drawPass)
-                        .render(
-                            with: activePass,
-                            world: context.world,
-                            view: entity,
-                            item: item
-                        )
+                    try item.draw(with: activePass, world: context.world, view: entity)
                 }
             }
 

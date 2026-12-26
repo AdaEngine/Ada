@@ -6,7 +6,7 @@ struct EditorSceneViewportControls: View {
     let activeTool: EditorSceneViewportTool
     let displayMode: EditorSceneViewportDisplayMode
     let isPlaying: Bool
-    let size: Size
+    var size: Size?
     let onPlay: () -> Void
     let onSelectDisplayMode: (EditorSceneViewportDisplayMode) -> Void
     let onSelectTool: (EditorSceneViewportTool) -> Void
@@ -32,33 +32,36 @@ struct EditorSceneViewportControls: View {
     }
 
     private var overlayControls: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            #if os(iOS)
-            ScrollView(.horizontal) {
-                controlsPill
-                    .padding(.horizontal, 8)
-            }
-            .frame(width: size.width, height: 42)
-            .overlay(anchor: .topLeading) { toolTooltip }
-            .padding(.top, displayMode == .twoD ? 38 : 24)
-            #else
-            if compact && size.width < 260 {
-                ScrollView(.horizontal, showsIndicators: true) {
-                    controlsPill.fixedSize(horizontal: true, vertical: false)
+        GeometryReader(projecting: { $0.width < 260 }) { narrow in
+            VStack(alignment: .leading, spacing: 0) {
+                #if os(iOS)
+                ScrollView(.horizontal) {
+                    controlsPill
+                        .padding(.horizontal, 8)
                 }
-                .frame(width: size.width, height: 34)
+                .frame(minWidth: 0, maxWidth: .infinity).frame(height: 42)
                 .overlay(anchor: .topLeading) { toolTooltip }
-                .padding(.top, displayMode == .twoD ? 38 : 6)
-            } else {
-                controlsPill
+                .padding(.top, displayMode == .twoD ? 38 : 24)
+                #else
+                if compact && narrow {
+                    ScrollView(.horizontal, showsIndicators: true) {
+                        controlsPill.fixedSize(horizontal: true, vertical: false)
+                    }
+                    .frame(minWidth: 0, maxWidth: .infinity).frame(height: 34)
                     .overlay(anchor: .topLeading) { toolTooltip }
-                    .padding(.leading, compact ? 6 : 24)
-                    .padding(.top, displayMode == .twoD ? 38 : compact ? 6 : 24)
+                    .padding(.top, displayMode == .twoD ? 38 : 6)
+                } else {
+                    controlsPill
+                        .overlay(anchor: .topLeading) { toolTooltip }
+                        .padding(.leading, compact ? 6 : 24)
+                        .padding(.top, displayMode == .twoD ? 38 : compact ? 6 : 24)
+                }
+                #endif
+                Spacer()
             }
-            #endif
-            Spacer()
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
         }
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .frame(width: size?.width, height: size?.height, alignment: .topLeading)
     }
 
     private var controlsPill: some View {

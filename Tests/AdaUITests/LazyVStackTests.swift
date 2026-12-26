@@ -22,6 +22,161 @@ extension EnvironmentValues {
 }
 
 @MainActor
+extension LazyVStackTests {
+    @Test("An empty gap between rows mounts nothing and keeps scroll targets", arguments: [true, false])
+    func stackInRowSpacingIsEmpty(knownHeight: Bool) throws {
+        let rowHeight: ((Int) -> Float)? = knownHeight ? { _ in 24 } : nil
+        let tester = ViewTester {
+            ScrollView(.vertical) {
+                LazyVStack(0..<1_000, id: \.self, spacing: 500, estimatedRowHeight: 24, rowHeight: rowHeight, overscan: 0) { index in
+                    EmptyView().frame(width: 100, height: 24).accessibilityIdentifier("spaced-\(index)")
+                }
+            }
+        }.setSize(Size(width: 120, height: 120)).performLayout()
+        let scroll = try #require(firstScrollView(in: tester.containerView.viewTree.rootNode))
+        let first = try #require(tester.findNodeByAccessibilityIdentifier("spaced-0"))
+        try #require(scroll.scrollToVisibleRect(Rect(x: 0, y: 200, width: 10, height: 120), in: first))
+        try #require(scroll.contentOffset.y == 200)
+        #expect(tester.findNodeByAccessibilityIdentifier("spaced-0") == nil)
+        #expect(tester.findNodeByAccessibilityIdentifier("spaced-1") == nil)
+        scroll.scrollToViewNodeIfFoundIt(1, anchor: .top)
+        #expect(scroll.contentOffset.y == 524)
+        #expect(tester.findNodeByAccessibilityIdentifier("spaced-1") != nil)
+    }
+
+    @Test("Collapsed rows with explicit heights do not mount until expanded")
+    func collapsedRowsStayUnmounted() throws {
+        final class Builds {
+            var rowBuilds = 0
+        }
+        let builds = Builds()
+        func list(height: Float) -> some View {
+            ScrollView(.vertical) {
+                LazyVStack(0..<1_000, id: \.self, spacing: 0, rowHeight: { _ in height }, overscan: 0) { index in
+                    builds.rowBuilds += 1
+                    return EmptyView().frame(width: 100, height: height).accessibilityIdentifier("expanded-\(index)")
+                }
+            }
+        }
+
+        let tester = ViewTester(rootView: list(height: 0)).setSize(Size(width: 120, height: 120)).performLayout()
+        #expect(builds.rowBuilds == 0)
+        tester.containerView.updateRootView(list(height: 24))
+        tester.performLayout()
+        let scroll = try #require(firstScrollView(in: tester.containerView.viewTree.rootNode))
+        scroll.scrollToViewNodeIfFoundIt(900, anchor: .top)
+        #expect(tester.findNodeByAccessibilityIdentifier("expanded-900") != nil)
+        #expect(scroll.contentOffset.y == 21_600)
+    }
+
+    @Test("Fractional row sizes keep the last scroll target aligned to the content edge", arguments: [true, false])
+    func fractionalRowsReachBottom(knownHeight: Bool) throws {
+        let rowHeight: ((Int) -> Float)? = knownHeight ? { _ in 24.2 } : nil
+        let stack = LazyVStack(0..<10_000, id: \.self, spacing: 0.2, estimatedRowHeight: 24.2, rowHeight: rowHeight) { _ in
+            EmptyView().frame(width: 100, height: 24.2)
+        }
+        let node = LazyVStackNode(content: stack)
+        let size = node.sizeThatFits(ProposedViewSize(width: 100, height: nil))
+        let last = try #require(node.estimatedFrameForScrollTarget(id: 9_999))
+        #expect(abs(size.height - 243_999.8) < 0.05)
+        #expect(abs(last.maxY - size.height) < 0.05)
+    }
+
+    @Test("Warm scroll targets and repeated measurements do not hash the offscreen prefix", arguments: [true, false])
+    func warmScrollWorkIsBounded(knownHeight: Bool) throws {
+        final class Hashes {
+            var count = 0
+        }
+        struct Key: Hashable {
+            let value: Int
+            let hashes: Hashes
+
+            static func == (lhs: Self, rhs: Self) -> Bool { lhs.value == rhs.value }
+
+            func hash(into hasher: inout Hasher) {
+                hashes.count += 1
+                hasher.combine(value)
+            }
+        }
+
+        let hashes = Hashes()
+        let rows = (0..<4_096).map { Key(value: $0, hashes: hashes) }
+        let rowHeight: ((Key) -> Float)? = knownHeight ? { _ in 24 } : nil
+        let stack = LazyVStack(rows, id: \.self, spacing: 2, estimatedRowHeight: 24, rowHeight: rowHeight, overscan: 1) { _ in
+            EmptyView().frame(width: 100, height: 24)
+        }
+        let node = LazyVStackNode(content: stack)
+        let id = AnyHashable(rows[4_000])
+        let proposal = ProposedViewSize(width: 100, height: nil)
+        node.place(in: .zero, anchor: .topLeading, proposal: proposal, measuredSize: Size(width: 100, height: 120))
+        let original = node.sizeThatFits(proposal)
+        let initial = try #require(node.estimatedFrameForScrollTarget(id: id))
+        #expect(initial.origin.y == 104_000)
+        #expect(original.height == 106_494)
+        hashes.count = 0
+        for _ in 0..<4 {
+            #expect(node.sizeThatFits(proposal) == original)
+            #expect(node.estimatedFrameForScrollTarget(id: id) == initial)
+        }
+        #expect(hashes.count < 64)
+    }
+
+    @Test("Shrinking a scrolled list never mounts the whole filtered result", arguments: [true, false])
+    func shrinkingListBoundsRowBuilds(knownHeight: Bool) throws {
+        final class Builds {
+            var count = 0
+        }
+        let builds = Builds()
+        let rowHeight: ((Int) -> Float)? = knownHeight ? { _ in 24 } : nil
+        func list(_ count: Int) -> some View {
+            ScrollView(.vertical) {
+                LazyVStack(0..<count, id: \.self, spacing: 0, estimatedRowHeight: 24, rowHeight: rowHeight, overscan: 1) { index in
+                    builds.count += 1
+                    return EmptyView().frame(width: 100, height: 24).accessibilityIdentifier("filtered-\(index)")
+                }
+            }
+        }
+
+        let tester = ViewTester(rootView: list(10_000)).setSize(Size(width: 120, height: 120)).performLayout()
+        let scroll = try #require(firstScrollView(in: tester.containerView.viewTree.rootNode))
+        scroll.scrollToViewNodeIfFoundIt(9_500, anchor: .top)
+        try #require(tester.findNodeByAccessibilityIdentifier("filtered-9500") != nil)
+        builds.count = 0
+        tester.containerView.updateRootView(list(2_000))
+        tester.performLayout()
+
+        #expect(builds.count <= 10, "A five-row viewport must not build the entire filtered list while its offset clamps")
+        #expect(scroll.contentOffset.y == 47_880)
+        #expect(tester.findNodeByAccessibilityIdentifier("filtered-1999") != nil)
+        #expect(tester.findNodeByAccessibilityIdentifier("filtered-9500") == nil)
+        scroll.scrollToViewNodeIfFoundIt(0, anchor: .top)
+        #expect(tester.findNodeByAccessibilityIdentifier("filtered-0") != nil)
+    }
+
+    @Test("A fully scrolled-away stack detaches its rows and still resolves targets", arguments: [true, false])
+    func stackAboveVisibleFooterHasNoMountedRows(knownHeight: Bool) throws {
+        let rowHeight: ((Int) -> Float)? = knownHeight ? { _ in 24 } : nil
+        let tester = ViewTester {
+            ScrollView(.vertical) {
+                VStack(spacing: 0) {
+                    LazyVStack(0..<200, id: \.self, spacing: 0, estimatedRowHeight: 24, rowHeight: rowHeight, overscan: 0) { index in
+                        EmptyView().frame(width: 100, height: 24).accessibilityIdentifier("above-footer-\(index)")
+                    }
+                    EmptyView().frame(height: 240).id("footer")
+                }
+            }
+        }.setSize(Size(width: 120, height: 120)).performLayout()
+        let scroll = try #require(firstScrollView(in: tester.containerView.viewTree.rootNode))
+        scroll.scrollToViewNodeIfFoundIt("footer", anchor: .bottom)
+        try #require(scroll.contentOffset.y > 4_800)
+        #expect(tester.findNodeByAccessibilityIdentifier("above-footer-0") == nil)
+        #expect(tester.findNodeByAccessibilityIdentifier("above-footer-199") == nil)
+        scroll.scrollToViewNodeIfFoundIt(120, anchor: .top)
+        #expect(tester.findNodeByAccessibilityIdentifier("above-footer-120") != nil)
+    }
+}
+
+@MainActor
 struct LazyVStackTests {
     @Test(arguments: [true, false])
     func knownRowsOnlyMeasureForPlacement(knownHeight: Bool) {

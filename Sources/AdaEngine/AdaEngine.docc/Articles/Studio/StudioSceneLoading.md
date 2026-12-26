@@ -60,10 +60,14 @@ viewport or replacing the document cancels obsolete work. The editor suspends
 hosted updates while applying batches and allows rendering between them.
 
 JSON scenes parse component values through Foundation's JSON value parser and
-decode the small typed document envelope separately. YAML scenes keep their
-existing decoder. The editing world omits physics-body geometry because it has
-no physics simulation; the source document and Inspector retain the complete
-payload, and Play uses the ordinary physics-loading path.
+decode the small typed document envelope separately. Studio can decode groups
+of entities in a large block-style YAML scene in parallel. Each group uses
+the same YAML decoder and the entities retain their file order. Other layouts,
+including documents with anchors, use the whole-document path.
+
+The editing world omits physics-body geometry because it has no physics
+simulation. The source document and Inspector retain the complete payload.
+Play uses the ordinary physics-loading path.
 
 `EditorSceneAssetCache` retains strong asset handles in the preview world. Repeated
 references, including nested scenes, reuse one imported model. Reloading authored
@@ -86,6 +90,31 @@ existing conversion rules. Out-of-range offsets fail before pointer access.
 These are loading and resource-sharing improvements. Scene zones and individual
 texture mip levels are still loaded in full; this does not implement world or
 texture streaming.
+
+## Checking a slow scene
+
+Use a copy of the project and keep the same camera and window size throughout.
+
+1. Open a scene from the project tree. Record when you can first identify
+   an object in the viewport. Record a second time when the lock disappears
+   and the viewport status returns. The gap between them includes bringing in
+   the remaining resources and finishing the editable world.
+2. Select the same file again while its tab is open. An unchanged, clean
+   scene keeps its prepared document. Switching back while the progress strip
+   is visible keeps the edit lock. Closing the tab and opening the file again
+   exercises a separate load.
+3. After loading, select an object and drag a transform handle. Release,
+   undo and redo the move. Save the copy, reopen it and check the transform
+   in Inspector. If motion is smooth but release takes time, record that
+   delay separately. Release commits the edit to the scene document.
+4. Drag a panel divider in both directions. Compare the same gesture with a
+   source file open and with a populated viewport. If both appear to stop
+   at the same rate, check the refresh rate of the display holding the
+   window. A 60 Hz display can show at most 60 distinct positions per second.
+
+Include the scene size, entity count, first and repeated timings, the visible
+loading phase and any import warning in a performance report. See
+<doc:EngineTooling> for capturing a stall trace.
 
 ## Reproducing the Last Autumn workload
 

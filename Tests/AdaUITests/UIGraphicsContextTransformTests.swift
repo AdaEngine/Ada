@@ -5,6 +5,57 @@ import Testing
 @MainActor
 @Suite("Graphics context local transforms")
 struct UIGraphicsContextTransformTests {
+    @Test("Local rectangle commands preserve the entire parent transform")
+    func parentBasisAndProjection() throws {
+        let parent = Transform3D(
+            [0.25, 2, 0.125, 0.25],
+            [-3, 0.5, 0.75, -0.5],
+            [0, -2, 2, 1],
+            [122, -37, 3, 1]
+        )
+        let rect = Rect(x: -3.25, y: 1.75, width: 43.5, height: 13.25)
+        var context = UIGraphicsContext()
+        context.setTransform(parent)
+        context.translateBy(x: 0, y: 0)
+        context.translateBy(x: 8.5, y: -3)
+        context.scaleBy(x: -0.75, y: 2)
+        let expected = parent * Transform3D(translation: [8.5, -3, 0]) * Transform3D(scale: [-0.75, 2, 1])
+        #expect(context.transform == expected)
+        let local = Transform3D(translation: [rect.midX, -rect.midY, 0], rotation: .identity, scale: [rect.width, rect.height, 1])
+        #expect(rect.toTransform3D == local)
+        context.drawRect(rect, color: .white)
+        guard case let .drawQuad(actual, _, _) = try #require(context.getDrawCommands().first) else {
+            Issue.record("Expected a rectangle")
+            return
+        }
+        #expect(actual == expected * local)
+        let clipped = context.pushTransformedClipRect(rect)
+        #expect(!clipped)
+    }
+
+    @Test("Reject a non-finite rectangle before submitting a clip")
+    func nonFiniteClip() {
+        var context = UIGraphicsContext()
+        let clipped = context.pushTransformedClipRect(Rect(x: 0, y: 1, width: .infinity, height: 8))
+        #expect(!clipped)
+        #expect(context.getDrawCommands().isEmpty)
+    }
+
+    @Test("Mirrored clipping is normalized before the device scale is applied")
+    func mirroredClip() throws {
+        var context = UIGraphicsContext()
+        context.translateBy(x: 100, y: -75)
+        context.scaleBy(x: -2, y: -3)
+        let rect = Rect(x: 5, y: 2, width: 15, height: 8)
+        let clipped = context.pushTransformedClipRect(rect)
+        #expect(clipped)
+        guard case let .pushClipRect(clip) = try #require(context.getDrawCommands().first) else {
+            Issue.record("Expected a scissor rectangle")
+            return
+        }
+        #expect(clip == Rect(x: 60, y: 45, width: 30, height: 24))
+    }
+
     @Test
     func childTranslationUsesParentScale() {
         var context = UIGraphicsContext()

@@ -30,6 +30,23 @@ public enum WESLHostCompiler {
         features: [String: Bool] = [:],
         dependencies: [String: URL] = [:]
     ) throws -> Artifact {
+        try link(packageRoot: packageRoot, module: module, features: features, dependencies: dependencies).validated()
+    }
+
+    /// Keep linking separate from validation so a device can recognize an
+    /// already compiled built-in after resolving all imports and feature flags.
+    package struct LinkedSource: Sendable {
+        package let wgsl: String
+        let sources: [String]
+
+        package func validated() throws -> Artifact {
+            try artifact(wgsl: wgsl, sources: sources)
+        }
+    }
+
+    private static func link(
+        packageRoot: URL, module: String, features: [String: Bool], dependencies: [String: URL]
+    ) throws -> LinkedSource {
         guard dependencies["package"] == nil else {
             throw WESLLinker.Failure("The name package is reserved for the current WESL package")
         }
@@ -37,7 +54,7 @@ public enum WESLHostCompiler {
         roots["package"] = packageRoot.resolvingSymlinksInPath().standardizedFileURL
         var linker = WESLLinker(roots: roots, features: features)
         let linked = try linker.link(module)
-        return try artifact(wgsl: linked.wgsl, sources: linked.sources)
+        return LinkedSource(wgsl: linked.wgsl, sources: linked.sources)
     }
 
     /// Links WESL source held in memory as a module of the package at `packageRoot`, so it can import that package's
@@ -86,6 +103,12 @@ public enum WESLHostCompiler {
         features: [String: Bool] = [:],
         dependencies: [String: URL] = [:]
     ) throws -> Artifact {
+        try link(sourceFile: sourceFile, packageRoot: packageRoot, features: features, dependencies: dependencies).validated()
+    }
+
+    package static func link(
+        sourceFile: URL, packageRoot: URL, features: [String: Bool], dependencies: [String: URL]
+    ) throws -> LinkedSource {
         let file = sourceFile.resolvingSymlinksInPath().standardizedFileURL
         let root = packageRoot.resolvingSymlinksInPath().standardizedFileURL
         let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
@@ -95,6 +118,6 @@ public enum WESLHostCompiler {
         let relative = file.deletingPathExtension().path.dropFirst(prefix.count)
         let components = relative.split(separator: "/").map(String.init)
         let module = components == ["package"] ? "package" : (["package"] + components).joined(separator: "::")
-        return try compile(packageRoot: root, module: module, features: features, dependencies: dependencies)
+        return try link(packageRoot: root, module: module, features: features, dependencies: dependencies)
     }
 }

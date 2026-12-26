@@ -232,7 +232,7 @@ final class EditorAnimationAssetWorkspace {
     #endif
 
     /// Recompile the shared draft without replacing the viewport, camera or playback clock.
-    func refreshLibrary() {
+    func refreshLibrary(retiming move: EditorAnimationKeyMove? = nil) {
         guard !timeline.hasUnkeyedPose, rigUnkeyed == nil else {
             return
         }
@@ -246,11 +246,7 @@ final class EditorAnimationAssetWorkspace {
         let clock = modePreviewTime
         do {
             let libraries = library.map { [$0.library] } ?? []
-            try preview.installAnimationLibraries(libraries)
-            let clips = try libraries.flatMap { value in
-                guard let rig = asset.animationRig else { throw unavailable() }
-                return try value.compiledClips(for: rig)
-            }
+            let clips = try preview.installAnimationLibraries(libraries, retiming: move)
             var labels: [String: String] = [:]
             if let library {
                 for clip in library.library.clips { labels[library.library.runtimeName(for: clip.id)] = clip.name }
@@ -259,8 +255,7 @@ final class EditorAnimationAssetWorkspace {
             let selected = graph.selectedNodeID
             graph.configure(asset: asset, graph: prior, authoredClips: clips, clipLabels: labels)
             if graph.graph.nodes.contains(where: { $0.id == selected }) { graph.selectedNodeID = selected }
-            applyModePreview()
-            preview.seekGraph(to: clock)
+            applyModePreview(at: clock)
             error = ""
         } catch { self.error = error.localizedDescription }
     }
@@ -269,11 +264,11 @@ final class EditorAnimationAssetWorkspace {
         mode == .rigKeys && !preview.playsAnimation ? timeline.time : preview.playbackTime
     }
 
-    func applyModePreview() {
+    func applyModePreview(at requestedTime: Double? = nil) {
         guard !timeline.hasUnkeyedPose, rigUnkeyed == nil else {
             return
         }
-        let clock = modePreviewTime
+        let clock = requestedTime ?? modePreviewTime
         if mode == .graph {
             if let graph = graph.previewGraph { preview.animationGraph = graph }
         } else {

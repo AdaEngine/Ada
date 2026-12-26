@@ -14,6 +14,17 @@ struct UIShapeGeometry: Sendable {
         pool: UIGeometryBufferPool?,
         pageSize: Int = 64 * 1024
     ) {
+        let indices = items.indices
+        upload(&items, device: device, pool: pool, indices: indices, pageSize: pageSize)
+    }
+
+    static func upload(
+        _ items: inout [UIDrawData],
+        device: any RenderDevice,
+        pool: UIGeometryBufferPool?,
+        indices: some Sequence<Int>,
+        pageSize: Int = 64 * 1024
+    ) {
         var bytes: [UInt8] = []
         var slices: [(Int, Self)] = []
 
@@ -34,7 +45,7 @@ struct UIShapeGeometry: Sendable {
             slices.removeAll(keepingCapacity: true)
         }
 
-        for index in items.indices {
+        for index in indices {
             let item = items[index]
             guard item.shapeGeometry == nil, !item.lineIndexBuffer.isEmpty || !item.circleIndexBuffer.isEmpty,
                 item.lineIndexBuffer.buffer == nil, item.circleIndexBuffer.buffer == nil else {
@@ -90,6 +101,16 @@ struct UIQuadGlyphGeometry: Sendable {
     let glyphIndices: Int
 
     static func upload(_ items: inout [UIDrawData], device: any RenderDevice, pool: UIGeometryBufferPool?) {
+        let indices = items.indices
+        upload(&items, device: device, pool: pool, indices: indices)
+    }
+
+    static func upload(
+        _ items: inout [UIDrawData],
+        device: any RenderDevice,
+        pool: UIGeometryBufferPool?,
+        indices: some Sequence<Int>
+    ) {
         let pageSize = 64 * 1024
         var bytes: [UInt8] = []
         var slices: [(Int, Self)] = []
@@ -111,7 +132,7 @@ struct UIQuadGlyphGeometry: Sendable {
             slices.removeAll(keepingCapacity: true)
         }
 
-        for index in items.indices {
+        for index in indices {
             let item = items[index]
             guard item.quadGlyphGeometry == nil, !item.quadIndexBuffer.isEmpty || !item.glyphIndexBuffer.isEmpty,
                 item.quadIndexBuffer.buffer == nil, item.glyphIndexBuffer.buffer == nil else {

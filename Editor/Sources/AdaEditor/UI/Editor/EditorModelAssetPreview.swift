@@ -18,15 +18,31 @@ final class EditorModelAssetPreviewModel {
     }
 
     var asset: ModelAsset3D? {
-        didSet { if asset !== oldValue { staticHierarchyCache = nil } }
+        didSet {
+            if asset !== oldValue {
+                staticHierarchyCache = nil
+                installedLibraries = nil
+                authoredClips = []
+                clearTemporaryPose()
+            }
+        }
     }
     var previewLighting: AssetHandle<ImageBasedLighting3D>?
     var error: String?
     var isLoading = true
-    var selectedAnimation = "Rest pose" { didSet { updatePlayback() } }
+    var selectedAnimation = "Rest pose" {
+        didSet {
+            if selectedAnimation != oldValue {
+                if temporaryPose?.name != selectedAnimation { clearTemporaryPose() }
+                updatePlayback()
+            }
+        }
+    }
     var showsBones = false
     var selectedNodeIndices: Set<Int> = []
-    var playbackSpeed: Double = 1 { didSet { updatePlayback() } }
+    var playbackSpeed: Double = 1 {
+        didSet { if playbackSpeed != oldValue { updatePlayback() } }
+    }
     @ObservationIgnored var bonePress: Point?
     @ObservationIgnored var boneMoved = false
     @ObservationIgnored var onSelectBone: ((Int, Bool) -> Void)?
@@ -41,9 +57,20 @@ final class EditorModelAssetPreviewModel {
     }
     var rigDiagnostics: [AnimationRigDiagnostic] = []
     var ignoredAdditiveRigClips: [String] = []
-    var playsAnimation = true { didSet { updatePlayback() } }
-    var animationGraph: AnimationGraph? { didSet { updatePlayback() } }
-    var animationRepeats = true { didSet { updatePlayback() } }
+    var playsAnimation = true {
+        didSet { if playsAnimation != oldValue { updatePlayback() } }
+    }
+    var animationGraph: AnimationGraph? {
+        didSet {
+            if animationGraph != oldValue {
+                if animationGraph != nil { clearTemporaryPose() }
+                updatePlayback()
+            }
+        }
+    }
+    var animationRepeats = true {
+        didSet { if animationRepeats != oldValue { updatePlayback() } }
+    }
     var graphEventLog: [String] = []
     var modifierDiagnostics: [AnimationPoseModifierDiagnostic] = []
     /// Morph target weights by name that the preview shows; every target the entity has is set to its entry, so a target removed from
@@ -55,6 +82,8 @@ final class EditorModelAssetPreviewModel {
     @ObservationIgnored private weak var world: World?
     @ObservationIgnored private var animationRoot: Entity.ID?
     @ObservationIgnored private var voxelRoot: Entity.ID?
+    @ObservationIgnored private var temporaryPose: SkeletalAnimationClip?
+    @ObservationIgnored private var installedLibraries: [AnimationLibrary]?
     @ObservationIgnored private var authoredClips: [SkeletalAnimationClip] = []
     @ObservationIgnored private var libraryGeneration: UInt64 = 0
     @ObservationIgnored private var appliedLibraryGeneration: UInt64?
@@ -155,24 +184,72 @@ final class EditorModelAssetPreviewModel {
     }
 
     /// Compiles before publication. A bad library leaves the previous rendered player intact.
-    func installAnimationLibraries(_ libraries: [AnimationLibrary]) throws {
+    @discardableResult
+    func installAnimationLibraries(
+        _ libraries: [AnimationLibrary], retiming move: EditorAnimationKeyMove? = nil
+    ) throws -> [SkeletalAnimationClip] {
         guard let rig = asset?.animationRig else {
             if libraries.isEmpty {
-                return
+                return []
             }
             throw AssetError.message("Model has no animation rig.")
         }
+        if installedLibraries == libraries {
+            return authoredClips
+        }
         var clips: [SkeletalAnimationClip] = []
-        var names = Set(asset?.animationClips.map(\.name) ?? [])
-        for library in libraries {
-            for clip in try library.compiledClips(for: rig) {
-                guard names.insert(clip.name).inserted else { throw AssetError.message("Animation reference collision.") }
-                clips.append(clip)
+        if let move, installedLibraries?.count == 1, installedLibraries?.first == move.original,
+            libraries.count == 1, libraries.first == move.updated, let retimed = try move.applying(to: authoredClips) {
+            clips = retimed
+        } else {
+            var names = Set(asset?.animationClips.map(\.name) ?? [])
+            for library in libraries {
+                for clip in try library.compiledClips(for: rig) {
+                    guard names.insert(clip.name).inserted else { throw AssetError.message("Animation reference collision.") }
+                    clips.append(clip)
+                }
             }
         }
+        installedLibraries = libraries
         authoredClips = clips
         libraryGeneration &+= 1
         updatePlayback()
+        return clips
+    }
+
+    /// Sample authored data before modifiers. Prepared tracks share their key buffers,
+    /// while the displayed ECS player keeps its clock, constraints and pending events.
+    func sampleClip(_ clip: AnimationLibraryClip, in library: AnimationLibrary, at time: Double) throws -> SkeletalAnimationPlayer {
+        guard time.isFinite, let rig = asset?.animationRig,
+            installedLibraries?.count == 1, installedLibraries?.first == library
+        else {
+            return try library.sample(clipID: clip.id, at: time)
+        }
+        let name = library.runtimeName(for: clip.id)
+        var player = try SkeletalAnimationPlayer(rig: rig, clips: authoredClips)
+        player.repeats = clip.repeats
+        try player.play(name, transitionDuration: 0, startTime: time)
+        player.isPlaying = false
+        return player
+    }
+
+    /// Keep a single transient clip outside the library and its serialized key limits.
+    func presentPose(_ pose: SkeletalAnimationClip, in library: AnimationLibrary, at clock: Double) throws {
+        try installAnimationLibraries([library])
+        playsAnimation = false
+        animationGraph = nil
+        temporaryPose = pose
+        libraryGeneration &+= 1
+        selectedAnimation = pose.name
+        seekGraph(to: clock)
+    }
+
+    private func clearTemporaryPose() {
+        guard temporaryPose != nil else {
+            return
+        }
+        temporaryPose = nil
+        libraryGeneration &+= 1
     }
 
     func capturedAnimationPlayer() -> SkeletalAnimationPlayer? {
@@ -182,7 +259,13 @@ final class EditorModelAssetPreviewModel {
         return world.getEntityByID(animationRoot)?.components[ModelAnimation3DComponent.self]?.player
     }
 
-    var playbackTime: Double { capturedAnimationPlayer()?.time ?? pendingSeekTime ?? 0 }
+    // The ECS player is not observable. Publish explicit seeks so that paused
+    // controls can update immediately without scheduling a polling timer.
+    private var seekRevision: UInt64 = 0
+    var playbackTime: Double {
+        _ = seekRevision
+        return capturedAnimationPlayer()?.time ?? pendingSeekTime ?? 0
+    }
 
     func load(_ document: EditorAssetDocument) {
         load(path: document.absolutePath)
@@ -193,6 +276,7 @@ final class EditorModelAssetPreviewModel {
         asset = nil
         normalizationCache = nil
         world = nil
+        installedLibraries = nil
         authoredClips = []
         appliedLibraryGeneration = nil
         animationRoot = nil
@@ -218,6 +302,9 @@ final class EditorModelAssetPreviewModel {
             } catch is CancellationError {
                 return
             } catch {
+                guard !Task.isCancelled else {
+                    return
+                }
                 self?.error = error.localizedDescription
             }
             self?.isLoading = false
@@ -286,9 +373,11 @@ final class EditorModelAssetPreviewModel {
         do {
             let priorClock = component.player.time
             let replacedLibrary = appliedLibraryGeneration != libraryGeneration
-            if appliedLibraryGeneration != libraryGeneration {
+            if replacedLibrary {
                 let clock = component.player.time
-                component.player = try SkeletalAnimationPlayer(rig: component.player.rig, clips: (asset?.animationClips ?? []) + authoredClips)
+                var clips = (asset?.animationClips ?? []) + authoredClips
+                if let temporaryPose { clips.append(temporaryPose) }
+                component.player = try SkeletalAnimationPlayer(rig: component.player.rig, clips: clips)
                 component.player.seek(to: clock)
             }
             component.player.repeats = animationRepeats
@@ -329,6 +418,7 @@ final class EditorModelAssetPreviewModel {
         guard time.isFinite else {
             return
         }
+        defer { seekRevision &+= 1 }
         guard let world, let animationRoot, let root = world.getEntityByID(animationRoot),
             var component = root.components[ModelAnimation3DComponent.self]
         else {
@@ -338,8 +428,8 @@ final class EditorModelAssetPreviewModel {
         pendingSeekTime = nil
         component.player.seek(to: time)
         root.components[ModelAnimation3DComponent.self] = component
-        modifierDiagnostics = component.player.modifierDiagnostics
-        rigDiagnostics = component.player.rigDiagnostics
+        if modifierDiagnostics != component.player.modifierDiagnostics { modifierDiagnostics = component.player.modifierDiagnostics }
+        if rigDiagnostics != component.player.rigDiagnostics { rigDiagnostics = component.player.rigDiagnostics }
     }
 
     func pollGraphEvents(in world: World) {

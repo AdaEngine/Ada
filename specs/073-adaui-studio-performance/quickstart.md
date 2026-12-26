@@ -1,0 +1,9 @@
+# Reproducing the workloads
+
+Use an isolated SwiftPM scratch path per package with the repository toolchain. Record the revision, build mode, device, display refresh, scaling, window dimensions and project. Capture three runs per revision with the same data and settings. Warm caches in the same order. Keep other builds and GPU workloads idle during timing.
+
+1. Run `swift test --filter LazyVStackTests` and `swift test --package-path Editor --filter EditorWorkspaceResizeTests`. Exercise all handles in both directions. Check actual positions at release, retained state, wrapping, hidden panels, compact widths and cancellation.
+2. Run `swift test --package-path Editor --filter EditorAnimationAuthoringTests`. Exercise the dense real-player fixture, scrolled marquee, empty channels and filtered rows. Inspect the skinned preview, edit one key, undo and redo. Compare the source bytes and camera. Switch models and close.
+3. Point `ADAEDITOR_PERF_SCENE` at a large local scene and run `swift test --package-path Editor --filter realSceneHierarchyPreparation`. Run the real preview and transform benchmarks. Open, close, reopen, drag, undo, save a copy and reopen it. Repeat with missing assets and a malformed scene. Check stale completions and edit guards.
+4. In a foreground Release Studio window use [Windows performance](../../Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioWindowsPerformance.md). Record the presented intervals alongside the moving edge, first image, readiness and main-thread pauses. Repeat with the document, scene and Animator. Keep quality, content and camera constant. Compare to the [budgets](spec.md#success-criteria).
+5. Check the user guides with `python scripts/check-docc-guides.py` and `python Editor/scripts/update-offline-documentation.py --check`. Run the repository validation profiles and inspect the independent review against the final diff.

@@ -4841,6 +4841,36 @@
       },
       {
         "kind": "heading",
+        "text": "Checking the preview while editing",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open a skinned model and choose a clip with visible limb movement. Select the\nlimb in **Model**, click **Frame Selection**, then drag the ruler back and forth.\nThe clip pauses at the requested time. Check the playhead, the **Seconds** field\nand the pose in the viewport at the same point. Drag a side divider and repeat\nwithout reframing the camera.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To check a key edit, use **Extract Editable Copy** and choose a new library path.\nExpand a bone with several keyed channels, filter the tracks and scroll down.\nDrag a rectangle across just one channel. An empty channel selects no keys\nfrom its siblings. The collapsed bone row summarizes its channels, so a box\non that row can select keys from several channels at once.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Move the selected keys and press Escape to cancel. Move them again to free\ntimes and release. Undo and redo the move before saving the library. Reopen\nthe saved clip and scrub the changed interval. The imported model remains\nunchanged.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "When reporting a pause, include the clip duration, approximate key count,\nselection, active filters and whether the viewport was already showing the\nmodel. Record delays during the drag separately from the time to open a\nmodel, switch clips or commit a move.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
         "text": "Node Graph",
         "level": 2,
         "links": []

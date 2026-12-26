@@ -1,5 +1,6 @@
 @_spi(AdaEngine) import AdaEngine
 import Foundation
+import Observation
 
 struct EditorSceneLoadingProgress: Equatable, Sendable {
     enum Phase: Equatable, Sendable { case document, collecting, resources, objects }
@@ -10,6 +11,22 @@ struct EditorSceneLoadingProgress: Equatable, Sendable {
 
     var fractionCompleted: Float? {
         phase == .resources && total > 0 ? Float(completed) / Float(total) : nil
+    }
+}
+
+/// Only the progress strip observes resource changes. The viewport and its
+/// scene graph remain mounted throughout a load.
+@MainActor
+@Observable
+final class EditorSceneProgressState {
+    var value = EditorSceneLoadingProgress()
+}
+
+struct EditorSceneLoadingIndicator: View {
+    let state: EditorSceneProgressState
+
+    var body: some View {
+        EditorSceneLoadingProgressView(progress: state.value)
     }
 }
 

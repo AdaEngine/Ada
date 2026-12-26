@@ -14,7 +14,10 @@ extension EditorSceneModel {
         guard let editor, let start = Self.editorStateStart(in: content) else {
             return try encodedYAML()
         }
-        let suffix = try YAMLEncoder().encode(["editor": editor])
+        var suffix = try YAMLEncoder().encode(["editor": editor])
+        if content[..<start].last == "\r\n" {
+            suffix = suffix.replacingOccurrences(of: "\n", with: "\r\n")
+        }
         var updated = content
         updated.replaceSubrange(start..., with: suffix)
         return updated
@@ -36,10 +39,13 @@ extension EditorSceneModel {
     }
 
     private static func editorStateStart(in content: String) -> String.Index? {
-        guard let range = content.range(of: "\neditor:", options: .backwards) else {
-            return nil
-        }
-        let start = content.index(after: range.lowerBound)
+        // A CRLF is a single Character. Search for the byte after LF so
+        // both line endings point to the leading 'e' on every platform.
+        let bytes = content.utf8
+        guard let newline = bytes.indices.reversed().first(where: { offset in
+            bytes[offset] == 0x0a && bytes[bytes.index(after: offset)...].starts(with: "editor:".utf8)
+        }) else { return nil }
+        let start = bytes.index(after: newline)
         let tail = String(content[start...])
         // Unusual key order, flow/JSON documents or anchors use the normal complete encoder.
         // Parse only the small suffix; never build a YAML node graph for the mesh arrays.

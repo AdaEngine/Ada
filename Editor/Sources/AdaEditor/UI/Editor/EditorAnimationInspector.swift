@@ -10,9 +10,6 @@ struct EditorAnimationInspector: View {
     @State private var incoming = ""
     @State private var outgoing = ""
     @State private var keyRevision = ""
-    @State private var poseDrafts: [String: [String]] = [:]
-    @State private var editedComponents: [String: Set<Int>] = [:]
-    @State private var eulerDegrees = false
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -43,7 +40,7 @@ struct EditorAnimationInspector: View {
                             action("Select Subtree") { model.selectSubtree(node.id) }
                             if node.restTranslation != nil {
                                 restPose(node)
-                                poseControls
+                                EditorAnimationPoseControls(workspace: workspace)
                             } else {
                                 Text(L10n.tr("This node keeps its imported matrix transform.")).font(.system(size: 11))
                             }
@@ -91,13 +88,7 @@ struct EditorAnimationInspector: View {
             .foregroundColor(theme.editorColors.text).accessibilityIdentifier("AdaEditor.Animation.Inspector")
             .onChange(of: model.selectedKeys) { _, _ in synchronizeKey() }
             .onChange(of: model.selectedTrackID) { _, _ in synchronizeKey() }
-            .onChange(of: workspace.library?.revision) { _, _ in
-                synchronizeKey(); resetPoseDrafts()
-            }
-            .onChange(of: model.selectedNodes) { _, _ in resetPoseDrafts() }
-            .onChange(of: model.timeText) { _, _ in resetPoseDrafts() }
-            .onChange(of: model.clip?.id) { _, _ in resetPoseDrafts() }
-            .onChange(of: workspace.library?.previewSerial) { _, _ in resetPoseDrafts() }
+            .onChange(of: workspace.library?.revision) { _, _ in synchronizeKey() }
     }
 
     private var trackLabels: [String: String] {
@@ -183,103 +174,6 @@ struct EditorAnimationInspector: View {
                 .disabled(model.selectedNodes.isEmpty)
             action("Save Preview Workspace") { model.perform { try workspace.saveWorkspaceState() } }
         }.frame(maxWidth: .infinity, alignment: .topLeading).accessibilityIdentifier("AdaEditor.Animation.PreviewSettings")
-    }
-
-    private var poseControls: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L10n.tr("Local pose")).font(.system(size: 11, weight: .semibold))
-            action(eulerDegrees ? "Euler degrees (Z, X, Y)" : "Quaternion XYZW") {
-                model.perform {
-                    let width = eulerDegrees ? 3 : 4
-                    let values = (0..<width).compactMap { Float(poseBinding(.rotation, index: $0).wrappedValue) }
-                    guard values.count == width, values.allSatisfy(\.isFinite) else { throw invalidNumbers() }
-                    let converted: [Float]
-                    if eulerDegrees {
-                        let rotation = Quat.euler(Vector3(values[0], values[1], values[2]) * (Float.pi / 180)).normalized
-                        converted = [rotation.x, rotation.y, rotation.z, rotation.w]
-                    } else {
-                        converted = EditorAnimationTimelineModel.eulerDegrees(values)
-                    }
-                    guard !converted.isEmpty else { throw invalidNumbers() }
-                    if editedComponents["rotation"]?.isEmpty == false {
-                        // Apply edited components in their original representation to each bone first.
-                        try model.setPose(.rotation, values: values, components: editedComponents["rotation"], euler: eulerDegrees)
-                    }
-                    eulerDegrees.toggle()
-                    poseDrafts["rotation"] = converted.map { String(format: "%.7g", $0) }
-                    editedComponents["rotation"] = []
-                }
-            }.accessibilityIdentifier("AdaEditor.Animation.Pose.RotationMode")
-            ForEach([AnimationLibraryTrack.Channel.translation, .rotation, .scale], id: \.rawValue) { channel in
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(L10n.tr(channel.rawValue)).font(.system(size: 10))
-                    HStack(spacing: 4) {
-                        ForEach(0..<(channel == .rotation && !eulerDegrees ? 4 : 3), id: \.self) { index in
-                            EditorAnimationAxisField(
-                                axis: ["X", "Y", "Z", "W"][index],
-                                text: poseBinding(channel, index: index),
-                                identifier: "AdaEditor.Animation.Pose.\(channel.rawValue).\(index)"
-                            )
-                        }
-                    }.accessibilityIdentifier("AdaEditor.Animation.Pose.\(channel.rawValue)")
-                    if (0..<(channel == .rotation && !eulerDegrees ? 4 : 3)).contains(where: { isMixed(channel, index: $0) }) {
-                        Text(L10n.tr("Mixed values")).font(.system(size: 10)).foregroundColor(theme.editorColors.muted)
-                            .accessibilityIdentifier("AdaEditor.Animation.Pose.Mixed.\(channel.rawValue)")
-                    }
-                    action("Preview Pose", prominent: true) {
-                        model.perform {
-                            let width = channel == .rotation && !eulerDegrees ? 4 : 3
-                            let values = (0..<width).compactMap { Float(poseBinding(channel, index: $0).wrappedValue) }
-                            guard values.count == width, values.allSatisfy(\.isFinite) else { throw invalidNumbers() }
-                            try model.setPose(channel, values: values, components: editedComponents[channel.rawValue] ?? [], euler: channel == .rotation && eulerDegrees)
-                            poseDrafts[channel.rawValue] = nil
-                            editedComponents[channel.rawValue] = nil
-                        }
-                    }.disabled(!model.isEditable || workspace.mode == .graph)
-                        .accessibilityIdentifier("AdaEditor.Animation.Pose.Apply.\(channel.rawValue)")
-                }
-            }
-        }
-    }
-
-    private func poseBinding(_ channel: AnimationLibraryTrack.Channel, index: Int) -> Binding<String> {
-        func values() -> [String] {
-            if let draft = poseDrafts[channel.rawValue] {
-                return draft
-            }
-            let values = model.sampledValues(channel)
-            return (channel == .rotation && eulerDegrees ? EditorAnimationTimelineModel.eulerDegrees(values) : values).map { String(format: "%.7g", $0) }
-        }
-        return Binding(
-            get: {
-                let data = values(); return data.indices.contains(index) ? data[index] : "0"
-            },
-            set: { text in
-                workspace.preview.playsAnimation = false
-                var data = values()
-                while data.count <= index { data.append("0") }
-                data[index] = text
-                poseDrafts[channel.rawValue] = data
-                editedComponents[channel.rawValue, default: []].insert(index)
-            }
-        )
-    }
-
-    private func resetPoseDrafts() { poseDrafts = [:]; editedComponents = [:] }
-
-    private func isMixed(_ channel: AnimationLibraryTrack.Channel, index: Int) -> Bool {
-        guard editedComponents[channel.rawValue]?.contains(index) != true else {
-            return false
-        }
-        let values = model.selectedNodes.compactMap { id -> Float? in
-            let sampled = model.sampledValues(channel, nodeID: id)
-            let components = channel == .rotation && eulerDegrees ? EditorAnimationTimelineModel.eulerDegrees(sampled) : sampled
-            return components.indices.contains(index) ? components[index] : nil
-        }
-        guard let first = values.first else {
-            return false
-        }
-        return values.contains { abs($0 - first) > 0.000001 }
     }
 
     private var libraryControls: some View {
@@ -373,10 +267,6 @@ struct EditorAnimationInspector: View {
         return values.count == parts.count && values.allSatisfy(\.isFinite) ? values : nil
     }
 
-    private func invalidNumbers() -> AnimationAuthoringError {
-        .init(.invalidKey, itemID: "input", message: L10n.tr("Enter finite numeric values for every component."))
-    }
-
     private func field(_ title: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(L10n.tr(title)).font(.system(size: 10)).foregroundColor(theme.editorColors.muted)
@@ -388,4 +278,127 @@ struct EditorAnimationInspector: View {
         Button(action: perform) { Text(L10n.tr(title)).font(.system(size: 11)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading) }
             .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors, prominent: prominent, selected: selected))
     }
+}
+
+/// Isolate the fields that follow the sampled clock. A seek must not rebuild
+/// the library actions, interpolation picker or the inspector's scroll view.
+private struct EditorAnimationPoseControls: View {
+    let workspace: EditorAnimationAssetWorkspace
+    private var model: EditorAnimationTimelineModel { workspace.timeline }
+    @State private var poseDrafts: [String: [String]] = [:]
+    @State private var editedComponents: [String: Set<Int>] = [:]
+    @State private var eulerDegrees = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L10n.tr("Local pose")).font(.system(size: 11, weight: .semibold))
+            action(eulerDegrees ? "Euler degrees (Z, X, Y)" : "Quaternion XYZW") {
+                model.perform {
+                    let width = eulerDegrees ? 3 : 4
+                    let values = (0..<width).compactMap { Float(poseBinding(.rotation, index: $0).wrappedValue) }
+                    guard values.count == width, values.allSatisfy(\.isFinite) else { throw invalidNumbers() }
+                    let converted: [Float]
+                    if eulerDegrees {
+                        let rotation = Quat.euler(Vector3(values[0], values[1], values[2]) * (Float.pi / 180)).normalized
+                        converted = [rotation.x, rotation.y, rotation.z, rotation.w]
+                    } else {
+                        converted = EditorAnimationTimelineModel.eulerDegrees(values)
+                    }
+                    guard !converted.isEmpty else { throw invalidNumbers() }
+                    if editedComponents["rotation"]?.isEmpty == false {
+                        // Apply edited components in their original representation to each bone first.
+                        try model.setPose(.rotation, values: values, components: editedComponents["rotation"], euler: eulerDegrees)
+                    }
+                    eulerDegrees.toggle()
+                    poseDrafts["rotation"] = converted.map { String(format: "%.7g", $0) }
+                    editedComponents["rotation"] = []
+                }
+            }.accessibilityIdentifier("AdaEditor.Animation.Pose.RotationMode")
+            ForEach([AnimationLibraryTrack.Channel.translation, .rotation, .scale], id: \.rawValue) { channel in
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L10n.tr(channel.rawValue)).font(.system(size: 10))
+                    HStack(spacing: 4) {
+                        ForEach(0..<(channel == .rotation && !eulerDegrees ? 4 : 3), id: \.self) { index in
+                            EditorAnimationAxisField(
+                                axis: ["X", "Y", "Z", "W"][index],
+                                text: poseBinding(channel, index: index),
+                                identifier: "AdaEditor.Animation.Pose.\(channel.rawValue).\(index)",
+                                sourceRevision: {
+                                    "\(model.clip?.id ?? "")|\(model.timeText)|\(model.selectedNodes.sorted())|\(eulerDegrees)"
+                                }
+                            )
+                        }
+                    }.accessibilityIdentifier("AdaEditor.Animation.Pose.\(channel.rawValue)")
+                    if model.hasMixedPose(channel, excluding: editedComponents[channel.rawValue] ?? [], euler: eulerDegrees) {
+                        Text(L10n.tr("Mixed values")).font(.system(size: 10)).foregroundColor(theme.editorColors.muted)
+                            .accessibilityIdentifier("AdaEditor.Animation.Pose.Mixed.\(channel.rawValue)")
+                    }
+                    action("Preview Pose", prominent: true) {
+                        model.perform {
+                            let width = channel == .rotation && !eulerDegrees ? 4 : 3
+                            let values = (0..<width).compactMap { Float(poseBinding(channel, index: $0).wrappedValue) }
+                            guard values.count == width, values.allSatisfy(\.isFinite) else { throw invalidNumbers() }
+                            try model.setPose(channel, values: values, components: editedComponents[channel.rawValue] ?? [], euler: channel == .rotation && eulerDegrees)
+                            poseDrafts[channel.rawValue] = nil
+                            editedComponents[channel.rawValue] = nil
+                        }
+                    }.disabled(!model.isEditable || workspace.mode == .graph)
+                        .accessibilityIdentifier("AdaEditor.Animation.Pose.Apply.\(channel.rawValue)")
+                }
+            }
+        }
+        .onChange(of: model.selectedNodes) { _, _ in resetPoseDrafts() }
+        // A live field reads its binding on the normal text update. Only a
+        // pending draft or mixed selection needs clock-driven reconciliation.
+        .onChange(of: observedTime) { old, new in
+            if old != nil, new != nil { resetPoseDrafts() }
+        }
+        .onChange(of: model.clip?.id) { _, _ in resetPoseDrafts() }
+        .onChange(of: workspace.library?.revision) { _, _ in resetPoseDrafts() }
+        .onChange(of: workspace.library?.previewSerial) { _, _ in resetPoseDrafts() }
+    }
+
+    private var observedTime: String? {
+        poseDrafts.isEmpty && editedComponents.isEmpty && model.selectedNodes.count < 2 ? nil : model.timeText
+    }
+
+    private func poseBinding(_ channel: AnimationLibraryTrack.Channel, index: Int) -> Binding<String> {
+        func sample() -> [Float] {
+            let values = model.sampledValues(channel)
+            return channel == .rotation && eulerDegrees ? EditorAnimationTimelineModel.eulerDegrees(values) : values
+        }
+        return Binding(
+            get: {
+                if let draft = poseDrafts[channel.rawValue] {
+                    return draft.indices.contains(index) ? draft[index] : "0"
+                }
+                let data = sample()
+                return data.indices.contains(index) ? String(format: "%.7g", data[index]) : "0"
+            },
+            set: { text in
+                workspace.preview.playsAnimation = false
+                var data = poseDrafts[channel.rawValue] ?? sample().map { String(format: "%.7g", $0) }
+                while data.count <= index { data.append("0") }
+                data[index] = text
+                poseDrafts[channel.rawValue] = data
+                editedComponents[channel.rawValue, default: []].insert(index)
+            }
+        )
+    }
+
+    private func resetPoseDrafts() {
+        if !poseDrafts.isEmpty { poseDrafts.removeAll() }
+        if !editedComponents.isEmpty { editedComponents.removeAll() }
+    }
+
+    private func action(_ title: String, prominent: Bool = false, _ perform: @escaping () -> Void) -> some View {
+        Button(action: perform) { Text(L10n.tr(title)).font(.system(size: 11)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading) }
+            .buttonStyle(EditorAnimationButtonStyle(colors: theme.editorColors, prominent: prominent))
+    }
+}
+
+@MainActor
+private func invalidNumbers() -> AnimationAuthoringError {
+    .init(.invalidKey, itemID: "input", message: L10n.tr("Enter finite numeric values for every component."))
 }

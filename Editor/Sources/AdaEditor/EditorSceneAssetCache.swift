@@ -149,24 +149,23 @@ struct EditorSceneAssetCache: Resource {
         result.preparedScenes = paths.scenes
         let total = paths.models.count + paths.skeletons.count + paths.libraries.count + paths.modifiers.count + paths.rigs.count + paths.lightmaps.count
         try Task.checkCancellation()
+        let modelPaths = paths.models.sorted()
         if onReady != nil, !refreshesResources {
             // Supply only revision-matched bounds for the first preview.
-            for path in paths.models where previous.models[path] != nil && previous.revisions[path] == FileRevision(path: path) {
+            for path in modelPaths where previous.models[path] != nil && previous.revisions[path] == FileRevision(path: path) {
                 result.models[path] = previous.models[path]
             }
         }
         if onReady != nil {
-            for path in paths.models.sorted() where result.models[path] == nil {
-                try Task.checkCancellation()
-                result.guideBounds[path] = try? EditorModelGuideBounds.read(path)
-            }
+            let missing = modelPaths.filter { result.models[$0] == nil }
+            result.guideBounds = try await readGuideBounds(missing)
         }
         try await onReady?(nil, result)
         result.guideBounds.removeAll()
         result.models.removeAll()
         var completed = 0
         await onProgress(EditorSceneLoadingProgress(phase: .resources, total: total))
-        for path in paths.models.sorted() {
+        for path in modelPaths {
             try Task.checkCancellation()
             let name = URL(fileURLWithPath: String(path.prefix { $0 != "#" })).lastPathComponent
             await onProgress(EditorSceneLoadingProgress(phase: .resources, completed: completed, total: total, resourceName: name))
@@ -309,6 +308,33 @@ struct EditorSceneAssetCache: Resource {
         return result
     }
 
+    /// Bounds use only the small JSON header. A fixed number of workers
+    /// keeps temporary storage bounded and leaves full imports sequential.
+    private static func readGuideBounds(_ paths: [String]) async throws -> [String: AABB] {
+        guard !paths.isEmpty else {
+            return [:]
+        }
+        let count = min(4, ProcessInfo.processInfo.activeProcessorCount, paths.count)
+        return try await withThrowingTaskGroup(of: [String: AABB].self) { group in
+            for lane in 0..<count {
+                group.addTask {
+                    var partial: [String: AABB] = [:]
+                    for index in stride(from: lane, to: paths.count, by: count) {
+                        try Task.checkCancellation()
+                        let path = paths[index]
+                        partial[path] = try? EditorModelGuideBounds.read(path)
+                    }
+                    return partial
+                }
+            }
+            var result: [String: AABB] = [:]
+            result.reserveCapacity(paths.count)
+            for try await partial in group { result.merge(partial) { _, value in value } }
+            try Task.checkCancellation()
+            return result
+        }
+    }
+
     private struct Paths {
         let reportsInvalidReferencesOnEntity: Bool
         var models: Set<String> = []
@@ -383,7 +409,9 @@ struct EditorSceneAssetCache: Resource {
         try Task.checkCancellation()
         var ancestry = ancestry
         if let sourceURL { ancestry.insert(sourceURL.resolvingSymlinksInPath().standardizedFileURL) }
+        var models = EditorModelResource.Batch(sourceURL: sourceURL, resourceRootURL: resourceRootURL)
         for entity in model.entities {
+            try Task.checkCancellation()
             do {
                 try collectAnimationPaths(entity, sourceURL: sourceURL, resourceRootURL: resourceRootURL, paths: &paths)
             } catch {
@@ -393,7 +421,7 @@ struct EditorSceneAssetCache: Resource {
             }
             if let payload = entity.components[EditorBuiltInComponentType.model3DSource],
                 let source = payload["source"]?.stringValue, !source.isEmpty,
-                let url = try? EditorModelResource.resolve(source, sourceURL: sourceURL, resourceRootURL: resourceRootURL) {
+                let url = try? models.resolve(source) {
                 let voxel = payload["voxel"].flatMap { try? JSONDecoder().decode(VoxelImportSettings.self, from: JSONEncoder().encode($0)) }
                 paths.models.insert(Model3DSource(source: url.path, voxel: voxel).assetPath)
                 if let lightmap = payload["lightmapSource"]?.stringValue, !lightmap.isEmpty,
@@ -402,7 +430,7 @@ struct EditorSceneAssetCache: Resource {
                 }
                 if case let .object(lod) = payload["lod"], case let .array(sources) = lod["sources"] {
                     for source in sources {
-                        if let url = try? EditorModelResource.resolve(source.stringValue, sourceURL: sourceURL, resourceRootURL: resourceRootURL) {
+                        if let url = try? models.resolve(source.stringValue) {
                             paths.models.insert(url.path)
                         }
                     }

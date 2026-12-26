@@ -50,6 +50,9 @@ struct EditorNumericField: View {
     let title: String
     let value: String
     var readValue: (() -> String)?
+    /// Sampled values can change between view updates. Freeze the edit target
+    /// on press and cancel an active gesture when its source moves on.
+    var liveRevision: (() -> String)?
     var axis: String?
     var displayOverride: String?
     var rule = Rule()
@@ -67,6 +70,7 @@ struct EditorNumericField: View {
     @Environment(\.isEnabled) private var isEnabled
     @State private var state = TextFieldHorizontalAdjustment.State.idle
     @State private var draft = ""
+    @State private var activeRevision: String?
     @State private var adjustment: Adjustment?
     @State private var error: String?
 
@@ -128,16 +132,31 @@ struct EditorNumericField: View {
                 revision: revision,
                 identity: identity,
                 leadingInset: axis == nil ? 0 : axisWidth,
-                isCurrent: isCurrent,
+                isCurrent: {
+                    guard isCurrent() else {
+                        return false
+                    }
+                    guard let activeRevision else {
+                        return true
+                    }
+                    return liveRevision?() == activeRevision
+                },
                 activate: activate,
                 beginEditing: {
                     error = nil
-                    draft = localized(value)
+                    draft = localized(inputValue)
                     return draft
                 },
                 endEditing: submit,
                 onAdjustment: adjust,
                 onStateChange: { next in
+                    if let liveRevision {
+                        if next == .pressed || next == .editing || next == .adjusting {
+                            if activeRevision == nil { activeRevision = liveRevision() }
+                        } else if activeRevision != nil {
+                            activeRevision = nil
+                        }
+                    }
                     if next != state && (next == .editing || next == .adjusting) { onBegin?() }
                     state = next
                 }
@@ -161,7 +180,7 @@ struct EditorNumericField: View {
                 }
             }
             .overlay {
-                if state == .hover, value.count <= 8 {
+                if state == .hover, inputValue.count <= 8 {
                     GeometryReader { geometry in
                         if geometry.size.width >= (axis == nil ? 96 : 120) {
                             HStack {
@@ -191,6 +210,10 @@ struct EditorNumericField: View {
             }
     }
 
+    private var inputValue: String {
+        liveRevision == nil ? value : (readValue?() ?? value)
+    }
+
     private func displayText() -> String {
         if state == .editing {
             return draft
@@ -212,7 +235,7 @@ struct EditorNumericField: View {
         guard reason != .cancelled else {
             return true
         }
-        if text == localized(value) {
+        if text == localized(inputValue) {
             if reason == .submit { onSubmit?() }
             return true
         }
@@ -225,7 +248,7 @@ struct EditorNumericField: View {
                 try commit(specialText)
             } else if let parsed = rule.number(normalized), rule.contains(parsed) || rule.clampsTypedValue {
                 let accepted = rule.clampsTypedValue ? parsed.clamped(to: rule) : parsed
-                if accepted != rule.number(value) { try commit(accepted.text) }
+                if accepted != rule.number(inputValue) { try commit(accepted.text) }
             } else if reason == .submit {
                 if let minimum = rule.minimum, let maximum = rule.maximum, rule.number(normalized) != nil {
                     error = L10n.text("Enter a number from \(minimum) to \(maximum).")
@@ -274,7 +297,7 @@ struct EditorNumericField: View {
             anchor: initial,
             raw: initial,
             lastValidSource: initial,
-            displayed: value
+            displayed: inputValue
         )
         drag.pixels += delta
         drag.ticks = (drag.ticks + delta).truncatingRemainder(dividingBy: 8)
@@ -307,7 +330,7 @@ struct EditorNumericField: View {
     }
 
     private func adjustmentStart() -> EditorNumericValue? {
-        rule.number(value) ?? rule.adjustmentSeed.flatMap(rule.number)
+        rule.number(inputValue) ?? rule.adjustmentSeed.flatMap(rule.number)
     }
 
     private func clearAdjustment() {

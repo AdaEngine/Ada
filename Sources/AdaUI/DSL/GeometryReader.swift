@@ -184,12 +184,26 @@ public struct GeometryReader<Content: View>: View, ViewNodeBuilder {
     public var body: Never { fatalError("Unreachable code") }
 
     let content: (GeometryProxy) -> Content
+    private let sameProjection: ((Size, Size) -> Bool)?
 
     /// Initialize a new geometry reader.
     ///
     /// - Parameter content: The content of the geometry reader.
     public init(@ViewBuilder content: @escaping (GeometryProxy) -> Content) {
         self.content = content
+        self.sameProjection = nil
+    }
+
+    /// Read a value derived solely from the proposed size. Placement always uses
+    /// the current bounds, but a resize only rebuilds content when its value
+    /// changes. Use a pure projection, such as a toolbar's width thresholds.
+    @_spi(Internal)
+    public init<Value: Equatable>(
+        projecting projection: @escaping @Sendable (Size) -> Value,
+        @ViewBuilder content: @escaping (Value) -> Content
+    ) {
+        self.content = { content(projection($0.size)) }
+        self.sameProjection = { projection($0) == projection($1) }
     }
 
     /// Build a view node.
@@ -197,7 +211,7 @@ public struct GeometryReader<Content: View>: View, ViewNodeBuilder {
     /// - Parameter context: The build context.
     /// - Returns: The view node.
     func buildViewNode(in _: BuildContext) -> ViewNode {
-        GeometryReaderViewNode(contentProxy: content, content: self)
+        GeometryReaderViewNode(contentProxy: content, content: self, sameProjection: sameProjection)
     }
 }
 
@@ -206,6 +220,7 @@ final class GeometryReaderViewNode<Content: View>: ViewContainerNode {
     private var deferredTransaction: DeferredViewTransaction?
     /// The content proxy.
     private var contentProxy: (GeometryProxy) -> Content
+    private var sameProjection: ((Size, Size) -> Bool)?
     private var lastContentSignature: ContentSignature?
     /// Environment the current body was built with.
     private var lastContentEnvironment: EnvironmentValues?
@@ -220,8 +235,9 @@ final class GeometryReaderViewNode<Content: View>: ViewContainerNode {
     ///
     /// - Parameter contentProxy: The content proxy.
     /// - Parameter content: The content.
-    init<Root: View>(contentProxy: @escaping (GeometryProxy) -> Content, content: Root) {
+    init<Root: View>(contentProxy: @escaping (GeometryProxy) -> Content, content: Root, sameProjection: ((Size, Size) -> Bool)? = nil) {
         self.contentProxy = contentProxy
+        self.sameProjection = sameProjection
         super.init(content: content, buildImmediately: false, body: { _ in _ViewListOutputs(outputs: []) })
     }
 
@@ -237,6 +253,7 @@ final class GeometryReaderViewNode<Content: View>: ViewContainerNode {
         // empty body from the fresh node and immediately reconcile children to [],
         // which can make the view disappear until the next layout pass.
         self.contentProxy = geometryReaderNode.contentProxy
+        self.sameProjection = geometryReaderNode.sameProjection
         self.markInspectionRedraw()
         self.environmentTransform = geometryReaderNode.environmentTransform
         self.structuralIdentity = geometryReaderNode.structuralIdentity
@@ -299,7 +316,14 @@ final class GeometryReaderViewNode<Content: View>: ViewContainerNode {
     /// controller: an animated change anywhere below swaps that controller into this reader's
     /// environment, and rebuilding an editor workbench for it costs tens of milliseconds per frame.
     private func contentIsCurrent(for signature: ContentSignature) -> Bool {
-        guard !contentNeedsRebuild, lastContentSignature == signature, let lastContentEnvironment else {
+        guard !contentNeedsRebuild, let previous = lastContentSignature, let lastContentEnvironment else {
+            return false
+        }
+        if let sameProjection {
+            guard previous.frame.size == signature.frame.size || sameProjection(previous.frame.size, signature.frame.size) else {
+                return false
+            }
+        } else if previous != signature {
             return false
         }
         return environment.version == lastContentEnvironment.version
@@ -325,7 +349,7 @@ final class GeometryReaderViewNode<Content: View>: ViewContainerNode {
     private func currentContentSignature() -> ContentSignature {
         ContentSignature(
             frame: self.frame,
-            globalFrame: self.visualAbsoluteFrame()
+            globalFrame: sameProjection == nil ? visualAbsoluteFrame() : .zero
         )
     }
 

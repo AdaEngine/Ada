@@ -12,30 +12,62 @@ extension EditorSceneModel {
         guard source.utf8.count >= Self.largeSceneThreshold,
               format == previous.format, schemaVersion == previous.schemaVersion,
               engineVersion == previous.engineVersion, scene == previous.scene,
-              let original = SceneEntityYAMLBlocks(source, entities: previous.entities) else {
+              let original = EditorSceneYAMLSections(source), original.hasStandardHeader, original.blocks.count == previous.entities.count else {
             return try encodedYAML()
         }
-        var bytes = Data()
-        bytes.reserveCapacity(original.data.count)
-        bytes.append(original.data[original.header])
+        var indices: [String: Int] = [:]
+        indices.reserveCapacity(previous.entities.count)
+        for (index, entity) in previous.entities.enumerated() {
+            guard original.matches(entity.id, at: index), indices.updateValue(index, forKey: entity.id) == nil else {
+                return try encodedYAML()
+            }
+        }
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(original.bytes.count)
+        bytes.append(contentsOf: original.bytes[original.header.dropLast(original.lineBreak.utf8.count)])
         if entities.isEmpty {
-            bytes.append(contentsOf: " []\n".utf8)
+            bytes.append(contentsOf: " []\(original.lineBreak)".utf8)
         } else {
-            bytes.append(0x0a)
+            bytes.append(contentsOf: original.lineBreak.utf8)
         }
         let encoder = YAMLEncoder()
         for entity in entities {
-            if let entry = original.entries[entity.id], previous.entities[entry.index] == entity {
-                bytes.append(original.data[entry.range])
-                if bytes.last != 0x0a { bytes.append(0x0a) }
+            if let index = indices[entity.id], previous.entities[index] == entity {
+                bytes.append(contentsOf: original.bytes[original.blocks[index]])
+                if bytes.last != 0x0a { bytes.append(contentsOf: original.lineBreak.utf8) }
             } else {
-                bytes.append(contentsOf: try encoder.encode([entity]).utf8)
+                bytes.append(contentsOf: try original.matchingLineBreaks(encoder.encode([entity])).utf8)
             }
         }
         if animations != nil || cinematics != nil || editor != nil {
-            bytes.append(contentsOf: try encoder.encode(SceneEntityYAMLTail(animations: animations, cinematics: cinematics, editor: editor)).utf8)
+            let tail = try encoder.encode(SceneEntityYAMLTail(animations: animations, cinematics: cinematics, editor: editor))
+            bytes.append(contentsOf: original.matchingLineBreaks(tail).utf8)
         }
-        return try String(bytes: bytes, encoding: .utf8) ?? encodedYAML()
+        guard let content = String(bytes: bytes, encoding: .utf8) else {
+            return try encodedYAML()
+        }
+        return content
+    }
+
+    /// A viewport gesture changes one entity in the same document. Reuse its
+    /// validated neighbors, including comments and the complete editor suffix.
+    func encodedYAML(updatingTransformOf id: String, in source: String) throws -> String {
+        if let json = encodedAsJSONIfNeeded(for: source) {
+            return json
+        }
+        let encoder = YAMLEncoder()
+        // Yams' scientific formatter can round a Float converted to Double.
+        encoder.options.floatingPointNumberFormatStrategy = .decimal
+        guard source.utf8.count >= Self.largeSceneThreshold,
+              let original = EditorSceneYAMLSections(source), original.hasStandardHeader, original.blocks.count == entities.count,
+              let index = entities.firstIndex(where: { $0.id == id }), original.matches(id, at: index) else {
+            return try encoder.encode(self)
+        }
+        let replacement = try encoder.encode([entities[index]])
+        guard let content = original.replacingBlock(at: index, with: replacement) else {
+            return try encoder.encode(self)
+        }
+        return content
     }
 
     func encodedAsJSONIfNeeded(for source: String) -> String? {
@@ -61,63 +93,13 @@ private struct SceneEntityYAMLTail: Encodable {
     let editor: EditorSceneState?
 }
 
-private struct SceneEntityYAMLBlocks {
-    let data: Data
-    let header: Range<Int>
-    let entries: [String: (index: Int, range: Range<Int>)]
-
-    init?(_ source: String, entities: [EditorSceneEntity]) {
-        let data = Data(source.utf8)
-        guard !entities.isEmpty, data.starts(with: Data("format:".utf8)),
-              // Anchors can couple an otherwise unchanged block to an edited one.
-              data.range(of: Data("&".utf8)) == nil, data.range(of: Data("*".utf8)) == nil,
-              let start = data.range(of: Data("\nentities:\n".utf8)) else {
-                  return nil
-              }
-        guard start.lowerBound <= 16 * 1024,
-              let headerText = String(bytes: data[..<start.lowerBound], encoding: .utf8),
-              let header = try? Yams.compose(yaml: headerText)?.mapping,
-              header.keys.allSatisfy({ ["format", "schemaVersion", "engineVersion", "scene"].contains($0.string ?? "") }) else {
-            return nil
+private extension EditorSceneYAMLSections {
+    var hasStandardHeader: Bool {
+        guard let prefix = String(bytes: bytes[header], encoding: .utf8),
+              let mapping = try? Yams.compose(yaml: prefix)?.mapping else {
+            return false
         }
-        let entityStart = Data("\n- id: ".utf8)
-        let tailStart = ["\nanimations:", "\ncinematics:", "\neditor:", "\n..."].compactMap {
-            data.range(of: Data($0.utf8), in: start.upperBound..<data.endIndex)?.lowerBound
-        }.min().map { $0 + 1 } ?? data.endIndex
-        var cursor = start.upperBound
-        var indexed: [String: (index: Int, range: Range<Int>)] = [:]
-        for (index, entity) in entities.enumerated() {
-            let prefix = Data("- id: \(entity.id)\n".utf8)
-            guard cursor < tailStart, data[cursor..<tailStart].starts(with: prefix) else {
-                return nil
-            }
-            let boundary = data.range(of: entityStart, in: (cursor + prefix.count - 1)..<tailStart)
-            guard (boundary == nil) == (index == entities.count - 1) else {
-                return nil
-            }
-            let end = boundary.map { $0.lowerBound + 1 } ?? Self.endOfLastBlock(
-                in: data,
-                range: (cursor + prefix.count - 1)..<tailStart
-            )
-            guard indexed.updateValue((index, cursor..<end), forKey: entity.id) == nil else {
-                return nil
-            }
-            cursor = end
-        }
-        self.data = data
-        self.header = data.startIndex..<(start.upperBound - 1)
-        self.entries = indexed
-    }
-
-    private static func endOfLastBlock(in data: Data, range: Range<Int>) -> Int {
-        var startsLine = false
-        for (offset, byte) in data[range].enumerated() {
-            // A new key at column zero ends the root-level sequence.
-            if startsLine, byte != 0x20, byte != 0x09, byte != 0x0a, byte != 0x0d, byte != 0x23 {
-                return range.lowerBound + offset
-            }
-            startsLine = byte == 0x0a
-        }
-        return range.upperBound
+        let allowed = ["format", "schemaVersion", "engineVersion", "scene", "entities"]
+        return mapping["entities"] != nil && mapping.keys.allSatisfy { allowed.contains($0.string ?? "") }
     }
 }

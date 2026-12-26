@@ -348,10 +348,14 @@ struct EditorSceneModel: Codable, Equatable, Sendable {
     }
 
     mutating func selectEntity(_ entityID: String?) {
+        selectEntity(entityID, indices: nil)
+    }
+
+    mutating func selectEntity(_ entityID: String?, indices: [String: Int]?) {
         var editor = self.editor ?? EditorSceneState()
         editor.selectedEntity = entityID
         if let entityID {
-            for expandedEntityID in expandedEntityIDs(for: entityID) where !editor.expandedEntities.contains(expandedEntityID) {
+            for expandedEntityID in expandedEntityIDs(for: entityID, indices: indices) where !editor.expandedEntities.contains(expandedEntityID) {
                 editor.expandedEntities.append(expandedEntityID)
             }
         }
@@ -500,7 +504,7 @@ struct EditorSceneModel: Codable, Equatable, Sendable {
         return trimmed.isEmpty ? "Main" : trimmed
     }
 
-    private func expandedEntityIDs(for entityID: String) -> [String] {
+    private func expandedEntityIDs(for entityID: String, indices: [String: Int]?) -> [String] {
         var result: [String] = []
         var nextEntityID: String? = entityID
         var visited: Set<String> = []
@@ -508,7 +512,11 @@ struct EditorSceneModel: Codable, Equatable, Sendable {
         while let currentID = nextEntityID, !visited.contains(currentID) {
             visited.insert(currentID)
             result.append(currentID)
-            nextEntityID = entities.first { $0.id == currentID }?.parent
+            if let index = indices?[currentID], entities.indices.contains(index), entities[index].id == currentID {
+                nextEntityID = entities[index].parent
+            } else {
+                nextEntityID = entities.first { $0.id == currentID }?.parent
+            }
         }
 
         return result.reversed()

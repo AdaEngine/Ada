@@ -70,6 +70,44 @@ struct EditorSceneRuntimeLoadResult: Equatable, Sendable {
     static let empty = Self(entityCount: 0, warnings: [], entitiesByEditorID: [:], editorIDsByEntityID: [:])
 }
 
+/// All authored entities have already spawned in this world. Group the
+/// edges in first-touch order so a wide parent replaces its ordered set
+/// once. Existing children, including generated model nodes, come first.
+private struct EditorSceneParentLinks {
+    struct Change {
+        let entity: Entity
+        var parent: Entity.ID?
+        var children: [Entity.ID] = []
+
+        func apply() {
+            var relation = entity.components[RelationshipComponent.self] ?? RelationshipComponent()
+            if let parent { relation.parent = parent }
+            for child in children { _ = relation.children.unordered.insert(child) }
+            entity.components[RelationshipComponent.self] = relation
+        }
+    }
+
+    private var indices: [Entity.ID: Int] = [:]
+    private(set) var changes: [Change] = []
+
+    mutating func connect(_ child: Entity, to parent: Entity) {
+        let childIndex = index(of: child)
+        let parentIndex = index(of: parent)
+        changes[childIndex].parent = parent.id
+        changes[parentIndex].children.append(child.id)
+    }
+
+    private mutating func index(of entity: Entity) -> Int {
+        if let index = indices[entity.id] {
+            return index
+        }
+        let index = changes.count
+        indices[entity.id] = index
+        changes.append(Change(entity: entity))
+        return index
+    }
+}
+
 enum EditorSceneFileLoader {
     static func summary(from content: String) -> EditorSceneLoadSummary {
         do {
@@ -187,6 +225,16 @@ enum EditorSceneFileLoader {
     static func resolvedComponentPayload(
         typeName: String, payload: EditorComponentPayload, sourceURL: URL?, resourceRootURL: URL?
     ) throws -> EditorComponentPayload {
+        var models = EditorModelResource.Batch(sourceURL: sourceURL, resourceRootURL: resourceRootURL)
+        return try resolvedComponentPayload(typeName: typeName, payload: payload, models: &models)
+    }
+
+    @MainActor
+    private static func resolvedComponentPayload(
+        typeName: String, payload: EditorComponentPayload, models: inout EditorModelResource.Batch
+    ) throws -> EditorComponentPayload {
+        let sourceURL = models.sourceURL
+        let resourceRootURL = models.resourceRootURL
         var resolvedPayload = payload
         if typeName == EditorBuiltInComponentType.environment3D {
             let lutPath = ["postProcess", "colorGrading", "lut"]
@@ -233,7 +281,7 @@ enum EditorSceneFileLoader {
             resolvedPayload["source"] = .string(try EditorTerrainResource.resolve(reference, sourceURL: sourceURL, resourceRootURL: resourceRootURL).path)
         }
         if typeName == EditorBuiltInComponentType.model3DSource, let reference = payload["source"]?.stringValue, !reference.isEmpty {
-            resolvedPayload["source"] = .string(try EditorModelResource.resolve(reference, sourceURL: sourceURL, resourceRootURL: resourceRootURL).path)
+            resolvedPayload["source"] = .string(try models.resolve(reference).path)
             if let lightmap = payload["lightmapSource"]?.stringValue, !lightmap.isEmpty {
                 resolvedPayload["lightmapSource"] = .string(try lightmapPath(lightmap, relativeTo: sourceURL, resourceRootURL: resourceRootURL))
             }
@@ -261,7 +309,7 @@ enum EditorSceneFileLoader {
             }
             if case var .object(lod) = payload["lod"], case let .array(sources) = lod["sources"] {
                 lod["sources"] = .array(try sources.map {
-                    .string(try EditorModelResource.resolve($0.stringValue, sourceURL: sourceURL, resourceRootURL: resourceRootURL).path)
+                    .string(try models.resolve($0.stringValue).path)
                 })
                 resolvedPayload["lod"] = .object(lod)
             }
@@ -370,12 +418,33 @@ enum EditorSceneFileLoader {
                     state.instantiateEntity(entity)
                     if batchStart.duration(to: .now) >= .milliseconds(8) {
                         world.flush()
+                        state.models = .init(sourceURL: sourceURL, resourceRootURL: resourceRootURL)
                         await Task.yield()
                         batchStart = .now
                     }
                 }
                 try Task.checkCancellation()
-                let result = state.finish()
+                state.models = .init(sourceURL: sourceURL, resourceRootURL: resourceRootURL)
+                var links = EditorSceneParentLinks()
+                for entity in model.entities {
+                    try Task.checkCancellation()
+                    state.link(entity, into: &links)
+                    if batchStart.duration(to: .now) >= .milliseconds(8) {
+                        await Task.yield()
+                        batchStart = .now
+                    }
+                }
+                for change in links.changes {
+                    try Task.checkCancellation()
+                    change.apply()
+                    if batchStart.duration(to: .now) >= .milliseconds(8) {
+                        world.flush()
+                        await Task.yield()
+                        batchStart = .now
+                    }
+                }
+                try Task.checkCancellation()
+                let result = state.finishHierarchy()
                 let targets = result.csgTargets
                 // The root map now includes nested placements under their editable owner.
                 progressive?.attach = { placement, cache in
@@ -385,7 +454,11 @@ enum EditorSceneFileLoader {
                     }
                     if let model = placement.model { entity.components[Model3DSource.self] = model }
                     if let spine = placement.spine { entity.components[SpineSource.self] = spine }
+                    // Only this synchronous attachment borrows the worker's
+                    // snapshot. Retaining it until the next import would force
+                    // a full dictionary copy on every new resource.
                     state.assets = cache
+                    defer { state.assets = EditorSceneAssetCache() }
                     state.assets.preparedOnly = true
                     let start = state.warnings.count
                     state.attachAssets(to: entity, name: placement.name, runtimeEditorID: owner)
@@ -447,6 +520,7 @@ enum EditorSceneFileLoader {
         let ancestry: Set<URL>
         let identityNamespace: String
         var assets: EditorSceneAssetCache
+        var models: EditorModelResource.Batch
         weak var progressive: EditorSceneProgressiveLoad?
         var warnings: [String] = []
         var warningsByEditorID: [String: [String]] = [:]
@@ -476,6 +550,7 @@ enum EditorSceneFileLoader {
             self.loadsPhysicsBodies = loadsPhysicsBodies
             self.sourceURL = sourceURL
             self.resourceRootURL = resourceRootURL
+            self.models = .init(sourceURL: sourceURL, resourceRootURL: resourceRootURL)
             self.parentEntity = parentEntity
             self.idPrefix = idPrefix
             self.ancestry = ancestry
@@ -535,7 +610,7 @@ enum EditorSceneFileLoader {
 
                 do {
                     let resolvedPayload = try EditorSceneFileLoader.resolvedComponentPayload(
-                        typeName: componentName, payload: componentPayload, sourceURL: sourceURL, resourceRootURL: resourceRootURL
+                        typeName: componentName, payload: componentPayload, models: &models
                     )
                     if EditorScriptComponentStore.shared.component(forKey: componentName) != nil {
                         warnings += AdaScriptSceneSchemaResolver.diagnose(
@@ -569,13 +644,13 @@ enum EditorSceneFileLoader {
                             EditorSceneFileLoader.insertComponent(terrain, into: entity, in: world)
                         } else {
                             EditorSceneFileLoader.insertComponent(component, into: entity, in: world)
-                            if let model = component as? Model3DSource, let root = resourceRootURL?.resolvingSymlinksInPath().standardizedFileURL {
-                                let path = URL(fileURLWithPath: model.source).resolvingSymlinksInPath().standardizedFileURL.path
-                                if path.hasPrefix(root.path + "/") {
-                                    entity.components[MeshTerrain3DSourceModelResource.self] = .init(
-                                        resolvedPath: model.source, resourcePath: "@res://" + path.dropFirst(root.path.count + 1)
-                                    )
-                                }
+                            // The built-in descriptor copies the canonical path validated above.
+                            if let model = component as? Model3DSource, let root = models.rootPath,
+                                componentName == EditorBuiltInComponentType.model3DSource,
+                                model.source.hasPrefix(root + "/") {
+                                entity.components[MeshTerrain3DSourceModelResource.self] = .init(
+                                    resolvedPath: model.source, resourcePath: "@res://" + model.source.dropFirst(root.count + 1)
+                                )
                             }
                         }
                     } else {
@@ -654,32 +729,33 @@ enum EditorSceneFileLoader {
             world.flush()
         }
 
-        func finish() -> EditorSceneRuntimeLoadResult {
-            for sceneEntity in sceneModel.entities {
-                guard let parentID = sceneEntity.parent, !parentID.isEmpty else {
-                    continue
-                }
-
-                guard let entity = entitiesByEditorID[sceneEntity.id] else {
-                    continue
-                }
-
+        func link(_ sceneEntity: EditorSceneEntity, into links: inout EditorSceneParentLinks) {
+            guard let entity = entitiesByEditorID[sceneEntity.id] else {
+                return
+            }
+            if let parentID = sceneEntity.parent, !parentID.isEmpty {
                 guard let parent = entitiesByEditorID[parentID] else {
                     warn("Missing parent \(parentID) for entity \(sceneEntity.id)", id: idPrefix + sceneEntity.id)
-                    continue
+                    return
                 }
-
-                parent.addChild(entity)
-            }
-
-            if let parentEntity {
-                for sceneEntity in sceneModel.entities where sceneEntity.parent == nil || sceneEntity.parent?.isEmpty == true {
-                    if let entity = entitiesByEditorID[sceneEntity.id] {
-                        parentEntity.addChild(entity)
-                    }
+                guard parent !== entity else {
+                    warn("Entity \(sceneEntity.id) cannot parent itself", id: idPrefix + sceneEntity.id)
+                    return
                 }
+                links.connect(entity, to: parent)
+            } else if let parentEntity {
+                links.connect(entity, to: parentEntity)
             }
+        }
 
+        func finish() -> EditorSceneRuntimeLoadResult {
+            var links = EditorSceneParentLinks()
+            for entity in sceneModel.entities { link(entity, into: &links) }
+            for change in links.changes { change.apply() }
+            return finishHierarchy()
+        }
+
+        func finishHierarchy() -> EditorSceneRuntimeLoadResult {
             for (editorEntityID, clips) in Dictionary(grouping: sceneModel.animations ?? [], by: \.targetEntityID) {
                 if loadsScriptableObjects, sceneModel.entities.contains(where: { $0.id == editorEntityID && $0.components[EditorCSGScene.boxType] != nil }) {
                     continue

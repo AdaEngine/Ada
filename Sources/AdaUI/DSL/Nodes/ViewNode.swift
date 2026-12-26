@@ -121,6 +121,18 @@ class ViewNode: Identifiable {
     private static var layoutMutationRevision: UInt64 = 0
     private static var suppressedInheritedFrameController: UIAnimationController?
 
+    /// A placement is synchronous. Children can contribute local rectangles
+    /// until this node returns to its parent, including overflow beyond its bounds.
+    private struct PlacementDamage {
+        var area: Rect?
+
+        mutating func add(_ rect: Rect) {
+            area = area.map { $0.union(rect) } ?? rect
+        }
+    }
+
+    private var childPlacementDamage: PlacementDamage?
+
     nonisolated var id: ObjectIdentifier {
         ObjectIdentifier(self)
     }
@@ -137,6 +149,8 @@ class ViewNode: Identifiable {
             }
 
             willMove(to: newValue)
+            _parent?.invalidateCaptionContainment()
+            newValue?.invalidateCaptionContainment()
             // Ancestors count the per-frame updating nodes below them.
             let updatingNodes = updatingSubtreeCount
             if updatingNodes != 0 {
@@ -210,7 +224,25 @@ class ViewNode: Identifiable {
     var transactionTransform: ((inout Transaction) -> Void)?
 
     /// Contains position and size relative to parent view.
-    private(set) var frame: Rect = .zero
+    private(set) var frame: Rect = .zero {
+        didSet {
+            if oldValue.minY >= 0 && !(frame.minY >= 0) {
+                parent?.invalidateCaptionContainment()
+            }
+        }
+    }
+
+    /// Set by the caption walk only after it has verified every child.
+    var captionDescendantsBelowOrigin = false
+
+    func invalidateCaptionContainment() {
+        guard captionDescendantsBelowOrigin else {
+            return
+        }
+        captionDescendantsBelowOrigin = false
+        parent?.invalidateCaptionContainment()
+    }
+
     private weak var frameAnimationController: UIAnimationController?
     private var frameAnimationTarget: Rect?
     // Outer nil means layout-only work; inner nil explicitly requests a snap.
@@ -309,12 +341,11 @@ class ViewNode: Identifiable {
     func updateEnvironment(_ parentEnvironment: EnvironmentValues) {
         var env = parentEnvironment
         environmentTransform?(&env)
-        env.viewProxy = ViewProxy(target: self)
         let previousEnvironment = self.environment
-        let didChangeEnvironment = !env.hasEquivalentValues(as: previousEnvironment)
-        guard didChangeEnvironment else {
+        guard needsEnvironmentUpdate(env) else {
             return
         }
+        env.viewProxy = ViewProxy(target: self)
         UILayoutDebugCounters.recordEnvironmentInvalidation()
         env.ensureVersionDiffers(from: previousEnvironment.version)
         self.environment = env
@@ -347,16 +378,21 @@ class ViewNode: Identifiable {
         }
     }
 
+    // Both installation paths replace the inherited proxy with this node's
+    // own proxy. Compare before writing it to avoid a dictionary copy on a hit.
+    private func needsEnvironmentUpdate(_ incoming: EnvironmentValues) -> Bool {
+        environment.version == 0 || !incoming.hasEquivalentValues(as: environment, ignoringKeyID: EnvironmentValues.viewProxyKeyID)
+    }
+
     /// Stores an already-resolved environment and syncs VCS values without triggering re-renders.
     /// Used during reconciliation (update(from:)) where `newNode.environment` already contains
     /// all inherited and transformed values.
     func applyResolvedEnvironmentSilently(_ environment: EnvironmentValues) {
         let previousEnvironment = self.environment
-        var environment = environment
-        environment.viewProxy = ViewProxy(target: self)
-        let didChangeEnvironment = !environment.hasEquivalentValues(as: previousEnvironment)
         // An equal environment keeps the previous one and its version, which version checks compare.
-        if didChangeEnvironment {
+        if needsEnvironmentUpdate(environment) {
+            var environment = environment
+            environment.viewProxy = ViewProxy(target: self)
             environment.ensureVersionDiffers(from: previousEnvironment.version)
             self.environment = environment
             if Self.environmentChangeAffectsLayout(environment, from: previousEnvironment) {
@@ -457,6 +493,9 @@ class ViewNode: Identifiable {
         )
 
         let newFrame = Rect(origin: offset, size: size)
+        if frame == newFrame, !needsLayoutPass, pendingLayoutAnimation == nil, frameAnimationController == nil {
+            return
+        }
         let updateAnimation = pendingLayoutAnimation
         pendingLayoutAnimation = nil
         let inheritedController = environment.animationController
@@ -469,14 +508,14 @@ class ViewNode: Identifiable {
         }
         let oldFrame = self.frame
         let shouldPerformLayout = oldFrame != newFrame || needsLayoutPass
-        let isNestedAnimatedLayout = isInsideAnimatedLayoutPass()
-        let canAnimateInNestedLayout = canAnimateNestedFrameChange(from: oldFrame, to: newFrame)
+        var damage = PlacementDamage()
+        if oldFrame != newFrame { damage.add(oldFrame.union(newFrame)) }
 
         if participatesInFrameAnimation,
             let animationController = layoutController,
             self.frame != .zero,
             oldFrame != newFrame,
-            !isNestedAnimatedLayout || canAnimateInNestedLayout {
+            !isInsideAnimatedLayoutPass() || canAnimateNestedFrameChange(from: oldFrame, to: newFrame) {
             if frameAnimationController !== animationController {
                 frameAnimationController?.removeAnimation(label: "frame-\(self.id)")
                 frameAnimationController = animationController
@@ -513,15 +552,32 @@ class ViewNode: Identifiable {
             self.frame = newFrame
             if shouldPerformLayout {
                 UILayoutDebugCounters.recordPerformLayout()
+                let previous = childPlacementDamage
+                childPlacementDamage = PlacementDamage()
                 self.performLayout()
+                if var children = childPlacementDamage?.area {
+                    if let scroll = self as? ScrollViewNode {
+                        children.origin -= scroll.contentOffset
+                    }
+                    children.origin += newFrame.origin
+                    damage.add(children)
+                    if oldFrame.origin != newFrame.origin {
+                        children.origin += oldFrame.origin - newFrame.origin
+                        damage.add(children)
+                    }
+                }
+                childPlacementDamage = previous
                 self.markLayoutClean()
             }
         }
 
-        if oldFrame != newFrame, let containerView = self.owner?.containerView {
-            let oldAbsolute = absoluteFrame(using: oldFrame)
-            let newAbsolute = absoluteFrame(using: newFrame)
-            containerView.setNeedsDisplay(in: oldAbsolute.union(newAbsolute))
+        guard let rect = damage.area else {
+            return
+        }
+        if let parent, parent.childPlacementDamage != nil, parent.owner === owner {
+            parent.childPlacementDamage?.add(rect)
+        } else if let container = owner?.containerView {
+            container.setNeedsDisplay(in: visualAbsoluteFrame(using: rect))
         }
     }
 
@@ -719,11 +775,11 @@ class ViewNode: Identifiable {
 
     func invalidateLayerIfNeeded() {
         if let layer = self.layer {
-            if layer.frame.size != self.frame.size {
+            if layer.frame.size != self.frame.size && self.frame != .zero {
                 layer.setFrame(self.frame)
+            } else {
+                layer.invalidate()
             }
-
-            layer.invalidate()
         } else if self.isAttached {
             self.layer = self.createLayer()
             self.layer?.parent = self.parent?.layer

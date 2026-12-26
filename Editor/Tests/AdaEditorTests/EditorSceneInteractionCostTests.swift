@@ -42,6 +42,77 @@ struct EditorSceneInteractionCostTests {
         #expect(try EditorSceneModel.decode(from: encoded) == model)
     }
 
+    @Test("Transform release preserves unrelated large-scene blocks and one undo step", arguments: [false, true])
+    func transformReleasePreservesLargeScene(spatial: Bool) throws {
+        var scene = EditorSceneModel.default(projectName: "Large")
+        let root = try #require(scene.rootEntityID)
+        let target = scene.addEntity(name: "Target", parentID: root)
+        scene.selectEntity(target.id)
+        let sentinel = "  # " + String(repeating: "preserve", count: 17_000)
+        let original = try scene.encodedYAML().replacingOccurrences(of: "- id: \(root)\n", with: "- id: \(root)\n\(sentinel)\n")
+        try #require(original.contains(sentinel))
+        let document = EditorSceneDocument(
+            id: "scene:Main.ascn",
+            title: "Main.ascn",
+            relativePath: "Main.ascn",
+            content: original,
+            lastSavedContent: original,
+            sceneModel: scene,
+            isDirty: false,
+            loadSummary: .init(entityCount: scene.entities.count, warnings: [])
+        )
+        let workbench = EditorWorkbenchViewModel(openDocuments: [.scene(document)], activeDocumentID: document.id)
+        let viewport = EditorSceneViewportModel()
+        let world = World(name: "Scene release")
+        defer { viewport.disconnect(); withExtendedLifetime(world) {} }
+        var commits = 0
+        viewport.configure(
+            sceneContent: original,
+            model: scene,
+            onSelectionChanged: { _ in },
+            onDocumentContentChanged: { [weak viewport] content in
+                commits += 1
+                var edited = document
+                edited.content = content
+                edited.sceneModel = viewport?.sceneModel
+                edited.isDirty = true
+                workbench.applySceneViewportEdit(edited, base: document)
+            }
+        )
+        viewport.world = world
+        viewport.twoDZoom = 1
+        viewport.setViewportSize(Size(width: 640, height: 400))
+        for cancelled in [true, false] {
+            if spatial {
+                viewport.beginSpatialTransform(editorID: target.id)
+                viewport.updateSpatialTransform(Transform(position: [16, 0, 0]), editorID: target.id)
+                #expect(commits == 0)
+                viewport.endSpatialTransform(cancelled: cancelled)
+            } else {
+                let origin = try #require(viewport.transformGizmo()).screenOrigin + Vector2(40, 0)
+                try #require(viewport.beginTransformDragIfNeeded(at: origin, button: .left))
+                try #require(viewport.updateTransformDrag(to: origin + Vector2(16, 0)))
+                #expect(commits == 0)
+                viewport.endTransformDrag(cancelled: cancelled)
+            }
+            if cancelled {
+                #expect(viewport.sceneContent == original)
+                #expect(viewport.sceneModel == scene)
+                #expect(commits == 0)
+            }
+        }
+        let edited = try #require(workbench.activeSceneDocument)
+        #expect(commits == 1)
+        let preserved = edited.content.contains(sentinel)
+        #expect(preserved, "Releasing one transform must keep unrelated entity blocks byte-for-byte")
+        #expect(try EditorSceneModel.decode(from: edited.content) == viewport.sceneModel)
+        #expect(viewport.indexedEntity(target.id) != target)
+        #expect(workbench.performDocumentHistory(redo: false))
+        #expect(workbench.activeSceneDocument?.content == original)
+        #expect(workbench.performDocumentHistory(redo: true))
+        #expect(workbench.activeSceneDocument?.content == edited.content)
+    }
+
     @Test func movingUnrelatedEntityRetainsMeshGroups() throws {
         let viewport = EditorSceneViewportModel()
         let world = World(name: "Preview")

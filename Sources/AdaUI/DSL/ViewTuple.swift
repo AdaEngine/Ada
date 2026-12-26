@@ -52,9 +52,15 @@ public struct ViewTuple<Content>: View {
 }
 
 @MainActor
-protocol AnyViewTuple {}
+protocol AnyViewTuple {
+    var firstElementType: Any.Type? { get }
+}
 
-extension ViewTuple: AnyViewTuple {}
+extension ViewTuple: AnyViewTuple {
+    var firstElementType: Any.Type? {
+        Mirror(reflecting: value).children.first.map { type(of: $0.value) }
+    }
+}
 
 extension Array {
     static func fromTuple<Tuple>(_ tuple: Tuple) -> [Element] {

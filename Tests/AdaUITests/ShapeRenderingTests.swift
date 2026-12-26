@@ -10,6 +10,87 @@ struct ShapeRenderingTests {
         try Application.prepareForTest()
     }
 
+    @Test("Transparent paths stay in layout and paint the current geometry when made visible")
+    func invisiblePathsKeepLayout() throws {
+        func node(_ mode: ShapeRenderMode) -> ShapeViewNode<RoundedRectangleShape> {
+            ShapeViewNode(shape: RoundedRectangleShape(cornerRadius: 4), renderMode: mode, content: EmptyView())
+        }
+        let shape = node(.fill(.clear))
+        let hidden = UIGraphicsContext()
+        for width in 143...174 {
+            shape.place(in: .zero, anchor: .topLeading, proposal: .init(width: Float(width), height: 23))
+            shape.draw(with: hidden)
+        }
+        #expect(hidden.getDrawCommands().isEmpty)
+        #expect(shape.frame.size == Size(width: 174, height: 23))
+        shape.update(from: node(.stroke(.clear, StrokeStyle())))
+        shape.draw(with: hidden)
+        #expect(hidden.getDrawCommands().isEmpty)
+        shape.update(from: node(.fill(.green)))
+        let visible = UIGraphicsContext()
+        shape.draw(with: visible)
+        guard case let .drawPath(path, _, .fill(color)) = try #require(visible.getDrawCommands().first) else {
+            Issue.record("Expected a visible path after changing the fill")
+            return
+        }
+        #expect(color == .green)
+        let expected = RoundedRectangleShape(cornerRadius: 4).path(in: Rect(origin: .zero, size: shape.frame.size))
+        var actualElements: [Path.Element] = []
+        var expectedElements: [Path.Element] = []
+        path.forEach { actualElements.append($0) }
+        expected.forEach { expectedElements.append($0) }
+        #expect(actualElements == expectedElements)
+    }
+
+    @Test
+    func cachedSubtreeSkipsContentsWhilePreservingPaintOrderAndClips() throws {
+        let bounds = Rect(x: 0, y: 0, width: 40, height: 20)
+        let leaf = UILayer(frame: bounds) { context, _ in
+            for _ in 0..<2_000 { context.drawRect(bounds, color: .white) }
+        }
+        let parent = UILayer(frame: bounds) { context, _ in
+            context.pushClipRect(bounds)
+            leaf.drawLayer(in: context)
+            leaf.drawLayer(in: context)
+            context.popClipRect()
+        }
+        var context = UIGraphicsContext()
+        context.drawRect(bounds, color: .red)
+        parent.drawLayer(in: context)
+        context.drawRect(bounds, color: .green)
+        let recording = context.commandQueue.snapshot()
+        context.drawRect(bounds, color: .blue)
+
+        var events: [String] = []
+        recording.replay { command in
+            switch command {
+            case let .beginLayer(id, _, cacheable):
+                events.append(id == leaf.id ? "row" : "parent")
+                return !cacheable
+            case let .endLayer(id):
+                events.append(id == leaf.id ? "/row" : "/parent")
+            case .drawQuad(_, _, let color):
+                events.append(color == .red ? "red" : "green")
+            case .pushClipRect: events.append("push")
+            case .popClipRect: events.append("pop")
+            case .commit: events.append("commit")
+            default: break
+            }
+            return true
+        }
+        #expect(events == ["red", "parent", "push", "row", "/row", "row", "/row", "pop", "commit", "/parent", "green"])
+        let captured = recording.flattened()
+        #expect(captured.count == 4_013)
+        #expect(context.getDrawCommands().count == captured.count + 1)
+        let quads = captured.filter { command in
+            if case .drawQuad = command {
+                return true
+            }
+            return false
+        }
+        #expect(quads.count == 4_002)
+    }
+
     @Test
     func graphicsContext_fillPath_recordsFillCommand() {
         var path = Path()
@@ -144,6 +225,54 @@ struct ShapeRenderingTests {
         #expect(result.vertices.allSatisfy { $0.color == .green })
         #expect(result.vertices.map(\.position.y).min() == -60)
         #expect(result.vertices.map(\.position.y).max() == 0)
+    }
+
+    @Test("Small clockwise fills survive large translations and preserve subpath offsets")
+    func translatedFillWinding() {
+        var path = Path()
+        for base: Float in [0, 16_384] {
+            path.move(to: [base, base])
+            path.addLine(to: [base, base + 1])
+            path.addLine(to: [base + 1, base + 1])
+            path.addLine(to: [base + 1, base])
+            path.addLine(to: [base, base])
+            path.closeSubpath()
+        }
+        let filled = UITessellator().tessellatePathFill(path, color: .white, transform: .identity)
+        #expect(filled.vertices.count == 8)
+        #expect(filled.indices == [3, 0, 1, 1, 2, 3, 7, 4, 5, 5, 6, 7])
+    }
+
+    @Test("A rounded panel keeps the same triangles and a concave notch remains open")
+    func roundedAndConcaveFills() throws {
+        let tessellator = UITessellator()
+        let panel = RoundedRectangleShape(cornerRadius: 4).path(in: Rect(x: 50, y: 50, width: 80, height: 24))
+        let filled = tessellator.tessellatePathFill(panel, color: .blue, transform: .identity)
+        let count = UInt32(filled.vertices.count)
+        try #require(count == 68)
+        var expected: [UInt32] = []
+        for index in 0..<(count - 3) {
+            expected.append(contentsOf: [count - 1, index, index + 1])
+        }
+        expected.append(contentsOf: [count - 3, count - 2, count - 1])
+        #expect(filled.indices == expected)
+
+        var notch = Path()
+        notch.move(to: [0, 0])
+        for point: Vector2 in [[6, 0], [6, 6], [4, 6], [4, 2], [2, 2], [2, 6], [0, 6]] {
+            notch.addLine(to: point)
+        }
+        notch.closeSubpath()
+        let result = tessellator.tessellatePathFill(notch, color: .blue, transform: .identity)
+        #expect(result.indices.count == 18)
+        var area: Float = 0
+        for offset in stride(from: 0, to: result.indices.count, by: 3) {
+            let a = result.vertices[Int(result.indices[offset])].position
+            let b = result.vertices[Int(result.indices[offset + 1])].position
+            let c = result.vertices[Int(result.indices[offset + 2])].position
+            area += abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) * 0.5
+        }
+        #expect(area == 28)
     }
 
     @Test
@@ -303,7 +432,9 @@ struct ShapeRenderingTests {
 
         var firstPoint: Vector2?
         path.forEach { element in
-            guard firstPoint == nil else { return }
+            guard firstPoint == nil else {
+                return
+            }
             if case let .move(to: point) = element {
                 firstPoint = point
             }
@@ -331,7 +462,9 @@ struct ShapeRenderingTests {
 
         let commands = context.getDrawCommands()
         guard let pushIndex = commands.firstIndex(where: {
-            if case .pushClipPath = $0 { return true }
+            if case .pushClipPath = $0 {
+                return true
+            }
             return false
         }) else {
             Issue.record("Expected mask modifier to push a clip path.")
@@ -339,7 +472,9 @@ struct ShapeRenderingTests {
         }
 
         guard let drawIndex = commands.firstIndex(where: {
-            if case .drawQuad = $0 { return true }
+            if case .drawQuad = $0 {
+                return true
+            }
             return false
         }) else {
             Issue.record("Expected masked content to draw a quad.")
@@ -347,7 +482,9 @@ struct ShapeRenderingTests {
         }
 
         guard let popIndex = commands.firstIndex(where: {
-            if case .popClipPath = $0 { return true }
+            if case .popClipPath = $0 {
+                return true
+            }
             return false
         }) else {
             Issue.record("Expected mask modifier to pop the clip path.")
@@ -376,11 +513,15 @@ struct ShapeRenderingTests {
 
         let commands = context.getDrawCommands()
         #expect(commands.contains { command in
-            if case .pushClipRect = command { return true }
+            if case .pushClipRect = command {
+                return true
+            }
             return false
         })
         #expect(!commands.contains { command in
-            if case .pushClipPath = command { return true }
+            if case .pushClipPath = command {
+                return true
+            }
             return false
         })
     }

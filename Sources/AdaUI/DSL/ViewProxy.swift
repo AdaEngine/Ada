@@ -101,6 +101,7 @@ public struct ViewProxy: Hashable, @unchecked Sendable {
 extension EnvironmentValues {
     /// A proxy for requesting layout and redraw work from the current view node.
     @Entry public var viewProxy: ViewProxy = ViewProxy()
+    static let viewProxyKeyID = ObjectIdentifier(__Key_viewProxy.self)
 }
 
 extension ViewNode: ViewProxyTarget {

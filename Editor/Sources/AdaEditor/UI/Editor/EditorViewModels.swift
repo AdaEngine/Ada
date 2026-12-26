@@ -278,7 +278,7 @@ struct EditorTextDocument: Equatable, Sendable {
 /// Keep file permissions independent from the lifetime of a mounted preview.
 @propertyWrapper
 struct EditorScenePermission: Equatable, Sendable {
-    private var fileReadOnly: Bool
+    private(set) var fileReadOnly: Bool
     var owner: UUID?
 
     init(wrappedValue: Bool) { fileReadOnly = wrappedValue }
@@ -297,6 +297,7 @@ struct EditorSceneDocument: Equatable, Sendable {
     var content: String
     var lastSavedContent: String?
     @EditorScenePermission var isReadOnly: Bool = false
+    var fileIsReadOnly: Bool { _isReadOnly.fileReadOnly }
     var previewOwner: UUID? {
         get { _isReadOnly.owner }
         set { _isReadOnly.owner = newValue }

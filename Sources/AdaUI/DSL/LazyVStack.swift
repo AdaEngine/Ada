@@ -26,6 +26,7 @@ public struct LazyVStack<Data: RandomAccessCollection, ID: Hashable, Row: View>:
     let reuseRowsWithStableIDs: Bool
     let row: (Data.Element) -> Row
     private(set) var offscreenRowLimit = 0
+    private(set) var rowContext: AnyHashable?
     private(set) var rowsAreEqual: ((Data.Element, Data.Element) -> Bool)?
 
     /// Creates a lazy vertical stack.
@@ -75,10 +76,12 @@ extension LazyVStack where Data.Element: Equatable {
     ///
     /// Use this when a row's appearance depends only on its element and the environment. Reused rows keep
     /// the closures they were built with, so their actions must read changing inputs from shared state.
-    /// Changed elements and environment changes still rebuild their rows.
+    /// Use `context` for shared inputs such as a view model identity or a row size preference.
+    /// A change to this value or the environment refreshes every visible row.
     @_spi(AdaEngine)
-    public func reusingUnchangedRows() -> Self {
+    public func reusingUnchangedRows(while context: AnyHashable? = nil) -> Self {
         var stack = self
+        stack.rowContext = context
         stack.rowsAreEqual = { $0 == $1 }
         return stack
     }
@@ -132,12 +135,17 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
     private var row: (Data.Element) -> Row
     private var rowsAreEqual: ((Data.Element, Data.Element) -> Bool)?
     private var offscreenRowLimit: Int
+    private var rowContext: AnyHashable?
     private var offscreenRows: OrderedDictionary<AnyHashable, ViewNode> = [:]
     private var itemIDs: [AnyHashable]
     private var measuredHeights: [AnyHashable: Float] = [:]
     private var providedHeights: [AnyHashable: Float] = [:]
     private var itemIndices: [AnyHashable: Int] = [:]
-    private var rowOffsets: [Float]?
+    // Starts for the prefix reached by placement or scrolling, including the next row.
+    // Accumulate in Double so fractional heights stay aligned with the content
+    // extent over thousands of rows. Round only when publishing a frame.
+    private var rowOffsets: [Double] = [0]
+    private var totalRowHeight: Double?
 
     private var rowSpacing: Float {
         spacing ?? 8
@@ -153,6 +161,7 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
         self.row = content.row
         self.rowsAreEqual = content.rowsAreEqual
         self.offscreenRowLimit = content.offscreenRowLimit
+        self.rowContext = content.rowContext
         self.itemIDs = content.items.map(content.idProvider)
         self.providedHeights = Self.providedHeights(for: content)
         super.init(content: content, nodes: [])
@@ -175,12 +184,15 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
 
         offscreenRows.removeAll(keepingCapacity: true)
         self.offscreenRowLimit = other.offscreenRowLimit
+        let contextChanged = rowContext != other.rowContext
+        rowContext = other.rowContext
         self.environmentTransform = other.environmentTransform
         self.setContent(other.content)
         self.items = other.items
         self.itemIDs = other.itemIDs
         self.itemIndices = other.itemIndices
-        rowOffsets = nil
+        rowOffsets = [0]
+        totalRowHeight = nil
         self.providedHeights = other.providedHeights
         self.alignment = other.alignment
         self.spacing = other.spacing
@@ -191,10 +203,9 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
         self.rowsAreEqual = other.rowsAreEqual
         self.updateEnvironment(other.environment)
 
-        let currentIDs = Set(itemIDs)
-        measuredHeights = measuredHeights.filter { currentIDs.contains($0.key) }
+        measuredHeights = measuredHeights.filter { itemIndices[$0.key] != nil }
         let environmentChanged = environment.version != previousEnvironmentVersion
-        let reusePolicyChanged = reuseRowsWithStableIDs != previouslyReusedRowsWithStableIDs
+        let reusePolicyChanged = contextChanged || reuseRowsWithStableIDs != previouslyReusedRowsWithStableIDs
             || (rowsAreEqual != nil) != previouslyComparedRows
         let updatesExistingRows = !reuseRowsWithStableIDs || environmentChanged || reusePolicyChanged
         var keepsRow: ((AnyHashable, Int) -> Bool)?
@@ -265,7 +276,7 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
 
         var didMeasureNewHeight = false
         var previousIndex = -2
-        var nextOffset: Float = 0
+        var nextOffset: Double = 0
         for node in nodes {
             guard
                 let id = nodeIdentity(node),
@@ -281,9 +292,14 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
                 let proposal = ProposedViewSize(width: width, height: nil)
                 let measuredSize = node.sizeThatFits(proposal)
                 measuredHeight = max(0, measuredSize.height.isFinite ? measuredSize.height : estimatedRowHeight)
-                if measuredHeights[id] != measuredHeight {
+                let previous = measuredHeights[id]
+                if previous != measuredHeight {
                     measuredHeights[id] = measuredHeight
-                    didMeasureNewHeight = true
+                    let oldHeight = previous ?? estimatedRowHeight
+                    if measuredHeight != oldHeight {
+                        didMeasureNewHeight = true
+                        adjustOffsets(after: index, from: oldHeight, to: measuredHeight)
+                    }
                 }
             }
 
@@ -291,9 +307,9 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
             // just-measured height so following rows move in the same layout pass.
             let y = index == previousIndex + 1 ? nextOffset : yOffset(for: index)
             previousIndex = index
-            nextOffset = (y + measuredHeight) + rowSpacing
+            nextOffset = y + Double(measuredHeight) + Double(rowSpacing)
             node.place(
-                in: Point(x: xOrigin, y: y),
+                in: Point(x: xOrigin, y: Float(y)),
                 anchor: anchor,
                 proposal: ProposedViewSize(width: width, height: measuredHeight)
             )
@@ -412,7 +428,7 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
 
         return Rect(
             x: 0,
-            y: yOffset(for: index),
+            y: Float(yOffset(for: index)),
             width: frame.width,
             height: height(for: id)
         )
@@ -513,31 +529,37 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
         let overscanExtent = Float(overscan) * (estimatedRowHeight + rowSpacing)
         let minY = max(0, viewport.minY - overscanExtent)
         let maxY = viewport.maxY + overscanExtent
+        if rowSpacing >= 0, maxY < 0 {
+            return 0..<0
+        }
 
-        // Overlapping rows can have nonmonotonic ends. Preserve the original
-        // scan for negative spacing rather than searching an unordered range.
-        if !providedHeights.isEmpty, rowSpacing >= 0, rowSpacing.isFinite, maxY.isFinite {
-            let offsets = offsetsForRows()
+        // Only externally specified heights can be skipped entirely. Measured
+        // content may need a layout pass in order to grow from zero.
+        if !providedHeights.isEmpty, rowSpacing == 0, totalEstimatedHeight() == 0 {
+            return 0..<0
+        }
+
+        // Overlapping rows can have nonmonotonic ends. Use a linear scan there.
+        if rowSpacing >= 0, rowSpacing.isFinite, maxY.isFinite {
+            extendOffsets(to: items.count, through: maxY)
             let start = firstRowIndex { index in
-                offsets[index] + height(for: itemIDs[index]) >= minY
+                Float(rowOffsets[index]) + height(for: itemIDs[index]) >= minY
             }
-            if start < items.count {
-                let end = firstRowIndex { offsets[$0] > maxY }
-                return start..<max(start + 1, end)
-            }
-            return itemIDs.indices
+            let end = firstRowIndex { Float(rowOffsets[$0]) > maxY }
+            // A whole viewport can fit in the gap between two rows.
+            return start..<max(start, end)
         }
 
         var firstVisibleIndex = 0
         var lastVisibleIndex = items.count - 1
-        var y: Float = 0
+        var y: Double = 0
         var foundStart = false
 
         for index in items.indices {
             let id = itemIDs[index]
             let height = height(for: id)
-            let rowMinY = y
-            let rowMaxY = y + height
+            let rowMinY = Float(y)
+            let rowMaxY = rowMinY + height
 
             if !foundStart, rowMaxY >= minY {
                 firstVisibleIndex = index
@@ -553,13 +575,10 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
                 lastVisibleIndex = index
             }
 
-            y = rowMaxY
-            if index != items.count - 1 {
-                y += rowSpacing
-            }
+            y += Double(height) + Double(rowSpacing)
         }
 
-        return firstVisibleIndex..<(lastVisibleIndex + 1)
+        return foundStart ? firstVisibleIndex..<(lastVisibleIndex + 1) : 0..<0
     }
 
     private func viewportRect() -> Rect {
@@ -597,45 +616,55 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
             return 0
         }
 
-        let rowHeights = itemIDs.reduce(Float.zero) { partialResult, id in
-            partialResult + height(for: id)
+        let sum: Double
+        if let totalRowHeight {
+            sum = totalRowHeight
+        } else if providedHeights.isEmpty, measuredHeights.isEmpty {
+            sum = Double(estimatedRowHeight) * Double(itemIDs.count)
+            totalRowHeight = sum
+        } else {
+            sum = itemIDs.reduce(0.0) { $0 + Double(height(for: $1)) }
+            totalRowHeight = sum
         }
-        return rowHeights + Float(items.count - 1) * rowSpacing
+        return Float(sum + Double(items.count - 1) * Double(rowSpacing))
     }
 
-    private func yOffset(for targetIndex: Int) -> Float {
-        if !providedHeights.isEmpty {
-            return offsetsForRows()[targetIndex]
+    private func adjustOffsets(after index: Int, from previous: Float, to current: Float) {
+        guard itemIndices.count == itemIDs.count else {
+            // With duplicate IDs a measurement can also affect an earlier row.
+            totalRowHeight = nil
+            rowOffsets = [0]
+            return
         }
-        // Measured rows change during layout. Walk only the prefix we need;
-        // the placement loop then advances through contiguous mounted rows.
-        var y: Float = 0
-        for index in 0..<targetIndex {
-            y += height(for: itemIDs[index])
-            y += rowSpacing
+        if let totalRowHeight {
+            self.totalRowHeight = totalRowHeight + (Double(current) - Double(previous))
         }
-        return y
+        if rowOffsets.count > index + 1 {
+            rowOffsets.removeLast(rowOffsets.count - index - 1)
+        }
     }
 
-    private func offsetsForRows() -> [Float] {
-        if let rowOffsets {
-            return rowOffsets
+    private func yOffset(for targetIndex: Int) -> Double {
+        extendOffsets(to: targetIndex)
+        return rowOffsets[targetIndex]
+    }
+
+    private func extendOffsets(to end: Int, through limit: Float? = nil) {
+        var index = rowOffsets.count - 1
+        var y = rowOffsets[index]
+        while index < end {
+            if let limit, Float(y) > limit {
+                break
+            }
+            y += Double(height(for: itemIDs[index])) + Double(rowSpacing)
+            rowOffsets.append(y)
+            index += 1
         }
-        var offsets: [Float] = []
-        offsets.reserveCapacity(itemIDs.count)
-        var y: Float = 0
-        for id in itemIDs {
-            offsets.append(y)
-            y += height(for: id)
-            y += rowSpacing
-        }
-        rowOffsets = offsets
-        return offsets
     }
 
     private func firstRowIndex(where predicate: (Int) -> Bool) -> Int {
         var lower = 0
-        var upper = itemIDs.count
+        var upper = rowOffsets.count - 1
         while lower < upper {
             let middle = lower + (upper - lower) / 2
             if predicate(middle) {

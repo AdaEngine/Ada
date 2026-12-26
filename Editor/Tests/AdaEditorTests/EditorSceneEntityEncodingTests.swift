@@ -4,6 +4,87 @@ import Testing
 
 @Suite
 struct EditorSceneEntityEncodingTests {
+    @Test("Windows line breaks survive selection, a transform and a hierarchy edit")
+    func windowsSceneEdits() throws {
+        let marker = "# " + String(repeating: "neighbor", count: 17_000)
+        let source = """
+        format: ada.scene
+        schemaVersion: 1
+        scene: {id: test, name: "Проверка"}
+        entities:
+        - id: first
+          name: One
+          enabled: true
+          components: {}
+          \(marker)
+        - id: second
+          name: Two
+          enabled: true
+          components: {}
+        editor:
+          selectedEntity: first
+          expandedEntities: []
+        """.replacingOccurrences(of: "\n", with: "\r\n")
+        var model = try EditorSceneModel.decode(from: source)
+        model.selectEntity("second")
+        let selection = try model.encodedYAML(updatingEditorStateIn: source)
+        #expect(EditorSceneModel.onlyEditorStateChanged(from: source, to: selection))
+        model.entities[1].components["Transform"] = ["position": .array([.int(4), .int(3)])]
+        let moved = try model.encodedYAML(updatingTransformOf: "second", in: selection)
+        #expect(try EditorSceneModel.decode(from: moved) == model)
+        let old = model
+        model.entities[1].enabled = false
+        let toggled = try model.encodedYAML(updatingEntitiesFrom: old, in: moved)
+        #expect(try EditorSceneModel.decode(from: toggled) == model)
+        for edited in [selection, moved, toggled] {
+            let retained = edited.contains(marker)
+            #expect(retained)
+            let hasBareLineBreak = edited.replacingOccurrences(of: "\r\n", with: "").utf8.contains(0x0a)
+            #expect(!hasBareLineBreak)
+        }
+    }
+
+    @Test("Transform edits verify their target and keep unrelated YAML sections", arguments: [0, 1, 2])
+    func transformBlock(_ index: Int) throws {
+        let marker = "# " + String(repeating: "neighbor", count: 17_000)
+        let source = """
+        format: ada.scene
+        schemaVersion: 1
+        scene: {id: test, name: "Проверка"}
+        entities:
+        - id: first
+          name: One
+          enabled: true
+          components: {}
+        - id: next
+          name: Two
+          enabled: true
+          components: {}
+        - id: last
+          name: Three
+          enabled: true
+          components: {}
+        editor:
+          selectedEntity: next
+          expandedEntities: []
+          \(marker)
+        """
+        var model = try EditorSceneModel.decode(from: source)
+        let id = model.entities[index].id
+        let coordinate = Double(Float(0.16))
+        model.entities[index].components["Transform"] = ["position": .array([.double(coordinate), .double(0)])]
+        let result = try model.encodedYAML(updatingTransformOf: id, in: source)
+        #expect(result.hasSuffix(marker))
+        #expect(try EditorSceneModel.decode(from: result) == model)
+
+        // A different source order or a cross-entity alias cannot be patched by index.
+        let reordered = source.replacingOccurrences(of: "- id: \(id)\n", with: "- id: unexpected\n")
+        let repaired = try model.encodedYAML(updatingTransformOf: id, in: reordered)
+        #expect(try EditorSceneModel.decode(from: repaired) == model)
+        let linked = source.replacingOccurrences(of: "One", with: "&name One").replacingOccurrences(of: "Two", with: "*name")
+        #expect(EditorSceneYAMLSections(linked) == nil)
+    }
+
     @Test
     func generatedJSONRemainsJSONThroughSelectionAndEntityEdits() throws {
         let content = """

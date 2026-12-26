@@ -1150,7 +1150,7 @@ public struct Glyph: Sendable, Equatable {
     public let size: Size
 
     /// Source cluster and pen position support selection without guessing from glyph counts.
-    public var sourceRange: Range<String.Index>? = nil
+    public var sourceRange: Range<String.Index>?
     public var penOrigin: Point = .zero
 
     public static func == (lhs: Self, rhs: Self) -> Bool {
@@ -1209,7 +1209,7 @@ public struct TextLine: Equatable {
 }
 
 /// The typographic bounds of an element in a text layout.
-public struct TypographicBounds: Equatable {
+public struct TypographicBounds: Equatable, Sendable {
     /// The ascent of the element.
     public internal(set) var ascent: Double = .zero
 
@@ -1253,7 +1253,7 @@ extension TextLine: Collection, Sequence {
 }
 
 /// A run of placed glyphs in a text layout.
-public struct TextRun: Equatable {
+public struct TextRun: Equatable, Sendable {
     /// All glyphs for render in text contaner bounds
     var glyphs: [Glyph] = []
 

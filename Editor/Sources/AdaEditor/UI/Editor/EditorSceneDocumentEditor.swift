@@ -39,49 +39,45 @@ struct EditorSceneDocumentEditor: View {
     }
 
     private var loadedScene: some View {
-        GeometryReader { geometry in
-            let hierarchyWidth = EditorSceneHierarchyLayout.width(preferredHierarchyWidth, available: geometry.size.width)
-            HStack(spacing: compact && hierarchyWidth > 0 ? AdaEngineStyleLayoutSpec.workspaceDividerSize : 0) {
-                sceneHierarchy(width: hierarchyWidth)
-                    .frame(width: hierarchyWidth)
-                    .frame(maxHeight: .infinity)
-                    .accessibilityIdentifier("AdaEditor.SceneEditor.HierarchyPanel")
-                if !compact {
-                    hierarchyDivider(availableWidth: geometry.size.width)
-                }
-                EditorSceneViewportView(
-                    document: document,
-                    resourceRootURL: resourceRootURL,
-                    uiCatalog: uiCatalog,
-                    inspectorViewModel: inspectorViewModel,
-                    playModeState: playModeState,
-                    trackedScenePlay: trackedScenePlay,
-                    playRuntime: playRuntime,
-                    onEntitySelected: onEntitySelected,
-                    onPlay: onPlay,
-                    onStop: onStop,
-                    onDocumentChanged: { [document] in workbench.applySceneViewportEdit($0, base: document) },
-                    onSceneInspectorRequested: onSceneInspectorRequested,
-                    annotationAgent: annotationAgent,
-                    onAnnotationAdded: onAnnotationAdded,
-                    onPreviewLoading: { [weak workbench, id = document.id] loading, owner in
-                        workbench?.setPreviewLoading(loading, id: id, owner: owner)
-                    },
-                    isDocumentActive: isActive
-                )
+        EditorScenePanelsLayout(preferredWidth: preferredHierarchyWidth, compact: compact) {
+            sceneHierarchy
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-                .accessibilityIdentifier("AdaEditor.SceneEditor.ViewportPanel")
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(anchor: .topLeading) {
-                if compact && hierarchyWidth > 0 {
-                    let overlap = (AdaEngineStyleLayoutSpec.dividerHitSize - AdaEngineStyleLayoutSpec.workspaceDividerSize) / 2
+                .accessibilityIdentifier("AdaEditor.SceneEditor.HierarchyPanel")
+            EditorSceneViewportView(
+                document: document,
+                resourceRootURL: resourceRootURL,
+                uiCatalog: uiCatalog,
+                inspectorViewModel: inspectorViewModel,
+                playModeState: playModeState,
+                trackedScenePlay: trackedScenePlay,
+                playRuntime: playRuntime,
+                onEntitySelected: onEntitySelected,
+                onPlay: onPlay,
+                onStop: onStop,
+                onDocumentChanged: { [document] in workbench.applySceneViewportEdit($0, base: document) },
+                onSceneInspectorRequested: onSceneInspectorRequested,
+                annotationAgent: annotationAgent,
+                onAnnotationAdded: onAnnotationAdded,
+                onPreviewLoading: { [weak workbench, id = document.id] loading, owner in
+                    workbench?.setPreviewLoading(loading, id: id, owner: owner)
+                },
+                isDocumentActive: isActive
+            )
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+            .accessibilityIdentifier("AdaEditor.SceneEditor.ViewportPanel")
+        }
+        .overlay(anchor: .topLeading) {
+            // Only the handle needs the exact width for its drag callback.
+            GeometryReader { geometry in
+                let width = EditorSceneHierarchyLayout.width(preferredHierarchyWidth, available: geometry.size.width)
+                if !compact || width > 0 {
+                    let overlap = compact ? (AdaEngineStyleLayoutSpec.dividerHitSize - AdaEngineStyleLayoutSpec.workspaceDividerSize) / 2 : 0
                     hierarchyDivider(availableWidth: geometry.size.width)
-                        .offset(x: hierarchyWidth - overlap)
+                        .offset(x: width - overlap)
                 }
             }
-            .accessibilityIdentifier("AdaEditor.SceneEditor")
         }
+        .accessibilityIdentifier("AdaEditor.SceneEditor")
     }
 
     private func hierarchyDivider(availableWidth: Float) -> some View {
@@ -100,16 +96,31 @@ struct EditorSceneDocumentEditor: View {
                 UserDefaults.standard.synchronize()
             #endif
             },
+            usesReleasePosition: true,
             showsDivider: true
         )
         .accessibilityIdentifier("AdaEditor.SceneEditor.HierarchyResize")
     }
 
-    private func sceneHierarchy(width: Float) -> some View {
+    private var openPrefab: (@MainActor (String) async throws -> Void)? {
+        guard let projectRootURL else {
+            return nil
+        }
+        return { entityID in
+            try await workbench.openPrefabScene(
+                documentID: document.id,
+                entityID: entityID,
+                projectRootURL: projectRootURL,
+                resourceRootURL: resourceRootURL
+            )
+        }
+    }
+
+    private var sceneHierarchy: some View {
         EditorSceneHierarchySidebar(
             document: isActive ? document : nil,
             presentation: .embedded,
-            showsGroupShortcut: !compact || width >= 170,
+            groupShortcutMinimumWidth: compact ? 170 : 0,
             onSelectEntity: { entityID in
                 if let annotationAgent, annotationAgent.sceneAnnotations.isSelecting,
                    let context = EditorAgentSceneContext(document: document, entityID: entityID) {
@@ -131,14 +142,7 @@ struct EditorSceneDocumentEditor: View {
             onSetEntityEnabled: { entityID, isEnabled in
                 workbench.setSceneEntityEnabled(documentID: document.id, entityID: entityID, isEnabled: isEnabled)
             },
-            onOpenPrefab: projectRootURL == nil ? nil : { entityID in
-                try await workbench.openPrefabScene(
-                    documentID: document.id,
-                    entityID: entityID,
-                    projectRootURL: projectRootURL,
-                    resourceRootURL: resourceRootURL
-                )
-            },
+            onOpenPrefab: openPrefab,
             onSetEntityColor: { entityID, color in
                 workbench.setSceneEntityColor(documentID: document.id, entityID: entityID, color: color)
             },
@@ -168,6 +172,30 @@ struct EditorSceneDocumentEditor: View {
                 return EditorAgentSceneContext(document: current, entityID: entityID)
             }
         )
+    }
+}
+
+/// Resize the two retained panels without running either view builder.
+private struct EditorScenePanelsLayout: Layout {
+    let preferredWidth: Float
+    let compact: Bool
+
+    func sizeThatFits(_ proposal: ProposedViewSize, subviews _: Subviews, cache _: inout ()) -> Size {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: Rect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        guard subviews.count == 2 else {
+            return
+        }
+        let width = EditorSceneHierarchyLayout.width(preferredWidth, available: bounds.width)
+        let gap = compact ? (width > 0 ? AdaEngineStyleLayoutSpec.workspaceDividerSize : 0) : AdaEngineStyleLayoutSpec.dividerHitSize
+        var size = ProposedViewSize.zero
+        size.height = bounds.height
+        size.width = width
+        subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: size)
+        size.width = max(0, bounds.width - width - gap)
+        subviews[1].place(at: Point(bounds.minX + width + gap, bounds.minY), anchor: .topLeading, proposal: size)
     }
 }
 

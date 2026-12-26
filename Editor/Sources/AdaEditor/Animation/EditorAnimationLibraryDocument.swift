@@ -64,6 +64,20 @@ final class EditorAnimationLibraryDocument {
     func commit(_ draft: AnimationLibrary, expectedRevision: String) throws {
         try checkEditableRevision(expectedRevision)
         try draft.validate()
+        publishValidated(draft)
+    }
+
+    func moveKeys(
+        in clipID: String, selection: [String: Set<String>], by offset: Double, expectedRevision: String
+    ) throws -> EditorAnimationKeyMove {
+        try checkEditableRevision(expectedRevision)
+        let move = try EditorAnimationKeyMove(in: self, clipID: clipID, selection: selection, offset: offset)
+        try checkEditableRevision(expectedRevision)
+        publishValidated(move.updated)
+        return move
+    }
+
+    private func publishValidated(_ draft: AnimationLibrary) {
         guard draft != library else {
             return
         }
