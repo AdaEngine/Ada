@@ -1,4 +1,5 @@
 #if os(macOS) || os(Windows) || os(Linux)
+@testable import AdaCorePipelines
 import AdaECS
 @_spi(Internal) @testable import AdaRender
 import AdaScene
@@ -7,7 +8,6 @@ import AdaUtils
 import Foundation
 import Math
 import Testing
-@testable import AdaCorePipelines
 
 @Suite("3D camera optics settings")
 struct Render3DCameraEffectsSettingsTests {
@@ -153,8 +153,12 @@ extension Render3DGPUTests {
             environment.motionBlurEnabled = true
             environment.screenSpaceReflection.isEnabled = false
             let target = RenderTexture(size: SizeInt(width: 320, height: 240), scaleFactor: 1, format: .bgra8)
-            scene.app.main.spawn("Other camera", bundle: Camera3D(camera: Camera(renderTarget: target),
-                transform: Transform(position: [2, 0.5, -3.4]), environment: environment))
+            let other = Camera3D(
+                camera: Camera(renderTarget: target),
+                transform: Transform(position: [2, 0.5, -3.4]),
+                environment: environment
+            )
+            scene.app.main.spawn("Other camera", bundle: other)
             _ = try await scene.render(.none)
             let secondImage = try #require(try await scene.device.readImage(from: target))
             #expect(secondImage.width == 320 && secondImage.height == 240)
@@ -166,15 +170,19 @@ extension Render3DGPUTests {
         func motionUsesCameraAndObjectHistoryAndResetsAfterCuts() async throws {
             let scene = try await Render3DDebugViewGPUTests.makeScene()
             try scene.configure { $0.postProcess.motionBlur = MotionBlur3D(isEnabled: true, shutterAngle: 360, maximumVelocity: 50, sampleCount: 12) }
-            _ = try await scene.render(.none)
+            let originalCamera = try await scene.render(.none)
             var transform = try #require(scene.camera.components[Transform.self])
             transform.position.x += 0.18
             scene.camera.components[Transform.self] = transform
-            // Extraction precedes transform propagation: drain the already prepared frame.
-            _ = try await scene.render(.none, frames: 1)
+            // The very first extraction must see the new pose and the preceding view.
             let movingCamera = try await scene.render(.none, frames: 1)
-            let settledCamera = try await scene.render(.none, frames: 2)
+            let view = try #require(scene.camera.components[GlobalViewUniform.self])
+            #expect(view.viewMatrix == transform.matrix.inverse)
+            let settledCamera = try await scene.render(.none, frames: 1)
+            let stillCamera = try await scene.render(.none, frames: 1)
+            #expect(difference(originalCamera, movingCamera) > 100, "The camera must move without a frame of delay.")
             #expect(difference(movingCamera, settledCamera) > 100, "Camera movement must produce real velocity blur.")
+            #expect(difference(settledCamera, stillCamera) == 0, "Blur must end on the first stationary frame.")
             let object = try #require(scene.sphereEntities.first)
             // A smooth sphere has almost no high-frequency detail, and depth rejection intentionally
             // keeps its silhouette crisp. Give the moving surface real detail that can blur.
@@ -198,9 +206,9 @@ extension Render3DGPUTests {
             #expect(difference(movingObject, settledObject) > 30, "Object movement must blur with a stationary camera.")
             transform.position.x += 3
             scene.camera.components[Transform.self] = transform
-            _ = try await scene.render(.none, frames: 1)
             let cut = try await scene.render(.none, frames: 1)
             let settledCut = try await scene.render(.none, frames: 2)
+            #expect(difference(settledObject, cut) > 100, "The first frame must already show the new camera position.")
             #expect(difference(cut, settledCut) == 0, "A teleport must reset history instead of leaving a trail.")
         }
     }

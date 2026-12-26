@@ -80,6 +80,8 @@ class ProfileTests(unittest.TestCase):
         for prefix in ("swift", "editor"):
             self.assertIn("--jobs", commands[prefix + "-build"])
             self.assertIn("--jobs", commands[prefix + "-tests"])
+            self.assertIn("--disable-automatic-resolution", commands[prefix + "-build"])
+            self.assertIn("--disable-automatic-resolution", commands[prefix + "-tests"])
             self.assertIn("--no-parallel", commands[prefix + "-tests"])
             self.assertIn("--skip-build", commands[prefix + "-tests"])
 
@@ -93,7 +95,7 @@ class ProfileTests(unittest.TestCase):
                 self.assertEqual(gpu.env["ADAENGINE_GPU_TEST_FILTER"], "")
                 self.assertTrue(gpu.required_output)
 
-    def test_windows_extends_swift_builds_and_editor_tests(self):
+    def test_windows_extends_swift_builds_and_serial_tests(self):
         for platform, build_timeout in (("win32", 1800), ("linux", 900)):
             with self.subTest(platform=platform), patch.object(sys, "platform", platform):
                 checks = build_checks(REPO, ["Sources/AdaUI/View.swift"], CONFIG, REPO / "files.json", REPO)
@@ -101,7 +103,7 @@ class ProfileTests(unittest.TestCase):
                 for prefix in ("swift", "editor"):
                     self.assertEqual(timeouts[prefix + "-build"], build_timeout)
                     self.assertEqual(timeouts[prefix + "-analysis"], 900)
-                self.assertEqual(timeouts["swift-tests"], 900)
+                self.assertEqual(timeouts["swift-tests"], 1800 if platform == "win32" else 900)
                 self.assertEqual(timeouts["editor-tests"], 1200 if platform == "win32" else 900)
 
     def test_macos_editor_has_time_to_finish_a_cold_build_and_analysis(self):

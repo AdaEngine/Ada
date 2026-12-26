@@ -153,9 +153,10 @@ def build_checks(root, paths, config, paths_file, logs, quick=False, runtime=Non
                 jobs = ["--jobs", "2"] if sys.platform == "win32" else []
                 test_timeout = limit
                 if sys.platform == "win32":
+                    # Preserve pins for other hosts even when the local graph omits them.
+                    common.append("--disable-automatic-resolution")
                     test_options = ["--skip-build", "--no-parallel"]
-                    if package == "Editor":
-                        test_timeout = config.get("windows_editor_test_timeout_seconds", limit)
+                    test_timeout = config.get(f"windows_{prefix}_test_timeout_seconds", limit)
                 elif sys.platform == "darwin":
                     test_options = ["--skip-build", "--no-parallel"]
                     if package == ".":
