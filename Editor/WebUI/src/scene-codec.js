@@ -2,6 +2,18 @@ import { parse } from "yaml";
 
 /** Preserve native Int64/UInt64 values rather than rounding them through Number. */
 export function parseSceneValue(text) {
+  // Studio writes canonical JSON. Only take the fast path for that exact
+  // representation. Repeated keys, YAML and potential Int64 literals still
+  // go through the lossless parser and its validation.
+  if (text.startsWith("{") && !/(?:\[|:|,)\s*-?\d{16}/.test(text)) {
+    try {
+      const value = JSON.parse(text);
+      if (JSON.stringify(value, null, text[1] === "\n" ? 2 : 0) === text)
+        return value;
+    } catch {
+      // Flow-style YAML can start with a brace too.
+    }
+  }
   const safe = (value) => {
     if (
       typeof value === "bigint" &&

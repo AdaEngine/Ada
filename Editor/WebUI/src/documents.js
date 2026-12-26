@@ -1,7 +1,7 @@
 import { t, LocalizedError } from "./localization.js";
 import { parseSceneValue, stringifySceneValue } from "./scene-codec.js";
 import { unzipSync, zipSync } from "fflate";
-import { bytes, decode, encode, base64 } from "./platform.js";
+import { bytes, decode, encode, encoder, base64 } from "./platform.js";
 import { defaultChat, validateChat } from "./chat.js";
 import {
   loadStarterAssets,
@@ -126,12 +126,37 @@ export function validate(snapshot) {
   scene(snapshot, startup);
   if (open !== startup) scene(snapshot, open);
 }
+// A draft edit must still enforce the exact JSON size of the conversation.
+// Count long strings once, including escaping, and recheck their value on
+// every pass. Weak keys let discarded snapshots release their cached sizes.
+const chatStringSizes = new WeakMap();
+function chatBytes(messages) {
+  let bytes = 0;
+  const json = JSON.stringify(messages, function (key, value) {
+    if (typeof value !== "string" || value.length < 4096) return value;
+    let fields = chatStringSizes.get(this);
+    if (!fields) {
+      fields = new Map();
+      chatStringSizes.set(this, fields);
+    }
+    let entry = fields.get(key);
+    if (entry?.value !== value) {
+      // The surrounding quotes are already present in the empty string.
+      entry = {
+        value,
+        bytes: encoder.encode(JSON.stringify(value)).length - 2,
+      };
+      fields.set(key, entry);
+    }
+    bytes += entry.bytes;
+    return "";
+  });
+  return encoder.encode(json).length + bytes;
+}
+
 function validateMessages(snapshot) {
   const messages = snapshot.messages ?? [];
-  if (
-    messages.length > 1000 ||
-    new TextEncoder().encode(JSON.stringify(messages)).length > 4 * 1024 * 1024
-  )
+  if (messages.length > 1000 || chatBytes(messages) > 4 * 1024 * 1024)
     throw new LocalizedError("Chat history exceeds the project limit");
   validateChat(snapshot);
 }

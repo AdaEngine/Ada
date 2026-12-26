@@ -395,6 +395,7 @@ test("a committed agent scene edit reaches the viewport before the next tool", a
   }
   assert.equal(studio.agentSceneWorking, false);
   assert.equal(studio.agentSceneAnchor, null);
+  assert.equal(loads.length, 2, "Each committed scene needs one viewport load");
   assert.equal(
     studio.scene.entities.find((e) => e.id === id).components[
       "AdaTransform.Transform"

@@ -69,7 +69,7 @@ export const replyGuide = [
   "```a2ui",
   ...example.map((x) => JSON.stringify(x)),
   "```",
-  "For Store candidates use read_example (editor_examples_read) with store3d/WORLD/role1,role2. Use exact @res:// references without Assets/ in one project apply. A search is only a proposal. Distinguish files imported, referenced by active scene, generated, skipped and verified in Play. If a selected item fails, explain the issue and offer another verified source. Never silently replace a selection.",
+  "For Store candidates use read_example (editor_examples_read) with a world and roles, e.g. store3d/station/player,key. Use exact @res:// references without Assets/ in one project apply. A search is only a proposal. Distinguish files imported, referenced by active scene, generated, skipped and verified in Play. If a selected item fails, explain the issue and offer another verified source. Never silently replace a selection.",
 ].join("\n");
 
 const stamps = new WeakMap();

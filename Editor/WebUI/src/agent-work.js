@@ -6,6 +6,21 @@ import { LocalizedError } from "./localization.js";
 const isText = (value, limit) =>
   typeof value === "string" && value.trim().length > 0 && value.length <= limit;
 
+// JSON object keys may arrive in different orders on a retry. Preserve
+// array order because game inputs and scene operations are sequences.
+export function planCallKey(name, args) {
+  const json = JSON.stringify([name, args], (_, value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      return value;
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((key) => [key, value[key]]),
+    );
+  });
+  return contentKey(json);
+}
+
 const stamps = new WeakMap();
 export function projectStamp(document) {
   const cached = stamps.get(document);
@@ -172,6 +187,35 @@ export function adjacentActivity(items) {
   return groups;
 }
 
+// A completed RPC can carry a failed check. Keep observation-only scenarios
+// distinct from scenarios that actually assert an outcome.
+export function failedCheck(name, result) {
+  switch (name) {
+    case "editor_script_tests":
+      return result.status !== "passed";
+    case "editor_play_run_scenario":
+      return (
+        result.status !== "completed" ||
+        (result.verdict != null && result.verdict !== "passed") ||
+        result.assertions?.some((item) => item.status !== "passed") === true
+      );
+    case "editor_build":
+    case "editor_play_start":
+    case "editor_play_input":
+    case "editor_play_logs":
+      return (
+        result.ok === false ||
+        result.valid === false ||
+        (name === "editor_build" && result.valid !== true) ||
+        (name === "editor_play_start" && result.running !== true) ||
+        !result.currentFrame ||
+        !!result.diagnostics?.length
+      );
+    default:
+      return false;
+  }
+}
+
 export function conversationRows(
   messages,
   events,
@@ -188,7 +232,12 @@ export function conversationRows(
   const rows = [];
   let active;
   for (const item of messages) {
-    if (item.kind === "tool-images" || item.role === "tool") continue;
+    if (
+      item.kind === "tool-images" ||
+      item.kind === "runtime-feedback" ||
+      item.role === "tool"
+    )
+      continue;
     if (item.role === "user" && !item.kind) {
       active = runs.get(item.runID);
       rows.push(item);

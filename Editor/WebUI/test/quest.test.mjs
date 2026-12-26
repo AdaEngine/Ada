@@ -17,7 +17,11 @@ import {
   importZIP,
 } from "../src/documents.js";
 import { decode } from "../src/platform.js";
-import { checkAdventure, inspectAdventure } from "../src/quest.js";
+import {
+  adventureGuide,
+  checkAdventure,
+  inspectAdventure,
+} from "../src/quest.js";
 
 const dir = await mkdtemp(join(tmpdir(), "ada-quest-"));
 await agentResources(dir);
@@ -28,6 +32,108 @@ for (const name of await readdir(join(dir, "store")))
   media.set("./store/" + name, await readFile(join(dir, "store", name)));
 await rm(dir, { recursive: true });
 const starter = await starterAssets();
+
+test("the first playable workflow demonstrates real grouped calls and puts gameplay before manual Store assembly", () => {
+  const guide = adventureGuide(true);
+  assert.ok(
+    guide.indexOf("quest3d/") < guide.indexOf("store3d/"),
+    "The playable example is buried behind asset search",
+  );
+  assert.doesNotMatch(guide, /store3d\/WORLD|quest3d\/MODE/);
+  assert.match(guide, /"action":"read_example","arguments":\{"id":"quest3d\//);
+  assert.match(guide, /"action":"apply_example"/);
+  assert.match(guide, /expectedGeneration/);
+  assert.match(guide, /repairAvailable/);
+  assert.doesNotMatch(adventureGuide(false), /"action":"read_example"/);
+});
+
+test("the grouped adventure path preserves a Russian brief and returns the precise next call", async (t) => {
+  const prompt =
+    "Сделай игру про прыжки. Пусть будут ледяные острова и четыре прыжка, без звука.";
+  const id = "quest3d/parkour/ice/4/line/ru+silent";
+  globalThis.window = { addEventListener() {} };
+  const s = new Studio();
+  Object.assign(s, {
+    billingMode: "ada",
+    providerID: "openrouter",
+    modelID: "coder",
+    providers: [
+      {
+        id: "openrouter",
+        hosted: true,
+        toolContract: 2,
+        models: [{ id: "coder", tools: true }],
+      },
+    ],
+    account: { id: "owner" },
+    async refreshAI() {
+      this.aiCatalog = { enabled: true, capabilities: ["llm"] };
+      this.aiBalance = { allowance: 500, available: 500 };
+    },
+    async createSnapshot(snapshot) {
+      this.document = new Document(snapshot);
+      this.workspace = { id: "new", revision: 1 };
+    },
+    changed() {},
+    async save() {},
+    fail(error) {
+      throw error;
+    },
+  });
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (url === "./agent-resources.json") return Response.json(catalog);
+    if (String(url).includes("starter-3d-")) return Response.json(starter);
+    assert.equal(url, "/v1/ai/generate");
+    requests.push(JSON.parse(options.body));
+    const event =
+      requests.length === 1
+        ? {
+            type: "tool",
+            call: {
+              id: "read",
+              function: {
+                name: "editor_catalog",
+                arguments: JSON.stringify({
+                  action: "read_example",
+                  arguments: { id },
+                }),
+              },
+            },
+          }
+        : { type: "text", text: "Проверил пример." };
+    return new Response(
+      [event, { type: "complete" }]
+        .map((e) => "data: " + JSON.stringify(e) + "\n\n")
+        .join(""),
+    );
+  });
+  assert.equal(
+    await runAgent(s, prompt, { newProject: true, creation: { dimension: 3 } }),
+    true,
+  );
+  const { messages } = requests[0];
+  assert.ok(messages.at(-1).content.startsWith(prompt));
+  assert.doesNotMatch(
+    messages.at(-1).content,
+    /multiplayer/,
+    "Single player brief contains unrelated multiplayer instructions",
+  );
+  assert.match(messages[0].content, /Russian|по-русски/);
+  assert.doesNotMatch(
+    messages[0].content,
+    /game-design-interview|editor_progress\/update/,
+  );
+  const result = JSON.parse(
+    requests[1].messages.find((m) => m.toolCallID === "read").content,
+  );
+  assert.deepEqual(result.next, {
+    name: "editor_project",
+    action: "apply_example",
+    arguments: { id, expectedGeneration: 0 },
+  });
+  assert.equal(s.document.contentGeneration, 0);
+});
 
 test("movement evidence survives the 40-line Player log rolling over without accepting an old marker", async () => {
   const document = { contentGeneration: 1 };
@@ -72,7 +178,12 @@ const components = {
   "quest.cue": ["index"],
   "quest.display": [],
 };
-async function create(id, option = "") {
+async function create(
+  id,
+  option = "",
+  brief = "Build a third-person quest",
+  requests,
+) {
   globalThis.window = { addEventListener() {} };
   const s = new Studio();
   s.billingMode = "byok";
@@ -134,6 +245,7 @@ async function create(id, option = "") {
     if (url === "./agent-resources.json") return Response.json(catalog);
     if (String(url).includes("starter-3d-")) return Response.json(starter);
     assert.equal(url, "/v1/ai/generate");
+    requests?.push(JSON.parse(options.body));
     const calls = [
       ["editor_examples_read", { id }],
       ["editor_examples_apply", { id, expectedGeneration: 0 }],
@@ -205,12 +317,66 @@ async function create(id, option = "") {
       events.map((e) => "data: " + JSON.stringify(e) + "\n").join(""),
     );
   };
-  await runAgent(s, "Build a third-person quest", {
+  await runAgent(s, brief, {
     newProject: true,
     creation: { dimension: 3 },
   });
   return s;
 }
+test("after a checked import the next model round focuses on the actual outcome", async () => {
+  const requests = [];
+  await create(
+    "quest3d/collect/ice/3/line/ru+silent",
+    "",
+    "Создай игру без звука.",
+    requests,
+  );
+  const start = requests[0].messages[0].content;
+  const end = requests[1].messages[0].content;
+  assert.ok(start.includes("quest3d/"));
+  assert.ok(
+    !end.includes("quest3d/parkour/"),
+    "The next request restarts the full creation recipe",
+  );
+  assert.match(end, /Russian/);
+  assert.match(end, /movement after W/);
+  assert.match(
+    end,
+    /Shift sprint/i,
+    "The final reply lacks the actual sprint binding",
+  );
+  assert.match(end, /Space jump/i);
+  assert.match(end, /R restart/i);
+  assert.ok(end.length < start.length);
+});
+test("the completed game receipt replaces the pending build notice with current input evidence", async () => {
+  const s = await create(
+    "quest3d/collect/forest/3/line/ru+silent",
+    "",
+    "Сделай лесную игру без звука.",
+  );
+  const result = JSON.parse(
+    s.snapshot.messages.find((m) => m.toolCallID === "editor_examples_apply")
+      .content,
+  );
+  assert.equal(
+    result.runtimePending,
+    false,
+    "Verified game still asks for another build",
+  );
+  assert.doesNotMatch(result.validation, /require editor_build/i);
+  assert.equal(result.playCheck.started, true);
+  assert.equal(result.playCheck.input, "w");
+  assert.match(
+    result.controls || "",
+    /Shift sprint/i,
+    "Applied controls lost their meaning",
+  );
+  assert.equal(result.playCheck.moved, true);
+  assert.equal(result.playCheck.objective, "manual");
+  assert.match(result.next, /Russian/);
+  assert.match(result.next, /reply|respond/i);
+});
 test("a chosen adventure creates an editable game, HUD, sounds and one Undo", async () => {
   for (const [mode, world, flags] of [
     ["collect", "forest", ""],
@@ -313,10 +479,63 @@ test("ordinary authoring imports the selected Store file in the same project edi
     !file(s.snapshot, "Docs/before.txt") && !file(s.snapshot, "Docs/after.txt"),
   );
   assert.deepEqual(result.store?.used, ["player"], JSON.stringify(result));
+  assert.equal(result.playCheck.started, true);
+  assert.equal(result.playCheck.controls, "manual");
+  assert.equal(result.controls, undefined);
+  assert.ok(
+    !result.playCheck.playable,
+    "A loaded frame does not verify controls",
+  );
+  assert.equal(result.repairAvailable, false);
   assert.equal(s.document.undoStack.length, 1);
   assert.ok(file(s.snapshot, "Docs/Store.json.txt"));
   s.document.undo();
   assert.ok(!file(s.snapshot, "Docs/Store.json.txt"));
+});
+
+test("a later movement marker cannot hide a failed Play start, stale frame or input diagnostic", async () => {
+  for (const [step, failure] of [
+    ["editor_play_start", { running: false }],
+    ["editor_play_logs", { currentFrame: false }],
+    ["editor_play_input", { diagnostics: ["Script failed during movement"] }],
+    ["editor_play_input", { ok: false }],
+  ]) {
+    const document = { contentGeneration: 7 };
+    let input = false;
+    const studio = {
+      document,
+      playing: true,
+      async stop() {
+        this.playing = false;
+      },
+      async runTool(name) {
+        const failed = !input && name === step;
+        if (name === "editor_play_input") input = true;
+        return {
+          valid: true,
+          running: true,
+          currentFrame: true,
+          logs: input ? ["quest:move 0.21"] : [],
+          diagnostics: [],
+          ...(failed ? failure : {}),
+        };
+      },
+    };
+    const check = await checkAdventure(
+      studio,
+      { document },
+      new AbortController().signal,
+    );
+    assert.equal(
+      check.moved,
+      false,
+      "Movement was reported despite a failed check at " + step,
+    );
+    assert.equal(studio.playing, false);
+    assert.equal(input, step === "editor_play_input");
+    if (failure.diagnostics)
+      assert.deepEqual(check.diagnostics, failure.diagnostics);
+  }
 });
 test("failed Play permits only a single checked repair in the originating turn", async () => {
   const s = await create("quest3d/collect/forest/5/line/ru", "failed");

@@ -252,7 +252,8 @@ export const unavailable = [
   "native TestWorld simulation",
   "publication",
 ];
-export async function authorFile(studio, path, text) {
+export async function authorFile(studio, path, text, signal) {
+  signal?.throwIfAborted();
   if (
     path === ".ada/project.json" &&
     (JSON.parse(text).build?.adaScriptContracts ?? "auto") !==
@@ -260,11 +261,15 @@ export async function authorFile(studio, path, text) {
   )
     throw new LocalizedError("Change AdaScript contracts in project settings.");
   if (path === ".ada/project.json" || /\.(ascn|ada)$/.test(path))
-    return authoringEdit(studio, (snapshot) => {
-      const existing = file(snapshot, path);
-      if (existing) existing.data = encode(text);
-      else snapshot.files.push({ path, data: encode(text) });
-    });
+    return authoringEdit(
+      studio,
+      (snapshot) => {
+        const existing = file(snapshot, path);
+        if (existing) existing.data = encode(text);
+        else snapshot.files.push({ path, data: encode(text) });
+      },
+      signal,
+    );
   studio.document.write(path, text);
   studio.changed();
   return { saved: true, runtimePending: true };
@@ -286,36 +291,40 @@ export async function extraTool(s, name, args, selection) {
     if (!example) throw new LocalizedError("Unknown example ID");
     if (s.document !== document || document.contentGeneration !== generation)
       throw new LocalizedError("Project changed");
-    return authoringEdit(s, (snapshot) => {
-      const identity = metadata(snapshot).project;
-      snapshot.files = snapshot.files.filter(
-        (f) => !f.path.startsWith("Sources/") && !f.path.startsWith("Tests/"),
-      );
-      for (const [path, content] of Object.entries(example.files)) {
-        let text = content;
-        if (path === ".ada/project.json")
-          text = JSON.stringify(
-            {
-              ...JSON.parse(content),
-              project: identity,
-              build: {
-                ...JSON.parse(content).build,
-                adaScriptContracts: contractPolicy(snapshot),
+    return authoringEdit(
+      s,
+      (snapshot) => {
+        const identity = metadata(snapshot).project;
+        snapshot.files = snapshot.files.filter(
+          (f) => !f.path.startsWith("Sources/") && !f.path.startsWith("Tests/"),
+        );
+        for (const [path, content] of Object.entries(example.files)) {
+          let text = content;
+          if (path === ".ada/project.json")
+            text = JSON.stringify(
+              {
+                ...JSON.parse(content),
+                project: identity,
+                build: {
+                  ...JSON.parse(content).build,
+                  adaScriptContracts: contractPolicy(snapshot),
+                },
               },
-            },
-            null,
-            2,
-          );
-        const existing = file(snapshot, path);
-        if (existing) existing.data = encode(text);
-        else snapshot.files.push({ path, data: encode(text) });
-      }
-      for (const [path, data] of Object.entries(example.assets || {})) {
-        const existing = file(snapshot, path);
-        if (existing) existing.data = data;
-        else snapshot.files.push({ path, data });
-      }
-    });
+              null,
+              2,
+            );
+          const existing = file(snapshot, path);
+          if (existing) existing.data = encode(text);
+          else snapshot.files.push({ path, data: encode(text) });
+        }
+        for (const [path, data] of Object.entries(example.assets || {})) {
+          const existing = file(snapshot, path);
+          if (existing) existing.data = data;
+          else snapshot.files.push({ path, data });
+        }
+      },
+      selection?.signal,
+    );
   }
   if (/^(editor_(skills|docs|api|components|examples|input)_)/.test(name))
     return knowledge(s, name, args);
@@ -355,7 +364,7 @@ export async function extraTool(s, name, args, selection) {
     case "editor_selection_get":
       return { entity: s.entity || null, code: s.latestCodeSelection || "" };
     case "editor_scene_apply":
-      return sceneApply(s, args);
+      return sceneApply(s, args, selection?.signal);
     case "editor_project_apply": {
       if (args.expectedGeneration !== s.document.contentGeneration)
         throw new LocalizedError("Project changed");
@@ -418,6 +427,7 @@ export async function extraTool(s, name, args, selection) {
         s,
         args.path,
         text.replace(args.oldText, () => args.newText),
+        selection?.signal,
       );
       return {
         path: args.path,
@@ -442,19 +452,23 @@ export async function extraTool(s, name, args, selection) {
         )
         .slice(0, 100);
     case "editor_project_configure": {
-      const status = await authoringEdit(s, (snapshot) => {
-        const meta = metadata(snapshot);
-        if (args.runtime) {
-          if (args.runtime.entry?.view)
-            throw new LocalizedError("AdaScript views are unavailable");
-          meta.runtime = patchRuntime(meta.runtime, args.runtime);
-        }
-        if (args.inputActions !== undefined)
-          meta.inputActions = args.inputActions;
-        file(snapshot, ".ada/project.json").data = encode(
-          JSON.stringify(meta, null, 2),
-        );
-      });
+      const status = await authoringEdit(
+        s,
+        (snapshot) => {
+          const meta = metadata(snapshot);
+          if (args.runtime) {
+            if (args.runtime.entry?.view)
+              throw new LocalizedError("AdaScript views are unavailable");
+            meta.runtime = patchRuntime(meta.runtime, args.runtime);
+          }
+          if (args.inputActions !== undefined)
+            meta.inputActions = args.inputActions;
+          file(snapshot, ".ada/project.json").data = encode(
+            JSON.stringify(meta, null, 2),
+          );
+        },
+        selection?.signal,
+      );
       return { ...metadata(s.snapshot), ...status };
     }
     case "editor_plan_update": {
@@ -610,15 +624,17 @@ export async function extraTool(s, name, args, selection) {
       const generation = s.document.contentGeneration;
       const doc = s.document;
       if (!s.preview.ready) await s.syncViewport();
+      selection?.signal?.throwIfAborted();
+      if (s.document !== doc || doc.contentGeneration !== generation)
+        throw new LocalizedError("Project changed");
       const result = await s.preview.message("agent-tool", {
         name,
         source: args.source,
       });
-      if (s.document !== doc) throw new LocalizedError("Project changed");
+      selection?.signal?.throwIfAborted();
+      if (s.document !== doc || doc.contentGeneration !== generation)
+        throw new LocalizedError("Project changed");
       if (pack) {
-        selection.signal.throwIfAborted();
-        if (doc.contentGeneration !== generation)
-          throw new LocalizedError("Project changed");
         pack.generated ??= [];
         pack.generated.push({
           path: args.destination,

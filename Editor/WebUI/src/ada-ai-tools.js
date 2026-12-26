@@ -63,17 +63,78 @@ export function groupedTools({
   return { families, definitions };
 }
 
+// A rejected test can still block a plan. Identify it across catalog
+// versions for reporting only. Dispatch always uses the negotiated family.
+export function requestedCheck(family, input) {
+  if (family !== "editor_task" && family !== "editor_play") return;
+  for (const catalog of [playgroundTests, contract]) {
+    const group = catalog.families.find((item) => item.name === family);
+    const action = group?.actions.find((item) => item.name === input?.action);
+    if (action?.bindings.web) return action.bindings.web;
+  }
+}
+
 export function resolveGroupedCall(families, name, input) {
-  const action = families
-    .get(name)
-    ?.actions.find((a) => a.name === input?.action);
-  if (!action) throw new LocalizedError("Unavailable tool: {0}", name);
-  if (
-    !isObject(input) ||
-    Object.keys(input).length !== 2 ||
-    !valid(input.arguments, action.schemas?.web ?? action.schema)
-  )
-    throw new LocalizedError("Invalid tool arguments");
+  const family = families.get(name);
+  const action = family?.actions.find((a) => a.name === input?.action);
+  if (!action) {
+    const error = new LocalizedError("Unavailable tool: {0}", name);
+    error.repairHint = family
+      ? "Use an advertised action for " +
+        name +
+        ". Available actions are " +
+        family.actions.map((a) => a.name).join(", ") +
+        "."
+      : "Use an advertised tool family. Available families are " +
+        [...families.keys()].join(", ") +
+        ".";
+    throw error;
+  }
+  const schema = action.schemas?.web ?? action.schema;
+  const envelope =
+    isObject(input) &&
+    Object.keys(input).length === 2 &&
+    Object.hasOwn(input, "arguments");
+  if (!envelope || !valid(input.arguments, schema)) {
+    const error = new LocalizedError("Invalid tool arguments");
+    const required = schema.required ?? [];
+    const field = (key) => {
+      const property = schema.properties?.[key];
+      return property?.enum
+        ? key + " (" + property.enum.join(", ") + ")"
+        : key + " (" + (property?.type ?? "value") + ")";
+    };
+    const optional = Object.keys(schema.properties ?? {}).filter(
+      (field) => !required.includes(field),
+    );
+    const misplaced = required.filter(
+      (field) =>
+        Object.hasOwn(input, field) &&
+        !Object.hasOwn(input.arguments ?? {}, field),
+    );
+    const problem = misplaced.length
+      ? "Move " + misplaced.join(", ") + " inside arguments. "
+      : envelope
+        ? argumentIssue(input.arguments, schema, "arguments") + ". "
+        : "";
+    error.repairHint =
+      problem +
+      "Call " +
+      name +
+      " with exactly action and arguments. Envelope " +
+      repairExample(action, input.arguments?.expectedGeneration) +
+      (required.length
+        ? ". Supply these required fields inside arguments – " +
+          required.map(field).join(", ")
+        : "") +
+      (optional.length
+        ? ". Optional fields in arguments – " + optional.map(field).join(", ")
+        : "") +
+      (action.bindings.web === "editor_project_configure"
+        ? '. Use editor_project/describe_input for names. Each binding uses kind and name like {"kind":"key","name":"space"}. Preserve existing actions when replacing the inputActions array.'
+        : ". Correct the call before retrying.");
+    throw error;
+  }
   return {
     name: action.bindings.web,
     args: input.arguments,
@@ -81,6 +142,33 @@ export function resolveGroupedCall(families, name, input) {
     key: name + "/" + action.name,
     approval: action.approvals?.web ?? action.approval,
   };
+}
+
+function repairExample(action, generation) {
+  const shape = (args) =>
+    JSON.stringify({ action: action.name, arguments: args });
+  switch (action.bindings.web) {
+    case "editor_project_apply":
+      return (
+        shape({
+          expectedGeneration: Number.isSafeInteger(generation) ? generation : 0,
+          files: [],
+          operations: [],
+        }) +
+        ". Use the current generation. Each file has only path and content. Put operations beside files, outside each file"
+      );
+    case "editor_file_patch":
+      return (
+        shape({
+          path: "file path",
+          oldText: "exact source",
+          newText: "replacement",
+        }) +
+        ". Remove all extra fields. For a full rewrite of an existing file use replace with path and content"
+      );
+    default:
+      return shape({});
+  }
 }
 
 export function groupedToolGuidance(families) {
@@ -92,9 +180,11 @@ export function groupedToolGuidance(families) {
       aliases.get(name).push(family.name + "/" + action.name);
     }
   return (
-    "Use the advertised tool family with {action, arguments}. " +
-    "In shared skills, files.read and files.list are editor_files/read and editor_files/list. " +
-    "For files.write, use editor_files/create for new files or editor_files/patch or replace for existing files. " +
+    'Use a tool family with exactly two fields, for example editor_project {"action":"context","arguments":{}}. Always supply arguments, even when empty. ' +
+    "In skills, files.read and files.list mean editor_files/read and editor_files/list. " +
+    (aliases.has("editor_file_write")
+      ? "Use editor_files/create for new files and patch or replace for existing files. "
+      : "") +
     "These aliases translate older names in workflow instructions. Dot and underscore spellings of the legacy names are equivalent. " +
     [...aliases]
       .map(([name, actions]) => name + "=" + actions.join("|"))
@@ -104,6 +194,37 @@ export function groupedToolGuidance(families) {
 
 const isObject = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
+
+// Explain only a rejected call. Report trusted schema fields, never project
+// text or a model-supplied key that could contain instructions or source.
+function argumentIssue(value, schema, path) {
+  if (Array.isArray(value) && schema.items) {
+    const index = value.findIndex((item) => !valid(item, schema.items));
+    if (index >= 0)
+      return argumentIssue(
+        value[index],
+        schema.items,
+        path + "[" + index + "]",
+      );
+  }
+  if (isObject(value) && schema.properties) {
+    for (const key of schema.required ?? []) {
+      if (!Object.hasOwn(value, key)) return path + " requires " + key;
+    }
+    for (const [key, rule] of Object.entries(schema.properties)) {
+      if (Object.hasOwn(value, key) && !valid(value[key], rule))
+        return argumentIssue(value[key], rule, path + "." + key);
+    }
+    if (schema.additionalProperties === false)
+      return (
+        path + " accepts only " + Object.keys(schema.properties).join(", ")
+      );
+  }
+  if (schema.enum) return path + " must be one of " + schema.enum.join(", ");
+  return (
+    path + (schema.type ? " expects " + schema.type : " has an invalid shape")
+  );
+}
 
 // The shared catalog uses this JSON Schema subset. Domain services also
 // validate operation-specific data, revisions and limits at dispatch.

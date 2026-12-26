@@ -23,6 +23,7 @@ export const authoredSceneFile = Symbol("authored scene file");
 
 /** Stage files and scene together; asynchronous preflight never mutates Undo. */
 export async function authoringEdit(studio, update, signal) {
+  signal?.throwIfAborted();
   const document = studio.document;
   const generation = document.contentGeneration;
   const next = clone(document.snapshot);
@@ -30,6 +31,7 @@ export async function authoringEdit(studio, update, signal) {
   validate(next);
   const sceneFile = { ...file(next, scenePath(next)) };
   const { contract } = await resources();
+  signal?.throwIfAborted();
   const meta = metadata(next);
   validateRuntime(meta.runtime);
   if (meta.inputActions !== undefined)
@@ -49,6 +51,7 @@ export async function authoringEdit(studio, update, signal) {
   const project = needsSchemas
     ? await projectSchemas(studio, next)
     : { schemas: [], available: true };
+  signal?.throwIfAborted();
   if (needsSchemas && !project.available)
     throw new LocalizedError(
       "AdaPlayer is required to inspect project components.",
@@ -78,6 +81,7 @@ export async function authoringEdit(studio, update, signal) {
       /* Inspection remains available after scene failure. */
     }
   }
+  signal?.throwIfAborted();
   if (normalized) await validateNativeValues(studio, normalized.nativeChecks);
   signal?.throwIfAborted();
   if (studio.document !== document || document.contentGeneration !== generation)
@@ -95,7 +99,7 @@ export async function authoringEdit(studio, update, signal) {
     saved: true,
     generation: document.contentGeneration,
     validation:
-      "authoring schemas and native value codecs; full compilation and runtime validation require editor_build",
+      "Authoring schemas and native value codecs passed. Build the saved revision before checking gameplay in Play.",
     runtimePending: true,
     [authoredSceneFile]: sceneFile,
   };

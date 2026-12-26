@@ -41,6 +41,21 @@ function bindingKey(value, depth = 0) {
 
 /** Names are authoring input; only the native codec's exact representation is saved. */
 export function normalizeInputActions(actions, contract) {
+  return mapInputActions(actions, contract, false);
+}
+
+// The grouped configure action accepts only names and replaces the full list.
+// Never suggest a partial replacement when an imported binding is unknown.
+export function namedInputActions(actions, contract) {
+  try {
+    return mapInputActions(actions, contract, true);
+  } catch (error) {
+    if (error instanceof InputConfigurationError) return null;
+    throw error;
+  }
+}
+
+function mapInputActions(actions, contract, named) {
   const fail = (code, path, localized) => {
     throw new InputConfigurationError(code, path, localized);
   };
@@ -54,10 +69,10 @@ export function normalizeInputActions(actions, contract) {
       ),
     );
   const byName = new Map(
-    contract.bindings.map((b) => [b.kind + ":" + b.name, b.encoded]),
+    contract.bindings.map((b) => [b.kind + ":" + b.name, b]),
   );
   const byEncoding = new Map(
-    contract.bindings.map((b) => [bindingKey(b.encoded), b.encoded]),
+    contract.bindings.map((b) => [bindingKey(b.encoded), b]),
   );
   const names = new Set();
   return actions.map((action, index) => {
@@ -106,13 +121,13 @@ export function normalizeInputActions(actions, contract) {
     const unique = new Set();
     const bindings = action.bindings.map((binding, index) => {
       const location = `${path}.bindings[${index}]`;
-      const encoded =
+      const entry =
         binding && Object.hasOwn(binding, "kind")
           ? Object.keys(binding).every((key) => ["kind", "name"].includes(key))
             ? byName.get(binding.kind + ":" + binding.name)
             : undefined
           : byEncoding.get(bindingKey(binding));
-      if (!encoded)
+      if (!entry)
         fail(
           "input.binding.unsupported",
           location,
@@ -121,7 +136,7 @@ export function normalizeInputActions(actions, contract) {
             location,
           ),
         );
-      const key = bindingKey(encoded);
+      const key = bindingKey(entry.encoded);
       if (unique.has(key))
         fail(
           "input.binding.duplicate",
@@ -132,7 +147,9 @@ export function normalizeInputActions(actions, contract) {
           ),
         );
       unique.add(key);
-      return structuredClone(encoded);
+      return named
+        ? { kind: entry.kind, name: entry.name }
+        : structuredClone(entry.encoded);
     });
     return { name: action.name, deadZone, bindings };
   });

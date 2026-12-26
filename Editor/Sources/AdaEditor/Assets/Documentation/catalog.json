@@ -4273,6 +4273,24 @@
       },
       {
         "kind": "text",
+        "text": "For a small first game, choose **Create**, **2D**, **Single player** and **Build**.\nTry “Move a square with the left and right arrows. Put a finish flag on the\nright. Reaching it wins. R starts over. Keep the game silent. Test both\ndirections, winning and restarting.” The keyboard movement example supplies\na player, camera and input bindings. The finish and restart still need game logic.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open **Activity** to see how far the assistant got. Saving keeps an edit in\nyour project. A successful build checks that version in the editor. In **Play**,\nclick the game, move left and right, then reach the flag. Look for a visible\nwin and press **R**. Check that the square returns to the start and the win\nclears. Repeat these checks after changing the game. A result from an earlier\nversion describes only that version.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If a turn stops, open the same conversation and inspect the saved changes.\nFor example, if the arrows work, try “Keep my controls and scene. Finish the\nwin and restart rules and test them in Play.” The browser can shorten large\ntool results when sending context to the assistant. For an exact edit, name\nthe file and ask the assistant to read its current contents. Use **Stop** to\ncancel pending work and **Undo** to reverse an edit that already landed.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
         "text": "Ask Ada to offer a playtest after implementing a game mechanic. **Play myself** opens Play and a dismissible checklist with controls from the saved project. Mark an item as working or report an issue. **Let Ada test** uses Play scenarios when the active Player supports them. It reports assertions on the tested project revision. Use manual play for feedback about feel or difficulty.",
         "level": 0,
         "links": []

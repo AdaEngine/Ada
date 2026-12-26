@@ -73,6 +73,18 @@ import {
   removeComponent,
   resetComponent,
 } from "./authoring-actions.js";
+
+// The scene tree and inspector read the same data on every streaming redraw.
+// Keep one immutable view per open document. Edits still use scene(snapshot).
+const sceneViews = new WeakMap();
+function freezeScene(value) {
+  if (value && typeof value === "object") {
+    for (const child of Object.values(value)) freezeScene(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+
 export class Studio {
   version = 0;
   listeners = new Set();
@@ -502,10 +514,18 @@ export class Studio {
   get scene() {
     try {
       if (!this.snapshot) return null;
-      const path = scenePath(this.snapshot);
-      return (
-        this.collab?.sharedScene(path)?.value ?? scene(this.snapshot, path)
-      );
+      const doc = this.document;
+      let view = sceneViews.get(doc);
+      if (!view || view.generation !== doc.contentGeneration) {
+        view = {
+          generation: doc.contentGeneration,
+          path: scenePath(doc.snapshot),
+        };
+        sceneViews.set(doc, view);
+      }
+      const shared = this.collab?.sharedScene(view.path)?.value;
+      if (shared) return shared;
+      return (view.value ??= freezeScene(scene(doc.snapshot, view.path)));
     } catch {
       return null;
     }
@@ -669,6 +689,10 @@ export class Studio {
     document.readOnly = shared;
     this.cancelAnnotation();
     this.preview.stop();
+    this.viewportRequest = null;
+    this.previewDiagnosticOwner = null;
+    this.runtimeValidation = null;
+    this.renderedGeneration = -1;
     this.repository.current = repository;
     this.workspace = record;
     this.document = document;
@@ -1732,8 +1756,7 @@ export class Studio {
     )
       this.viewportRequest = { document, generation, editMode };
     const owner = this.viewportRequest;
-    const snapshot = runnable(this.snapshot);
-    snapshot.messages = [];
+    const snapshot = runnable({ ...this.snapshot, messages: [] });
     const revision = await sceneRevision(snapshot);
     const current = () =>
       this.viewportRequest === owner &&
