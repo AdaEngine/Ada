@@ -312,7 +312,7 @@ public func CreateWindowSurfaces(
                 } else {
                     .windowId(windowId)
                 }
-            #if os(macOS) && SAGA_METAL && canImport(SAGACompiler)
+            #if ((os(macOS) && SAGA_METAL) || (SAGA_RENDER && SAGA_WEBGPU)) && canImport(SAGACompiler)
                 // Let simulation overlap the previous frame, without acquiring a busy backbuffer.
                 if let swapchain = swapchain as? SAGASwapchain {
                     _ = await swapchain.window.pacePendingPresentation()

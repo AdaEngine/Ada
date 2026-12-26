@@ -612,6 +612,10 @@ struct AdaWebExportPlugin: CommandPlugin {
             if resourceBundle.source.lastPathComponent == Self.flat3DBundle {
                 variants = switch shaderPath {
                 case "Shaders/flat3d.wesl": Self.flat3DVariants
+                // Particles3DRenderNode writes indirect light when the view has
+                // a second attachment, and reflection response with a third.
+                case "Shaders/particles_3d.wesl":
+                    [["PARTICLE_INDIRECT"], ["PARTICLE_INDIRECT", "PARTICLE_REFLECTION_RESPONSE"]]
                 case "Shaders/screen_space_reflection.wesl": [["ADA_PROCEDURAL_COMPOSITE"]]
                 case "Shaders/directional_shadow_3d.wesl", "Shaders/motion_3d.wesl": [["ADA_MORPH"]]
                 case "Shaders/meshlet_map_3d.wesl": [["MAP_RESPONSE"], ["MAP_SURFACE"], ["MAP_RESPONSE", "MAP_SURFACE"]]
