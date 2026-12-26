@@ -20,7 +20,7 @@ The fixed-pose weapon stayed in place during the original jumping, turning and s
 | Fast color | Controlled turn in three shutter modes with temporal reconstruction from 1080 × 608 to 1440 × 810 | Pass | Median horizontal second differences on the fixed weapon and HUD varied less than 1% across shutter settings while moving scenery showed progressively stronger blur. |
 | Regression | Run the three suites below with native Vulkan enabled. | Pass | A root, a moving parent and mixed 2D and 3D views reproduced the delayed update on the original code. |
 | Graph isolation | Run the same suite with `Camera3DIsolationTests.swift` | Pass | The real Camera2D view stays unchanged while its pose moves and the 3D frustum follows the new pose. |
-| Lint | `swiftlint lint --quiet --strict --config .swiftlint.yml` with the four Swift files listed in the fix | Pass | No diagnostics |
+| Lint | `swiftlint lint --quiet --strict --config .swiftlint.yml` on all seven Swift files across the two fixes | Pass | No diagnostics |
 
 ## Output Excerpts
 
