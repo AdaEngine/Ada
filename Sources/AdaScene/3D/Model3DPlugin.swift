@@ -12,8 +12,6 @@ import AdaECS
 @_spi(Internal) import AdaRender
 import AdaTransform
 import AdaUtils
-import Foundation
-import Math
 
 /// Plugin for extracting 3D models from scene to RenderWorld.
 public struct Model3DPlugin: Plugin {
@@ -36,6 +34,7 @@ public struct Model3DPlugin: Plugin {
             names: ["CharacterLocomotion3DComponent"],
             makeDefault: { CharacterLocomotion3DComponent() }
         )
+        app.addSystem(Camera3DFrameSystem.self, on: .postUpdate)
         app.addSystem(ModelAnimationPlayback3DSystem.self, on: .postUpdate)
         app.addSystem(CharacterLocomotion3DFixedSystem.self, on: .fixedPostUpdate)
         app.addSystem(CharacterLocomotion3DPlaybackSystem.self, on: .postUpdate)
@@ -201,7 +200,6 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
 
     private static var flatNormalTexture: Texture2D { .fallback(.flatNormal) }
     private static var neutralTerrainSurfaceTexture: Texture2D { .fallback(.neutralTerrain) }
-    private static var blackTexture: Texture2D { .fallback(.black) }
 
     public init() {}
 

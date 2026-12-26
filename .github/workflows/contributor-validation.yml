@@ -49,7 +49,7 @@ jobs:
   windows-suites:
     name: Windows and meshlet Python suites
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -73,6 +73,29 @@ jobs:
         run: >-
           python script/check_contribution.py check --files script/test_build_studio_windows.py
           script/test_install_studio_windows.py script/test_prepare_meshlet_lod.py script/test_prepare_meshlets.py
+      - name: Check native Windows presentation and camera extraction
+        shell: pwsh
+        env:
+          ADAENGINE_HEADLESS: "0"
+        run: |
+          python script/check_contribution.py ci-files --output .build-tools/contribution/ci-paths.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $paths = Get-Content .build-tools/contribution/ci-paths.json -Raw | ConvertFrom-Json
+          $changed = $paths -match '^(Sources/AdaRender/RenderWorldPlugin|Sources/AdaScene/3D/(PerspectiveCamera|Model3DPlugin)|Tests/AdaRenderTests/SAGACommandCompletionTests|Tests/AdaSceneTests/Camera3D(Frame|Isolation)Tests)\.swift$'
+          if (!$changed) { exit 0 }
+          # The held backend runs the actual Win32 preparation system without
+          # needing a physical display. Headless builds omit the SAGA tests.
+          swift build -j 2 --product AdaEnginePackageTests
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $log = '.build-tools/contribution/windows-camera.log'
+          swift test --skip-build --no-parallel --filter 'Camera3DFrameTests|SAGACommandCompletionTests' 2>&1 | Tee-Object -FilePath $log
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (!(Select-String -Quiet -Path $log -Pattern 'prepareBackpressuresOnlyAnUncappedPlayer.*test cases passed')) {
+            throw 'The Windows native window scheduling test did not run'
+          }
+          if (!(Select-String -Quiet -Path $log -Pattern 'Suite "3D camera frame consistency" passed')) {
+            throw 'The camera extraction tests did not run'
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -261,7 +284,22 @@ jobs:
         run: |
           paths=.build-tools/contribution/ci-paths.json
           recipes=()
-          if jq -e 'any(.[]; test("(^|/)(EditorCSG|CSG)[^/]*(/|[.])"))' "$paths" >/dev/null; then
+          # Pair the Windows-only held-presentation check in windows-suites
+          # with the actual macOS window policy and the shared camera schedule.
+          camera_scope=false
+          if jq -e '
+            map(select((startswith("Sources/") or startswith("Editor/Sources/") or startswith("Editor/WebUI/")
+                        or startswith("Plugins/") or startswith("Tools/Android/") or startswith("Editor/Package.")
+                        or . == "Tools/ada-toolchain.json" or . == "Package.swift" or . == "Package.resolved")
+                       and (endswith(".md") or contains(".docc/") | not)))
+            | length > 0 and all(.[];
+              . == "Sources/AdaScene/3D/PerspectiveCamera.swift"
+              or . == "Sources/AdaScene/3D/Model3DPlugin.swift"
+              or . == "Sources/AdaRender/RenderWorldPlugin.swift")
+          ' "$paths" >/dev/null; then
+            camera_scope=true
+            recipes+=(--runtime-command '["swift","test","--scratch-path",".build-tools/contribution/swift-build","--skip-build","--no-parallel","--filter","Camera3DFrameTests|SAGACommandCompletionTests"]')
+          elif jq -e 'any(.[]; test("(^|/)(EditorCSG|CSG)[^/]*(/|[.])"))' "$paths" >/dev/null; then
             recipes+=(--runtime-command '["bash","script/validate_studio_csg_macos.sh",".build-tools/contribution/swift-build-editor"]')
           elif [[ "$EXTERNAL_ASSETS" == true ]]; then
             recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","EditorStudioPluginLibraryTests|EditorAssetStoreTests|EditorWorkbenchSplitTests|EditorStudioToolsTests"]')
@@ -292,6 +330,8 @@ jobs:
           fi
           if [[ "$IPAD_VALIDATION" == true ]]; then
             recipes+=(--platform-command '["env","ADAENGINE_SKIP_SWIFTLINT=1","bash","script/shader_graph_apple_validation.sh","ipad-simulator",".build-tools/contribution/external-assets-ipad"]')
+          elif [[ "$camera_scope" == true ]]; then
+            recipes+=(--platform-command '["swift","test","--scratch-path",".build-tools/contribution/swift-build","--skip-build","--no-parallel","--filter","MacOSFramePacingWindowTests|Camera3DFrameTests"]')
           elif jq -e 'index("Editor/Package.resolved") != null and index("Editor/WebUI/assets/agent-contract.json") != null' "$paths" >/dev/null; then
             recipes+=(--platform-command '["env","ADAENGINE_SKIP_SWIFTLINT=1","bash","script/shader_graph_apple_validation.sh","studio-web",".build-tools/contribution/studio-web"]')
           fi

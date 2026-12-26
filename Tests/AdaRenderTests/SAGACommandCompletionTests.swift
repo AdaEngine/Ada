@@ -1,5 +1,8 @@
 #if SAGA_METAL || SAGA_METAL_NATIVE_PASS || (os(Windows) && SAGA_NATIVE)
-    @testable import AdaRender
+    #if os(Windows)
+        @_spi(Internal) import AdaECS
+    #endif
+    @_spi(Internal) @testable import AdaRender
     import AdaUtils
     import Math
     import SAGABackend
@@ -269,6 +272,104 @@
         }
 
         #if os(Windows)
+            @MainActor
+            @Test(arguments: WindowSchedule.allCases)
+            func prepareBackpressuresOnlyAnUncappedPlayer(_ schedule: WindowSchedule) async throws {
+                let capabilities = try DeviceCapabilities(maxBufferSize: 4096, maxTextureDimension2D: 64)
+                let backend = HeldSubmissionBackend(capabilities: capabilities)
+                let context = SAGAContext(
+                    capabilities: capabilities,
+                    supportsPresentation: true,
+                    shaderOutput: .spirv,
+                    debugErrors: false,
+                    makeDevice: { try await Device.make(backend: backend) }
+                )
+                let size = SizeInt(width: 16, height: 16)
+                let primary = WindowID()
+                let window = SAGAWindow(
+                    context: context,
+                    windowId: primary,
+                    size: size,
+                    scaleFactor: 1,
+                    pixelFormat: .bgra8,
+                    limitsQueuedPresentations: true
+                )
+                switch schedule {
+                case .synchronized: window.setPresentationMode(.synchronized)
+                case .synchronizedLatest: window.setPresentationMode(.synchronizedLatest)
+                default: window.setPresentationMode(.uncapped)
+                }
+                // Use a private window list and the production SAGA swapchain.
+                // No global renderer, display or driver is needed for this test.
+                let host = HeadlessRenderBackend()
+                try host.createWindow(primary, for: PacingSurface(), size: size)
+                if schedule == .multiple {
+                    try host.createWindow(WindowID(), for: PacingSurface(), size: size)
+                }
+                let device = SAGARenderDevice(context: context)
+                let provider = PacingWindowProvider(window)
+                device.windows = provider
+                defer { withExtendedLifetime(provider) {} }
+                let surfaces = WindowSurfaces(
+                    windows: [:],
+                    allowsWindowRendering: true,
+                    allowedWindowIDs: schedule == .embedded ? [primary] : nil
+                )
+                let render = World(name: "Window preparation")
+                render.setSchedulers([.prepare])
+                render.insertResource(RenderEngineHandler(renderEngine: RenderEngine(renderBackend: host)))
+                render.insertResource(RenderDeviceHandler(renderDevice: device))
+                let ref: WindowRef = schedule == .nonPrimary ? .windowId(primary) : .primary
+                if schedule != .nonPrimary {
+                    render.insertResource(PrimaryWindowId(windowId: primary))
+                }
+                render.insertResource(surfaces)
+                render.addSystem(CreateWindowSurfacesSystem.self, on: .prepare)
+                await render.runScheduler(.prepare)
+                let drawable = try #require(surfaces.windows[ref]?.currentDrawable)
+                try drawable.present()
+                try await backend.started.wait(timeout: .seconds(2))
+                try drawable.present()
+                #expect(window.currentBackbuffer() == nil)
+
+                // Only the standalone player should wait. Leave the second
+                // present outstanding so draining the whole queue would fail.
+                let retired = Mutex(false)
+                let release = Task {
+                    guard schedule == .player || schedule == .retiring else {
+                        return
+                    }
+                    try? await Task.sleep(for: .milliseconds(80))
+                    if schedule == .retiring {
+                        retired.withLock { $0 = true }
+                        window.retire { _ in }
+                    } else {
+                        await backend.release.finish(.success(()))
+                    }
+                }
+                await render.runScheduler(.prepare)
+                let acquired = surfaces.windows[ref]?.currentDrawable != nil
+                #expect(acquired == (schedule == .player))
+                #expect(retired.withLock { $0 } == (schedule == .retiring))
+                #expect(window.hasPendingPresentation)
+                await release.value
+                if schedule != .player { await backend.release.finish(.success(())) }
+                await backend.releaseSecondPresent.finish(.success(()))
+                await context.queue.drain()
+                #expect(context.errorLog.all.isEmpty)
+                #expect(!window.hasPendingPresentation)
+            }
+
+            enum WindowSchedule: CaseIterable, Sendable {
+                case player
+                case retiring
+                case synchronized
+                case synchronizedLatest
+                case nonPrimary
+                case multiple
+                case embedded
+            }
+
             @Test
             func windowPacingWaitsForTheOlderPresentWithoutBlockingQueueAcceptance() async throws {
                 let capabilities = try DeviceCapabilities(maxBufferSize: 4096, maxTextureDimension2D: 64)
@@ -353,6 +454,7 @@
                 window.retryPresentationIfNeeded()
                 await context.queue.drain()
                 #expect(backend.presentationCount == 3)
+                #expect(context.errorLog.all.isEmpty)
             }
 
             @Test(arguments: [false, true])
@@ -438,6 +540,26 @@
         }
     }
 
+    #if os(Windows)
+        @MainActor
+        private struct PacingSurface: RenderSurface {
+            let scaleFactor: Float = 1
+            let prefferedPixelFormat: AdaRender.PixelFormat = .bgra8
+        }
+
+        private final class PacingWindowProvider: SAGAWindowProvider {
+            let primary: SAGAWindow
+
+            init(_ primary: SAGAWindow) {
+                self.primary = primary
+            }
+
+            func window(for id: WindowID) -> SAGAWindow? {
+                id == primary.windowId ? primary : nil
+            }
+        }
+    #endif
+
     private final class RetainedResourceProbe: Sendable {
         private let onRelease: @Sendable () -> Void
 
@@ -475,14 +597,16 @@
         func destroyRenderPipeline(id: ResourceID) async {}
 
         func present(_ submission: Submission, source: ResourceID) async throws {
-            let first = presentations.withLock { count in
+            let number = presentations.withLock { count in
                 count += 1
-                return count == 1
+                return count
             }
-            if first {
+            // Each completion is single-use. A retry is a new presentation
+            // and must never consume the second slot's completion again.
+            if number == 1 {
                 await started.finish(.success(()))
                 try await release.wait(timeout: .seconds(5))
-            } else {
+            } else if number == 2 {
                 try await releaseSecondPresent.wait(timeout: .seconds(5))
             }
         }

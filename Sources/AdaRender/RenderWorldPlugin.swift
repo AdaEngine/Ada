@@ -230,7 +230,9 @@ struct RenderWorldExctractor: FrameDeferringWorldExtractor {
     }
 
     static func advanceClock(from main: World, to render: World) {
-        if main.getResource(OffscreenRenderWorld.self)?.reusesSimulationTime == true { return }
+        if main.getResource(OffscreenRenderWorld.self)?.reusesSimulationTime == true {
+            return
+        }
         var clock = render.getResource(ShaderGraphClock.self) ?? ShaderGraphClock()
         clock.advance(delta: main.getResource(DeltaTime.self)?.deltaTime ?? 0)
         render.insertResource(clock)
@@ -314,6 +316,16 @@ public func CreateWindowSurfaces(
                 // Let simulation overlap the previous frame, without acquiring a busy backbuffer.
                 if let swapchain = swapchain as? SAGASwapchain {
                     _ = await swapchain.window.pacePendingPresentation()
+                }
+            #elseif os(Windows) && SAGA_RENDER && SAGA_NATIVE && canImport(SAGACompiler)
+                // A full presentation queue is temporary backpressure. Skipping
+                // this camera would create a gap in the next frame's motion history.
+                if ref == .primary,
+                   renderWindows.windows.values.count == 1,
+                   surfaces.wrappedValue.allowedWindowIDs == nil,
+                   let window = (swapchain as? SAGASwapchain)?.window,
+                   window.presentationMode == .uncapped {
+                    _ = await window.pacePendingPresentation()
                 }
             #endif
             let drawable = swapchain.getNextDrawable(device)
