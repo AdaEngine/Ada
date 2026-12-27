@@ -74,6 +74,24 @@ struct EditorScriptUIBindingTests {
         let expected = UIScriptFieldBinding(script: "game.hud", field: "title")
         #expect(viewModel.uiScriptBindings(for: typeName) == ["title": expected])
         #expect(viewModel.uiBindingIssue(input: "title", mapping: expected, typeName: typeName) == nil)
+        if typeName == EditorBuiltInComponentType.uiComponent, AdaEngineStyleLayoutSpec.usesCompactWorkspace {
+            let inspector = UIContainerView(rootView: EditorInspectorSidebar(viewModel: viewModel))
+            inspector.frame = Rect(x: 0, y: 0, width: 340, height: 800)
+            inspector.layoutSubviews()
+            let advanced = UINodeSelector.accessibilityIdentifier("AdaEditor.UIComponent.Advanced")
+            let inputsJSON = UINodeSelector.accessibilityIdentifier("AdaEditor.Inspector.Value.AdaUI.UIComponent.inputs")
+            #expect(inspector.uiFindNodes(matching: inputsJSON).isEmpty)
+            #expect(!inspector.uiFindNodes(matching: advanced).isEmpty)
+            if !inspector.uiFindNodes(matching: advanced).isEmpty {
+                _ = try inspector.uiTapNode(matching: advanced)
+                inspector.layoutSubviews()
+                #expect(!inspector.uiFindNodes(matching: inputsJSON).isEmpty)
+                _ = try inspector.uiTapNode(matching: advanced)
+                inspector.layoutSubviews()
+                #expect(inspector.uiFindNodes(matching: inputsJSON).isEmpty)
+                #expect(viewModel.uiScriptBindings(for: typeName) == ["title": expected])
+            }
+        }
         let world = World(name: "Persisted binding")
         let result = EditorSceneFileLoader.load(content: try scene.encodedYAML(), into: world, loadsScriptableObjects: false, resourceRootURL: root)
         #expect(result.warnings.isEmpty)
