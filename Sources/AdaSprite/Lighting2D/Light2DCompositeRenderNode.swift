@@ -414,12 +414,7 @@ public struct Light2DCompositeRenderNode: RenderNode {
             compositePass.draw(type: .triangle, vertexStart: 0, vertexCount: 3, instanceCount: 1)
             compositePass.endRenderPass()
 
-            if let outputTexture = target.outputTexture,
-                mainTexture === outputTexture {
-                commandBuffer.addCompletedHandler { [outputTexture] in
-                    outputTexture.notifyRenderCompleted()
-                }
-            }
+            target.scheduleColorOutputCompletion(for: mainTexture, on: commandBuffer)
             commandBuffer.commit()
         }
 

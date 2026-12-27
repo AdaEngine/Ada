@@ -5,18 +5,21 @@ import AdaAssets
 import AdaECS
 import AdaEngine
 import AdaInput
-@_spi(Internal) @testable import AdaRender
+@_spi(AdaEngine) @_spi(Internal) @testable import AdaRender
 import AdaScene
 import AdaSprite
 import AdaText
 import AdaTransform
-import AdaUI
+@testable import AdaUI
 import AdaUtils
+import AppKit
 import Foundation
 import Math
+import MetalKit
 import Testing
 
 private let pixelPerfectSAGASmokeEnabled = ProcessInfo.processInfo.environment["ADAENGINE_PIXEL_PERFECT_SAGA_SMOKE"] == "1"
+private let windowSmokeEnabled = ProcessInfo.processInfo.environment["ADAENGINE_SAGA_METAL_WINDOW_SMOKE"] == "1"
 
 /// Renders a pixel-perfect camera through the whole engine (camera extraction, render target preparation, the
 /// 2D render graph and the upscale node) on SAGA Metal and reads the output back.
@@ -96,6 +99,21 @@ struct PixelPerfectMetalTests {
         }
     }
 
+    @Test(.enabled(if: pixelPerfectSAGASmokeEnabled && windowSmokeEnabled))
+    func nativeWindowCameraElidesTheCopyAndPreservesTheFrame() async throws {
+        let output = SizeInt(width: 40, height: 28)
+        let blocks = [Rect(x: 6, y: 20, width: 10, height: 3), Rect(x: 10, y: 20, width: 4, height: 3)]
+        let reference = try await render(output: output, resolution: nil, uiBlocks: blocks, destination: .windowWithViewport)
+        let direct = try await render(output: output, resolution: nil, uiBlocks: blocks, destination: .window)
+        #expect(direct.image.data == reference.image.data)
+        expectColor(direct.image.getPixel(x: 6, y: 20), Color(red: 1, green: 1, blue: 0), "camera UI")
+        expectColor(direct.image.getPixel(x: 10, y: 20), .blue, "window overlay above camera UI")
+        expectColor(direct.image.getPixel(x: 0, y: 0), scene, "camera clear")
+        let directDraws = try #require(direct.drawCommands)
+        let referenceDraws = try #require(reference.drawCommands)
+        #expect(directDraws + 1 == referenceDraws)
+    }
+
     @Test(.enabled(if: pixelPerfectSAGASmokeEnabled))
     func uiIsDrawnAtOutputResolutionOnTopOfTheScaledScene() async throws {
         // 8x6 art pixels into 40x28: 4x scale, picture at (4, 2). Two UI blocks are placed in output pixels:
@@ -149,6 +167,8 @@ struct PixelPerfectMetalTests {
     /// Puts the test blocks into the UI render items right before the render graph runs, after the UI systems built theirs.
     struct BlockSetup: Resource {
         var blocks: [Rect]
+        var overlayWindowID: WindowID?
+        var metricsFrame: PlaytestRenderMetrics.Frame?
     }
 
     /// Registers the injection in the render world once plugins are set up in order, after the UI plugin.
@@ -172,24 +192,39 @@ struct PixelPerfectMetalTests {
 
         init(world _: World) {}
 
-        func update(context _: UpdateContext) {
-            let texture = Texture2D(image: Image(width: 1, height: 1, color: Color(red: 1, green: 1, blue: 0, alpha: 1)))
+        func update(context: UpdateContext) {
+            if let metricsFrame = setup.metricsFrame {
+                context.world.insertResource(metricsFrame)
+            }
             items.items.removeAll()
-            for block in setup.blocks {
-                items.items.append(UITransparentRenderItem(
+            for (index, block) in setup.blocks.enumerated() {
+                let overlayWindowID = index == setup.blocks.count - 1 ? setup.overlayWindowID : nil
+                let color = overlayWindowID == nil ? Color(red: 1, green: 1, blue: 0) : .blue
+                let texture = Texture2D(image: Image(width: 1, height: 1, color: color))
+                var item = UITransparentRenderItem(
                     sortKey: 0,
+                    windowId: overlayWindowID,
                     entity: 0,
                     drawPass: BlockDrawPass(pipeline: pipelines.intermediate, sampler: pipelines.sampler, texture: texture, block: block),
                     primitiveType: .quad,
                     renderPipeline: uiPipelines,
                     drawData: UIDrawData()
-                ))
+                )
+                item.isWindowOverlay = overlayWindowID != nil
+                items.items.append(item)
             }
         }
     }
 
     private struct Frame {
         var image: Image
+        var drawCommands: Int?
+    }
+
+    private enum Destination {
+        case texture
+        case window
+        case windowWithViewport
     }
 
     private func isClose(_ left: Color, _ right: Color) -> Bool {
@@ -201,15 +236,46 @@ struct PixelPerfectMetalTests {
         #expect(matches, "\(message): got \(actual), expected \(expected)", sourceLocation: sourceLocation)
     }
 
-    private func render(output: SizeInt, resolution: SizeInt?, mode: PixelPerfectSettings.ScaleMode = .integer, uiBlocks: [Rect] = []) async throws -> Frame {
+    private func render(
+        output: SizeInt,
+        resolution: SizeInt?,
+        mode: PixelPerfectSettings.ScaleMode = .integer,
+        uiBlocks: [Rect] = [],
+        destination: Destination = .texture
+    ) async throws -> Frame {
         unsafe RenderEngine.configurations.preferredBackend = .saga
         try RenderEngine.setupRenderEngine()
-        try #require(unsafe RenderEngine.shared.type == .saga, "The SAGA backend must be active.")
-        let device = unsafe RenderEngine.shared.renderDevice
+        let engine = try #require(unsafe RenderEngine.shared)
+        try #require(engine.type == .saga, "The SAGA backend must be active.")
+        let device = engine.renderDevice
+        let windowID = RID()
+        let outputRect = Rect(origin: .zero, size: output.toSize())
+        var window: NSWindow?
+        defer {
+            if let window {
+                try? engine.destroyWindow(windowID)
+                window.close()
+            }
+        }
+        if destination != .texture {
+            _ = NSApplication.shared
+            let rect = NSRect(x: 0, y: 0, width: output.width, height: output.height)
+            let surface = MTKView(frame: rect, device: nil)
+            surface.isPaused = true
+            let host = NSWindow(contentRect: rect, styleMask: [.borderless], backing: .buffered, defer: false)
+            host.isReleasedWhenClosed = false
+            host.contentView = surface
+            window = host
+            host.orderFrontRegardless()
+            try engine.createWindow(windowID, for: surface, size: output)
+            try engine.resizeWindow(windowID, newSize: output, scaleFactor: 1)
+        }
 
         let app = AppWorlds(main: World())
-        app.insertResource(OffscreenRenderWorld())
-            .insertResource(PrimaryWindowId(windowId: RID()))
+        if destination == .texture {
+            app.insertResource(OffscreenRenderWorld())
+        }
+        app.insertResource(PrimaryWindowId(windowId: windowID))
             .addPlugin(MainSchedulerPlugin())
             .addPlugin(EventsPlugin())
             .addPlugin(TransformPlugin())
@@ -220,8 +286,8 @@ struct PixelPerfectMetalTests {
             .addPlugin(SpritePlugin())
             .addPlugin(Core2DPlugin())
             .addPlugin(UpscalePlugin())
-        if !uiBlocks.isEmpty {
-            // No windows are created: the manager only has to exist for the UI systems.
+        if !uiBlocks.isEmpty || destination != .texture {
+            // The test injects UI draw items and only needs the manager resource.
             app.insertResource(WindowManagerResource(windowManager: UIWindowManager()))
             app.addPlugin(InputPlugin()).addPlugin(TextPlugin()).addPlugin(UIPlugin())
             app.addPlugin(InjectBlocksPlugin(blocks: uiBlocks))
@@ -229,7 +295,8 @@ struct PixelPerfectMetalTests {
         try await app.build()
 
         let target = RenderTexture(size: output, scaleFactor: 1, format: .bgra8)
-        var camera = Camera(renderTarget: target)
+        var camera = destination == .texture ? Camera(renderTarget: target) : Camera(window: .primary)
+        if destination == .windowWithViewport { camera.windowViewport = outputRect }
         camera.backgroundColor = scene
         if let resolution {
             camera.pixelPerfect = PixelPerfectSettings(resolution: resolution, scaleMode: mode, letterboxColor: letterbox)
@@ -245,10 +312,32 @@ struct PixelPerfectMetalTests {
             Transform(position: [3.5, -2.5, 0])
         }
 
+        let render = try #require(app.getSubworldBuilder(by: .renderWorld))
+        let metrics = PlaytestRenderMetrics()
+        if destination != .texture {
+            UIPlugin.installWindowOverlayPass(in: app)
+            metrics.isEnabled = true
+            let setup = render.main.getRefResource(BlockSetup.self)
+            setup.overlayWindowID = windowID
+            let frame: PlaytestRenderMetrics.Frame = try #require(metrics.beginFrame(for: target))
+            setup.metricsFrame = frame
+        }
         for _ in 0..<4 {
             try await app.update()
         }
-        return Frame(image: try #require(try await device.readImage(from: target)))
+        let capturedTarget: RenderTexture
+        if destination == .texture {
+            capturedTarget = target
+        } else {
+            let windowOutputs = render.main.getEntities().compactMap { entity in
+                entity.components[RenderViewTarget.self]?.outputTexture
+            }
+            capturedTarget = try #require(windowOutputs.first)
+        }
+        return Frame(
+            image: try #require(try await device.readImage(from: capturedTarget)),
+            drawCommands: metrics.snapshot(for: target)?.drawCommands
+        )
     }
 }
 #endif
