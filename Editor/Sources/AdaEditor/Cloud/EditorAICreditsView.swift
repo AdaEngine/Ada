@@ -1,10 +1,10 @@
 @_spi(AdaEngine) import AdaEngine
-import Foundation
 
 @MainActor
 struct EditorAICreditsBadge: View {
     var model: EditorAICreditsModel = EditorCloudAccount.shared.aiCredits
     var compact = false
+    var framedHeight: Float?
     var refresh: (Bool) -> Void = { force in Task { await EditorCloudAccount.shared.refreshAICredits(force: force) } }
     var onOpen: (() -> Void)?
     @Environment(\.theme) private var theme
@@ -17,16 +17,19 @@ struct EditorAICreditsBadge: View {
             HStack(spacing: 4) {
                 Text("\u{E65F}")
                     .font(AdaEditorMaterialSymbolFont.font(size: 16))
-                    .foregroundColor(theme.editorColors.blue)
-                Text(L10n.tr(label))
+                    .foregroundColor(framedHeight == nil ? theme.editorColors.blue : theme.editorColors.controlInfo)
+                Text(verbatim: framedHeight == nil ? L10n.tr(label) : framedLabel)
                     .font(.system(size: 12))
                     .foregroundColor(theme.editorColors.text)
                     .lineLimit(1)
             }
             .padding(.horizontal, usesQuietToolbarStyle ? 4 : 8)
-            .frame(height: usesQuietToolbarStyle ? 26 : compact ? 36 : 28)
+            .frame(height: framedHeight ?? (usesQuietToolbarStyle ? 26 : compact ? 36 : 28))
             .background {
-                if !usesQuietToolbarStyle {
+                if framedHeight != nil {
+                    RoundedRectangleShape(cornerRadius: AdaEngineStyleLayoutSpec.workspaceControlRadius)
+                        .stroke(theme.editorColors.border, lineWidth: 1)
+                } else if !usesQuietToolbarStyle {
                     RoundedRectangleShape(cornerRadius: 8).fill(theme.editorColors.surfaceElevated)
                 }
             }
@@ -34,6 +37,19 @@ struct EditorAICreditsBadge: View {
         .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
         .accessibilityIdentifier("AdaEditor.Cloud.AICredits.Counter")
         .onAppear { refresh(false) }
+    }
+
+    private var framedLabel: String {
+        switch model.phase {
+        case .signedOut: return L10n.text("Sign in")
+        case .loading: return L10n.text("Credits…")
+        case .ready:
+            if let balance = model.balance {
+                return L10n.text("\(EditorAICreditAmount.text(balance.available)) credits")
+            }
+            return L10n.text("AI credits")
+        case .failed, .unavailable: return L10n.text("AI credits")
+        }
     }
 
     private var label: String {

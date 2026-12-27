@@ -6,6 +6,12 @@ Paths in code spans and commands retain their original `Editor/` working-directo
 
 This inventory was originally recorded on **2026-10-04** and subsequently maintained. Implementation and test links identify existing coverage, not a validation run or platform acceptance.
 
+When building a game on desktop, use the advertised scenario tool with
+permission. Step times are in seconds. Watch the requested mechanic before
+and after input. Contrast a missed action with success and test a second
+round after restart. Check the repaired revision again. Report the observed
+changes and any unverified rules in the creator's language.
+
 Desktop game verification: `editor.play.capture` and `render.capture_screenshot`
 (through AdaMCP's `captureOverride`) return the completed frame of the running
 game's own camera (2D or 3D `SceneView` that opted in with `frameCaptureLabel`),

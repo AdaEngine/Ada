@@ -41,12 +41,17 @@ Before writing code, look for a working reference instead of searching engine so
 
 ## Make the loop readable and responsive
 
+- Build around the player's requested action. Place cues before a decision and show the consequence immediately. Make a missed action recoverable where appropriate. Preserve explicit one-button play, straight tutorials and peaceful exploration.
+- When timing or steering matters, make the intended path reachable and check whether waiting or holding one direction bypasses the rule. A single key is fine when it performs every required action.
+
 - Show what the player needs now: the objective when it changes, and score, health, timer or progress legible and outside important play areas (`ada-game-ui` lists the limits). Do not write control hints or instructions on the gameplay screen; report the controls in your final message instead. Give clear success/failure feedback and make restart reset gameplay state, timers, spawned objects and input.
 - Tune movement, collision response, camera and difficulty with the actual game running. Add feedback such as animation, particles, sound or hit reactions where it improves the requested experience; verify that the host and APIs support it.
 - For touch destinations, share gameplay actions with desktop bindings and provide visible movement/action controls. Handle simultaneous movement and actions, release/cancel, safe areas and readable targets. Keyboard simulation cannot verify touch input.
 - Reuse existing assets first. When creating or importing resources, load `ada-assets` or the relevant 3D workflow, validate them, connect their resource references, and check them in Play. Preserve source/license attribution for external assets. Use only generation providers actually configured on the host; unavailable generation should not prevent a prototype using suitable placeholders. Do not defer art and sound to the end: generate a minimal set (a few shapes, 3-6 sounds) as soon as the core loop runs, and wire sounds with `AudioSource`. Studio creates assets from scripts without a provider: `ada-pixel-art` (sprites, tile sheets), `ada-sound-design` (sound effects, played by `AudioSource`), `ada-procedural-models` and `ada-voxel-models` (3D).
 
 ## Close the verification loop
+
+For gameplay changes, compare a near miss and a success from known starts. Observe the action and its consequence on this revision. On desktop, use approved timed scenario steps in seconds, watch the relevant entities and sample state before and after each action. Check release or reversal, the outcome, restart and a working action in round two where applicable. Repeat the failed check after a repair. Report missing evidence in the creator's language.
 
 Choose tools advertised by the current host; desktop and mobile tool names and capabilities differ.
 

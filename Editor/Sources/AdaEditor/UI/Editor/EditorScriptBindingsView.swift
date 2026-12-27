@@ -110,9 +110,9 @@ struct EditorScriptFieldPicker: View {
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(EditorFieldButtonStyle(theme: theme))
-        .editorCommandHelp(selectionLabel, localizesTitle: false, isEnabled: !expanded, identifier: "\(identifier).Tooltip")
         .accessibilityLabel(input.map { "\($0.name), \(selectionLabel)" } ?? selectionLabel)
         .accessibilityIdentifier("\(identifier).Toggle")
+        .editorCommandHelp(selectionLabel, localizesTitle: false, isEnabled: !expanded, identifier: "\(identifier).Tooltip")
     }
 
     private var choices: some View {

@@ -41,7 +41,19 @@
       },
       {
         "kind": "text",
-        "text": "Use **Create new project** on the welcome screen, or choose **File > Open Project** to open an existing project. AdaScript projects use `.ada` source files. Projects with native Swift code also use Swift Package Manager.",
+        "text": "On the desktop welcome screen, open **Projects** and search **Recent Projects**\nby name or folder path. When two projects share a name, check the path under\neach one. If you moved a project, choose **Open Existing Package** and select\nits new folder or `.adaproject` package. You can also use **File > Open Project**.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Choose **Create new project** to start from scratch, or open **Templates**\nand select a project type. AdaScript projects use `.ada` source files.\nProjects with native Swift code also use Swift Package Manager. Enter a\nname and choose the parent folder with **Browse…**. Select **Create Project**\nto create the project inside that folder.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To try a sample, open **Samples** and search by title or tag. Select a result\nto read its description, then choose **Download example** and pick a folder.\nStudio opens an editable copy there.",
         "level": 0,
         "links": []
       },
@@ -3490,7 +3502,13 @@
       },
       {
         "kind": "text",
-        "text": "Choose **Play** and click the game to focus it and allow audio. Use **WASD**\nor arrows to move, **Shift** to sprint, **Space** to jump and **R** to restart.\nEach firefly disappears once. Watch the counter advance from zero to five and\nthe beam appear at the beacon. Restart restores the pickups. The first import\nchecks movement in Play and returns to the editor. Listen for music and short\nreward sounds yourself. Ask for a silent game if you prefer no audio.",
+        "text": "Choose **Play** and click the game to focus it and allow audio. Use **WASD**\nor arrows to move, **Shift** to sprint, **Space** to jump and **R** to restart.\nEach firefly disappears once. Watch the counter advance from zero to five and\nthe beam appear at the beacon. Walk back through an empty spot and make\nsure the count stays put. Leave one firefly behind. At four, the beacon\nshould still be dark. After victory, press **R** and collect the first light\nagain. You should see one of five.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On the first import, a browser with Play scenarios can check movement,\none pickup, jump or capture, and a reset in a separate game instance.\nRead the reply to see which checks ran. With limited tools the check may\nonly confirm movement. Try the full route yourself. Listen for music and\nshort reward sounds if enabled. Ask for a silent game if you prefer it.",
         "level": 0,
         "links": []
       },
@@ -8676,6 +8694,35 @@
         "text": "The desktop agent can edit animation drafts, run project tests, and replay Play\nscenarios. Mobile offers isolated simulation and scene validation. Web can\napply a project transaction or import a bundled example. Native hosts can\nsearch and fetch public web references, and approved Build actions can download\nassets. The external agent and Web BYOK catalogs use their own contracts.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Check a game in two rounds",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In a new desktop Build project, try “Make a night forest game where I collect\nfive fireflies to light a beacon. Give me a restart key.” Ask Ada AI to try\nthe controls and describe what it could verify. Review any Play permission\nrequest. The assistant can send timed inputs and inspect the running game\nwhen Studio offers scenarios. A build alone leaves the objective unchecked.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Open Play and follow the controls in the reply. If it uses WASD, hold W,\n   release it, then turn back with S. Check that the player responds each time.\n2\\. Walk past a light and come back. Collect it once and cross the same spot\n   again. You should still have one. Leave one behind and check that the\n   beacon stays dark at four. Collect the last light to see the beam.\n3\\. Restart with the key the assistant gave you. Check the starting position,\n   the empty counter and all five lights. Pick one up again.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If the beam appears early, tell Ada AI the exact action and count you saw.\nAsk it to repeat that check after the fix. For browser controls see\nAda Studio Web.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Ada Studio Web",
+            "destination": "StudioWeb"
+          }
+        ]
       },
       {
         "kind": "heading",

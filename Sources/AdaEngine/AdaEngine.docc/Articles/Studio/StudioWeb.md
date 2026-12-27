@@ -96,9 +96,16 @@ reading and applying browser examples to use these adventures.
 Choose **Play** and click the game to focus it and allow audio. Use **WASD**
 or arrows to move, **Shift** to sprint, **Space** to jump and **R** to restart.
 Each firefly disappears once. Watch the counter advance from zero to five and
-the beam appear at the beacon. Restart restores the pickups. The first import
-checks movement in Play and returns to the editor. Listen for music and short
-reward sounds yourself. Ask for a silent game if you prefer no audio.
+the beam appear at the beacon. Walk back through an empty spot and make
+sure the count stays put. Leave one firefly behind. At four, the beacon
+should still be dark. After victory, press **R** and collect the first light
+again. You should see one of five.
+
+On the first import, a browser with Play scenarios can check movement,
+one pickup, jump or capture, and a reset in a separate game instance.
+Read the reply to see which checks ran. With limited tools the check may
+only confirm movement. Try the full route yourself. Listen for music and
+short reward sounds if enabled. Ask for a silent game if you prefer it.
 
 Stop and move a pickup under **Treasures**. Run again to collect it at its
 new position. The game keeps its rules in `Sources/Adventure.ada`, display

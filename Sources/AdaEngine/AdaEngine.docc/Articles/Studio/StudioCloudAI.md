@@ -53,6 +53,26 @@ apply a project transaction or import a bundled example. Native hosts can
 search and fetch public web references, and approved Build actions can download
 assets. The external agent and Web BYOK catalogs use their own contracts.
 
+## Check a game in two rounds
+
+In a new desktop Build project, try “Make a night forest game where I collect
+five fireflies to light a beacon. Give me a restart key.” Ask Ada AI to try
+the controls and describe what it could verify. Review any Play permission
+request. The assistant can send timed inputs and inspect the running game
+when Studio offers scenarios. A build alone leaves the objective unchecked.
+
+1. Open Play and follow the controls in the reply. If it uses WASD, hold W,
+   release it, then turn back with S. Check that the player responds each time.
+2. Walk past a light and come back. Collect it once and cross the same spot
+   again. You should still have one. Leave one behind and check that the
+   beacon stays dark at four. Collect the last light to see the beam.
+3. Restart with the key the assistant gave you. Check the starting position,
+   the empty counter and all five lights. Pick one up again.
+
+If the beam appears early, tell Ada AI the exact action and count you saw.
+Ask it to repeat that check after the fix. For browser controls see
+<doc:StudioWeb>.
+
 ## Find assets in Ada Studio
 
 With a compatible Ada Cloud connection on Windows or macOS, try either prompt:
