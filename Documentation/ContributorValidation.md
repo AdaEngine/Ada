@@ -60,6 +60,38 @@ different OS, cached shader output, or compilation alone for the required behavi
 Review recipe changes like production code. A wrapper that imports remote results must validate the
 run revision, required jobs, outcome, and trusted origin; a caller-provided success string is insufficient.
 
+## Review Preflight and Log Diagnostics
+
+Run preflight before starting a full task Review. Use the same task and recipe arguments for both commands.
+For a change to runtime-log handling, the existing WebUI runtime-log tests can be a scoped recipe:
+
+```text
+python script/check_contribution.py preflight --task web-fix --runtime-command '["node","--test","Editor/WebUI/test/runtime-logs.test.mjs"]'
+python script/check_contribution.py run --stage review --task web-fix --runtime-command '["node","--test","Editor/WebUI/test/runtime-logs.test.mjs"]'
+```
+
+Use the actual task ID and runtime entry point for the change. Browser and device validation still
+require exercising the affected host. Omit recipe arguments for profiles
+that already have their required commands. Pass argv JSON with your shell's quoting rules.
+Preflight lists the inventory and known blockers from the complete Review profile without starting
+checks or creating a validation report. Full task Review and `spec-kit review` also stop before
+execution when a prerequisite is known to be missing. Exit status `2` means blocked. A ready preflight
+leaves compiler, device, recipe, and test outcomes to the original checks. The complete Review report,
+applicable CI, and independent approval still govern Done. The stateless `check`, quick checks, and
+publication hooks keep their existing execution and reporting behavior.
+
+Use the `Report` path printed by Review and the individual check ID to inspect diagnostics:
+
+```text
+python script/check_contribution.py diagnostics --report .build-tools/contribution/tasks/web-fix/report.json --check web-tests
+```
+
+The JSON response includes the check status, retained log path, selected diagnostic lines and a
+truncation flag. The preview has a 4 KiB UTF-8 output budget. It prioritizes errors and warnings, with
+a small tail when no diagnostic matches. Open the full log for deeper analysis. The raw log and its
+digest remain the verification evidence. The preview requires the matching retained log beside the
+selected report, checks its digest, and excludes security logs.
+
 ## Delivering User Documentation
 
 Every new feature ships a user-facing article or a substantial update of its relevant guide in the

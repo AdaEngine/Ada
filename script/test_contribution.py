@@ -1,5 +1,6 @@
 """Behavioral tests for contributor validation; no engine build is needed."""
 
+import hashlib
 import json
 import importlib.util
 import base64
@@ -838,6 +839,193 @@ class AdapterTests(RepositoryFixture):
 
     def test_deleted_files_do_not_crash_content_validation(self):
         self.assertFalse(adapters.content(self.root, ["deleted.md"]))
+
+
+class ReviewEfficiencyTests(RepositoryFixture):
+    def cli(self, *args):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            try:
+                result = main(["--root", str(self.root), *args])
+            except SystemExit as error:
+                result = error.code
+        return result, output.getvalue()
+
+    def test_known_blockers_stop_review_before_running_checks(self):
+        self.init_task(paths=["design.md"])
+        report = workflow.task_directory(self.root, "test") / "report.json"
+        write_json(report, {"previous_report": True})
+        checks = [Check("build", "analysis", [sys.executable]),
+                  Check("runtime-smoke", "dynamic", status="blocked", reason="Provide a runtime recipe"),
+                  Check("swift-build", "analysis", ["ada-nonexistent-preflight-tool"])]
+        with patch("contribution.cli.checks_for", return_value=checks), patch("contribution.cli.execute") as run:
+            code, output = self.cli("run", "--task", "test", "--stage", "review")
+        self.assertEqual(code, 2, "Known prerequisites must block before validation")
+        run.assert_not_called()
+        self.assertIn("runtime-smoke", output)
+        self.assertIn("swift-build", output)
+        self.assertEqual(json.loads(report.read_text()), {"previous_report": True})
+
+    def test_standalone_preflight_is_read_only_and_defers_generated_tools(self):
+        self.init_task(paths=["design.md"])
+        work_directory = self.root / "checkout"
+        work_directory.mkdir()
+        # An earlier check can prepare commands or data referenced by explicit paths.
+        checks = [Check("build", "analysis", [sys.executable]),
+                  Check("generated", "tests", ["./created-by-build"], cwd="checkout")]
+        with patch("contribution.cli.checks_for", return_value=checks), patch("contribution.cli.execute") as run:
+            code, output = self.cli("preflight", "--task", "test")
+        self.assertEqual(code, 0, output)
+        self.assertIn("generated", output)
+        run.assert_not_called()
+        self.assertFalse((workflow.task_directory(self.root, "test") / "report.json").exists())
+
+    def test_preflight_sees_executable_in_effective_working_directory(self):
+        directory = self.root / "checkout" / "tools"
+        directory.mkdir(parents=True)
+        name = "ada-fixture-cli" + (".exe" if os.name == "nt" else "")
+        executable = directory / name
+        executable.write_bytes(b"fixture")
+        executable.chmod(0o755)
+        self.init_task(paths=["design.md"])
+        checks = [Check("recipe", "dynamic", [name], cwd="checkout", env={"PATH": "tools"})]
+        with patch("contribution.cli.checks_for", return_value=checks):
+            code, output = self.cli("preflight", "--task", "test")
+        self.assertEqual(code, 0, output)
+
+    def test_preflight_defers_recipe_tools_generated_in_configured_workspace_paths(self):
+        self.init_task(paths=["design.md"])
+        checks = [Check("build", "analysis", [sys.executable]),
+                  Check("runtime-smoke", "dynamic", ["ada-generated-fixture-tool"],
+                        env={"PATH": str(self.root / "generated")})]
+        with patch("contribution.cli.checks_for", return_value=checks):
+            code, output = self.cli("preflight", "--task", "test")
+        self.assertEqual(code, 0, output)
+        self.assertIn("runtime-smoke", output)
+
+    @unittest.skipUnless(os.name == "nt", "Windows can launch an exact name outside PATHEXT")
+    def test_preflight_accepts_a_windows_executable_with_an_exact_suffix(self):
+        directory = self.root / "tools"
+        directory.mkdir()
+        stem = "ada-windows-fixture-tool"
+        for suffix in (".bin", ".exe"):
+            (directory / (stem + suffix)).write_bytes(b"fixture")
+        self.init_task(paths=["design.md"])
+        for command in (stem + ".bin", stem):
+            with self.subTest(command=command), patch.dict(os.environ, {"PATHEXT": ".COM"}):
+                checks = [Check("tool", "analysis", [command], env={"PATH": str(directory)})]
+                with patch("contribution.cli.checks_for", return_value=checks):
+                    code, output = self.cli("preflight", "--task", "test")
+                self.assertEqual(code, 0, output)
+
+    @unittest.skipUnless(os.name == "nt", "Windows can implicitly search the working directory")
+    def test_preflight_defers_generated_tools_in_windows_working_directory(self):
+        self.init_task(paths=["design.md"])
+        checks = [Check("build", "analysis", [sys.executable]),
+                  Check("runtime-smoke", "dynamic", ["ada-generated-fixture-tool.exe"],
+                        env={"PATH": str(Path(sys.executable).parent)})]
+        with patch("contribution.cli.checks_for", return_value=checks):
+            code, output = self.cli("preflight", "--task", "test")
+        self.assertEqual(code, 0, output)
+
+    @unittest.skipUnless(importlib.util.find_spec("detect_secrets"), "Use the validation venv for tool integration")
+    def test_ready_review_executes_and_verifies_original_profile(self):
+        self.copy_runtime()
+        self.init_task(paths=["design.md"])
+        recipe = [sys.executable, "-c", "from pathlib import Path; assert 'Expected behavior' in Path('design.md').read_text()"]
+        options = ["--task", "test", "--runtime-command", json.dumps(recipe)]
+        code, output = self.cli("preflight", *options)
+        self.assertEqual(code, 0, output)
+        code, output = self.cli("run", *options)
+        self.assertEqual(code, 0, output)
+        directory = workflow.task_directory(self.root.resolve(), "test")
+        report = json.loads((directory / "report.json").read_text())
+        paths = workflow.load_task(self.root, "test")["paths"]
+        planned = build_checks(self.root.resolve(), paths, CONFIG, directory / "paths.json", directory, runtime=recipe)
+        self.assertEqual([(check.name, check.argv) for check in planned],
+                         [(check["name"], check["command"]) for check in report["checks"]])
+        workflow.verify(self.root, "test", "review")
+
+    def test_quick_and_stateless_checks_keep_existing_execution_behavior(self):
+        self.init_task(paths=["design.md"])
+        checks = [Check("fixture", "tests", status="blocked", reason="Simulated prerequisite")]
+        result = {"name": "fixture", "status": "blocked", "reason": "Simulated prerequisite"}
+        with patch("contribution.cli.checks_for", return_value=checks), patch("contribution.cli.execute", return_value=result) as run:
+            self.assertEqual(self.cli("run", "--task", "test", "--quick")[0], 2)
+            self.assertEqual(self.cli("check", "--files", "design.md")[0], 2)
+        self.assertEqual(run.call_count, 2)
+
+    def retained_log(self, payload, name="swift-build", category="analysis", status="failed"):
+        directory = workflow.task_directory(self.root, "test")
+        directory.mkdir(parents=True)
+        log = directory / (name + ".log")
+        log.write_bytes(payload)
+        report = directory / "report.json"
+        write_json(report, {"checks": [{"name": name, "status": status, "category": category,
+                                       "reason": "Command returned exit code 1", "log": str(log),
+                                       "log_sha256": hashlib.sha256(payload).hexdigest()}]})
+        return report, log
+
+    def test_diagnostics_preserve_early_errors_and_bound_multibyte_and_long_lines(self):
+        error = "Sources/Game.swift:12:8: error: invalid type в игре"
+        payload = (error + "\n" + ("\x1b[31m" + "猫" * 4000 + "\n") * 80 + "summary").encode("utf-8") + b"\x80\n"
+        report, log = self.retained_log(payload)
+        code, output = self.cli("diagnostics", "--report", str(report), "--check", "swift-build")
+        self.assertEqual(code, 0, output)
+        self.assertLessEqual(len(output.replace("\n", "\r\n").encode("utf-8")), 4096)
+        preview = json.loads(output)
+        self.assertIn(error, preview["lines"])
+        self.assertEqual(Path(preview["log"]), log.resolve())
+        self.assertTrue(preview["truncated"])
+        self.assertEqual(log.read_bytes(), payload)
+
+    def test_diagnostics_find_errors_after_whitespace_in_long_lines(self):
+        error = "Sources/Game.swift:12:8: error: diagnostic after indentation"
+        payload = (" " * 5000 + error + "\n").encode("utf-8")
+        report, _ = self.retained_log(payload)
+        code, output = self.cli("diagnostics", "--report", str(report), "--check", "swift-build")
+        self.assertEqual(code, 0, output)
+        preview = json.loads(output)
+        self.assertEqual(preview["lines"], [error])
+        self.assertTrue(preview["truncated"])
+
+    def test_diagnostics_fall_back_to_bounded_log_tail(self):
+        payload = ("first line\n" + "actionable tail\n" * 10 + "ends normally\n").encode()
+        report, _ = self.retained_log(payload, status="passed")
+        code, output = self.cli("diagnostics", "--report", str(report), "--check", "swift-build")
+        self.assertEqual(code, 0, output)
+        preview = json.loads(output)
+        self.assertIn("ends normally", preview["lines"])
+        self.assertTrue(preview["truncated"])
+
+    def test_diagnostics_prioritize_swift_testing_issues_over_compiler_noise(self):
+        issue = "× Test sceneLoads() recorded an issue at SceneTests.swift:32:9: Expectation failed: ready"
+        payload = ("warning: package: swift-frontend " + "-target x " * 4000 + "\n" +
+                   (issue + "\n") * 2 + "Test process finished.\n").encode("utf-8")
+        report, _ = self.retained_log(payload, name="swift-tests", category="tests")
+        code, output = self.cli("diagnostics", "--report", str(report), "--check", "swift-tests")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(json.loads(output)["lines"], [issue])
+
+    def test_diagnostics_refuse_altered_or_external_log(self):
+        report, log = self.retained_log(b"unchanged\n")
+        log.write_bytes(b"altered\n")
+        code, output = self.cli("diagnostics", "--report", str(report), "--check", "swift-build")
+        self.assertEqual(code, 2)
+        self.assertIn("changed", output)
+        record = json.loads(report.read_text())
+        record["checks"][0]["log"] = str(self.root / "design.md")
+        write_json(report, record)
+        code, output = self.cli("diagnostics", "--report", str(report), "--check", "swift-build")
+        self.assertEqual(code, 2)
+        self.assertIn("retained log", output)
+
+    def test_diagnostics_exclude_security_log_output(self):
+        report, _ = self.retained_log(b"fixture private text\n", name="secrets", category="security")
+        code, output = self.cli("diagnostics", "--report", str(report), "--check", "secrets")
+        self.assertEqual(code, 2)
+        self.assertIn("security", output)
+        self.assertNotIn("fixture private text", output)
 
 
 if __name__ == "__main__":

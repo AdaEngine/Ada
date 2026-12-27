@@ -249,6 +249,11 @@ A missing dependency or broken build does not demonstrate reproduction of a beha
 Explain inapplicability instead of substituting a deliberately meaningless failing test.
 
 Before Code → Review, run the complete applicable validation profile.
+Complete task Review checks that profile for known prerequisite blockers before launching validation.
+An explicit preflight shows the same inventory and blockers without creating a Review report.
+A blocked preflight preserves previous reports and leaves the task blocked. With prerequisites ready,
+Review executes the complete profile and records the existing evidence, including snapshot and log
+integrity. Quick, stateless, CI and publication checks retain their original semantics.
 Before Review → Done, verify that checks and the review verdict cover the final state.
 After fixes, rerun affected checks and review; evidence for an older code state becomes stale.
 
@@ -260,6 +265,9 @@ Unrelated user changes do not automatically become part of the task.
 Reuse passing results when their inputs and environment are unchanged. Reading an up-to-date report
 must not require another full build. Detailed logs remain available; compact summaries must expose
 failures and incomplete checks. Do not print secret values or the complete process environment.
+
+Provide a bounded diagnostic preview for an individual check from a retained local report.
+The report and its original log remain the verification sources. Security logs stay outside previews.
 
 ## 6. Independent Review
 
