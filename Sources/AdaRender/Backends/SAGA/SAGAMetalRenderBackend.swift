@@ -96,11 +96,12 @@
             layer.isOpaque = view.isOpaque
             let id = try metal.addSurface(MetalPresentationSurface(layer: layer, onPresented: onPresented))
             #if os(macOS)
-                // The ordered Metal queue copies the backbuffer before the next write.
-                // Bound outstanding presents without stalling on every drawable.
-                let limitsQueuedPresentations = (unsafe RenderEngine.presentationMode) == .synchronizedLatest
-                let waitsForPresentation = !limitsQueuedPresentations
+                let presentationMode = unsafe RenderEngine.presentationMode
+                let usesBufferedPresentation = presentationMode == .synchronized
+                let limitsQueuedPresentations = presentationMode == .synchronizedLatest
+                let waitsForPresentation = !usesBufferedPresentation && !limitsQueuedPresentations
             #else
+                let usesBufferedPresentation = false
                 let limitsQueuedPresentations = false
                 let waitsForPresentation = false
             #endif
@@ -112,7 +113,8 @@
                 pixelFormat: surface.prefferedPixelFormat,
                 surfaceID: id,
                 waitsForPresentation: waitsForPresentation,
-                limitsQueuedPresentations: limitsQueuedPresentations
+                limitsQueuedPresentations: limitsQueuedPresentations,
+                usesBufferedPresentation: usesBufferedPresentation
             )
             windows.withLock {
                 $0[windowId] = WindowBinding(window: window, scaleFactor: { [weak view] in view?.scaleFactor ?? 1 })

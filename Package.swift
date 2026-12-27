@@ -1578,8 +1578,8 @@ if !isWebExportEnabled && !isAndroidBuildEnabled {
 if let sagaPath = sagaCheckoutPath {
     package.dependencies.append(.package(name: "SAGA", path: sagaPath))
 } else {
-    // Ordered Metal submissions and opt-in Vulkan pipelining on Windows.
-    let sagaRevision = "059599562a34eb0fdb27745f5200cbaee0bd3038"
+    // Bounded macOS Metal presentation and opt-in Vulkan pipelining on Windows.
+    let sagaRevision = "8d0e740e2a5994efa36eab527cab72b92412718c"
     package.dependencies.append(.package(
         url: "https://github.com/AdaEngine/SAGA.git",
         revision: sagaRevision

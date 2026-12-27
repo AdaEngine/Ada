@@ -35,6 +35,20 @@ determine capabilities such as absolute placement and pointer constraints.
 Run Ada Studio with `python ada_tool.py run studio` after installing its
 native distribution. It uses the same desktop backend selection as a game.
 
+## Synchronized presentation on macOS
+
+The default synchronized mode can render into a spare color buffer while SAGA
+Metal presents the previous frame. Ada submits frames in order and keeps at most
+two color buffers per window. If both are occupied, the window waits for a
+buffer to become reusable. An extra BGRA8 buffer costs four bytes per physical
+pixel and lets the renderer prepare one frame ahead of presentation. SAGA also
+bounds the native Metal drawable pool to two for each attached macOS layer.
+
+A partial camera viewport, a camera that loads existing color, or a window
+without a full-frame camera can reuse the previous color buffer after it
+retires. This preserves existing pixels. The synchronized-latest mode follows
+its own presentation policy. The backend still paces delivery to the display.
+
 ## Android and Web
 
 Build an Android APK with the usual `Tools/Android/android.py build` command.

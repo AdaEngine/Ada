@@ -52,3 +52,11 @@ A window-backed SDR 2D camera can select one linked fragment. AdaCorePipelines o
 Studio owns the editable .gdshader and .wesl source, explicit Sprite or 2D Camera target, dependency fingerprint and component overrides. A Sprite WESL root supplies sprite(uv, tint). Its generated adapter uses transformed atlas UVs, bounded texture sampling and straight tint. The host baker validates both sprite layouts through SAGA. Camera roots supply effect(uv) and use the existing scene pass. Both formats produce the same target-specific assets.
 
 Only a successful explicit import publishes a validated project dependency. The scene viewport can temporarily resolve an unsaved program for a matching reference. Play and exported games load the saved .canvasmaterial or .cameraeffect and never need the host toolchain. See the [Studio shader guide](../../Editor/Documentation/ShaderEditor.md) and [authoring contract](../../specs/033-studio-godot-shaders/spec.md).
+
+## Synchronized macOS presentation
+
+AdaRender owns at most two color attachments per synchronized macOS window. Each acquisition reserves a slot. Render-ready slots enter the ordered SAGA bridge in acquisition order. An abandoned slot returns to the pool. Resize invalidates unsubmitted reservations and keeps submitted attachments until their tickets retire. Surface removal snapshots tickets after their queue-ordered submission and waits off the bridge so other windows can continue.
+
+Frames that can load prior window pixels reuse the last submitted slot. In a multi-window world, keep an unavailable window request pending while peers acquire their drawables. [The presentation design](../../specs/076-macos-metal-presentation/spec.md) defines the paired timing and image checks against the pinned SAGA baseline.
+
+The engine pins the [bounded native Metal presentation change](https://github.com/AdaEngine/SAGA/pull/23). SAGA accepts two pipelined presentations per device and uses two native drawables per attached macOS layer. The Ada backbuffer pool manages scene color ownership above that native queue.
