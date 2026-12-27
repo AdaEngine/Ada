@@ -515,6 +515,7 @@ extension RenderNodeLabel {
 
 extension RenderGraph.Label {
     package static let camera2D: RenderGraph.Label = "Scene 2D Render Graph"
+    package static let camera3D: RenderGraph.Label = "Scene 3D Render Graph"
 }
 
 @Component

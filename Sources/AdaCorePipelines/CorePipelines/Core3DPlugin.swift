@@ -251,7 +251,7 @@ public struct Core3DPlugin: Plugin, DeferredRenderSnapshotPlugin {
 
 public extension RenderGraph.Label {
     /// Render graph name.
-    static let main3D: RenderGraph.Label = "Scene 3D Render Graph"
+    static let main3D: RenderGraph.Label = .camera3D
 }
 
 public extension RenderNodeLabel {

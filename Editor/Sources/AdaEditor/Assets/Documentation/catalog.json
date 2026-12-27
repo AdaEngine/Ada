@@ -1232,9 +1232,13 @@
       },
       {
         "kind": "text",
-        "text": "• AdaEngine 1.1 release guides\n• Building Ada\n• Windowing and input\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Dynamic global illumination\n• Camera Look Presets\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• MetalFX Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• visionOS Immersive Rendering\n• Compile modular WESL shaders\n• Import a Godot sprite shader\n• Write a 2D camera post-effect",
+        "text": "• Gamepad Compatibility\n• AdaEngine 1.1 release guides\n• Building Ada\n• Windowing and input\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Dynamic global illumination\n• Camera Look Presets\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• MetalFX Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• visionOS Immersive Rendering\n• Compile modular WESL shaders\n• Import a Godot sprite shader\n• Write a 2D camera post-effect",
         "level": 0,
         "links": [
+          {
+            "title": "Gamepad Compatibility",
+            "destination": "https://docs.adaengine.org/adaengine/gamepadcompatibility/"
+          },
           {
             "title": "AdaEngine 1.1 release guides",
             "destination": "Release110Guides"
@@ -13130,6 +13134,24 @@
       {
         "kind": "text",
         "text": "Run Ada Studio with `python ada_tool.py run studio` after installing its\nnative distribution. It uses the same desktop backend selection as a game.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Synchronized presentation on macOS",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The default synchronized mode can render into a spare color buffer while SAGA\nMetal presents the previous frame. Ada submits frames in order and keeps at most\ntwo color buffers per window. If both are occupied, the window waits for a\nbuffer to become reusable. An extra BGRA8 buffer costs four bytes per physical\npixel and lets the renderer prepare one frame ahead of presentation. SAGA also\nbounds the native Metal drawable pool to two for each attached macOS layer.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A partial camera viewport, a camera that loads existing color, or a window\nwithout a full-frame camera can reuse the previous color buffer after it\nretires. This preserves existing pixels. The synchronized-latest mode follows\nits own presentation policy. The backend still paces delivery to the display.",
         "level": 0,
         "links": []
       },

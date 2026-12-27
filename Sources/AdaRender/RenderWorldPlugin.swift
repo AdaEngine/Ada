@@ -281,7 +281,9 @@ public func CreateWindowSurfaces(
     _ renderDevice: Res<RenderDeviceHandler>,
     _ renderInstance: Res<RenderEngineHandler>,
     _ primaryWindow: Res<PrimaryWindowId?>,
-    _ frameRequests: Res<WindowFrameRequests?>
+    _ frameRequests: Res<WindowFrameRequests?>,
+    _ cameras: Query<Camera, CameraRenderGraph>,
+    _ renderGraph: Res<RenderGraph?>
 ) async {
     surfaces.windows.removeAll()
     // Keep this system in the camera dependency graph, but never acquire host drawables offscreen.
@@ -295,6 +297,38 @@ public func CreateWindowSurfaces(
     do {
         let renderWindows = try await renderInstance.renderEngine.getRenderWindows()
         surfaces.wrappedValue.pendingFrameRequests.retainWindows(renderWindows.windows.values.lazy.map { $0.0 })
+        #if os(macOS) && SAGA_METAL && canImport(SAGACompiler)
+            let allowed = surfaces.wrappedValue.allowedWindowIDs
+            let hasOneWindow = renderWindows.windows.values.lazy.filter { allowed?.contains($0.0) != false }.prefix(2).count == 1
+            let primary = primaryWindow.wrappedValue?.windowId
+            let graph = renderGraph.wrappedValue
+            let hasCameraNode = graph?.nodes[.cameraRender]?.node is CameraRenderNode
+            var fullWindowWriters: Set<WindowID> = []
+            var historyReaders: Set<WindowID> = []
+            cameras.forEach { camera, cameraGraph in
+                guard camera.isActive, case let .window(ref) = camera.renderTarget else {
+                    return
+                }
+                let id: WindowID?
+                switch ref {
+                case .primary: id = primary
+                case let .windowId(windowID): id = windowID
+                }
+                guard let id else {
+                    return
+                }
+                let viewport = camera.viewport.rect
+                if hasCameraNode, (cameraGraph.subgraphLabel == .camera2D || cameraGraph.subgraphLabel == .camera3D),
+                    graph?.getSubgraph(by: cameraGraph.subgraphLabel)?.allowsDeferredSnapshots == true,
+                    viewport.width >= 1, viewport.height >= 1,
+                    camera.windowViewport == nil, viewport.origin == .zero,
+                    camera.postEffect == nil, !camera.clearFlags.contains(.loadExistingColor) {
+                    fullWindowWriters.insert(id)
+                } else {
+                    historyReaders.insert(id)
+                }
+            }
+        #endif
         for (windowId, _) in renderWindows.windows.values {
             if let allowed = surfaces.wrappedValue.allowedWindowIDs, !allowed.contains(windowId) {
                 continue
@@ -312,11 +346,25 @@ public func CreateWindowSurfaces(
                 } else {
                     .windowId(windowId)
                 }
-            #if ((os(macOS) && SAGA_METAL) || (SAGA_RENDER && SAGA_WEBGPU)) && canImport(SAGACompiler)
+            let drawable: (any Drawable)?
+            #if os(macOS) && SAGA_METAL && canImport(SAGACompiler)
+                if let swapchain = swapchain as? SAGASwapchain {
+                    // Draws that load the last frame must reuse its attachment.
+                    let preservingColor = !fullWindowWriters.contains(windowId) || historyReaders.contains(windowId)
+                    // In a multi-window world, keep a saturated window's request pending while peers draw.
+                    if !swapchain.window.usesBufferedPresentation || hasOneWindow {
+                        _ = await swapchain.window.pacePendingPresentation(preservingColor: preservingColor)
+                    }
+                    drawable = swapchain.getNextDrawable(preservingColor: preservingColor)
+                } else {
+                    drawable = swapchain.getNextDrawable(device)
+                }
+            #elseif SAGA_RENDER && SAGA_WEBGPU && canImport(SAGACompiler)
                 // Let simulation overlap the previous frame, without acquiring a busy backbuffer.
                 if let swapchain = swapchain as? SAGASwapchain {
                     _ = await swapchain.window.pacePendingPresentation()
                 }
+                drawable = swapchain.getNextDrawable(device)
             #elseif os(Windows) && SAGA_RENDER && SAGA_NATIVE && canImport(SAGACompiler)
                 // A full presentation queue is temporary backpressure. Skipping
                 // this camera would create a gap in the next frame's motion history.
@@ -327,8 +375,10 @@ public func CreateWindowSurfaces(
                    window.presentationMode == .uncapped {
                     _ = await window.pacePendingPresentation()
                 }
+                drawable = swapchain.getNextDrawable(device)
+            #else
+                drawable = swapchain.getNextDrawable(device)
             #endif
-            let drawable = swapchain.getNextDrawable(device)
             if drawable != nil { surfaces.wrappedValue.pendingFrameRequests.didAcquireDrawable(for: windowId) }
             surfaces.windows[ref] = WindowSurface(
                 swapchain: swapchain,

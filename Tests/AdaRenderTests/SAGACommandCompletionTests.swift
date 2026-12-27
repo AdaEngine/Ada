@@ -93,12 +93,17 @@
 
             @MainActor
             @Test
-            func metalWindowDoesNotQueueAnotherFrameWhilePresentationIsPending() async throws {
+            func metalWindowUsesSecondBackbufferWhilePresentationIsPending() async throws {
                 let backend = try SAGAMetalRenderBackend()
                 let windowID = WindowID()
                 let size = SizeInt(width: 16, height: 16)
                 let view = MTKView(frame: CGRect(x: 0, y: 0, width: 16, height: 16))
-                try backend.createWindow(windowID, for: view, size: size)
+                do {
+                    let mode = unsafe RenderEngine.presentationMode
+                    defer { unsafe RenderEngine.presentationMode = mode }
+                    unsafe RenderEngine.presentationMode = .synchronized
+                    try backend.createWindow(windowID, for: view, size: size)
+                }
                 let swapchain = try #require(backend.renderDevice.createSwapchain(from: windowID))
 
                 let release = BackendCompletion()
@@ -108,14 +113,23 @@
                 let drawable = try #require(swapchain.getNextDrawable(backend.renderDevice))
                 try drawable.present()
 
-                #expect(
-                    swapchain.getNextDrawable(backend.renderDevice) == nil,
-                    "Metal must apply backpressure while a window presentation is pending"
-                )
+                var spare = swapchain.getNextDrawable(backend.renderDevice)
+                let spareTexture = try #require(spare?.texture, "The second drawable must be available while the first present is pending")
+                #expect(spareTexture !== drawable.texture)
+                #expect(swapchain.getNextDrawable(backend.renderDevice) == nil)
+                spare = nil
+                let second = try #require(swapchain.getNextDrawable(backend.renderDevice))
+                #expect(second.texture === spareTexture, "Releasing an unsubmitted drawable returns its reservation")
+                try second.present()
+                try backend.resizeWindow(windowID, newSize: SizeInt(width: 24, height: 20), scaleFactor: 1)
+                #expect(swapchain.getNextDrawable(backend.renderDevice) == nil, "Resize cannot hand out a third buffer while both slots are busy")
 
                 await release.finish(.success(()))
                 await backend.context.queue.drain()
-                #expect(swapchain.getNextDrawable(backend.renderDevice) != nil)
+                let resized = try #require(swapchain.getNextDrawable(backend.renderDevice))
+                #expect(resized.texture.size == SizeInt(width: 24, height: 20))
+                #expect(resized.texture !== drawable.texture)
+                #expect(resized.texture !== second.texture)
                 try backend.destroyWindow(windowID)
                 await backend.context.queue.drain()
             }
