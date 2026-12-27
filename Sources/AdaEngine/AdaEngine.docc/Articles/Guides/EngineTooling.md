@@ -336,6 +336,12 @@ ADAENGINE_PIXEL_PERFECT_SAGA_SMOKE=1 swift test --filter PixelPerfectMetalTests
 The window test requires a macOS desktop session with access to the Metal GPU. The renderer
 uses SAGA to compile linked WGSL to MSL and presents through the existing MetalKit views.
 
+In the default `.synchronized` mode on macOS, each window has two Ada color
+backbuffers and a separate pool of three native Metal drawables. Ada submits
+frames in order and waits for a reusable backbuffer when both are busy. SAGA
+acquires native drawables on a worker. An additional BGRA8 drawable uses four
+bytes per physical pixel before driver overhead.
+
 The full `script/validate_gpu.sh` run on macOS compares frames against
 `Tests/AdaEngineTests/GoldenFrames/saga-metal`. Vulkan runs use the `saga` directory,
 and archived Metal references use `metal`. The backend agreement test compares the

@@ -7,11 +7,13 @@
     import Foundation
     import Math
     import MetalKit
+    import QuartzCore
     import Testing
 
     private let sagaMetalWindowSmokeEnabled = ProcessInfo.processInfo.environment["ADAENGINE_SAGA_METAL_WINDOW_SMOKE"] == "1"
 
     @MainActor
+    @Suite(.serialized)
     struct SAGAMetalWindowTests {
         @Test(.enabled(if: sagaMetalWindowSmokeEnabled))
         func idleOnDemandWindowSkipsRenderWorldWhileSimulationContinues() async throws {
@@ -147,6 +149,138 @@
             await backend.context.queue.drain()
             #expect(swapchain.getNextDrawable(device) == nil)
             #expect(backend.context.errorLog.all.isEmpty, "\(backend.context.errorLog.all)")
+        }
+
+        @Test(.enabled(if: sagaMetalWindowSmokeEnabled))
+        func synchronizedWindowsPresentDuringPeerResizeAndClose() async throws {
+            _ = NSApplication.shared
+            let screen = try #require(NSScreen.main)
+            let origin = screen.visibleFrame.origin
+            let originalSize = SizeInt(width: 320, height: 180)
+            let resized = SizeInt(width: 368, height: 208)
+            let backend = try SAGAMetalRenderBackend()
+            let first = try makeLoadedWindow(backend, origin: NSPoint(x: origin.x + 24, y: origin.y + 48), size: originalSize)
+            defer {
+                try? backend.destroyWindow(first.id)
+                first.host.close()
+            }
+            let peer = try makeLoadedWindow(backend, origin: NSPoint(x: origin.x + 432, y: origin.y + 48), size: originalSize)
+            defer {
+                try? backend.destroyWindow(peer.id)
+                peer.host.close()
+            }
+            let device = backend.renderDevice
+            let sampler = device.createSampler(from: SamplerDescriptor())
+
+            func submitLoad(_ window: LoadedWindow) throws -> Bool {
+                guard let drawable = window.swapchain.getNextDrawable(device) else {
+                    return false
+                }
+                let size = drawable.texture.size
+                let target = Texture2D(gpuTexture: drawable.texture, sampler: sampler, size: size)
+                let commands = device.createCommandQueue().makeCommandBuffer()
+                for pass in 0..<24 {
+                    commands.beginRenderPass(RenderPassDescriptor(colorAttachments: [
+                        .init(texture: target, operation: .init(loadAction: .clear, storeAction: .store), clearColor: pass.isMultiple(of: 2) ? .red : .blue)
+                    ])).endRenderPass()
+                }
+                commands.commit()
+                try drawable.present()
+                return true
+            }
+
+            func submitBothBackbuffers(_ window: LoadedWindow) throws {
+                try #require(try submitLoad(window))
+                try #require(try submitLoad(window))
+                #expect(window.swapchain.getNextDrawable(device) == nil)
+            }
+
+            func renderUntil(_ windows: [LoadedWindow], condition: () -> Bool) async throws {
+                for _ in 0..<120 where !condition() {
+                    for window in windows {
+                        _ = try submitLoad(window)
+                    }
+                    try await Task.sleep(for: .milliseconds(8))
+                }
+            }
+
+            try await renderUntil([first, peer]) { first.frames.sizes.count >= 4 && peer.frames.sizes.count >= 4 }
+            try #require(first.frames.sizes.count >= 4 && peer.frames.sizes.count >= 4, "Both windows must present under load")
+            await backend.context.queue.drain()
+
+            let beforeResize = peer.frames.sizes.count
+            try submitBothBackbuffers(first)
+            first.host.setContentSize(NSSize(width: resized.width, height: resized.height))
+            try backend.resizeWindow(first.id, newSize: resized, scaleFactor: 1)
+            try await renderUntil([first, peer]) { first.frames.sizes.contains(resized) && peer.frames.sizes.count >= beforeResize + 4 }
+            #expect(first.frames.sizes.contains(resized), "The resized window must reach the display")
+            #expect(first.layer.maximumDrawableCount == 3)
+            #expect(peer.frames.sizes.count >= beforeResize + 4, "The peer must keep presenting during resize")
+            await backend.context.queue.drain()
+
+            try submitBothBackbuffers(first)
+            try submitBothBackbuffers(peer)
+            let beforeClose = peer.frames.sizes.count
+            try backend.destroyWindow(first.id)
+            first.host.close()
+            #expect(first.swapchain.getNextDrawable(device) == nil)
+            try await renderUntil([peer]) { peer.frames.sizes.count >= beforeClose + 6 }
+            #expect(peer.frames.sizes.count >= beforeClose + 6, "The peer must keep presenting after close")
+            await backend.context.queue.drain()
+            #expect(first.layer.device == nil)
+            #expect(first.layer.maximumDrawableCount == 2)
+            #expect(peer.layer.maximumDrawableCount == 3)
+            #expect(backend.context.errorLog.all.isEmpty, "\(backend.context.errorLog.all)")
+
+            try backend.destroyWindow(peer.id)
+            await backend.context.queue.drain()
+            #expect(peer.layer.device == nil)
+            #expect(peer.layer.maximumDrawableCount == 2)
+        }
+
+        @MainActor
+        private final class DisplayedFrames {
+            var sizes: [SizeInt] = []
+        }
+
+        private struct LoadedWindow {
+            let id: WindowID
+            let host: NSWindow
+            let layer: CAMetalLayer
+            let swapchain: any Swapchain
+            let frames: DisplayedFrames
+        }
+
+        private func makeLoadedWindow(_ backend: SAGAMetalRenderBackend, origin: NSPoint, size: SizeInt) throws -> LoadedWindow {
+            let rect = NSRect(origin: origin, size: NSSize(width: size.width, height: size.height))
+            let view = MTKView(frame: rect, device: nil)
+            view.isPaused = true
+            let host = NSWindow(contentRect: rect, styleMask: [.titled], backing: .buffered, defer: false)
+            host.isReleasedWhenClosed = false
+            host.contentView = view
+            host.orderFrontRegardless()
+            let id = WindowID()
+            do {
+                let layer = try #require(view.layer as? CAMetalLayer)
+                layer.maximumDrawableCount = 2
+                let frames = DisplayedFrames()
+                let mode = unsafe RenderEngine.presentationMode
+                defer { unsafe RenderEngine.presentationMode = mode }
+                unsafe RenderEngine.presentationMode = .synchronized
+                try backend.createWindow(id, for: view, size: size) { frame in
+                    if frame.presentedTime > 0 {
+                        frames.sizes.append(SizeInt(width: Int(frame.width), height: Int(frame.height)))
+                    }
+                }
+                try backend.resizeWindow(id, newSize: size, scaleFactor: 1)
+                let swapchain = try #require(backend.renderDevice.createSwapchain(from: id))
+                #expect(layer.maximumDrawableCount == 3)
+                return LoadedWindow(id: id, host: host, layer: layer, swapchain: swapchain, frames: frames)
+            } catch {
+                try? backend.destroyWindow(id)
+                host.close()
+                throw error
+            }
         }
     }
 #endif

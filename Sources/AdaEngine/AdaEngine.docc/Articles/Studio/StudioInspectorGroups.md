@@ -4,6 +4,24 @@ On desktop, **Settings > General > Appearance > Tree size** adjusts the icon,
 label, and row sizes in the scene hierarchy and Project Navigator. Use
 **Larger sidebar icons** to adjust the two tool strips independently.
 
+## Open and edit component cards
+
+Select an object in the scene hierarchy. Each editable component has its own
+card under **Components** in the desktop Inspector. Select a header to open or
+close its properties. You can also focus a header with the keyboard and press
+Enter.
+
+For example, open **Transform**, then edit **Position** to move the object. Add
+a **UI Component** to see a purple header alongside the blue Transform header.
+Camera headers use green and physics headers use amber. The component name and
+disclosure icon remain visible when a card is closed or the panel gets narrower.
+
+A removable component has a trash button in its header. Hover over the button
+to see its action. Use the editor's undo command to recover a removed
+component.
+
+## Group exported fields
+
 Export groups are explicit authoring metadata. Field-name prefixes and nested
 serialization paths do not automatically create inspector sections.
 

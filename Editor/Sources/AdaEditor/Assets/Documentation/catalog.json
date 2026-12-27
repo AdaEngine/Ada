@@ -5308,7 +5308,7 @@
       },
       {
         "kind": "text",
-        "text": "1\\. In the UI Editor, declare a string input `title` under **Inputs & actions**,\n   with a preview default such as `Hello`.\n2\\. Select the Text, switch its `text` property to **Binding**, and select/type `title`.\n3\\. In the entity scene, attach the gameplay script and a **UI Component** to the\n   same entity. Choose the `.ui` file as the component source.\n4\\. Under **Script field bindings**, press **+ Binding**. Choose the UI input,\n   the attached script's identifier, and its exported field. Leave **Data context** empty.\n5\\. Save the entity scene and press Play. The UI Editor uses preview defaults;\n   gameplay fields are evaluated in Play mode.",
+        "text": "1\\. In the UI Editor, declare a string input `title` under **Inputs & actions**,\n   with a preview default such as `Hello`.\n2\\. Select the Text, switch its `text` property to **Binding**, and select/type `title`.\n3\\. In the entity scene, attach the gameplay script and a **UI Component** to the\n   same entity. Choose **.ui document** in **Source type** and select the resource\n   from **UI file**. The inspector shows the selected path and render mode.\n4\\. Under **Script field bindings**, find the `title` row and open its field selector.\n   Search for and select the attached script’s exported field. **Match by name**\n   fills empty rows with an unambiguous match. Leave **Data context** empty under\n   **Advanced**. Use **Not bound** in the field selector to clear a mapping.\n5\\. Save the entity scene and press Play. The UI Editor uses preview defaults;\n   gameplay fields are evaluated in Play mode.",
         "level": 0,
         "links": []
       },
@@ -5389,7 +5389,7 @@
       },
       {
         "kind": "text",
-        "text": "4\\. Under **Script action bindings** on the UI Component, add a binding for `addCoin`,\n   choose `game.coin-hud`, and select `addCoin` as the handler. Save the scene and press Play.",
+        "text": "4\\. Expand **Script actions** on the UI Component and add a binding for `addCoin`,\n   choose `game.coin-hud`, and select `addCoin` as the handler. Save the scene and press Play.",
         "level": 0,
         "links": []
       },
@@ -6872,6 +6872,36 @@
         "kind": "text",
         "text": "On desktop, **Settings > General > Appearance > Tree size** adjusts the icon,\nlabel, and row sizes in the scene hierarchy and Project Navigator. Use\n**Larger sidebar icons** to adjust the two tool strips independently.",
         "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Open and edit component cards",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Select an object in the scene hierarchy. Each editable component has its own\ncard under **Components** in the desktop Inspector. Select a header to open or\nclose its properties. You can also focus a header with the keyboard and press\nEnter.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For example, open **Transform**, then edit **Position** to move the object. Add\na **UI Component** to see a purple header alongside the blue Transform header.\nCamera headers use green and physics headers use amber. The component name and\ndisclosure icon remain visible when a card is closed or the panel gets narrower.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A removable component has a trash button in its header. Hover over the button\nto see its action. Use the editor's undo command to recover a removed\ncomponent.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Group exported fields",
+        "level": 2,
         "links": []
       },
       {

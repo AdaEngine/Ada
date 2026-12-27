@@ -100,6 +100,11 @@
                 let usesBufferedPresentation = presentationMode == .synchronized
                 let limitsQueuedPresentations = presentationMode == .synchronizedLatest
                 let waitsForPresentation = !usesBufferedPresentation && !limitsQueuedPresentations
+                if usesBufferedPresentation {
+                    // Allow two queued frames while the compositor still holds a drawable.
+                    // SAGA captured the host limit on attachment and restores it at detach.
+                    layer.maximumDrawableCount = 3
+                }
             #else
                 let usesBufferedPresentation = false
                 let limitsQueuedPresentations = false

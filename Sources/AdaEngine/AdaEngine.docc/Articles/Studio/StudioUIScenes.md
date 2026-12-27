@@ -63,9 +63,12 @@ while constructing a View. Custom control event callbacks use `inputs.perform`.
    with a preview default such as `Hello`.
 2. Select the Text, switch its `text` property to **Binding**, and select/type `title`.
 3. In the entity scene, attach the gameplay script and a **UI Component** to the
-   same entity. Choose the `.ui` file as the component source.
-4. Under **Script field bindings**, press **+ Binding**. Choose the UI input,
-   the attached script's identifier, and its exported field. Leave **Data context** empty.
+   same entity. Choose **.ui document** in **Source type** and select the resource
+   from **UI file**. The inspector shows the selected path and render mode.
+4. Under **Script field bindings**, find the `title` row and open its field selector.
+   Search for and select the attached script’s exported field. **Match by name**
+   fills empty rows with an unambiguous match. Leave **Data context** empty under
+   **Advanced**. Use **Not bound** in the field selector to clear a mapping.
 5. Save the entity scene and press Play. The UI Editor uses preview defaults;
    gameplay fields are evaluated in Play mode.
 
@@ -134,7 +137,7 @@ class CoinHUD {
 }
 ```
 
-4. Under **Script action bindings** on the UI Component, add a binding for `addCoin`,
+4. Expand **Script actions** on the UI Component and add a binding for `addCoin`,
    choose `game.coin-hud`, and select `addCoin` as the handler. Save the scene and press Play.
 
 Button activations are delivered in order after the scene applies any pending script field edits.

@@ -110,7 +110,11 @@ struct EditorScriptActionsView: View {
     }
 
     private var mappings: [String: UIScriptActionBinding]? {
-        try? JSONDecoder().decode([String: UIScriptActionBinding].self, from: Data((field.value.isEmpty ? "{}" : field.value).utf8))
+        Self.decodeMappings(field.value)
+    }
+
+    static func decodeMappings(_ value: String) -> [String: UIScriptActionBinding]? {
+        try? JSONDecoder().decode([String: UIScriptActionBinding].self, from: Data((value.isEmpty ? "{}" : value).utf8))
     }
 
     private func save(_ name: String, binding: UIScriptActionBinding?) {
