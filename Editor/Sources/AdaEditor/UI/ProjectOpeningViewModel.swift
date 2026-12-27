@@ -4,7 +4,6 @@
 //
 
 @_spi(AdaEngine) import AdaEngine
-import Foundation
 import Observation
 
 enum ProjectOpeningSection: String, CaseIterable, Equatable, Sendable {
@@ -20,7 +19,7 @@ enum ProjectOpeningSection: String, CaseIterable, Equatable, Sendable {
         switch self {
         case .projects: "\u{E2C7}"
         case .templates: "\u{E871}"
-        case .samples: "\u{E034}"
+        case .samples: "\u{E037}"
         }
     }
 }
@@ -98,7 +97,7 @@ final class ProjectOpeningViewModel {
             projectBeingRenamed = nil
             recentProjectError = nil
         } catch {
-            recentProjectError = "Could not rename project: \(error.localizedDescription)"
+            recentProjectError = L10n.text("Could not rename project: \(error.localizedDescription)")
         }
     }
 
@@ -115,7 +114,7 @@ final class ProjectOpeningViewModel {
             }
             recentProjectError = nil
         } catch {
-            recentProjectError = "Could not remove project: \(error.localizedDescription)"
+            recentProjectError = L10n.text("Could not remove project: \(error.localizedDescription)")
         }
     }
 
@@ -134,16 +133,8 @@ final class ProjectOpeningViewModel {
         Binding(get: { self.projectName }, set: { self.projectName = $0 })
     }
 
-    var projectLocationBinding: Binding<String> {
-        Binding(get: { self.projectLocation }, set: { self.projectLocation = $0 })
-    }
-
     var shouldCreateGitRepositoryBinding: Binding<Bool> {
         Binding(get: { self.shouldCreateGitRepository }, set: { self.shouldCreateGitRepository = $0 })
-    }
-
-    var existingProjectPathBinding: Binding<String> {
-        Binding(get: { self.existingProjectPath }, set: { self.existingProjectPath = $0 })
     }
 
     var existingProjectPathDisplayText: String {
@@ -172,15 +163,6 @@ final class ProjectOpeningViewModel {
 
     var detailProject: EditorProjectReference? {
         selectedProject
-    }
-
-    var validationSummary: String? {
-        validationDiagnostics.first.map { diagnostic in
-            if let fieldPath = diagnostic.fieldPath {
-                return "\(diagnostic.code) at \(fieldPath)"
-            }
-            return diagnostic.code
-        }
     }
 
     var hasValidProjectName: Bool {
@@ -337,7 +319,7 @@ final class ProjectOpeningViewModel {
         selectedProject = reference
         existingProjectPath = reference.path
         clearValidationDiagnostics()
-        statusMessage = "Ready to open \(reference.name)."
+        statusMessage = L10n.text("Ready to open \(reference.name).")
     }
 
     func createProject(openInEditor: Bool = false) {
@@ -361,7 +343,9 @@ final class ProjectOpeningViewModel {
                 statusMessage = L10n.text("Creating Lore repository…")
                 repositoryCreationTask = Task { [weak self] in
                     let result = await LoreRepositoryService().execute(.initializeRepository, projectURL: url)
-                    guard let self else { return }
+                    guard let self else {
+                        return
+                    }
                     self.isCreatingRepository = false
                     self.statusMessage = result.succeeded
                         ? L10n.text("Created project: \(createdProject.path)")
@@ -408,14 +392,6 @@ final class ProjectOpeningViewModel {
         openProject(at: ProjectOpenPicker.retainSecurityScopedAccess(to: url), openInEditor: true)
     }
 
-    func openSelectedProject() {
-        guard let project = detailProject else {
-            statusMessage = "Select a project first."
-            return
-        }
-        openProject(at: retainedProjectURL(for: project), openInEditor: true)
-    }
-
     func openRecentProject(_ reference: EditorProjectReference) {
         selectProject(reference)
         openProject(at: retainedProjectURL(for: reference), openInEditor: true)
@@ -441,7 +417,7 @@ final class ProjectOpeningViewModel {
 
     func setProjectLocation(_ url: URL) {
         projectLocation = url.standardizedFileURL.path
-        statusMessage = "Project location: \(projectLocationDisplayText)"
+        statusMessage = L10n.text("Project location: \(projectLocationDisplayText)")
     }
 
     func createBlankTemplateProject() {
@@ -479,12 +455,14 @@ final class ProjectOpeningViewModel {
 
     func lastOpenedText(for project: EditorProjectReference?) -> String {
         guard let project else {
-            return "Never"
+            return L10n.text("Never")
         }
+        let locale = Locale(identifier: EditorLocalization.shared.language.rawValue)
         #if canImport(Darwin)
+        Self.relativeDateFormatter.locale = locale
         return Self.relativeDateFormatter.localizedString(for: project.lastOpenedAt, relativeTo: Date())
         #else
-        return project.lastOpenedAt.formatted(date: .abbreviated, time: .shortened)
+        return project.lastOpenedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale))
         #endif
     }
 
@@ -497,10 +475,10 @@ final class ProjectOpeningViewModel {
         if let projectError = error as? ProjectSystemError {
             let diagnostic = ProjectOpeningDiagnostic(error: projectError)
             validationDiagnostics = [diagnostic]
-            statusMessage = "\(prefix): \(projectError.message) \(projectError.recoverySuggestion)"
+            statusMessage = "\(L10n.tr(prefix)): \(projectError.message) \(projectError.recoverySuggestion)"
         } else {
             validationDiagnostics = []
-            statusMessage = "\(prefix): \(error.localizedDescription)"
+            statusMessage = "\(L10n.tr(prefix)): \(error.localizedDescription)"
         }
         operationErrorMessage = statusMessage
     }
@@ -610,7 +588,7 @@ extension ProjectOpeningViewModel {
         case .cancelled:
             statusMessage = "Project location selection cancelled."
         case let .unavailable(message):
-            statusMessage = "Could not choose a project location: \(message)"
+            statusMessage = L10n.text("Could not choose a project location: \(message)")
         }
     }
 }

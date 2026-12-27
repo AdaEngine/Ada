@@ -21,8 +21,9 @@ struct ProjectLocationPickerTests {
         #expect(viewModel.projectLocation == rootURL.standardizedFileURL.path)
         #expect(viewModel.statusMessage.contains(rootURL.lastPathComponent))
 
-        viewModel.applyProjectLocationPickerResult(.unavailable("AdaEditor has no active window from which to open Files."))
-        #expect(viewModel.statusMessage == "Could not choose a project location: AdaEditor has no active window from which to open Files.")
+        let failure = "AdaEditor has no active window from which to open Files."
+        viewModel.applyProjectLocationPickerResult(.unavailable(failure))
+        #expect(viewModel.statusMessage == L10n.text("Could not choose a project location: \(failure)"))
 
         viewModel.applyProjectLocationPickerResult(.cancelled)
         #expect(viewModel.statusMessage == "Project location selection cancelled.")

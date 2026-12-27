@@ -9,6 +9,7 @@ struct EditorEnumField: View {
     var compact = false
     var leadingSymbol: String?
     @Environment(\.theme) private var theme
+    @Environment(\.userInterfaceIdiom) private var userInterfaceIdiom
 
     var body: some View {
         DropDown(selection: selection, options: cases.map { .init(label: label($0), value: $0) }, identifier: accessibilityID) {
@@ -38,7 +39,7 @@ struct EditorEnumField: View {
         #if IOS || VISIONOS || ANDROID
         44
         #else
-        AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 26 : 30
+        userInterfaceIdiom == .desktop ? (AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 26 : 30) : 44
         #endif
     }
 }

@@ -318,6 +318,8 @@ jobs:
             and index("Editor/Sources/AdaEditor/UI/Editor/EditorSceneViewportView.swift") != null
           ' "$paths" >/dev/null; then
             recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","EditorWindowLayoutScopeTests"]')
+          elif jq -e 'any(.[]; startswith("Editor/Sources/AdaEditor/UI/ProjectOpening") or . == "Editor/Sources/AdaEditor/UI/EditorExamplesView.swift")' "$paths" >/dev/null; then
+            recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","ProjectOpeningThemeTests|EditorExamplesUITests|ProjectLocationPickerTests"]')
           elif jq -e '
             map(select((startswith("Editor/Sources/") or startswith("Sources/") or startswith("Editor/WebUI/"))
                        and (endswith(".md") or contains(".docc/") or startswith("Editor/Sources/AdaEditor/Assets/Documentation/") | not)))
