@@ -12,3 +12,9 @@ Use the existing AdaTrace tracing facility for Ada presentation boundaries. Meas
 - Swift Testing coverage in AdaRenderTests and a real macOS Metal window probe.
 - The existing Windowing and input article, Studio's offline entry, and the durable macOS design.
 - Update the SAGA pin and the engine, Editor, and Perihelion lockfiles to the reviewed SAGA merge. Compare the combined result against the Ada-only measurements.
+
+## Native drawable follow-up
+
+Apply the synchronized macOS layer limit in `SAGAMetalRenderBackend.createWindow` after SAGA attaches the layer and before the Ada window is published. SAGA captures the original host limit on attachment and restores it on retirement. The SAGA revision and worker call remain the integration boundary. No lane or frame scheduling changes are required.
+
+Record Red and Green using the native-window assertions in `SAGACommandCompletionTests`. Exercise the `SAGAMetalWindowTests` suite with Metal API Validation, including a real two-window workload. Check the online engine tooling guide and verify consistency of the existing offline catalog. Obtain independent review.
