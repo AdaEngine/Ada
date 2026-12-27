@@ -2106,7 +2106,8 @@ extension EditorSceneViewportModel {
                 if isCSGBox, typeName == EditorBuiltInComponentType.transform, field.key == "scale" { displayed.label = "CSG Size" }
                 return EditorInspectorSidebarViewModel.ComponentField(typeName: typeName, field: displayed, value: field.displayValue(in: payload))
             },
-            canRemove: typeName != EditorBuiltInComponentType.transform
+            canRemove: typeName != EditorBuiltInComponentType.transform,
+            category: descriptor.category
         )
     }
 

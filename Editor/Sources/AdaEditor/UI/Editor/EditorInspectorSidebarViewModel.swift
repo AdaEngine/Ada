@@ -44,6 +44,7 @@ final class EditorInspectorSidebarViewModel {
         var displayName: String
         var fields: [ComponentField]
         var canRemove: Bool
+        var category: String?
     }
 
     struct ComponentField: Equatable {

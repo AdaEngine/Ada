@@ -126,15 +126,15 @@ extension EditorInspectorSidebarViewModel {
 
     func uiBindingIssue(input: String, mapping: UIScriptFieldBinding, typeName: String = EditorBuiltInComponentType.uiComponent) -> String? {
         if let name = uiFields(for: typeName).first(where: { $0.field.key == "contextName" })?.value, !name.isEmpty {
-            return "Clear Data context to use this entity's script fields."
+            return L10n.tr("Clear Data context to use this entity's script fields.")
         }
         guard let parameter = uiBindingInputs(for: typeName).first(where: { $0.name == input }) else {
-            return "UI input '\(input)' is missing. Declare it in the UI Designer."
+            return L10n.text("UI input '\(input)' is missing. Declare it in the UI Designer.")
         }
         guard let field = uiScriptFieldOptions.first(where: { $0.binding == mapping }) else {
-            return "Script or exported field is missing or unsupported. Select another field or unlink it."
+            return L10n.tr("Script or exported field is missing or unsupported. Select another field or unlink it.")
         }
-        return field.accepts(parameter.type) ? nil : "Input is \(parameter.type.rawValue); field is \(field.type.rawValue)."
+        return field.accepts(parameter.type) ? nil : L10n.text("Input type is \(parameter.type.rawValue), but the field type is \(field.type.rawValue).")
     }
 
     private func saveUIBindings(_ mappings: [String: UIScriptFieldBinding], typeName: String) {
