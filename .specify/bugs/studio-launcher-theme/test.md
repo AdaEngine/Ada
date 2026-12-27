@@ -13,6 +13,15 @@ commands at the default window size. The project form keeps its actions in
 view. Templates, loading, search results and errors use the same panel layout.
 The original clipped tooltip and overlapping Lore content did not recur.
 
+## Windows captures
+
+These 1024 × 700 frames use the test project list and sample catalog.
+The project form shows keyboard focus with Lore selected.
+
+| [New project in Russian](new-project-ru.png) | [Templates](templates-en.png) | [Samples](samples-en.png) |
+| --- | --- | --- |
+| ![New project with the name field focused](new-project-ru.png) | ![Available templates and project commands](templates-en.png) | ![Selected sample and download commands](samples-en.png) |
+
 ## Checks performed
 
 | Check | Command or action | Result | Observations |
