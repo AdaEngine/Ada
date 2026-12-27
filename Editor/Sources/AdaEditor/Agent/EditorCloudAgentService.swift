@@ -170,6 +170,16 @@ actor EditorCloudAgentService: EditorAgentServicing {
             : ""
         let prompt = policyHint + EditorAgentPromptContext.text(for: request)
         messages.append(["role": "user", "content": .string(selection.map { $0.guidance + "\n\n" + prompt } ?? prompt)])
+        var reminder = "Current request: " + String(request.prompt.prefix(4000))
+        if host == .desktop, request.mode == .build, bindings["editor_play_run_scenario"] != nil {
+            let scenario = selection == nil ? "editor_play_run_scenario" : "editor_play/run_scenario"
+            reminder = """
+                When building gameplay, preserve the requested challenge and simple controls. With permission, use \(scenario) with timed inputs in seconds.
+                Use watch and snapshots to compare a missed action with success, then restart and try a second round where applicable.
+                Recheck after repairs. Tell the creator what changed, failed or remains unchecked in their language.
+                \(reminder)
+                """
+        }
         for _ in 0..<40 {
             try Task.checkCancellation()
             while messages.count > 2, try JSONEncoder().encode(messages).count > 90_000 {
@@ -179,7 +189,7 @@ actor EditorCloudAgentService: EditorAgentServicing {
             var input: EditorCloudValue = [
                 "operationID": .string(UUID().uuidString), "providerID": "openrouter", "model": "qwen/qwen3-coder-next",
                 "billingMode": "ada", "mode": planning ? "plan" : "build", "tools": .array(definitions),
-                "messages": .array(messages + [["role": "user", "content": .string("Current request: " + String(request.prompt.prefix(4000)))]]),
+                "messages": .array(messages + [["role": "user", "content": .string(reminder)]]),
             ]
             if let version {
                 input["toolContract"] = .integer(Int64(version))

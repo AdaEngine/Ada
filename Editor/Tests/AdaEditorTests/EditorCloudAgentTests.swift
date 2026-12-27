@@ -89,6 +89,44 @@ struct EditorCloudAgentTests {
         #expect(await approvals.value == (mode == .build ? 1 : 0))
         #expect(await executions.value == (mode == .build ? 1 : 0))
     }
+
+    @Test func gameplayChecksUseTheAdvertisedDesktopScenarioOnlyInBuild() async throws {
+        let scenario = EditorCloudAgentTool(
+            name: "editor_play_run_scenario",
+            definition: ["type": "function"],
+            readOnly: false,
+            invoke: { _ in
+                Issue.record("Guidance must not execute a tool")
+                return ""
+            }
+        )
+        for (host, mode, available, grouped) in [
+            (EditorCloudToolCatalog.Host.desktop, EditorAgentChatMode.build, true, true),
+            (.desktop, .build, true, false), (.desktop, .build, false, true),
+            (.desktop, .ask, true, true), (.desktop, .plan, true, false), (.mobile, .build, true, true)
+        ] {
+            let service = EditorCloudAgentService(
+                host: host,
+                connectionFactory: {
+                    EditorCloudAIConnection(toolContract: grouped ? 2 : nil) { input, receive in
+                        let reminder = try #require(input["messages"].array.last?["content"].string)
+                        #expect(reminder.contains("Create a game"))
+                        let enabled = host == .desktop && mode == .build && available
+                        #expect(reminder.contains("second round") == enabled)
+                        if enabled {
+                            #expect(reminder.contains(grouped ? "editor_play/run_scenario" : "editor_play_run_scenario"))
+                            #expect(reminder.contains("watch"))
+                        }
+                        try await receive(["type": "text", "text": "Done"])
+                        try await receive(["type": "complete"])
+                    }
+                },
+                toolsFactory: { _ in available ? [scenario] : [] }
+            )
+            _ = try await service.send(request(mode: mode), onEvent: { _ in }, onProjectFileChanged: { _ in })
+        }
+    }
+
     @Test func toolExecutionWaitsForPermissionAndUsesAnotherMeteredCall() async throws {
         let gateway = Gateway()
         let count = Counter()
