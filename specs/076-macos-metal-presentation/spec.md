@@ -1,6 +1,6 @@
 # Reduce synchronized Metal window backpressure
 
-- **Status**: Draft for approval
+- **Status**: Original implementation shipped in #330. The native drawable follow-up has been approved.
 - **Issue**: [Ada #321](https://github.com/AdaEngine/Ada/issues/321)
 - **Companion**: [SAGA #20](https://github.com/AdaEngine/SAGA/issues/20)
 - **Baseline**: Ada `fc9038bab` and SAGA `059599562`. The latter is both Ada's current pin and SAGA's current main revision at intake.
@@ -44,3 +44,11 @@ Both modes acquired all sampled drawables. Per-run display callbacks numbered 14
 ## User documentation
 
 Update [Windowing and input](../../Sources/AdaEngine/AdaEngine.docc/Articles/Developers/WindowingAndInput.md) to explain bounded synchronized macOS presentation, its ownership and latency trade-off, and the distinction from synchronized-latest. Keep the existing guide navigation and verify the corresponding offline Studio catalog entry.
+
+## Follow-up after the SAGA worker acquisition update
+
+The SAGA revision integrated by Ada #332 acquires native Metal drawables on a worker. With two native drawables, the paired macOS probe reproduced Ada-side acquisition waits even with two Ada backbuffers. With three native drawables, the same worker path reduced the median Ada acquisition wait from 5.10 ms to 0.03 ms in the lightweight display-linked fixture. The 8- and 96-sprite scene fixtures also improved event-delivery-to-display p95 while the main-actor heartbeat remained near 3 ms. These measurements use synthetic AppKit input and native display timestamps.
+
+For macOS `.synchronized` windows, keep two FIFO Ada color backbuffers and configure three native drawables on the attached `CAMetalLayer`. Acquire the native drawable on SAGA's worker. The two Ada leases, bounded device queue, and native drawable pool represent distinct ownership constraints. The extra system drawable can require about 3.5 MiB of raw BGRA8 storage at 1280 × 720 before driver overhead. `.synchronizedLatest` and the other Apple platforms use their existing surface configuration.
+
+Validate the layer limit through the actual backend, across resize and after surface retirement restores the host setting. Exercise two visible Metal windows with repeated rendering, resize one while frames are pending, close it while work is outstanding, and verify that the other keeps presenting. Check prior color and layer teardown with the existing Metal test suites. Document this follow-up in the SAGA Metal section of the online engine tooling guide and in the durable SAGA design.

@@ -59,4 +59,4 @@ AdaRender owns at most two color attachments per synchronized macOS window. Each
 
 Frames that can load prior window pixels reuse the last submitted slot. In a multi-window world, keep an unavailable window request pending while peers acquire their drawables. [The presentation design](../../specs/076-macos-metal-presentation/spec.md) defines the paired timing and image checks against the pinned SAGA baseline.
 
-The engine pins the [bounded native Metal presentation change](https://github.com/AdaEngine/SAGA/pull/23). SAGA accepts two pipelined presentations per device and uses two native drawables per attached macOS layer. The Ada backbuffer pool manages scene color ownership above that native queue.
+SAGA accepts two pipelined presentations per device and [acquires native macOS drawables on a worker](https://github.com/AdaEngine/SAGA/pull/24). Ada configures three native drawables for each synchronized surface after SAGA attaches the layer and before the window can submit work. SAGA captures the host drawable count at attachment and restores it at detach. The two Ada backbuffers manage scene color ownership independently of the native drawable pool.

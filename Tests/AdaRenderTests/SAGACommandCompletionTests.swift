@@ -14,6 +14,7 @@
 
     #if os(macOS)
         import MetalKit
+        import QuartzCore
     #endif
 
     #if SAGA_METAL_NATIVE_PASS && os(macOS)
@@ -98,12 +99,15 @@
                 let windowID = WindowID()
                 let size = SizeInt(width: 16, height: 16)
                 let view = MTKView(frame: CGRect(x: 0, y: 0, width: 16, height: 16))
+                let layer = try #require(view.layer as? CAMetalLayer)
+                layer.maximumDrawableCount = 2
                 do {
                     let mode = unsafe RenderEngine.presentationMode
                     defer { unsafe RenderEngine.presentationMode = mode }
                     unsafe RenderEngine.presentationMode = .synchronized
                     try backend.createWindow(windowID, for: view, size: size)
                 }
+                #expect(layer.maximumDrawableCount == 3, "Synchronized windows need three native drawables")
                 let swapchain = try #require(backend.renderDevice.createSwapchain(from: windowID))
 
                 let release = BackendCompletion()
@@ -130,8 +134,10 @@
                 #expect(resized.texture.size == SizeInt(width: 24, height: 20))
                 #expect(resized.texture !== drawable.texture)
                 #expect(resized.texture !== second.texture)
+                #expect(layer.maximumDrawableCount == 3)
                 try backend.destroyWindow(windowID)
                 await backend.context.queue.drain()
+                #expect(layer.maximumDrawableCount == 2, "Retirement restores the host drawable count")
             }
 
             @MainActor
@@ -147,6 +153,8 @@
                     unsafe RenderEngine.presentationMode = .synchronizedLatest
                     try backend.createWindow(windowID, for: view, size: size)
                 }
+                let layer = try #require(view.layer as? CAMetalLayer)
+                #expect(layer.maximumDrawableCount == 2)
                 let swapchain = try #require(backend.renderDevice.createSwapchain(from: windowID))
                 let release = BackendCompletion()
                 backend.context.queue.enqueueCleanup {
@@ -596,7 +604,10 @@
         private let presentations = Mutex(0)
 
         var isRetired: Bool { retired.withLock { $0 } }
-        var presentationCount: Int { presentations.withLock { $0 } }
+
+        #if os(Windows)
+            var presentationCount: Int { presentations.withLock { $0 } }
+        #endif
 
         init(capabilities: DeviceCapabilities) {
             self.capabilities = capabilities
