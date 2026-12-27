@@ -1,50 +1,65 @@
 @_spi(AdaEngine) import AdaEngine
-import Foundation
 
 struct ProjectOpeningRenameDialog: View {
     let viewModel: ProjectOpeningViewModel
+    @Environment(\.theme) private var theme
+    @Environment(\.viewProxy) private var viewProxy
+
+    private var hasName: Bool {
+        !viewModel.renamedProjectName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     var body: some View {
+        let colors = theme.editorColors
+        let shape = RoundedRectangleShape(cornerRadius: AdaEngineStyleLayoutSpec.workspaceControlRadius)
         ZStack(anchor: .center) {
             Color.black.opacity(0.54)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 12) {
                 Text(L10n.text("Rename Project"))
-                    .font(.system(size: 18))
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(colors.text)
                 Text(L10n.text("Choose a display name. The project folder stays in its current location."))
                     .font(.system(size: 12))
-                    .foregroundColor(AdaColorPalette.muted)
-                TextField(L10n.text("Project name"), text: viewModel.renamedProjectNameBinding)
-                    .textFieldStyle(PlainTextFieldStyle())
-                    .font(.system(size: 14))
-                    .padding(.horizontal, 8)
-                    .frame(height: 36)
-                    .background(RoundedRectangleShape(cornerRadius: 6).fill(AdaColorPalette.input))
-                    .accessibilityIdentifier("AdaEditor.Launcher.Rename.Name")
-                if let error = viewModel.recentProjectError {
-                    Text(error)
+                    .foregroundColor(colors.muted)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(L10n.text("Project name"))
                         .font(.system(size: 12))
-                        .foregroundColor(AdaColorPalette.accentOrange)
+                        .foregroundColor(colors.text)
+                    ProjectOpeningTextField(
+                        label: L10n.text("Project name"),
+                        placeholder: L10n.text("Project name"),
+                        text: viewModel.renamedProjectNameBinding,
+                        invalid: !hasName || viewModel.recentProjectError != nil,
+                        onSubmit: save
+                    )
+                    .accessibilityIdentifier("AdaEditor.Launcher.Rename.Name")
                 }
-                actions
+                if let error = viewModel.recentProjectError {
+                    Text(verbatim: error)
+                        .font(.system(size: 12))
+                        .foregroundColor(colors.controlDestructive)
+                }
+                HStack(spacing: ProjectOpeningLayout.actionButtonSpacing) {
+                    Spacer(minLength: 0)
+                    ProjectOpeningButton(title: L10n.text("Cancel"), action: viewModel.cancelRenamingProject)
+                        .accessibilityIdentifier("AdaEditor.Launcher.Rename.Cancel")
+                    ProjectOpeningButton(title: L10n.text("Rename"), prominent: true, action: save)
+                        .disabled(!hasName)
+                        .accessibilityIdentifier("AdaEditor.Launcher.Rename.Save")
+                }
             }
-            .foregroundColor(.white)
-            .padding(.all, 24)
-            .frame(width: 420)
-            .background(RoundedRectangleShape(cornerRadius: 12).fill(AdaColorPalette.window))
+            .padding(20)
+            .frame(maxWidth: 420)
+            .background(shape.fill(colors.surface))
+            .overlay { shape.stroke(colors.border, lineWidth: 1).allowsHitTesting(false) }
             .accessibilityIdentifier("AdaEditor.Launcher.Rename.Dialog")
         }
+        .keyboardShortcuts([KeyboardShortcutAction(.escape, action: viewModel.cancelRenamingProject)])
+        .onAppear { viewProxy.focusFirstControl() }
     }
 
-    private var actions: some View {
-        HStack(spacing: 16) {
-            Spacer()
-            Button(L10n.text("Cancel")) { viewModel.cancelRenamingProject() }
-                .accessibilityIdentifier("AdaEditor.Launcher.Rename.Cancel")
-            Button(L10n.text("Rename")) { viewModel.renameRecentProject() }
-                .disabled(viewModel.renamedProjectName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityIdentifier("AdaEditor.Launcher.Rename.Save")
-        }
-        .font(.system(size: 14))
+    private func save() {
+        if hasName { viewModel.renameRecentProject() }
     }
 }

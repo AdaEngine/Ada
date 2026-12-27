@@ -9,7 +9,20 @@ pause, change game speed, and inspect live objects.
 
 ## Open or create a project
 
-Use **Create new project** on the welcome screen, or choose **File > Open Project** to open an existing project. AdaScript projects use `.ada` source files. Projects with native Swift code also use Swift Package Manager.
+On the desktop welcome screen, open **Projects** and search **Recent Projects**
+by name or folder path. When two projects share a name, check the path under
+each one. If you moved a project, choose **Open Existing Package** and select
+its new folder or `.adaproject` package. You can also use **File > Open Project**.
+
+Choose **Create new project** to start from scratch, or open **Templates**
+and select a project type. AdaScript projects use `.ada` source files.
+Projects with native Swift code also use Swift Package Manager. Enter a
+name and choose the parent folder with **Browse…**. Select **Create Project**
+to create the project inside that folder.
+
+To try a sample, open **Samples** and search by title or tag. Select a result
+to read its description, then choose **Download example** and pick a folder.
+Studio opens an editable copy there.
 
 In the browser, [Ada Studio Web](doc:StudioWeb) explains how to walk, run, and customize the Playground 3D starter, and how to watch Ada AI edit your level.
 
