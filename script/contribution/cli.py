@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-from . import adapters, hooks, spec_kit, workflow
+from . import adapters, diagnostics, hooks, preflight, spec_kit, workflow
 from .execution import execute, tool_state, write_json
 from .evidence import find_full_report
 from .profiles import build_checks, select_profiles
@@ -21,7 +21,8 @@ def parser():
     result = argparse.ArgumentParser(description=__doc__)
     result.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     commands = result.add_subparsers(dest="command", required=True)
-    for name in ("init", "approve-design", "plan", "run", "verify", "tdd", "explain-tdd", "record-review", "snapshot", "check", "scope", "documentation"):
+    for name in ("init", "approve-design", "plan", "preflight", "run", "verify", "tdd", "explain-tdd",
+                 "record-review", "snapshot", "check", "scope", "documentation"):
         command = commands.add_parser(name)
         command.add_argument("--task", default="current")
         if name in ("init", "plan", "check"):
@@ -46,6 +47,9 @@ def parser():
                                  default="done" if name == "verify" else "review")
         if name in ("plan", "run", "check"):
             command.add_argument("--quick", action="store_true")
+        if name == "preflight":
+            command.set_defaults(quick=False)
+        if name in ("plan", "preflight", "run", "check"):
             command.add_argument("--runtime-command", type=json.loads)
             command.add_argument("--platform-command", type=json.loads)
             command.add_argument("--dependency-command", type=json.loads)
@@ -71,6 +75,9 @@ def parser():
             command.add_argument("--test-files", nargs="+", required=True)
             command.add_argument("--expected", default="")
             command.add_argument("--reason", default="")
+    preview = commands.add_parser("diagnostics", help="Show a bounded preview of a retained check log")
+    preview.add_argument("--report", type=Path, required=True)
+    preview.add_argument("--check", required=True)
     kit = commands.add_parser("spec-kit", help="Apply Ada workflow gates to a Spec Kit work item")
     kit.add_argument("action", choices=("path", "start", "draft", "plan", "analysis-inputs", "record-analysis", "code",
                                         "check-design", "check-plan", "review", "done"))
@@ -121,9 +128,7 @@ def checks_for(root, paths, config, directory, args):
                         dependency_command=command_vector(args.dependency_command))
 
 
-def run_checks(root, paths, config, directory, args, stage="review", purpose="complete"):
-    directory.mkdir(parents=True, exist_ok=True)
-    write_json(directory / "paths.json", paths)
+def run_checks(root, paths, config, directory, args, stage="review", purpose="complete", check_readiness=False):
     before = snapshot(root)
     before_tools = tool_state()
     checks = checks_for(root, paths, config, directory, args)
@@ -135,6 +140,10 @@ def run_checks(root, paths, config, directory, args, stage="review", purpose="co
         checks = [check for check in checks if check.name.startswith("python-tests")]
     if stage != "review":
         checks = [check for check in checks if check.name == "content"]
+    if check_readiness and not preflight.print_readiness(root, checks):
+        return None
+    directory.mkdir(parents=True, exist_ok=True)
+    write_json(directory / "paths.json", paths)
     results = []
     for check in checks:
         result = execute(check, root, directory)
@@ -150,6 +159,9 @@ def run_checks(root, paths, config, directory, args, stage="review", purpose="co
         report["checks"].append({"name": "input-freshness", "status": "blocked", "reason": "Inputs changed during validation"})
     write_json(directory / "report.json", report)
     print("Report: " + str(directory / "report.json"))
+    if check_readiness and any(item["status"] in ("failed", "blocked") and item.get("log")
+                               and item["category"] != "security" for item in results):
+        print("Log preview: python script/check_contribution.py diagnostics --report <report-path> --check <check-id>")
     return report
 
 
@@ -230,6 +242,9 @@ def main(argv=None):
     try:
         if args.command == "adapter":
             return adapters.main(root, args.action, args.files_from, args.logs)
+        if args.command == "diagnostics":
+            print(diagnostics.preview(root, args.report, args.check))
+            return 0
         config = json.loads((root / ".agents/validation.json").read_text(encoding="utf-8"))
         if config.get("version") != 1:
             raise ValueError("Unsupported validation configuration version")
@@ -296,14 +311,17 @@ def main(argv=None):
             print("Verified " + args.stage + " evidence; this is not proof of hosted branch protection")
         else:
             state = None
-            if args.command == "run":
+            if args.command in ("preflight", "run"):
                 state = workflow.load_task(root, args.task)
-                workflow.gate(root, state, args.stage)
+                workflow.gate(root, state, getattr(args, "stage", "review"))
                 paths = state["paths"]
             else:
                 paths = input_paths(args, root)
             directory = (workflow.task_directory(root, args.task) if state else
                          root / ".build-tools/contribution/checks" / str(time.time_ns()))
+            if args.command == "preflight":
+                checks = checks_for(root, paths, config, directory, args)
+                return 0 if preflight.print_readiness(root, checks, inventory=True) else 2
             if args.command == "plan":
                 checks = checks_for(root, paths, config, directory, args)
                 if args.publication:
@@ -314,8 +332,11 @@ def main(argv=None):
                 delegated = getattr(args, "delegate_host_suites", False)
                 purpose = ("publication" if publication else "delegated" if delegated
                            else "suites" if getattr(args, "suites_only", False) else "complete")
+                check_readiness = args.command == "run" and args.stage == "review" and not args.quick
                 report = run_checks(root, paths, config, directory, args, args.stage if state else "review",
-                                    purpose=purpose)
+                                    purpose=purpose, check_readiness=check_readiness)
+                if report is None:
+                    return 2
                 if state:
                     report["task_fingerprint"] = workflow.evidence_hash(state)
                     write_json(directory / "report.json", report)
