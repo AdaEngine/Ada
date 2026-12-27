@@ -95,6 +95,12 @@ and `editor_script_tests`. Wait for the viewport to load before requesting a
 test. Report checks and actual values from the tested revision. Use Stop on an
 active run and rerun after saving or applying a gameplay edit.
 
+A fresh quest with scenario support checks a specific action and reset on
+the current revision. Read `playCheck` for the action and any failed
+assertions. A busy Player or stale result leaves the check unverified.
+The fallback W check only demonstrates movement. For other games, use
+the actual controls, try a miss and a success, then restart and act again.
+
 While a build is active in a 3D project, committed agent scene edits schedule
 edit frames during the turn. The projected status uses editor viewport bounds
 for the latest accepted revision and falls back to fixed placement while the
