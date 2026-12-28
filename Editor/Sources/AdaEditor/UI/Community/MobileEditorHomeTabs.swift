@@ -22,7 +22,9 @@ struct MobileEditorHomeTabs<Studio: View>: View {
     }
 
     private var resolvedServer: URL {
-        if let server { return server }
+        if let server {
+            return server
+        }
         let address = EditorCloudConfiguration.server(
             environment: ProcessInfo.processInfo.environment["ADA_CLOUD_API_URL"],
             saved: UserDefaults.standard.string(forKey: "AdaEditor.cloud.server"),
@@ -45,37 +47,24 @@ struct MobileEditorHomeTabs<Studio: View>: View {
             }
         }
         .tabViewPosition(.automatic)
-        .tabViewStyle(MobileEditorHomeTabStyle(
-            showsTabBar: showsTabBar,
-            style: LiquidGlassTabBarStyle(
+        .tabViewStyle(MobileEditorNavigation(
+            sideStyle: LiquidGlassTabBarStyle(
                 backgroundColor: theme.editorColors.surface.opacity(0.12),
                 borderColor: theme.editorColors.border,
                 selectedColor: theme.editorColors.text,
                 unselectedColor: theme.editorColors.muted,
-                symbols: ["Studio": "\u{E86F}", "Community": "\u{E80B}"],
+                symbols: [L10n.text("Studio"): "\u{E871}", L10n.text("Community"): "\u{E80B}"],
                 symbolFont: AdaEditorMaterialSymbolFont.font(size: 22),
                 labelFont: .system(size: 11),
                 bottomPadding: 6,
-                reservesSideSpaceForContent: false
-            )
+                reservesSideSpaceForContent: false,
+                sideControlsClearance: 172
+            ),
+            showsTabBar: showsTabBar
         ))
         .background(theme.editorColors.background.ignoresSafeArea())
         .onChange(of: selection) { _, tab in
             UserDefaults.standard.set(tab.rawValue, forKey: "AdaEditor.mobile.homeTab")
-        }
-    }
-}
-
-/// Keep cached tab content and its navigation alive while workspace controls take over.
-private struct MobileEditorHomeTabStyle: TabViewStyle {
-    let showsTabBar: Bool
-    let style: LiquidGlassTabBarStyle
-
-    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
-        if showsTabBar {
-            style.makeBody(configuration: configuration)
-        } else {
-            configuration.content
         }
     }
 }

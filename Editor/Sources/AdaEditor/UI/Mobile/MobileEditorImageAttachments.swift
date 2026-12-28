@@ -1,4 +1,5 @@
-import AdaEngine
+import AdaRender
+import AdaUI
 import Foundation
 
 #if canImport(CoreGraphics) && canImport(ImageIO)
@@ -71,6 +72,7 @@ enum EditorImageAttachment {
 }
 
 #if os(iOS)
+    import AdaUtils
     import UIKit
 
     @MainActor
@@ -110,55 +112,54 @@ enum EditorImageAttachment {
 
 #endif
 
-#if os(iOS) || os(Android)
-    struct MobileEditorAttachmentPreviews: View {
-        @Environment(\.theme) private var theme
-        let urls: [URL]
-        var remove: ((URL) -> Void)?
+struct MobileEditorAttachmentPreviews: View {
+    @Environment(\.theme) private var theme
+    let urls: [URL]
+    var remove: ((URL) -> Void)?
 
-        var body: some View {
-            ScrollView(.horizontal, showsIndicators: true) {
-                HStack(spacing: 8) {
-                    ForEach(urls, id: \.path) { url in
-                        ZStack(anchor: .topTrailing) {
-                            MobileEditorAttachmentThumbnail(url: url)
-                            if let remove {
-                                Button {
-                                    remove(url)
-                                } label: {
-                                    Text("\u{E5CD}").font(AdaEditorMaterialSymbolFont.font(size: 16))
-                                        .foregroundColor(theme.editorColors.text)
-                                        .frame(width: 26, height: 26)
-                                        .background(Circle().fill(theme.editorColors.surface))
-                                }
-                                .accessibilityIdentifier("AdaEditor.Mobile.RemoveAttachment.\(url.lastPathComponent)")
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: true) {
+            HStack(spacing: 8) {
+                ForEach(urls, id: \.path) { url in
+                    ZStack(anchor: .topTrailing) {
+                        MobileEditorAttachmentThumbnail(url: url)
+                        if let remove {
+                            Button {
+                                remove(url)
+                            } label: {
+                                Text("\u{E5CD}").font(AdaEditorMaterialSymbolFont.font(size: 16))
+                                    .foregroundColor(theme.editorColors.text)
+                                    .frame(width: 44, height: 44)
+                                    .background(Circle().fill(theme.editorColors.surface))
                             }
+                            .accessibilityLabel(L10n.text("Remove attachment"))
+                            .accessibilityIdentifier("AdaEditor.Mobile.RemoveAttachment.\(url.lastPathComponent)")
                         }
                     }
                 }
             }
-            .frame(height: 76)
-            .accessibilityIdentifier("AdaEditor.Mobile.AttachmentPreviews")
         }
+        .frame(height: 76)
+        .accessibilityIdentifier("AdaEditor.Mobile.AttachmentPreviews")
     }
+}
 
-    private struct MobileEditorAttachmentThumbnail: View {
-        @Environment(\.theme) private var theme
-        @State private var image: Image?
-        let url: URL
-        var body: some View {
-            Group {
-                if let image {
-                    image.resizable().scaledToFit()
-                } else {
-                    Text(url.lastPathComponent).font(MobileEditorFont.font(size: 11)).lineLimit(2)
-                }
+private struct MobileEditorAttachmentThumbnail: View {
+    @Environment(\.theme) private var theme
+    @State private var image: Image?
+    let url: URL
+    var body: some View {
+        Group {
+            if let image {
+                image.resizable().scaledToFit()
+            } else {
+                Text(url.lastPathComponent).font(MobileEditorFont.font(size: 11)).lineLimit(2)
             }
-            .frame(width: 80, height: 72)
-            .background(theme.editorColors.background)
-            .mask(RoundedRectangleShape(cornerRadius: 8))
-            .accessibilityIdentifier("AdaEditor.Mobile.AttachmentImage.\(url.lastPathComponent)")
-            .onAppear { image = EditorImageAttachment.thumbnail(at: url) }
         }
+        .frame(width: 80, height: 72)
+        .background(theme.editorColors.background)
+        .mask(RoundedRectangleShape(cornerRadius: 8))
+        .accessibilityIdentifier("AdaEditor.Mobile.AttachmentImage.\(url.lastPathComponent)")
+        .onAppear { image = EditorImageAttachment.thumbnail(at: url) }
     }
-#endif
+}

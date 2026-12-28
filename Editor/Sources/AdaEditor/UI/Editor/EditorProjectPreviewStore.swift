@@ -1,7 +1,6 @@
 import AdaEngine
 import Foundation
 #if canImport(CoreGraphics) && canImport(ImageIO)
-import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
 #endif
@@ -72,6 +71,8 @@ struct EditorProjectPreviewStore: Sendable {
 /// Reads only completed GPU frames; PNG encoding and disk writes run off the main actor.
 @MainActor
 final class EditorProjectPreviewCapture {
+    let label = "mobile-game-\(UUID().uuidString)"
+    var isPreviewVisible = true
     private let store: EditorProjectPreviewStore
     private var lastCaptureTime: ContinuousClock.Instant?
     private var saveTask: Task<Void, Never>?
@@ -85,42 +86,43 @@ final class EditorProjectPreviewCapture {
         store = EditorProjectPreviewStore(projectURL: projectURL)
     }
 
-    func capture(_ texture: Texture2D) {
-        guard !isStopped else { return }
-        if let request = frameRequest {
-            let image = Image(texture: texture)
-            if !image.data.isEmpty {
-                frameRequest = nil
-                request(image)
-            }
-        }
-        guard !isStopped, saveTask == nil else {
+    func framePublished() {
+        guard isPreviewVisible, !isStopped, saveTask == nil else {
             return
         }
         let now = ContinuousClock.now
-        if let lastCaptureTime, now - lastCaptureTime < .seconds(10) {
+        let saveCover = lastCaptureTime.map { now - $0 >= .seconds(10) } ?? true
+        let requestID = frameRequestID
+        guard saveCover || requestID != nil, let source = SceneViewFrameRegistry.latest(label: label) else {
             return
         }
-        lastCaptureTime = now
-        let image = Image(texture: texture)
-        guard !image.data.isEmpty else {
-            return
-        }
-        saveTask = Task { [weak self, store] in
+        if saveCover { lastCaptureTime = now }
+        let sequence = max(0, source.frameSequence - 1)
+        // SceneView owns the texture until its asynchronous SAGA readback completes.
+        saveTask = Task { @MainActor [weak self, store] in
             defer { self?.saveTask = nil }
             do {
-                try await store.save(image)
+                let frame = try await source.captureFrame(after: sequence, maxDimension: requestID == nil ? 640 : nil)
+                guard let self, !self.isStopped, !Task.isCancelled, source.isAlive,
+                      SceneViewFrameRegistry.latest(label: self.label) === source else {
+                    return
+                }
+                if let requestID, requestID == self.frameRequestID, let request = self.frameRequest {
+                    self.frameRequest = nil
+                    request(frame.image)
+                    if self.frameRequestID == requestID { self.frameRequestID = nil }
+                }
+                if saveCover { try await store.save(frame.image) }
             } catch is CancellationError {
                 return
             } catch {
-                print("Unable to save project preview: \(error)")
+                print("Unable to capture project frame: \(error)")
             }
         }
     }
 
     /// Reads the next completed frame, independently of thumbnail throttling.
-    func requestFrame(_ completion: @escaping @MainActor (Image) -> Void) {
-        guard !isStopped else { return }
+    private func requestFrame(_ completion: @escaping @MainActor (Image) -> Void) {
         frameRequest = completion
     }
 
@@ -138,7 +140,9 @@ final class EditorProjectPreviewCapture {
                 frameRequestID = id
                 frameFailure = { continuation.resume(throwing: $0) }
                 requestFrame { [weak self] image in
-                    guard let self, self.frameRequestID == id else { return }
+                    guard let self, self.frameRequestID == id else {
+                        return
+                    }
                     self.frameFailure = nil
                     self.frameRequestID = nil
                     self.frameTimeout?.cancel()
@@ -147,14 +151,18 @@ final class EditorProjectPreviewCapture {
                 }
                 frameTimeout = Task { @MainActor [weak self] in
                     do { try await Task.sleep(for: .seconds(3)) } catch { return }
-                    guard let self, self.frameRequestID == id else { return }
+                    guard let self, self.frameRequestID == id else {
+                        return
+                    }
                     self.failFrameRequest(FrameError.timeout)
                 }
             }
         } onCancel: {
             // Cancellation callbacks cannot await the UI actor; the ID protects newer requests.
             Task { @MainActor [weak self] in
-                guard let self, self.frameRequestID == id else { return }
+                guard let self, self.frameRequestID == id else {
+                    return
+                }
                 self.cancelFrameRequest()
             }
         }

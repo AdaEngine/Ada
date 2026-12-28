@@ -13,6 +13,7 @@
     @MainActor
     struct EditorUISnapshotRenderer {
         private let device: any RenderDevice
+        private let glass = GlassBackgroundTexture()
         private let world = World(name: "Studio UI snapshots")
 
         init() throws {
@@ -37,6 +38,7 @@
             world.insertResource(UIRenderPipelines(from: world))
             world.insertResource(RenderItems<UITransparentRenderItem>())
             world.insertResource(UIDrawPass())
+            world.insertResource(glass)
             world.insertResource(UILayerDrawCache())
             world.setSchedulers([.update])
             world.addSystem(UIRenderTesselationSystem.self)
@@ -63,13 +65,43 @@
             try #require(!items.isEmpty, "The transcript produced no draw items.")
 
             let command = device.createCommandQueue().makeCommandBuffer()
-            let pass = command.beginRenderPass(.init(colorAttachments: [
-                .init(texture: target, operation: .init(loadAction: .clear, storeAction: .store), clearColor: Theme.adaEditor.editorColors.background)
-            ]))
-            pass.setViewport(Rect(x: 0, y: 0, width: width, height: height))
+            let bounds = Rect(x: 0, y: 0, width: width, height: height)
             let projection = Transform3D.createUIProjection(width: width, height: height)
-            pass.setVertexBuffer(GlobalViewUniform(projectionMatrix: projection, viewProjectionMatrix: projection), slot: GlobalBufferIndex.viewUniform)
+            func makePass(clear: Bool) -> any RenderCommandEncoder {
+                let pass = command.beginRenderPass(.init(colorAttachments: [
+                    .init(
+                        texture: target,
+                        operation: .init(loadAction: clear ? .clear : .load, storeAction: .store),
+                        clearColor: Theme.adaEditor.editorColors.background
+                    )
+                ]))
+                pass.setViewport(bounds)
+                pass.setVertexBuffer(GlobalViewUniform(projectionMatrix: projection, viewProjectionMatrix: projection), slot: GlobalBufferIndex.viewUniform)
+                return pass
+            }
+            var pass = makePass(clear: true)
             for item in items {
+                if !item.drawData.glassIndexBuffer.isEmpty {
+                    // Match UIRenderNode's capture-before-sampling order, including earlier UI batches.
+                    pass.endRenderPass()
+                    let backdrop = glass.captureTarget(size: [Int(width), Int(height)], scaleFactor: 1)
+                    let blit = command.beginBlitPass(BlitPassDescriptor(label: "Snapshot glass background"))
+                    let origin = Origin3D(x: 0, y: 0, z: 0)
+                    blit.copyTextureToTexture(
+                        source: target,
+                        sourceOrigin: origin,
+                        sourceSize: Size3D(width: Int(width), height: Int(height)),
+                        sourceMipLevel: 0,
+                        sourceSlice: 0,
+                        destination: backdrop,
+                        destinationOrigin: origin,
+                        destinationMipLevel: 0,
+                        destinationSlice: 0
+                    )
+                    blit.endBlitPass()
+                    pass = makePass(clear: false)
+                }
+                pass.setScissorRect(bounds)
                 try UIDrawPass().render(with: pass, world: world, view: view, item: item)
             }
             pass.endRenderPass()

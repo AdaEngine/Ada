@@ -25,8 +25,12 @@ enum MobileAdaScriptProjectService {
         try MobileEditorProjectStore(directory: projectsDirectory()).delete(id: id)
     }
 
+    /// Only creation (including simulator fixture creation) may seed project files.
     static func prepare(_ project: MobileEditorProject) throws -> URL {
         let directory = try projectURL(for: project.id)
+        guard !FileManager.default.fileExists(atPath: directory.path) else {
+            return directory
+        }
         let sourceDirectory = directory.appendingPathComponent("Sources", isDirectory: true)
         let sceneDirectory = directory.appendingPathComponent("Assets/Scenes", isDirectory: true)
         try FileManager.default.createDirectory(at: sourceDirectory, withIntermediateDirectories: true)

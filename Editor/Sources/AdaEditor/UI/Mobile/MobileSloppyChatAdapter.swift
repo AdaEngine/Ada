@@ -10,24 +10,39 @@ enum MobileSloppyChatAdapter {
                 return EditorAgentEvent(id: event.id, kind: .runStatus, createdAt: event.createdAt, title: L10n.text("Using \(call.tool)"))
             }
             if let result = event.toolResult {
+                if result.ok, result.tool == "files.write",
+                   case .object(let data)? = result.data, case .string(let path)? = data["path"], !path.isEmpty {
+                    return MobileEditorChatState.confirmedWrite(path: path, tool: result.tool, eventID: event.id, date: event.createdAt)
+                }
                 return EditorAgentEvent(
-                    id: event.id, kind: .runStatus, createdAt: event.createdAt,
-                    title: "\(result.tool) \(result.ok ? "completed" : "failed")", isSuccessful: result.ok
+                    id: event.id,
+                    kind: .runStatus,
+                    createdAt: event.createdAt,
+                    title: "\(result.tool) \(result.ok ? "completed" : "failed")",
+                    isSuccessful: result.ok
                 )
             }
-            guard let message = event.message, message.role != .system else { return nil }
+            guard let message = event.message, message.role != .system else {
+                return nil
+            }
             if message.segments.allSatisfy({ $0.kind == .thinking }) {
                 return EditorAgentEvent(id: event.id, kind: .runStatus, createdAt: event.createdAt, title: "Thinking")
             }
             let rawText = message.segments.filter { $0.kind == .text }.compactMap(\.text).joined(separator: "\n")
             guard let text = message.role == .user ? MobileEditorAgentContext.visibleText(rawText)
                 : rawText.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
-            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return nil
+            }
             return EditorAgentEvent(
-                id: event.id, kind: .message, createdAt: event.createdAt,
+                id: event.id,
+                kind: .message,
+                createdAt: event.createdAt,
                 message: EditorAgentMessage(
-                    id: message.id, role: message.role == .user ? .user : .assistant,
-                    segments: [.init(kind: .text, text: text)], createdAt: message.createdAt
+                    id: message.id,
+                    role: message.role == .user ? .user : .assistant,
+                    segments: [.init(kind: .text, text: text)],
+                    createdAt: message.createdAt
                 )
             )
         }
@@ -45,10 +60,11 @@ enum MobileSloppyChatAdapter {
             state.setStatus(tool == "editor.build" ? "Building the project…" : "Using \(tool)…", for: id)
             let callID = UUID().uuidString
             state.record(EditorAgentEvent(
-                id: callID, kind: .toolCall,
+                id: callID,
+                kind: .toolCall,
                 toolCall: EditorAgentToolCall(id: callID, title: tool, kind: "tool", status: .inProgress, content: [], locations: [])
             ), for: id)
-        case .toolFinished(let tool, let succeeded):
+        case let .toolFinished(tool, succeeded):
             if var event = state.events(for: id).last(where: { $0.toolCall?.title == tool && $0.toolCall?.status == .inProgress }) {
                 event.toolCall?.status = succeeded ? .completed : .failed
                 event.isSuccessful = succeeded
@@ -60,7 +76,9 @@ enum MobileSloppyChatAdapter {
 
     static func events(from messages: [SloppyChatMessage]) -> [EditorAgentEvent] {
         messages.compactMap { message in
-            guard let text = message.role == .user ? MobileEditorAgentContext.visibleText(message.text) : message.text else { return nil }
+            guard let text = message.role == .user ? MobileEditorAgentContext.visibleText(message.text) : message.text else {
+                return nil
+            }
             return EditorAgentEvent(
                 id: message.id,
                 kind: .message,

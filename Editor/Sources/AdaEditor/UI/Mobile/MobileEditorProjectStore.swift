@@ -1,19 +1,14 @@
 import Foundation
 
-struct MobileEditorProject: Codable, Identifiable, Hashable {
-    let id: UUID
-    var title: String
-    var prompt: String?
-
-}
-
 struct MobileEditorProjectStore {
     let directory: URL
 
     private var indexURL: URL { directory.appendingPathComponent("projects.json") }
 
     func load() throws -> [MobileEditorProject] {
-        guard FileManager.default.fileExists(atPath: indexURL.path) else { return [] }
+        guard FileManager.default.fileExists(atPath: indexURL.path) else {
+            return []
+        }
         // Hide the retired bundled sample without deleting any on-device files.
         return try JSONDecoder().decode([MobileEditorProject].self, from: Data(contentsOf: indexURL))
             .filter { $0.id.uuidString != "7B0A53A1-BCF6-40A9-9916-06AA92342509" }

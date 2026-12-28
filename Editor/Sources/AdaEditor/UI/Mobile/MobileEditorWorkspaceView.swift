@@ -1,7 +1,13 @@
-#if os(iOS) || os(Android)
 @_spi(AdaEngine) import AdaEngine
 import AdaUtils
 import Foundation
+
+enum MobileEditorWorkspaceTab: Hashable {
+    case build
+    case files
+    case scene
+    case play
+}
 
 struct MobileEditorWorkspaceView: View {
     @Environment(\.theme) private var theme
@@ -12,14 +18,14 @@ struct MobileEditorWorkspaceView: View {
     @Environment(\.deviceHinge) private var deviceHinge
     @Environment(\.displaySafeAreaInsets) private var displaySafeAreaInsets
     @Environment(\.keyboardSafeAreaInset) private var keyboardSafeAreaInset
-    let project: MobileEditorProject
     @Binding var selection: MobileEditorWorkspaceTab
+    let workspace: MobileEditorWorkspaceSession
     @Binding var promptDraft: String
     let isComposerPresented: Bool
     let pendingAttachments: [URL]
     let chatEvents: [EditorAgentEvent]
     let sessionID: String
-    var a2uiPresentation: EditorAgentA2UIPresentation? = nil
+    var a2uiPresentation: EditorAgentA2UIPresentation?
     let previousSession: MobileEditorChatSessionReference?
     let resumePreviousSession: () -> Void
     let agentStatus: String?
@@ -40,12 +46,25 @@ struct MobileEditorWorkspaceView: View {
             let physicalContentHeight = geometry.size.height + keyboardSafeAreaInset
             let tabletop = deviceHinge?.status == .partiallyOpen && physicalContentHeight > contentWidth
             // The keyboard covers the game pane; it must not change the device's posture layout.
-            let contentSize = Size(width: contentWidth, height: tabletop ? physicalContentHeight : geometry.size.height)
-            let nativeDivision = geometry.reservedRegions(kind: .division).first.map { region in
-                ViewReservedRegion(id: region.id, kind: region.kind,
-                    frame: Rect(x: region.frame.minX - navigationSideInsets.leading, y: region.frame.minY,
-                        width: region.frame.width, height: region.frame.height),
-                    margins: region.margins, isActive: region.isActive)
+            let side = navigationControlsAxis == .vertical
+            // With a horizontal fold the tab row belongs entirely to the upper pane.
+            let barHeight: Float = side || tabletop || keyboardSafeAreaInset > 0 ? 0 : MobileEditorNavigation.rowHeight
+            let top = navigationBarContentInset
+            let height = (tabletop ? physicalContentHeight : geometry.size.height) - top - barHeight
+            let contentSize = Size(width: contentWidth, height: max(0, height))
+            let nativeDivision = geometry.reservedRegions(kind: .division).first(where: { $0.isActive }).map { region in
+                ViewReservedRegion(
+                    id: region.id,
+                    kind: region.kind,
+                    frame: Rect(
+                        x: region.frame.minX - navigationSideInsets.leading,
+                        y: region.frame.minY - top,
+                        width: region.frame.width,
+                        height: region.frame.height
+                    ),
+                    margins: region.margins,
+                    isActive: region.isActive
+                )
             }
             // UIKit can omit division regions during a partial fold. Preserve the
             // physical display midpoint even when the host consumes its top safe area.
@@ -55,7 +74,7 @@ struct MobileEditorWorkspaceView: View {
                     kind: .division,
                     frame: Rect(
                         x: 0,
-                        y: (geometry.frame(in: .global).minY + physicalContentHeight + displaySafeAreaInsets.bottom) * 0.5 - geometry.frame(in: .global).minY,
+                        y: (geometry.frame(in: .global).minY + physicalContentHeight + displaySafeAreaInsets.bottom) * 0.5 - geometry.frame(in: .global).minY - top,
                         width: contentSize.width,
                         height: 0
                     ),
@@ -63,63 +82,68 @@ struct MobileEditorWorkspaceView: View {
                 )
             } else { nil }
             let division = nativeDivision ?? fallbackDivision
-            let layout = AdaptiveSplitFrames(size: contentSize, horizontalSizeClass: horizontalSizeClass,
-                division: division, hinge: deviceHinge)
-            let stacked = layout.isExpanded && layout.primary.maxY <= layout.secondary.minY
-            let gameFrame = stacked ? layout.secondary : layout.primary
-            let chatFrame = stacked ? layout.primary : layout.secondary
+            let editing = selection == .scene && workspace.workbench != nil
+            let layout = MobileEditorWorkspaceLayout(
+                size: contentSize,
+                horizontalSizeClass: horizontalSizeClass,
+                division: division,
+                hinge: deviceHinge,
+                editing: editing,
+                properties: workspace.showsProperties,
+                keyboard: keyboardSafeAreaInset
+            )
+            let onDuo = layout.isExpanded && (horizontalSizeClass == .regular || layout.stacked)
+            let filesBesideChat = onDuo && selection == .files
+            // The navigation rail belongs at the outer edge even when the device is rotated.
+            let mirror = side && navigationSideInsets.leading > navigationSideInsets.trailing && layout.isExpanded && !layout.stacked
+            let viewport = mirror ? layout.controls : layout.viewport
+            let context = mirror ? layout.viewport : layout.controls
+            let canvasVisible = editing || (layout.isExpanded && (workspace.workbench != nil || filesBesideChat || workspace.showsGame))
+            let gameVisible = onDuo && selection == .build && workspace.showsGame
+            let panel = canvasVisible || layout.stacked ? context : Rect(origin: .zero, size: contentSize)
             ZStack(anchor: .topLeading) {
-                // Offsets do not contribute to stack measurement; include both panes in the host bounds.
                 Color.clear.frame(width: geometry.size.width, height: geometry.size.height)
                     .allowsHitTesting(false)
-                if layout.isExpanded {
-                    MobileEditorDuoGamePane(project: project, runtime: embeddedRuntime, message: agentStatus,
-                        selection: _selection, openFile: onOpenFile, fullscreen: preparePlay, showsControls: !stacked)
-                        .padding(.top, max(0, navigationBarContentInset - gameFrame.minY))
-                        .frame(width: gameFrame.width, height: gameFrame.height)
-                        .offset(x: navigationSideInsets.leading + gameFrame.minX, y: gameFrame.minY)
-                }
-                VStack(spacing: 0) {
-                    if stacked {
-                        MobileEditorDuoTopControls(runtime: embeddedRuntime, selection: _selection, fullscreen: preparePlay)
-                    }
-                    activeContent(expanded: layout.isExpanded)
-                }
+                activeContent(expanded: layout.isExpanded, filesBesideChat: filesBesideChat)
                     .id("workspace-content")
-                    .padding(.top, layout.isExpanded ? max(0, navigationBarContentInset - chatFrame.minY) : 0)
-                    .frame(width: layout.isExpanded ? chatFrame.width : geometry.size.width, height: chatFrame.height)
-                    .offset(x: layout.isExpanded ? navigationSideInsets.leading + chatFrame.minX : 0, y: chatFrame.minY)
-                if !layout.isExpanded, navigationControlsAxis != .vertical {
-                    topAccessory.padding(.trailing, 16).padding(.top, navigationBarContentInset + 8)
-                        .frame(width: contentSize.width, height: geometry.size.height, alignment: .topTrailing)
-                        .offset(x: navigationSideInsets.leading)
+                    .frame(
+                        width: panel.width + navigationSideInsets.leading + navigationSideInsets.trailing,
+                        height: panel.height + (layout.stacked ? 0 : barHeight)
+                    )
+                    .offset(x: panel.minX, y: panel.minY + top)
+                if canvasVisible && !gameVisible {
+                    scenePane(files: filesBesideChat, offersPreview: onDuo && selection == .build)
+                        .frame(width: viewport.width, height: viewport.height)
+                        .mask(RoundedRectangleShape(cornerRadius: 20))
+                        .offset(x: viewport.minX + navigationSideInsets.leading, y: viewport.minY + top)
+                }
+                // Removing SceneView destroys its world. Keep the same host when the cover replaces the inner display.
+                if workspace.showsGame, let embeddedRuntime {
+                    MobileEditorDuoGamePane(
+                        runtime: embeddedRuntime,
+                        visible: gameVisible,
+                        fullscreen: preparePlay,
+                        returnToScene: {
+                            workspace.showsGame = false
+                            selection = .scene
+                        }
+                    )
+                    .id("mobile-game")
+                    .frame(width: gameVisible ? viewport.width : 1, height: gameVisible ? viewport.height : 1)
+                    .mask(RoundedRectangleShape(cornerRadius: 20))
+                    .offset(x: viewport.minX + navigationSideInsets.leading, y: viewport.minY + top)
+                    .opacity(gameVisible ? 1 : 0)
+                    .disabled(!gameVisible)
+                    .allowsHitTesting(gameVisible)
                 }
             }
-            .onAppear { if layout.isExpanded { prepareEmbeddedPlay() } }
-            .onChange(of: layout.isExpanded) { _, expanded in if expanded { prepareEmbeddedPlay() } }
         }
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         .mask(RectangleShape())
         .background(theme.editorColors.background)
-        .overlay(anchor: .topLeading) {
-            if selection == .build, let previousSession {
-                Button(action: resumePreviousSession) {
-                    HStack(spacing: 7) {
-                        Text("\u{E5C4}").font(AdaEditorMaterialSymbolFont.font(size: 17))
-                        Text(L10n.text("Back to \(previousSession.title)"))
-                            .font(MobileEditorFont.font(size: 12))
-                            .lineLimit(1)
-                    }
-                    .foregroundColor(theme.editorColors.text)
-                    .padding(.horizontal, 12)
-                    .frame(height: 38)
-                    .background(Capsule().fill(theme.editorColors.surface))
-                }
-                .buttonStyle(DefaultButtonStyle())
-                .disabled(agentActivityState == .working)
-                .accessibilityIdentifier("AdaEditor.Mobile.BackToSession")
-                .padding(.horizontal, 16)
-                .padding(.top, navigationBarContentInset + 8)
+        .onChange(of: workspace.problem) { _, problem in
+            if problem != nil, workspace.workbench?.activeSceneDocument?.sceneModel == nil {
+                selection = .build
             }
         }
         .overlay {
@@ -128,103 +152,179 @@ struct MobileEditorWorkspaceView: View {
     }
 
     @ViewBuilder
-    private func activeContent(expanded: Bool) -> some View {
+    private func scenePane(files: Bool, offersPreview: Bool) -> some View {
+        if files {
+            MobileEditorFilesScreen(directory: workspace.directory, onOpenFile: onOpenFile)
+        } else if workspace.workbench != nil {
+            MobileEditorSceneCanvas(
+                workspace: workspace,
+                play: preparePlay,
+                inspect: {
+                    workspace.showsProperties = true
+                    selection = .scene
+                }
+            )
+            .overlay(anchor: .topLeading) {
+                if offersPreview {
+                    Button(action: prepareEmbeddedPlay) {
+                        Text(L10n.text("Game preview"))
+                            .font(.system(size: 13))
+                            .foregroundColor(theme.editorColors.text)
+                            .padding(.horizontal, 12)
+                            .frame(height: 44)
+                            .glassEffect(.regular, in: .capsule)
+                    }
+                    .padding(.top, 62)
+                    .padding(.leading, 12)
+                    .accessibilityIdentifier("AdaEditor.Duo.ShowGame")
+                }
+            }
+        } else {
+            MobileEditorSceneEditor(workspace: workspace, openFiles: { selection = .files })
+        }
+    }
+
+    @ViewBuilder
+    private func activeContent(expanded: Bool, filesBesideChat: Bool) -> some View {
         TabView(selection: Binding(
-            get: { expanded ? .build : selection },
+            get: { selection },
             set: { tab in
-                if tab == .play { preparePlay() } else { selection = tab }
+                if tab == .play {
+                    preparePlay()
+                } else {
+                    if tab == .scene { workspace.showsGame = false }
+                    selection = tab
+                }
             }
         )) {
-            Tab(L10n.text("Build"), value: MobileEditorWorkspaceTab.build) {
-                MobileEditorBuildScreen(
-                    project: project,
-                    promptDraft: _promptDraft,
-                    isComposerPresented: isComposerPresented,
-                    attachmentURLs: pendingAttachments,
-                    chatEvents: chatEvents,
-                    sessionID: sessionID,
-                    a2uiPresentation: a2uiPresentation,
-                    previousSession: previousSession,
-                    agentStatus: agentStatus,
-                    isWorking: agentActivityState == .working,
-                    openPrompt: openPrompt,
-                    openVoice: openVoice,
-                    inlineComposer: expanded ? inlineComposer : nil,
-                    topAccessory: expanded ? topAccessory : nil
-                )
+            Tab(L10n.text("Ada AI"), value: MobileEditorWorkspaceTab.build) {
+                assistant(expanded: expanded)
             }
             Tab(L10n.text("Files"), value: MobileEditorWorkspaceTab.files) {
-                MobileEditorFilesScreen(project: project, onOpenFile: onOpenFile)
+                if filesBesideChat {
+                    assistant(expanded: true)
+                } else {
+                    MobileEditorFilesScreen(directory: workspace.directory, onOpenFile: onOpenFile)
+                }
+            }
+            Tab(L10n.text("Scene"), value: MobileEditorWorkspaceTab.scene) {
+                MobileEditorSceneEditor(workspace: workspace, openFiles: { selection = .files })
             }
             if navigationControlsAxis != .vertical {
-                Tab(L10n.text("Play"), value: MobileEditorWorkspaceTab.play, placement: .floating) {
+                Tab(L10n.text("Play"), value: MobileEditorWorkspaceTab.play) {
                     EmptyView()
                 }
             }
         }
         .tabViewPosition(.automatic)
-        .tabViewStyle(MobileEditorWorkspaceTabStyle(expanded: expanded, compact: LiquidGlassTabBarStyle(
+        .tabViewStyle(MobileEditorNavigation(sideStyle: LiquidGlassTabBarStyle(
             backgroundColor: theme.editorColors.surface.opacity(0.12),
             borderColor: theme.editorColors.border,
             selectedColor: theme.editorColors.text,
             unselectedColor: theme.editorColors.muted,
             symbols: [
-                "Build": "\u{E86F}",
-                "Files": "\u{E2C7}",
-                "Play": "\u{E037}"
+                L10n.text("Ada AI"): "\u{E65F}",
+                L10n.text("Files"): "\u{E2C7}",
+                L10n.text("Scene"): "\u{E53B}",
+                L10n.text("Play"): "\u{E037}"
             ],
             symbolFont: AdaEditorMaterialSymbolFont.font(size: 22),
-            labelFont: MobileEditorFont.font(size: 11),
+            labelFont: .system(size: 11),
             bottomPadding: 6,
             sideControlsClearance: 248
         )))
     }
+
+    private func assistant(expanded: Bool) -> some View {
+        VStack(spacing: 0) {
+            if let error = workspace.problem {
+                Text(L10n.tr(error)).font(.system(size: 13)).foregroundColor(theme.editorColors.controlDestructive)
+                    .padding(.horizontal, 16).lineLimit(3)
+            }
+            if let previousSession {
+                Button(action: resumePreviousSession) {
+                    HStack(spacing: 7) {
+                        Text("\u{E5C4}").font(AdaEditorMaterialSymbolFont.font(size: 17))
+                        Text(L10n.text("Back to \(previousSession.title)"))
+                            .font(.system(size: 13)).lineLimit(1)
+                    }
+                    .foregroundColor(theme.editorColors.text)
+                    .padding(.horizontal, 12)
+                    .frame(height: 44)
+                    .glassEffect(.regular, in: .capsule)
+                }
+                .buttonStyle(DefaultButtonStyle())
+                .disabled(agentActivityState == .working)
+                .accessibilityIdentifier("AdaEditor.Mobile.BackToSession")
+            }
+            MobileEditorBuildScreen(
+                promptDraft: _promptDraft,
+                isComposerPresented: isComposerPresented,
+                attachmentURLs: pendingAttachments,
+                chatEvents: chatEvents,
+                sessionID: sessionID,
+                openChange: { path in
+                    guard let relative = workspace.projectPath(for: path) else {
+                        return false
+                    }
+                    onOpenFile(relative)
+                    return true
+                },
+                a2uiPresentation: a2uiPresentation,
+                agentStatus: agentStatus,
+                isWorking: agentActivityState == .working,
+                openPrompt: openPrompt,
+                openVoice: openVoice,
+                inlineComposer: expanded ? inlineComposer : nil,
+                topAccessory: navigationControlsAxis == .vertical ? nil : topAccessory
+            )
+        }
+    }
 }
+
 struct MobileEditorBuildScreen: View {
     @Environment(\.theme) private var theme
-    @Environment(\.navigationBarContentInset) private var navigationBarContentInset
-    let project: MobileEditorProject
+    @State private var missingFile = false
     @Binding var promptDraft: String
     let isComposerPresented: Bool
     let attachmentURLs: [URL]
     let chatEvents: [EditorAgentEvent]
     let sessionID: String
-    var a2uiPresentation: EditorAgentA2UIPresentation? = nil
-    let previousSession: MobileEditorChatSessionReference?
+    let openChange: @MainActor @Sendable (String) -> Bool
+    var a2uiPresentation: EditorAgentA2UIPresentation?
     let agentStatus: String?
     let isWorking: Bool
     let openPrompt: () -> Void
     let openVoice: () -> Void
-    var inlineComposer: AnyView? = nil
-    var topAccessory: AnyView? = nil
+    var inlineComposer: AnyView?
+    var topAccessory: AnyView?
 
     var body: some View {
         GeometryReader { geometry in
             ZStack(anchor: .bottom) {
                 if chatEvents.isEmpty {
                     VStack(spacing: 24) {
-                        if inlineComposer == nil || geometry.size.height >= 340 {
+                        if geometry.size.height >= 340 {
                             Text(L10n.text("What would you like\nto create today?"))
                                 .font(MobileEditorFont.font(size: 25))
                                 .foregroundColor(theme.editorColors.text)
                                 .multilineTextAlignment(.center)
                         }
-                        if inlineComposer == nil {
-                            composer
-                                .frame(width: max(0, min(620, geometry.size.width - 32)))
-                                .padding(.horizontal, 16)
-                        }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.bottom, inlineComposer == nil ? 100 : 0)
-                    if let inlineComposer {
-                        inlineComposer
+                    VStack(spacing: 6) {
+                        if let agentStatus {
+                            Text(agentStatus).font(.system(size: 13)).foregroundColor(theme.editorColors.muted).lineLimit(3)
+                        }
+                        composer
                             .frame(width: max(0, geometry.size.width - 32))
                             .padding(.horizontal, 16)
                             .padding(.bottom, 12)
                     }
                 } else {
-                    transcript
+                    let changes = EditorAgentSessionChanges.files(in: chatEvents)
+                    transcript(hasChanges: !changes.isEmpty)
                     LinearGradient(
                         colors: [theme.editorColors.background.opacity(0), theme.editorColors.background.opacity(0.35)],
                         startPoint: .top,
@@ -233,6 +333,21 @@ struct MobileEditorBuildScreen: View {
                     .frame(height: 240)
                     .allowsHitTesting(false)
                     VStack(spacing: 8) {
+                        if missingFile {
+                            Button { missingFile = false } label: {
+                                HStack(spacing: 8) {
+                                    Text(L10n.text("File not found")).font(.system(size: 14))
+                                    Text("\u{E5CD}").font(AdaEditorMaterialSymbolFont.font(size: 20))
+                                }
+                                .foregroundColor(theme.editorColors.text)
+                                .padding(.horizontal, 12)
+                                .frame(height: 44)
+                                .background(CapsuleShape().fill(theme.editorColors.surface))
+                            }
+                            .accessibilityLabel(L10n.text("File not found") + ". " + L10n.text("Close"))
+                        } else if !changes.isEmpty {
+                            changedFiles(changes, width: max(44, geometry.size.width - 32))
+                        }
                         if let agentStatus {
                             HStack(spacing: 6) {
                                 if isWorking {
@@ -255,16 +370,16 @@ struct MobileEditorBuildScreen: View {
                             .frame(width: max(0, min(620, geometry.size.width - 32)))
                     }
                     .padding(.horizontal, 16)
-                    .padding(.bottom, inlineComposer == nil ? 100 : 12)
+                    .padding(.bottom, 12)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .overlay(anchor: .topLeading) {
-            if inlineComposer != nil {
+            if topAccessory != nil || inlineComposer != nil {
                 HStack(spacing: 8) {
                     Text("\u{E65F}").font(AdaEditorMaterialSymbolFont.font(size: 20)).foregroundColor(theme.editorColors.blue)
-                    Text(L10n.text("Agent")).font(MobileEditorFont.font(size: 16)).foregroundColor(theme.editorColors.text)
+                    Text(L10n.text("Ada AI")).font(MobileEditorFont.navigationFont(size: 18)).foregroundColor(theme.editorColors.text)
                     Spacer(minLength: 8)
                     if let topAccessory { topAccessory }
                 }
@@ -273,6 +388,33 @@ struct MobileEditorBuildScreen: View {
                 .accessibilityIdentifier("AdaEditor.Duo.AgentHeader")
             }
         }
+        .onChange(of: sessionID) { _, _ in missingFile = false }
+    }
+
+    private func changedFiles(_ changes: [EditorAgentChangedFile], width: Float) -> some View {
+        let itemWidth = changes.count == 1 ? width : max(44, min(240, width - 36))
+        return ScrollView(.horizontal, showsIndicators: false, respectsSafeArea: false) {
+            HStack(spacing: 8) {
+                ForEach(changes) { change in
+                    Button { missingFile = !openChange(change.path) } label: {
+                        HStack(spacing: 8) {
+                            Text("\u{E873}").font(AdaEditorMaterialSymbolFont.font(size: 19))
+                            Text(change.title).font(MobileEditorFont.font(size: 13)).lineLimit(1)
+                            Spacer(minLength: 0)
+                            Text("\u{E5CC}").font(AdaEditorMaterialSymbolFont.font(size: 19))
+                        }
+                        .foregroundColor(theme.editorColors.controlInfo)
+                        .padding(.horizontal, 12)
+                        .frame(width: itemWidth, height: 44)
+                        .background(RoundedRectangleShape(cornerRadius: 14).fill(theme.editorColors.surface))
+                    }
+                    .buttonStyle(EditorChromeHoverButtonStyle(theme: theme, cornerRadius: 14))
+                    .accessibilityLabel(change.path)
+                    .accessibilityIdentifier("AdaEditor.Mobile.ChangedFile.\(change.id)")
+                }
+            }
+        }
+        .frame(width: width, height: 44)
     }
 
     @ViewBuilder
@@ -280,13 +422,25 @@ struct MobileEditorBuildScreen: View {
         if let inlineComposer { inlineComposer } else { promptLauncher }
     }
 
-    private var transcript: some View {
+    private func transcript(hasChanges: Bool) -> some View {
         var transcript = EditorAgentTranscript(events: chatEvents, sessionID: sessionID)
         transcript.a2uiPresentation = a2uiPresentation
-        transcript.contentInsets = EdgeInsets(top: inlineComposer != nil ? 52 : (previousSession == nil ? 0 : 54), leading: 16,
-            bottom: inlineComposer != nil ? 180 : (agentStatus == nil ? 220 : 260), trailing: 16)
+        transcript.openProjectLink = { link in
+            guard link.scheme == nil, link.host == nil, link.query == nil, !link.path.isEmpty,
+                  !link.path.hasPrefix("/"), !link.path.contains("\\") else {
+                return
+            }
+            missingFile = !openChange(link.path)
+        }
+        let changeInset: Float = hasChanges ? 52 : 0
+        transcript.contentInsets = EdgeInsets(
+            top: topAccessory != nil || inlineComposer != nil ? 52 : 0,
+            leading: 16,
+            bottom: changeInset + (inlineComposer != nil ? 180 : (agentStatus == nil ? 220 : 260)),
+            trailing: 16
+        )
         transcript.scrollRespectsSafeArea = false
-        transcript.scrollExtendsUnderNavigationBar = inlineComposer == nil
+        transcript.scrollExtendsUnderNavigationBar = false
         return transcript
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
     }
@@ -294,9 +448,8 @@ struct MobileEditorBuildScreen: View {
     private var promptLauncher: some View {
         MobileEditorPromptLauncher(
             promptDraft: _promptDraft,
-            placeholder: project.prompt == nil ? "Create a game…" : "Describe your next change…",
+            placeholder: L10n.text("What should change in the game?"),
             attachmentURLs: attachmentURLs,
-            isWorking: isWorking,
             openPrompt: openPrompt,
             openVoice: openVoice
         )
@@ -310,7 +463,6 @@ private struct MobileEditorPromptLauncher: View {
     @Binding var promptDraft: String
     let placeholder: String
     let attachmentURLs: [URL]
-    let isWorking: Bool
     let openPrompt: () -> Void
     let openVoice: () -> Void
 
@@ -325,7 +477,7 @@ private struct MobileEditorPromptLauncher: View {
             VStack(alignment: .leading, spacing: 12) {
                 Button(action: openPrompt) {
                     Text(hasDraft ? promptDraft : placeholder)
-                        .font(MobileEditorFont.font(size: 14))
+                        .font(.system(size: 16))
                         .foregroundColor(hasDraft ? theme.editorColors.text : theme.editorColors.muted)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -343,14 +495,17 @@ private struct MobileEditorPromptLauncher: View {
                             .frame(width: 44, height: 44)
                             .background(Circle().fill(theme.editorColors.background.opacity(0.5)))
                     }
+                    .accessibilityLabel(L10n.text("Add attachment"))
                     .accessibilityIdentifier("AdaEditor.Mobile.OpenPromptAttachments")
                     Spacer()
                     Button(action: openVoice) {
-                        MobileEditorVoiceOrb(activity: isWorking ? .working : .idle)
-                            .frame(width: 52, height: 52)
-                            .allowsHitTesting(false)
+                        Text("\u{E029}")
+                            .font(AdaEditorMaterialSymbolFont.font(size: 23))
+                            .frame(width: 44, height: 44)
+                            .glassEffect(.regular, in: .circle)
                     }
                     .buttonStyle(DefaultButtonStyle())
+                    .accessibilityLabel(L10n.text("Voice input"))
                     .accessibilityIdentifier("AdaEditor.Mobile.OpenVoice")
                 }
                 .foregroundColor(theme.editorColors.text)
@@ -381,4 +536,3 @@ struct MobileEditorPlayEmptyScreen: View {
         .background(theme.editorColors.background)
     }
 }
-#endif
