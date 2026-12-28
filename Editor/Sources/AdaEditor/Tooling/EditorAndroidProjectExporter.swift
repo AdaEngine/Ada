@@ -11,6 +11,7 @@
       buildConfiguration: String = "debug", scratchDirectory: URL? = nil,
       log: @Sendable @escaping (EditorProcessOutputEvent) async -> Void = { _ in }
     ) async throws -> URL {
+      try await EditorWindowsGameExportError.validateOtherPlatform(project: project, at: root)
       guard EditorDistribution.current.supportsSwiftProjects else {
         throw EditorPreviewBuildFailure(
           message: "Android export requires standalone macOS Ada Studio.")

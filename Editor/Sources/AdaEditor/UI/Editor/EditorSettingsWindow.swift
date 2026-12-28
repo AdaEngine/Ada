@@ -118,6 +118,11 @@ final class EditorSettingsWindowViewModel {
     var runtimeDraft: EditorRuntimeSettingsDraft
     var runtimeSettings: AdaProjectRuntime
     var runtimeSettingsStatusMessage = ""
+    #if os(Windows) && arch(x86_64)
+    var nativeExtensionReview: EditorNativeExtensionReview?
+    #endif
+    private(set) var steamworksSDKFolder: URL?
+    private var steamworksSDKError: String?
     var buildSystemDraft: String
 
     init(
@@ -144,6 +149,7 @@ final class EditorSettingsWindowViewModel {
         self.runtimeDraft = EditorRuntimeSettingsDraft(runtime: runtimeSettings)
         self.buildSystemDraft = editorViewModel?.projectBuildSystem?.rawValue ?? AdaProjectBuildSystem.adaScript.rawValue
         self.selectedPage = nil
+        loadSteamworksSDKPreference()
         let availablePages = pages(in: selectedSection)
         self.selectedPage = selectedPage.flatMap { availablePages.contains($0) ? $0 : nil } ?? availablePages.first
     }
@@ -181,6 +187,9 @@ final class EditorSettingsWindowViewModel {
         selectedSection: EditorSettingsSection,
         selectedPage: String? = nil
     ) {
+        #if os(Windows) && arch(x86_64)
+        nativeExtensionReview = nil
+        #endif
         self.editorViewModel = editorViewModel
         self.selectedSection = selectedSection
         let availablePages = pages(in: selectedSection)
@@ -198,6 +207,7 @@ final class EditorSettingsWindowViewModel {
         adaScriptTypeChecking = Self.loadTypeChecking(from: editorViewModel)
         runtimeSettings = Self.loadRuntimeSettings(from: editorViewModel)
         runtimeDraft = EditorRuntimeSettingsDraft(runtime: runtimeSettings)
+        loadSteamworksSDKPreference()
         buildSystemDraft = editorViewModel?.projectBuildSystem?.rawValue ?? AdaProjectBuildSystem.adaScript.rawValue
         editorViewModel?.projectBuildSystemError = nil
         generalSettingsStatusMessage = ""
@@ -271,6 +281,67 @@ final class EditorSettingsWindowViewModel {
                 self.runtimeSettingsStatusMessage = ""
             }
         )
+    }
+
+    var hasLegacySteamworksAddon: Bool { editorViewModel?.studioTools.steamworksAddon != nil }
+    var hasSteamworksAddon: Bool { hasLegacySteamworksAddon || editorViewModel?.studioTools.nativeSteamworksAddonInstalled == true }
+
+    var steamworksEnabledBinding: Binding<Bool> {
+        Binding(get: { self.runtimeDraft.steamworksEnabled }, set: {
+            self.runtimeDraft.steamworksEnabled = $0
+            self.runtimeSettingsStatusMessage = ""
+        })
+    }
+
+    var steamworksSetupStatus: String {
+        if let steamworksSDKError {
+            return steamworksSDKError
+        }
+        guard EditorRuntimeSettingsDraft.parseSteamworksAppID(runtimeDraft.steamworksAppID) != nil else {
+            return "Enter a Steam App ID in the Steamworks runtime settings."
+        }
+        return "Steamworks SDK is ready for Windows x64."
+    }
+
+    var steamworksSetupReady: Bool {
+        steamworksSDKError == nil && EditorRuntimeSettingsDraft.parseSteamworksAppID(runtimeDraft.steamworksAppID) != nil
+    }
+
+    func selectSteamworksSDK() async {
+        guard let project = editorViewModel?.projectURL,
+              let folder = await EditorStudioPluginPicker.pickFolder(title: "Choose Steamworks SDK Folder"),
+              editorViewModel?.projectURL == project, hasSteamworksAddon else { return }
+        do {
+            _ = try EditorSteamworksAddon.sdkLibrary(at: folder)
+            try EditorSteamworksAddon.rememberSDKFolder(folder, in: project, defaults: buildExportDefaults)
+            steamworksSDKFolder = EditorSteamworksAddon.sdkFolder(in: project, defaults: buildExportDefaults)
+            steamworksSDKError = nil
+        } catch { steamworksSDKError = error.localizedDescription }
+    }
+
+    func refreshSteamworksSettings() {
+        let saved = Self.loadRuntimeSettings(from: editorViewModel).plugins.settings.steamworks
+        runtimeDraft.steamworksAppID = saved.appID.map(String.init) ?? ""
+        runtimeDraft.steamworksEnabled = saved.enabled
+        loadSteamworksSDKPreference()
+    }
+
+    private func loadSteamworksSDKPreference() {
+        steamworksSDKFolder = nil
+        steamworksSDKError = nil
+        guard EditorSteamworksAddon.isSupported, let project = editorViewModel?.projectURL else {
+            return
+        }
+        steamworksSDKFolder = EditorSteamworksAddon.sdkFolder(in: project, defaults: buildExportDefaults)
+        guard let steamworksSDKFolder else {
+            steamworksSDKError = EditorSteamworksAddon.Failure.missingSDK.localizedDescription
+            return
+        }
+        do {
+            _ = try EditorSteamworksAddon.sdkLibrary(at: steamworksSDKFolder)
+        } catch {
+            steamworksSDKError = error.localizedDescription
+        }
     }
 
     func selectRuntimePreset(_ preset: AdaProjectRuntimePluginPreset) {
@@ -360,6 +431,7 @@ final class EditorSettingsWindowViewModel {
                     adaScriptContracts: adaScriptContracts,
                     buildSystem: buildSystem
                 )
+                editorViewModel.studioTools.reloadSteamworksAddon()
             } else {
                 editorViewModel.saveProjectSettings(inputActions: actions, buildSystem: buildSystem)
             }
@@ -540,6 +612,16 @@ struct EditorSettingsWindowView: View {
         .foregroundColor(theme.editorColors.text)
         .accessibilityIdentifier(Self.accessibilityIdentifier)
         .modifier(EditorStudioToolPermissionPresentation(host: viewModel.editorViewModel?.studioTools, presentation: .settings))
+        #if os(Windows) && arch(x86_64)
+        .fullScreenCover(isPresented: Binding(
+            get: { viewModel.nativeExtensionReview != nil },
+            set: { if !$0 { viewModel.nativeExtensionReview = nil } }
+        )) {
+            if let review = viewModel.nativeExtensionReview {
+                EditorNativeExtensionReviewDialog(review: review) { viewModel.nativeExtensionReview = nil }
+            }
+        }
+        #endif
     }
 
     private var sidebar: some View {
@@ -816,7 +898,12 @@ struct EditorSettingsWindowView: View {
                 EditorMovieProfileSettingsView(viewModel: editorViewModel)
             }
             settingsGroup(EditorSettingsPage.studioTools) {
-                EditorStudioToolsSettings(host: editorViewModel.studioTools)
+                EditorStudioToolsSettings(
+                    host: editorViewModel.studioTools,
+                    configureSteamworks: viewModel.isAdaScriptProject ? {
+                        viewModel.selectPage(EditorSettingsPage.steamworks, in: .project)
+                    } : nil
+                )
             }
             settingsGroup("PROJECT") {
                 if EditorDistribution.current.supportsSwiftProjects {

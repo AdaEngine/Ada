@@ -1,0 +1,11 @@
+{
+  "title": "Steamworks",
+  "description": "Award Steam achievements in Windows x64 AdaScript games. Download the ZIP, install it in Project Settings → Native Extensions, then enter your Steam App ID and select the Steamworks SDK you obtained from Valve. The ZIP requires Ada Studio with native Steamworks support. Setup, compatibility, the gameplay example and migration instructions are in the guide.",
+  "authorName": "AdaEngine",
+  "license": "MIT",
+  "category": "tools",
+  "assetType": "addon",
+  "version": "1.0.0",
+  "tags": ["steam", "steamworks", "achievements", "windows", "adascript"],
+  "documentationURL": "https://docs.adaengine.org/adaengine/studiosteamworks/"
+}

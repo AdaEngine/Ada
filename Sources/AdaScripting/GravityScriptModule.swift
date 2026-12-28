@@ -61,6 +61,8 @@ struct ResolvedGravityScriptModule: Sendable {
     var tests: [AdaScriptTestCase] = []
     /// Top-level `var` names, which a test run snapshots and restores so tests stay independent.
     var globalVariableNames: [String] = []
+    /// An authored declaration takes precedence over the optional Steamworks host.
+    var declaresSteamworks = false
 
     /// Every source in the module, for scans that must see imported files as well as the entry.
     var combinedSource: String {
@@ -251,6 +253,9 @@ enum GravityScriptModuleResolver {
             importDiagnostics: importDiagnostics
         )
         module.includesTests = includeTests
+        module.declaresSteamworks = orderedPaths.contains { path in
+            graph.declaresGlobal(named: "Steamworks", in: path, source: sourceByPath[path]?.source ?? "", includingTests: includeTests)
+        }
         if includeTests {
             module.globalVariableNames = sortedPaths.flatMap { path in
                 (graph.modules[path]?.tree.bindings ?? []).filter { !$0.isConstant }.map(\.name)

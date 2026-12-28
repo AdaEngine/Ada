@@ -690,6 +690,15 @@ extension EditorViewModel {
     }
 
     func runActiveSceneInEditor(tracking run: EditorTrackedScenePlay?) {
+        do {
+            if let projectURL, try EditorNativeExtensions.hasEnabled(in: projectURL) {
+                failPlayMode(L10n.text(EditorNativeExtensions.Failure.needsWindowPlay.message))
+                return
+            }
+        } catch {
+            failPlayMode(error.localizedDescription)
+            return
+        }
         #if os(macOS) || os(Windows)
             guard windowPlayer == nil, !buildingWindowPlayer else {
                 appendOutput("Stop the running game before starting Scene Play.")
@@ -1079,6 +1088,10 @@ extension EditorViewModel {
             exportAdaScriptNativeGame(web: true)
         case .exportNativeAndroid:
             exportAndroidProject()
+        #if os(Windows)
+        case .exportNativeWindows:
+            exportWindowsGame()
+        #endif
         case .runTests:
             runTests()
         case .stop:

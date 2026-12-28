@@ -1,0 +1,11 @@
+{
+  "title": "Steamworks",
+  "description": "Connect Steam achievements to an AdaScript game on Windows x64. Install the ZIP in Ada Studio, enable Steamworks for the project, and select your local Steamworks SDK from Valve. The ZIP includes setup instructions and a small achievement example. Requires an Ada Studio release with Steamworks game addon support.",
+  "authorName": "AdaEngine",
+  "license": "MIT",
+  "category": "tools",
+  "assetType": "addon",
+  "version": "1.0.0",
+  "tags": ["steam", "steamworks", "achievements", "windows", "adascript"],
+  "documentationURL": "https://docs.adaengine.org/adaengine/studiosteamworks/"
+}

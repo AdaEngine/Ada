@@ -12,7 +12,13 @@ struct WindowPlayApp: App {
     private let resizable: Bool
 
     static func failureMessage(_ error: any Error) -> String {
-        (error as? ProjectSystemError)?.message ?? error.localizedDescription
+        if let extensionError = error as? EditorNativeExtensions.Failure {
+            return L10n.text(extensionError.message)
+        }
+        if let steamworks = error as? EditorWindowsGameExportError {
+            return L10n.tr(steamworks.rawValue)
+        }
+        return (error as? ProjectSystemError)?.message ?? error.localizedDescription
     }
 
     static func run(arguments: [String]) async throws {
@@ -23,26 +29,65 @@ struct WindowPlayApp: App {
         RuntimeLogStore.shared.setEnabled(true)
         EditorComponentRegistry.registerBuiltIns()
         let settings = try ProjectSystem.loadProject(at: url, fileManager: .default)
-        try ProjectSystem.validateRunCompatibility(of: settings, at: url, destination: WindowPlaySession.destination, fileManager: .default)
-        var artifact = try EditorAdaScriptProjectBuilder().prepare(project: settings, at: url)
+        #if os(Windows)
+        let steamLaunch = EditorSteamworksGameLaunch.fromEnvironment(ProcessInfo.processInfo.environment)
+        let steamSDK = ProcessInfo.processInfo.environment[EditorSteamworksAddon.nativeSDKFolderEnvironmentKey]
+            .map { URL(fileURLWithPath: $0, isDirectory: true) }
+        let reservedLibraries = steamLaunch == nil ? [] : [EditorSteamworksGameLaunch.libraryName]
+        #else
+        let steamSDK: URL? = nil
+        let reservedLibraries: [String] = []
+        #endif
+        let launch = try EditorNativeExtensions.Launch(
+            payload: EditorNativeExtensions.payload(in: url, needsApproval: true, steamSDK: steamSDK),
+            project: url,
+            runtimeDirectory: Bundle.main.executableURL?.deletingLastPathComponent() ?? url,
+            snapshot: EditorNativeExtensions.snapshotDirectory(for: id),
+            reservedLibraries: reservedLibraries
+        )
+        defer { launch.removeSnapshot() }
+        let artifact = try await Self.prepareProject(settings, at: url, nativeExtensions: launch.declarations)
+        #if os(Windows)
+            if let appID = try EditorSteamworksGameLaunch.nativeAppID(
+                project: settings, hasNativePackage: launch.declarations.apis[EditorSteamworksAddon.nativeID] != nil
+            ) {
+                guard steamLaunch == nil else { throw EditorWindowsGameExportError.mixedSteamworks }
+                try EditorSteamworksGameLaunch.configureNativeContext(appID: appID)
+            }
+            let steamworks = steamLaunch?.start()
+            defer { steamworks?.shutdown() }
+        #endif
+        let nativeExtensions = try launch.start()
+        defer { nativeExtensions?.shutdown() }
+        let player = WindowPlayHost(id: id, project: url, settings: settings, window: artifact.window, nativeExtensions: launch.declarations)
+        let app = try Self(player: player, artifact: artifact, nativeExtensions: nativeExtensions)
+        unsafe RenderEngine.presentationMode = .synchronizedLatest
+        try await AppRuntime.run(app)
+    }
+
+    static func prepareProject(
+        _ settings: AdaProject, at url: URL, nativeExtensions: EditorNativeExtensions.Declarations? = nil
+    ) async throws -> EditorAdaScriptProjectBuildArtifact {
+        try ProjectSystem.validateRunCompatibility(of: settings, at: url, destination: WindowPlaySession.destination)
+        var artifact = try EditorAdaScriptProjectBuilder().prepare(project: settings, at: url, nativeExtensions: nativeExtensions)
         if let model = artifact.sceneModel, model.requiresCSGPreparation {
             artifact.csgProducts = try await EditorCSGScene.prepare(
                 model, sourceURL: artifact.sceneSourceURL, resourceRootURL: artifact.assetsDirectory
             )
         }
-        let player = WindowPlayHost(id: id, project: url, settings: settings, window: artifact.window)
-        let app = try Self(player: player, artifact: artifact)
-        unsafe RenderEngine.presentationMode = .synchronizedLatest
-        try await AppRuntime.run(app)
+        return artifact
     }
 
-    private init(player: WindowPlayHost, artifact: EditorAdaScriptProjectBuildArtifact) throws {
+    private init(
+        player: WindowPlayHost, artifact: EditorAdaScriptProjectBuildArtifact, nativeExtensions: AdaScriptNativeExtensionSession?
+    ) throws {
         self.player = player
         runtime = try EditorAdaScriptProjectRuntimeView(
             artifact: artifact,
             controls: player.controls,
             diagnosticsOverlay: player.settings.run.diagnosticsOverlay,
-            openPerformance: player.openPerformance
+            openPerformance: player.openPerformance,
+            nativeExtensions: nativeExtensions
         )
         title = artifact.window.title.flatMap { $0.isEmpty ? nil : $0 }
             ?? player.settings.project.displayName ?? player.settings.project.name ?? player.project.lastPathComponent
@@ -73,11 +118,60 @@ struct WindowPlayApp: App {
     }
 }
 
+#if os(Windows)
+@MainActor
+struct ExportedWindowsGameApp: App {
+    private let runtime: EditorAdaScriptProjectRuntimeView
+    private let title: String
+    private let window: AdaProjectRuntimeWindow
+
+    static func run(distribution: URL, manifest: EditorWindowsGameExport.Manifest) async throws {
+        let project = EditorWindowsGameExport.gameDirectory(in: distribution)
+        let settings = try ProjectSystem.loadProject(at: project)
+        EditorComponentRegistry.registerBuiltIns()
+        let extensionLaunch = try EditorNativeExtensions.Launch(
+            payload: EditorNativeExtensions.payload(in: project, needsApproval: false),
+            project: project,
+            runtimeDirectory: distribution
+        )
+        defer { extensionLaunch.removeSnapshot() }
+        let artifact = try await WindowPlayApp.prepareProject(settings, at: project, nativeExtensions: extensionLaunch.declarations)
+        if let appID = try EditorSteamworksGameLaunch.nativeAppID(
+            project: settings, hasNativePackage: extensionLaunch.declarations.apis[EditorSteamworksAddon.nativeID] != nil
+        ) {
+            guard manifest.steamAppID == nil else { throw EditorWindowsGameExportError.mixedSteamworks }
+            try EditorSteamworksGameLaunch.configureNativeContext(appID: appID)
+        }
+        let launch = manifest.steamAppID.map { appID in
+            EditorSteamworksGameLaunch(appID: appID, library: distribution.appendingPathComponent(EditorSteamworksGameLaunch.libraryName))
+        }
+        let steamworks = launch?.start()
+        defer { steamworks?.shutdown() }
+        let nativeExtensions = try extensionLaunch.start()
+        defer { nativeExtensions?.shutdown() }
+        unsafe RenderEngine.presentationMode = .synchronizedLatest
+        let runtime = try EditorAdaScriptProjectRuntimeView(artifact: artifact, diagnosticsOverlay: false, nativeExtensions: nativeExtensions)
+        let title = artifact.window.title.flatMap { $0.isEmpty ? nil : $0 }
+            ?? settings.project.displayName ?? settings.project.name ?? "AdaScript Game"
+        try await AppRuntime.run(Self(runtime: runtime, title: title, window: artifact.window))
+    }
+
+    var body: some AppScene {
+        WindowGroup { runtime }
+            .windowTitle(title)
+            .windowMode(.windowed)
+            .windowResizable(window.isResizable)
+            .minimumSize(width: Float(window.size.width), height: Float(window.size.height))
+    }
+}
+#endif
+
 @MainActor
 private final class WindowPlayHost {
     let controls: EditorGameWindowControls
     let project: URL
     let settings: AdaProject
+    private let nativeExtensions: EditorNativeExtensions.Declarations
     private let channel: WindowPlayChannel
     private weak var window: UIWindow?
     #if os(macOS)
@@ -91,10 +185,11 @@ private final class WindowPlayHost {
     private var runningScenario = false
     private var reloadTask: Task<Void, Never>?
 
-    init(id: UUID, project: URL, settings: AdaProject, window: AdaProjectRuntimeWindow) {
+    init(id: UUID, project: URL, settings: AdaProject, window: AdaProjectRuntimeWindow, nativeExtensions: EditorNativeExtensions.Declarations) {
         self.channel = WindowPlayChannel(session: id, output: WindowPlayChannel.replies)
         self.project = project
         self.settings = settings
+        self.nativeExtensions = nativeExtensions
         controls = EditorGameWindowControls(projectSize: Size(width: Float(window.size.width), height: Float(window.size.height)))
     }
 
@@ -186,7 +281,11 @@ private final class WindowPlayHost {
                 let overrides = try JSONDecoder().decode([String: String].self, from: body)
                 let updated = try ProjectSystem.loadProject(at: project, fileManager: .default)
                 let artifact = try EditorAdaScriptProjectBuilder().prepare(
-                    project: updated, at: project, sourceOverrides: overrides, validatesRuntime: false
+                    project: updated,
+                    at: project,
+                    sourceOverrides: overrides,
+                    validatesRuntime: false,
+                    nativeExtensions: nativeExtensions
                 )
                 let changed = try await controls.reloadAdaScript(artifact)
                 result = try JSONEncoder().encode(changed ? artifact.report.sourceCount : 0)

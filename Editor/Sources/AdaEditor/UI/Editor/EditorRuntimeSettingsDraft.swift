@@ -14,6 +14,8 @@ struct EditorRuntimeSettingsDraft: Equatable, Sendable {
     var moduleName: String
     var scene: String
     var startupSystem: String
+    var steamworksAppID: String
+    var steamworksEnabled: Bool
     var windowHeight: String
     var windowIsResizable: Bool
     var windowTitle: String
@@ -36,6 +38,8 @@ struct EditorRuntimeSettingsDraft: Equatable, Sendable {
         self.moduleName = runtime.moduleName
         self.scene = runtime.entry.scene ?? ""
         self.startupSystem = runtime.entry.startupSystem ?? ""
+        self.steamworksAppID = settings.steamworks.appID.map(String.init) ?? ""
+        self.steamworksEnabled = settings.steamworks.enabled
         self.windowHeight = String(runtime.window.size.height)
         self.windowIsResizable = runtime.window.isResizable
         self.windowTitle = runtime.window.title ?? ""
@@ -74,6 +78,12 @@ struct EditorRuntimeSettingsDraft: Equatable, Sendable {
         }
 
         var runtime = runtime
+        let inputAppID = steamworksAppID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let appID = Self.parseSteamworksAppID(inputAppID)
+        if steamworksEnabled || !inputAppID.isEmpty {
+            guard appID != nil else { throw EditorRuntimeSettingsDraftError.invalidSteamworksAppID }
+        }
+        runtime.plugins.settings.steamworks = .init(enabled: steamworksEnabled, appID: appID)
         runtime.plugins.settings.physics3D = AdaProjectPhysics3DSettings(
             gravity: [gravity3DX, gravity3DY, gravity3DZ],
             subStepCount: subStepCount
@@ -99,6 +109,14 @@ struct EditorRuntimeSettingsDraft: Equatable, Sendable {
         )
         return runtime
     }
+
+    static func parseSteamworksAppID(_ text: String) -> UInt32? {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value.utf8.allSatisfy({ (48...57).contains($0) }), let id = UInt32(value), id > 0 else {
+            return nil
+        }
+        return id
+    }
 }
 
 enum EditorRuntimeSettingsDraftError: Error, Equatable, LocalizedError, Sendable {
@@ -107,6 +125,7 @@ enum EditorRuntimeSettingsDraftError: Error, Equatable, LocalizedError, Sendable
     case invalidPhysics3DGravity
     case invalidPhysics3DSubStepCount
     case invalidRenderScale
+    case invalidSteamworksAppID
     case invalidWindowHeight
     case invalidWindowWidth
 
@@ -122,6 +141,8 @@ enum EditorRuntimeSettingsDraftError: Error, Equatable, LocalizedError, Sendable
             "Physics3D sub-step count must be a whole number between 1 and 16."
         case .invalidRenderScale:
             "Render scale must be a number between 0.5 and 1."
+        case .invalidSteamworksAppID:
+            "Steam App ID must be a whole number between 1 and 4294967295."
         case .invalidWindowHeight:
             "Runtime window height must be a positive whole number."
         case .invalidWindowWidth:

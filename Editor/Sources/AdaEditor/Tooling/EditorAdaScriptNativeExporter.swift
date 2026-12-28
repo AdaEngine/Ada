@@ -50,6 +50,7 @@ actor EditorAdaScriptNativeExporter {
     ) async throws -> URL {
         try distribution.validate(buildSystem: .swiftpm)
         guard project.build.system.isAdaScript else { throw EditorPreviewBuildFailure(message: "Native export requires an AdaScript project.") }
+        try await EditorWindowsGameExportError.validateOtherPlatform(project: project, at: root)
         guard project.runtime.entry.view == nil else { throw EditorAdaScriptProjectBuildError.uiViewsUnavailable }
         _ = try EditorProjectStorageIdentity.resolve(project, nativeFallback: true)
         let root = root.resolvingSymlinksInPath()

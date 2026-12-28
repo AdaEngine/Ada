@@ -30,6 +30,7 @@ extension EditorViewModel {
             }
             do {
                 let settings = try ProjectSystem.loadProject(at: projectURL)
+                try await EditorWindowsGameExportError.validateOtherPlatform(project: settings, at: projectURL)
                 let sdk = try EditorBuildSDK.locate()
                 let toolchain = await SwiftToolchainLocator.locate()
                 let buildSettings = EditorBuildExportConfiguration.load()
@@ -90,6 +91,58 @@ extension EditorViewModel {
     }
 
     #if os(Windows)
+    func exportWindowsGame() {
+        guard workspaceTask == nil, let projectURL else {
+            return
+        }
+        guard workbench.saveAllDocuments() else {
+            appendOutput(L10n.tr("Save project documents before exporting."))
+            return
+        }
+        let title = L10n.tr("Export AdaScript to Windows")
+        let activity = beginWorkspaceActivity(title: title, source: .build, supportsCancellation: false)
+        workspaceStatus = .running(title)
+        buildActivity = EditorBuildActivity(title: title)
+        footer.setWorkspaceFooterTitle(title)
+        workspaceTask = Task { [weak self] in
+            guard let self else {
+                return
+            }
+            defer {
+                footer.setWorkspaceFooterTitle(workspaceStatus.title)
+                workspaceTask = nil
+            }
+            do {
+                let project = try ProjectSystem.loadProject(at: projectURL)
+                guard project.build.system.isAdaScript else { throw EditorWindowsGameExportError.requiresAdaScript }
+                let steamworks = try EditorSteamworksGameLaunch.resolve(project: project, at: projectURL)
+                let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
+                var output = projectURL.appendingPathComponent("Exports/Windows")
+                if let directory = project.buildTargetExportSubdirectory { output.appendPathComponent(directory) }
+                let result = try await EditorWindowsGameExport.export(
+                    project: project, at: projectURL, to: output, studioExecutable: executable, steamworks: steamworks
+                )
+                appendOutput(L10n.tr("Windows game export is ready."))
+                appendOutput(result.path)
+                workspaceStatus = .ready
+                buildActivity?.finish(succeeded: true)
+                finishWorkspaceActivity(activity, succeeded: true)
+                _ = EditorPlatformFileActions.reveal(result)
+            } catch is CancellationError {
+                workspaceStatus = .cancelled
+                buildActivity?.finish(succeeded: false)
+                EditorNotificationCenter.shared.activities.finish(activity, state: .cancelled, detail: L10n.tr("Cancelled"))
+                if notificationWorkspaceRunID == activity { notificationWorkspaceRunID = nil }
+            } catch {
+                let message = (error as? EditorWindowsGameExportError).map { L10n.tr($0.rawValue) } ?? error.localizedDescription
+                appendOutput(message)
+                workspaceStatus = .failed(message)
+                buildActivity?.finish(succeeded: false)
+                finishWorkspaceActivity(activity, succeeded: false, detail: message)
+            }
+        }
+    }
+
     private func serveWindowsWebExport(at directory: URL, engine: URL, runner: EditorProcessRunner) async throws {
         guard FileManager.default.fileExists(atPath: directory.appendingPathComponent("index.html").path) else {
             throw EditorPreviewBuildFailure(message: "The Web export has no index.html.")

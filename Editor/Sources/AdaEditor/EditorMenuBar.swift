@@ -29,6 +29,9 @@ enum EditorMenuCommand: CaseIterable {
     case refreshProjectFiles, revealProject, openProjectInTerminal, showAssetStore, showProjectSettings, showProjectDependencies, showPackageTasks
     case shareSession
     case build, run, runTests, stop, clean, updateDependencies, exportNativeMacOS, exportNativeWeb, exportNativeAndroid
+    #if os(Windows)
+        case exportNativeWindows
+    #endif
     case showPreview, rebuildPreview, closeEditorTab, closeAllEditorTabs, increaseCodeFontSize, decreaseCodeFontSize, resetCodeFontSize
     case minimizeWindow, zoomWindow, bringAllToFront, showDocumentation, showSourceRepository
 }
@@ -344,21 +347,24 @@ enum EditorMenuBar {
     }
 
     private static func buildMenu() -> UIMenu {
-        menu(
-            "Build",
-            items: [
-                item("Build Project", command: .build, key: .b),
-                item("Run", command: .run, key: .r),
-                item("Run Tests", command: .runTests, key: .u),
-                item("Export AdaScript to macOS…", command: .exportNativeMacOS),
-                item("Export AdaScript to Web…", command: .exportNativeWeb),
-                item("Export to Android…", command: .exportNativeAndroid),
-                item("Stop", command: .stop, key: .period),
-                MenuItem.separator,
-                item("Clean Build Artifacts", command: .clean, key: .k, modifiers: [.main, .shift]),
-                item("Show Build Output", command: .showBuildOutput),
-            ]
-        )
+        var items = [
+            item("Build Project", command: .build, key: .b),
+            item("Run", command: .run, key: .r),
+            item("Run Tests", command: .runTests, key: .u),
+            item("Export AdaScript to macOS…", command: .exportNativeMacOS),
+            item("Export AdaScript to Web…", command: .exportNativeWeb),
+            item("Export to Android…", command: .exportNativeAndroid),
+        ]
+        #if os(Windows)
+            items.append(item("Export AdaScript to Windows…", command: .exportNativeWindows))
+        #endif
+        items += [
+            item("Stop", command: .stop, key: .period),
+            MenuItem.separator,
+            item("Clean Build Artifacts", command: .clean, key: .k, modifiers: [.main, .shift]),
+            item("Show Build Output", command: .showBuildOutput),
+        ]
+        return menu("Build", items: items)
     }
 
     private static func codeMenu() -> UIMenu {

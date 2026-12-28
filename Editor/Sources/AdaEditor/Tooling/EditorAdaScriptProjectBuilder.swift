@@ -26,6 +26,7 @@ struct EditorAdaScriptProjectBuildArtifact: Sendable {
     let scenePlayRuntime: EditorScenePlayRuntime
     let sources: [AdaScriptSource]
     let window: AdaProjectRuntimeWindow
+    var nativeExtensions: EditorNativeExtensions.Declarations = .empty
     var csgProducts: [EditorCSGScene.Product] = []
     var sceneSourceURL: URL?
 
@@ -86,7 +87,8 @@ struct EditorAdaScriptProjectBuilder {
         project: AdaProject,
         at projectURL: URL,
         sourceOverrides: [String: String] = [:],
-        validatesRuntime: Bool = true
+        validatesRuntime: Bool = true,
+        nativeExtensions pinnedExtensions: EditorNativeExtensions.Declarations? = nil
     ) throws -> EditorAdaScriptProjectBuildArtifact {
         guard project.build.system.isAdaScript else {
             throw EditorAdaScriptProjectBuildError.notAdaScriptProject(buildSystem: project.build.system.rawValue)
@@ -98,7 +100,7 @@ struct EditorAdaScriptProjectBuilder {
 
         let sourceRoot = project.paths.sources ?? "Sources"
         let editorSourceRoots = ["Tools", "Commands"].map { projectURL.appendingPathComponent($0, isDirectory: true) }
-        let rawSources =
+        let projectSources =
             try loadSources(at: projectURL.appendingPathComponent(sourceRoot, isDirectory: true), excluding: editorSourceRoots)
                 .filter { project.includesSource(relativePath: $0.path) }
                 .map { source in
@@ -106,6 +108,8 @@ struct EditorAdaScriptProjectBuilder {
                     return AdaScriptSource(path: source.path, source: sourceOverrides[projectPath] ?? source.source)
                 }
             + AdaScriptLibraryLock.load(at: projectURL).loadSources(at: projectURL)
+        let nativeExtensions = try pinnedExtensions ?? EditorNativeExtensions.declarations(in: projectURL)
+        let rawSources = try projectSources + nativeExtensions.modules(attachingTo: projectSources)
         let contracts = AdaScriptContractReport.analyze(sources: rawSources, mode: project.build.adaScriptContracts)
         try contracts.requireValid()
         let sources = rawSources.map { AdaScriptSource(path: $0.path, source: AdaScriptContractReport.erase($0.source)) }
@@ -127,7 +131,9 @@ struct EditorAdaScriptProjectBuilder {
         let dataSchemas = try AdaScriptSchemaParser.parse(sources: sources)
         var analysisEnvironment = AdaScriptTypeEnvironment.standard
         analysisEnvironment.register(schemas: dataSchemas)
-        let analysis = AdaScriptAnalyzer.analyze(sources: sources, environment: analysisEnvironment)
+        let analysis = AdaScriptAnalyzer.analyze(
+            sources: sources, environment: analysisEnvironment, nativeExtensions: nativeExtensions.apis
+        )
         do {
             try analysis.requireValidTypes(mode: project.build.adaScriptTypeChecking)
         } catch let error as AdaScriptTypeCheckingError {
@@ -176,6 +182,7 @@ struct EditorAdaScriptProjectBuilder {
             scenePlayRuntime: scriptableObjectSupport.playRuntime,
             sources: sources,
             window: project.runtime.window,
+            nativeExtensions: nativeExtensions,
             sceneSourceURL: preparedEntry.entry.scene.map { projectURL.appendingPathComponent($0) }
         )
     }

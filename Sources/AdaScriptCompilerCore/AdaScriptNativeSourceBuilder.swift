@@ -40,7 +40,13 @@ public enum AdaScriptNativeSourceBuilder {
                 )
             )
         }
-        let globals = ["Identifiers", "Assets", "multiplayer", "__adaAssets", "__adaComponentFactory", "__adaNetworkFactory", "Tasks", "Time", "__adaTaskFromOperation"]
+        var globals = ["Identifiers", "Assets", "multiplayer", "__adaAssets", "__adaComponentFactory", "__adaNetworkFactory", "Tasks", "Time", "__adaTaskFromOperation"]
+        let authoredSteamworks = paths.contains { path in
+            graph.declaresGlobal(named: "Steamworks", in: path, source: sourceByPath[path]?.source ?? "")
+        }
+        if !authoredSteamworks {
+            globals.append("Steamworks")
+        }
         var declared = Set<String>()
         for source in prepared {
             var lexer = Lexer(source: source.source)

@@ -229,6 +229,9 @@ license permits, use Unity glTFast to export the selected model as glTF-Binary (
 attach it as a local model. See [Studio Tools](doc:StudioTools) for plugin installation
 and [Ada AI](doc:StudioCloudAI) for enabling AI search of the saved library.
 
+See [Native runtime extensions](doc:StudioNativeRuntimeExtensions) to install a
+Windows x64 game extension and call its API from AdaScript.
+
 ## Import and place a 3D model
 
 To create and export a Blender model with Ada AI on Windows, see the

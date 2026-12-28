@@ -23,6 +23,8 @@ public final class GravityWorkspace {
     private var diskDocuments: [String: Document] = [:]
     private var openDocuments: [String: Document] = [:]
     private var rootURLs: [URL] = []
+    private var nativeExtensions: [String: AdaScriptNativeExtensionAPI] = [:]
+    private var nativeModules: [String: Document] = [:]
 
     public init(
         fileManager: FileManager = .default,
@@ -58,7 +60,23 @@ public final class GravityWorkspace {
         referenceBuffers = nil
         moduleAnalysisCache = nil
         referenceSnapshots.removeAll(keepingCapacity: true)
+        nativeExtensions = [:]
+        nativeModules = [:]
         reloadDiskDocuments()
+    }
+
+    public func setNativeExtensions(_ extensions: [String: AdaScriptNativeExtensionAPI]) {
+        guard extensions != nativeExtensions else {
+            return
+        }
+        nativeExtensions = extensions
+        nativeModules = [:]
+        for (id, api) in extensions {
+            guard let source = try? api.module(packageID: id) else { continue }
+            nativeModules[source.path] = document(text: source.source, version: nil)
+        }
+        moduleAnalysisCache = nil
+        referenceSnapshots.removeAll(keepingCapacity: true)
     }
 
     private static func projectTypeChecking(at rootURL: URL) -> AdaScriptTypeCheckingMode? {
@@ -201,23 +219,20 @@ public final class GravityWorkspace {
     private func moduleTypeDiagnostics(for uri: String) -> [GravityDiagnostic] {
         var documents = diskDocuments
         documents.merge(openDocuments) { _, open in open }
-        let sources = documents.map { key, document in
+        let sources = documents.merging(nativeModules) { original, _ in original }.map { key, document in
             AdaScriptCompilerSource(path: key, source: document.text)
         }
         let module: AdaScriptModuleAnalysis
         if let moduleAnalysisCache {
             module = moduleAnalysisCache
         } else {
-            module = AdaScriptAnalyzer.analyze(sources: sources)
+            module = AdaScriptAnalyzer.analyze(sources: sources, nativeExtensions: nativeExtensions)
             moduleAnalysisCache = module
         }
         guard let source = module.sources.first(where: { $0.syntax.path == uri }) else {
             return []
         }
-        guard projectTypeChecking == .strict || source.syntax.isStrict else {
-            return []
-        }
-        return source.typeIssues.map { issue in
+        return source.typeIssues.filter { projectTypeChecking == .strict || source.syntax.isStrict || $0.isRequired }.map { issue in
             GravityDiagnostic(
                 message: issue.message,
                 range: GravitySourceRange(
@@ -632,9 +647,16 @@ public final class GravityWorkspace {
                 )
             } else {
                 let selectedNames = Set(scriptImport.names)
+                let aliases = importedURI.hasPrefix("ada-extension:")
+                    ? Dictionary(scriptImport.aliases.map { ($0.value, $0.key) }, uniquingKeysWith: { first, _ in first })
+                    : [:]
                 symbols += importedDocument.analysis.symbols
                     .filter { selectedNames.contains($0.name) }
-                    .map { (uri: importedURI, symbol: $0) }
+                    .map {
+                        var symbol = $0
+                        symbol.name = aliases[symbol.name] ?? symbol.name
+                        return (uri: importedURI, symbol: symbol)
+                    }
             }
         }
         return symbols
@@ -692,6 +714,12 @@ public final class GravityWorkspace {
         case .virtual:
             return .virtual
         case let .source(path):
+            if let native = nativeModules[path] {
+                guard libraryURL(for: path) == nil else {
+                    return .invalid("Native extension import conflicts with an AdaScript library")
+                }
+                return .source("ada-extension:\(path)", native)
+            }
             let importedURL = path.hasPrefix("Libraries/") ? libraryURL(for: path) : root.appendingPathComponent(path).standardizedFileURL
             guard let importedURL else {
                 return .invalid("Unable to resolve import '\(scriptImport.path)'")
@@ -794,6 +822,7 @@ public final class GravityWorkspace {
             guard let path = modulePath(key), let canonical = try? AdaScriptModulePaths.canonicalSourcePath(path) else { continue }
             sources.append(AdaScriptCompilerSource(path: canonical, source: document.text))
         }
+        sources += nativeModules.map { AdaScriptCompilerSource(path: $0.key, source: $0.value.text) }
         guard let ownPath = modulePath(uri), let graph = try? AdaScriptModuleGraph(sources: sources) else { return [] }
         // Only the importer's own dependency closure counts for duplicate names: unrelated files in the
         // workspace never share a Gravity scope.

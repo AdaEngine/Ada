@@ -243,6 +243,18 @@ public struct AdaScriptModuleGraph: Sendable {
         return result
     }
 
+    /// Runtime host globals must not shadow a declaration emitted by this module.
+    package func declaresGlobal(named name: String, in path: String, source: String, includingTests: Bool = false) -> Bool {
+        if declarations(in: path)[name] != nil,
+            includingTests || modules[path]?.tree.tests.contains(where: { $0.name == name }) != true {
+            return true
+        }
+        guard source.contains(name), source.contains(",") else {
+            return false
+        }
+        return AdaScriptSyntaxParser(source: source, path: path).declaresGroupedTopLevelBinding(named: name)
+    }
+
     /// Annotations whose declarations are discovered by name, so they need no import.
     static let discoveryRootAnnotations: Set<String> = [
         "component", "network_command", "replicated_component", "resource", "scriptable", "system", "test", "tool", "view",

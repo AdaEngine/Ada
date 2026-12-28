@@ -536,12 +536,14 @@ var targets: [Target] = [
         name: "AdaScriptCompilerCore",
         swiftSettings: swiftSettings
     ),
+    .target(name: "CAdaNativeExtension", publicHeadersPath: "include"),
     .adaTarget(
         name: "AdaScripting",
         dependencies: [
             "AdaAnimation",
             "AdaEngineMacros",
             "AdaScriptCompilerCore",
+            .target(name: "CAdaNativeExtension", condition: .when(platforms: [.windows])),
             "AdaApp",
             "AdaAssets",
             "AdaECS",

@@ -22,6 +22,14 @@ import Logging
 #endif
 enum AdaApplicationEntry {
     @MainActor static func main() async throws {
+        #if os(Windows)
+        let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
+        let distribution = executable.deletingLastPathComponent()
+        if let game = try EditorWindowsGameExport.manifest(in: distribution) {
+            try await ExportedWindowsGameApp.run(distribution: distribution, manifest: game)
+            return
+        }
+        #endif
         #if os(macOS) || os(Windows)
         if CommandLine.arguments.dropFirst().first == "--ada-window-player" {
             do {

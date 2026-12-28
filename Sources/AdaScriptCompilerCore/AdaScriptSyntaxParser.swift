@@ -1,5 +1,6 @@
 import Foundation
 struct AdaScriptParsedBinding: Sendable {
+    var declarationTokens: Range<Int>
     var initializerRange: Range<Int>?
     var syntax: AdaScriptBindingSyntax
 }
@@ -71,6 +72,30 @@ struct AdaScriptSyntaxParser {
             tokens: tokens,
             types: parsed.types
         )
+    }
+
+    /// Gravity allows multiple bindings under one `var` or `const` keyword.
+    /// Inspect only parsed module-scope declarations and skip nested expressions.
+    func declaresGroupedTopLevelBinding(named name: String) -> Bool {
+        parseDeclarations(in: tokens.indices).bindings.contains { binding in
+            let range = binding.declarationTokens
+            var cursor = range.lowerBound + 1
+            while cursor < range.upperBound, tokens[cursor].kind == .identifier {
+                if tokens[cursor].text == name {
+                    return true
+                }
+                cursor += 1
+                if cursor < range.upperBound, tokens[cursor].text == ":",
+                    let type = parseTypeReference(at: cursor + 1, upperBound: range.upperBound) {
+                    cursor = type.nextIndex
+                }
+                guard let separator = firstTopLevelToken(",", in: cursor..<range.upperBound) else {
+                    return false
+                }
+                cursor = separator + 1
+            }
+            return false
+        }
     }
 
     private var hasFileStrictAnnotation: Bool {
@@ -496,7 +521,7 @@ struct AdaScriptSyntaxParser {
             visibility: visibility
         )
         let next = viewMember && endIndex < upperBound && tokens[endIndex].text != ";" ? endIndex : endIndex + 1
-        return (AdaScriptParsedBinding(initializerRange: initializerRange, syntax: syntax), max(index + 2, next))
+        return (AdaScriptParsedBinding(declarationTokens: index..<endIndex, initializerRange: initializerRange, syntax: syntax), max(index + 2, next))
     }
 
     private func parseBuilderType(at index: Int, upperBound: Int) -> (value: AdaScriptType, nextIndex: Int)? {
