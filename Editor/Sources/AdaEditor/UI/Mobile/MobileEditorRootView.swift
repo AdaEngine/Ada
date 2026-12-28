@@ -209,6 +209,9 @@ struct MobileEditorRootView: View {
         .onChange(of: navigationPath.isEmpty) { _, isHome in
             if isHome { playPreparation.cancel() }
         }
+        .onChange(of: workspaceTab) { _, tab in
+            if tab != .build { playPreparation.cancelPreview() }
+        }
         .onDisappear { playPreparation.cancel() }
         .onChange(of: mobilePlanIdentity) { _, identity in
             if providerModels.selectedProvider == .chatGPTPlan, let id = activeChatProjectID {
@@ -689,28 +692,31 @@ struct MobileEditorRootView: View {
     private func preparePlay(for id: UUID, presentsFullscreen: Bool = true) async -> Bool {
         let session = workspace
         func isCurrent() -> Bool {
-            !Task.isCancelled && activeChatProjectID == id && workspace === session && isWorkspaceVisible(id) && MobileEditorPlatform.isForeground
+            !Task.isCancelled && activeChatProjectID == id && workspace === session && isWorkspaceVisible(id)
+                && (presentsFullscreen || workspaceTab == .build) && MobileEditorPlatform.isForeground
         }
         guard isCurrent() else {
             return false
         }
+        playPreparation.cancel()
         if !presentsFullscreen, workspace.showsGame, playSession?.projectID == id {
             return true
         }
         guard let project = projects.first(where: { $0.id == id }) else {
             return false
         }
+        guard workspace.saveIfNeeded() else {
+            workspace.showsGame = false
+            workspaceTab = .scene
+            return false
+        }
+        let preparedScene = workspace.workbench?.activeSceneDocument
         do {
-            guard workspace.saveIfNeeded() else {
-                workspace.showsGame = false
-                workspaceTab = .scene
-                return false
-            }
             let directory = try MobileAdaScriptProjectService.projectURL(for: project.id)
-            let artifact = try await playPreparation.run {
+            let artifact = try await playPreparation.run(preview: !presentsFullscreen) {
                 try await MobileAdaScriptProjectService.build(at: directory)
             }
-            guard isCurrent() else {
+            guard isCurrent(), workspace.matchesPlaySource(preparedScene) else {
                 return false
             }
             let capture = EditorProjectPreviewCapture(projectURL: directory)
@@ -727,7 +733,7 @@ struct MobileEditorRootView: View {
         } catch is CancellationError {
             return false
         } catch {
-            guard isCurrent() else {
+            guard isCurrent(), workspace.matchesPlaySource(preparedScene) else {
                 return false
             }
             withTransaction(Transaction()) {

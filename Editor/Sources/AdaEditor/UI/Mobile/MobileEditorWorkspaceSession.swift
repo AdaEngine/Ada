@@ -197,6 +197,15 @@ final class MobileEditorWorkspaceSession {
         showsGame = preview
     }
 
+    /// Building Play can yield to another edit or a scene change, including a failed autosave.
+    func matchesPlaySource(_ prepared: EditorSceneDocument?) -> Bool {
+        guard let current = workbench?.activeSceneDocument else {
+            return prepared == nil
+        }
+        return current.id == prepared?.id && !current.isDirty && current.errorMessage == nil
+            && current.content == prepared?.content && current.lastSavedContent == prepared?.lastSavedContent
+    }
+
     func saveIfNeeded() -> Bool {
         guard let workbench, let current = workbench.activeSceneDocument,
               current.isDirty else { return true }
