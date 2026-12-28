@@ -154,6 +154,7 @@ static void finalize_function (gravity_function_t *f, bool add_debug) {
 
             case LOADG:
             case STOREG:
+            case TRYQUERY:
                 ++notpure;
             case MOVE:
             case LOADK:
@@ -197,8 +198,7 @@ static void finalize_function (gravity_function_t *f, bool add_debug) {
             case CHECK:
                 OPCODE_SET_ONE8bit_ONE18bit(op, inst->op, inst->p1, inst->p2);
                 break;
-                
-            case RESERVED3:
+
             case RESERVED4:
             case RESERVED5:
             case RESERVED6:
@@ -208,7 +208,7 @@ static void finalize_function (gravity_function_t *f, bool add_debug) {
 
         // add debug information
         if (add_debug) lineno[j] = inst->lineno;
-        
+
         // store encoded instruction
         bytecode[j++] = op;
     }
@@ -270,7 +270,7 @@ static inst_t *current_instruction (ircode_t *code, uint32_t i) {
 
 static bool optimize_const_instruction (inst_t *inst, inst_t *inst1, inst_t *inst2) {
     if (!inst2) return false;
-    
+
     // select type algorithm:
     // two numeric types are supported here, int64 or double
     // if types are equals then set the first one
@@ -297,7 +297,7 @@ static bool optimize_const_instruction (inst_t *inst, inst_t *inst1, inst_t *ins
     // inst points to a MATH instruction but registers are not the same as the LOADI instructions
     // so no optimizations must be performed
     if (!(inst->p2 == inst1->p1 && inst->p3 == inst2->p1)) return false;
-    
+
     // compute operands
     if (type == DOUBLE_TAG) {
         d1 = (inst1->tag == INT_TAG) ? (double)inst1->n : inst1->d;
@@ -400,7 +400,7 @@ static bool optimize_neg_instruction (ircode_t *code, inst_t *inst, uint32_t i) 
     } else {
         return false;
     }
-	
+
     inst_setskip(inst);
     return true;
 }

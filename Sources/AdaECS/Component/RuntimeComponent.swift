@@ -1,5 +1,4 @@
 import AdaUtils
-import Foundation
 
 /// A memory-safe carrier used by components whose logical type is defined at runtime.
 public struct RuntimeComponentPayload: Component, Sendable {
@@ -27,6 +26,9 @@ public struct RuntimeComponentDescriptor: Sendable {
     public let fields: [ReflectedComponentField]
     public let name: String
     public let stableID: String
+    // Only the two layout initializers below guarantee that field i represents
+    // values[i]. A descriptor supplied with custom thunks must stay opaque.
+    package private(set) var hasIndexedFields = false
 
     public init(
         stableID: String,
@@ -67,6 +69,7 @@ public struct RuntimeComponentDescriptor: Sendable {
             },
             defaultValues: defaultValues
         )
+        hasIndexedFields = true
     }
 
     /// Creates reflection metadata for a runtime-defined layout with explicit field kinds.
@@ -98,6 +101,7 @@ public struct RuntimeComponentDescriptor: Sendable {
             },
             defaultValues: defaultValues
         )
+        hasIndexedFields = true
     }
 
     public func makeDefault() -> RuntimeComponentPayload {
@@ -193,16 +197,26 @@ public struct RuntimeComponentDescriptor: Sendable {
         }
         switch kind {
         case let .optional(wrapped):
-            if case .null = value { return .null }
+            if case .null = value {
+                return .null
+            }
             return normalized(value, as: wrapped, defaultValue: defaultValue)
         case .bool:
-            if case .bool = value { return value }
+            if case .bool = value {
+                return value
+            }
         case .int:
-            if case .int = value { return value }
+            if case .int = value {
+                return value
+            }
         case .float:
-            if case let .double(number) = value, number.isFinite { return value }
+            if case let .double(number) = value, number.isFinite {
+                return value
+            }
         case .string:
-            if case .string = value { return value }
+            if case .string = value {
+                return value
+            }
         case .vector2: return components(2...2, pad: nil)
         case .vector3: return components(3...3, pad: nil)
         case .vector4: return components(4...4, pad: nil)
@@ -230,7 +244,9 @@ public struct RuntimeComponentDescriptor: Sendable {
             }
             return .object(Dictionary(uniqueKeysWithValues: zip(channels, numbers.map(ReflectedFieldValue.double))))
         case let .enumeration(cases):
-            if case let .string(name) = value, cases.contains(name) { return value }
+            if case let .string(name) = value, cases.contains(name) {
+                return value
+            }
         case .assetReference:
             switch value {
             case .string, .null: return value
@@ -322,7 +338,8 @@ extension World {
         _ componentID: ComponentId,
         from entity: Entity.ID
     ) -> RuntimeComponentPayload? {
-        guard let location = entities.entities[entity] else {
+        let locations: SparseSet<Entity.ID, EntityLocation> = entities.entities
+        guard let location = locations[entity] else {
             return nil
         }
         return storageArchetypes.archetypes[location.archetypeId]

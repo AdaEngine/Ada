@@ -7,7 +7,7 @@ import AdaScriptCompilerCore
 import AdaTransform
 import AdaUI
 import Foundation
-import Gravity
+@_spi(Internal) import Gravity
 import Synchronization
 
 /// Builds a world-local Swift implementation for an authored `@system` identifier.
@@ -739,6 +739,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
                     alias: alias,
                     componentIndex: index,
                     fields: Dictionary(uniqueKeysWithValues: resolvedComponent.fields.map { ($0.key, $0) }),
+                    storage: component.isOptional ? .opaque : resolvedComponent.storage,
                     isWritable: level == .write
                 )
             )
@@ -760,7 +761,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
                 addedComponents: plan.addedComponents.compactMap { resolved[$0]?.identifier },
                 access: access
             ),
-            componentAccesses: componentAccesses
+            slots: AdaScriptQuerySlots(accesses: componentAccesses)
         )
     }
 
@@ -813,14 +814,21 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         guard let descriptor = world.runtimeComponentDescriptor(named: name) else {
             return nil
         }
-        return ResolvedAnnotatedComponent(identifier: descriptor.componentID, fields: descriptor.fields)
+        let storage: AnnotatedComponentAccess.Storage
+        if descriptor.hasIndexedFields {
+            storage = .payload(Dictionary(uniqueKeysWithValues: descriptor.fields.enumerated().map { ($1.key, $0) }))
+        } else {
+            storage = .opaque
+        }
+        return ResolvedAnnotatedComponent(identifier: descriptor.componentID, fields: descriptor.fields, storage: storage)
     }
 
     private static func resolvedNativeComponent(_ component: any Component.Type) -> ResolvedAnnotatedComponent {
         let typeName = String(reflecting: component)
         return ResolvedAnnotatedComponent(
             identifier: component.identifier,
-            fields: ComponentReflectionRegistry.descriptor(named: typeName)?.fields ?? []
+            fields: ComponentReflectionRegistry.descriptor(named: typeName)?.fields ?? [],
+            storage: .native
         )
     }
 
@@ -836,6 +844,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
 struct ResolvedAnnotatedComponent: Sendable {
     let identifier: ComponentId
     let fields: [ReflectedComponentField]
+    let storage: AnnotatedComponentAccess.Storage
 }
 
 /// Where an annotation was written, in target-relative coordinates.
@@ -1027,13 +1036,22 @@ private enum AnnotatedResourceBridge {
 struct PreparedAnnotatedQuery: Sendable {
     let propertyName: String
     let query: DynamicQuery
-    let componentAccesses: [AnnotatedComponentAccess]
+    let slots: AdaScriptQuerySlots
+
+    var componentAccesses: [AnnotatedComponentAccess] { slots.accesses }
 }
 
 struct AnnotatedComponentAccess: Sendable {
+    enum Storage: Sendable {
+        case native
+        case payload([String: Int])
+        case opaque
+    }
+
     let alias: String
     let componentIndex: Int
     let fields: [String: ReflectedComponentField]
+    var storage: Storage = .opaque
     /// Whether the scheduler reserved write access; a read-only slot rejects field assignment.
     var isWritable = true
 }
@@ -1160,12 +1178,7 @@ private struct AnnotatedGravityScriptSystem: System {
         guard let preparedSystem, let runtime else {
             return
         }
-        let queries = preparedSystem.queries.map { query in
-            runtime.makeQueryBridge(
-                cursor: query.query.wrappedValue.makeCursor(),
-                componentAccesses: query.componentAccesses,
-            )
-        }
+        let queries = preparedSystem.queries.map(runtime.makeQueryBridge)
         let resources = preparedSystem.resources.map { resource in
             (
                 propertyName: resource.propertyName,
@@ -1312,6 +1325,16 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
         try suspensionPolicy.bindBorrowed(AnnotatedGravityCommandsBridge.self, to: virtualMachine)
         try suspensionPolicy.bindBorrowed(AnnotatedGravityQueryBridge.self, to: virtualMachine)
         try suspensionPolicy.bindBorrowed(AnnotatedGravityQueryRow.self, to: virtualMachine)
+        if communityBudget == nil {
+            // Restricted scripts and deadline-instrumented tests retain their
+            // ordinary iteration checkpoints even if a loop is otherwise eligible.
+            virtualMachine.enableQueryPrograms()
+            virtualMachine.bindQueryIterator(
+                advance: { (query: AnnotatedGravityQueryBridge, token) in query.advance(token) },
+                fetch: { (query: AnnotatedGravityQueryBridge, token) in query.next(token) },
+                id: { (row: AnnotatedGravityQueryRow) in row.id }
+            )
+        }
         try suspensionPolicy.bindBorrowed(AnnotatedGravityComponentView.self, to: virtualMachine)
         try suspensionPolicy.bindBorrowed(AdaScriptShaderGraphBridge.self, to: virtualMachine)
         try suspensionPolicy.bindBorrowed(AnnotatedGravityResourceView.self, to: virtualMachine)
@@ -1739,13 +1762,9 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
         }
     }
 
-    func makeQueryBridge(
-        cursor: DynamicQueryCursor,
-        componentAccesses: [AnnotatedComponentAccess]
-    ) -> AnnotatedGravityQueryBridge {
+    func makeQueryBridge(_ query: PreparedAnnotatedQuery) -> AnnotatedGravityQueryBridge {
         AnnotatedGravityQueryBridge.make(
-            cursor: cursor,
-            componentAccesses: componentAccesses,
+            query: query,
             reportDiagnostic: appendDiagnostic,
             virtualMachine: virtualMachine
         )

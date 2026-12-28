@@ -7,6 +7,7 @@
 //
 
 #include "gravity_codegen.h"
+#include "gravity_query.h"
 #include "gravity_symboltable.h"
 #include "gravity_optimizer.h"
 #include "gravity_visitor.h"
@@ -74,10 +75,10 @@ __attribute__((format(printf, 3, 4)))
 #endif
 static void report_error (gvisitor_t *self, gnode_t *node, const char *format, ...) {
     codegen_t *current = (codegen_t *)self->data;
-    
+
     // check last error line in order to prevent to emit multiple errors for the same row
     if (node && node->token.lineno == current->lasterror) return;
-    
+
     // increment internal error counter and save location of the last reported error (no WARNING cases here)
     ++self->nerr;
     current->lasterror = (node) ? node->token.lineno : 0;
@@ -272,10 +273,10 @@ static void fix_superclasses (gvisitor_t *self) {
 
 static const char *lookup_superclass_identifier (gvisitor_t *self, gravity_class_t *c) {
     if (c->superlook) return c->superlook;
-    
+
     codegen_t       *data = (codegen_t *)self->data;
     gnode_class_r   *superfix = &data->superfix;
-    
+
     size_t count = gnode_array_size(superfix);
     for (size_t i=0; i<count; ++i) {
         gnode_class_decl_t *node = (gnode_class_decl_t *)gnode_array_get(superfix, i);
@@ -285,44 +286,44 @@ static const char *lookup_superclass_identifier (gvisitor_t *self, gravity_class
             return (super) ? super->identifier : NULL;
         }
     }
-    
+
     return NULL;
 }
 
 static gravity_class_t *context_get_class (gvisitor_t *self) {
     gravity_object_r ctx = ((codegen_t *)self->data)->context;
     size_t len = marray_size(ctx);
-    
+
     for (int i=(int)len-1; i>=0; --i) {
         gravity_object_t *context_object = (gravity_object_t *)marray_get(ctx, i);
         if (OBJECT_ISA_CLASS(context_object)) return (gravity_class_t *)context_object;
     }
-    
+
     return NULL;
 }
 
 static bool node_is_closure (gnode_t *node, uint16_t *local_index) {
     DEBUG_CODEGEN("node_is_closure");
-    
+
     // init local_index to 0 (means not a local index)
     if (local_index) *local_index = 0;
-    
+
     if (node && NODE_ISA(node, NODE_IDENTIFIER_EXPR)) {
         gnode_identifier_expr_t *identifier = (gnode_identifier_expr_t *)node;
         node = identifier->symbol;
     }
-    
+
     if (node && NODE_ISA(node, NODE_VARIABLE)) {
         gnode_var_t *var = (gnode_var_t *)node;
         if (local_index) *local_index = var->index;
         node = var->expr;
     }
-    
+
     if (node && NODE_ISA(node, NODE_FUNCTION_DECL)) {
         gnode_function_decl_t *f = (gnode_function_decl_t *)node;
         return f->is_closure;
     }
-    
+
     return false;
 }
 
@@ -367,7 +368,7 @@ static uint32_t compute_self_register (gvisitor_t *self, ircode_t *code, gnode_t
         if (next_is_access) return local_index;
         if (context_get_class(self) != NULL) return 0;
     }
-    
+
     // default case is to return the target register
     return target_register;
 }
@@ -690,6 +691,25 @@ static void visit_loop_for_stmt (gvisitor_t *self, gnode_loop_stmt_t *node) {
     if (once_expr == REGISTER_ERROR) report_error(self, (gnode_t *)node, "Invalid for expression.");
 	ircode_add(code, MOVE, $expr, once_expr, 0, LINE_NUMBER(node));
 
+    // Both branches use the same receiver. A declined program has no effects.
+    uint32_t labelFalse = ircode_newlabel(code);
+    char *program = gravity_query_program(node);
+    if (program) {
+        // Literal strings are interned in this function and mutable in Gravity.
+        // Store metadata separately, like the labels of a named call. A script
+        // assigning through an equal string literal must not rewrite this loop.
+        gravity_list_t *metadata = gravity_list_new(NULL, 1);
+        if (metadata) {
+            gravity_value_t descriptor = VALUE_FROM_CSTRING(GET_VM(), program);
+            marray_push(gravity_value_t, metadata->array, descriptor);
+            uint16_t index = gravity_function_cpool_add(GET_VM(), context_function, VALUE_FROM_OBJECT(metadata));
+            ircode_add(code, LOADK, $value, index, 0, LINE_NUMBER(node));
+            ircode_add(code, TRYQUERY, $value, $expr, 0, LINE_NUMBER(node));
+            ircode_add(code, JUMPF, $value, labelFalse, 1, LINE_NUMBER(node));
+        }
+        mem_free(program);
+    }
+
     // generate code for $value = $expr.iterate(null);
     uint32_t iterate_fn = ircode_register_push_temp_protected(code);    // ++TEMP => 3
 	ircode_add(code, LOADK, iterate_fn, iterate_idx, 0, LINE_NUMBER(node));
@@ -715,7 +735,6 @@ static void visit_loop_for_stmt (gvisitor_t *self, gnode_loop_stmt_t *node) {
 
     // while code
     uint32_t labelTrue  = ircode_newlabel(code);
-    uint32_t labelFalse = ircode_newlabel(code);
     uint32_t labelCheck = ircode_newlabel(code);
     ircode_setlabel_true(code, labelTrue);
     ircode_setlabel_false(code, labelFalse);
@@ -733,10 +752,10 @@ static void visit_loop_for_stmt (gvisitor_t *self, gnode_loop_stmt_t *node) {
     temp3 = ircode_register_push_temp_protected(code);                  // ++TEMP => 7
 	ircode_add(code, MOVE, temp3, $value, 0, LINE_NUMBER(node));
 	ircode_add(code, CALL, cond_idx, temp1, 2, LINE_NUMBER(node));
-    
+
     // process statement
     visit(node->stmt);
-    
+
     // temp registers can now be released
     ircode_register_temp_unprotect(code, temp3);
     ircode_register_temp_unprotect(code, temp2);
@@ -1079,7 +1098,7 @@ static void visit_function_decl (gvisitor_t *self, gnode_function_decl_t *node) 
         gnode_var_t *param = (gnode_var_t *)gnode_array_get(node->params, i);
         gravity_value_t name = VALUE_FROM_CSTRING(NULL, param->identifier);
         marray_push(gravity_value_t, f->pname, name);
-        
+
         if (node->has_defaults) {
             // LOOP for each node->params[i]->expr and convert literal to gravity_value_t
             // if expr is NULL then compute value as UNDEFINED (and add each one to f->defaults preserving the index)
@@ -1088,7 +1107,7 @@ static void visit_function_decl (gvisitor_t *self, gnode_function_decl_t *node) 
             marray_push(gravity_value_t, f->pvalue, value);
         }
     }
-    
+
     CONTEXT_PUSH(f);
 
     if (is_constructor) {
@@ -1302,7 +1321,7 @@ static void visit_class_decl (gvisitor_t *self, gnode_class_decl_t *node) {
 
     // mark the class as a struct
     c->is_struct = node->is_struct;
-    
+
     // check if class has a declared superclass
     if (node->superclass) {
         // node->superclass should be a gnode_class_decl_t at this point
@@ -1312,7 +1331,7 @@ static void visit_class_decl (gvisitor_t *self, gnode_class_decl_t *node) {
             node->superclass = gnode2class((gnode_t*)node->superclass, &node->super_extern);
             if (!node->superclass) report_error(self, (gnode_t*)node, "Unable to set superclass to non class object.");
         }
-        
+
         if (node->super_extern) {
             gravity_class_setsuper_extern(c, gnode_identifier((gnode_t*)node->superclass));
         } else {
@@ -1390,7 +1409,7 @@ static void visit_binary_expr (gvisitor_t *self, gnode_binary_expr_t *node) {
 
         CODEGEN_COUNT_REGISTERS(n2);
         CODEGEN_ASSERT_REGISTERS(n1, n2, 0);
-        
+
         // Checkpoint added to support STRUCT
         ircode_add_check(code);
         return;
@@ -1577,7 +1596,7 @@ static void visit_postfix_expr (gvisitor_t *self, gnode_postfix_expr_t *node) {
                     report_error(self, (gnode_t *)arg, "Invalid register computation in call expression.");
                     goto cleanup;
                 }
-                
+
                 // a checkpoint should be added after each nreg computation in order to support STRUCT
                 // I'll skip this overhead in this version because it should be a type based decision
                 // ircode_add_check(code, nreg);

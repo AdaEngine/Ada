@@ -28,6 +28,10 @@ extern "C" {
 typedef void (*vm_cleanup_cb) (gravity_vm *vm);
 typedef bool (*vm_filter_cb) (gravity_object_t *obj);
 typedef void (*vm_transfer_cb) (gravity_vm *vm, gravity_object_t *obj);
+// Called synchronously without re-entering the VM. 0 declines before any work,
+// 1 consumes the loop, -1 aborts it. Both arguments are borrowed stack values.
+typedef int32_t (*vm_query_cb) (gravity_vm *vm, gravity_value_t iterable, gravity_value_t program);
+GRAVITY_API void gravity_vm_set_query_callback (gravity_vm *vm, vm_query_cb callback);
 
 GRAVITY_API gravity_delegate_t *gravity_vm_delegate (gravity_vm *vm);
 GRAVITY_API gravity_fiber_t    *gravity_vm_fiber (gravity_vm *vm);

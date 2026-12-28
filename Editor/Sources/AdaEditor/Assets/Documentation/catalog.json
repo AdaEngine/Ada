@@ -3348,6 +3348,72 @@
       },
       {
         "kind": "heading",
+        "text": "Keep numeric updates in one query loop",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For example, register two components named `Position` and `Velocity` with\nwritable floating-point coordinates on `Position`. This system integrates a\nper-step displacement. Its values are already in units per update.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@system(id: \"game.move\")\n@access(read: [Velocity], write: [Position])\nclass Move {\n    @query(Position, Velocity) var rows;\n\n    func update(context) {\n        for (var row in rows) {\n            row.position.x += row.velocity.x;\n            row.position.y += row.velocity.y;\n        }\n    }\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In the unrestricted VM and newly compiled native exports, the compiler can send\nthe whole loop to the host once. Each prepared query resolves the field names to\ncolumn slots and accessors on first use. A reload or a different world gets its\nown bindings. Normal filtering, write permissions, change ticks and statement\norder still apply. Every store is visible to the next statement in the same row.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The optimized form is a top-level synchronous `for` in a system's `update`.\nIt supports copies between required floating-point fields and a single addition,\nsubtraction or multiplication per assignment. The left input is a field and\nthe right input may be a field or a numeric literal. Local component views\ndeclared at the start of the loop are also supported. Keep them inside the row.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "One numeric `if` without `else` can guard all assignments. The condition runs\nonce before the first assignment for each matching row. For example, the\nfollowing body moves only entities whose horizontal velocity is positive.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "for (var row in rows) {\n    if (row.velocity.x > 0.0) {\n        row.position.x += row.velocity.x;\n        row.position.y += row.velocity.y;\n    }\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The condition can compare a floating-point field to another such field or a\nnumber using `<`, `<=`, `==`, `!=`, `>` or `>=`. Rows that fail the test\nconsume an iteration and keep their original component change ticks.\nOther loops, including `if/else`, calls, nested traversals, optional field\naccess and more complex expressions, continue using the normal iterator.\nFor script-defined components the host checks the stored types before writing\nany rows. A single mixed representation, such as an integer in a floating-point\ncolumn, keeps the entire loop on the ordinary path. Custom payload layouts also\nuse the iterator. The VM preserves method lookup when a script changes the\niterator or when a field or component alias shadows a bridge member.\nThe ordinary VM loop can pass its iterator token and `row.id` directly across\nthe bridge. Its body still executes in the VM, including branches and calls.\nThe compiler also keeps that path for oversized programs. Community execution\nand deadline-instrumented tests retain their checkpoints. Native exports count\neach attempted iteration against the existing execution budget. Rebuild an older\nexport to pick up the optimization.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To measure the bridge in a source checkout, use the bundled compiler and run\nthe following command in the engine root on a quiet machine.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "ADAENGINE_PERF=1 swift test -c release -Xswiftc -enable-testing --no-parallel --filter NativeQuerySlotTests/tenThousandRows",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The probe runs the same `QuerySlots.ada` system in the VM and as a native\nfixture. It times the scheduler for 10,000 active entities after five warm-up\nupdates, prints the median and p95 of 41 updates, and checks the final values\nplus inactive and unmatched controls. Entity setup and verification take place\noutside the timed interval. Measure the actual systems in your game separately.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
         "text": "Write a rule with predictable memory use",
         "level": 2,
         "links": []
