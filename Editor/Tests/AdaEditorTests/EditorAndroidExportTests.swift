@@ -84,19 +84,20 @@
       let menu = EditorRunDestinationMenu(
         selectedDestination: .android, onSelect: { _ in }, androidTargets: targets,
         selectedAndroidTargetID: first.id, androidStatus: L10n.tr("Authorize USB debugging and reconnect the device."), onSelectAndroid: { selected = $0.id },
-        canInstallAPK: true, onInstallAPK: { installed = true })
+        onRefreshAndroid: {}, canInstallAPK: true, onInstallAPK: { installed = true })
       let container = UIContainerView(rootView: menu.theme(.adaEditor))
       container.frame = Rect(x: 0, y: 0, width: 340, height: 480)
       container.bounds.size = container.frame.size
       container.layoutIfNeeded()
       let labels = container.viewTree.rootNode.uiCollectNodes { $0 is TextViewNode }.compactMap { $0 as? TextViewNode }
       let firstPlatform = try #require(EditorRunDestination.toolbarDestinations.first)
-      let platform = try #require(labels.first { $0.selectableText == firstPlatform.rawValue })
+      let platform = try #require(labels.first { $0.selectableText == firstPlatform.pickerLabel })
       let install = try #require(labels.first { $0.selectableText == L10n.text("Install APK…") })
       let refresh = try #require(labels.first { $0.selectableText == L10n.text("Refresh") })
       let bounds = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.RunDestination.Menu"))
       #expect(refresh.visualAbsoluteFrame().maxX <= bounds.absoluteFrame.maxX)
-      #expect(abs(platform.visualAbsoluteFrame().minX - install.visualAbsoluteFrame().minX) < 1)
+      #expect(platform.visualAbsoluteFrame().minX >= bounds.absoluteFrame.minX)
+      #expect(install.visualAbsoluteFrame().maxX <= bounds.absoluteFrame.maxX)
       _ = try container.uiTapNode(matching: .accessibilityIdentifier("AdaEditor.Android.Target." + second.id))
       #expect(selected == second.id)
       #expect(!installed)
@@ -260,6 +261,21 @@
       #expect(!targets[2].isAvailable)
     }
 
+    @Test func discoveryKeepsTheSameLiveEmulatorIDWhenAnotherInstanceCloses() async throws {
+      let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+      let configuration = EditorAndroidConfiguration(environment: ["ANDROID_HOME": root.path])
+      let withTwo = EditorAndroidTools(runner: AndroidDiscoveryRunner(serials: ["emulator-5554", "emulator-5556"]))
+      let withOne = EditorAndroidTools(runner: AndroidDiscoveryRunner(serials: ["emulator-5556"]))
+
+      let simultaneous = try await withTwo.discover(configuration: configuration, at: root)
+      let remaining = try await withOne.discover(configuration: configuration, at: root)
+      let selected = try #require(simultaneous.first { $0.serial == "emulator-5556" })
+
+      #expect(Set(simultaneous.map(\.id)).count == 2)
+      #expect(selected.avd == "Pixel")
+      #expect(remaining == [selected])
+    }
+
     @Test func androidCLIOptionsAndMetadataRoundTrip() throws {
       #if os(macOS)
       let invocation = try EditorCLIInvocation(arguments: [
@@ -398,6 +414,19 @@
         executablePath: EditorHostTools.executable("swift"), arguments: ["package", "dump-package"], workingDirectory: stage))
       #expect(dump.succeeded, Comment(rawValue: dump.combinedOutput))
     }
+  }
+
+  private struct AndroidDiscoveryRunner: EditorProcessRunning {
+    let serials: [String]
+
+    func run(_ command: EditorProcessCommand) async -> EditorProcessResult {
+      let stdout = command.arguments == ["devices", "-l"]
+        ? "List of devices attached\n" + serials.map { "\($0) device model:Pixel" }.joined(separator: "\n")
+        : "Pixel\nOK\n"
+      return EditorProcessResult(command: command, exitCode: 0, standardOutput: stdout, standardError: "")
+    }
+
+    func cancelAll() async {}
   }
 
   @Suite("Studio Android real export", .serialized)

@@ -5,7 +5,7 @@ import MCP
 @MainActor
 enum EditorAgentAuthoringMCPTools {
     static func tools() -> [Tool] {
-        EditorAgentAnimationTools.tools() + EditorAgentPublicationTools.tools() + EditorAgentKnowledgeTools.tools() + EditorAgentAssetTools.tools().filter {
+        EditorAgentStudioAuthoring.tools() + EditorAgentAnimationTools.tools() + EditorAgentPublicationTools.tools() + EditorAgentKnowledgeTools.tools() + EditorAgentAssetTools.tools().filter {
             // Desktop scene edits must enter the open document's revision/undo path.
             // Image analysis requires a provider callback installed by the mobile host.
             !["editor.scene.asset.assign", "editor.image.read"].contains($0.name)
@@ -52,7 +52,9 @@ enum EditorAgentAuthoringMCPTools {
         imageRouting: EditorImageRouting = .init()
     ) async throws -> CallTool.Result {
         let payload: [String: Any]
-        if name.hasPrefix("editor.animation."), let viewModel = EditorAgentMCPTools.shared.activeViewModel {
+        if EditorAgentStudioAuthoring.tools().contains(where: { $0.name == name }), let viewModel = EditorAgentMCPTools.shared.activeViewModel {
+            payload = try await EditorAgentStudioAuthoring.execute(name, arguments: arguments, in: viewModel)
+        } else if name.hasPrefix("editor.animation."), let viewModel = EditorAgentMCPTools.shared.activeViewModel {
             payload = try await EditorAgentAnimationTools.execute(name: name, arguments: arguments, viewModel: viewModel)
         } else if name == "editor.community.submit" {
             payload = try await EditorAgentPublicationTools.submit(projectURL: projectURL, arguments: arguments)

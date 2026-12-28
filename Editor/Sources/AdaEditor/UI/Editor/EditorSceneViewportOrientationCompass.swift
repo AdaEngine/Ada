@@ -5,11 +5,12 @@ struct EditorSceneViewportOrientationCompass: View {
     let viewportModel: EditorSceneViewportModel
     let presentation: EditorViewportPresentation
 
-    private let diameter: Float = 120
+    static let diameter: Float = 120
     private let axisLength: Float = 44
     private let axisLineWidth: Float = 4.5
 
     var body: some View {
+        let diameter = Self.diameter
         // The compass has fixed geometry. Read the presented camera during drawing,
         // so rotation never schedules a layout of the surrounding editor panels.
         Canvas(drawingRevision: { presentation.presentedAnnotations?.generation ?? (UInt64.max - UInt64(presentation.revision)) }) { context, _ in
@@ -44,8 +45,10 @@ struct EditorSceneViewportOrientationCompass: View {
             for (index, axis) in axes.enumerated() {
                 let point = Vector2(center.x + axis.positive.x * axisLength, center.y - axis.positive.y * axisLength)
                 context.drawEllipse(in: Rect(x: point.x - 15, y: point.y - 15, width: 30, height: 30), color: axis.color)
-                context.drawContents(of: Self.axisLabels[index],
-                                     transform: context.transform * Transform3D(translation: [point.x - 15, -point.y + 15, 0]))
+                context.drawContents(
+                    of: Self.axisLabels[index],
+                    transform: context.transform * Transform3D(translation: [point.x - 15, -point.y + 15, 0])
+                )
             }
         }
         .frame(width: diameter, height: diameter)

@@ -81,9 +81,11 @@ final class EditorViewModel {
     let buildTargets = EditorBuildTargetsModel()
     var androidConfiguration = EditorAndroidConfiguration.load(engineRoot: EditorAndroidConfiguration.studioEngineRoot)
     var androidTargets: [EditorAndroidTarget] = []
-    var androidStatus = "Refresh to find Android devices and emulators."
+    var androidDiscoveryNotice: EditorLocalizedMessage?
     var selectedAndroidTargetID: String?
+    var lastSelectedAndroidTarget: EditorAndroidTarget?
     var androidRunningSession: EditorAndroidRunSession?
+    var androidStopNeedsRecovery = false
     @ObservationIgnored var androidDiscoveryTask: Task<Void, Never>?
     #if os(macOS) || os(Windows) || os(Linux)
         @ObservationIgnored var androidRunner: EditorProcessRunner?
@@ -129,6 +131,8 @@ final class EditorViewModel {
     var showRightPanel = false
     var showBottomPanel = false {
         didSet {
+    var studioAuthoringTool: EditorStudioAuthoringTool = .audioMixer
+    let audioMixer = EditorAudioMixerSession()
             if !showBottomPanel { leaveAuthoringTool() }
         }
     }
@@ -170,6 +174,9 @@ final class EditorViewModel {
         var windowPlayer: WindowPlaySession?
         @ObservationIgnored var buildingWindowPlayer = false
         @ObservationIgnored var reloadAfterPlayerBuild = false
+    #endif
+    #if os(iOS)
+        var embeddedProjectPlay: EditorAdaScriptProjectRuntimeSession?
     #endif
     @ObservationIgnored
     var adaScriptRuntimeWindow: UIWindow?
@@ -319,20 +326,12 @@ final class EditorViewModel {
         self.problems = problems
         self.symbolReferences = symbolReferences
         self.selectedRunProduct = selectedRunProduct ?? savedProject?.activeBuildTarget?.product
-        #if os(visionOS)
-            self.selectedRunDestination = selectedRunDestination ?? .visionOS
-        #elseif os(iOS)
-            self.selectedRunDestination = selectedRunDestination ?? .iPadOS
-        #elseif os(Windows)
-            let savedDestination = savedProject.map { Self.editorRunDestination(from: $0.run.destination) }
-            self.selectedRunDestination =
-                selectedRunDestination
-                ?? savedDestination.flatMap { EditorRunDestination.availableCases.contains($0) ? $0 : nil }
-                ?? .windows
-        #elseif os(Linux)
-            self.selectedRunDestination = selectedRunDestination.flatMap { EditorRunDestination.availableCases.contains($0) ? $0 : nil } ?? .linux
+        #if os(Linux)
+            self.selectedRunDestination = selectedRunDestination.flatMap {
+                EditorRunDestination.availableCases.contains($0) ? $0 : nil
+            } ?? Self.restoredRunDestination(from: savedProject)
         #else
-            self.selectedRunDestination = selectedRunDestination ?? Self.editorRunDestination(from: savedProject?.run.destination ?? .macOS)
+            self.selectedRunDestination = selectedRunDestination ?? Self.restoredRunDestination(from: savedProject)
         #endif
         self.projectXR = savedProject?.openXR ?? ProjectOpenXR()
         self.projectDisplayNameText = savedProject?.project.displayName ?? savedProject?.project.name ?? project?.name ?? ""
@@ -439,6 +438,20 @@ final class EditorViewModel {
         synchronizeAgentSceneContext()
     }
 }
+    var isStudioToolsSelected: Bool { toolStrip.activeLeftBottomTool == "tools" }
+    var isTerrainToolSelected: Bool { isStudioToolsSelected && studioAuthoringTool == .terrain }
+    var isShaderToolSelected: Bool { isStudioToolsSelected && studioAuthoringTool == .shaderEditor }
+
+    func showStudioTools(_ tool: EditorStudioAuthoringTool? = nil) {
+        if let tool {
+            if tool != .terrain { leaveTerrainTool() }
+            studioAuthoringTool = tool
+        }
+        if toolStrip.activeLeftBottomTool == "animator" { cinematic.stop() }
+        toolStrip.activeLeftBottomTool = "tools"
+        showBottomPanel = true
+    }
+
 
 
 extension EditorViewModel {
@@ -452,6 +465,7 @@ extension EditorViewModel {
         let time: Double
         let span: Double?
         let origin: Double
+        if isTerrainToolSelected { leaveTerrainTool() }
     }
 
     func switchSceneDock(from previous: String?, to next: String?) {
@@ -471,14 +485,11 @@ extension EditorViewModel {
         cinematic.origin = saved?.origin ?? 0
         cinematic.visibleDuration = saved?.span
         cinematic.message = nil
-        if let saved {
+        if let saved, !isStudioToolsSelected {
             cinematic.isOpen = saved.isTimeline
             toolStrip.activeLeftBottomTool = saved.tool
             activeOutputTab = saved.tab
             showBottomPanel = saved.shown
-        } else if toolStrip.activeLeftBottomTool == "terrain" {
-            toolStrip.activeLeftBottomTool = "build"
-            showBottomPanel = false
         }
     }
 
@@ -491,7 +502,13 @@ extension EditorViewModel {
     }
 
     func leaveAuthoringTool() {
-        if let viewport = inspectorSidebar.numericViewport, viewport.terrainEditing.isEnabled { viewport.setTerrainEditing(false) }
+        leaveTerrainTool()
+    func leaveTerrainTool() {
+        if let viewport = inspectorSidebar.numericViewport, viewport.terrainEditing.isEnabled {
+            viewport.setTerrainEditing(false)
+        }
+    }
+
         cinematic.stop()
     }
 
@@ -506,8 +523,7 @@ extension EditorViewModel {
         }
         if usesAuthoringDock {
             cinematic.stop()
-            toolStrip.activeLeftBottomTool = "terrain"
-            showBottomPanel = true
+            showStudioTools(.terrain)
             if !viewport.hasTerrainSelection {
                 viewport.refreshTerrainSourceControls()
                 return

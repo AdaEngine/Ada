@@ -28,6 +28,12 @@ public struct AudioSource: Codable, Equatable, Sendable {
 
     /// Apply position-based attenuation and panning. Defaults to true in new and older scenes.
     public var spatializationEnabled: Bool
+    /// Persistent mixer bus identifier. A missing bus plays through Master.
+    public var bus: String?
+    /// Positive playback rate and pitch multiplier. Unity pitch is `1`.
+    public var pitchScale: Float
+    /// Random pitch range in percent, selected once on each play request.
+    public var pitchVariation: Float
 
     public init(
         source: String = "",
@@ -36,7 +42,10 @@ public struct AudioSource: Codable, Equatable, Sendable {
         autoplay: Bool = false,
         play: Bool = false,
         stop: Bool = false,
-        spatializationEnabled: Bool = true
+        spatializationEnabled: Bool = true,
+        bus: String? = nil,
+        pitchScale: Float = 1,
+        pitchVariation: Float = 0
     ) {
         self.source = source
         self.volume = volume
@@ -45,6 +54,9 @@ public struct AudioSource: Codable, Equatable, Sendable {
         self.play = play
         self.stop = stop
         self.spatializationEnabled = spatializationEnabled
+        self.bus = bus
+        self.pitchScale = pitchScale
+        self.pitchVariation = pitchVariation
     }
 
     public init(from decoder: any Decoder) throws {
@@ -56,12 +68,18 @@ public struct AudioSource: Codable, Equatable, Sendable {
             autoplay: try values.decodeIfPresent(Bool.self, forKey: .autoplay) ?? false,
             play: try values.decodeIfPresent(Bool.self, forKey: .play) ?? false,
             stop: try values.decodeIfPresent(Bool.self, forKey: .stop) ?? false,
-            spatializationEnabled: try values.decodeIfPresent(Bool.self, forKey: .spatializationEnabled) ?? true
+            spatializationEnabled: try values.decodeIfPresent(Bool.self, forKey: .spatializationEnabled) ?? true,
+            bus: try values.decodeIfPresent(String.self, forKey: .bus),
+            pitchScale: try values.decodeIfPresent(Float.self, forKey: .pitchScale) ?? 1,
+            pitchVariation: try values.decodeIfPresent(Float.self, forKey: .pitchVariation) ?? 0
         )
     }
 
     func apply(to controller: AudioPlaybackController, on entity: Entity) {
         controller.volume = max(0, min(volume, 1))
+        controller.pitchScale = pitchScale
+        controller.pitchVariation = pitchVariation
+        controller.setBus(bus)
         controller.setLoop(loops)
         if let position = entity.audioWorldPosition {
             controller.sound.position = position
@@ -85,6 +103,7 @@ public struct AudioSourceState: Component {
     }
 
     public var isPlaying: Bool { controller?.isPlaying ?? false }
+    public var unresolvedBus: String? { controller?.unresolvedBus }
 }
 
 /// Loads changed ``AudioSource`` paths and applies volume, looping and play/stop requests every update.
@@ -101,6 +120,7 @@ public struct AudioSourceSystem {
         guard let server = audioServer else {
             return
         }
+        await server.loadProjectMixer()
         states.forEach { entity, state in
             guard entity.components[AudioSource.self] == nil else {
                 return

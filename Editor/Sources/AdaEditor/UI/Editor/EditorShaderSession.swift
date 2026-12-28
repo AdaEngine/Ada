@@ -49,6 +49,20 @@ final class EditorShaderSession {
     private var revision = UUID()
     private(set) var preview: [URL: Data] = [:]
     @ObservationIgnored private var worker: Task<Void, Never>?
+    @ObservationIgnored private var agentUndo: [AgentEdit] = []
+    @ObservationIgnored private var agentRedo: [AgentEdit] = []
+
+    private struct AgentEdit {
+        let source: URL
+        let root: URL
+        let files: [AgentFileChange]
+    }
+
+    private struct AgentFileChange {
+        let url: URL
+        let before: Data?
+        let after: Data?
+    }
 
     static func accepts(_ name: String) -> Bool {
         ["gdshader", "wesl"].contains(URL(fileURLWithPath: name).pathExtension.lowercased())
@@ -286,9 +300,7 @@ final class EditorShaderSession {
         guard dirty || publishing || pendingReset != nil else {
             return true
         }
-        editor?.toolStrip.activeLeftBottomTool = "build"
-        editor?.selectOutputTab("Shader Editor")
-        editor?.showBottomPanel = true
+        editor?.showStudioTools(.shaderEditor)
         if dirty { close() }
         return false
     }
@@ -391,6 +403,110 @@ final class EditorShaderSession {
 }
 
 extension EditorShaderSession {
+    func applyAgentSource(_ text: String, to url: URL, root: URL, previous: String?, camera: Bool) async throws {
+        guard !dirty, !busy, pendingReset == nil else {
+            throw EditorShaderImporter.Failure.compiler("Save the current shader draft before applying an agent edit.")
+        }
+        let baseline = revision
+        let reference = "@res://" + (try relative(url, root: root)) + (camera ? ".cameraeffect" : ".canvasmaterial")
+        let request = Request(id: baseline, source: url, root: root, reference: reference, text: text, camera: camera, publish: true)
+        let data = try await EditorShaderImporter.compile(source: url, root: root, text: text, camera: camera)
+        try await checkUsers(request, data: data)
+        let program = try JSONDecoder().decode(Program.self, from: data).program
+        guard !referringScenes(reference).contains(where: { scene in
+            scene.sceneModel.map { !EditorShaderFields.incompatible(in: $0, reference: reference, program: program).isEmpty } ?? false
+        }) else {
+            throw EditorShaderImporter.Failure.compiler("Review incompatible shader parameters in the affected scenes before reimporting.")
+        }
+        let bytes = Data(text.utf8)
+        let original = previous.map { Data($0.utf8) }
+        guard revision == baseline, !dirty, !busy else { throw EditorShaderImporter.Failure.stale }
+        let output = artifact(url, camera)
+        let otherOutput = artifact(url, !camera)
+        let previousOutput = try readHistoryFile(output)
+        let previousOtherOutput = try readHistoryFile(otherOutput)
+        if let original {
+            guard try EditorShaderImporter.boundedRead(url, limit: 65_536) == original else { throw EditorShaderImporter.Failure.stale }
+            try bytes.write(to: url, options: .atomic)
+        } else {
+            try bytes.write(to: url, options: .withoutOverwriting)
+        }
+        do {
+            try EditorShaderImporter.publish(data: data, source: url, root: root, camera: camera)
+        } catch {
+            if (try? EditorShaderImporter.boundedRead(url, limit: 65_536)) == bytes {
+                if let original { try original.write(to: url, options: .atomic) }
+                else { try FileManager.default.removeItem(at: url) }
+            }
+            throw error
+        }
+        rememberAgentEdit(AgentEdit(source: url, root: root, files: [
+            .init(url: url, before: original, after: bytes),
+            .init(url: output, before: previousOutput, after: data),
+            .init(url: otherOutput, before: previousOtherOutput, after: nil)
+        ]))
+        if source?.standardizedFileURL == url.standardizedFileURL { open(url, root: root) }
+        editor?.refreshProjectFiles(logsRefresh: false)
+        editor?.refreshPreviewForActiveDocument()
+    }
+
+    func rememberAgentGraph(_ url: URL, root: URL, before: Data?, after: Data) {
+        rememberAgentEdit(AgentEdit(source: url, root: root, files: [.init(url: url, before: before, after: after)]))
+    }
+
+    private func rememberAgentEdit(_ edit: AgentEdit) {
+        agentUndo.append(edit)
+        if agentUndo.count > 16 { agentUndo.removeFirst() }
+        agentRedo.removeAll()
+    }
+
+    func moveAgentHistory(redo: Bool) -> Bool {
+        guard let edit = redo ? agentRedo.last : agentUndo.last else { return false }
+        do {
+            guard !dirty, !busy else { throw EditorShaderImporter.Failure.stale }
+            _ = try relative(edit.source, root: edit.root)
+            let graph = editor?.workbench.openDocuments.compactMap { document -> EditorShaderGraphModel? in
+                guard case let .asset(asset) = document, asset.kind == .shaderGraph, let path = asset.absolutePath,
+                      URL(fileURLWithPath: path).standardizedFileURL == edit.source else { return nil }
+                return editor?.workbench.shaderGraphModel(for: asset)
+            }.first
+            guard graph?.isDirty != true else { throw EditorShaderImporter.Failure.stale }
+            for file in edit.files {
+                guard try readHistoryFile(file.url) == (redo ? file.before : file.after) else { throw EditorShaderImporter.Failure.stale }
+            }
+            var applied: [AgentFileChange] = []
+            do {
+                for file in edit.files {
+                    try writeHistoryFile(redo ? file.after : file.before, at: file.url)
+                    applied.append(file)
+                }
+            } catch {
+                for file in applied.reversed() { try writeHistoryFile(redo ? file.before : file.after, at: file.url) }
+                throw error
+            }
+            if redo { agentRedo.removeLast(); agentUndo.append(edit) }
+            else { agentUndo.removeLast(); agentRedo.append(edit) }
+            if source == edit.source {
+                if FileManager.default.fileExists(atPath: edit.source.path) { open(edit.source, root: edit.root) }
+                else { close() }
+            }
+            graph?.reload()
+            editor?.refreshProjectFiles(logsRefresh: false)
+            editor?.refreshPreviewForActiveDocument()
+        } catch { report(error.localizedDescription) }
+        return true
+    }
+
+    private func readHistoryFile(_ url: URL) throws -> Data? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return try EditorShaderImporter.boundedRead(url, limit: 8 * 1_024 * 1_024)
+    }
+
+    private func writeHistoryFile(_ data: Data?, at url: URL) throws {
+        if let data { try data.write(to: url, options: .atomic) }
+        else if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+    }
+
     private struct Users: Sendable {
         var incompatible: [String: (String, EditorSceneModel)] = [:]
         var previousTarget: [String] = []
@@ -573,9 +689,7 @@ extension EditorViewModel {
     }
 
     func showShader(_ url: URL, root: URL) {
-        toolStrip.activeLeftBottomTool = "build"
-        selectOutputTab("Shader Editor")
-        showBottomPanel = true
+        showStudioTools(.shaderEditor)
         shaderSession.open(url, root: root)
     }
 }

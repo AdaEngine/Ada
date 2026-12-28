@@ -178,6 +178,10 @@
     "topic": "StudioMovieMaker",
     "offline": "StudioMovieMaker"
   },
+  "Editor/Documentation/AudioMixer.md": {
+    "topic": "StudioAudioMixer",
+    "offline": "StudioAudioMixer"
+  },
   "Editor/Documentation/ProceduralRigging.md": {
     "topic": "StudioProceduralRigging"
   },

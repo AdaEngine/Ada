@@ -12,6 +12,9 @@ ADR-0026.
 | `source` | `@res://` path to a WAV, MP3, FLAC or Ogg Vorbis file. |
 | `volume` | Linear gain, 0 to 1. |
 | `spatializationEnabled` | Apply distance attenuation and listener-relative stereo panning. Defaults to `true`. |
+| `bus` | Stable project mixer bus identifier. The default route is Master. |
+| `pitchScale` | Playback pitch and speed multiplier. The default is `1`. |
+| `pitchVariation` | Random deviation in percent, selected once per play. The default is `0`. |
 | `loops` | Repeat the sound until stopped. |
 | `autoplay` | Play once as soon as the sound has loaded. |
 | `play` | Request: start or restart the sound. The engine clears it. |
@@ -67,6 +70,16 @@ starts in the `updateAudio` phase after camera and transform updates. Include th
 main scheduler order to update positional sounds and the mixer.
 
 For more examples, see <doc:AudioPlayback>.
+
+## Route sounds and expose volume settings
+
+Use the [Studio Audio Mixer](doc:StudioAudioMixer) to create the project mixer at
+`@res://Audio/ProjectMixer.adamix`. Put menu sounds on `ui`, footsteps on `sfx`,
+and background audio on `music`. Use stable identifiers from the project mixer
+when assigning `AudioSource.bus` or calling `AudioPlaybackController.setBus(_:)`.
+`AudioServer.setBusVolume(_:for:)` applies a linear player volume in `0...1` without
+changing the authored snapshot gain. `AudioServer.applyMixerSnapshot(_:duration:)`
+applies saved bus settings by identifier over a duration in seconds.
 
 ## Generated sounds
 

@@ -319,6 +319,16 @@ strong {
   height: 2.30769rem;
   font-size: 0.84615rem;
 }
+.run-destination > .button {
+  min-height: 2.30769rem;
+  white-space: nowrap;
+}
+@media (pointer: coarse) {
+  .run-destination > .button,
+  .run-destination-choice {
+    min-height: 44px;
+  }
+}
 .header-actions > .icon-button {
   width: 2.07692rem;
   height: 2.15385rem;

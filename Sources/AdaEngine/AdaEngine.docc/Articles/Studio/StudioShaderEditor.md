@@ -1,6 +1,6 @@
 # Write shaders under the scene
 
-In desktop Ada Studio, open a scene and select **Shader Editor** in the bottom panel. Drag the divider to adjust the height. Open a file in Assets or use **Edit shader** on an assigned material. The scene stays visible above the code. The inspector edits one selected component.
+In desktop Ada Studio, choose **Tools > Shader Editor** beside **Build**. Drag the top edge of the dock to adjust its height. Open a file in Assets or use **Edit shader** on an assigned material to go directly to the shader. The scene stays visible above the code. Open a `.shadergraph` asset for the node-based workspace. The inspector edits one selected component.
 
 The toolbar shows the file name and a dot for unsaved changes. Use the cross beside the name to close the file. The target menu chooses Sprite or 2D Camera. Hover over each icon to see its action. The eye toggles automatic preview and the lightning bolt compiles once. The last button changes with the file state. Use the down arrow to import, the disk to save edits or the circular arrow to rebuild a saved shader. The bottom bar shows the language and any compiler diagnostic.
 

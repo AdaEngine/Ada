@@ -686,7 +686,12 @@ struct EditorProjectStoreTests {
         let projectURL = URL(fileURLWithPath: reference.path, isDirectory: true)
         try store.setRunDestination(destination, at: projectURL)
 
-        #expect(EditorViewModel(project: reference).selectedRunDestination == .windows)
+        let editor = EditorViewModel(project: reference)
+        #expect(editor.selectedRunDestination == .windows)
+        editor.presentBuildTargets()
+        #expect(editor.buildTargets.draft?.run.destination == destination)
+
+        editor.saveProjectSettings()
         #expect(try ProjectSystem.loadProject(at: projectURL).run.destination == destination)
         #expect(EditorViewModel().selectedRunDestination == .windows)
     }

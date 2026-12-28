@@ -308,11 +308,12 @@ extension EditorSceneViewportModel {
         }
     }
 
-    func createTerrainSource(parentID: String? = nil, backend override: EditorTerrainCreationBackend? = nil) {
+    func createTerrainSource(parentID: String? = nil, backend override: EditorTerrainCreationBackend? = nil,
+                             noise: EditorTerrainNoise? = nil, selectCreated: Bool = true) {
         guard !terrainEditing.isSourceBusy, let context = terrainSourceContext, let baseline = sceneModel else {
             return
         }
-        let settings = terrainEditing.noise
+        let settings = noise ?? terrainEditing.noise
         let backend = override ?? terrainEditing.creationBackend
         terrainEditing.sourceGeneration = UUID()
         let generation = terrainEditing.sourceGeneration
@@ -349,15 +350,15 @@ extension EditorSceneViewportModel {
                     let identity = MeshTerrain3DIdentity()
                     model.entities[index].components[String(reflecting: MeshTerrain3DIdentity.self)] = ["id": .string(identity.id.uuidString)]
                 }
-                model.editor?.selectedEntity = id
+                model.editor?.selectedEntity = selectCreated ? id : baseline.editor?.selectedEntity
                 self.sceneModel = model
-                if self.terrainEditing.isEnabled, self.terrainEditing.lastTarget != nil {
+                if selectCreated, self.terrainEditing.isEnabled, self.terrainEditing.lastTarget != nil {
                     self.terrainEditing.lastTarget = id
                     self.terrainEditing.sourceManifest = nil
                     self.terrainEditing.sourcePrototypeID = 0
                     self.terrainEditing.hasPrototypeSelection = false
                 }
-                self.selectedEditorID = id
+                if selectCreated { self.selectedEditorID = id }
                 self.publishTerrainDocument()
                 meshReceipt = nil
                 _ = self.reloadSceneRuntimeIfReady()

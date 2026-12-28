@@ -160,6 +160,58 @@ struct AudioPlaybackTests {
         engine.masterVolume = -3
         #expect(engine.masterVolume == 0)
     }
+
+    @Test("A live source follows mixer gains and a replacement route without restarting")
+    @MainActor func liveBusRoutingAndLevels() throws {
+        let renderer = try OfflineAudioRenderer()
+        let server = renderer.server
+        var mixer = AudioMixerConfiguration.standard
+        let resource = try AudioResource(data: Self.wav(), server: server)
+        let playback = server.prepareAudio(resource).setLoop(true)
+        playback.setBus("sfx")
+        #expect(playback.unresolvedBus == "sfx")
+        try server.configureMixer(mixer)
+        playback.play()
+        let original = try renderer.render(frameCount: 1024).map(abs).max() ?? 0
+        #expect(original > 0.1)
+        #expect((server.busLevels("sfx")?.left ?? 0) > 0.1)
+        mixer.buses[2].settings.gainDecibels = -6
+        try server.configureMixer(mixer)
+        let reduced = try renderer.render(frameCount: 1024).map(abs).max() ?? 0
+        #expect(abs(reduced / original - 0.5012) < 0.04)
+        try mixer.removeBus("sfx", replacingWith: "ui")
+        try server.configureMixer(mixer)
+        _ = try renderer.render(frameCount: 1024)
+        #expect(playback.isPlaying && playback.unresolvedBus == nil)
+        #expect((server.busLevels("ui")?.left ?? 0) > 0.1)
+    }
+
+    @Test("A source pitch multiplier changes frequency at the production mixer output")
+    @MainActor func playbackPitchChangesOutput() throws {
+        let renderer = try OfflineAudioRenderer()
+        let resource = try AudioResource(data: Self.wav(), server: renderer.server)
+        let playback = renderer.server.prepareAudio(resource).setLoop(true)
+        playback.pitchScale = 1.25
+        playback.play()
+        let pcm = try renderer.render(frameCount: 2400)
+        var risingCrossings = 0
+        for sample in stride(from: 2, to: pcm.count, by: 2) where pcm[sample - 2] <= 0 && pcm[sample] > 0 {
+            risingCrossings += 1
+        }
+        #expect((26...29).contains(risingCrossings))
+    }
+
+    @Test func rejectsMixerCyclesBeforeChangingLiveConfiguration() throws {
+        let engine = try MiniAudioEngine(headless: true)
+        let server = AudioServer(engine: engine)
+        let original = AudioMixerConfiguration.standard
+        try server.configureMixer(original)
+        var cycle = original
+        cycle.buses[1].parent = "sfx"
+        cycle.buses[2].parent = "music"
+        #expect(throws: AudioMixerConfiguration.ValidationError.self) { try server.configureMixer(cycle) }
+        #expect(server.mixerConfiguration == original)
+    }
     private func render(_ engine: MiniAudioStorage, frames: Int) throws -> [Float] {
         var pcm = [Float](repeating: 0, count: frames * 2)
         var read: ma_uint64 = 0

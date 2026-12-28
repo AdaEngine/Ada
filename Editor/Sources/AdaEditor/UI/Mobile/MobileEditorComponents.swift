@@ -2,22 +2,8 @@
 import Foundation
 
 enum MobileEditorFont {
-    private static let monoResource: FontResource? = {
-        guard let url = Bundle.editor.url(
-            forResource: "JetBrainsMono-Regular",
-            withExtension: "ttf",
-            subdirectory: "Assets/Fonts"
-        ) else {
-            return nil
-        }
-        return FontResource.custom(fontPath: url)
-    }()
-
     static func font(size: Double) -> Font {
-        guard let monoResource else {
-            return .system(size: size)
-        }
-        return Font(fontResource: monoResource, pointSize: size)
+        EditorMonospaceFont.font(size: size)
     }
 
     static func navigationFont(size: Double) -> Font {

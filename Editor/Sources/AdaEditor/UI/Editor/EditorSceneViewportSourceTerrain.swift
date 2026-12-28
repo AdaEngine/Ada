@@ -22,6 +22,29 @@ extension EditorTerrainEditingState {
 }
 
 extension EditorSceneViewportModel {
+    func applyTerrainAuthoring(_ command: EditorTerrainStrokeCommand, entityID: String) async throws {
+        guard !terrainEditing.isSourceBusy, let context = terrainSourceContext,
+              terrainSourceEntity(for: entityID) != nil, !isMeshTerrainSource(for: entityID) else {
+            throw EditorTerrainSourceAuthoring.Failure.unavailable
+        }
+        let generation = UUID()
+        terrainEditing.sourceGeneration = generation
+        terrainEditing.sourceReleaseRequested = true
+        terrainEditing.isSourceBusy = true
+        terrainEditing.sourceFailure = nil
+        defer {
+            if terrainEditing.sourceGeneration == generation { terrainEditing.sourceReleaseRequested = false }
+            finishSourceTerrainTask(generation: generation)
+        }
+        let hit = try await context.application.withWorldAccess {
+            guard let hit = self.selectedTerrainSourceHit(for: entityID), hit.editorID == entityID else {
+                throw EditorTerrainSourceAuthoring.Failure.unavailable
+            }
+            return hit
+        }
+        try await runTerrainSourceCommand(command, hit: hit, generation: generation)
+    }
+
     func handleSourceTerrainPointer(at point: Point, began: Bool, ended: Bool, cancelled: Bool) -> Bool {
         guard terrainEditing.stroke == nil,
               terrainEditing.isSourceBusy || sceneModel?.entities.contains(where: { $0.components[EditorBuiltInComponentType.terrain3DSource] != nil }) == true else {

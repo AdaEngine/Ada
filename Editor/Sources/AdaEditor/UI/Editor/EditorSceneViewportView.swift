@@ -352,8 +352,10 @@ struct EditorSceneViewportView: View {
                         MobileSceneControls(
                             workspace: mobileWorkspace,
                             tool: activeTool,
+                            displayMode: displayMode,
                             loading: isLoadingScene,
                             select: selectTool,
+                            selectDisplayMode: selectViewportMode,
                             focus: focusMobileSelection,
                             play: { onPlay?() },
                             options: { showMobileOptions.toggle() }
@@ -739,10 +741,24 @@ struct EditorSceneViewportView: View {
                 if !isAssetPreview, sessionViewer == nil {
                     EditorNavigationGauge(viewport: viewportModel, floatingTools: usesFloatingTools)
                 }
-                EditorSceneViewportOrientationCompass(viewportModel: viewportModel, presentation: viewportPresentation)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .padding(12)
-                    .padding(.top, usesFloatingTools ? 34 : 0)
+                if mobileWorkspace != nil {
+                    GeometryReader(projecting: { min(72, $0.height - 132) }) { diameter in
+                        // Keep the compass between the two touch toolbars.
+                        if diameter >= 42, !showMobileOptions {
+                            let scale = diameter / EditorSceneViewportOrientationCompass.diameter
+                            EditorSceneViewportOrientationCompass(viewportModel: viewportModel, presentation: viewportPresentation)
+                                .scaleEffect(Vector2(scale, scale), anchor: .topTrailing)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                                .padding(.top, 62)
+                                .padding(.trailing, 12)
+                        }
+                    }
+                } else {
+                    EditorSceneViewportOrientationCompass(viewportModel: viewportModel, presentation: viewportPresentation)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(12)
+                        .padding(.top, usesFloatingTools ? 34 : 0)
+                }
             }
             }
         }

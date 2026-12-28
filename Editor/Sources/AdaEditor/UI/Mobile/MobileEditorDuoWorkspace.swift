@@ -52,6 +52,7 @@ private struct MobileEditorDuoPlaybackControls: View {
                     .disabled(!playback.isReady)
                     .accessibilityLabel(playback.isPaused ? L10n.text("Resume") : L10n.text("Pause"))
                 }
+                MobileEditorLocalDestination(compact: true)
                 Button {
                     do {
                         try runtime?.restart()

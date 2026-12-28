@@ -1,5 +1,16 @@
 # Agent catalog
 
+## Configure a scene from Agent Chat
+
+On desktop, connect an ACP agent that supports project MCP and enable **Editor MCP**
+for the project. The connected agent can read and change the [Audio Mixer](doc:StudioAudioMixer),
+[shader assets and bindings](doc:StudioShaderEditor), and [terrain](doc:StudioTerrain).
+Name a scene or asset and describe the result. For example, ask it to set the
+footstep source to SFX with a 5% pitch spread, set a sprite's frost strength to 0.4,
+and generate hills on the Valley heightfield using seed 42. Keep the terrain scene
+active so Studio can rebuild and verify it. Use the agent's returned revision and
+diagnostics to check which changes were applied. Save changed scenes from Studio.
+
 Open **Agent Settings** from the application menu. The **ACP Registry** section
 finds local agents and loads the [official ACP Registry](https://agentclientprotocol.com/get-started/registry).
 Open [ACP connection arguments and environment](doc:StudioAgentCatalog#ACP-connection-arguments-and-environment) to customize a local agent's launch.

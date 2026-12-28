@@ -125,32 +125,30 @@ enum EditorShaderFields {
             }
             shader["values"] = .object([:])
             payload["shader"] = .object(shader)
-        case let .parameter(kind, bounds, count):
-            guard case var .object(shader)? = payload["shader"], case var .object(overrides)? = shader["values"] else {
-                return
-            }
-            let values: [Float]
-            if kind == "bool" {
-                guard ["true", "false"].contains(text) else {
-                    return
-                }
-                values = [text == "true" ? 1 : 0]
-            } else {
-                let parts = text.split { $0 == "," || $0.isWhitespace }
-                guard parts.count == count else {
-                    return
-                }
-                values = parts.compactMap { Float($0) }
-            }
-            guard valid(values, kind: kind, bounds: bounds, count: count) else {
-                return
-            }
-            let value = array(values)
-            overrides[field.valuePath[2]] = value == field.defaultValue ? nil : .object(["kind": .string(kind), "value": value])
-            shader["values"] = .object(overrides)
-            payload["shader"] = .object(shader)
+        case .parameter:
+            try? writeChecked(text, field: field, to: &payload)
         case nil: break
         }
+    }
+
+    static func writeChecked(_ text: String, field: EditorComponentField, to payload: inout EditorComponentPayload) throws {
+        let error = CanvasError.invalidParameter(field.label)
+        guard case let .parameter(kind, bounds, count) = field.shaderRole,
+              case var .object(shader)? = payload["shader"], case var .object(overrides)? = shader["values"] else { throw error }
+        let values: [Float]
+        if kind == "bool" {
+            guard ["true", "false"].contains(text) else { throw error }
+            values = [text == "true" ? 1 : 0]
+        } else {
+            let parts = text.split { $0 == "," || $0.isWhitespace }
+            guard parts.count == count else { throw error }
+            values = parts.compactMap { Float($0) }
+        }
+        guard valid(values, kind: kind, bounds: bounds, count: count) else { throw error }
+        let value = array(values)
+        overrides[field.valuePath[2]] = value == field.defaultValue ? nil : .object(["kind": .string(kind), "value": value])
+        shader["values"] = .object(overrides)
+        payload["shader"] = .object(shader)
     }
 
     private static func valid(_ values: [Float], kind: String, bounds: [Float], count: Int) -> Bool {

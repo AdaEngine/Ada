@@ -15,12 +15,24 @@ enum EditorShaderGraphFields {
         return field
     }
 
-    static func parameters(in payload: EditorComponentPayload, root: [String] = ["graphMaterial"]) -> [EditorComponentField] {
+    static func parameters(in payload: EditorComponentPayload, root: [String] = ["graphMaterial"],
+                           resourceRoot: URL? = nil) -> [EditorComponentField] {
         guard let value = EditorSceneValue.object(payload).value(at: root[...]), value != .null,
             let data = try? JSONEncoder().encode(value),
             let source = try? JSONDecoder().decode(ShaderGraphMaterialSource.self, from: data) else { return [] }
         let graph: ShaderGraph?
-        if let inline = source.graph { graph = inline } else if let path = source.path { graph = try? AssetsManager.loadSync(ShaderGraphAsset.self, at: path).asset.graph } else { graph = nil }
+        if let inline = source.graph {
+            graph = inline
+        } else if let path = source.path {
+            if let resourceRoot {
+                guard let url = EditorShaderPreview.url(path, root: resourceRoot) else { return [] }
+                graph = try? AssetsManager.loadFreshSync(ShaderGraphAsset.self, at: url.path).graph
+            } else {
+                graph = try? AssetsManager.loadSync(ShaderGraphAsset.self, at: path).asset.graph
+            }
+        } else {
+            graph = nil
+        }
         guard let graph else { return [] }
         var seen = Set<String>()
         return graph.nodes.sorted { ($0.reference ?? "") < ($1.reference ?? "") }.compactMap { node in
@@ -63,24 +75,34 @@ enum EditorShaderGraphFields {
     }
 
     static func write(_ text: String, field: EditorComponentField, to payload: inout EditorComponentPayload) {
+        guard field.coding == .shaderGraphPath else {
+            _ = writeValue(text, field: field, to: &payload)
+            return
+        }
         var root = EditorSceneValue.object(payload)
-        if field.coding == .shaderGraphPath {
-            let path = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if path == field.storedValue(in: payload)?.stringValue { return }
-            if path.isEmpty { root.setValue(.null, at: field.valuePath.dropLast()[...]) } else {
-                let value: EditorSceneValue = .object(["path": .string(path), "values": .object([:]), "textures": .object([:])])
-                root.setValue(value, at: field.valuePath.dropLast()[...])
-            }
+        let path = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if path == field.storedValue(in: payload)?.stringValue { return }
+        if path.isEmpty {
+            root.setValue(.null, at: field.valuePath.dropLast()[...])
         } else {
-            let count = field.kind == .color ? 4 : max(1, field.kind.vectorComponentCount)
-            if field.kind == .bool, text != "true", text != "false" { return }
-            let parts = text.split { $0 == "," || $0.isWhitespace }
-            guard field.kind == .bool || parts.count == count else { return }
-            let values = field.kind == .bool ? [text == "true" ? Float(1) : Float(0)] : parts.compactMap { Float($0) }
-            guard values.count == count, values.allSatisfy(\.isFinite) else { return }
-            root.setValue(.array(values.map { .double(Double($0)) }), at: field.valuePath[...])
+            let value: EditorSceneValue = .object(["path": .string(path), "values": .object([:]), "textures": .object([:])])
+            root.setValue(value, at: field.valuePath.dropLast()[...])
         }
         if case let .object(updated) = root { payload = updated }
+    }
+
+    static func writeValue(_ text: String, field: EditorComponentField, to payload: inout EditorComponentPayload) -> Bool {
+        let count = field.kind == .color ? 4 : max(1, field.kind.vectorComponentCount)
+        if field.kind == .bool, text != "true", text != "false" { return false }
+        let parts = text.split { $0 == "," || $0.isWhitespace }
+        guard field.kind == .bool || parts.count == count else { return false }
+        let values = field.kind == .bool ? [text == "true" ? Float(1) : Float(0)] : parts.compactMap { Float($0) }
+        guard values.count == count, values.allSatisfy(\.isFinite) else { return false }
+        var root = EditorSceneValue.object(payload)
+        root.setValue(.array(values.map { .double(Double($0)) }), at: field.valuePath[...])
+        guard case let .object(updated) = root else { return false }
+        payload = updated
+        return true
     }
 
     static func decode(in payload: EditorComponentPayload, target: ShaderGraph.Target) throws -> ShaderGraphMaterial? {

@@ -3,7 +3,8 @@ import Foundation
 
 extension EditorViewModel {
     var canChangeBuildTarget: Bool {
-        project != nil && workspaceTask == nil && !isProjectRunning && !debugger.isActive && !movieMaker.isBusy && !isAdaPlayerBusy
+        project != nil && workspaceTask == nil && playerPairingWindow == nil && !isProjectRunning
+            && !debugger.isActive && !movieMaker.isBusy && !isAdaPlayerBusy
     }
 
     func presentBuildTargets() {
@@ -12,7 +13,8 @@ extension EditorViewModel {
         }
         do {
             var settings = try ProjectSystem.loadProject(at: projectURL, fileManager: fileManager)
-            if settings.buildTargets.isEmpty {
+            if settings.buildTargets.isEmpty, selectedRunDestination != .player,
+               Self.restoredRunDestination(from: settings) == Self.editorRunDestination(from: settings.run.destination) {
                 settings.run.destination = selectedRunDestination.adaProjectDestination
             }
             buildTargets.begin(settings, product: selectedRunProduct)
@@ -67,8 +69,7 @@ extension EditorViewModel {
         }
         buildTargets.refresh(try ProjectSystem.loadProject(at: projectURL, fileManager: fileManager))
         selectedRunProduct = product
-        let destination = Self.editorRunDestination(from: settings.run.destination)
-        selectedRunDestination = EditorRunDestination.availableCases.contains(destination) ? destination : selectedRunDestination
+        selectedRunDestination = Self.restoredRunDestination(from: settings)
         #if os(macOS) && canImport(GravityAOT)
         restoreAppleDestination(settings)
         #endif

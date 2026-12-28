@@ -7,12 +7,20 @@
     "blocks": [
       {
         "kind": "text",
-        "text": "Use the Shader Editor to write Godot or WESL shaders below the scene and edit sprite and camera parameters.",
+        "text": "Open **Tools** beside **Build** to use the Audio Mixer,\nShader Editor or Terrain in the lower dock.",
         "level": 0,
         "links": [
           {
+            "title": "Audio Mixer",
+            "destination": "StudioAudioMixer"
+          },
+          {
             "title": "Shader Editor",
             "destination": "ShaderEditor"
+          },
+          {
+            "title": "Terrain",
+            "destination": "EditorTerrain"
           }
         ]
       },
@@ -645,9 +653,20 @@
       },
       {
         "kind": "text",
-        "text": "Choose **Build > Build Project** to build the project. **Build > Run** runs the active scene inside the editor when a scene is selected; otherwise it runs the selected target. **Build > Stop** stops the current operation. Build Output and Problems show progress and diagnostics.",
+        "text": "Choose **Build > Build Project** to build the project. Use **Play** in the\ntoolbar to run the selected target. The separate **Scene Play** command tests\nthe open scene inside Studio where available. **Build > Stop** stops the\ncurrent operation. Build Output and Problems show progress and diagnostics.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use **Run Destination** beside **Play** to choose where the current build runs.\nOn a phone or tablet, open an AdaScript sample, choose **This device**, and tap\n**Play** to open its local preview. In Studio Web, select **This browser** and\nchoose **Run**. For connected devices, simulators, and setup instructions, see\nBuild & Export.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Build & Export",
+            "destination": "BuildExport"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -948,7 +967,7 @@
       },
       {
         "kind": "text",
-        "text": "• Edit terrain in Ada Studio\n• Author a 3D scene in Studio\n• Build a level with CSG\n• Editing bone animation\n• Spine 2D in Studio\n• Sprite layout and tile orientation\n• Write shaders under the scene\n• Shader Graph\n• Movie Maker in Ada Studio\n• UI scenes\n• Procedural rigs in AdaScript\n• AdaScript gameplay recipes",
+        "text": "• Edit terrain in Ada Studio\n• Author a 3D scene in Studio\n• Build a level with CSG\n• Editing bone animation\n• Spine 2D in Studio\n• Sprite layout and tile orientation\n• Write shaders under the scene\n• Mix game audio in Ada Studio\n• Shader Graph\n• Movie Maker in Ada Studio\n• UI scenes\n• Procedural rigs in AdaScript\n• AdaScript gameplay recipes",
         "level": 0,
         "links": [
           {
@@ -978,6 +997,10 @@
           {
             "title": "Write shaders under the scene",
             "destination": "ShaderEditor"
+          },
+          {
+            "title": "Mix game audio in Ada Studio",
+            "destination": "StudioAudioMixer"
           },
           {
             "title": "Shader Graph",
@@ -3541,6 +3564,12 @@
         "links": []
       },
       {
+        "kind": "text",
+        "text": "Beside **Run**, open **Run Destination** and select **This browser**. That is\nthe Preview destination in both browser workspaces. Choose **Run** to start a\nplayable sample in the embedded Player. Choose **Stop** to return to editing.",
+        "level": 0,
+        "links": []
+      },
+      {
         "kind": "heading",
         "text": "Playground entry point",
         "level": 2,
@@ -4555,7 +4584,7 @@
       },
       {
         "kind": "text",
-        "text": "1\\. Open **Scene**. Choose an object with a Transform in the hierarchy. You can also tap\n   an object in the viewport and choose **Inspector**.\n2\\. In **Position**, type a different value in **X** and confirm the edit.\n   The viewport reflects the new position. **Undo** restores the original position and\n   **Redo** reapplies your edit. Studio saves committed changes with the scene.\n3\\. Switch to **Files** to inspect a script, then return to **Scene**.\n   On a wide phone, turn the screen sideways to keep the scene beside its properties.\n4\\. Open **Ada AI** and start a question about the scene. You can switch panels while composing.\n   See Mobile agent feedback and reference tools for project feedback and attachments.\n5\\. Tap **Play** to run the saved project. Pause to inspect a frame, resume to continue,\n   or restart to reset the game. Use **Ask Ada** to capture feedback. Close Play to return to the editor.",
+        "text": "1\\. Open **Scene**. Choose an object with a Transform in the hierarchy. You can also tap\n   an object in the viewport and choose **Properties**. If the panel says **No object selected**,\n   tap **Return to scene** to go back to the hierarchy.\n2\\. In **Position**, type a different value in **X** and confirm the edit.\n   The viewport reflects the new position. **Undo** restores the original position and\n   **Redo** reapplies your edit. Studio saves committed changes with the scene.\n3\\. Switch to **Files** to inspect a script, then return to **Scene**.\n   On a wide phone, turn the screen sideways to keep the scene beside its properties.\n4\\. Open **Ada AI** and start a question about the scene. You can switch panels while composing.\n   See Mobile agent feedback and reference tools for project feedback and attachments.\n5\\. Tap **Play** to run the saved project. Pause to inspect a frame, resume to continue,\n   or restart to reset the game. Use **Ask Ada** to capture feedback. Close Play to return to the editor.",
         "level": 0,
         "links": [
           {
@@ -4566,7 +4595,13 @@
       },
       {
         "kind": "text",
-        "text": "The Inspector uses the axes stored by the component. Rotation includes a fourth axis, W,\nfor the quaternion. Keep incomplete numeric input in the field until you have a valid value.\nIf another editor or the agent changed the file on disk, Studio blocks a conflicting save.\nReview that version before replacing any edits.",
+        "text": "Tap **3D** beside **Play** to view the same scene from the 3D editor camera. Tap **2D**\nto return to the flat view. This changes the editor view and preserves the scene document.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The Properties panel uses the axes stored by the component. Rotation includes a fourth axis, W,\nfor the quaternion. Keep incomplete numeric input in the field until you have a valid value.\nIf another editor or the agent changed the file on disk, Studio blocks a conflicting save.\nReview that version before replacing any edits.",
         "level": 0,
         "links": []
       },
@@ -5918,6 +5953,31 @@
     "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAgentCatalog.md",
     "blocks": [
       {
+        "kind": "heading",
+        "text": "Configure a scene from Agent Chat",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On desktop, connect an ACP agent that supports project MCP and enable **Editor MCP**\nfor the project. The connected agent can read and change the Audio Mixer,\nshader assets and bindings, and terrain.\nName a scene or asset and describe the result. For example, ask it to set the\nfootstep source to SFX with a 5% pitch spread, set a sprite's frost strength to 0.4,\nand generate hills on the Valley heightfield using seed 42. Keep the terrain scene\nactive so Studio can rebuild and verify it. Use the agent's returned revision and\ndiagnostics to check which changes were applied. Save changed scenes from Studio.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Audio Mixer",
+            "destination": "StudioAudioMixer"
+          },
+          {
+            "title": "shader assets and bindings",
+            "destination": "ShaderEditor"
+          },
+          {
+            "title": "terrain",
+            "destination": "EditorTerrain"
+          }
+        ]
+      },
+      {
         "kind": "text",
         "text": "Open **Agent Settings** from the application menu. The **ACP Registry** section\nfinds local agents and loads the official ACP Registry.\nOpen ACP connection arguments and environment to customize a local agent's launch.",
         "level": 0,
@@ -7090,6 +7150,18 @@
         "links": []
       },
       {
+        "kind": "text",
+        "text": "In **Transform**, select an axis field under **Position**, **Rotation**, or\n**Scale** to type a value. Press Enter to apply it. Drag horizontally on a\nfield to adjust the value while watching the scene, then release to apply the\nedit. The X, Y, Z and W badges identify the axes. Rotation shows the four\nquaternion components.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Drag the Inspector divider to resize the panel. Axes wrap onto additional\nrows as the panel narrows. You can continue typing in the same field during\nthe resize. During Play, a selected live object's Transform shows its\ncurrent values for inspection.",
+        "level": 0,
+        "links": []
+      },
+      {
         "kind": "heading",
         "text": "Group exported fields",
         "level": 2,
@@ -7348,6 +7420,41 @@
         "text": "Run `adastudio validate --project <path> --format json` using the installed CLI,\nor build through the editor and read its diagnostics. The CLI `--target` flag is\nan export platform selector, not a named-target selector. Finally run the product\nand verify its startup scene; metadata/build validation alone is not runtime proof.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Choose a run destination",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open **Run Destination** beside **Play**. In a narrow desktop window, open the\ntoolbar's **More Toolbar Actions** menu to reach it. Choose a destination,\nthen press **Play** to run the selected build target. The toolbar shows the\nselected device. **Stop** ends that run.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Windows can discover Android phones and emulators using the native Android\n  tools. The configured WSL worker compiles the game.\n• Linux offers local Play and can discover Android devices with the native\n  tools. The Studio-to-device Linux build and launch path still needs\n  end-to-end verification.\n• Standalone macOS can also discover Apple devices and simulators for AdaScript\n  projects using Xcode. A row labeled **Build only** is available for building.\n• iPhone, iPad and Android Studio Mobile offer **This device** for a local\n  project preview. On visionOS, the local option opens the Play window.\n• Ada Studio Web offers **This browser** for the embedded preview.\n• When the picker offers **AdaPlayer**, choose it to use Studio's existing\n  pairing and deployment workflow.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Connect a device or start its simulator tools, then choose **Refresh** in the\npicker. If a selected device goes away, reconnect it or explicitly choose a\ndifferent destination. Studio labels devices that are unavailable.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On Windows, try a runnable AdaScript sample with an Android virtual device\ncreated in Android Studio. After Android setup, open\n**Run Destination**, select the emulator under **Android**, then press\n**Play**. The first run may boot the emulator and compile an APK. Confirm the\nsample appears in the emulator, then press **Stop** in Studio.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Android setup",
+            "destination": "https://docs.adaengine.org/adaengine/studioandroid/"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -8154,7 +8261,7 @@
     "blocks": [
       {
         "kind": "text",
-        "text": "Select **Terrain** in the viewport toolbar. In a desktop scene, Terrain shares the lower dock with Animation. Choose an existing terrain and **Edit Terrain** or create one. Available modes depend on the surface. The **Meshes** palette accepts any supported model you import. Follow Author a 3D scene in Studio to combine a painted patch with camera keys.",
+        "text": "On desktop, open a scene and choose **Tools > Terrain**. Select a terrain and choose **Edit Terrain** in the viewport or Inspector to arm the brush. The dock also offers terrain creation. Available modes depend on the surface. The **Meshes** palette accepts any supported model you import. Follow Author a 3D scene in Studio to combine a painted patch with camera keys.",
         "level": 0,
         "links": [
           {
@@ -9443,7 +9550,7 @@
       },
       {
         "kind": "text",
-        "text": "Hover over an icon in the Scene View toolbar or focus it with the keyboard to read its action. The green mountain opens terrain editing. The purple grid opens the mesh brush for placing models on the ground. Use the bone icon beside the shading menu to show or hide the skeleton overlay. A highlighted background marks an active tool.",
+        "text": "Hover over an icon in the Scene View toolbar or focus it with the keyboard to read its action. **Tools > Terrain** opens the terrain dock. The green mountain and purple mesh brush open that dock for the corresponding edit. Use the bone icon beside the shading menu to show or hide the skeleton overlay. A highlighted background marks an active tool.",
         "level": 0,
         "links": []
       },
@@ -9597,7 +9704,7 @@
     "blocks": [
       {
         "kind": "text",
-        "text": "In desktop Ada Studio, open a scene and select **Shader Editor** in the bottom panel. Drag the divider to adjust the height. Open a file in Assets or use **Edit shader** on an assigned material. The scene stays visible above the code. The inspector edits one selected component.",
+        "text": "In desktop Ada Studio, choose **Tools > Shader Editor** beside **Build**. Drag the top edge of the dock to adjust its height. Open a file in Assets or use **Edit shader** on an assigned material to go directly to the shader. The scene stays visible above the code. Open a `.shadergraph` asset for the node-based workspace. The inspector edits one selected component.",
         "level": 0,
         "links": []
       },
@@ -9820,6 +9927,83 @@
         "text": "Use the Windows dependency overrides documented in `AGENTS.md` for native Windows\nbuilds and tests. This test uses real project/scene files, the production editor\nrecording command, the game renderer, and the offline audio mixer.",
         "level": 0,
         "links": []
+      }
+    ]
+  },
+  {
+    "id": "StudioAudioMixer",
+    "title": "Mix game audio in Ada Studio",
+    "section": "Editor",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAudioMixer.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Open **Tools > Audio Mixer** on desktop and choose **Create project mixer**.\nStudio creates Master and three starting buses called Music, SFX and UI. In a scene,\nselect an entity with an **Audio Source** and set its **Output bus** in the Inspector.\nMusic can use **Play on start** and **Loop**. Assign a short footstep to SFX and a menu\nsound to UI, then trigger each from the scene as shown in Audio.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Audio",
+            "destination": "https://docs.adaengine.org/adaengine/engineaudio/"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Balance and audition",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Start Play. Lower Music by 6 dB while triggering the footstep. Master still includes\nboth signals, and the SFX fader and meter reflect their own channel. Use **M** to mute\na bus and **S** to audition a bus and its descendants. Click **S** again to return to\nthe full mix. Solo is temporary. Groups, gain and filters are stored with the project.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Select the footstep entity and leave **Pitch** at `1`. Set **Pitch variation (%)** to\n`5`. Each new play chooses a pitch and playback speed between about `0.95×` and `1.05×`.\nFor existing scenes, unassigned sources play through Master at their original pitch.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Save an underwater mix",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Capture a snapshot called **Normal** with the SFX filter off. On SFX, enable\n**Low-pass filter**, set it to `1200 Hz` and capture another snapshot called\n**Underwater**. During Play, choose either snapshot and set the transition duration.\nApply the snapshot while replaying the footstep and UI cue. Only SFX has the cutoff\nchange. The game can use the same snapshot with Audio.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Audio",
+            "destination": "https://docs.adaengine.org/adaengine/engineaudio/"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "If you remove a bus, select a **Replacement bus** first. Sources using the removed\nroute retain their settings and resolve to the replacement at playback. Studio saves\nthe mixer in `Assets/Audio/ProjectMixer.adamix`. Save the scene to keep changes made\nto its Audio Source components.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Let the agent configure the mix",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Connect an ACP agent with **Editor MCP** enabled for the project. In Agent Chat,\nask the connected agent to route named entities to a bus, change pitch or gain, or\napply a snapshot during Play. The agent reports the project settings and live levels\nwhen audio is available. You can also ask it to configure the shader and terrain in\nthe same project. See Agent catalog.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Agent catalog",
+            "destination": "AgentCatalog"
+          }
+        ]
       }
     ]
   },
