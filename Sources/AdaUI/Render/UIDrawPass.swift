@@ -356,10 +356,10 @@ public struct UIDrawPass: DrawPass {
 
         // Render glass quads first (they sample from the captured background, must be below UI content)
         if !uiDrawData.glassIndexBuffer.isEmpty {
-            renderEncoder.setRenderPipelineState(item.renderPipeline.glassPipeline)
             renderGlass(
                 renderEncoder: renderEncoder,
                 uiDrawData: uiDrawData,
+                pipeline: item.renderPipeline.glassPipeline,
                 world: world
             )
         }
@@ -424,6 +424,7 @@ public struct UIDrawPass: DrawPass {
     private func renderGlass(
         renderEncoder: RenderCommandEncoder,
         uiDrawData: UIDrawData,
+        pipeline: any RenderPipeline,
         world: World
     ) {
         renderEncoder.pushDebugName("UI Glass Render")
@@ -442,24 +443,18 @@ public struct UIDrawPass: DrawPass {
             return
         }
 
+        let filtered = glassBG.filteredBackground
+        renderEncoder.setRenderPipelineState(filtered?.pipeline ?? pipeline)
         renderEncoder.setVertexBuffer(uiDrawData.glassVertexBuffer, offset: 0, slot: 0)
         renderEncoder.setIndexBuffer(uiDrawData.glassIndexBuffer, indexFormat: .uInt32)
-
-        let resourceSet = RenderResourceSet(
-            bindings: [
-                RenderResourceSet.Binding(
-                    binding: 0,
-                    shaderStages: .fragment,
-                    resource: .texture(bgTexture)
-                ),
-                RenderResourceSet.Binding(
-                    binding: 1,
-                    shaderStages: .fragment,
-                    resource: .sampler(bgTexture.sampler)
-                ),
-            ]
-        )
-        renderEncoder.setResourceSet(resourceSet, index: 0)
+        var bindings: [RenderResourceSet.Binding] = [
+            .init(binding: 0, shaderStages: .fragment, resource: .texture(bgTexture)),
+            .init(binding: 1, shaderStages: .fragment, resource: .sampler(bgTexture.sampler))
+        ]
+        if let filtered {
+            bindings.append(.init(binding: 3, shaderStages: .fragment, resource: .texture(filtered.texture)))
+        }
+        renderEncoder.setResourceSet(RenderResourceSet(bindings: bindings), index: 0)
 
         for batch in uiDrawData.glassBatches {
             let indexBufferOffset = batch.indexOffset * MemoryLayout<UInt32>.stride

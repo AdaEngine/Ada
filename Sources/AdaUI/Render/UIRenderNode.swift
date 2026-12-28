@@ -263,6 +263,7 @@ public struct UIRenderNode: RenderNode {
                 width: Float(texture.width),
                 height: Float(texture.height)
             )
+            defer { glassBackground.filteredBackground = nil }
 
             func blitMainTargetToGlassBackground(drawData: UIDrawData) {
                 // Only glass batches need a snapshot. An ordinary window must not evict another view's capture.
@@ -290,6 +291,21 @@ public struct UIRenderNode: RenderNode {
                     destinationSlice: 0
                 )
                 blitEncoder.endBlitPass()
+                // The draw pass can reject or heavily scissor a clipped quad.
+                glassBackground.filteredBackground = nil
+                guard drawData.clipRect == nil else {
+                    return
+                }
+                let filteredBackground = glassBackground.horizontalPrefilter.encode(
+                    background: glassTex,
+                    vertices: drawData.glassVertexBuffer.elements,
+                    capture: region,
+                    viewport: uiViewport,
+                    scaleFactor: effectiveScaleFactor,
+                    device: renderDevice.renderDevice,
+                    commands: commandBuffer
+                )
+                glassBackground.filteredBackground = filteredBackground
             }
 
             var renderPass: RenderCommandEncoder?
