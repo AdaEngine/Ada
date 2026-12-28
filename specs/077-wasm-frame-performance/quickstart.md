@@ -1,0 +1,3 @@
+# Validate the browser demos
+
+Use the repository's Swift 6.3.2 WASM environment and a desktop browser with hardware WebGPU. From the root run `node --test Benchmarks/WASM/metrics.test.mjs`. Export the Release WASMShowcase product, run `node Benchmarks/WASM/prepare.mjs <export>` and serve with `python Tools/Windows/serve_web.py --directory <export>`. Open each scene from the [contract](contracts/browser.md), move the pointer, trigger waves, switch loads and reset. Verify the scene count and that hiding the tab invalidates measurement. Run the driver against both exports, compare all four loads and inspect rendered captures. Use the same browser and no competing GPU work.

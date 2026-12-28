@@ -312,13 +312,6 @@ struct Model3DExtractionCache: Resource {
             let index = entries[key]?.index ?? storage.count
             let previousTransform = index < storage.count ? storage[index].transform : matrix
             let oldInstances = index < storage.count ? storage[index].instances : nil
-            var previousByID: [UInt64: Transform3D] = [:]
-            for instance in oldInstances ?? [] { previousByID[instance.id] = instance.transform }
-            let previousInstances = component.instances.map { instance -> Mesh3DInstance in
-                var previous = instance
-                previous.transform = previousByID[instance.id] ?? instance.transform
-                return previous
-            }
             var source = Mesh3DRenderSource(
                 entity: entity.id,
                 drawPass: drawPass,
@@ -337,7 +330,7 @@ struct Model3DExtractionCache: Resource {
                 previousTransform: previousTransform
             )
             source.instances = component.instances
-            source.previousInstances = previousInstances
+            source.previousInstances = Self.history(for: component.instances, previous: oldInstances)
             source.pathTracing = pathTracing
             source.occludes = occluding
             source.contributesLight = contributing
@@ -420,6 +413,27 @@ struct Model3DExtractionCache: Resource {
         }
         publish(into: &sources, roles: roles)
         animatedBounds.finishFrame()
+    }
+
+    // Motion uses the previous pose but the current tint. Sorted, aligned IDs prove
+    // uniqueness without a hash table, so a transform-only update can share storage.
+    private static func history(for current: [Mesh3DInstance], previous: [Mesh3DInstance]?) -> [Mesh3DInstance] {
+        guard let previous else {
+            return current
+        }
+        if previous.count == current.count && current.indices.allSatisfy({ index in
+            current[index].id == previous[index].id && current[index].color == previous[index].color
+                && (index == 0 || current[index - 1].id < current[index].id)
+        }) {
+            return previous
+        }
+        var previousByID = [UInt64: Transform3D](minimumCapacity: previous.count)
+        for instance in previous { previousByID[instance.id] = instance.transform }
+        return current.map { instance in
+            var result = instance
+            result.transform = previousByID[instance.id] ?? instance.transform
+            return result
+        }
     }
 
     /// Ordinary retained geometry uses the stream to read only changed transforms.
