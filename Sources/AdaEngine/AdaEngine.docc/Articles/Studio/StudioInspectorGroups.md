@@ -20,6 +20,17 @@ A removable component has a trash button in its header. Hover over the button
 to see its action. Use the editor's undo command to recover a removed
 component.
 
+In **Transform**, select an axis field under **Position**, **Rotation**, or
+**Scale** to type a value. Press Enter to apply it. Drag horizontally on a
+field to adjust the value while watching the scene, then release to apply the
+edit. The X, Y, Z and W badges identify the axes. Rotation shows the four
+quaternion components.
+
+Drag the Inspector divider to resize the panel. Axes wrap onto additional
+rows as the panel narrows. You can continue typing in the same field during
+the resize. During Play, a selected live object's Transform shows its
+current values for inspection.
+
 ## Group exported fields
 
 Export groups are explicit authoring metadata. Field-name prefixes and nested

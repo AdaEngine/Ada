@@ -321,6 +321,71 @@ struct MobileWorkspaceSessionTests {
     }
 
     @Test
+    func emptySceneHasDirectViewportModeAndHierarchyActions() async throws {
+        if unsafe RenderEngine.shared == nil {
+            unsafe RenderEngine.configurations.preferredBackend = .headless
+            RenderWorldPlugin().setup(in: AppWorlds(main: World(name: "MobileSceneControls")))
+        }
+        EditorComponentRegistry.registerBuiltIns()
+        let project = try makeProject()
+        defer { try? FileManager.default.removeItem(at: project) }
+        var scene = EditorSceneModel.default(projectName: "Island")
+        scene.selectEntity(nil)
+        try scene.encodedYAML()
+            .write(to: project.appendingPathComponent("Assets/Scenes/Island.ascn"), atomically: true, encoding: .utf8)
+        let workspace = MobileEditorWorkspaceSession()
+        try #require(workspace.openProject(at: project))
+        workspace.showsProperties = true
+        let original = try #require(workspace.workbench?.activeSceneDocument)
+
+        let container = UIContainerView(rootView: HStack(spacing: 12) {
+            MobileEditorSceneCanvas(workspace: workspace, play: {}, inspect: {})
+                .frame(width: 248)
+            MobileEditorSceneEditor(workspace: workspace, openFiles: {})
+                .frame(width: 248)
+        }.theme(.mobileStudio).environment(\.userInterfaceIdiom, .phone))
+        container.userInterfaceIdiom = .phone
+        container.frame = Rect(x: 0, y: 0, width: 508, height: 360)
+        container.bounds.size = container.frame.size
+        container.layoutIfNeeded()
+
+        func tap(_ id: String) throws {
+            let node = try #require(container.viewTree.rootNode.findNodyByAccessibilityIdentifier(id))
+            let frame = node.visualAbsoluteFrame()
+            #expect(frame.width >= 44 && frame.height >= 44)
+            let point = Point(frame.midX, frame.midY)
+            container.onTouchesEvent([TouchEvent(window: .empty, location: point, phase: .began, time: 0)])
+            container.onTouchesEvent([TouchEvent(window: .empty, location: point, phase: .ended, time: 0)])
+            container.update(1 / 60)
+            container.layoutIfNeeded()
+        }
+
+        #expect(workspace.viewport.displayMode == .twoD)
+        let tree = container.viewTree.rootNode
+        let viewport = try #require(tree.findNodyByAccessibilityIdentifier("AdaEditor.Mobile.Scene.Viewport")).visualAbsoluteFrame()
+        let mode = try #require(tree.findNodyByAccessibilityIdentifier("AdaEditor.Mobile.Scene.DisplayMode")).visualAbsoluteFrame()
+        let play = try #require(tree.findNodyByAccessibilityIdentifier("AdaEditor.Mobile.Scene.Play")).visualAbsoluteFrame()
+        #expect(mode.minX >= viewport.minX && mode.maxX <= play.minX)
+        #expect(play.width >= 44 && play.height >= 44 && play.maxX <= viewport.maxX)
+        try tap("AdaEditor.Mobile.Scene.DisplayMode")
+        #expect(workspace.viewport.displayMode == .threeD)
+        try tap("AdaEditor.Mobile.Scene.DisplayMode")
+        #expect(workspace.viewport.displayMode == .twoD)
+        #expect(workspace.workbench?.activeSceneDocument?.id == original.id)
+        #expect(workspace.workbench?.activeSceneDocument?.isDirty == false)
+        #expect(workspace.inspector.selectedEntity == nil)
+        try tap("AdaEditor.Mobile.Scene.ShowHierarchy")
+        #expect(!workspace.showsProperties)
+        // The observed panel switch is reconciled on the next UI update.
+        for _ in 0..<4 {
+            await Task.yield()
+            container.update(1 / 60)
+            container.layoutIfNeeded()
+        }
+        #expect(container.viewTree.rootNode.findNodyByAccessibilityIdentifier("AdaEditor.Mobile.Scene.ShowHierarchy") == nil)
+    }
+
+    @Test
     func playControlsPauseResumeAndRestartTheSavedProject() async throws {
         if unsafe RenderEngine.shared == nil {
             unsafe RenderEngine.configurations.preferredBackend = .headless

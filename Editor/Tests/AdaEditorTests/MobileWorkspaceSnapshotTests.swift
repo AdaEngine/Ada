@@ -104,7 +104,12 @@
             var metadata = ProjectSystem.defaultProject(projectName: project.title, buildSystem: .adaScript)
             metadata.runtime.entry = .init(scene: SceneDocumentFormat.defaultScenePath)
             try ProjectSystem.saveProject(metadata, at: directory)
-            try SceneDocumentFormat.defaultSceneYAML(projectName: project.title)
+            EditorComponentRegistry.registerBuiltIns()
+            var sampleScene = EditorSceneModel.default(projectName: project.title)
+            sampleScene.entities[0].components[EditorBuiltInComponentType.transform]?["position"] = .array([
+                .double(-12.5), .double(0.707), .double(0)
+            ])
+            try sampleScene.encodedYAML()
                 .write(to: directory.appendingPathComponent(SceneDocumentFormat.defaultScenePath), atomically: true, encoding: .utf8)
             try #require(workspace.openProject(at: directory))
             let script = directory.appendingPathComponent("Sources/Game.ada")
@@ -152,9 +157,14 @@
             try await capture(MobileEditorSceneEditor(workspace: workspace, openFiles: {}), size: Size(width: 350, height: 310), name: "hierarchy")
             let document = try #require(workspace.workbench?.activeSceneDocument)
             let model = try #require(document.sceneModel)
-            EditorComponentRegistry.registerBuiltIns()
-            workspace.inspector.selectEntity(workspace.viewport.selectedEntityViewModel(editorID: model.editor?.selectedEntity, model: model))
             workspace.showsProperties = true
+            workspace.inspector.selectEntity(nil)
+            try await capture(
+                MobileEditorSceneEditor(workspace: workspace, openFiles: {}),
+                size: Size(width: 248, height: 260),
+                name: "inspector-empty"
+            )
+            workspace.inspector.selectEntity(workspace.viewport.selectedEntityViewModel(editorID: model.editor?.selectedEntity, model: model))
             try await capture(MobileEditorSceneEditor(workspace: workspace, openFiles: {}), size: Size(width: 326, height: 400), name: "inspector")
             try await capture(workspaceView(.scene), size: Size(width: 844, height: 390), name: "landscape")
             try await capture(workspaceView(.scene), size: Size(width: 390, height: 760), name: "portrait")
