@@ -8,7 +8,6 @@
 import AdaApp
 import AdaAudio
 import AdaCorePipelines
-import AdaECS
 import AdaInput
 import AdaPhysics
 import AdaPlatform
@@ -24,12 +23,12 @@ import OrderedCollections
 /// Contains base configuration for any scene in the game.
 /// This plugins will applied for each scene in Ada application and should be passed once per scene.
 public struct DefaultPlugins: Plugin {
-    private var plugins: OrderedDictionary<String, any Plugin>
+    private var plugins: OrderedDictionary<ObjectIdentifier, any Plugin>
 
     /// Initialize a new instance of `DefaultPlugins` with the given file path.
     /// - Parameter filePath: The file path to use for the `AssetsPlugin`.
     public init(filePath: StaticString = #filePath, assetBundle: Bundle? = nil) {
-        var plugins = OrderedDictionary<String, any Plugin>()
+        var plugins = OrderedDictionary<ObjectIdentifier, any Plugin>()
         insertPlugin(TransformPlugin(), into: &plugins)
         insertPlugin(AppPlatformPlugin(), into: &plugins)
         insertPlugin(InputPlugin(), into: &plugins)
@@ -78,14 +77,14 @@ public struct DefaultPlugins: Plugin {
     /// - Returns: A new instance of `DefaultPlugins` with the plugin disabled.
     public func disable<T: Plugin>(_: T.Type) -> Self {
         var newValue = self
-        newValue.plugins[String(reflecting: T.self)] = nil
+        newValue.plugins[ObjectIdentifier(T.self)] = nil
         return newValue
     }
 }
 
 private func insertPlugin<T: Plugin>(
     _ plugin: T,
-    into dictionary: inout OrderedDictionary<String, any Plugin>
+    into dictionary: inout OrderedDictionary<ObjectIdentifier, any Plugin>
 ) {
-    dictionary[String(reflecting: T.self)] = plugin
+    dictionary[ObjectIdentifier(T.self)] = plugin
 }

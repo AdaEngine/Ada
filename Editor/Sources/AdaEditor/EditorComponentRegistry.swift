@@ -3,38 +3,45 @@ import AdaSpine
 import Foundation
 
 enum EditorBuiltInComponentType {
-    static let spineSource = String(reflecting: SpineSource.self)
-    static let transform = String(reflecting: Transform.self)
-    static let camera = String(reflecting: Camera.self)
-    static let sprite = String(reflecting: Sprite.self)
-    static let particleEmitter = String(reflecting: ParticleEmitter.self)
-    static let spriteAnimator = String(reflecting: SpriteAnimator.self)
-    static let camera2DController = String(reflecting: Camera2DController.self)
-    static let cameraTarget2D = String(reflecting: CameraTarget2D.self)
-    static let visibility = String(reflecting: Visibility.self)
-    static let light2D = String(reflecting: Light2D.self)
-    static let lightOccluder2D = String(reflecting: LightOccluder2D.self)
-    static let lightModulate2D = String(reflecting: LightModulate2D.self)
-    static let globalTransform = String(reflecting: GlobalTransform.self)
-    static let bounding = String(reflecting: BoundingComponent.self)
-    static let scriptableComponents = String(reflecting: ScriptableComponents.self)
-    static let companionPanel = String(reflecting: CompanionPanel.self)
-    static let uiComponent = String(reflecting: UIComponent.self)
-    static let sceneInstance = String(reflecting: SceneInstance.self)
-    static let physicsBody2D = String(reflecting: PhysicsBody2DComponent.self)
-    static let mesh2D = String(reflecting: Mesh2D.self)
-    static let mesh3D = String(reflecting: Mesh3DComponent.self)
-    static let model3DSource = String(reflecting: Model3DSource.self)
-    static let locomotion3D = String(reflecting: CharacterLocomotion3DComponent.self)
-    static let terrain3DSource = String(reflecting: Terrain3DSource.self)
-    static let audioSource = String(reflecting: AudioSource.self)
-    static let physicsBody3D = String(reflecting: PhysicsBody3DComponent.self)
-    static let directionalLight3D = String(reflecting: DirectionalLightComponent.self)
-    static let pointLight3D = String(reflecting: PointLightComponent.self)
-    static let spotLight3D = String(reflecting: SpotLightComponent.self)
-    static let environment3D = String(reflecting: Environment3D.self)
-    static let globalIlluminationOccluder3D = String(reflecting: GlobalIlluminationOccluder3D.self)
-    static let tileMap = String(reflecting: TileMapComponent.self)
+    static let spineSource = componentKey(SpineSource.self)
+    static let transform = componentKey(Transform.self)
+    static let camera = componentKey(Camera.self)
+    static let sprite = componentKey(Sprite.self)
+    static let particleEmitter = componentKey(ParticleEmitter.self)
+    static let spriteAnimator = componentKey(SpriteAnimator.self)
+    static let camera2DController = componentKey(Camera2DController.self)
+    static let cameraTarget2D = componentKey(CameraTarget2D.self)
+    static let visibility = componentKey(Visibility.self)
+    static let light2D = componentKey(Light2D.self)
+    static let lightOccluder2D = componentKey(LightOccluder2D.self)
+    static let lightModulate2D = componentKey(LightModulate2D.self)
+    static let globalTransform = componentKey(GlobalTransform.self)
+    static let bounding = componentKey(BoundingComponent.self)
+    static let scriptableComponents = componentKey(ScriptableComponents.self)
+    static let companionPanel = componentKey(CompanionPanel.self)
+    static let uiComponent = componentKey(UIComponent.self)
+    static let sceneInstance = componentKey(SceneInstance.self)
+    static let physicsBody2D = componentKey(PhysicsBody2DComponent.self)
+    static let mesh2D = componentKey(Mesh2D.self)
+    static let mesh3D = componentKey(Mesh3DComponent.self)
+    static let model3DSource = componentKey(Model3DSource.self)
+    static let locomotion3D = componentKey(CharacterLocomotion3DComponent.self)
+    static let terrain3DSource = componentKey(Terrain3DSource.self)
+    static let audioSource = componentKey(AudioSource.self)
+    static let physicsBody3D = componentKey(PhysicsBody3DComponent.self)
+    static let directionalLight3D = componentKey(DirectionalLightComponent.self)
+    static let pointLight3D = componentKey(PointLightComponent.self)
+    static let spotLight3D = componentKey(SpotLightComponent.self)
+    static let environment3D = componentKey(Environment3D.self)
+    static let globalIlluminationOccluder3D = componentKey(GlobalIlluminationOccluder3D.self)
+    static let tileMap = componentKey(TileMapComponent.self)
+    static let noFrustumCulling = componentKey(NoFrustumCulling.self)
+
+    // Scene keys are qualified type names. Formatting every metatype as a
+    // debug value adds protocol lookups to the first Play request.
+    private static func componentKey(_ type: Any.Type) -> String {
+        _typeName(type, qualified: true)
+    }
 }
 
 enum EditorComponentFieldKind: Equatable, Sendable {
@@ -363,7 +370,7 @@ enum EditorComponentRegistry {
         )
         RuntimeTypeRegistry.registerComponent(
             NoFrustumCulling.self,
-            names: ["NoFrustumCulling", String(reflecting: NoFrustumCulling.self)],
+            names: ["NoFrustumCulling", EditorBuiltInComponentType.noFrustumCulling],
             makeDefault: { NoFrustumCulling() }
         )
         RuntimeTypeRegistry.registerComponent(Visibility.self, names: ["Visibility"])
@@ -439,7 +446,7 @@ enum EditorComponentRegistry {
         if let descriptor = overrideDescriptorsByName[typeName] {
             return try descriptor.decode(payload)
         }
-        if typeName == String(reflecting: NoFrustumCulling.self) {
+        if typeName == EditorBuiltInComponentType.noFrustumCulling {
             return NoFrustumCulling()
         }
         if let script = EditorScriptComponentStore.shared.component(forKey: typeName) {

@@ -36,6 +36,14 @@
 
         func sceneSessionsDidDiscard(_ sceneSessions: Set<UIKit.UISceneSession>) {
             for sceneSession in sceneSessions {
+                // A restored scene can already own this persistent ID when UIKit reports
+                // a discard from the previous process. Keep the live window and its link.
+                if UIApplication.shared.connectedScenes.contains(where: {
+                    $0.session.persistentIdentifier == sceneSession.persistentIdentifier
+                }) {
+                    PerformanceStallProbe.mark("Window.DiscardWhileConnected")
+                    continue
+                }
                 dedicatedSceneSessionIDs.remove(sceneSession.persistentIdentifier)
                 guard
                     let windowID = windowIDsBySceneSession.removeValue(forKey: sceneSession.persistentIdentifier),

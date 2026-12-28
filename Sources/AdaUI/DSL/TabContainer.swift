@@ -491,14 +491,9 @@ final class TabViewNode<Selection: Hashable, Content: View>: ViewNode, Presentat
         self.renderedSelection = selected
 
         self.tabViewStyleTypeName = String(describing: type(of: inputs.environment.tabViewStyle))
-        self.tabBarNode = Self.buildStyledTabBar(
-            elements: elements,
-            selected: selected,
-            position: inputs.environment.resolvedTabViewPosition,
-            inputs: inputs,
-            contentProxy: contentProxy,
-            onSelect: { _ in }
-        )
+        // The proxy already exists. Use it until super.init lets the real
+        // style capture this node weakly, avoiding a throwaway tab hierarchy.
+        self.tabBarNode = contentProxy
         self.contentNode = Self.buildContent(
             for: selected,
             from: elements,
@@ -508,7 +503,6 @@ final class TabViewNode<Selection: Hashable, Content: View>: ViewNode, Presentat
         super.init(content: tabView)
 
         self.cachedContentNodes[selected] = self.contentNode
-        self.tabBarNode.parent = self
         contentProxy.parent = self
         contentProxy.target = self.contentNode
 
@@ -672,7 +666,7 @@ final class TabViewNode<Selection: Hashable, Content: View>: ViewNode, Presentat
         if elementsChanged || positionChanged || styleChanged {
             rebuildAll()
         } else {
-            updateSelectionOnly()
+            updateSelectionOnly(reconciling: other)
         }
     }
 
@@ -832,8 +826,9 @@ final class TabViewNode<Selection: Hashable, Content: View>: ViewNode, Presentat
 
     /// Fast path: only selection changed, no structural change to elements.
     /// Updates tab bar button states and swaps the content node without rebuilding nodes.
-    private func updateSelectionOnly() {
+    private func updateSelectionOnly(reconciling replacement: TabViewNode? = nil) {
         let selected = AnyHashable(selectionBinding.wrappedValue)
+        let keptSelection = renderedSelection == selected && replacement?.renderedSelection == selected
         renderedSelection = selected
         var contentEnv = environment
         switch position {
@@ -884,7 +879,7 @@ final class TabViewNode<Selection: Hashable, Content: View>: ViewNode, Presentat
 
         // Swap content node only if selection actually changed
         let wasAlreadyCached = cachedContentNodes[selected] != nil
-        let newContentNode = getOrCreateContentNode(for: selected)
+        let newContentNode = getOrCreateContentNode(for: selected, incoming: keptSelection ? replacement?.contentNode : nil)
         if contentNode !== newContentNode {
             contentNode = newContentNode
             contentProxy.target = newContentNode
@@ -952,7 +947,15 @@ final class TabViewNode<Selection: Hashable, Content: View>: ViewNode, Presentat
         self.performLayout()
     }
 
-    private func getOrCreateContentNode(for value: AnyHashable) -> ViewNode {
+    private func getOrCreateContentNode(for value: AnyHashable, incoming: ViewNode? = nil) -> ViewNode {
+        // A fresh tab tree has already built its selected stack. Updating the
+        // mounted stack keeps its screens and rebuilds its destination once.
+        if let incoming = incoming as? NavigationStackNode,
+           let cached = cachedContentNodes[value] as? NavigationStackNode,
+           incoming.canUpdate(cached) {
+            cached.update(from: incoming)
+            return cached
+        }
         for element in elements {
             if case let .tab(_, _, v, _, makeContent) = element, v == value {
                 if let cached = cachedContentNodes[value] {

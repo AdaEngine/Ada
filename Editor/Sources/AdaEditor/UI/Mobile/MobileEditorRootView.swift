@@ -75,6 +75,7 @@ struct MobileEditorRootView: View {
     private var agentActivityState: EditorAgentActivityState { chatState.activity }
     private var agentActivityID: String? { chatState.activityID }
     @State private var playSession: MobileEditorPlaySession?
+    @State private var playPreparation = MobileEditorPlayPreparation()
     @State private var presentedPlayProject: MobileEditorProject?
     @State private var providerModels = MobileEditorProviderModelStore()
     @State private var harness = MobileAgentHarnessStore()
@@ -99,7 +100,7 @@ struct MobileEditorRootView: View {
             : AnyLayout(HStackLayout(spacing: 8))
     }
 
-    var body: some View {
+    private var homeContent: some View {
         MobileEditorHomeTabs(
             studio: studioNavigation,
             showsTabBar: navigationPath.isEmpty,
@@ -124,7 +125,10 @@ struct MobileEditorRootView: View {
                     .accessibilityIdentifier("AdaEditor.Mobile.CloudPermission")
             }
         }
-        .onAppear {
+    }
+
+    private var sessionContent: some View {
+        homeContent.onAppear {
             #if os(Android)
             AndroidStudioHost.refreshInsets()
             AndroidRuntime.backRequested = {
@@ -180,12 +184,19 @@ struct MobileEditorRootView: View {
             #endif
         }
         .onChange(of: notificationProjectID) { _, id in openPendingNotificationProject(id) }
+        .onChange(of: navigationPath.isEmpty) { _, isHome in
+            if isHome { playPreparation.cancel() }
+        }
+        .onDisappear { playPreparation.cancel() }
         .onChange(of: mobilePlanIdentity) { _, identity in
             if providerModels.selectedProvider == .chatGPTPlan, let id = activeChatProjectID {
                 chatState.selectProvider(.chatGPTPlan, for: id, planIdentity: identity)
             }
         }
-        .fullScreenCover(isPresented: $isPromptPresented, transition: .opacity) {
+    }
+
+    private var composerPresentations: some View {
+        sessionContent.fullScreenCover(isPresented: $isPromptPresented, transition: .opacity) {
             MobileEditorPromptPanel(
                 text: promptDraft.binding,
                 attachmentURLs: pendingPromptAttachments,
@@ -233,7 +244,10 @@ struct MobileEditorRootView: View {
             )
             .mobileEditorSafeAreaContent()
         }
-        .fullScreenCover(item: $presentedPlayProject) { project in
+    }
+
+    private var playPresentation: some View {
+        composerPresentations.fullScreenCover(item: $presentedPlayProject) { project in
             MobileEditorPlayScreen(
                 project: project,
                 runtimeSession: playSession?.projectID == project.id ? playSession?.runtime : nil,
@@ -245,7 +259,10 @@ struct MobileEditorRootView: View {
                 }
             )
         }
-        .fullScreenCover(isPresented: $isModelPickerPresented) {
+    }
+
+    var body: some View {
+        playPresentation.fullScreenCover(isPresented: $isModelPickerPresented) {
             MobileEditorModelPickerScreen(modelStore: providerModels)
                 .mobileEditorSafeAreaContent()
         }
@@ -334,14 +351,14 @@ struct MobileEditorRootView: View {
                     agentStatus: chatState.interfaces.persistenceError ?? agentStatus,
                     agentActivityState: agentActivityState,
                     agentActivityID: agentActivityID,
-                    preparePlay: { preparePlay(for: id) },
+                    preparePlay: { requestPlay(for: id) },
                     onOpenFile: { relativePath in
                         presentedFile = MobileEditorFilePresentation(project: project, relativePath: relativePath)
                     },
                     openPrompt: { isPromptPresented = true },
                     openVoice: { isVoicePresented = true },
                     embeddedRuntime: playSession?.projectID == id ? playSession?.runtime : nil,
-                    prepareEmbeddedPlay: { preparePlay(for: id, presentsFullscreen: false) },
+                    prepareEmbeddedPlay: { requestPlay(for: id, presentsFullscreen: false) },
                     topAccessory: AnyView(creditsBadge),
                     inlineComposer: AnyView(inlineComposer(for: id))
                 )
@@ -353,44 +370,7 @@ struct MobileEditorRootView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .navigationBarColor(theme.editorColors.background)
                 .navigationBarTrailingItems {
-                    navigationControlsLayout {
-                        if navigationBarControlsAxis == .vertical {
-                            creditsBadge
-                        }
-                        if runningProjectID == id, !isVoicePresented {
-                            Button {
-                                agentOperation?.cancel()
-                            } label: {
-                                Text("\u{E047}")
-                                    .foregroundColor(theme.editorColors.text)
-                                    .frame(width: 40, height: 40)
-                                    .font(AdaEditorMaterialSymbolFont.font(size: 24))
-                            }
-                            .accessibilityIdentifier("AdaEditor.Mobile.StopAgent")
-                        }
-                        if !isPromptPresented, !isVoicePresented {
-                            Button {
-                                navigationPath.append(MobileEditorDestination.projectSettings(id))
-                            } label: {
-                                Text("\u{E5D4}")
-                                    .foregroundColor(.white)
-                                    .frame(width: 40, height: 40)
-                                    .environment(\.font, AdaEditorMaterialSymbolFont.font(size: 25))
-                            }
-                            .accessibilityIdentifier("AdaEditor.Mobile.WorkspaceSettings")
-                        }
-                        if navigationBarControlsAxis == .vertical, !isPromptPresented, !isVoicePresented {
-                            Button {
-                                preparePlay(for: id)
-                            } label: {
-                                Text("\u{E037}")
-                                    .foregroundColor(theme.editorColors.text)
-                                    .font(AdaEditorMaterialSymbolFont.font(size: 24))
-                                    .frame(width: 40, height: 40)
-                            }
-                            .accessibilityIdentifier("AdaEditor.Mobile.WorkspacePlay")
-                        }
-                    }
+                    workspaceControls(for: id)
                 }
             } else {
                 Text(L10n.text("Project unavailable"))
@@ -505,6 +485,47 @@ struct MobileEditorRootView: View {
         }
     }
 
+    private func workspaceControls(for id: UUID) -> some View {
+        navigationControlsLayout {
+            if navigationBarControlsAxis == .vertical {
+                creditsBadge
+            }
+            if runningProjectID == id, !isVoicePresented {
+                Button {
+                    agentOperation?.cancel()
+                } label: {
+                    Text("\u{E047}")
+                        .foregroundColor(theme.editorColors.text)
+                        .frame(width: 40, height: 40)
+                        .font(AdaEditorMaterialSymbolFont.font(size: 24))
+                }
+                .accessibilityIdentifier("AdaEditor.Mobile.StopAgent")
+            }
+            if !isPromptPresented, !isVoicePresented {
+                Button {
+                    navigationPath.append(MobileEditorDestination.projectSettings(id))
+                } label: {
+                    Text("\u{E5D4}")
+                        .foregroundColor(.white)
+                        .frame(width: 40, height: 40)
+                        .environment(\.font, AdaEditorMaterialSymbolFont.font(size: 25))
+                }
+                .accessibilityIdentifier("AdaEditor.Mobile.WorkspaceSettings")
+            }
+            if navigationBarControlsAxis == .vertical, !isPromptPresented, !isVoicePresented {
+                Button {
+                    requestPlay(for: id)
+                } label: {
+                    Text("\u{E037}")
+                        .foregroundColor(theme.editorColors.text)
+                        .font(AdaEditorMaterialSymbolFont.font(size: 24))
+                        .frame(width: 40, height: 40)
+                }
+                .accessibilityIdentifier("AdaEditor.Mobile.WorkspacePlay")
+            }
+        }
+    }
+
     private func inlineComposer(for id: UUID) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if providerModels.selectedProvider == .chatGPTPlan {
@@ -551,7 +572,8 @@ struct MobileEditorRootView: View {
     }
 
     private func openProject(_ project: MobileEditorProject) {
-        withTransaction(Transaction()) {
+        playPreparation.cancel()
+        withAnimation(.easeInOut(duration: 0.28)) {
             workspaceTab = .build
             promptDraft.text = ""
             pendingPromptAttachments = []
@@ -562,23 +584,38 @@ struct MobileEditorRootView: View {
             playSession?.capture.stop()
             playSession = nil
             prepareMobileA2UI(for: project.id)
-            Task { @MainActor in await findPreviousSession(for: project.id) }
-        }
-        withAnimation(.easeInOut(duration: 0.28)) {
             navigationPath.append(MobileEditorDestination.workspace(project.id))
+        }
+        Task { @MainActor in await findPreviousSession(for: project.id) }
+    }
+
+    private func requestPlay(for id: UUID, presentsFullscreen: Bool = true) {
+        Task { @MainActor in
+            await preparePlay(for: id, presentsFullscreen: presentsFullscreen)
         }
     }
 
-    private func preparePlay(for id: UUID, presentsFullscreen: Bool = true) {
+    @discardableResult
+    private func preparePlay(for id: UUID, presentsFullscreen: Bool = true) async -> Bool {
         if !presentsFullscreen, playSession?.projectID == id {
-            return
+            return true
         }
-        guard let project = projects.first(where: { $0.id == id }) else {
-            return
+        var path = NavigationPath()
+        path.append(MobileEditorDestination.workspace(id))
+        func isCurrent() -> Bool {
+            !Task.isCancelled && navigationPath == path && activeChatProjectID == id && MobileEditorPlatform.isForeground
+        }
+        guard isCurrent(), let project = projects.first(where: { $0.id == id }) else {
+            return false
         }
         do {
             let directory = try MobileAdaScriptProjectService.prepare(project)
-            let artifact = try MobileAdaScriptProjectService.build(at: directory)
+            let artifact = try await playPreparation.run {
+                try await MobileAdaScriptProjectService.build(at: directory)
+            }
+            guard isCurrent() else {
+                return false
+            }
             let capture = EditorProjectPreviewCapture(projectURL: directory)
             let runtime = try EditorAdaScriptProjectRuntimeSession(artifact: artifact, previewCapture: capture)
             playSession?.capture.stop()
@@ -586,10 +623,19 @@ struct MobileEditorRootView: View {
                 playSession = MobileEditorPlaySession(projectID: id, runtime: runtime, capture: capture)
                 if presentsFullscreen { presentedPlayProject = project }
             }
+            return true
+        } catch is CancellationError {
+            return false
         } catch {
-            playSession?.capture.stop()
-            playSession = nil
-            agentStatus = error.localizedDescription
+            guard isCurrent() else {
+                return false
+            }
+            withTransaction(Transaction()) {
+                playSession?.capture.stop()
+                playSession = nil
+                agentStatus = error.localizedDescription
+            }
+            return false
         }
     }
 
@@ -773,8 +819,8 @@ struct MobileEditorRootView: View {
                                 ]
                             )
                         }
-                        preparePlay(for: id)
-                        guard playSession?.projectID == id else {
+                        guard await preparePlay(for: id) else {
+                            try Task.checkCancellation()
                             throw NSError(
                                 domain: "AdaEditor.MobilePlay",
                                 code: 1,
@@ -887,13 +933,7 @@ struct MobileEditorRootView: View {
                         sessionID: sessionID,
                         workspaceURL: workspaceURL,
                         build: {
-                            await MainActor.run {
-                                guard !Task.isCancelled else {
-                                    return SloppyBuildResult(ok: false, summary: "Agent stopped.")
-                                }
-                                let result = toolService.build()
-                                return SloppyBuildResult(ok: result.ok, summary: result.payload)
-                            }
+                            await MobileAdaScriptProjectService.buildForAgent(using: toolService)
                         },
                         onText: { text in
                             await MainActor.run {
@@ -955,7 +995,7 @@ struct MobileEditorRootView: View {
                     operation.completedStep()
                     if validation.ok {
                         let hasChatUI = chatState.interfaces.controller.sessions[sessionID]?.didPresentUIInCurrentRun == true
-                        if runSettings.opensPreview, !hasChatUI, MobileEditorPlatform.isForeground { preparePlay(for: id) }
+                        if runSettings.opensPreview, !hasChatUI, MobileEditorPlatform.isForeground { await preparePlay(for: id) }
                         return .init(succeeded: true, detail: "AdaScript, scenes and simulation validated")
                     }
                     operation.reportError(validation.payload)

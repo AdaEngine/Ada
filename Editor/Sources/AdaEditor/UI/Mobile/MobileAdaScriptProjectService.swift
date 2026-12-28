@@ -59,12 +59,15 @@ enum MobileAdaScriptProjectService {
         return directory
     }
 
-    static func build(at directory: URL) throws -> EditorAdaScriptProjectBuildArtifact {
-        try EditorMobileAgentToolService(projectURL: directory).buildArtifact()
+    static func build(at directory: URL) async throws -> EditorAdaScriptProjectBuildArtifact {
+        try await EditorMobileAgentToolService(projectURL: directory).buildForPlay()
     }
 
-    static func buildForAgent(at directory: URL) -> SloppyBuildResult {
-        let result = EditorMobileAgentToolService(projectURL: directory).build()
+    static func buildForAgent(using service: EditorMobileAgentToolService) async -> SloppyBuildResult {
+        guard !Task.isCancelled else {
+            return SloppyBuildResult(ok: false, summary: "Agent stopped.")
+        }
+        let result = await service.buildForAgent()
         return SloppyBuildResult(ok: result.ok, summary: result.payload)
     }
 

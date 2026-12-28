@@ -43,6 +43,33 @@ struct SceneViewUIOverlayTests {
         #expect(presses.count == 1)
     }
 
+    @Test("An overlay activation keeps its target when Tab follows it during a standalone frame")
+    func activationBeforeFocusChange() async throws {
+        let presses = Presses()
+        let game = Game(overlay: makeButton(presses))
+        defer { game.coordinator.shutdown() }
+        try await game.start()
+        try await game.frame()
+        let tab = KeyEvent(window: game.window, keyCode: .tab, modifiers: [], status: .down, time: 0, isRepeated: false)
+        try #require(game.coordinator.offerTab(tab))
+
+        // The accepted update owns the ECS world. Focus can still leave the
+        // button before the next frame, but the preceding press belongs to it.
+        game.coordinator.tick(0.016)
+        try #require(game.coordinator.standaloneTickInFlight)
+        game.coordinator.receiveInputEvent(
+            KeyEvent(window: game.window, keyCode: .enter, modifiers: [], status: .down, time: 1, isRepeated: false)
+        )
+        #expect(!game.coordinator.offerTab(tab))
+        game.coordinator.receiveInputEvent(
+            KeyEvent(window: game.window, keyCode: .enter, modifiers: [], status: .up, time: 2, isRepeated: false)
+        )
+        try await game.frame()
+        #expect(presses.count == 1)
+        let input = try #require(game.coordinator.appWorlds?.main.getResource(Input.self))
+        #expect(!input.pendingEventsPool.contains { ($0 as? KeyEvent)?.keyCode == .enter })
+    }
+
     @Test("A click in the viewport reaches the overlay button and is kept from the scene")
     func overlayReceivesViewportInput() async throws {
         let presses = Presses()

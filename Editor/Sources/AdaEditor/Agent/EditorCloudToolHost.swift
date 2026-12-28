@@ -60,7 +60,11 @@ final class EditorCloudToolHost {
         }
         if isMobile {
             let result: EditorMobileAgentToolResult
-            if name == "editor.build.start" { result = mobile.build() } else { result = await mobile.handle(name: name, arguments: args) }
+            if name == "editor.build.start" {
+                result = await mobile.buildForAgent()
+            } else {
+                result = await mobile.handle(name: name, arguments: args)
+            }
             guard result.ok else { throw EditorAgentServiceError.providerFailure(result.payload) }
             return result.payload
         }

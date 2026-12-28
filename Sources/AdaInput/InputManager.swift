@@ -176,6 +176,17 @@ public struct Input: Resource, Sendable {
     @MainActor
     public func releasePointerCapture() { pointerDriver?.releaseMouseMode(owner: pointerOwner) }
 
+    /// Keep a native release available during a world update without retaining the event buffers.
+    @MainActor
+    package var pointerReleaseAction: (@MainActor () -> Void)? {
+        guard let pointerDriver else {
+            return nil
+        }
+        return { [weak pointerDriver, owner = pointerOwner] in
+            pointerDriver?.releaseMouseMode(owner: owner)
+        }
+    }
+
     /// Releases the game's pointer lease until the next primary press in its canvas.
     @_spi(Internal) @MainActor
     public mutating func suspendGameplayPointerCapture() {

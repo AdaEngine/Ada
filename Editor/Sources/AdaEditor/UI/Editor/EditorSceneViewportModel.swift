@@ -207,6 +207,7 @@ final class EditorSceneViewportModel {
     var liveSceneLoadsPhysics: Bool { isImmersive }
     var hasHostedSceneApplication: Bool { sceneApplication != nil }
     private var presentationPauseTask: Task<Void, Never>?
+    private var pendingDisconnect: Task<Void, Never>?
     private var isPresentationActive = true
     private var sceneLoadGeneration = 0
     private var previewActiveUntil: ContinuousClock.Instant?
@@ -372,7 +373,42 @@ final class EditorSceneViewportModel {
         return loadResult
     }
 
+    func resumePresentation() {
+        pendingDisconnect?.cancel()
+        pendingDisconnect = nil
+        updatePresentationPause()
+    }
+
+    /// An outstanding frame can still be querying the camera and grid when a pane closes.
+    @discardableResult
+    func disconnectAfterFrame() -> Task<Void, Never>? {
+        pendingDisconnect?.cancel()
+        // A hidden pane can hold exclusive access until its suspension task is cancelled.
+        presentationPauseTask?.cancel()
+        presentationPauseTask = nil
+        guard let application = sceneApplication else {
+            finishPresentation()
+            return nil
+        }
+        pendingDisconnect = Task { @MainActor [self] in
+            try? await application.withWorldAccess {
+                if !Task.isCancelled, self.sceneApplication === application {
+                    self.pendingDisconnect = nil
+                    self.finishPresentation()
+                }
+            }
+        }
+        return pendingDisconnect
+    }
+
+    private func finishPresentation() {
+        try? updateCinematicPreview(nil, assets: nil)
+        disconnect()
+    }
+
     func disconnect() {
+        pendingDisconnect?.cancel()
+        pendingDisconnect = nil
         liveSceneEdits.reset()
         decalEditing.setEnabled(false)
         meshEditing.close()
@@ -495,12 +531,13 @@ final class EditorSceneViewportModel {
         let sessionRoot = world.getResource(EditorSessionSceneAssets.self)?.root
         let sessionApplication = sessionRoot == nil ? nil : sceneApplication
         let previous = world.getResource(EditorSceneAssetCache.self) ?? EditorSceneAssetCache()
-        sceneLoadTask = Task { @MainActor [weak self, weak world] in
+        let loadTarget = world
+        sceneLoadTask = Task { @MainActor [weak self, weak loadTarget] in
             do {
                 await previousLoad?.value
                 try Task.checkCancellation()
                 let progressive = EditorSceneProgressiveLoad()
-                let prepare = { @MainActor [weak self, weak world] in
+                let prepare = { @MainActor [weak self] in
                     try await EditorSessionSceneAssets.$activeRoot.withValue(sessionRoot) {
                         try await EditorSceneAssetCache.prepare(
                             model: model,
@@ -508,8 +545,8 @@ final class EditorSceneViewportModel {
                             resourceRootURL: rootURL,
                             reusing: previous,
                             refreshesResources: refreshesResources,
-                            onReady: { [weak self, weak world] path, cache in
-                                guard let self, let world, self.sceneLoadGeneration == generation else { throw CancellationError() }
+                            onReady: { [weak self] path, cache in
+                                guard let self, let world = loadTarget, self.sceneLoadGeneration == generation else { throw CancellationError() }
                                 if let path {
                                     try await self.attachReadyAssets(progressive, path: path, cache: cache, world: world)
                                 } else {
@@ -535,7 +572,7 @@ final class EditorSceneViewportModel {
                 } else {
                     assets = try await prepare()
                 }
-                guard !Task.isCancelled, let self, let world, self.sceneLoadGeneration == generation else {
+                guard !Task.isCancelled, let self, let world = loadTarget, self.sceneLoadGeneration == generation else {
                     return
                 }
                 self.onSceneLoadingProgress?(EditorSceneLoadingProgress(phase: .objects))
@@ -591,7 +628,7 @@ final class EditorSceneViewportModel {
         self.world = world
         sceneApplication = application
         self.waitsForLoadedSceneFrame = waitsForLoadedSceneFrame
-        updatePresentationPause()
+        resumePresentation()
         self.onPreviewBatch = onPreviewBatch
         onSceneLoadingChanged = onLoadingChanged
         onSceneLoadingProgress = onLoadingProgress

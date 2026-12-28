@@ -24,15 +24,19 @@ extension ShaderModule {
         try linkedSource(from: file, packageRoot: packageRoot, features: features).validated()
     }
 
+    static var weslDependencies: [String: URL] {
+        let engineRoot = Bundle.adaModule.resourceURL?.appendingPathComponent("Shaders/WESL", isDirectory: true)
+        return engineRoot.map { ["ada_engine": $0] } ?? [:]
+    }
+
     static func linkedSource(
         from file: URL, packageRoot: URL? = nil, features: [String: Bool]
     ) throws -> WESLHostCompiler.LinkedSource {
-        let engineRoot = Bundle.adaModule.resourceURL?.appendingPathComponent("Shaders/WESL", isDirectory: true)
-        return try WESLHostCompiler.link(
+        try WESLHostCompiler.link(
             sourceFile: file,
             packageRoot: packageRoot ?? file.deletingLastPathComponent(),
             features: features,
-            dependencies: engineRoot.map { ["ada_engine": $0] } ?? [:]
+            dependencies: weslDependencies
         )
     }
 
@@ -43,12 +47,11 @@ extension ShaderModule {
         guard supportsBundledWESL else {
             throw WESLModuleError.unsupportedRenderer
         }
-        let engineRoot = Bundle.adaModule.resourceURL?.appendingPathComponent("Shaders/WESL", isDirectory: true)
         let artifact = try WESLHostCompiler.compile(
             source: source,
             packageRoot: packageRoot ?? FileManager.default.temporaryDirectory,
             features: features,
-            dependencies: engineRoot.map { ["ada_engine": $0] } ?? [:]
+            dependencies: weslDependencies
         )
         return try createModule(from: artifact)
     }

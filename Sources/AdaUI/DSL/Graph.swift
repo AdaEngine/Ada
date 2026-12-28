@@ -6,13 +6,13 @@
 //
 
 import AdaUtils
-import Foundation
 
 #if canImport(Glibc)
     import Glibc
-#endif
-#if canImport(Darwin)
+#elseif canImport(Darwin)
     import Darwin.C
+#else
+    import Foundation
 #endif
 #if os(Windows)
     import WinSDK
@@ -33,34 +33,55 @@ final class ViewGraph {
 
 @MainActor
 public struct _ViewInputs {
-    weak var parentNode: ViewNode?
     var layout: any Layout = VStackLayout()
     var environment: EnvironmentValues
     var propertyStorages: [PropertyStoragable] = []
-    var gestures: [_Gesture] = []
 
     /// Accumulated environment transform from `.environment()` / `.transformEnvironment()` modifiers
     /// in the current modifier chain. Set by `_ViewInputsViewModifier._makeModifier` and consumed by
     /// `_ViewInputsViewModifier._makeView` to store on the resulting node.
     var pendingEnvironmentTransform: ((inout EnvironmentValues) -> Void)?
 
+    // The tree owns parent links. Only the environment needs to travel
+    // through the many copies made while resolving child inputs.
+    init(parentNode: ViewNode?, environment: EnvironmentValues? = nil) {
+        self.environment = environment ?? parentNode?.environment ?? EnvironmentValues()
+    }
+
     func makeNode<T: View>(from content: T) -> ViewNode {
         T._makeView(_ViewGraphNode(value: content), inputs: self).node
     }
 
-    /// Method can find and register ``State``, ``Binding``, ``Environment`` property wrappers
-    /// in new _ViewInputs value.
+    /// Discover wrappers and allocate state only on the first binding in this view.
+    func resolveViewStorages<T: View>(in content: T) -> (inputs: Self, stateContainer: ViewStateContainer?) {
+        var container: ViewStateContainer?
+        let inputs = resolveStorages(in: content) {
+            if let container {
+                return container
+            }
+            let created = ViewStateContainer()
+            container = created
+            return created
+        }
+        return (inputs, container)
+    }
+
+    /// Rebinding an existing node must use its original container. Styles can omit state.
     func resolveStorages<T>(in content: T, stateContainer: ViewStateContainer? = nil) -> Self {
+        resolveStorages(in: content) { stateContainer }
+    }
+
+    private func resolveStorages<T>(in content: T, getStateContainer: () -> ViewStateContainer?) -> Self {
         var newSelf = self
-        let mirror = Mirror(reflecting: content)
         var stateOrdinal = 0
 
-        let storages = mirror.children.compactMap { label, property -> PropertyStoragable? in
+        for (label, property) in Mirror(reflecting: content).children {
             guard let storagable = property as? PropertyStoragable else {
-                return nil
+                continue
             }
 
             if let bindable = property as? ViewStateBindable {
+                guard let stateContainer = getStateContainer() else { continue }
                 let key = ViewStatePropertyKey(
                     ordinal: stateOrdinal,
                     label: label ?? "",
@@ -68,34 +89,27 @@ public struct _ViewInputs {
                 )
                 stateOrdinal += 1
 
-                guard let stateContainer else {
-                    return nil
-                }
                 bindable.bind(to: stateContainer, key: key)
             }
 
-            if let env = storagable.storage as? ViewContextStorage {
+            let storage = storagable.storage
+            if let env = storage as? ViewContextStorage {
                 env.values = self.environment
             }
-
-            let storage = storagable.storage
             storage.propertyName = label ?? ""
-            return storagable
+            newSelf.propertyStorages.append(storagable)
         }
-        newSelf.propertyStorages.append(contentsOf: storages)
         return newSelf
-    }
-
-    func requiresStateContainer<T>(for content: T) -> Bool {
-        let mirror = Mirror(reflecting: content)
-        return mirror.children.contains { _, property in
-            property is ViewStateBindable
-        }
     }
 
     /// Inflate all found storages to view node.
     @MainActor
-    func registerNodeForStorages(_ node: ViewNode) {
+    func registerNodeForStorages(_ node: ViewNode, resolvedType: (any View.Type)? = nil) {
+        // A builder may return a child node. Discovery on the parent says
+        // nothing about the properties of that child.
+        if let resolvedType {
+            node.resolvedWithoutProperties = propertyStorages.isEmpty && type(of: node.content) == resolvedType
+        }
         for storage in propertyStorages {
             if let viewContextStorage = storage.storage as? ViewContextStorage {
                 viewContextStorage.values = node.environment
