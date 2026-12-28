@@ -63,7 +63,7 @@ As a project maintainer, I can see exactly which package I am enabling, approve 
 - **FR-005.** Only the dedicated game process initializes native extensions. The runtime validates compatibility before calling a package entry point, initializes extensions before gameplay, and shuts them down on normal stop.
 - **FR-006.** Window Play and portable Windows export use the same runtime extension contract. Export includes enabled and approved extension files pinned to the target, with reproducible relative paths and no workstation-specific approval data.
 - **FR-007.** Studio refuses unsafe or ambiguous packages and reports a specific cause. Project browsing, archive inspection and static language tooling work on validated metadata without loading executable payloads.
-- **FR-008.** Existing projects without native extensions retain their launch behavior. Existing Studio Tools, built-in runtime plugin configuration and the Steamworks 1.x preview keep their package and API contracts.
+- **FR-008.** Existing projects without native extensions retain their launch behavior. Existing Studio Tools and built-in runtime plugin configuration keep their package and API contracts. The standalone Steamworks specification supersedes preview compatibility.
 
 ### Key Entities
 
@@ -96,7 +96,7 @@ As a project maintainer, I can see exactly which package I am enabling, approve 
 - Keep native runtime extensions separate from the precompiled Swift `Plugin` registry, its presets, and platform overrides in [ADR-0009](../../Documentation/ArchitectureDecisions/0009-adascript-runtime-configuration.md). Reuse its separation of validated project metadata and game startup.
 - Follow the design principle of [ADR-0010](../../Documentation/ArchitectureDecisions/0010-adascript-native-adaui-extension-registry.md) by separating static signatures from executable implementations. This proposal supplies a Windows game-only execution and distribution contract. The ADR's AdaUI factory and host restrictions continue to apply to AdaUI.
 - Studio owns package validation, local approval, project controls and atomic export. AdaScript compiler and language tooling consume the same resolved declarations. A reusable game runtime owns dynamic loading, ABI dispatch and lifecycle.
-- The Steamworks 1.x package remains compatible. A future Steamworks implementation is a consumer of the public extension contract. The reusable system is demonstrated without the separate Steam integration work in [075](../075-steamworks-game-plugin/spec.md).
+- The [standalone package design](../079-steamworks-native-extension/spec.md) extends the public contract with generic settings and runtime context. Its preview retirement supersedes the earlier compatibility decision.
 - Record the accepted runtime extension contract in its own architecture decision, linked to ADR-0009 and ADR-0010.
 
 ### Project package and API model

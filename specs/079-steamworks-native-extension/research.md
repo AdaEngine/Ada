@@ -1,7 +1,5 @@
-# Research
+# Ownership and platform decisions
 
-- **Release identity.** `v1.0.0` is the published preview. Use package version `1.0.0`, ID `adaengine.steamworks`, tag `native-v1.0.0`, and filename `steamworks-native-1.0.0.zip`.
-- **Steam lifecycle.** Use the supported flat Steamworks client ABI from the existing preview, including manual callback dispatch. Correlate a single outstanding store request with the current app, and consume late callbacks before the next request.
-- **Local dependency.** Resolve a fixed SDK input through Studio. Approve both the installed inventory and the resolved dependency bytes. The game receives an inventory that contains all binaries. The distribution contains no source SDK path.
-- **API naming.** The compiler reserves the existing global `Steamworks`. The new package defines `SteamAchievements`, which scripts import as `Steamworks`.
-- **Store.** The Tools addon type supports ZIP downloads. Native ZIP recognition belongs in the existing localized project import paths. Use the native installer for its transactional and trust behavior.
+The old preview has no users and is retired from the Ada PR. The generic host supports authored settings and private dependencies independently of any vendor.
+
+Steamworks discovers the App ID through the [Steam client or a developer hint](https://partner.steamgames.com/doc/sdk/api#initialization_and_shutdown). The adapter creates the hint only in the private Window Play working directory. Exported games use the client context and carry only the approved redistributable. Public release verification uses an authorized test app.

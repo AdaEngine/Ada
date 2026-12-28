@@ -1,5 +1,6 @@
 #if os(Windows) && arch(x86_64)
 @testable import AdaEditor
+import AdaScripting
 import Foundation
 import Testing
 
@@ -46,63 +47,74 @@ struct EditorNativeExtensionTests {
     }
 
     @MainActor
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["ADA_NATIVE_STEAMWORKS_FIXTURES"] != nil))
-    func steamworksStoreZIPRequiresApprovalOfTheResolvedSDK() throws {
-        let fixtures = try #require(ProcessInfo.processInfo.environment["ADA_NATIVE_STEAMWORKS_FIXTURES"])
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["ADA_NATIVE_EXTENSION_FIXTURES"] != nil))
+    func configuredStoreZIPPinsItsLocalDependencyAndPortableValues() throws {
+        let fixtures = try #require(ProcessInfo.processInfo.environment["ADA_NATIVE_EXTENSION_FIXTURES"])
         let source = URL(fileURLWithPath: fixtures, isDirectory: true)
-        let archive = source.appendingPathComponent("steamworks-native-1.0.0.zip")
+        let archive = source.appendingPathComponent("configured-tools.zip")
+        let path = "bin/windows-x64/score-support.dll"
         let files = FileManager.default
         let root = files.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("x79-\(UUID().uuidString.prefix(8))")
         let project = root.appendingPathComponent("Game")
-        let sdk = root.appendingPathComponent("SDK")
-        let library = sdk.appendingPathComponent("redistributable_bin/win64/steam_api64.dll")
-        try files.createDirectory(at: library.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let dependency = root.appendingPathComponent("Local/bin/score-support.dll")
+        try files.createDirectory(at: dependency.deletingLastPathComponent(), withIntermediateDirectories: true)
         try files.createDirectory(at: project, withIntermediateDirectories: true)
         defer { try? files.removeItem(at: root) }
-        var settings = try ProjectSystem.createDefaultProject(at: project, buildSystem: .adaScript)
-        settings.runtime.plugins.settings.steamworks.appID = 73
-        try ProjectSystem.saveProject(settings, at: project)
+
+        _ = try ProjectSystem.createDefaultProject(at: project, buildSystem: .adaScript)
         let id = try EditorStudioPluginInstaller.install(archive, in: project, expectedVersion: "1.0.0")
-        #expect(id == EditorSteamworksAddon.nativeID)
-        let records = try EditorNativeExtensions.receipts(in: project)
-        let record = try #require(records.first)
+        #expect(id == "example.configured-tools")
+        let record = try #require(try EditorNativeExtensions.receipts(in: project).first)
         #expect(!record.enabled)
-        #expect(throws: EditorSteamworksAddon.Failure.self) {
+        #expect(throws: EditorNativeExtensions.Failure.self) {
             _ = try EditorNativeExtensions.approvalFingerprint(record, in: project)
         }
 
-        let valve = try Data(contentsOf: source.appendingPathComponent("steam_api64.dll"))
-        try valve.write(to: library)
-        try EditorSteamworksAddon.rememberSDKFolder(sdk, in: project)
-        let fingerprint = try EditorNativeExtensions.approvalFingerprint(record, in: project)
-        var revised = valve
+        let bytes = try Data(contentsOf: source.appendingPathComponent("score-support.dll"))
+        try bytes.write(to: dependency)
+        var configuration = try EditorNativeExtensions.configuration(for: record, in: project)
+        configuration.values = ["bonus": 17, "limit": 25]
+        configuration.sources = [path: root.appendingPathComponent("Local")]
+        try EditorNativeExtensions.configure(configuration, for: record, in: project)
+        let configured = try #require(try EditorNativeExtensions.receipts(in: project).first)
+        let fingerprint = try EditorNativeExtensions.approvalFingerprint(configured, in: project)
+
+        var revised = bytes
         revised.append(0x79)
-        try revised.write(to: library)
+        try revised.write(to: dependency)
         #expect(throws: EditorNativeExtensions.Failure.self) {
-            try EditorNativeExtensions.setEnabled(true, record: record, in: project, approveNew: true, approvedFingerprint: fingerprint)
+            try EditorNativeExtensions.setEnabled(true, record: configured, in: project, approveNew: true, approvedFingerprint: fingerprint)
         }
-        #expect(try !EditorNativeExtensions.hasEnabled(in: project))
-        try valve.write(to: library)
-        try EditorNativeExtensions.setEnabled(true, record: record, in: project, approveNew: true, approvedFingerprint: fingerprint)
+        try bytes.write(to: dependency)
+        try EditorNativeExtensions.setEnabled(true, record: configured, in: project, approveNew: true, approvedFingerprint: fingerprint)
         let payload = try EditorNativeExtensions.payload(in: project, needsApproval: true)
-        #expect(payload.declarations.apis[id]?.namespace == "SteamAchievements")
+        #expect(payload.declarations.apis[id]?.namespace == "ConfiguredTools")
         let staged = root.appendingPathComponent("Portable")
-        let stagedLibrary = staged.appendingPathComponent("extensions/\(id)/\(EditorSteamworksAddon.nativeSDKPath)")
-        _ = try payload.stage(in: staged)
-        #expect(try Data(contentsOf: stagedLibrary) == valve)
-        #expect(try EditorNativeExtensions.payload(in: staged, needsApproval: false).entries.first?.record.fingerprint == fingerprint)
-        try revised.write(to: library)
+        let packages = try payload.stage(in: staged)
+        #expect(try Data(contentsOf: staged.appendingPathComponent("extensions/\(id)/\(path)")) == bytes)
+        let portable = try #require(try EditorNativeExtensions.payload(in: staged, needsApproval: false).entries.first)
+        #expect(portable.record.fingerprint == fingerprint)
+        #expect(portable.record.settings == ["bonus": 17, "limit": 25])
+        let session = try AdaScriptNativeExtensionSession.start(packages)
+        session.shutdown()
+
+        let update = try EditorNativeExtensions.preview(zip: source.appendingPathComponent("configured-tools-update.zip"))
+        let replacementApproval = try EditorNativeExtensions.approvalFingerprint(update, in: project)
+        try EditorNativeExtensions.install(update, in: project, approveReplacement: true, approvedFingerprint: replacementApproval)
+        let updated = try #require(try EditorNativeExtensions.receipts(in: project).first)
+        #expect(updated.version == "1.1.0")
+        #expect(updated.settings == ["bonus": 17])
+        #expect(try EditorNativeExtensions.payload(in: project, needsApproval: true).entries.count == 1)
+
+        try files.removeItem(at: dependency)
         #expect(throws: EditorNativeExtensions.Failure.self) {
             _ = try EditorNativeExtensions.payload(in: project, needsApproval: true)
         }
-        try files.removeItem(at: library)
-        let active = try EditorNativeExtensions.receipts(in: project)
-        try EditorNativeExtensions.remove(try #require(active.first), in: project)
-        #expect(try EditorNativeExtensions.receipts(in: project).isEmpty)
-        try valve.write(to: library)
+        let active = try #require(try EditorNativeExtensions.receipts(in: project).first)
+        try EditorNativeExtensions.remove(active, in: project)
         _ = try EditorStudioPluginInstaller.install(archive, in: project)
-        let reinstalled = try EditorNativeExtensions.receipts(in: project)
-        #expect(!EditorNativeExtensions.isApproved(try #require(reinstalled.first), in: project))
+        let reinstalled = try #require(try EditorNativeExtensions.receipts(in: project).first)
+        #expect(!EditorNativeExtensions.isApproved(reinstalled, in: project))
     }
 }
 #endif

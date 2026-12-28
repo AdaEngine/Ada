@@ -16,6 +16,9 @@ extern "C" {
 
 enum {
     ADA_EXTENSION_ABI_V1 = 1,
+    ADA_EXTENSION_ABI_V2 = 2,
+    ADA_EXTENSION_RUN_EXPORTED = 0,
+    ADA_EXTENSION_RUN_WINDOW_PLAY = 1,
     ADA_EXTENSION_VOID = 0,
     ADA_EXTENSION_BOOL = 1,
     ADA_EXTENSION_INT = 2,
@@ -56,7 +59,30 @@ typedef struct AdaExtensionV1 {
  * On an initialization error the extension releases its own partial state.
  * package_id stays valid until shutdown. All callbacks are serialized. */
 typedef int32_t (*AdaExtensionInitV1)(AdaExtensionV1 *extension);
+#if !defined(ADA_EXTENSION_BUILD_V2)
 ADA_EXTENSION_EXPORT int32_t ada_plugin_init_v1(AdaExtensionV1 *extension);
+#endif
+
+typedef struct AdaExtensionIntegerV2 {
+    const char *key;
+    int64_t value;
+} AdaExtensionIntegerV2;
+
+/* Read-only and borrowed until the initializer returns. Strings are UTF-8.
+ * runtime_paths lists absolute paths to the private dependency binaries. */
+typedef struct AdaExtensionHostV2 {
+    uint32_t struct_size;
+    uint32_t run_mode;
+    const AdaExtensionIntegerV2 *integers;
+    uint32_t integer_count;
+    const char *const *runtime_paths;
+    uint32_t runtime_path_count;
+} AdaExtensionHostV2;
+
+typedef int32_t (*AdaExtensionInitV2)(const AdaExtensionHostV2 *host, AdaExtensionV1 *extension);
+#if defined(ADA_EXTENSION_BUILD_V2)
+ADA_EXTENSION_EXPORT int32_t ada_plugin_init_v2(const AdaExtensionHostV2 *host, AdaExtensionV1 *extension);
+#endif
 
 #ifndef ADA_EXTENSION_BUILD
 typedef struct AdaLoadedExtension AdaLoadedExtension;
@@ -70,14 +96,14 @@ enum {
     ADA_EXTENSION_LOAD_ALREADY_LOADED = 5
 };
 
-int ada_extension_validate_pe(const uint8_t *bytes, size_t length, int require_entry);
+int ada_extension_validate_pe(const uint8_t *bytes, size_t length, uint32_t entry_abi);
 int ada_extension_validate_imports(const uint8_t *bytes, size_t length, const char *private_names);
 void *ada_extension_pin(const uint16_t *absolute_path, const uint8_t *expected, size_t length);
 void ada_extension_unpin(void *file);
 int ada_extension_load_dependency(const uint16_t *absolute_path);
 AdaLoadedExtension *ada_extension_open(
     const uint16_t *absolute_path, const char *package_id,
-    uint32_t api_revision, int32_t *failure
+    uint32_t api_revision, uint32_t abi, const AdaExtensionHostV2 *host, int32_t *failure
 );
 int32_t ada_extension_invoke(
     AdaLoadedExtension *extension, const char *method, const AdaExtensionValueV1 *arguments,

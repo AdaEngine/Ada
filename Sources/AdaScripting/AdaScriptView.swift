@@ -169,7 +169,6 @@ final class AdaScriptViewModuleRuntime: @unchecked Sendable {
         let runtimeBundle = try AdaScriptRuntimeCoordinator.lock.withLock {
             let virtualMachine = GravityVirtualMachine(settings: .init(), delegate: delegate)
             try AdaScriptIdentifiers.bind(to: virtualMachine)
-            let steamworksPrelude = try AdaScriptSteamworks.bind(to: virtualMachine, module: module)
             let suspensionPolicy = AdaScriptSuspensionPolicy(scriptNonSendableTypes: module.nonSendableTypeNames)
             let taskRuntime = AdaScriptTaskRuntime.make(
                 virtualMachine: virtualMachine,
@@ -215,7 +214,7 @@ final class AdaScriptViewModuleRuntime: @unchecked Sendable {
                 }
                 .joined(separator: "\n")
             let binary = virtualMachine.loadGravityFile(
-                from: steamworksPrelude + AdaScriptStandardLibrary.source + "\n"
+                from: AdaScriptStandardLibrary.source + "\n"
                     + AdaScriptTaskPrelude.source + "\n"
                     + AdaScriptComponentRuntime.prelude(constructors: componentConstructors, authoredSource: module.combinedSource)
                     + AdaScriptNetworkBridge.prelude(commands: networkCommands)

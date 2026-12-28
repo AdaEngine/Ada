@@ -78,10 +78,6 @@
     "topic": "StudioBuildExport",
     "offline": "BuildExport"
   },
-  "Editor/Documentation/Steamworks.md": {
-    "topic": "StudioSteamworks",
-    "offline": "StudioSteamworks"
-  },
   "Editor/Documentation/NativeRuntimeExtensions.md": {
     "topic": "StudioNativeRuntimeExtensions",
     "offline": "NativeRuntimeExtensions"

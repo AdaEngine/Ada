@@ -35,10 +35,8 @@ enum EditorStudioToolsPlatform {
 @Observable
 final class EditorStudioToolHost {
     typealias AnimationExecutor = @MainActor (AnimationAuthoringRequest, EditorWorkbenchViewModel) async throws -> [String: Any]
+    private(set) var pluginListRevision = 0
     private(set) var definitions: [EditorStudioToolDefinition] = []
-    private(set) var steamworksAddon: EditorSteamworksAddon.Receipt?
-    private(set) var nativeSteamworksAddonInstalled = false
-    private(set) var steamworksAddonEnabled = false
     private(set) var panels: [EditorStudioToolPanel] = []
     var selectedPanelID: String?
     var error: String?
@@ -100,8 +98,6 @@ final class EditorStudioToolHost {
         actionTask?.cancel()
         for id in enabledIDs { retire(id) }
         definitions = []
-        steamworksAddon = nil
-        steamworksAddonEnabled = false
         editor = nil
         projectURL = nil
         permissionRequest = nil
@@ -122,6 +118,7 @@ final class EditorStudioToolHost {
     }
 
     func reload() {
+        defer { pluginListRevision &+= 1 }
         guard let projectURL else {
             return
         }
@@ -161,26 +158,6 @@ final class EditorStudioToolHost {
         } catch {
             let placed = placedToolIDs
             for candidate in definitions where candidate.manifest != nil || placed.contains(candidate.schema.id) { retire(candidate.schema.id) }
-            self.error = error.localizedDescription
-        }
-        reloadSteamworksAddon()
-    }
-
-    func reloadSteamworksAddon() {
-        guard EditorSteamworksAddon.isSupported, let projectURL else {
-            nativeSteamworksAddonInstalled = false
-            return
-        }
-        nativeSteamworksAddonInstalled = (try? EditorNativeExtensions.receipts(in: projectURL).contains {
-            $0.id == EditorSteamworksAddon.nativeID
-        }) == true
-        do {
-            steamworksAddon = try EditorSteamworksAddon.installed(in: projectURL)
-            steamworksAddonEnabled = steamworksAddon != nil
-                && (try? ProjectSystem.loadProject(at: projectURL).runtime.plugins.settings.steamworks.enabled) == true
-        } catch {
-            steamworksAddon = nil
-            steamworksAddonEnabled = false
             self.error = error.localizedDescription
         }
     }
@@ -607,19 +584,6 @@ extension EditorStudioToolHost {
         do {
             try EditorStudioPluginInstaller.uninstall(definition, in: projectURL)
             disable(definition.schema.id)
-            reload()
-        } catch {
-            reload()
-            self.error = error.localizedDescription
-        }
-    }
-
-    func uninstallSteamworksAddon() {
-        guard let projectURL, let steamworksAddon else {
-            return
-        }
-        do {
-            try EditorSteamworksAddon.uninstall(steamworksAddon, in: projectURL)
             reload()
         } catch {
             reload()

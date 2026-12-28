@@ -36,18 +36,13 @@ struct EditorRuntimeProjectSettingsView: View {
                editor.projectBuildSystem?.isAdaScript == true {
                 EditorNativeExtensionsSettingsView(
                     editor: editor,
-                    project: project,
-                    steamSDK: viewModel.steamworksSDKFolder,
-                    steamConfigurationSaved: viewModel.runtimeSettings.plugins.settings.steamworks.appID
+                    project: project
                 ) { [weak viewModel] review in
                     viewModel?.nativeExtensionReview = review
                 }
                 .id(project)
             }
             #endif
-            if viewModel.hasSteamworksAddon {
-                steamworksSettings
-            }
             if viewModel.isRuntimePluginEnabled(.physics2D) {
                 physicsSettings
             }
@@ -61,55 +56,6 @@ struct EditorRuntimeProjectSettingsView: View {
             assetSettings
             windowSettings
             resolvedRuntimeSettings
-        }
-        .onChange(of: viewModel.hasSteamworksAddon) { _, _ in viewModel.refreshSteamworksSettings() }
-    }
-
-    private var steamworksSettings: some View {
-        settingsGroup(EditorSettingsPage.steamworks) {
-            if viewModel.hasLegacySteamworksAddon {
-                Toggle(L10n.text("Enable Steamworks"), isOn: viewModel.steamworksEnabledBinding)
-                    .toggleStyle(SwitchToggleStyle(rowHeight: 32))
-                    .accessibilityIdentifier("AdaEditor.Settings.Steamworks.Enabled")
-            }
-            settingsField(
-                "1234567",
-                detail: "Steam App ID",
-                text: viewModel.runtimeTextBinding(\.steamworksAppID)
-            )
-            .accessibilityIdentifier("AdaEditor.Settings.Steamworks.AppID")
-            Text(L10n.text("Steamworks SDK"))
-                .font(.system(size: 11))
-                .foregroundColor(theme.editorColors.muted)
-            steamworksSDKRow
-            Text(L10n.tr(viewModel.steamworksSetupStatus))
-                .font(.system(size: 12))
-                .foregroundColor(viewModel.steamworksSetupReady ? theme.editorColors.controlPositive : theme.editorColors.controlWarning)
-                .accessibilityIdentifier("AdaEditor.Settings.Steamworks.Status")
-        }
-    }
-
-    private var steamworksSDKRow: some View {
-        let path = viewModel.steamworksSDKFolder?.path
-        let display = path ?? L10n.tr("Folder with the unpacked SDK")
-        return HStack(spacing: 8) {
-            Text(display)
-                .font(.system(size: 12))
-                .foregroundColor(path == nil ? theme.editorColors.muted : theme.editorColors.text)
-                .lineBreakMode(.byCharWrapping)
-                .lineLimit(1)
-                .padding(.horizontal, 10)
-                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 34, maxHeight: 34, alignment: .leading)
-                .background(RoundedRectangleShape(cornerRadius: 6).fill(theme.editorColors.surfaceElevated))
-                .overlay { RoundedRectangleShape(cornerRadius: 6).stroke(theme.editorColors.border, lineWidth: 1) }
-                .accessibilityLabel(display)
-                .accessibilityIdentifier("AdaEditor.Settings.Steamworks.SDK.Path")
-            Button(L10n.text("Choose Folder…")) {
-                Task { await viewModel.selectSteamworksSDK() }
-            }
-            .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
-            .fixedSize(horizontal: true, vertical: false)
-            .accessibilityIdentifier("AdaEditor.Settings.Steamworks.SDK")
         }
     }
 

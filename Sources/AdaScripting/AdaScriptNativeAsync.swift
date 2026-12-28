@@ -48,7 +48,6 @@ final class NativeAsyncRuntime: NativeHostObject, @unchecked Sendable {
     private let lock = NSLock()
     private let clock = NativeAsyncClock()
     private let identifiers = NativeIdentifiersHost()
-    private let steamworks = NativeSteamworksHost()
     private var tasks: [UInt: NativeTask] = [:]
     private var operations: [any NativePendingOperation] = []
     private var active = true
@@ -59,10 +58,7 @@ final class NativeAsyncRuntime: NativeHostObject, @unchecked Sendable {
     }
     deinit { cancelAll() }
     var globals: [String: NativeValue] {
-        [
-            "Tasks": .host(self), "Time": .host(self), "Identifiers": .host(identifiers),
-            "Steamworks": .host(steamworks), "__adaTaskFromOperation": .host(self),
-        ]
+        ["Tasks": .host(self), "Time": .host(self), "Identifiers": .host(identifiers), "__adaTaskFromOperation": .host(self)]
     }
     func advance(deltaTime: Double) {
         clock.advance(deltaTime)

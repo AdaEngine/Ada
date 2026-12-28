@@ -30,7 +30,7 @@ extension EditorViewModel {
             }
             do {
                 let settings = try ProjectSystem.loadProject(at: projectURL)
-                try await EditorWindowsGameExportError.validateOtherPlatform(project: settings, at: projectURL)
+                try await EditorWindowsGameExportError.validateOtherPlatform(at: projectURL)
                 let sdk = try EditorBuildSDK.locate()
                 let toolchain = await SwiftToolchainLocator.locate()
                 let buildSettings = EditorBuildExportConfiguration.load()
@@ -115,12 +115,11 @@ extension EditorViewModel {
             do {
                 let project = try ProjectSystem.loadProject(at: projectURL)
                 guard project.build.system.isAdaScript else { throw EditorWindowsGameExportError.requiresAdaScript }
-                let steamworks = try EditorSteamworksGameLaunch.resolve(project: project, at: projectURL)
                 let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
                 var output = projectURL.appendingPathComponent("Exports/Windows")
                 if let directory = project.buildTargetExportSubdirectory { output.appendPathComponent(directory) }
                 let result = try await EditorWindowsGameExport.export(
-                    project: project, at: projectURL, to: output, studioExecutable: executable, steamworks: steamworks
+                    project: project, at: projectURL, to: output, studioExecutable: executable
                 )
                 appendOutput(L10n.tr("Windows game export is ready."))
                 appendOutput(result.path)

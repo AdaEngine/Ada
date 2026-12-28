@@ -29,50 +29,38 @@ final class WindowPlaySession {
     var pid: Int32 { process.processIdentifier }
 
     init(editor: EditorViewModel, project: URL) throws {
-        try EditorNativeExtensions.requireApproval(in: project)
         let session = UUID()
         let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
         var environment = ProcessInfo.processInfo.environment
         environment[EditorLocalization.playerLanguageEnvironmentKey] = EditorLocalization.shared.language.rawValue
-        let arguments = ["--ada-window-player", session.uuidString, project.path]
+        let snapshot = EditorNativeExtensions.snapshotDirectory(for: session)
+        let payload = try EditorNativeExtensions.payload(in: project, needsApproval: true)
+        let selection = payload.entries.isEmpty ? "empty" : "snapshot"
+        let arguments = ["--ada-window-player", session.uuidString, project.path, selection]
         #if os(macOS)
-            let steamDirectory: URL? = nil
             let process = try PlayerProcess(executable: executable, arguments: arguments, environment: environment)
         #else
-            var steamDirectory: URL?
-            environment[EditorSteamworksGameLaunch.appIDEnvironmentKey] = nil
-            environment[EditorSteamworksGameLaunch.libraryEnvironmentKey] = nil
-            environment[EditorSteamworksAddon.nativeSDKFolderEnvironmentKey] = nil
-            environment[EditorSteamworksAddon.nativeAppIDEnvironmentKey] = nil
-            let settings = try ProjectSystem.loadProject(at: project)
-            let nativeSteamworks = try EditorNativeExtensions.isSteamworksEnabled(in: project)
-            let nativeID = try EditorSteamworksGameLaunch.nativeAppID(project: settings, hasNativePackage: nativeSteamworks)
-            if let nativeID {
-                guard let folder = EditorSteamworksAddon.sdkFolder(in: project) else { throw EditorSteamworksAddon.Failure.missingSDK }
-                steamDirectory = try EditorSteamworksGameLaunch.developerDirectory(appID: nativeID)
-                environment[EditorSteamworksAddon.nativeSDKFolderEnvironmentKey] = folder.path
-            }
-            do {
-                if nativeID == nil, let steamworks = try EditorSteamworksGameLaunch.resolve(project: settings, at: project) {
-                    steamDirectory = try steamworks.developerDirectory()
-                    environment[EditorSteamworksGameLaunch.appIDEnvironmentKey] = String(steamworks.appID)
-                    environment[EditorSteamworksGameLaunch.libraryEnvironmentKey] = steamworks.library.path
-                }
-            } catch {
-                let message = (error as? EditorWindowsGameExportError).map { L10n.tr($0.rawValue) } ?? error.localizedDescription
-                editor.appendGameLog([L10n.tr("Steamworks is unavailable."), message])
-            }
+            let files = FileManager.default
             let process: PlayerProcess
+            var directory = executable.deletingLastPathComponent()
+            if !payload.entries.isEmpty {
+                try files.createDirectory(at: snapshot, withIntermediateDirectories: false)
+                do {
+                    _ = try payload.stage(in: snapshot, mode: .windowPlay)
+                    directory = snapshot.appendingPathComponent("work", isDirectory: true)
+                    try files.createDirectory(at: directory, withIntermediateDirectories: false)
+                } catch {
+                    try? files.removeItem(at: snapshot)
+                    throw error
+                }
+            }
             do {
                 process = try PlayerProcess(
-                    executable: executable,
-                    arguments: arguments,
-                    directory: steamDirectory ?? executable.deletingLastPathComponent(),
-                    environment: environment,
-                    showsWindow: true
+                    executable: executable, arguments: arguments, directory: directory,
+                    environment: environment, showsWindow: true
                 )
             } catch {
-                if let steamDirectory { try? FileManager.default.removeItem(at: steamDirectory) }
+                if !payload.entries.isEmpty { try? files.removeItem(at: snapshot) }
                 throw error
             }
         #endif
@@ -102,11 +90,9 @@ final class WindowPlaySession {
                 }
             }
         }
-        let nativeExtensionSnapshot = EditorNativeExtensions.snapshotDirectory(for: session)
-        Task { [weak self, exit = process.exit, steamDirectory, nativeExtensionSnapshot] in
+        Task { [weak self, exit = process.exit, snapshot, hasExtensionSnapshot = !payload.entries.isEmpty] in
             defer {
-                if let steamDirectory { try? FileManager.default.removeItem(at: steamDirectory) }
-                try? FileManager.default.removeItem(at: nativeExtensionSnapshot)
+                if hasExtensionSnapshot { try? FileManager.default.removeItem(at: snapshot) }
             }
             for await code in exit {
                 // A failed startup can exit before the main queue processes its

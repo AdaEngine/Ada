@@ -9,7 +9,6 @@ enum EditorSettingsPage {
     static let editorDisplay = "EDITOR DISPLAY"
     static let graphics = "GRAPHICS"
     static let studioTools = "STUDIO TOOLS"
-    static let steamworks = "Steamworks"
     static let blenderMCP = "BLENDER MCP"
     static let localMCP = "LOCAL MCP SERVERS"
     static let imageGeneration = "IMAGE GENERATION"
@@ -52,9 +51,6 @@ extension EditorSettingsWindowViewModel {
             if EditorStudioToolsPlatform.current != nil { pages.append(EditorSettingsPage.studioTools) }
             if isAdaScriptProject {
                 pages += [EditorSettingsPage.runtimeEntry, "TYPE CHECKING", "RUNTIME PROFILE", "FEATURE PLUGINS"]
-                if hasSteamworksAddon {
-                    pages.append(EditorSettingsPage.steamworks)
-                }
                 if isRuntimePluginEnabled(.physics2D) {
                     pages.append("PHYSICS 2D")
                 }

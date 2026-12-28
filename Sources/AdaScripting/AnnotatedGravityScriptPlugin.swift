@@ -1295,7 +1295,6 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
 
         let virtualMachine = GravityVirtualMachine(settings: .init(), delegate: delegate)
         try AdaScriptIdentifiers.bind(to: virtualMachine)
-        let steamworksPrelude = try AdaScriptSteamworks.bind(to: virtualMachine, module: module)
         let nativeExtensionPrelude = communityPolicy == nil && (nativeExtensions != nil ||
             module.sourcesByPath.values.contains { AdaScriptNativeExtensionBridge.usesExtensions(in: $0.source) })
             ? try AdaScriptNativeExtensionBridge.bind(to: virtualMachine, session: nativeExtensions, report: delegate.append)
@@ -1390,8 +1389,7 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
 
         let authoredSource = module.entrySource
         let standardLibrary = communityPolicy == nil ? AdaScriptStandardLibrary.source : AdaScriptStandardLibrary.communitySource
-        let runtimeSource = (isInstrumented ? "extern var __adaUGCBudget;\n" : "") + steamworksPrelude
-            + nativeExtensionPrelude + standardLibrary + "\n"
+        let runtimeSource = (isInstrumented ? "extern var __adaUGCBudget;\n" : "") + nativeExtensionPrelude + standardLibrary + "\n"
                 + "func __ada_instantiate_system(systemType) { return systemType(); }\n"
                 + AdaScriptTaskPrelude.source + "\n"
                 + (module.includesTests ? AdaScriptTestPrelude.source + "\n" : "")

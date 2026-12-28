@@ -25,8 +25,8 @@ enum AdaApplicationEntry {
         #if os(Windows)
         let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
         let distribution = executable.deletingLastPathComponent()
-        if let game = try EditorWindowsGameExport.manifest(in: distribution) {
-            try await ExportedWindowsGameApp.run(distribution: distribution, manifest: game)
+        if try EditorWindowsGameExport.manifest(in: distribution) != nil {
+            try await ExportedWindowsGameApp.run(distribution: distribution)
             return
         }
         #endif

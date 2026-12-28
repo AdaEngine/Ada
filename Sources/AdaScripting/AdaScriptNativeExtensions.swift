@@ -11,6 +11,11 @@ import WinSDK
 
 /// One set of native extensions for a game process. Calls and shutdown share the same lock.
 public final class AdaScriptNativeExtensionSession: Sendable {
+    public enum RunMode: UInt32, Sendable {
+        case exported = 0
+        case windowPlay = 1
+    }
+
     public struct Package: Sendable {
         public struct Binary: Sendable {
             public let url: URL
@@ -26,12 +31,26 @@ public final class AdaScriptNativeExtensionSession: Sendable {
         public let api: AdaScriptNativeExtensionAPI
         public let library: URL
         let binaries: [Binary]
+        let abi: UInt32
+        let integerSettings: [String: Int64]
+        let mode: RunMode
 
-        public init(id: String, api: AdaScriptNativeExtensionAPI, library: URL, binaries: [Binary] = []) {
+        public init(
+            id: String,
+            api: AdaScriptNativeExtensionAPI,
+            library: URL,
+            binaries: [Binary] = [],
+            abi: UInt32 = 1,
+            integerSettings: [String: Int64] = [:],
+            mode: RunMode = .exported
+        ) {
             self.id = id
             self.api = api
             self.library = library
             self.binaries = binaries
+            self.abi = abi
+            self.integerSettings = integerSettings
+            self.mode = mode
         }
     }
 
@@ -64,7 +83,7 @@ public final class AdaScriptNativeExtensionSession: Sendable {
             #if os(Windows) && arch(x86_64)
             switch Int(status) {
             case ADA_EXTENSION_LOAD_LIBRARY: return "Windows could not load the DLL or one of its dependencies."
-            case ADA_EXTENSION_LOAD_SYMBOL: return "The DLL is missing the ada_plugin_init_v1 entry point."
+            case ADA_EXTENSION_LOAD_SYMBOL: return "The DLL is missing the declared native extension entry point."
             case ADA_EXTENSION_LOAD_INITIALIZE: return "The DLL reported an initialization error."
             case ADA_EXTENSION_LOAD_IDENTITY: return "The DLL's ABI, package ID, or API revision differs from the package declaration."
             case ADA_EXTENSION_LOAD_ALREADY_LOADED: return "A DLL with the same filename is already loaded."
@@ -104,11 +123,11 @@ public final class AdaScriptNativeExtensionSession: Sendable {
         #endif
     }
 
-    public static func approvesWindowsImage(_ bytes: Data, isEntry: Bool) -> Bool {
+    public static func approvesWindowsImage(_ bytes: Data, isEntry: Bool, abi: UInt32 = 1) -> Bool {
         #if os(Windows) && arch(x86_64)
         return unsafe bytes.withUnsafeBytes { buffer in
             let view = unsafe buffer.bindMemory(to: UInt8.self)
-            return unsafe ada_extension_validate_pe(view.baseAddress, view.count, isEntry ? 1 : 0) != 0
+            return unsafe ada_extension_validate_pe(view.baseAddress, view.count, isEntry ? abi : 0) != 0
         }
         #else
         return false
@@ -164,11 +183,7 @@ public final class AdaScriptNativeExtensionSession: Sendable {
                     guard loaded else { throw Failure.dependency(dependency.url.lastPathComponent) }
                 }
                 var failure: Int32 = 0
-                let handle = unsafe windowsPath(package.library).withUnsafeBufferPointer { path in
-                    unsafe package.id.withCString { id in
-                        unsafe ada_extension_open(path.baseAddress, id, package.api.revision, &failure)
-                    }
-                }
+                let handle = unsafe open(package, dependencies: dependencies, failure: &failure)
                 guard let handle else { throw Failure.load(package.id, failure) }
                 active.append(Loaded(package: package, handle: handle))
             }
@@ -183,6 +198,43 @@ public final class AdaScriptNativeExtensionSession: Sendable {
     }
 
     #if os(Windows) && arch(x86_64)
+    private static func open(_ package: Package, dependencies: [Package.Binary], failure: inout Int32) -> OpaquePointer? {
+        let keys = package.integerSettings.keys.sorted()
+        let keyStrings = unsafe keys.map { key in unsafe key.withCString { unsafe _strdup($0) } }
+        let pathStrings = unsafe dependencies.map { binary in
+            unsafe binary.url.path.withCString { unsafe _strdup($0) }
+        }
+        defer {
+            unsafe keyStrings.forEach { unsafe free($0) }
+            unsafe pathStrings.forEach { unsafe free($0) }
+        }
+        guard unsafe keyStrings.allSatisfy({ unsafe $0 != nil }), unsafe pathStrings.allSatisfy({ unsafe $0 != nil }) else {
+            failure = Int32(ADA_EXTENSION_LOAD_INITIALIZE)
+            return nil
+        }
+        let integers = unsafe zip(keys, keyStrings).map { key, pointer in
+            unsafe AdaExtensionIntegerV2(key: UnsafePointer(pointer), value: package.integerSettings[key, default: 0])
+        }
+        let paths = unsafe pathStrings.map { unsafe UnsafePointer($0) }
+        return unsafe integers.withUnsafeBufferPointer { integers in
+            unsafe paths.withUnsafeBufferPointer { paths in
+                var context = unsafe AdaExtensionHostV2(
+                    struct_size: UInt32(MemoryLayout<AdaExtensionHostV2>.size),
+                    run_mode: package.mode.rawValue,
+                    integers: integers.baseAddress,
+                    integer_count: UInt32(integers.count),
+                    runtime_paths: paths.baseAddress,
+                    runtime_path_count: UInt32(paths.count)
+                )
+                return unsafe windowsPath(package.library).withUnsafeBufferPointer { path in
+                    unsafe package.id.withCString { id in
+                        unsafe ada_extension_open(path.baseAddress, id, package.api.revision, package.abi, &context, &failure)
+                    }
+                }
+            }
+        }
+    }
+
     private static func windowsPath(_ url: URL) -> [UInt16] {
         Array(url.path.replacingOccurrences(of: "/", with: "\\").utf16) + [0]
     }

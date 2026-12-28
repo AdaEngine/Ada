@@ -228,16 +228,6 @@ public struct AdaProjectMultiplayerSettings: Codable, Equatable, Sendable {
     }
 }
 
-public struct AdaProjectSteamworksSettings: Codable, Equatable, Sendable {
-    public var enabled: Bool
-    public var appID: UInt32?
-
-    public init(enabled: Bool = false, appID: UInt32? = nil) {
-        self.enabled = enabled
-        self.appID = appID
-    }
-}
-
 public struct AdaProjectRuntimePluginSettings: Codable, Equatable, Sendable {
     public var assets: AdaProjectAssetSettings
     public var audio: AdaProjectAudioSettings
@@ -245,7 +235,6 @@ public struct AdaProjectRuntimePluginSettings: Codable, Equatable, Sendable {
     public var physics2D: AdaProjectPhysics2DSettings
     public var physics3D: AdaProjectPhysics3DSettings
     public var rendering: AdaProjectRenderingSettings
-    public var steamworks: AdaProjectSteamworksSettings
 
     public init(
         physics2D: AdaProjectPhysics2DSettings = AdaProjectPhysics2DSettings(),
@@ -253,8 +242,7 @@ public struct AdaProjectRuntimePluginSettings: Codable, Equatable, Sendable {
         physics3D: AdaProjectPhysics3DSettings = AdaProjectPhysics3DSettings(),
         audio: AdaProjectAudioSettings = AdaProjectAudioSettings(),
         rendering: AdaProjectRenderingSettings = AdaProjectRenderingSettings(),
-        assets: AdaProjectAssetSettings = AdaProjectAssetSettings(),
-        steamworks: AdaProjectSteamworksSettings = AdaProjectSteamworksSettings()
+        assets: AdaProjectAssetSettings = AdaProjectAssetSettings()
     ) {
         self.physics2D = physics2D
         self.multiplayer = multiplayer
@@ -262,11 +250,10 @@ public struct AdaProjectRuntimePluginSettings: Codable, Equatable, Sendable {
         self.audio = audio
         self.rendering = rendering
         self.assets = assets
-        self.steamworks = steamworks
     }
 
     private enum CodingKeys: String, CodingKey {
-        case assets, audio, multiplayer, rendering, steamworks
+        case assets, audio, multiplayer, rendering
         case physics2D = "physics2d"
         case physics3D = "physics3d"
     }
@@ -279,8 +266,6 @@ public struct AdaProjectRuntimePluginSettings: Codable, Equatable, Sendable {
         audio = try container.decodeIfPresent(AdaProjectAudioSettings.self, forKey: .audio) ?? AdaProjectAudioSettings()
         rendering = try container.decodeIfPresent(AdaProjectRenderingSettings.self, forKey: .rendering) ?? AdaProjectRenderingSettings()
         assets = try container.decodeIfPresent(AdaProjectAssetSettings.self, forKey: .assets) ?? AdaProjectAssetSettings()
-        steamworks = try container.decodeIfPresent(AdaProjectSteamworksSettings.self, forKey: .steamworks)
-            ?? AdaProjectSteamworksSettings()
     }
 
     /// Newer groups are written only when customized so existing project files stay byte-stable.
@@ -299,9 +284,6 @@ public struct AdaProjectRuntimePluginSettings: Codable, Equatable, Sendable {
         }
         if assets != AdaProjectAssetSettings() {
             try container.encode(assets, forKey: .assets)
-        }
-        if steamworks != AdaProjectSteamworksSettings() {
-            try container.encode(steamworks, forKey: .steamworks)
         }
     }
 }

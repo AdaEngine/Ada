@@ -1,89 +1,83 @@
-# Feature Specification: Steamworks native extension
+# Feature Specification: Standalone Steamworks extension
 
 - **Work item** `079-steamworks-native-extension`
 - **Classification** Improvement
-- **Status** Draft for approval
-- **Created** 2026-12-28
+- **Status** Approved ownership boundary
+- **Scope** Steamworks 1.0.0 for Windows x64 AdaScript games
 
-Game developers can download Steamworks from Ada Asset Store, install it in a Windows x64 AdaScript project, and award Steam achievements. The game loads the Steamworks adapter as a native extension so future adapter releases can use the supported extension ABI with an existing compatible player.
+Steamworks ships as an independently built extension in [AdaEngine/Steamworks](https://github.com/AdaEngine/Steamworks). A developer installs its ZIP through Ada Asset Store or Native Extensions, configures it for the project, and awards achievements using its imported AdaScript API. AdaEngine provides the same extension host, settings, and export behavior to any compatible package.
 
 ## User Scenarios & Testing
 
-### User Story 1 — Download and configure Steamworks (P1)
+### User Story 1 â€” Install and configure a project extension (P1)
 
-A developer opens **Ada Asset Store → Tools → Steamworks**, downloads the ZIP, and imports it into an open project. Studio shows Steamworks under **Project Settings → Native Extensions** with approval required. The developer enters the game's App ID, selects the local Valve SDK in the Steamworks settings, reviews the package, and enables it for that project.
+A developer installs the Steamworks ZIP and opens its settings from the package card in **Project Settings â†’ Native Extensions**. The package describes the Steam App ID and SDK controls. Studio renders them using its shared settings controls. The developer saves a positive App ID, selects the SDK, reviews the adapter and the selected dependency, and enables the package for this project.
 
-**Independent test.** Download the published ZIP in a clean browser session and install it on Windows. Complete setup, close and reopen the project, and verify that a copy of the project needs its own local approval. Verify the same ZIP also works through the Store's **Install local plugin ZIP** command.
+**Independent test.** On a clean Windows Studio profile, install the package using each local ZIP entry point. Check the disabled state, missing inputs, cancelled picker, successful approval, and copied-project behavior. Run the same setup with an unrelated fixture package that declares an integer field and developer-supplied DLL. Neither package executes during any of these steps.
 
-### User Story 2 — Award an achievement from gameplay (P1)
+### User Story 2 â€” Award an achievement in a Windows game (P1)
 
-A developer imports the package's Steamworks API and calls it when a gameplay goal is met. Studio's Window Play shows whether Steam is available and whether the unlock was accepted. If the Steam client is closed or unavailable, gameplay can continue and the achievement calls report `unavailable`.
+The game's AdaScript imports `SteamAchievements` from `@adaengine.steamworks/api.ada`. In Window Play and a Windows export, the adapter initializes Steam, queues the named achievement and reports the result. Gameplay remains available if Steam is closed or the account lacks access.
 
-**Independent test.** Start Window Play with an entitled Steam account and a published achievement on an authorized test App ID. Trigger the sample's goal and see `confirmed` and the achievement in Steam. Test a launch with Steam closed and verify the same gameplay goal still completes.
-
-### User Story 3 — Ship a Steam build and migrate a preview project (P1)
-
-A developer with a legacy Steamworks preview project follows an explicit migration. The existing App ID and SDK selection are available for the native package, and the developer adds one import to each script that uses Steamworks. The exported Windows build awards achievements when Steam starts it on a Windows machine with no developer SDK.
-
-**Independent test.** Open a project using the legacy preview ZIP. Verify the existing project runs before conversion, follow the migration walkthrough, and verify only one Steam session initializes. Launch the exported build through a private Steam depot or branch and confirm a configured achievement using an entitled account. Use a fresh achievement or test account so a prior unlock cannot satisfy the test.
+**Independent test.** Freeze one Studio and player build. Install separately built Steamworks and reference packages and run both in Window Play and a relocated export. Measure `pending` followed by `confirmed` with a fixture and separately verify a published achievement through an authorized Steam test app before public release.
 
 ### Edge Cases
 
-- A malformed or incompatible ZIP, cancelled update, or interrupted install preserves the previous package and project settings.
-- Missing, changed, or incompatible SDK bytes give a recovery message. Studio requires review of changed executable content before the next game launch or export.
-- An unknown achievement or failure from Steam yields a gameplay status. Positive confirmation follows Steam's successful result.
-- Mixed legacy and native activation gives one diagnostic with a migration action. Opening an existing project does not rewrite its scripts or activate a new package.
-- A disabled package contributes no native code or extension API to the build. A non-Steam build can select its own gameplay sources through the existing project build-file selection.
+- A copied project retains its selected package and portable settings. The recipient supplies missing local dependency files and approves the selected bytes for that project.
+- A missing or mismatched dependency blocks activation or export with a package-scoped message. Replacing executable bytes requires fresh consent. A cancelled replacement or failed export preserves the previous working output.
+- A Steam client or account error is an adapter runtime status and leaves gameplay available. A missing or invalid Ada extension entry point remains a host launch error.
+- A disabled package contributes zero extension API declarations and zero payload files. A script that still imports it receives the ordinary missing-extension diagnostic.
+- Unrecognized, unsupported, or malformed settings metadata fails with a generic package diagnostic. Basic packages without configuration continue to work under ABI v1.
 
 ## Requirements
 
-### Functional Requirements
-
-- **FR-001.** Publish the free Steamworks 1.0 release with package version `1.0.0` in the Ada Asset Store Tools category. The listing gives the compatible Studio version, Windows x64 scope, license, local SDK prerequisite, and instructions. An unauthenticated visitor can download the verified release artifact.
-- **FR-002.** The Store and Native Extensions local ZIP flows recognize the native package, install into the selected project, and start with its execution disabled. Activation and update require the native extension content approval for the particular project and computer.
-- **FR-003.** Keep the game App ID in the project configuration and the selected SDK path local to the developer. The public ZIP and source repository contain the Ada adapter, its API metadata, and author materials. Valve SDK files, account credentials and developer-only launch details stay outside those public artifacts.
-- **FR-004.** On Windows, the game process loads Steamworks via the native extension system. It drives Steam callbacks during gameplay and shuts down the one Steam session cleanly. The same extension handles Window Play, script reload and exported Windows gameplay.
-- **FR-005.** The typed AdaScript API exposes availability, an idempotent unlock request by API name, and a status query with `idle`, `pending`, `confirmed`, `unavailable`, and `failed`. Steam initialization failure on an otherwise valid build leaves gameplay available.
-- **FR-006.** A Steam-enabled export carries the pinned approved adapter and the matching developer-supplied Valve redistributable. Steam supplies the launch context for the release. A failed export preserves an existing runnable output.
-- **FR-007.** Projects on the legacy preview keep their working path until they choose the native package. The migration reuses setup, documents the import change, and prevents two Steam sessions in one game process.
-
-### Key Entities
-
-- **Store release** — public version, compatible Studio range, license, and ZIP.
-- **Project configuration** — installed extension, App ID, and authoring-machine SDK selection.
-- **Approved payload** — exact adapter and SDK binary bytes selected for the project.
-- **Steam session** — current availability and outcomes for requested achievements.
-
-## Success Criteria
-
-- A visitor can download the released ZIP anonymously, install it in one project and see it under Native Extensions. A second project remains unaffected.
-- An approved package exposes the example methods and argument types to AdaScript tooling. Two versions of the adapter can use the same compatible player binary under the versioned ABI.
-- Window Play and a Steam-launched export each confirm a configured test achievement. The export runs on a Windows system with no developer SDK installation. Closing Steam in the local test produces `unavailable` and still permits gameplay.
-- Replacing executable bytes requires new approval. Invalid inputs preserve the previous project installation and Windows export. An existing preview project still launches and a converted project initializes one session.
-
-## Assumptions
-
-- The first native Steamworks release supports Windows x64 AdaScript, Window Play, and native Windows exports. Additional Steam features and platforms are outside this improvement.
-- Feature 077 provides the native runtime extension host. The public release requires shipping the compatible Studio/player build.
-- Use the AdaEngine-owned Steamworks repository, which has a [1.0.0 preview release](https://github.com/AdaEngine/Steamworks/releases/tag/v1.0.0). The current public Store catalog search found no Steamworks listing. Check the publisher's existing listings before creating a free public Tools listing.
-- Live evidence needs a publisher-authorized Steam test App ID, a published test achievement, an entitled account, and a private test depot or branch. Tests using a fixture DLL cover local integration behavior and are supplemental evidence.
+- **FR-001.** Publish the free `adaengine.steamworks` package version `1.0.0` from AdaEngine/Steamworks as a ZIP in the Ada Asset Store Tools category. The listing gives the compatible Studio version, Windows x64 scope, license, local SDK prerequisite, and setup guide. The native release uses tag `native-v1.0.0`.
+- **FR-002.** The Store and Native Extensions local ZIP flows share installation, project isolation, disabled defaults, explicit content approval, atomic replacement and removal.
+- **FR-003.** The host reads optional settings and developer-supplied runtime dependencies from generic package metadata. Portable values are stored under the package ID in project data. Source selections stay local. The host resolves only explicitly selected files or declared safe relative paths within a selected SDK folder. It pins the validated dependency bytes together with the adapter under the existing approval model.
+- **FR-004.** The game process receives an immutable, package-scoped launch context through a versioned generic ABI. It contains validated portable values, approved runtime paths, and the launch mode. ABI v1 reference packages keep their current entry point and behavior. Metadata checks and settings UI run without loading package code.
+- **FR-005.** The external adapter owns all Valve integration, including App ID rules, DLL and interface names, Steam initialization, callbacks, achievement state and shutdown. It provides the typed API `isAvailable()`, `unlockAchievement(name)` and `achievementStatus(name)`, with statuses `idle`, `pending`, `confirmed`, `unavailable` and `failed`. A successful callback and the expected App ID establish confirmation.
+- **FR-006.** Portable Windows export stages enabled packages using only the generic dependency inventory. The output contains the approved adapter and matching redistributable when enabled. Developer source paths, machine approval data, and development launch files stay outside the export. Steam supplies the release launch context.
+- **FR-007.** Remove the preview-specific Swift runtime bridge, AdaScript global, settings, package intake and launch/export handling from the Ada PR. There are no preview users to migrate. The new host supports the standalone extension ZIP and its explicitly imported API.
+- **FR-008.** Keep Steam-specific implementation, manifest, localized labels, examples, SDK guidance, tests and packaging source in AdaEngine/Steamworks. The Ada repository keeps the generic host, guides and reference packages. A generic docs link may refer to the external package.
 
 ## AdaEngine Design
 
-### Distribution and setup
+### Repository boundary
 
-- Release the Ada-owned adapter and reviewed package sources in [AdaEngine/Steamworks](https://github.com/AdaEngine/Steamworks) as package `adaengine.steamworks` version `1.0.0` using Git tag `native-v1.0.0`. The package ID, release tag, and native ZIP filename distinguish it from the preview with the same version number. The Store uses its Tools ZIP listing and download. Look up the native package format using its root manifest and route both local import commands to the existing native extension validator and project installation policy. Keep the existing download and settings controls. Reuse the approved [Steamworks settings](../075-steamworks-game-plugin/steamworks-settings-proposal.png) and [native extension review](../077-native-runtime-extensions/native-extension-proposal.png) visuals. Use existing Studio sizing and English and Russian text for setup and failure states.
-- Reuse the supported local Valve SDK selection and existing App ID setting. Extend the native package validator to distinguish bundled files from a locally supplied runtime dependency. Bind the fixed `redistributable_bin/win64/steam_api64.dll` to this package through an explicit local dependency selection. Use the same binaries and approval fingerprint for developer launches and export. The Store archive declares the requirement. The validated project/game snapshot contains the resolved runtime bytes needed by the adapter. Keep the local absolute SDK path out of project files and export.
-- Show version, package identity and SDK dependency in the execution review. Validate the Valve DLL architecture, supported Steamworks interfaces and fingerprint before enabling; a changed SDK or upgrade follows the same review. Decline an archive-specified external host path or download location. Keep a single owner of the pinned selection across startup and reload.
+| Owner | Responsibilities |
+| --- | --- |
+| **AdaEngine/Ada** | ZIP and manifest validation, package settings UI, local content approval, generic namespaced imports, runtime ABI, loading, lifecycle, diagnostics and portable export |
+| **AdaEngine/Steamworks** | Package metadata, SDK selection requirements, App ID labels and values, Steam-specific validation and launch behavior, adapter, public API, package build, release and setup documentation |
 
-### Game API and lifecycle
+No compiled Ada target links Valve libraries, registers a built-in Steamworks global, or branches on a Steam-specific package ID, file name, SDK layout or App ID. A compatible user can update the adapter ZIP independently of the Studio or player binary.
 
-- Use the versioned Windows x64 C ABI from feature 077. Move Steam initialization, callback delivery, achievement state and Steam shutdown into the adapter. The game process loads the compatible Valve binary by the checked absolute path from the launch snapshot or portable package. Reuse developer launch context for Window Play, with temporary `steam_appid.txt` owned by the launch session. Steam-launched exports use Steam's context and package the matching redistributable. [Steamworks API overview](https://partner.steamgames.com/doc/sdk/api)
-- The package exports `SteamAchievements`. Projects can preserve their calls by using `import { SteamAchievements as Steamworks } from "@adaengine.steamworks/api.ada";`. Publish typed `isAvailable() -> Bool`, `unlockAchievement(name: String) -> String`, and `achievementStatus(name: String) -> String`. The selected namespace keeps imported methods independent of the legacy global.
-- Use Steam's achievement operations and result callbacks to distinguish queued work from confirmed storage. Report an actionable Steam initialization or callback failure in the appropriate runtime output. [Steamworks Stats and Achievements](https://partner.steamgames.com/doc/features/achievements) [ISteamUserStats](https://partner.steamgames.com/doc/api/ISteamUserStats)
-- Preserve the legacy preview launcher for existing installations during migration. The developer selects which integration is active using the existing project controls. The launcher checks for simultaneous legacy and native activation before initializing either session.
+### Settings, dependencies and launch
 
-### Documentation and acceptance
+- The initial generic settings scope covers bounded integer project values and developer-selected dependency files. A package can describe a safe, fixed relative path under a selected folder. The host renders text and supported field types using existing Studio controls. Package metadata supplies labels, help text and dependency names in English and Russian. Arbitrary UI scripts, editor-process DLLs, dependency downloads, machine-wide search and implicit environment imports are outside this scope.
+- For installation and approval, validate portable setting constraints and the file layout, target architecture, dependency declarations and approved bytes. Keep relative package paths deterministic. Reject path traversal, links that escape the selection, and conflicting dependencies. Leave SDK interface compatibility and vendor-specific failures to the adapter in the game process.
+- Keep the existing Native Extensions list and approval components. Packages with settings get a **Configureâ€¦** action using the shared 12 pt button role. Save commits validated values; cancelled edits and an unsuccessful selection preserve the previous choices. The review dialog shows the resolved dependency names. See the [rendered Windows proposal](separation-settings-proposal.png).
+- Add an optional versioned runtime-context entry point for packages that need settings. Existing v1 bindings and packages continue to work. A launch uses one immutable snapshot for settings, package files and dependencies, including through script reload.
+- The player gives Window Play a private working directory when a package requires one. The adapter owns creation of the Steam development App ID hint under that directory. The host owns the directory lifetime and cleanup. The adapter only uses this hint in the explicit developer mode. In exported games it uses the Steam client's context and compares the reported App ID with the configured project value. [Valve Steamworks API overview](https://partner.steamgames.com/doc/sdk/api#initialization_and_shutdown)
+- The package's public API keeps the existing import and method signatures. A project can add `import { SteamAchievements as Steamworks } from "@adaengine.steamworks/api.ada";` to preserve the names used at gameplay call sites.
 
-- Update the discoverable DocC [Steamworks achievements guide](../../Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioSteamworks.md) and its offline copy. Cross-link the native extension install guide when both features ship. Update the Store listing and the adapter repository README with the same download, migration and compatibility steps. Link the runnable achievement sample from the listing and the public package instructions.
-- Verify the release archive and the static import, version/SDK approval, update rollback, one session per process and Windows export through targeted tests. Verify the sample in a staged Windows Studio build and the exact distributed ZIP through one Steam-launched export. Run localization, documentation catalog and contributor checks.
+### Preview retirement
+
+The approved revision supersedes the requirement to provide a preview runtime or migration in the new host. The earlier preview has no users. The new host supports the native extension and its explicitly imported API. Existing public GitHub release history remains available.
+
+### Documentation
+
+- Update [StudioNativeRuntimeExtensions.md](../../Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioNativeRuntimeExtensions.md) with the generic install, configuration, approval and export workflow. Retain its DocC Topics and offline catalog links. Link to the public external Steamworks guide from the documented plugin examples.
+- Author Steamworks setup and the runnable achievement example in AdaEngine/Steamworks. Link the guide from its README and Store listing. Verify the AdaScript example against the released metadata and regenerate and check the Studio offline catalog.
+
+## Success Criteria
+
+- A frozen Studio/player build runs two independently built extensions with the same generic configuration and dependency flow. Neither the engine source nor its compiled targets contain a Steamworks integration or a Steam-specific branch. The engine builds without the Steamworks source checkout or Valve SDK.
+- The Steamworks ZIP is built in the external repository using the published extension contract. The archive contains the adapter, metadata and user materials. A compatible player acquires the API only when the package is installed and enabled.
+- Both Window Play and a relocated Windows export report the fixture result. The public release also confirms a configured achievement using an authorized Steam test app, and runs on a test machine without a developer SDK.
+- Copied, repointed and updated packages demonstrate local approval, dependency pinning, and rollback. Generic fixture code remains inactive during installation, settings, approval and static analysis. The exported tree contains no development launch files.
+- Evaluate the Windows settings and review states with keyboard navigation, English and Russian labels, narrow width, and consistent control typography. Verify the discoverable guide and its sample before release.
+
+## Assumptions
+
+- The scope remains Windows x64 AdaScript Window Play and portable Windows export. Other platforms, Steam features beyond achievements, and general-purpose Studio add-on code are outside this release.
+- The public release still requires a publisher-authorized Steam test app, a published test achievement, an entitled account and a private test depot or branch. No authorized test app is currently available.

@@ -20,7 +20,7 @@ struct EditorAppleBuild: Sendable {
 
     /// Keep Xcode's derived products separate from each published export.
     func build() async throws -> URL {
-        try await EditorWindowsGameExportError.validateOtherPlatform(project: project, at: root)
+        try await EditorWindowsGameExportError.validateOtherPlatform(at: root)
         let fm = FileManager.default
         guard bundleID.range(of: #"^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$"#, options: .regularExpression) != nil else {
             throw EditorPreviewBuildFailure(message: await L10n.tr("Set a valid bundle identifier in Project Settings."))

@@ -1,7 +1,5 @@
 # Build & Export settings
 
-For Windows AdaScript games that use Steam achievements, see <doc:StudioSteamworks>.
-
 ## Install or build for a headset
 
 For a ready APK, select a connected device in the Android destination menu and choose **Install APK…**. To build your own headset game instead, enable **Project → OpenXR**, save the choices and use **Run**. Device tools belong to this computer. The headset profile, hand tracking, hand grab and controller vibration belong to the project. Follow <doc:StudioAndroid> for both workflows.

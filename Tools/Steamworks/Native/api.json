@@ -1,9 +1,0 @@
-{
-  "revision": 1,
-  "namespace": "SteamAchievements",
-  "methods": [
-    { "name": "isAvailable", "parameters": [], "result": "bool", "documentation": "Whether the game process has an active Steamworks session." },
-    { "name": "unlockAchievement", "parameters": [{ "name": "name", "type": "string" }], "result": "string", "documentation": "Request an unlock by its published Steam achievement API name." },
-    { "name": "achievementStatus", "parameters": [{ "name": "name", "type": "string" }], "result": "string", "documentation": "Current status of this achievement request in the game session." }
-  ]
-}

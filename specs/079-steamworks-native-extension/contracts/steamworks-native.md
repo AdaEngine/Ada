@@ -1,11 +1,7 @@
-# Steamworks native package contract
+# Standalone Steamworks 1.0 contract
 
-The package ID is `adaengine.steamworks`, package version is `1.0.0`, and API revision is 1. The entry DLL exports `ada_plugin_init_v1`. Its adjacent Valve dependency is `bin/windows-x64/steam_api64.dll` in the resolved player snapshot. The source of that binary is the SDK selected in Studio.
+The native ABI is owned by AdaEngine. AdaEngine/Steamworks ships the package manifest, a Windows x64 adapter DLL, the AdaScript signatures and setup documentation. The version is 1.0.0. The package imports as `@adaengine.steamworks/api.ada`.
 
-```adascript
-import { SteamAchievements as Steamworks } from "@adaengine.steamworks/api.ada";
-```
+The adapter reads the package's positive 32-bit App ID from the ABI v2 launch context. The manifest declares a developer-supplied redistributable. Studio supplies the approved bytes through the generic package inventory. The adapter owns the SDK symbol checks, lifecycle and the development App ID hint.
 
-The namespace declares `isAvailable() -> Bool`, `unlockAchievement(name: String) -> String`, and `achievementStatus(name: String) -> String`. The return states for the achievement operations are `idle`, `pending`, `confirmed`, `unavailable`, and `failed`. Steam initialization failure disables integration for that game session.
-
-Window Play provides the configured App ID and isolated developer context. An exported player supplies the expected project App ID and receives launch context from Steam.
+See [the native extension author guide](../../../Tools/NativeExtensions/README.md) for the settings and launch context contracts.

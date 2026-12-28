@@ -65,12 +65,12 @@ static int inspect_image(const uint8_t *bytes, size_t length, AdaImage *image) {
     return contains(length, image->sections, image->count * sizeof(IMAGE_SECTION_HEADER));
 }
 
-int ada_extension_validate_pe(const uint8_t *bytes, size_t length, int require_entry) {
+int ada_extension_validate_pe(const uint8_t *bytes, size_t length, uint32_t entry_abi) {
     AdaImage image;
     if (!inspect_image(bytes, length, &image)) {
         return 0;
     }
-    if (!require_entry) {
+    if (!entry_abi) {
         return 1;
     }
     IMAGE_DATA_DIRECTORY directory = image.nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
@@ -91,12 +91,16 @@ int ada_extension_validate_pe(const uint8_t *bytes, size_t length, int require_e
     if (names == SIZE_MAX || ordinals == SIZE_MAX || functions == SIZE_MAX) {
         return 0;
     }
-    const char entry[] = "ada_plugin_init_v1";
+    if (entry_abi != ADA_EXTENSION_ABI_V1 && entry_abi != ADA_EXTENSION_ABI_V2) {
+        return 0;
+    }
+    const char *entry = entry_abi == ADA_EXTENSION_ABI_V1 ? "ada_plugin_init_v1" : "ada_plugin_init_v2";
+    const size_t entry_length = strlen(entry) + 1;
     for (uint32_t i = 0; i < table.NumberOfNames; ++i) {
         uint32_t name_rva;
         memcpy(&name_rva, bytes + names + i * sizeof(name_rva), sizeof(name_rva));
-        size_t name = file_offset(bytes, length, sections, count, name_rva, sizeof(entry), 0);
-        if (name == SIZE_MAX || memcmp(bytes + name, entry, sizeof(entry))) {
+        size_t name = file_offset(bytes, length, sections, count, name_rva, entry_length, 0);
+        if (name == SIZE_MAX || memcmp(bytes + name, entry, entry_length)) {
             continue;
         }
         uint16_t ordinal;
@@ -317,7 +321,8 @@ int ada_extension_load_dependency(const uint16_t *absolute_path) {
 }
 
 AdaLoadedExtension *ada_extension_open(
-    const uint16_t *absolute_path, const char *package_id, uint32_t api_revision, int32_t *failure
+    const uint16_t *absolute_path, const char *package_id, uint32_t api_revision,
+    uint32_t abi, const AdaExtensionHostV2 *host, int32_t *failure
 ) {
     const wchar_t *path = (const wchar_t *)absolute_path;
     const wchar_t *basename = wcsrchr(path, L'\\');
@@ -332,7 +337,12 @@ AdaLoadedExtension *ada_extension_open(
         return NULL;
     }
     /* A game process owns the DLL for its remaining lifetime. */
-    AdaExtensionInitV1 initialize = (AdaExtensionInitV1)GetProcAddress(library, "ada_plugin_init_v1");
+    FARPROC initialize = NULL;
+    if (abi == ADA_EXTENSION_ABI_V1) {
+        initialize = GetProcAddress(library, "ada_plugin_init_v1");
+    } else if (abi == ADA_EXTENSION_ABI_V2 && host) {
+        initialize = GetProcAddress(library, "ada_plugin_init_v2");
+    }
     if (!initialize) {
         *failure = ADA_EXTENSION_LOAD_SYMBOL;
         return NULL;
@@ -344,16 +354,18 @@ AdaLoadedExtension *ada_extension_open(
     }
     AdaExtensionV1 *table = &loaded->table;
     table->struct_size = sizeof(*table);
-    if (initialize(table) != 0) {
+    int32_t status = abi == ADA_EXTENSION_ABI_V1
+        ? ((AdaExtensionInitV1)initialize)(table) : ((AdaExtensionInitV2)initialize)(host, table);
+    if (status != 0) {
         *failure = ADA_EXTENSION_LOAD_INITIALIZE;
         free(loaded);
         return NULL;
     }
-    if (table->abi_version != ADA_EXTENSION_ABI_V1 || table->struct_size < offsetof(AdaExtensionV1, tick) ||
+    if (table->abi_version != abi || table->struct_size < offsetof(AdaExtensionV1, tick) ||
         !table->shutdown || !table->invoke || !table->package_id ||
         strcmp(table->package_id, package_id) || table->api_revision != api_revision) {
         *failure = ADA_EXTENSION_LOAD_IDENTITY;
-        if (table->abi_version == ADA_EXTENSION_ABI_V1 &&
+        if (table->abi_version == abi &&
             table->struct_size >= offsetof(AdaExtensionV1, tick) && table->shutdown) {
             table->shutdown(table->context);
         }

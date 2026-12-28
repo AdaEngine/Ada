@@ -5,13 +5,15 @@ import Foundation
 struct EditorNativeExtensionsSettingsView: View {
     let editor: EditorViewModel
     let project: URL
-    let steamSDK: URL?
-    let steamConfigurationSaved: UInt32?
     let review: (EditorNativeExtensionReview) -> Void
 
     @Environment(\.theme) private var theme
     @State private var records: [EditorNativeExtensions.Receipt] = []
     @State private var approved: Set<String> = []
+    @State private var configurable: Set<String> = []
+    @State private var editing: EditorNativeExtensions.Receipt?
+    @State private var configuration: EditorNativeExtensions.Configuration?
+    @State private var integerText: [String: String] = [:]
     @State private var error: String?
     @State private var picking = false
 
@@ -55,6 +57,9 @@ struct EditorNativeExtensionsSettingsView: View {
                     .font(.system(size: 12)).foregroundColor(theme.editorColors.muted)
             }
             ForEach(records) { record in row(record) }
+            if let editing, let configuration {
+                settings(editing, configuration: configuration)
+            }
             Text(L10n.text("Changes apply the next time the game starts."))
                 .font(.system(size: 12)).foregroundColor(theme.editorColors.muted)
             if let error {
@@ -64,9 +69,7 @@ struct EditorNativeExtensionsSettingsView: View {
         .padding(12)
         .background(RoundedRectangleShape(cornerRadius: 6).fill(theme.editorColors.surfaceElevated))
         .onAppear(perform: refresh)
-        .onChange(of: steamSDK) { _, _ in refresh() }
-        .onChange(of: steamConfigurationSaved) { _, _ in refresh() }
-        .onChange(of: editor.studioTools.nativeSteamworksAddonInstalled) { _, _ in refresh() }
+        .onChange(of: editor.studioTools.pluginListRevision) { _, _ in refresh() }
     }
 
     private func row(_ record: EditorNativeExtensions.Receipt) -> some View {
@@ -92,6 +95,12 @@ struct EditorNativeExtensionsSettingsView: View {
                     .font(.system(size: 11))
                     .foregroundColor(!isApproved ? theme.editorColors.controlWarning : theme.editorColors.muted)
                 Spacer()
+                if configurable.contains(record.id) {
+                    Button(L10n.text("Configure…")) { startConfiguring(record) }
+                        .font(.system(size: 12))
+                        .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
+                        .disabled(!canEdit)
+                }
                 if !isApproved {
                     Button(L10n.text("Review…")) { request(.enable(record)) }
                         .font(.system(size: 12))
@@ -111,8 +120,110 @@ struct EditorNativeExtensionsSettingsView: View {
     private func refresh() {
         do {
             records = try EditorNativeExtensions.receipts(in: project)
+            configurable = Set(records.filter { record in
+                guard let manifest = try? EditorNativeExtensions.manifest(for: record, in: project) else { return false }
+                return !manifest.integers.isEmpty || !manifest.dependencies.isEmpty
+            }.map(\.id))
+            if let editing, !records.contains(editing) { stopConfiguring() }
             approved = Set(records.filter { EditorNativeExtensions.isApproved($0, in: project) }.map(\.id))
         } catch { show(error) }
+    }
+
+    private func startConfiguring(_ record: EditorNativeExtensions.Receipt) {
+        do {
+            let draft = try EditorNativeExtensions.configuration(for: record, in: project)
+            editing = record
+            configuration = draft
+            integerText = draft.values.mapValues { String($0) }
+            error = nil
+        } catch { show(error) }
+    }
+
+    private func stopConfiguring() {
+        editing = nil
+        configuration = nil
+        integerText = [:]
+    }
+
+    private func display(_ label: EditorNativeExtensions.Label) -> String {
+        EditorLocalization.shared.language == .russian ? label.ru ?? label.en : label.en
+    }
+
+    private func settings(
+        _ record: EditorNativeExtensions.Receipt, configuration draft: EditorNativeExtensions.Configuration
+    ) -> some View {
+        let values = integerText.compactMapValues { Int64($0) }
+        let ready = draft.integers.allSatisfy { field in values[field.id].map(field.accepts) == true }
+            && draft.dependencies.allSatisfy { draft.sources[$0.id] != nil }
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(L10n.text("\(record.name) settings")).font(.system(size: 16, weight: .semibold))
+            ForEach(draft.integers) { field in
+                Text(display(field.label)).foregroundColor(theme.editorColors.muted)
+                TextField(display(field.label), text: Binding(
+                    get: { integerText[field.id, default: ""] },
+                    set: { integerText[field.id] = $0 }
+                ))
+                .font(.system(size: 12))
+                .padding(.horizontal, 10)
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 34, maxHeight: 34, alignment: .leading)
+                .background(RoundedRectangleShape(cornerRadius: 6).fill(theme.editorColors.surface))
+                .overlay { adaEditorPanelBorder(theme: theme, cornerRadius: 6) }
+                .textFieldStyle(PlainTextFieldStyle())
+                .accessibilityLabel(display(field.label))
+            }
+            ForEach(draft.dependencies) { dependency in
+                Text(display(dependency.label)).foregroundColor(theme.editorColors.muted)
+                HStack(spacing: 8) {
+                    Text(draft.sources[dependency.id]?.path ?? L10n.tr("No file or folder selected"))
+                        .lineLimit(1)
+                        .padding(.horizontal, 10)
+                        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 34, maxHeight: 34, alignment: .leading)
+                        .background(RoundedRectangleShape(cornerRadius: 6).fill(theme.editorColors.surface))
+                        .overlay { adaEditorPanelBorder(theme: theme, cornerRadius: 6) }
+                    Button(L10n.tr(dependency.sourcePath == nil ? "Choose File…" : "Choose Folder…")) {
+                        chooseDependency(dependency, for: record)
+                    }
+                    .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
+                    .disabled(picking || !canEdit)
+                }
+            }
+            HStack(spacing: 8) {
+                Spacer()
+                Button(L10n.text("Cancel"), action: stopConfiguring)
+                    .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
+                Button(L10n.text("Save Settings")) {
+                    perform {
+                        var settings = draft
+                        settings.values = values
+                        try EditorNativeExtensions.configure(settings, for: record, in: project)
+                        stopConfiguring()
+                    }
+                }
+                .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: true))
+                .disabled(!ready || picking || !canEdit)
+            }
+        }
+        .font(.system(size: 12))
+        .padding(10)
+        .background(RoundedRectangleShape(cornerRadius: 6).fill(theme.editorColors.background))
+    }
+
+    private func chooseDependency(
+        _ dependency: EditorNativeExtensions.LocalDependency, for record: EditorNativeExtensions.Receipt
+    ) {
+        guard !picking, canEdit else { return }
+        picking = true
+        Task {
+            defer { picking = false }
+            let selection: URL?
+            if dependency.sourcePath == nil {
+                selection = await EditorStudioPluginPicker.pick(title: display(dependency.label), extensions: ["dll"])
+            } else {
+                selection = await EditorStudioPluginPicker.pickFolder(title: display(dependency.label))
+            }
+            guard let selection, canEdit, editing == record else { return }
+            configuration?.sources[dependency.id] = selection
+        }
     }
 
     private func install() {
@@ -139,15 +250,19 @@ struct EditorNativeExtensionsSettingsView: View {
     private func request(_ confirmation: Confirmation) {
         do {
             let fingerprint: String?
+            let dependencies: [String]
             switch confirmation {
             case let .enable(record):
                 fingerprint = try EditorNativeExtensions.approvalFingerprint(record, in: project)
+                dependencies = try EditorNativeExtensions.manifest(for: record, in: project).localDependencies
             case let .replace(package):
                 fingerprint = try EditorNativeExtensions.approvalFingerprint(package, in: project)
+                dependencies = package.manifest.localDependencies
             case .remove:
                 fingerprint = nil
+                dependencies = []
             }
-            review(EditorNativeExtensionReview(record: confirmation.record, isRemoval: confirmation.isRemoval) {
+            review(EditorNativeExtensionReview(record: confirmation.record, dependencyPaths: dependencies, isRemoval: confirmation.isRemoval) {
                 confirm(confirmation, fingerprint: fingerprint)
             })
         } catch { show(error) }
@@ -174,7 +289,6 @@ struct EditorNativeExtensionsSettingsView: View {
         error = nil
         do {
             try action()
-            editor.studioTools.reloadSteamworksAddon()
             refresh()
         } catch { show(error) }
     }
@@ -186,6 +300,7 @@ struct EditorNativeExtensionsSettingsView: View {
 
 struct EditorNativeExtensionReview {
     let record: EditorNativeExtensions.Receipt
+    let dependencyPaths: [String]
     let isRemoval: Bool
     let confirm: @MainActor () -> Void
 }
@@ -209,8 +324,9 @@ struct EditorNativeExtensionReviewDialog: View {
                     } else {
                         Text(L10n.text("\(record.name) (\(record.id)), version \(record.version), Windows x64."))
                         Text(record.library).foregroundColor(theme.editorColors.muted)
-                        if record.id == EditorSteamworksAddon.nativeID {
-                            Text(L10n.text("Includes steam_api64.dll from the selected Steamworks SDK."))
+                        ForEach(review.dependencyPaths, id: \.self) { path in
+                            Text(URL(fileURLWithPath: path).lastPathComponent)
+                                .foregroundColor(theme.editorColors.muted)
                         }
                         Text(L10n.text("This package contains native code. It runs with the game's permissions. Approval applies to this package in this project on this computer."))
                     }

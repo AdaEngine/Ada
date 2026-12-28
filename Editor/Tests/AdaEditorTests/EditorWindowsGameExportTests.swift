@@ -6,7 +6,7 @@ import Testing
 
 @Suite("Windows game export")
 struct EditorWindowsGameExportTests {
-    @Test func exportsOnlySelectedGameFilesWithoutSteam() async throws {
+    @Test func exportsOnlySelectedGameFiles() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         var project = fixture.project
@@ -18,13 +18,12 @@ struct EditorWindowsGameExportTests {
             project: project,
             at: fixture.root,
             to: fixture.output,
-            studioExecutable: fixture.studioExecutable,
-            steamworks: nil
+            studioExecutable: fixture.studioExecutable
         )
 
         let storedManifest = try EditorWindowsGameExport.manifest(in: output)
         let manifest = try #require(storedManifest)
-        #expect(manifest.steamAppID == nil)
+        #expect(manifest.version == 1)
         let portable = try ProjectSystem.loadProject(at: EditorWindowsGameExport.gameDirectory(in: output))
         #expect(portable.run.environment.isEmpty)
         #expect(portable.build.includedFiles.isEmpty)
@@ -37,60 +36,6 @@ struct EditorWindowsGameExportTests {
         #expect(fixture.exists("AdaEngine_AdaRender.resources"))
         #expect(!fixture.exists("BuildSDK"))
         #expect(!fixture.exists("adastudio.exe"))
-        #expect(!fixture.exists("steam_appid.txt"))
-        #expect(!fixture.exists("steam_api64.dll"))
-    }
-
-    @Test func enabledExportStagesOnlyTheSuppliedLibraryAndRollsBackOnFailure() async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-        var project = fixture.project
-        project.runtime.plugins.settings.steamworks.enabled = true
-        project.runtime.plugins.settings.steamworks.appID = 480
-        let configuration = EditorSteamworksGameLaunch(appID: 480, library: fixture.steamLibrary)
-        let originalLibrary = Data("Steam library test fixture".utf8)
-        try originalLibrary.write(to: fixture.steamLibrary)
-
-        let output = try await EditorWindowsGameExport.export(
-            project: project,
-            at: fixture.root,
-            to: fixture.output,
-            studioExecutable: fixture.studioExecutable,
-            steamworks: configuration,
-            validateSteamLibrary: { library in
-                guard try Data(contentsOf: library) == originalLibrary else { throw FixtureError.invalidLibrary }
-            }
-        )
-        #expect(try EditorWindowsGameExport.manifest(in: output)?.steamAppID == 480)
-        #expect(try Data(contentsOf: output.appendingPathComponent("steam_api64.dll")) == originalLibrary)
-        #expect(!fixture.exists("steam_appid.txt"))
-
-        try Data("broken replacement".utf8).write(to: fixture.steamLibrary)
-        await #expect(throws: FixtureError.invalidLibrary) {
-            _ = try await EditorWindowsGameExport.export(
-                project: project,
-                at: fixture.root,
-                to: fixture.output,
-                studioExecutable: fixture.studioExecutable,
-                steamworks: configuration,
-                validateSteamLibrary: { library in
-                    guard try Data(contentsOf: library) == originalLibrary else { throw FixtureError.invalidLibrary }
-                }
-            )
-        }
-        #expect(try EditorWindowsGameExport.manifest(in: output)?.steamAppID == 480)
-        #expect(try Data(contentsOf: output.appendingPathComponent("steam_api64.dll")) == originalLibrary)
-    }
-
-    @Test func developerAppIDsUseSeparateWorkingDirectories() throws {
-        let first = try EditorSteamworksGameLaunch(appID: 480, library: URL(fileURLWithPath: "steam_api64.dll")).developerDirectory()
-        defer { try? FileManager.default.removeItem(at: first) }
-        let second = try EditorSteamworksGameLaunch(appID: 481, library: URL(fileURLWithPath: "steam_api64.dll")).developerDirectory()
-        defer { try? FileManager.default.removeItem(at: second) }
-
-        #expect(first != second)
-        #expect(try String(contentsOf: first.appendingPathComponent("steam_appid.txt"), encoding: .utf8) == "480")
-        #expect(try String(contentsOf: second.appendingPathComponent("steam_appid.txt"), encoding: .utf8) == "481")
     }
 
     @Test func exportsAnOrdinaryAssetRootNamedExtensions() async throws {
@@ -107,8 +52,7 @@ struct EditorWindowsGameExportTests {
             project: project,
             at: fixture.root,
             to: fixture.output,
-            studioExecutable: fixture.studioExecutable,
-            steamworks: nil
+            studioExecutable: fixture.studioExecutable
         )
         let asset = EditorWindowsGameExport.gameDirectory(in: output).appendingPathComponent("extensions/label.txt")
         #expect(try Data(contentsOf: asset) == label)
@@ -139,7 +83,7 @@ struct EditorWindowsGameExportTests {
         """.write(to: fixture.root.appendingPathComponent("Sources/Main.ada"), atomically: true, encoding: .utf8)
 
         let output = try await EditorWindowsGameExport.export(
-            project: project, at: fixture.root, to: fixture.output, studioExecutable: fixture.studioExecutable, steamworks: nil
+            project: project, at: fixture.root, to: fixture.output, studioExecutable: fixture.studioExecutable
         )
         let root = EditorWindowsGameExport.gameDirectory(in: output)
         let portable = try ProjectSystem.loadProject(at: root)
@@ -154,7 +98,7 @@ struct EditorWindowsGameExportTests {
         try EditorNativeExtensions.setEnabled(false, record: enabledScore, in: fixture.root)
         try Data("func gameValue() { return 42; }".utf8).write(to: fixture.root.appendingPathComponent("Sources/Main.ada"))
         _ = try await EditorWindowsGameExport.export(
-            project: project, at: fixture.root, to: fixture.output, studioExecutable: fixture.studioExecutable, steamworks: nil
+            project: project, at: fixture.root, to: fixture.output, studioExecutable: fixture.studioExecutable
         )
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent(EditorNativeExtensions.indexPath).path))
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("extensions/\(score.id)").path))
@@ -177,8 +121,7 @@ struct EditorWindowsGameExportTests {
             project: fixture.project,
             at: fixture.root,
             to: fixture.output,
-            studioExecutable: fixture.studioExecutable,
-            steamworks: nil
+            studioExecutable: fixture.studioExecutable
         )
         #expect(try Data(contentsOf: output.appendingPathComponent(path)) == notice)
     }
@@ -216,8 +159,7 @@ struct EditorWindowsGameExportTests {
             project: fixture.project,
             at: fixture.root,
             to: fixture.output,
-            studioExecutable: fixture.studioExecutable,
-            steamworks: nil
+            studioExecutable: fixture.studioExecutable
         )
         let relocated = fixture.directory.appendingPathComponent("Relocated")
         try files.moveItem(at: output, to: relocated)
@@ -229,7 +171,6 @@ struct EditorWindowsGameExportTests {
         #expect(!files.fileExists(atPath: root.appendingPathComponent(AdaScriptLibraryLock.relativePath).path))
     }
 
-    private enum FixtureError: Error, Equatable { case invalidLibrary }
 
     private struct Fixture {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("AdaWindowsExport-\(UUID().uuidString)")
@@ -238,7 +179,6 @@ struct EditorWindowsGameExportTests {
         var root: URL { directory.appendingPathComponent("Project") }
         var output: URL { directory.appendingPathComponent("Release") }
         var studioExecutable: URL { directory.appendingPathComponent("Studio/AdaEditor.exe") }
-        var steamLibrary: URL { directory.appendingPathComponent("SteamSDK/steam_api64.dll") }
 
         init() throws {
             let root = directory.appendingPathComponent("Project")
@@ -249,10 +189,10 @@ struct EditorWindowsGameExportTests {
             try FileManager.default.createDirectory(at: scene.deletingLastPathComponent(), withIntermediateDirectories: true)
             try SceneDocumentFormat.defaultSceneYAML(projectName: "ExportFixture").write(to: scene, atomically: true, encoding: .utf8)
             let studio = directory.appendingPathComponent("Studio")
-            for name in ["AdaEditor_AdaEditor.resources/Assets", "AdaEngine_AdaRender.resources", "BuildSDK", "ThirdPartyNotices", "../SteamSDK"] {
+            for name in ["AdaEditor_AdaEditor.resources/Assets", "AdaEngine_AdaRender.resources", "BuildSDK", "ThirdPartyNotices"] {
                 try FileManager.default.createDirectory(at: studio.appendingPathComponent(name).standardizedFileURL, withIntermediateDirectories: true)
             }
-            for name in ["AdaEditor.exe", "adastudio.exe", "swiftCore.dll", "steam_api64.dll", "steam_appid.txt", "LICENSE"] {
+            for name in ["AdaEditor.exe", "adastudio.exe", "swiftCore.dll", "LICENSE"] {
                 try Data(name.utf8).write(to: studio.appendingPathComponent(name))
             }
             try Data("{\"distribution\":\"standalone\",\"target\":\"x86_64-unknown-windows-msvc\"}".utf8).write(

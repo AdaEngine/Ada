@@ -17,7 +17,7 @@ class WindowPlayTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="Missing project ") as folder:
             missing = Path(folder) / "missing-project"
             player = subprocess.run(
-                [str(studio / "AdaEditor.exe"), "--ada-window-player", session, str(missing)],
+                [str(studio / "AdaEditor.exe"), "--ada-window-player", session, str(missing), "empty"],
                 cwd=studio, input=b"", capture_output=True, timeout=15)
         self.assertNotEqual(player.returncode, 0)
         prefix = f"AdaPlay/{session}/".encode()

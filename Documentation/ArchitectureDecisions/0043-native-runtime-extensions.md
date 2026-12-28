@@ -24,6 +24,19 @@ This decision extends the static-metadata model in
 independently distributed game-only ABI. The precompiled runtime preset and
 the native AdaUI factory contracts retain their existing roles.
 
+## Settings and ABI v2
+
+The plugin manifest can declare portable integer settings and local sources for
+private runtime dependencies. Studio renders the supported metadata and validates
+the assembled payload before approval. The editor snapshots portable settings
+and approved binaries for the player, and keeps authoring source paths local.
+
+Existing v1 DLLs keep the original interface. A v2 DLL receives a borrowed,
+package-scoped initialization context with validated values, private dependency
+paths, and the launch mode. The player supplies an isolated working directory
+for a Windows Play session with extensions. Vendor-specific setup and runtime
+behavior belong to the separately distributed plugin.
+
 ## Acceptance
 
 See the approved [native runtime extensions specification](../../specs/077-native-runtime-extensions/spec.md)

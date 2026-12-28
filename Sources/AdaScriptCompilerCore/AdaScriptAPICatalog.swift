@@ -12,7 +12,6 @@ public extension AdaScriptTypeEnvironment {
                 "Saves": .named("Saves"),
                 "SpriteAnchor": .named("SpriteAnchorFactory"),
                 "SpriteImageMode": .named("SpriteImageMode"),
-                "Steamworks": .named("Steamworks"),
                 "TileOrientation": .named("TileOrientation"),
                 "System": .named("System"),
                 "Tasks": .named("Tasks"),
@@ -34,11 +33,6 @@ public extension AdaScriptTypeEnvironment {
 
     private static let standardMembers: [String: [String: AdaScriptMemberType]] = [
         "Identifiers": members([method("uuid", parameters: [], returning: .string, detail: "uuid() -> String — fresh canonical lowercase UUID")]),
-        "Steamworks": members([
-            method("isAvailable", parameters: [], returning: .bool, detail: "Whether the Windows game is connected to Steam"),
-            method("unlockAchievement", parameters: [.string], returning: .string, detail: "Request an achievement by Steam API name and read its current status"),
-            method("achievementStatus", parameters: [.string], returning: .string, detail: "Read the status of an achievement request"),
-        ]),
         "Sprite": shaderComponentMembers,
         "Mesh3DComponent": shaderComponentMembers,
         "$AdaShaderGraph": members([

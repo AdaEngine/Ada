@@ -1,5 +1,6 @@
-# Windows acceptance
+# Validate the standalone package
 
-Build the native release ZIP from the public adapter sources. Inspect its version and contents. In Windows Studio, install through Native Extensions and the Store's local ZIP picker. Save an authorized test App ID and select the supported Valve SDK. Review and enable the native extension and verify copied projects and changed SDK bytes require approval.
-
-Run the achievement sample in Window Play and check the result and Steam client. Repeat with Steam closed. Export, verify the recorded Valve DLL bytes and launch through an authorized private Steam depot on a system without the developer SDK. Verify a fresh achievement there. Verify the published Tools listing through an anonymous download and compare the ZIP to the tested release.
+1. Build the v1 and v2 reference packages using `Tools/NativeExtensions/build_examples.py` in an x64 MSVC developer shell.
+2. Build the 1.0 ZIP and run the fixture suite from [AdaEngine/Steamworks](https://github.com/AdaEngine/Steamworks) using the AdaEngine ABI v2 header.
+3. In Windows Studio, install the ZIP, open **Configureâ€¦**, enter the game App ID and select the SDK folder. Review both DLLs and enable the package.
+4. Run the provided AdaScript example in Window Play and a relocated export. The fixture confirms the test flow without Steam. Use an authorized title and published achievement for the public release acceptance test.

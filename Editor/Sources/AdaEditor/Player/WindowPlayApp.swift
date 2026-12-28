@@ -15,48 +15,40 @@ struct WindowPlayApp: App {
         if let extensionError = error as? EditorNativeExtensions.Failure {
             return L10n.text(extensionError.message)
         }
-        if let steamworks = error as? EditorWindowsGameExportError {
-            return L10n.tr(steamworks.rawValue)
+        if let exportError = error as? EditorWindowsGameExportError {
+            return L10n.tr(exportError.rawValue)
         }
         return (error as? ProjectSystemError)?.message ?? error.localizedDescription
     }
 
     static func run(arguments: [String]) async throws {
-        guard arguments.count == 4, let id = UUID(uuidString: arguments[2]) else {
+        guard arguments.count == 5, let id = UUID(uuidString: arguments[2]) else {
             throw WindowPlayError(message: "Invalid Window Play session.")
         }
         let url = URL(fileURLWithPath: arguments[3], isDirectory: true)
         RuntimeLogStore.shared.setEnabled(true)
         EditorComponentRegistry.registerBuiltIns()
         let settings = try ProjectSystem.loadProject(at: url, fileManager: .default)
-        #if os(Windows)
-        let steamLaunch = EditorSteamworksGameLaunch.fromEnvironment(ProcessInfo.processInfo.environment)
-        let steamSDK = ProcessInfo.processInfo.environment[EditorSteamworksAddon.nativeSDKFolderEnvironmentKey]
-            .map { URL(fileURLWithPath: $0, isDirectory: true) }
-        let reservedLibraries = steamLaunch == nil ? [] : [EditorSteamworksGameLaunch.libraryName]
-        #else
-        let steamSDK: URL? = nil
-        let reservedLibraries: [String] = []
-        #endif
+        let source: URL
+        let payload: EditorNativeExtensions.Payload
+        switch arguments[4] {
+        case "empty":
+            source = url
+            payload = .init(entries: [], managedIDs: [])
+        case "snapshot":
+            source = EditorNativeExtensions.snapshotDirectory(for: id)
+            payload = try EditorNativeExtensions.payload(in: source, needsApproval: false)
+            guard !payload.entries.isEmpty else { throw WindowPlayError(message: "Window Play extension snapshot is missing.") }
+        default:
+            throw WindowPlayError(message: "Invalid Window Play extension selection.")
+        }
         let launch = try EditorNativeExtensions.Launch(
-            payload: EditorNativeExtensions.payload(in: url, needsApproval: true, steamSDK: steamSDK),
-            project: url,
+            payload: payload,
+            project: source,
             runtimeDirectory: Bundle.main.executableURL?.deletingLastPathComponent() ?? url,
-            snapshot: EditorNativeExtensions.snapshotDirectory(for: id),
-            reservedLibraries: reservedLibraries
+            mode: .windowPlay
         )
-        defer { launch.removeSnapshot() }
         let artifact = try await Self.prepareProject(settings, at: url, nativeExtensions: launch.declarations)
-        #if os(Windows)
-            if let appID = try EditorSteamworksGameLaunch.nativeAppID(
-                project: settings, hasNativePackage: launch.declarations.apis[EditorSteamworksAddon.nativeID] != nil
-            ) {
-                guard steamLaunch == nil else { throw EditorWindowsGameExportError.mixedSteamworks }
-                try EditorSteamworksGameLaunch.configureNativeContext(appID: appID)
-            }
-            let steamworks = steamLaunch?.start()
-            defer { steamworks?.shutdown() }
-        #endif
         let nativeExtensions = try launch.start()
         defer { nativeExtensions?.shutdown() }
         let player = WindowPlayHost(id: id, project: url, settings: settings, window: artifact.window, nativeExtensions: launch.declarations)
@@ -125,7 +117,7 @@ struct ExportedWindowsGameApp: App {
     private let title: String
     private let window: AdaProjectRuntimeWindow
 
-    static func run(distribution: URL, manifest: EditorWindowsGameExport.Manifest) async throws {
+    static func run(distribution: URL) async throws {
         let project = EditorWindowsGameExport.gameDirectory(in: distribution)
         let settings = try ProjectSystem.loadProject(at: project)
         EditorComponentRegistry.registerBuiltIns()
@@ -134,19 +126,7 @@ struct ExportedWindowsGameApp: App {
             project: project,
             runtimeDirectory: distribution
         )
-        defer { extensionLaunch.removeSnapshot() }
         let artifact = try await WindowPlayApp.prepareProject(settings, at: project, nativeExtensions: extensionLaunch.declarations)
-        if let appID = try EditorSteamworksGameLaunch.nativeAppID(
-            project: settings, hasNativePackage: extensionLaunch.declarations.apis[EditorSteamworksAddon.nativeID] != nil
-        ) {
-            guard manifest.steamAppID == nil else { throw EditorWindowsGameExportError.mixedSteamworks }
-            try EditorSteamworksGameLaunch.configureNativeContext(appID: appID)
-        }
-        let launch = manifest.steamAppID.map { appID in
-            EditorSteamworksGameLaunch(appID: appID, library: distribution.appendingPathComponent(EditorSteamworksGameLaunch.libraryName))
-        }
-        let steamworks = launch?.start()
-        defer { steamworks?.shutdown() }
         let nativeExtensions = try extensionLaunch.start()
         defer { nativeExtensions?.shutdown() }
         unsafe RenderEngine.presentationMode = .synchronizedLatest

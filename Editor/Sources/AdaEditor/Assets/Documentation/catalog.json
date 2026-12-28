@@ -1070,16 +1070,12 @@
       },
       {
         "kind": "text",
-        "text": "• Build & Export settings\n• Steamworks achievements\n• Native runtime extensions\n• Android export and run\n• Ada Studio Mobile for Android\n• Community publishing\n• Ada Studio VR",
+        "text": "• Build & Export settings\n• Native runtime extensions\n• Android export and run\n• Ada Studio Mobile for Android\n• Community publishing\n• Ada Studio VR",
         "level": 0,
         "links": [
           {
             "title": "Build & Export settings",
             "destination": "BuildExport"
-          },
-          {
-            "title": "Steamworks achievements",
-            "destination": "StudioSteamworks"
           },
           {
             "title": "Native runtime extensions",
@@ -7230,17 +7226,6 @@
     "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioBuildExport.md",
     "blocks": [
       {
-        "kind": "text",
-        "text": "For Windows AdaScript games that use Steam achievements, see Steamworks achievements.",
-        "level": 0,
-        "links": [
-          {
-            "title": "Steamworks achievements",
-            "destination": "StudioSteamworks"
-          }
-        ]
-      },
-      {
         "kind": "heading",
         "text": "Install or build for a headset",
         "level": 2,
@@ -7456,120 +7441,6 @@
     ]
   },
   {
-    "id": "StudioSteamworks",
-    "title": "Steamworks achievements",
-    "section": "Editor",
-    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioSteamworks.md",
-    "blocks": [
-      {
-        "kind": "text",
-        "text": "Add Steam achievements to a Windows x64 AdaScript game with Steamworks 1.0,\na native runtime extension for Ada Studio.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "heading",
-        "text": "Install and configure",
-        "level": 2,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "1\\. In **Ada Asset Store → Tools**, open **Steamworks** and choose **Download ZIP**.\n2\\. With the game project open, choose **Install local plugin ZIP** in the Store or\n   **Install Plugin ZIP** in **Project Settings → Native Extensions**.\n3\\. In **Steamworks**, enter your game's Steam App ID, choose the unpacked\n   SDK folder, and save project settings.\n4\\. In **Native Extensions**, review **Steamworks**, then choose\n   **Approve and Enable**. Review the package again after changing its DLL or SDK.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "Use a Steamworks SDK from Valve compatible\nwith client ABI 1.64. Studio looks for `redistributable_bin/win64/steam_api64.dll`\nunder the selected folder and checks the x64 library and required interfaces.\nThe SDK folder is saved on your computer. Each developer sets up their own copy.\nThe ZIP contains the Ada adapter, its API metadata, instructions and license.\nStudio resolves the Valve library from the SDK folder you select.",
-        "level": 0,
-        "links": [
-          {
-            "title": "Steamworks SDK from Valve",
-            "destination": "https://partner.steamgames.com/doc/sdk"
-          }
-        ]
-      },
-      {
-        "kind": "heading",
-        "text": "Give an achievement",
-        "level": 2,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "Create and publish an achievement in your game's Steamworks settings. Give it the\nAPI name `FIRST_CRYSTALS` or change the following code to match your own achievement.\nCopy the achievement example\ninto your AdaScript sources. In\n**Project Settings → Input Bindings**, add an action named `SteamworksCollect`\nand bind it to a key such as K. Start Window Play and press the key three times\nwhile the game window has focus. Stop the game and check **Output** for the\ncrystal count, goal completion and achievement status. Windows can buffer script\noutput until the game process exits.",
-        "level": 0,
-        "links": [
-          {
-            "title": "achievement example",
-            "destination": "https://github.com/AdaEngine/Steamworks"
-          }
-        ]
-      },
-      {
-        "kind": "text",
-        "text": "The example's update system calls these functions when the player completes the goal\nand on subsequent updates. Use the same functions with your own gameplay goal.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "code",
-        "text": "import { SteamAchievements as Steamworks } from \"@adaengine.steamworks/api.ada\";\n\nfunc awardFirstCrystals() {\n    return Steamworks.unlockAchievement(\"FIRST_CRYSTALS\");\n}\n\nfunc firstCrystalsStatus() {\n    return Steamworks.achievementStatus(\"FIRST_CRYSTALS\");\n}",
-        "language": "adascript",
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "`Steamworks.isAvailable()` checks whether Steamworks is active. An achievement\nreturns `idle` before a request while the integration is available, `pending`\nwhile Steam processes it, `confirmed` after Steam confirms it, and `failed` if\nthe request fails. An inactive integration returns `unavailable`. Keep the game\ngoal independent of the result, so the player can finish it while Steam is closed.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "heading",
-        "text": "Try it in Window Play",
-        "level": 2,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "Open the Steam client with an account that can access your game's App ID. Use\n**Window Play** in Ada Studio, then complete the goal and check the achievement in\nSteam. Studio reports the game session's Steamworks status in **Output**. If the\nSDK is ready but Steam reports an initialization error, check the Steam client,\naccount access and the App ID, then start a new Window Play session.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "heading",
-        "text": "Export the game for Steam",
-        "level": 2,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "In standalone Windows Studio, choose **Build → Export AdaScript to Windows…**.\nA Steamworks-enabled export carries the required x64 Steam DLL in the\nextension's runtime folder.\nSend the resulting player folder to a test depot and launch it through Steam using\nthe game's App ID.\nThe release gets its session from Steam. The developer's SDK installation and\nlocal launch files stay on the development machine.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "For a regular Windows build, disable Steamworks in **Native Extensions** and\nremove its imports or exclude the Steam-specific scripts in that build's file\nselection. This release covers Windows x64 AdaScript Window Play and Windows\nnative game exports.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "heading",
-        "text": "Migrate a preview project",
-        "level": 2,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "Install the Steamworks 1.0 native extension ZIP. Disable the preview using its\nSteamworks settings toggle and save. Your existing App ID and SDK selection\nare available when you review and enable the native extension. Add the import\nshown above to every AdaScript file that calls Steamworks. The two integrations\nuse a single Steam session, so only one can be enabled in a game project.",
-        "level": 0,
-        "links": []
-      }
-    ]
-  },
-  {
     "id": "NativeRuntimeExtensions",
     "title": "Native runtime extensions",
     "section": "Editor",
@@ -7589,13 +7460,13 @@
       },
       {
         "kind": "text",
-        "text": "1\\. Open a Windows x64 AdaScript game in Ada Studio.\n2\\. Open **Project → Project Settings**. Under **Native Extensions**, choose **Install Plugin ZIP**.\n3\\. Use the switch to enable the package. Review its name, version and DLL, then\n   choose **Approve and Enable** if you trust the publisher.\n4\\. Start **Window Play**. Add the package import to gameplay code, then call a\n   method on the imported namespace.",
+        "text": "1\\. Open a Windows x64 AdaScript game in Ada Studio.\n2\\. Open **Project → Project Settings**. Under **Native Extensions**, choose **Install Plugin ZIP**.\n3\\. If the package shows **Configure…**, enter its project values, select the files\n   or folders it requires, and save. These fields come from the package manifest.\n4\\. Use the switch to enable the package. Review its version and runtime files,\n   then choose **Approve and Enable** if you trust the publisher.\n5\\. Start **Window Play**. Add the package import to gameplay code, then call a\n   method on the imported namespace.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
-        "text": "The installed files are stored under `extensions/<package-id>/`. The project\nkeeps the selected package version and activation. Approval belongs to this project\non this computer. Review an update or a package from a copied project before running\nor exporting its native code. Native DLLs execute with the game process's permissions.",
+        "text": "The installed files are stored under `extensions/<package-id>/`. The project\nkeeps the package version, its portable settings and activation. Local file or\nfolder selections stay on the author's machine. Approval belongs to this project\non this computer. Review an update or a package from a copied project before running\nor exporting its native code. Native DLLs execute with the game process's permissions.",
         "level": 0,
         "links": []
       },
@@ -7619,7 +7490,7 @@
       },
       {
         "kind": "text",
-        "text": "Install and approve both ZIPs. Copy `Tools/NativeExtensions/NativeExtensionExample.ada`\ninto the game's AdaScript sources. In code, the two packages can expose the same\nmethod name through their separate namespaces.",
+        "text": "Install and approve the score-tools and dialogue-tools ZIPs. Copy `Tools/NativeExtensions/NativeExtensionExample.ada`\ninto the game's AdaScript sources. In code, the two packages can expose the same\nmethod name through their separate namespaces.",
         "level": 0,
         "links": []
       },
@@ -7632,6 +7503,12 @@
       {
         "kind": "text",
         "text": "The example's startup system prints `SCORE=15` and `DIALOGUE=Hello, Ada`.\nStop the game to flush Windows script output if necessary. Studio completes\nthe declared methods and checks their argument types from the API descriptions.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To exercise configuration, install `configured-tools.zip`, open **Configure…**,\nand enter a bonus and initial limit from 1 to 100. Put the generated `score-support.dll` in a\n`bin` folder, select that folder's parent and save. Review the dependency and approve.\nImport `ConfiguredTools` from `@example.configured-tools/api.ada` and call\n`ConfiguredTools.value(5)`. A configured bonus of 17 yields 22.",
         "level": 0,
         "links": []
       },
@@ -7655,12 +7532,12 @@
       },
       {
         "kind": "text",
-        "text": "Steamworks 1.0 uses this installation and review flow. For SDK setup,\nachievements and Windows exports, see Steamworks achievements.",
+        "text": "Steamworks for Ada Studio is a\nseparately built package that uses the same settings, approval and export workflow.",
         "level": 0,
         "links": [
           {
-            "title": "Steamworks achievements",
-            "destination": "StudioSteamworks"
+            "title": "Steamworks for Ada Studio",
+            "destination": "https://github.com/AdaEngine/Steamworks"
           }
         ]
       },
@@ -7672,7 +7549,7 @@
       },
       {
         "kind": "text",
-        "text": "Use `Tools/NativeExtensions/README.md` and the C ABI header in\n`Sources/CAdaNativeExtension/include/AdaNativeExtension.h`. A package\ndeclares its ID and version in `native-extension.json`, describes an AdaScript\nnamespace and its functions in a separate JSON file, and supplies its Windows\nDLL and declared private dependencies in `bin/windows-x64/`. List any further\nprivate DLLs those dependencies use in the same manifest.\nBuild the DLL with the `ada_plugin_init_v1` export, then run `package_extension.py`\nto build the ZIP.",
+        "text": "Use `Tools/NativeExtensions/README.md` and the C ABI header in\n`Sources/CAdaNativeExtension/include/AdaNativeExtension.h`. A package\ndeclares its ID and version in `native-extension.json`, describes an AdaScript\nnamespace and its functions in a separate JSON file, and supplies its Windows\nDLL and declared private dependencies in `bin/windows-x64/`. List any further\nprivate DLLs those dependencies use in the same manifest.\nA basic DLL exports `ada_plugin_init_v1`. A package that declares integer\nsettings or developer-supplied DLLs exports `ada_plugin_init_v2` and receives the\nvalidated launch context. Run `package_extension.py` to build the ZIP.",
         "level": 0,
         "links": []
       }
@@ -8696,17 +8573,6 @@
           {
             "title": "External Asset Library walkthrough",
             "destination": "EditorGuide"
-          }
-        ]
-      },
-      {
-        "kind": "text",
-        "text": "The Steamworks ZIP uses the same installer and adds a game integration under\n**Project Settings → Project → Steamworks**. See Steamworks achievements for setup.",
-        "level": 0,
-        "links": [
-          {
-            "title": "Steamworks achievements",
-            "destination": "StudioSteamworks"
           }
         ]
       },

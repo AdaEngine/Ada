@@ -38,15 +38,9 @@ enum EditorStudioPluginInstaller {
                 regularFilesOnly: true,
                 permits: {
                     $0 == EditorStudioPluginManifest.filename || EditorStudioPluginManifest.sourceLayout(of: $0) != nil
-                        || EditorSteamworksAddon.permits($0)
                 }
             )
         } catch { throw failure }
-        if files.contains(where: { $0.path == EditorSteamworksAddon.manifestName }) {
-            return try EditorSteamworksAddon.install(
-                files, in: project, requiresExisting: requiresExisting, expectedVersion: expectedVersion, storeAsset: storeAsset
-            )
-        }
         guard let manifestFile = files.first(where: { $0.path == EditorStudioPluginManifest.filename }) else { throw failure }
         let manifest = try EditorStudioPluginManifest.decode(manifestFile.data)
         guard manifest.view == nil else { throw EditorStudioPluginManifest.Failure.platform }

@@ -1,7 +1,6 @@
 #if os(Windows)
 import AdaEngine
 import AdaScriptCompilerCore
-import WinSDK
 #endif
 import Foundation
 
@@ -11,121 +10,23 @@ enum EditorWindowsGameExportError: String, LocalizedError {
     case invalidOutput = "Choose an export location outside the project contents."
     case unmanagedOutput = "This folder is not a Windows game export. Choose a different export location."
     case invalidGameFile = "A game file is outside the project or uses a symbolic link."
-    case steamFileInAssets = "Remove Steam SDK files from the game assets before exporting."
     case incompatibleGame = "This Windows game export is incomplete or was built with an incompatible player."
-    case unsupportedPlatform = "Steamworks requires a Windows x64 export. Disable Steamworks to export to this platform."
-    case missingAddon = "Install the Steamworks plugin from Ada Asset Store."
-    case missingAppID = "Enter a Steam App ID in the Steamworks runtime settings."
-    case changedSteamworks = "The Steamworks configuration changed. Save it and export again."
-    case mixedSteamworks = "Disable the legacy Steamworks addon before enabling the native extension."
 
     var errorDescription: String? { rawValue }
 
-    static func validateOtherPlatform(project: AdaProject, at root: URL) async throws {
+    static func validateOtherPlatform(at root: URL) async throws {
         if try EditorNativeExtensions.hasEnabled(in: root) {
             let message = await L10n.text(EditorNativeExtensions.Failure.unsupported.message)
-            throw EditorPreviewBuildFailure(message: message)
-        }
-        if project.build.system.isAdaScript && project.runtime.plugins.settings.steamworks.enabled {
-            let message = await L10n.tr(Self.unsupportedPlatform.rawValue)
             throw EditorPreviewBuildFailure(message: message)
         }
     }
 }
 
 #if os(Windows)
-struct EditorSteamworksGameLaunch: Sendable {
-    static let developerAppIDFile = "steam_appid.txt"
-    static let libraryName = "steam_api64.dll"
-    static let appIDEnvironmentKey = "ADA_PLAY_STEAM_APP_ID"
-    static let libraryEnvironmentKey = "ADA_PLAY_STEAM_LIBRARY"
-
-    let appID: UInt32
-    let library: URL
-
-    @MainActor
-    static func resolve(project: AdaProject, at root: URL) throws -> Self? {
-        let settings = project.runtime.plugins.settings.steamworks
-        guard settings.enabled else {
-            return nil
-        }
-        guard try !EditorNativeExtensions.isSteamworksEnabled(in: root) else {
-            throw EditorWindowsGameExportError.mixedSteamworks
-        }
-        guard try EditorSteamworksAddon.installed(in: root) != nil else {
-            throw EditorWindowsGameExportError.missingAddon
-        }
-        guard let appID = settings.appID, appID > 0 else { throw EditorWindowsGameExportError.missingAppID }
-        return Self(appID: appID, library: try EditorSteamworksAddon.sdkLibrary(in: root))
-    }
-
-    static func fromEnvironment(_ environment: [String: String]) -> Self? {
-        guard let rawID = environment[appIDEnvironmentKey], let appID = UInt32(rawID), appID > 0,
-              let libraryPath = environment[libraryEnvironmentKey] else { return nil }
-        return Self(appID: appID, library: URL(fileURLWithPath: libraryPath))
-    }
-
-    func developerDirectory() throws -> URL {
-        try Self.developerDirectory(appID: appID)
-    }
-
-    static func developerDirectory(appID: UInt32) throws -> URL {
-        let files = FileManager.default
-        let directory = files.temporaryDirectory.appendingPathComponent("AdaWindowPlay-\(UUID().uuidString)")
-        try files.createDirectory(at: directory, withIntermediateDirectories: false)
-        do {
-            try Data(String(appID).utf8).write(to: directory.appendingPathComponent(Self.developerAppIDFile), options: .withoutOverwriting)
-            return directory
-        } catch {
-            try? files.removeItem(at: directory)
-            throw error
-        }
-    }
-
-    static func nativeAppID(project: AdaProject, hasNativePackage: Bool) throws -> UInt32? {
-        guard hasNativePackage else {
-            return nil
-        }
-        let configuration = project.runtime.plugins.settings.steamworks
-        guard !configuration.enabled else { throw EditorWindowsGameExportError.mixedSteamworks }
-        guard let appID = configuration.appID, appID > 0 else { throw EditorWindowsGameExportError.missingAppID }
-        return appID
-    }
-
-    static func configureNativeContext(appID: UInt32) throws {
-        let name = Array(EditorSteamworksAddon.nativeAppIDEnvironmentKey.utf16) + [0]
-        let value = Array(String(appID).utf16) + [0]
-        let configured = unsafe name.withUnsafeBufferPointer { key in
-            unsafe value.withUnsafeBufferPointer { value in
-                unsafe SetEnvironmentVariableW(key.baseAddress, value.baseAddress)
-            }
-        }
-        guard configured else { throw EditorWindowsGameExportError.changedSteamworks }
-    }
-
-    @MainActor
-    func start() -> AdaScriptSteamworksSession? {
-        do {
-            let session = try AdaScriptSteamworksSession.start(appID: appID, libraryURL: library)
-            writeLog(L10n.tr("Steamworks is available."))
-            return session
-        } catch {
-            writeLog(L10n.tr("Steamworks is unavailable."))
-            writeLog(L10n.tr(error.localizedDescription))
-            return nil
-        }
-    }
-
-    private func writeLog(_ message: String) {
-        try? FileHandle.standardError.write(contentsOf: Data((message + "\n").utf8))
-    }
-}
-
 /// Packages the game-only role of the installed Windows player with a portable AdaScript project.
 actor EditorWindowsGameExport {
     struct Manifest: Codable, Sendable {
         var version = 1
-        let steamAppID: UInt32?
     }
 
     private struct StudioRelease: Decodable {
@@ -149,44 +50,18 @@ actor EditorWindowsGameExport {
         let values = try markerURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
         guard values.isRegularFile == true, values.isSymbolicLink != true, let size = values.fileSize, size <= 1024,
               let manifest = try? JSONDecoder().decode(Manifest.self, from: Data(contentsOf: markerURL)),
-              manifest.version == 1, manifest.steamAppID != 0 else {
+              manifest.version == 1 else {
             throw EditorWindowsGameExportError.incompatibleGame
         }
         return manifest
     }
 
-    static func export(
-        project: AdaProject,
-        at root: URL,
-        to output: URL,
-        studioExecutable: URL,
-        steamworks: EditorSteamworksGameLaunch?,
-        validateSteamLibrary: @Sendable (URL) throws -> Void = { try AdaScriptSteamworksSession.validateLibrary(at: $0) }
-    ) async throws -> URL {
-        try await packager.stageAndPublish(
-            project: project,
-            at: root,
-            to: output,
-            studioExecutable: studioExecutable,
-            steamworks: steamworks,
-            validateSteamLibrary: validateSteamLibrary
-        )
+    static func export(project: AdaProject, at root: URL, to output: URL, studioExecutable: URL) async throws -> URL {
+        try await packager.stageAndPublish(project: project, at: root, to: output, studioExecutable: studioExecutable)
     }
 
-    private func stageAndPublish(
-        project: AdaProject,
-        at root: URL,
-        to output: URL,
-        studioExecutable: URL,
-        steamworks: EditorSteamworksGameLaunch?,
-        validateSteamLibrary: @Sendable (URL) throws -> Void
-    ) throws -> URL {
+    private func stageAndPublish(project: AdaProject, at root: URL, to output: URL, studioExecutable: URL) throws -> URL {
         guard project.build.system.isAdaScript else { throw EditorWindowsGameExportError.requiresAdaScript }
-        let expectedAppID = project.runtime.plugins.settings.steamworks.appID
-        let steamEnabled = project.runtime.plugins.settings.steamworks.enabled
-        guard steamEnabled == (steamworks != nil), steamworks == nil || steamworks?.appID == expectedAppID else {
-            throw EditorWindowsGameExportError.changedSteamworks
-        }
 
         let files = FileManager.default
         let root = root.resolvingSymlinksInPath().standardizedFileURL
@@ -203,9 +78,6 @@ actor EditorWindowsGameExport {
         }
         try ProjectSystem.validateRunCompatibility(of: project, at: root, destination: .windows)
         let extensions = try EditorNativeExtensions.payload(in: root, needsApproval: true)
-        _ = try EditorSteamworksGameLaunch.nativeAppID(
-            project: project, hasNativePackage: extensions.declarations.apis[EditorSteamworksAddon.nativeID] != nil
-        )
         let artifact = try EditorAdaScriptProjectBuilder().prepare(project: project, at: root, nativeExtensions: extensions.declarations)
         try Self.verifyStudio(studioExecutable)
         try Task.checkCancellation()
@@ -218,8 +90,7 @@ actor EditorWindowsGameExport {
         defer { try? files.removeItem(at: stage) }
         try Self.copyRuntime(from: studioExecutable, to: stage)
         let game = Self.gameDirectory(in: stage)
-        var runtimeNames = try files.contentsOfDirectory(atPath: stage.path)
-        if steamworks != nil { runtimeNames.append(EditorSteamworksGameLaunch.libraryName) }
+        let runtimeNames = try files.contentsOfDirectory(atPath: stage.path)
         try EditorNativeExtensions.checkRuntimeFilenames(extensions, runtimeNames: runtimeNames)
         let nativePackages = extensions.managedIDs.map {
             root.appendingPathComponent(EditorNativeExtensions.directoryName).appendingPathComponent($0, isDirectory: true)
@@ -231,12 +102,7 @@ actor EditorWindowsGameExport {
         _ = try extensions.stage(in: game)
         let stagedProject = try ProjectSystem.loadProject(at: game)
         _ = try EditorAdaScriptProjectBuilder().prepare(project: stagedProject, at: game)
-        if let steamworks {
-            let stagedLibrary = stage.appendingPathComponent(EditorSteamworksGameLaunch.libraryName)
-            try files.copyItem(at: steamworks.library, to: stagedLibrary)
-            try validateSteamLibrary(stagedLibrary)
-        }
-        try JSONEncoder().encode(Manifest(steamAppID: steamworks?.appID)).write(to: stage.appendingPathComponent(Self.marker))
+        try JSONEncoder().encode(Manifest()).write(to: stage.appendingPathComponent(Self.marker))
         try Task.checkCancellation()
         try Self.publish(stage, at: destination)
         return destination
@@ -261,7 +127,7 @@ actor EditorWindowsGameExport {
         let runtimeRoot = executable.deletingLastPathComponent()
         try files.copyItem(at: executable, to: stage.appendingPathComponent(executableName))
         let children = try files.contentsOfDirectory(at: runtimeRoot, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
-        for file in children where !isSteamSDKFile(file) {
+        for file in children {
             try Task.checkCancellation()
             let name = file.lastPathComponent
             if file.pathExtension.lowercased() == "dll" || name == "LICENSE" {
@@ -333,7 +199,6 @@ actor EditorWindowsGameExport {
         let values = try source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
         guard contains(source, in: root.standardizedFileURL), source.resolvingSymlinksInPath() == source,
               values.isRegularFile == true, values.isSymbolicLink != true else { throw EditorWindowsGameExportError.invalidGameFile }
-        guard !isSteamSDKFile(source) else { throw EditorWindowsGameExportError.steamFileInAssets }
         try FileManager.default.copyItem(at: source, to: destination)
     }
 
@@ -369,11 +234,6 @@ actor EditorWindowsGameExport {
 
     private static func contains(_ url: URL, in root: URL) -> Bool {
         url.pathComponents.map { $0.lowercased() }.starts(with: root.pathComponents.map { $0.lowercased() })
-    }
-
-    private static func isSteamSDKFile(_ url: URL) -> Bool {
-        let name = url.lastPathComponent.lowercased()
-        return name.hasPrefix("steam_api") || name == EditorSteamworksGameLaunch.developerAppIDFile
     }
 
     private static func publish(_ stage: URL, at output: URL) throws {

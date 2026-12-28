@@ -16,9 +16,6 @@ for its workbench file in the manifest. Studio also accepts legacy flat ZIPs on 
 platforms they declare.
 See the [External Asset Library walkthrough](doc:StudioGuide#Asset-Store).
 
-The Steamworks ZIP uses the same installer and adds a game integration under
-**Project Settings → Project → Steamworks**. See <doc:StudioSteamworks> for setup.
-
 ## Choose a tool launcher
 
 On Windows, Linux, and macOS, declare a primary `placement` in the AdaScript `@tool`
