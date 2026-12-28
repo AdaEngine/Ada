@@ -281,6 +281,32 @@ struct MobileEditorWorkspaceView: View {
         }
     }
 }
+struct MobileEditorLocalDestination: View {
+    @Environment(\.theme) private var theme
+    var compact = false
+
+    var body: some View {
+        DropDown(
+            selection: .constant("local"),
+            options: [.init(label: L10n.tr("This device"), value: "local")],
+            identifier: "AdaEditor.Mobile.RunDestination"
+        ) {
+            HStack(spacing: 4) {
+                Text("\u{E324}").font(AdaEditorMaterialSymbolFont.font(size: 19))
+                if !compact {
+                    Text(L10n.tr("This device")).font(MobileEditorFont.font(size: 12)).lineLimit(1)
+                }
+                Text("\u{E5CF}").font(AdaEditorMaterialSymbolFont.font(size: 14))
+            }
+            .foregroundColor(theme.editorColors.text)
+            .padding(.horizontal, compact ? 3 : 8)
+            .frame(minWidth: 44, minHeight: 44)
+            .background(RoundedRectangleShape(cornerRadius: 8).fill(theme.editorColors.surface))
+        }
+        .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
+        .accessibilityLabel(L10n.tr("Run Destination"))
+    }
+}
 
 struct MobileEditorBuildScreen: View {
     @Environment(\.theme) private var theme

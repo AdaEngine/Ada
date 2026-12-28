@@ -358,7 +358,16 @@ openings in a 3D scene.
 
 ## Build and run
 
-Choose **Build > Build Project** to build the project. **Build > Run** runs the active scene inside the editor when a scene is selected; otherwise it runs the selected target. **Build > Stop** stops the current operation. Build Output and Problems show progress and diagnostics.
+Choose **Build > Build Project** to build the project. Use **Play** in the
+toolbar to run the selected target. The separate **Scene Play** command tests
+the open scene inside Studio where available. **Build > Stop** stops the
+current operation. Build Output and Problems show progress and diagnostics.
+
+Use **Run Destination** beside **Play** to choose where the current build runs.
+On a phone or tablet, open an AdaScript sample, choose **This device**, and tap
+**Play** to open its local preview. In Studio Web, select **This browser** and
+choose **Run**. For connected devices, simulators, and setup instructions, see
+[Build & Export](doc:StudioBuildExport).
 
 ## Settings
 

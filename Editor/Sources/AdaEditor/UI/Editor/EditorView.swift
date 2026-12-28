@@ -116,6 +116,8 @@ struct EditorWindowContentView: View {
     @State private var viewModel: EditorViewModel
     @State private var projectSwitcher: EditorProjectSwitcherViewModel
     @State private var isRunDestinationMenuPresented = false
+    @State private var restoreRunDestinationFocus: (@MainActor () -> Void)?
+    @Environment(\.viewProxy) private var viewProxy
     @Environment(\.theme) private var theme
 
     init(project: EditorProjectReference?, viewModel: EditorViewModel? = nil, usesNativeOrnaments: Bool = false) {
@@ -228,24 +230,8 @@ struct EditorWindowContentView: View {
                 }
             }
             .overlay(anchor: .topTrailing) {
-                EditorRunDestinationOverlay(
-                    isPresented: isRunDestinationMenuPresented,
-                    selectedDestination: viewModel.selectedRunDestination,
-                    toolbarHeight: metrics.topToolbarHeight,
-                    onDismiss: { isRunDestinationMenuPresented = false },
-                    onSelect: viewModel.selectRunDestination,
-                    androidTargets: viewModel.androidTargets,
-                    selectedAndroidTargetID: viewModel.selectedAndroidTargetID,
-                    androidStatus: viewModel.androidStatus,
-                    onSelectAndroid: viewModel.selectAndroidTarget,
-                    onRefreshAndroid: viewModel.refreshAndroidTargets,
-                    canInstallAPK: viewModel.canInstallAPK,
-                    onInstallAPK: viewModel.installAndroidAPK,
-                    onOpenXRSettings: { viewModel.presentSettings(.project, page: EditorSettingsPage.openXR) },
-                    onAndroidSettings: { viewModel.presentSettings(.buildExport, page: "ANDROID") },
-                    editor: viewModel
-                )
-                .environment(\.metrics, metrics)
+                runDestinationOverlay(toolbarHeight: metrics.topToolbarHeight)
+                    .environment(\.metrics, metrics)
             }
             #if os(macOS) || os(Windows)
             .overlay(anchor: .topTrailing) {
@@ -289,6 +275,49 @@ struct EditorWindowContentView: View {
         }
     }
 
+    private func runDestinationOverlay(toolbarHeight: Float) -> EditorRunDestinationOverlay {
+        let refresh: (() -> Void)?
+        let settings: (() -> Void)?
+        if viewModel.supportsAndroidDestinations {
+            refresh = { viewModel.refreshAndroidTargets() }
+            settings = { viewModel.presentSettings(.buildExport, page: "ANDROID") }
+        } else {
+            refresh = nil
+            settings = nil
+        }
+        return EditorRunDestinationOverlay(
+            isPresented: isRunDestinationMenuPresented,
+            selectedDestination: viewModel.selectedRunDestination,
+            toolbarHeight: toolbarHeight,
+            onDismiss: dismissRunDestinationMenu,
+            onSelect: viewModel.selectRunDestination,
+            androidTargets: viewModel.availableAndSelectedAndroidTargets,
+            selectedAndroidTargetID: viewModel.selectedAndroidTargetID,
+            androidStatus: viewModel.androidStatus,
+            onSelectAndroid: viewModel.selectAndroidTarget,
+            onRefreshAndroid: refresh,
+            canInstallAPK: viewModel.canInstallAPK,
+            onInstallAPK: androidAPKAction,
+            onOpenXRSettings: openXRSettingsAction,
+            onAndroidSettings: settings,
+            editor: viewModel
+        )
+    }
+
+    private var androidAPKAction: (() -> Void)? {
+        #if os(macOS) || os(Windows)
+        if viewModel.supportsAndroidDestinations {
+            return { viewModel.installAndroidAPK() }
+        }
+        #endif
+        return nil
+    }
+
+    private var openXRSettingsAction: (() -> Void)? {
+        guard viewModel.supportsAndroidDestinations else { return nil }
+        return { viewModel.presentSettings(.project, page: EditorSettingsPage.openXR) }
+    }
+
     private var sessionPanelAction: (() -> Void)? {
         #if os(macOS) || os(Windows)
         return {
@@ -309,17 +338,32 @@ struct EditorWindowContentView: View {
     }
 
     private func toggleRunDestinationMenu() {
-        #if os(macOS) && canImport(GravityAOT)
-        if viewModel.supportsAppleDestinations && !isRunDestinationMenuPresented {
-            guard viewModel.canChangeBuildTarget else {
-                return
-            }
-            viewModel.appleDestinations.refresh()
+        guard viewModel.project != nil else {
+            return
         }
+        if isRunDestinationMenuPresented {
+            dismissRunDestinationMenu()
+            return
+        }
+        restoreRunDestinationFocus = viewProxy.captureFocusRestoration()
+        if viewModel.supportsAndroidDestinations { viewModel.refreshAndroidTargets() }
+        #if os(macOS) && canImport(GravityAOT)
+        if viewModel.supportsAppleDestinations { viewModel.appleDestinations.refresh() }
         #endif
         projectSwitcher.dismiss()
         viewModel.buildTargets.isMenuPresented = false
-        isRunDestinationMenuPresented.toggle()
+        isRunDestinationMenuPresented = true
+    }
+
+    private func dismissRunDestinationMenu() {
+        isRunDestinationMenuPresented = false
+        if let restore = restoreRunDestinationFocus {
+            restoreRunDestinationFocus = nil
+            Task { @MainActor in
+                await Task.yield()
+                if !isRunDestinationMenuPresented { restore() }
+            }
+        }
     }
 
     var body: some View {
@@ -378,6 +422,29 @@ struct EditorWindowContentView: View {
                 EditorAddComponentDialog(viewModel: viewModel.inspectorSidebar)
             }
             #if os(iOS)
+                .fullScreenCover(
+                    isPresented: Binding(
+                        get: { viewModel.embeddedProjectPlay != nil },
+                        set: { if !$0 { viewModel.stopEmbeddedProjectPlay() } }
+                    )
+                ) {
+                    VStack(spacing: 0) {
+                        HStack {
+                            Text(viewModel.project?.name ?? L10n.tr("Play"))
+                                .font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                            Spacer()
+                            Button(action: viewModel.stopEmbeddedProjectPlay) {
+                                Text(L10n.tr("Stop")).padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44)
+                            }
+                            .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
+                            .accessibilityIdentifier("AdaEditor.EmbeddedProjectPlay.Stop")
+                        }
+                        .padding(.horizontal, 12)
+                        viewModel.embeddedProjectPlay?.view
+                    }
+                    .foregroundColor(theme.editorColors.text)
+                    .background(theme.editorColors.background)
+                }
                 .fullScreenCover(item: viewModel.settingsPresentationBinding) { section in
                     EditorSettingsWindowView(
                         viewModel: EditorSettingsWindowViewModel(
@@ -538,6 +605,9 @@ struct EditorWindowContentView: View {
                 viewModel.workbench.resetCodeFontSize()
             },
         ]
+        if isRunDestinationMenuPresented {
+            shortcuts.append(KeyboardShortcutAction(.escape, exactModifiers: true, action: dismissRunDestinationMenu))
+        }
         #if os(macOS) || os(Windows) || os(Linux)
             shortcuts += [
                 EditorWorkspaceShortcut.projectPicker.action(toggleProjectPicker),

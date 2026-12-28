@@ -570,6 +570,9 @@ struct MobileEditorRootView: View {
                 .accessibilityLabel(L10n.text("Project settings"))
                 .accessibilityIdentifier("AdaEditor.Mobile.WorkspaceSettings")
             }
+            if !isPromptPresented, !isVoicePresented {
+                MobileEditorLocalDestination(compact: true)
+            }
             if navigationBarControlsAxis == .vertical, !isPromptPresented, !isVoicePresented {
                 Button {
                     requestPlay(for: id)

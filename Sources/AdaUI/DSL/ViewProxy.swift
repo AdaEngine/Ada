@@ -72,6 +72,23 @@ public struct ViewProxy: Hashable, @unchecked Sendable {
         }
     }
 
+    /// Captures the current control so a temporary popup can return keyboard focus on dismissal.
+    @_spi(AdaEngine)
+    @MainActor
+    public func captureFocusRestoration() -> @MainActor () -> Void {
+        guard let owner = (target as? ViewNode)?.owner,
+              let container = owner.containerView as? any FocusedInputContainer,
+              let focused = container.focusManager.focusedNode else {
+            return {}
+        }
+        return { [weak owner, weak focused] in
+            guard let owner, let focused, focused.owner === owner, focused.canBecomeFocused else {
+                return
+            }
+            owner.requestFocus(for: focused)
+        }
+    }
+
     /// Brings this view into its nearest scroll viewport with minimal movement.
     @_spi(AdaEngine)
     @MainActor

@@ -32,6 +32,10 @@ appropriate, then choose **Retry loading**. If an update fails after a successfu
 launch, the last frame remains visible. The system preference for reduced motion
 keeps the island still.
 
+Beside **Run**, open **Run Destination** and select **This browser**. That is
+the Preview destination in both browser workspaces. Choose **Run** to start a
+playable sample in the embedded Player. Choose **Stop** to return to editing.
+
 ## Playground entry point
 
 The DOM WebUI now starts with the Playground library. Its rail has Games, Create,

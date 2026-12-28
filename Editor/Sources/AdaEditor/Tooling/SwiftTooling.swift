@@ -523,7 +523,11 @@ enum EditorRunDestination: String, CaseIterable, Equatable, Sendable {
         #elseif os(Windows)
         [.windows, .web, .android, .player]
         #elseif os(Linux)
-        [.linux]
+        [.linux, .android]
+        #elseif os(iOS)
+        [.iPadOS, .player]
+        #elseif os(visionOS)
+        [.visionOS, .player]
         #elseif !canImport(Network)
         allCases.filter { $0 != .android && $0 != .player && $0 != .windows && $0 != .linux }
         #else
@@ -539,6 +543,38 @@ enum EditorRunDestination: String, CaseIterable, Equatable, Sendable {
         #else
             availableCases.filter { $0 != .visionOS }
         #endif
+    }
+
+    static var local: Self {
+        #if os(Windows)
+        .windows
+        #elseif os(Linux)
+        .linux
+        #elseif os(iOS)
+        .iPadOS
+        #elseif os(visionOS)
+        .visionOS
+        #else
+        .macOS
+        #endif
+    }
+
+    var pickerSymbol: String {
+        switch self {
+        case .iPadOS, .visionOS: "\u{E325}"
+        case .web: "\u{E894}"
+        case .android: "\u{E324}"
+        default: "\u{E30C}"
+        }
+    }
+
+    @MainActor var pickerLabel: String {
+        switch self {
+        case .macOS: L10n.tr("This Mac")
+        case .windows: L10n.tr("This PC")
+        case .iPadOS, .visionOS: self == Self.local ? L10n.tr("This device") : rawValue
+        default: rawValue
+        }
     }
 }
 

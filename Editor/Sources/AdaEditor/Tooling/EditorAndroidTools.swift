@@ -19,6 +19,12 @@ struct EditorAndroidTarget: Identifiable, Equatable, Sendable {
 
   var isAvailable: Bool { state == "device" || avd != nil }
   var title: String { name + (serial == nil ? " · Start emulator" : " · " + state) }
+
+  func connected(at serial: String, avd: String? = nil) -> Self {
+    let profile = avd ?? self.avd
+    let identity = profile.map { "avd:" + $0 + ":" + serial } ?? id
+    return Self(id: identity, name: profile ?? name, kind: kind, serial: serial, avd: profile, state: "device")
+  }
 }
 
 struct EditorAndroidConfiguration: Equatable, Sendable {
@@ -219,30 +225,38 @@ struct EditorAndroidConfiguration: Equatable, Sendable {
       let devices = try await execute(
         configuration.adb, ["devices", "-l"], configuration: configuration, at: root)
       var targets = Self.parseDevices(devices.standardOutput)
-      guard FileManager.default.isExecutableFile(atPath: configuration.emulator) else {
-        return targets
-      }
-      let avds: EditorProcessResult
-      do {
-        avds = try await execute(configuration.emulator, ["-list-avds"], configuration: configuration, at: root)
-      } catch {
-        try Task.checkCancellation()
-        if !targets.isEmpty { return targets }
-        throw error
-      }
-      var runningNames: Set<String> = []
-      for target in targets where target.kind == .emulator && target.state == "device" {
+      var runningNames: [Int: String] = [:]
+      for (index, target) in targets.enumerated() where target.kind == .emulator && target.state == "device" {
         if let serial = target.serial,
           let result = try? await execute(
             configuration.adb, ["-s", serial, "emu", "avd", "name"], configuration: configuration,
             at: root),
           let name = result.standardOutput.split(whereSeparator: \.isNewline).first
         {
-          runningNames.insert(String(name))
+          runningNames[index] = String(name)
         }
       }
+      let liveProfiles = Set(runningNames.values)
+      for (index, avd) in runningNames {
+        let target = targets[index]
+        guard let serial = target.serial else { continue }
+        // Each live instance has its own identity, even when it is the only one.
+        targets[index] = target.connected(at: serial, avd: avd)
+      }
+      guard FileManager.default.isExecutableFile(atPath: configuration.emulator) else {
+        return targets
+      }
+      let avds: EditorProcessResult
+      do {
+        avds = try await execute(
+          configuration.emulator, ["-list-avds"], configuration: configuration, at: root)
+      } catch {
+        try Task.checkCancellation()
+        if !targets.isEmpty { return targets }
+        throw error
+      }
       for name in avds.standardOutput.split(whereSeparator: \.isNewline).map(String.init)
-      where !name.isEmpty && !runningNames.contains(name) {
+      where !name.isEmpty && !liveProfiles.contains(name) {
         targets.append(
           EditorAndroidTarget(
             id: "avd:" + name, name: name, kind: .emulator, serial: nil, avd: name, state: "stopped"
@@ -263,23 +277,20 @@ struct EditorAndroidConfiguration: Equatable, Sendable {
               "Android device \(serial) is \(target.state). Authorize USB debugging and reconnect it."
           )
         }
-        _ = try await execute(
-          configuration.adb, ["-s", serial, "get-state"], configuration: configuration, at: root)
+        try await verify(target, serial: serial, configuration: configuration, at: root)
         return serial
       }
       guard let name = target.avd else {
         throw EditorPreviewBuildFailure(message: "Select an Android device or emulator.")
       }
       let devices = try await discover(configuration: configuration, at: root)
-      for device in devices where device.kind == .emulator && device.state == "device" {
-        if let serial = device.serial,
-          let result = try? await execute(
-            configuration.adb, ["-s", serial, "emu", "avd", "name"], configuration: configuration,
-            at: root),
-          result.standardOutput.split(whereSeparator: \.isNewline).first.map(String.init) == name
-        {
-          return serial
-        }
+      let running = devices.filter { $0.avd == name && $0.serial != nil && $0.isAvailable }
+      guard running.count <= 1 else {
+        throw EditorPreviewBuildFailure(message: "Multiple instances of \(name) are running. Choose a specific emulator in Run Destination.")
+      }
+      if let serial = running.first?.serial {
+        try await verify(target, serial: serial, configuration: configuration, at: root)
+        return serial
       }
       let usedPorts = Set(
         devices.compactMap { $0.serial?.replacingOccurrences(of: "emulator-", with: "") }
@@ -337,6 +348,21 @@ struct EditorAndroidConfiguration: Equatable, Sendable {
       }
     }
 
+    func verify(
+      _ target: EditorAndroidTarget, serial: String, configuration: EditorAndroidConfiguration, at root: URL
+    ) async throws {
+      let state = try await execute(configuration.adb, ["-s", serial, "get-state"], configuration: configuration, at: root)
+      guard state.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines) == "device" else {
+        throw EditorPreviewBuildFailure(message: "Android device \(serial) is unavailable.")
+      }
+      if let name = target.avd {
+        let listing = try await execute(configuration.adb, ["-s", serial, "emu", "avd", "name"], configuration: configuration, at: root)
+        guard listing.standardOutput.split(whereSeparator: \.isNewline).first.map(String.init) == name else {
+          throw EditorPreviewBuildFailure(message: "Selected Android emulator \(name) is unavailable.")
+        }
+      }
+    }
+
     func abi(serial: String, configuration: EditorAndroidConfiguration, at root: URL) async throws
       -> String
     {
@@ -376,6 +402,7 @@ struct EditorAndroidConfiguration: Equatable, Sendable {
       apk: URL, applicationID: String, serial: String, configuration: EditorAndroidConfiguration,
       at root: URL,
       requiresAOTReady: Bool = false, immersive: Bool = false,
+      onAttemptStart: @MainActor @Sendable () throws -> Void = {},
       log: @Sendable @escaping (EditorProcessOutputEvent) async -> Void = { _ in }
     ) async throws -> String {
       try await install(apk: apk, serial: serial, configuration: configuration, at: root, log: log)
@@ -391,13 +418,18 @@ struct EditorAndroidConfiguration: Equatable, Sendable {
       }
       var processID = ""
       try Task.checkCancellation()
+      try await onAttemptStart()
+      try Task.checkCancellation()
       do {
-        _ = try await execute(
-          configuration.adb,
-          [
-            "-s", serial, "shell", "am", "start", "-W", "-n",
-            applicationID + "/android.app.NativeActivity",
-          ], configuration: configuration, at: root, log: log)
+        // Wait for the remote start before cancellation can trigger force-stop.
+        _ = try await Task {
+          try await execute(
+            configuration.adb,
+            [
+              "-s", serial, "shell", "am", "start", "-W", "-n",
+              applicationID + "/android.app.NativeActivity",
+            ], configuration: configuration, at: root, log: log)
+        }.value
         for _ in 0..<30 {
           try Task.checkCancellation()
           let pid = await runner.run(

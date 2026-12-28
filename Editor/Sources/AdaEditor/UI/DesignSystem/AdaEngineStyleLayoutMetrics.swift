@@ -15,10 +15,14 @@ struct AdaEngineStyleLayoutMetrics: Hashable {
     }
 
     var topToolbarHeight: Float {
+        #if os(iOS)
+        max(44, AdaEngineStyleLayoutSpec.topToolbarHeight)
+        #else
         if AdaEngineStyleLayoutSpec.usesCompactWorkspace {
             return 34
         }
         return size.height < 520 ? 38 : AdaEngineStyleLayoutSpec.topToolbarHeight
+        #endif
     }
 
     var footerHeight: Float {

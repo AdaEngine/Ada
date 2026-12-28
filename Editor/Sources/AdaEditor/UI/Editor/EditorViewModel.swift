@@ -81,9 +81,11 @@ final class EditorViewModel {
     let buildTargets = EditorBuildTargetsModel()
     var androidConfiguration = EditorAndroidConfiguration.load(engineRoot: EditorAndroidConfiguration.studioEngineRoot)
     var androidTargets: [EditorAndroidTarget] = []
-    var androidStatus = "Refresh to find Android devices and emulators."
+    var androidDiscoveryNotice: EditorLocalizedMessage?
     var selectedAndroidTargetID: String?
+    var lastSelectedAndroidTarget: EditorAndroidTarget?
     var androidRunningSession: EditorAndroidRunSession?
+    var androidStopNeedsRecovery = false
     @ObservationIgnored var androidDiscoveryTask: Task<Void, Never>?
     #if os(macOS) || os(Windows) || os(Linux)
         @ObservationIgnored var androidRunner: EditorProcessRunner?
@@ -170,6 +172,9 @@ final class EditorViewModel {
         var windowPlayer: WindowPlaySession?
         @ObservationIgnored var buildingWindowPlayer = false
         @ObservationIgnored var reloadAfterPlayerBuild = false
+    #endif
+    #if os(iOS)
+        var embeddedProjectPlay: EditorAdaScriptProjectRuntimeSession?
     #endif
     @ObservationIgnored
     var adaScriptRuntimeWindow: UIWindow?
@@ -319,20 +324,12 @@ final class EditorViewModel {
         self.problems = problems
         self.symbolReferences = symbolReferences
         self.selectedRunProduct = selectedRunProduct ?? savedProject?.activeBuildTarget?.product
-        #if os(visionOS)
-            self.selectedRunDestination = selectedRunDestination ?? .visionOS
-        #elseif os(iOS)
-            self.selectedRunDestination = selectedRunDestination ?? .iPadOS
-        #elseif os(Windows)
-            let savedDestination = savedProject.map { Self.editorRunDestination(from: $0.run.destination) }
-            self.selectedRunDestination =
-                selectedRunDestination
-                ?? savedDestination.flatMap { EditorRunDestination.availableCases.contains($0) ? $0 : nil }
-                ?? .windows
-        #elseif os(Linux)
-            self.selectedRunDestination = selectedRunDestination.flatMap { EditorRunDestination.availableCases.contains($0) ? $0 : nil } ?? .linux
+        #if os(Linux)
+            self.selectedRunDestination = selectedRunDestination.flatMap {
+                EditorRunDestination.availableCases.contains($0) ? $0 : nil
+            } ?? Self.restoredRunDestination(from: savedProject)
         #else
-            self.selectedRunDestination = selectedRunDestination ?? Self.editorRunDestination(from: savedProject?.run.destination ?? .macOS)
+            self.selectedRunDestination = selectedRunDestination ?? Self.restoredRunDestination(from: savedProject)
         #endif
         self.projectXR = savedProject?.openXR ?? ProjectOpenXR()
         self.projectDisplayNameText = savedProject?.project.displayName ?? savedProject?.project.name ?? project?.name ?? ""
