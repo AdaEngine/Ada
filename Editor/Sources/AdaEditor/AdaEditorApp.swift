@@ -36,7 +36,7 @@ enum AdaApplicationEntry {
                 try await WindowPlayApp.run(arguments: CommandLine.arguments)
             } catch {
                 let reason = WindowPlayApp.failureMessage(error)
-                if CommandLine.arguments.count == 4, let id = UUID(uuidString: CommandLine.arguments[2]),
+                if CommandLine.arguments.indices.contains(2), let id = UUID(uuidString: CommandLine.arguments[2]),
                    let bytes = try? WindowPlayFramer(session: id).encode(.init(kind: .failure, detail: reason)) {
                     try? WindowPlayChannel.replies.write(contentsOf: bytes)
                 }
