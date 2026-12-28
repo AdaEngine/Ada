@@ -62,6 +62,8 @@ struct EditorSceneViewportView: View {
     var onPreviewLoading: ((Bool, UUID) -> Void)?
     var isDocumentActive = true
     var sessionViewer: EditorSessionViewerModel?
+    var mobileWorkspace: MobileEditorWorkspaceSession?
+    @State private var showMobileOptions = false
 
     @State private var sequencePlayer = EditorSceneSequencePlayer()
     @State private var performanceSession = EditorGamePerformanceSession()
@@ -78,7 +80,8 @@ struct EditorSceneViewportView: View {
     @State private var showsEntityMarkers = false
     @State private var displayMode: EditorSceneViewportDisplayMode = .twoD
     @State private var activeTool: EditorSceneViewportTool = .translate
-    @State var viewportModel = EditorSceneViewportModel()
+    @State private var documentViewport = EditorSceneViewportModel()
+    var viewportModel: EditorSceneViewportModel { mobileWorkspace?.viewport ?? documentViewport }
     @State private var displayedSessionCameras: [UUID: EditorSessionCamera] = [:]
     @State private var displayedSessionScene: String?
     @Environment(\.theme) var theme
@@ -119,7 +122,14 @@ struct EditorSceneViewportView: View {
         .accessibilityIdentifier("AdaEditor.SceneViewport.\(document.title)")
         .onAppear {
             viewportModel.resumePresentation()
-            selectViewportMode(has3DGeometry ? .threeD : initialDisplayMode)
+            if let mobileWorkspace, mobileWorkspace.presentedDocumentID == document.id {
+                selectViewportMode(viewportModel.displayMode)
+                activeTool = viewportModel.activeTool
+            } else {
+                mobileWorkspace?.presentedDocumentID = document.id
+                selectViewportMode(has3DGeometry ? .threeD : initialDisplayMode)
+                if mobileWorkspace != nil { activeTool = viewportModel.activeTool }
+            }
             if isAssetPreview || sessionViewer != nil { selectTool(.select) }
         }
         .onChange(of: has3DGeometry) { _, hasModels in
@@ -203,7 +213,7 @@ struct EditorSceneViewportView: View {
 
     private var editViewport: some View {
         VStack(spacing: 0) {
-            Color.clear.frame(height: viewportToolbarHeight)
+            Color.clear.frame(height: mobileWorkspace == nil ? viewportToolbarHeight : 0)
             // Keep the viewport, compass and controls mounted as the window
             // changes size within the same toolbar arrangement.
             GeometryReader(projecting: { $0.width >= 680 }) { fitsInline in
@@ -338,12 +348,22 @@ struct EditorSceneViewportView: View {
                         }
                     }
 
-                    if !usesInlineSceneControls(fits: fitsInline) {
+                    if let mobileWorkspace {
+                        MobileSceneControls(
+                            workspace: mobileWorkspace,
+                            tool: activeTool,
+                            loading: isLoadingScene,
+                            select: selectTool,
+                            focus: focusMobileSelection,
+                            play: { onPlay?() },
+                            options: { showMobileOptions.toggle() }
+                        )
+                    } else if !usesInlineSceneControls(fits: fitsInline) {
                         sceneControls()
                     }
                     if isLoadingScene {
                         EditorSceneLoadingIndicator(state: loadingProgress)
-                    } else {
+                    } else if mobileWorkspace == nil {
                         statusBar
                     }
                     if !isLoadingScene && viewportModel.decalEditing.isPlacing {
@@ -395,14 +415,17 @@ struct EditorSceneViewportView: View {
             let compact = AdaEngineStyleLayoutSpec.usesCompactWorkspace
             let minimumWidth: Float = showsMeshesTool && displayMode == .threeD ? 374 : 248
             let iconCount = (isAssetPreview ? 1 : (annotationAgent == nil ? 4 : 5)) + (showsDecalTool ? 1 : 0) + (showsMeshesTool ? 2 : 0)
-            EditorViewportToolbar(
-                height: viewportToolbarHeight,
-                minimumWidth: showsMeshesTool || compact ? minimumWidth : 0,
-                iconSpace: Float((compact ? 28 : 26) * iconCount + 10)
-            ) { layout in
-                EditorViewportActionRow { help in
-                    toolbar(layout: layout, help: help)
+            if mobileWorkspace == nil || showMobileOptions {
+                EditorViewportToolbar(
+                    height: viewportToolbarHeight,
+                    minimumWidth: showsMeshesTool || compact ? minimumWidth : 0,
+                    iconSpace: Float((compact ? 28 : 26) * iconCount + 10)
+                ) { layout in
+                    EditorViewportActionRow { help in
+                        toolbar(layout: layout, help: help)
+                    }
                 }
+                .padding(.top, mobileWorkspace == nil ? 0 : 56)
             }
         }
     }
@@ -1221,6 +1244,18 @@ struct EditorSceneViewportView: View {
             world.remove(Environment3D.self, from: displayCameraEntity.id)
         }
         return true
+    }
+
+    private func focusMobileSelection() {
+        guard let id = viewportModel.selectedEditorID,
+              let point = viewportModel.gizmoWorldMatrix(for: id)?.origin else { return }
+        if displayMode == .twoD {
+            viewportModel.twoDCenter = Vector2(point.x, point.y)
+        } else {
+            viewportModel.threeDPosition = point - viewportModel.front3D * 6
+        }
+        viewportModel.applyCamera()
+        redrawViewport()
     }
 
     private func selectTool(_ tool: EditorSceneViewportTool) {

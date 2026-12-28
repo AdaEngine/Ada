@@ -1,4 +1,3 @@
-import AdaEngine
 import AdaPlayerConnect
 import Foundation
 
@@ -31,6 +30,11 @@ enum EditorPlayerProjectPackager {
                 throw PlayerConnectError.invalid("Preview resources must be inside the project: \(url.lastPathComponent)")
             }
             let path = String(canonical.path.dropFirst(canonicalRoot.path.count + 1))
+            // Mobile prompts and marked-up feedback live here, including in older projects.
+            // This snapshot also feeds the public Community archive.
+            if path.lowercased().hasPrefix("assets/agentattachments/") {
+                return
+            }
             try PlayerProjectSnapshot.validatePath(path)
             let attributes = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey, .fileSizeKey])
             guard attributes.isSymbolicLink != true else {

@@ -71,7 +71,7 @@ struct EditorAdaScriptProjectRuntimeView: View {
                     EditorPlaytestToolbar(controls: controls)
                         .environment(\.theme, .adaEditor)
                         .zIndex(1)
-                #else
+                #elseif !os(iOS) && !os(Android)
                     EditorGameWindowToolbar(controls: controls)
                 #endif
             }
@@ -94,9 +94,9 @@ struct EditorAdaScriptProjectRuntimeView: View {
                 useSceneCameras: usesSceneCameras,
                 make: { app in configureRuntime(&app) },
                 updateContent: { _, _ in controls?.refresh() },
-                onFrameRendered: { texture in previewCapture?.capture(texture) }
+                onFrameRendered: { _ in previewCapture?.framePublished() }
             )
-            .frameCaptureLabel(EditorGameFrameCapture.gameLabel)
+            .frameCaptureLabel(previewCapture?.label ?? EditorGameFrameCapture.gameLabel)
             #if os(Windows) || os(macOS) || os(Linux)
                 .onPrepareRenderedFrame { world, texture in
                     guard let controls else {
@@ -173,8 +173,8 @@ struct EditorAdaScriptProjectRuntimeView: View {
             scriptableSchemas: artifact.scenePlayRuntime.schemas,
             scriptableCatalog: objectCatalog
         )
+        controls?.attachPlaytest(to: app)
         #if os(Windows) || os(macOS) || os(Linux)
-            controls?.attachPlaytest(to: app)
             controls?.setPerformanceAction(target: performanceSession.targetID, open: openPerformance)
         #endif
     }

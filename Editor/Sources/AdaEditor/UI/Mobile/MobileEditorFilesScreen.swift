@@ -1,21 +1,21 @@
-#if os(iOS) || os(Android)
 @_spi(AdaEngine) import AdaEngine
 import Foundation
 
 struct MobileEditorFilesScreen: View {
     @Environment(\.theme) private var theme
-    let project: MobileEditorProject
+    let directory: URL?
     let onOpenFile: (String) -> Void
 
     @State private var files: [EditorProjectSidebarViewModel.Item] = []
     @State private var errorMessage: String?
 
     var body: some View {
-        MobileEditorPageScrollView {
+        // The workspace reserves the navigation chrome above each pane.
+        ScrollView(.vertical, showsIndicators: true, respectsSafeArea: false) {
             fileList
                 .padding(.horizontal, 20)
                 .padding(.top, 12)
-                .padding(.bottom, 112)
+                .padding(.bottom, 20)
         }
         .background(theme.editorColors.background)
         .onAppear { refreshFiles() }
@@ -25,13 +25,17 @@ struct MobileEditorFilesScreen: View {
     private var fileList: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text(project.title.uppercased())
-                    .font(MobileEditorFont.font(size: 11))
-                    .foregroundColor(theme.editorColors.blue)
+                Text(L10n.text("Files"))
+                    .font(MobileEditorFont.navigationFont(size: 28))
+                    .foregroundColor(theme.editorColors.text)
                 Spacer()
-                Button(L10n.text("Refresh")) { refreshFiles() }
-                    .font(MobileEditorFont.font(size: 12))
-                    .foregroundColor(theme.editorColors.blue)
+                Button(action: refreshFiles) {
+                    Text("\u{E5D5}").font(AdaEditorMaterialSymbolFont.font(size: 22))
+                        .foregroundColor(theme.editorColors.text)
+                        .frame(width: 44, height: 44)
+                        .glassEffect(.regular, in: .circle)
+                }
+                    .accessibilityLabel(L10n.text("Refresh"))
                     .accessibilityIdentifier("AdaEditor.Mobile.Files.Refresh")
             }
 
@@ -80,6 +84,9 @@ struct MobileEditorFilesScreen: View {
                             .lineLimit(1)
                     }
                     Spacer(minLength: 6)
+                    Text("\u{E5CC}")
+                        .font(AdaEditorMaterialSymbolFont.font(size: 18))
+                        .foregroundColor(theme.editorColors.muted)
                 }
                 .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -109,7 +116,7 @@ struct MobileEditorFilesScreen: View {
 
     private func refreshFiles() {
         do {
-            let directory = try MobileAdaScriptProjectService.prepare(project)
+            guard let directory else { throw CocoaError(.fileNoSuchFile) }
             files = EditorViewModel.buildProjectTreeItems(at: directory, fileManager: .default)
                 .filter { !$0.isFolder }
             errorMessage = nil
@@ -119,5 +126,3 @@ struct MobileEditorFilesScreen: View {
         }
     }
 }
-
-#endif

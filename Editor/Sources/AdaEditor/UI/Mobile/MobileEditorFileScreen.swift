@@ -3,21 +3,22 @@
 import Foundation
 
 struct MobileEditorFileCover: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
     let project: MobileEditorProject
     let relativePath: String
+    let close: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button { dismiss() } label: {
+                Button(action: close) {
                     Text("\u{E5CD}")
                         .font(AdaEditorMaterialSymbolFont.font(size: 24))
                         .foregroundColor(theme.editorColors.text)
                         .frame(width: 44, height: 44)
                         .glassEffect(.regular, in: .circle)
                 }
+                .accessibilityLabel(L10n.text("Close"))
                 .accessibilityIdentifier("AdaEditor.Mobile.File.Close")
                 Spacer()
                 Text(URL(fileURLWithPath: relativePath).lastPathComponent)
@@ -45,15 +46,11 @@ struct MobileEditorFileScreen: View {
     let relativePath: String
 
     @State private var document: EditorWorkbenchDocument?
-    @State private var projectRootURL: URL?
     @State private var errorMessage: String?
 
     var body: some View {
         ZStack {
-            if case let .scene(scene)? = document, let projectRootURL {
-                MobileEditorSceneEditor(document: scene, projectRootURL: projectRootURL)
-                    .id(scene.id)
-            } else if let sourceDocument {
+            if let sourceDocument {
                 MobileEditorCodeEditor(document: sourceDocument)
                     .id(sourceDocument.id)
             } else {
@@ -172,20 +169,18 @@ struct MobileEditorFileScreen: View {
 
     private func loadDocument() {
         do {
-            let directory = try MobileAdaScriptProjectService.prepare(project)
+            let directory = try MobileAdaScriptProjectService.projectURL(for: project.id)
             let item = EditorViewModel.buildProjectTreeItems(at: directory, fileManager: .default)
                 .first { !$0.isFolder && $0.relativePath == relativePath }
-            guard let item else {
+            guard let item, MobileEditorWorkspaceSession.projectPath(for: relativePath, directory: directory) != nil else {
                 document = nil
-                errorMessage = "File is no longer in this project."
+                errorMessage = L10n.text("File not found")
                 return
             }
-            projectRootURL = directory
             document = EditorViewModel.document(for: item)
             errorMessage = nil
         } catch {
             document = nil
-            projectRootURL = nil
             errorMessage = error.localizedDescription
         }
     }

@@ -88,6 +88,7 @@ For more details and guides, check out the tutorials below.
 - <doc:StudioAgentGameUI>
 - <doc:StudioAgentGameWorkflows>
 - <doc:StudioAgentPixelArt>
+- <doc:StudioMobileWorkspace>
 - <doc:StudioMobileAgentTools>
 - <doc:StudioMobileAgentHarness>
 - <doc:StudioCloudAI>

@@ -8,6 +8,12 @@ This inventory was originally recorded on **2026-10-04** and subsequently mainta
 
 ### Mobile and supporting features
 
+See [Mobile workspace](../Design/iPhoneDuo/mobile-workspace.md) and [the phone guide](../MobileWorkspace.md).
+Project entry resolves the configured scene through MobileEditorWorkspaceSession. Keep project scaffolding
+exclusive to creation. The workspace shares the active workbench between the viewport and properties.
+MobileEditorNavigation handles bottom tabs and delegates the side rail to the adaptive glass style.
+Exercise portrait, landscape and both fold directions with the same project and prompt.
+
 Mobile Studio's project settings include Publish, opening title/description, cover and
 up to five screenshot fields. Cloud sign-in and Pro are required. Saved AdaScript
 projects are packaged on-device and submitted as permanent Community releases in
@@ -47,13 +53,16 @@ registrations local to the game world, and instruments loops/functions with limi
 this is not a separate process or a total native/GPU memory sandbox.
 Browsing needs no Cloud sign-in. Studio and Community retain separate navigation;
 the last tab restores on launch, and workspace navigation focuses Studio while
-preserving its Build/Files/Play tabs.
-The home tab bar hides during Studio navigation so it does not overlap workspace controls;
-Both mobile tab bars use automatic placement: a vertical glass strip on phone
-displays with a side safe area, or bottom controls with 6-point padding on ordinary
-displays. Native hinge updates expose angle, posture and opening percentage through
+preserving access to Ada AI, Files, Scene and Play.
+The home tab bar hides during Studio navigation. Phones with a side safe area use
+a vertical glass strip and a separate Play button. Other phones use a centered icon
+row on black. Touch and hold a bottom icon to reveal its label.
+Native hinge updates expose angle, posture and opening percentage through
 the AdaUI environment and `WindowHingeChanged`. The old simulated Foldable Preview
 selector and saved preview setting have been removed; legacy projects still decode.
+Mobile chat stores attachments in the reserved folder `Assets/AgentAttachments`.
+Player previews and Community releases omit this folder. Move an image into a regular
+game asset folder if it belongs in the published project.
 The public catalog currently returns up to 100 entries. The Android mobile host
 reuses the mobile screens and adds NativeActivity services for keyboard input,
 Back, document selection, dictation, speech output and encrypted credentials.

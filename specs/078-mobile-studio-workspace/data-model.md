@@ -1,0 +1,3 @@
+# Workspace state
+
+Project UUID identifies the project. Its optional last-opened date ranks the library with stable index order for older projects. A session owns the project's active scene, selection, transform history and inspector. The document path identifies an open scene within its project. Opening a different file resolves the old edit before switching. Persist only valid scene edits. Preserve the existing conversation ID, attachments, scroll context, provider, runtime and pending permissions through layout changes. A full-screen run can restart or close without replacing the editor session.

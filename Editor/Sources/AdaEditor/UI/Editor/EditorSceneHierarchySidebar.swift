@@ -275,7 +275,7 @@ struct EditorSceneHierarchySidebar: View {
 
                     ScrollViewReader { scroll in
                         rowInputs.update(scroll: scroll)
-                        return ScrollView(showsIndicators: true) {
+                        return ScrollView(showsIndicators: true, respectsSafeArea: !touchSelection) {
                             // A row key holds everything the row draws, so unchanged rows survive selection
                             // and other document updates instead of being rebuilt every time.
                             LazyVStack(
@@ -603,7 +603,7 @@ struct EditorSceneHierarchySidebar: View {
                 Text(disclosureIcon(for: item))
                     .font(AdaEditorMaterialSymbolFont.font(size: 13))
                     .foregroundColor(item.hasChildren ? theme.editorColors.muted : Color.clear)
-                    .frame(width: 16, height: rowHeight)
+                    .frame(width: usesTouchActionTargets ? 44 : 16, height: rowHeight)
             }
             .buttonStyle(DefaultButtonStyle())
             .disabled(row.isFiltering)
@@ -620,7 +620,8 @@ struct EditorSceneHierarchySidebar: View {
                         .font(.system(size: treeTextSize, weight: .bold))
                         .foregroundColor(theme.editorColors.text)
                         .padding(.horizontal, 6)
-                        .frame(minWidth: 60, maxWidth: .infinity, minHeight: 24, maxHeight: 24)
+                        .frame(minWidth: 60, maxWidth: .infinity)
+                        .frame(height: rowActionSize)
                         .background(RoundedRectangleShape(cornerRadius: 5).fill(theme.editorColors.surface))
                         .accessibilityIdentifier("AdaEditor.SceneHierarchy.RenameField.\(item.id)")
                     renameButton(symbol: "\u{E86C}", identifier: "Confirm", action: commitRename)
@@ -803,9 +804,10 @@ struct EditorSceneHierarchySidebar: View {
             Text(symbol)
                 .font(AdaEditorMaterialSymbolFont.font(size: 14))
                 .foregroundColor(theme.editorColors.text)
-                .frame(width: 22, height: 22)
+                .frame(width: usesTouchActionTargets ? 44 : 22, height: usesTouchActionTargets ? 44 : 22)
         }
         .buttonStyle(DefaultButtonStyle())
+        .accessibilityLabel(identifier == "Confirm" ? L10n.text("Confirm") : L10n.text("Cancel"))
         .accessibilityIdentifier("AdaEditor.SceneHierarchy.Rename.\(identifier)")
     }
 

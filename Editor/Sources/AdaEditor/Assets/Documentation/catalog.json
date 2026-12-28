@@ -34,6 +34,17 @@
         ]
       },
       {
+        "kind": "text",
+        "text": "On iPhone and Android, edit a game on your phone to work with scenes, files, Ada AI and Play.",
+        "level": 0,
+        "links": [
+          {
+            "title": "edit a game on your phone",
+            "destination": "MobileWorkspace"
+          }
+        ]
+      },
+      {
         "kind": "heading",
         "text": "Open or create a project",
         "level": 2,
@@ -987,7 +998,7 @@
       },
       {
         "kind": "text",
-        "text": "• Agent Interface\n• Agent catalog\n• Genre skills for game-building agents\n• AI-assisted 3D work in Ada Studio\n• Game interfaces built by the Studio agent\n• Game development workflows in Ada Studio\n• AI-assisted pixel art in Ada Studio\n• Mobile agent feedback and reference tools\n• Mobile Studio agent settings\n• Ada AI in Cloud Pro\n• Interactive agent UI",
+        "text": "• Agent Interface\n• Agent catalog\n• Genre skills for game-building agents\n• AI-assisted 3D work in Ada Studio\n• Game interfaces built by the Studio agent\n• Game development workflows in Ada Studio\n• AI-assisted pixel art in Ada Studio\n• Edit a game on your phone\n• Mobile agent feedback and reference tools\n• Mobile Studio agent settings\n• Ada AI in Cloud Pro\n• Interactive agent UI",
         "level": 0,
         "links": [
           {
@@ -1017,6 +1028,10 @@
           {
             "title": "AI-assisted pixel art in Ada Studio",
             "destination": "AgentPixelArt"
+          },
+          {
+            "title": "Edit a game on your phone",
+            "destination": "MobileWorkspace"
           },
           {
             "title": "Mobile agent feedback and reference tools",
@@ -4476,6 +4491,85 @@
       {
         "kind": "text",
         "text": "When the player and provider support draft checks, the agent can use `editor_adascript` actions\n`context` and `check` to inspect a rule and check one or more files together. For example, replace\na string passed to an integer parameter with the intended number, then recheck the complete draft.\nThese read-only operations use the existing player compiler bridge. They do not start Play or add an Undo step.\nThe full bridge request must fit in 1 MiB. If the bridge is unavailable, update the player and verify the\nprovider catalog. A saved edit still needs a build and gameplay checks.",
+        "level": 0,
+        "links": []
+      }
+    ]
+  },
+  {
+    "id": "MobileWorkspace",
+    "title": "Edit a game on your phone",
+    "section": "Editor",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioMobileWorkspace.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Open an AdaScript project, adjust an object, and run the game in Ada Studio Mobile on iPhone or Android.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Open your project",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On the Studio tab, choose **New game** or tap a project. Search filters the list by title.\nStudio puts the most recently opened project first. A project gets its own cover when you run its scene.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A project with an editable entry scene opens in **Scene**. If the scene is missing or unreadable,\nopen **Files** and choose an existing scene, or ask **Ada AI** to help repair the project.\nThe project menu also contains settings and previous sessions.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On a bottom bar, touch and hold an icon to read its name. Release to dismiss the label.\nTap to switch. On a device with a side bar, use the icons along the outer edge.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Move an object and check the result",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Open **Scene**. Choose an object with a Transform in the hierarchy. You can also tap\n   an object in the viewport and choose **Inspector**.\n2\\. In **Position**, type a different value in **X** and confirm the edit.\n   The viewport reflects the new position. **Undo** restores the original position and\n   **Redo** reapplies your edit. Studio saves committed changes with the scene.\n3\\. Switch to **Files** to inspect a script, then return to **Scene**.\n   On a wide phone, turn the screen sideways to keep the scene beside its properties.\n4\\. Open **Ada AI** and start a question about the scene. You can switch panels while composing.\n   See Mobile agent feedback and reference tools for project feedback and attachments.\n5\\. Tap **Play** to run the saved project. Pause to inspect a frame, resume to continue,\n   or restart to reset the game. Use **Ask Ada** to capture feedback. Close Play to return to the editor.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Mobile agent feedback and reference tools",
+            "destination": "MobileAgentTools"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "The Inspector uses the axes stored by the component. Rotation includes a fourth axis, W,\nfor the quaternion. Keep incomplete numeric input in the field until you have a valid value.\nIf another editor or the agent changed the file on disk, Studio blocks a conflicting save.\nReview that version before replacing any edits.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Use both panes on iPhone Duo",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open the device to see the scene beside the assistant. Choose **Files** to browse the project\nbeside the conversation, or **Scene** to bring back the editing tools. Use **Game preview**\nin the expanded assistant workspace to run the game beside the chat.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "When the device rests with a horizontal fold, the conversation or scene controls sit above\nthe fold and the viewport sits below it. Folding and rotating keep the current project,\nselection and unsent prompt. On smaller surfaces, switch between the panels with the tab bar.",
         "level": 0,
         "links": []
       }

@@ -1,0 +1,44 @@
+# Edit a game on your phone
+
+Open an AdaScript project, adjust an object, and run the game in Ada Studio Mobile on iPhone or Android.
+
+## Open your project
+
+On the Studio tab, choose **New game** or tap a project. Search filters the list by title.
+Studio puts the most recently opened project first. A project gets its own cover when you run its scene.
+
+A project with an editable entry scene opens in **Scene**. If the scene is missing or unreadable,
+open **Files** and choose an existing scene, or ask **Ada AI** to help repair the project.
+The project menu also contains settings and previous sessions.
+
+On a bottom bar, touch and hold an icon to read its name. Release to dismiss the label.
+Tap to switch. On a device with a side bar, use the icons along the outer edge.
+
+## Move an object and check the result
+
+1. Open **Scene**. Choose an object with a Transform in the hierarchy. You can also tap
+   an object in the viewport and choose **Inspector**.
+2. In **Position**, type a different value in **X** and confirm the edit.
+   The viewport reflects the new position. **Undo** restores the original position and
+   **Redo** reapplies your edit. Studio saves committed changes with the scene.
+3. Switch to **Files** to inspect a script, then return to **Scene**.
+   On a wide phone, turn the screen sideways to keep the scene beside its properties.
+4. Open **Ada AI** and start a question about the scene. You can switch panels while composing.
+   See <doc:StudioMobileAgentTools> for project feedback and attachments.
+5. Tap **Play** to run the saved project. Pause to inspect a frame, resume to continue,
+   or restart to reset the game. Use **Ask Ada** to capture feedback. Close Play to return to the editor.
+
+The Inspector uses the axes stored by the component. Rotation includes a fourth axis, W,
+for the quaternion. Keep incomplete numeric input in the field until you have a valid value.
+If another editor or the agent changed the file on disk, Studio blocks a conflicting save.
+Review that version before replacing any edits.
+
+## Use both panes on iPhone Duo
+
+Open the device to see the scene beside the assistant. Choose **Files** to browse the project
+beside the conversation, or **Scene** to bring back the editing tools. Use **Game preview**
+in the expanded assistant workspace to run the game beside the chat.
+
+When the device rests with a horizontal fold, the conversation or scene controls sit above
+the fold and the viewport sits below it. Folding and rotating keep the current project,
+selection and unsent prompt. On smaller surfaces, switch between the panels with the tab bar.

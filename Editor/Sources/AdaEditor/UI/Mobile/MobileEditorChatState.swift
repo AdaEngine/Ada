@@ -125,6 +125,34 @@ final class MobileEditorChatState {
 
     func events(for id: UUID) -> [EditorAgentEvent] { conversations[id]?.events ?? [] }
 
+    static func confirmedWrite(path: String, tool: String, eventID: String = UUID().uuidString, date: Date = Date()) -> EditorAgentEvent {
+        EditorAgentEvent(
+            id: eventID,
+            kind: .toolCall,
+            createdAt: date,
+            isSuccessful: true,
+            toolCall: .init(id: eventID, title: tool, kind: "edit", status: .completed, content: [.init(kind: .diff, path: path)], locations: [])
+        )
+    }
+
+    func recordWrite(path: String, for id: UUID, sessionID: String) {
+        guard conversations[id]?.sessionID == sessionID, !path.isEmpty else {
+            return
+        }
+        record(Self.confirmedWrite(path: path, tool: URL(fileURLWithPath: path).lastPathComponent), for: id)
+    }
+
+    func resolvePermission(_ requestID: String, choice: String?, for id: UUID, sessionID: String) {
+        guard conversations[id]?.sessionID == sessionID,
+              var event = conversations[id]?.events.last(where: { $0.permission?.id == requestID }),
+              event.permission?.state == .pending else {
+            return
+        }
+        event.permission?.state = choice == nil ? .cancelled : .selected
+        event.permission?.selectedOptionID = choice
+        record(event, for: id)
+    }
+
     func setStatus(_ status: String, for id: UUID) {
         conversations[id, default: Conversation()].status = status
     }

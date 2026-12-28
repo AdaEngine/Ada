@@ -7,6 +7,8 @@ Create a project, edit its scenes and run your game on desktop or in the browser
 On desktop, [Playtest a game](doc:StudioPlaytesting) shows how to use Stats,
 pause, change game speed, and inspect live objects.
 
+On iPhone and Android, [edit a game on your phone](doc:StudioMobileWorkspace) to work with scenes, files, Ada AI and Play.
+
 ## Open or create a project
 
 On the desktop welcome screen, open **Projects** and search **Recent Projects**

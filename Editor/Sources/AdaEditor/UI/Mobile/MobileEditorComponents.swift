@@ -1,4 +1,3 @@
-#if os(iOS) || os(Android)
 @_spi(AdaEngine) import AdaEngine
 import Foundation
 
@@ -15,7 +14,9 @@ enum MobileEditorFont {
     }()
 
     static func font(size: Double) -> Font {
-        guard let monoResource else { return .system(size: size) }
+        guard let monoResource else {
+            return .system(size: size)
+        }
         return Font(fontResource: monoResource, pointSize: size)
     }
 
@@ -105,4 +106,3 @@ struct MobileEditorProjectPlaceholderImage: View {
         }
     }
 }
-#endif

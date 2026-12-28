@@ -11,8 +11,8 @@ struct EditorViewportNavigation {
 
         var fill: Float {
             switch self {
-            case let .speed(value): min(1, max(0, log2(value / 0.1) / log2(Float(20480))))
-            case let .travel(value): min(1, log2(1 + abs(value)) / log2(Float(1025)))
+            case let .speed(value): min(1, max(0, Float(log2(Double(value / 0.1))) / Float(log2(20480.0))))
+            case let .travel(value): min(1, Float(log2(Double(1 + abs(value)))) / Float(log2(1025.0)))
             }
         }
 
@@ -85,7 +85,7 @@ struct EditorViewportNavigation {
         self.boosted = boosted
         let distance: Float
         if adjustingSpeed {
-            speed = min(2048, max(0.1, speed * exp2(delta / 3)))
+            speed = min(2048, max(0.1, speed * Float(exp2(Double(delta / 3)))))
             reading = .speed(effectiveSpeed)
             distance = 0
         } else {

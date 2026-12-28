@@ -141,6 +141,7 @@ private struct EditorAgentTranscriptRowView: View {
 }
 
 struct EditorAgentActionsDisclosure: View {
+    @Environment(\.userInterfaceIdiom) private var idiom
     let id: String
     let events: [EditorAgentEvent]
     let viewModel: EditorAgentViewModel?
@@ -164,7 +165,7 @@ struct EditorAgentActionsDisclosure: View {
                     }
                 }
                 .foregroundColor(theme.editorColors.muted)
-                .frame(height: 30)
+                .frame(height: idiom == .phone ? 44 : 30)
                 .padding(.horizontal, 8)
                 .background(RoundedRectangleShape(cornerRadius: 6).fill(theme.editorColors.surface))
             }
@@ -205,6 +206,7 @@ struct EditorAgentTranscript: View {
 
     var a2uiPresentation: EditorAgentA2UIPresentation?
     var openURL = OpenURLAction { _ = Application.shared?.openURL($0) }
+    var openProjectLink: (@MainActor @Sendable (URL) -> Void)?
     private var compactMessages = false
     var contentInsets = EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10)
     var scrollContentInsets: EdgeInsets?
@@ -214,6 +216,7 @@ struct EditorAgentTranscript: View {
     var body: some View {
         let state = viewModel?.transcript ?? standaloneState
         let projectURL = viewModel?.projectURL
+        let projectLinkHandler = openProjectLink
         GeometryReader { geometry in
             ScrollViewReader { proxy in
                 ScrollView(
@@ -273,6 +276,10 @@ struct EditorAgentTranscript: View {
             }
         }
         .environment(\.openURL, openURL.resolvingRelativeLinks { link in
+            if let projectLinkHandler {
+                projectLinkHandler(link)
+                return nil
+            }
             guard let projectURL else {
                 return nil
             }

@@ -46,4 +46,14 @@ extension Theme {
         theme.textInsertionPointColor = .white
         return theme
     }
+
+    static var mobileStudio: Theme {
+        var theme = Self.adaEditor
+        theme.editorColors.background = .black
+        theme.editorColors.surface = Color(red: 29 / 255, green: 29 / 255, blue: 31 / 255)
+        theme.editorColors.surfaceElevated = Color(red: 18 / 255, green: 19 / 255, blue: 22 / 255)
+        theme.editorColors.text = .white
+        theme.editorColors.muted = Color(red: 151 / 255, green: 152 / 255, blue: 159 / 255)
+        return theme
+    }
 }

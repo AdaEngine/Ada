@@ -11,6 +11,10 @@ struct EditorPublicationTests {
     func package() async throws {
         let root = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }
+        let attachments = try MobileEditorWorkspaceSession.attachmentDirectory(in: root)
+        let sprite = root.appendingPathComponent("Assets/sprite.png")
+        try Data("sprite".utf8).write(to: sprite)
+        try Data("private feedback".utf8).write(to: attachments.appendingPathComponent("feedback.png"))
         let archive = try await EditorCommunityProjectPackager.archive(projectURL: root)
         let zip = root.appendingPathComponent("game.zip")
         try archive.write(to: zip)
@@ -33,6 +37,8 @@ struct EditorPublicationTests {
         let descriptor = try JSONDecoder().decode(EditorCloudValue.self, from: Data(contentsOf: extracted.appendingPathComponent("ada-game.json")))
         #expect(descriptor["apiVersion"].int == 1)
         #expect(!FileManager.default.fileExists(atPath: extracted.appendingPathComponent(".ada/publication-draft.json").path))
+        #expect(try Data(contentsOf: extracted.appendingPathComponent("Assets/sprite.png")) == Data(contentsOf: sprite))
+        #expect(!FileManager.default.fileExists(atPath: extracted.appendingPathComponent("Assets/AgentAttachments/feedback.png").path))
         let service = EditorMobileAgentToolService(projectURL: extracted)
         #expect(service.build().ok)
         #expect(try await EditorCommunityProjectPackager.archive(projectURL: root) == archive)
