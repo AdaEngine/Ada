@@ -191,17 +191,22 @@ struct MobileWorkspaceSessionTests {
         let workbench = try #require(session.workbench)
         let scene = try #require(workbench.activeSceneDocument)
         #expect(scene.relativePath == "Assets/Scenes/Island.ascn")
+        #expect(session.matchesPlaySource(scene))
         workbench.addEntity(to: scene.id)
         let edited = try String(contentsOf: url, encoding: .utf8)
         #expect(edited != content)
+        #expect(!session.matchesPlaySource(scene))
         #expect(session.openScene(relativePath: scene.relativePath))
         #expect(session.workbench === workbench)
         #expect(workbench.performDocumentHistory(redo: false))
         #expect(workbench.performDocumentHistory(redo: true))
+        let prepared = try #require(workbench.activeSceneDocument)
+        #expect(session.matchesPlaySource(prepared))
         let external = SceneDocumentFormat.defaultSceneYAML(projectName: "External")
         try external.write(to: url, atomically: true, encoding: .utf8)
         workbench.addEntity(to: scene.id)
         #expect(!session.saveIfNeeded())
+        #expect(!session.matchesPlaySource(prepared))
         #expect(try String(contentsOf: url, encoding: .utf8) == external)
         session.refreshAfterAgentEdit()
         #expect(session.problem != nil)
@@ -316,7 +321,7 @@ struct MobileWorkspaceSessionTests {
     }
 
     @Test
-    func playControlsPauseResumeAndRestartTheSavedProject() throws {
+    func playControlsPauseResumeAndRestartTheSavedProject() async throws {
         if unsafe RenderEngine.shared == nil {
             unsafe RenderEngine.configurations.preferredBackend = .headless
             RenderWorldPlugin().setup(in: AppWorlds(main: World(name: "MobilePlay")))
@@ -336,7 +341,19 @@ struct MobileWorkspaceSessionTests {
         let scene = try #require(workbench.activeSceneDocument)
         workbench.addEntity(to: scene.id)
         try #require(workspace.saveIfNeeded())
-        let artifact = try EditorMobileAgentToolService(projectURL: root).buildArtifact()
+        let compiled = try await EditorMobileAgentToolService(projectURL: root).buildForPlay()
+        let preparation = MobileEditorPlayPreparation()
+        do {
+            _ = try await preparation.run(preview: true) {
+                preparation.cancelPreview()
+                return compiled
+            }
+            Issue.record("A dismissed preview should not present a stale build")
+        } catch is CancellationError {}
+        let artifact = try await preparation.run {
+            preparation.cancelPreview()
+            return compiled
+        }
         #expect(artifact.sceneModel?.entities.count == workbench.activeSceneDocument?.sceneModel?.entities.count)
         let runtime = try EditorAdaScriptProjectRuntimeSession(artifact: artifact, mobileControls: true)
         let original = runtime.view.performanceSession
