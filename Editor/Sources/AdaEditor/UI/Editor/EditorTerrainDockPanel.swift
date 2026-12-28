@@ -31,7 +31,7 @@ struct EditorTerrainDockPanel: View {
             ScrollView([.vertical, .horizontal]) {
                 VStack(alignment: .leading, spacing: 5) {
                     if let viewport, !state.isEnabled {
-                        targetPicker(viewport)
+                        targetPicker(viewport, compact: width < 510)
                         creationControls
                     } else {
                         toolbar(compact, width: width, inline: inline)
@@ -71,13 +71,13 @@ struct EditorTerrainDockPanel: View {
         .accessibilityIdentifier("AdaEditor.Terrain.Dock")
     }
 
-    private func targetPicker(_ viewport: EditorSceneViewportModel) -> some View {
+    @ViewBuilder private func targetPicker(_ viewport: EditorSceneViewportModel, compact: Bool) -> some View {
         let options = viewport.sceneModel?.entities.filter {
             $0.enabled && ($0.components[EditorBuiltInComponentType.terrain3DSource] != nil || $0.components[EditorTerrainPayload.typeName] != nil)
         } ?? []
         let preferred = options.first { $0.id == viewport.selectedEditorID } ?? options.first { $0.id == state.lastTarget } ?? options.first
-        return HStack(spacing: 8) {
-            Text(L10n.tr("Select a terrain"))
+        let label = Text(L10n.tr("Select a terrain"))
+        let controls = HStack(spacing: 8) {
             if let preferred {
                 EditorEnumField(cases: options.map(\.id), selection: Binding(get: { preferred.id }, set: { viewport.selectSpatialEntity($0) }),
                     labels: Dictionary(options.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }), localizesValues: false).frame(width: 190)
@@ -86,6 +86,17 @@ struct EditorTerrainDockPanel: View {
                     if viewport.terrainSourceEntity(for: preferred.id) == nil || (mesh && state.dockTab == "Height Generator") { select("Sculpt") }
                     viewport.editSelectedTerrain()
                 }
+            }
+        }
+        if compact {
+            VStack(alignment: .leading, spacing: 5) {
+                label
+                controls
+            }
+        } else {
+            HStack(spacing: 8) {
+                label
+                controls
             }
         }
     }

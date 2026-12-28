@@ -25,7 +25,7 @@ struct EditorWorkspaceView<
 
     private var keepsShaderMounted: Bool {
         #if os(macOS) || os(Windows) || os(Linux)
-        viewModel.shaderSession.document != nil && viewModel.activeOutputTab == "Shader Editor"
+        viewModel.shaderSession.document != nil && viewModel.isShaderToolSelected
         #else
         false
         #endif

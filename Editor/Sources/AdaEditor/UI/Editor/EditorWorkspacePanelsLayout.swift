@@ -17,6 +17,7 @@ final class EditorWorkspaceResizeState {
     @ObservationIgnored private var leftWidth: Float = AdaEngineStyleLayoutSpec.projectSidebarWidth
     @ObservationIgnored private var rightWidth: Float = AdaEngineStyleLayoutSpec.inspectorWidth
     @ObservationIgnored private var shaderHeight: Float = 312
+    @ObservationIgnored private var mixerHeight: Float = 408
     @ObservationIgnored private var bottomHeight: Float = 180
     @ObservationIgnored private var animatorHeight: Float = 380
     @ObservationIgnored private var animatorWasResized = false
@@ -24,13 +25,15 @@ final class EditorWorkspaceResizeState {
 
     func layout(in size: Size, viewModel: EditorViewModel) -> EditorWorkspaceLayout {
         let requested: Float
-        if ["animator", "terrain"].contains(viewModel.toolStrip.activeLeftBottomTool) {
+        if viewModel.toolStrip.activeLeftBottomTool == "animator" || viewModel.isTerrainToolSelected {
             // Reserve room for the second viewport toolbar when the sidebars squeeze the scene.
             let fraction: Float = size.width < 1300 ? 0.29 : 0.35
             let preferred = viewModel.usesAuthoringDock ? min(272, size.height * fraction) : min(animatorHeight, size.height * 0.46)
             requested = animatorWasResized ? animatorHeight : preferred
+        } else if viewModel.isStudioToolsSelected {
+            requested = viewModel.isShaderToolSelected ? shaderHeight : mixerHeight
         } else {
-            requested = viewModel.activeOutputTab == "Shader Editor" ? shaderHeight : bottomHeight
+            requested = bottomHeight
         }
         return EditorWorkspaceLayout(
             size: size,
@@ -71,29 +74,25 @@ final class EditorWorkspaceResizeState {
                 rightWidth = width
             }
         case .bottom:
-            if ["animator", "terrain"].contains(viewModel.toolStrip.activeLeftBottomTool) { animatorWasResized = true }
+            let usesSceneToolHeight = viewModel.toolStrip.activeLeftBottomTool == "animator" || viewModel.isTerrainToolSelected
+            if usesSceneToolHeight { animatorWasResized = true }
             let start = dragStart ?? before.bottomPanelHeight
             dragStart = start
             let height = start - translation.height
-            if height < EditorWorkspaceLayout.minimumBottomPanelHeight {
-                viewModel.showBottomPanel = false
-                if ["animator", "terrain"].contains(viewModel.toolStrip.activeLeftBottomTool) {
-                    animatorHeight = start
-                } else if viewModel.activeOutputTab == "Shader Editor" {
-                    shaderHeight = start
-                } else {
-                    bottomHeight = start
-                }
-                dragStart = nil
+            let collapses = height < EditorWorkspaceLayout.minimumBottomPanelHeight
+            let adjusted = collapses ? start : EditorWorkspaceLayout.clampedBottomPanelHeight(height, in: size)
+            if usesSceneToolHeight {
+                animatorHeight = adjusted
+            } else if viewModel.isShaderToolSelected {
+                shaderHeight = adjusted
+            } else if viewModel.isStudioToolsSelected {
+                mixerHeight = adjusted
             } else {
-                let adjusted = EditorWorkspaceLayout.clampedBottomPanelHeight(height, in: size)
-                if ["animator", "terrain"].contains(viewModel.toolStrip.activeLeftBottomTool) {
-                    animatorHeight = adjusted
-                } else if viewModel.activeOutputTab == "Shader Editor" {
-                    shaderHeight = adjusted
-                } else {
-                    bottomHeight = adjusted
-                }
+                bottomHeight = adjusted
+            }
+            if collapses {
+                viewModel.showBottomPanel = false
+                dragStart = nil
             }
         }
         let after = layout(in: size, viewModel: viewModel)
@@ -150,25 +149,28 @@ struct EditorWorkspacePanelsLayout: Layout {
         // Very wide sidebars can consume the center. Keep the dock, including
         // its tabs and resize handle, reachable beneath them in this layout.
         let dockInCenter = compact && (layout.mainPanelWidth >= 160 || !layout.showsBottomPanel)
-        let sidebarHeight = dockInCenter ? bounds.height : layout.mainPanelHeight
+        let mixerSpansInspector = dockInCenter && layout.showsBottomPanel
+            && viewModel.isStudioToolsSelected && viewModel.studioAuthoringTool == .audioMixer
+        let leftHeight = dockInCenter ? bounds.height : layout.mainPanelHeight
+        let rightHeight = dockInCenter && !mixerSpansInspector ? bounds.height : layout.mainPanelHeight
         let dockX = dockInCenter ? mainX : 0
-        let dockWidth = dockInCenter ? layout.mainPanelWidth : bounds.width
+        let dockWidth = dockInCenter && !mixerSpansInspector ? layout.mainPanelWidth : bounds.width - dockX
 
-        place(width: layout.leftPanelWidth, height: sidebarHeight, x: 0)
+        place(width: layout.leftPanelWidth, height: leftHeight, x: 0)
         place(width: layout.mainPanelWidth, height: layout.mainPanelHeight, x: mainX)
-        place(width: layout.rightPanelWidth, height: sidebarHeight, x: rightX)
+        place(width: layout.rightPanelWidth, height: rightHeight, x: rightX)
         place(width: dockWidth, height: layout.bottomPanelHeight, x: dockX, y: layout.mainPanelHeight + divider)
 
-        place(width: compact && layout.showsLeftPanel ? divider : 0, height: sidebarHeight, x: layout.leftPanelWidth)
-        place(width: compact && layout.showsRightPanel ? divider : 0, height: sidebarHeight, x: mainRight)
+        place(width: compact && layout.showsLeftPanel ? divider : 0, height: leftHeight, x: layout.leftPanelWidth)
+        place(width: compact && layout.showsRightPanel ? divider : 0, height: rightHeight, x: mainRight)
 
         // If the editor column is too narrow, make room for both mouse targets
         // by moving them outward. The visible seams stay at the panel edges.
         let shift = layout.showsLeftPanel && layout.showsRightPanel
             ? max(0, hitSize - divider - layout.mainPanelWidth) / 2
             : 0
-        place(width: layout.showsLeftPanel ? hitSize : 0, height: sidebarHeight, x: layout.leftPanelWidth - overlap - shift)
-        place(width: layout.showsRightPanel ? hitSize : 0, height: sidebarHeight, x: mainRight - overlap + shift)
+        place(width: layout.showsLeftPanel ? hitSize : 0, height: leftHeight, x: layout.leftPanelWidth - overlap - shift)
+        place(width: layout.showsRightPanel ? hitSize : 0, height: rightHeight, x: mainRight - overlap + shift)
         place(width: dockWidth, height: layout.showsBottomPanel ? hitSize : 0, x: dockX, y: layout.mainPanelHeight - overlap)
     }
 }

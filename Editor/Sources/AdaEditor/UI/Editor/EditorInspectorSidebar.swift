@@ -352,6 +352,10 @@ struct EditorInspectorSidebar: View {
             } else if field.typeName == EditorBuiltInComponentType.environment3D, field.field.key == "postProcess.colorGrading.curves" {
                 EditorColorCurvesField(text: viewModel.componentFieldBinding(typeName: field.typeName, field: field.field))
                     .id(viewModel.selectedEntity?.editorID)
+            } else if field.typeName == EditorBuiltInComponentType.audioSource, field.field.key == "bus", let sceneAuthor {
+                EditorAudioBusPicker(binding: viewModel.componentFieldBinding(typeName: field.typeName, field: field.field),
+                                     configuration: sceneAuthor.audioMixer.configuration)
+                    .onAppear { try? sceneAuthor.audioMixer.load(in: sceneAuthor) }
             } else if case let .path(camera)? = field.field.shaderRole {
                 shaderReference(field, camera: camera)
             } else if field.field.shaderRole == .reset {

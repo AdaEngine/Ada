@@ -49,23 +49,7 @@ struct EditorBottomPanel: View {
                 .padding(.vertical, 6)
             }
 
-            #if os(macOS) || os(Windows) || os(Linux)
-                let showsShader = viewModel.activeOutputTab == "Shader Editor"
-                if showsShader || viewModel.shaderSession.document != nil {
-                    GeometryReader { area in
-                        EditorShaderEditor(viewModel: viewModel, width: area.size.width)
-                            .frame(width: area.size.width, height: area.size.height, alignment: .topLeading)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .frame(height: showsShader ? nil : 0)
-                    .disabled(!showsShader)
-                    .opacity(showsShader ? 1 : 0)
-                    .mask(RectangleShape())
-                }
-            #endif
-            if viewModel.activeOutputTab == "Shader Editor" {
-                EmptyView()
-            } else if viewModel.activeOutputTab == "Terminal", EditorDistribution.current == .standalone {
+            if viewModel.activeOutputTab == "Terminal", EditorDistribution.current == .standalone {
                 EditorTerminalPanel(viewModel: viewModel)
             } else if viewModel.activeOutputTab == "Performance" {
                 EditorPerformancePanel(model: viewModel.performance)
@@ -394,19 +378,12 @@ struct EditorAuthoringDock: View {
     @Environment(\.metrics) private var metrics
     @Environment(\.theme) private var theme
     private var tool: String { viewModel.toolStrip.activeLeftBottomTool }
-    private var viewport: EditorSceneViewportModel? {
-        _ = viewModel.inspectorSidebar.numericViewportID
-        return viewModel.inspectorSidebar.numericViewport
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 ScrollView(.horizontal) {
                     HStack(spacing: 0) {
-                        tab("Terrain", "\u{E564}", active: tool == "terrain") {
-                            if let viewport { viewModel.showTerrainDock(viewport) }
-                        }.disabled(viewport == nil)
                         tab("Animation", "\u{E02C}", active: tool == "animator") {
                             viewModel.openCinematicPanel()
                         }
@@ -414,7 +391,7 @@ struct EditorAuthoringDock: View {
                             tab(
                                 name,
                                 name == "Output" ? "\u{E89E}" : name == "Problems" ? "\u{E001}" : "",
-                                active: tool != "terrain" && tool != "animator" && viewModel.activeOutputTab == name
+                                active: tool != "animator" && viewModel.activeOutputTab == name
                             ) {
                                 viewModel.leaveAuthoringTool()
                                 viewModel.toolStrip.activeLeftBottomTool = "build"
@@ -427,16 +404,7 @@ struct EditorAuthoringDock: View {
                     viewModel.showBottomPanel = false
                 }
             }.frame(height: 32).background(theme.editorColors.surfaceElevated)
-            if tool == "terrain" {
-                if let viewport {
-                    EditorTerrainDockPanel(state: viewport.terrainEditing, onChange: viewport.invalidatePreviewFrame, viewport: viewport) {
-                        viewModel.showBottomPanel = false
-                    }
-                    .id(ObjectIdentifier(viewport))
-                } else {
-                    Text(L10n.tr("Select a terrain")).padding(10)
-                }
-            } else if tool == "animator" {
+            if tool == "animator" {
                 EditorAnimationPanel(viewModel: viewModel)
             } else {
                 EditorBottomPanel(viewModel: viewModel, showsTabs: false)
@@ -460,4 +428,105 @@ struct EditorAuthoringDock: View {
         .modifier(EditorWorkspaceTabChrome(isSelected: active))
         .accessibilityIdentifier("AdaEditor.Output.Tab.\(title)")
     }
+}
+
+enum EditorStudioAuthoringTool: String, CaseIterable {
+    case audioMixer = "Audio Mixer"
+    case shaderEditor = "Shader Editor"
+    case terrain = "Terrain"
+}
+
+struct EditorStudioToolsDock: View {
+    let viewModel: EditorViewModel
+    @Environment(\.theme) private var theme
+    @State private var shaderGraphChoice = ""
+
+    var body: some View {
+        GeometryReader { area in
+            let contentHeight = max(0, area.size.height - 32)
+            VStack(alignment: .leading, spacing: 0) {
+                tabs
+                toolBody(width: area.size.width, height: contentHeight)
+                    .frame(width: area.size.width, height: contentHeight, alignment: .topLeading)
+            }
+            .frame(width: area.size.width, height: area.size.height, alignment: .topLeading)
+        }
+        .background(theme.editorColors.background)
+        .accessibilityIdentifier("AdaEditor.Tools.Dock")
+    }
+
+    private var tabs: some View {
+        HStack(spacing: 0) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    Text(L10n.tr("Tools"))
+                        .font(.system(size: 12))
+                        .foregroundColor(theme.editorColors.muted)
+                        .padding(.horizontal, 12)
+                    ForEach(EditorStudioAuthoringTool.allCases, id: \.self) { tool in
+                        let selected = tool == viewModel.studioAuthoringTool
+                        Button(action: { viewModel.showStudioTools(tool) }) {
+                            Text(L10n.tr(tool.rawValue))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(selected ? theme.editorColors.text : theme.editorColors.muted)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.horizontal, 12)
+                                .frame(height: 32)
+                        }
+                        .buttonStyle(EditorChromeHoverButtonStyle(theme: theme, cornerRadius: 0))
+                        .modifier(EditorWorkspaceTabChrome(isSelected: selected))
+                        .accessibilityIdentifier("AdaEditor.Tools.Tab.\(tool.rawValue)")
+                    }
+                }
+            }
+            EditorSceneToolbarButton(title: "Close", symbol: "\u{E5CD}", identifier: "AdaEditor.Tools.Close", isSelected: false, compact: true) {
+                viewModel.showBottomPanel = false
+            }
+        }
+        .frame(height: 32)
+        .background(theme.editorColors.surfaceElevated)
+    }
+
+    @ViewBuilder private func toolBody(width: Float, height: Float) -> some View {
+        switch viewModel.studioAuthoringTool {
+        case .audioMixer:
+            EditorAudioMixerPanel(viewModel: viewModel)
+        case .shaderEditor:
+            #if os(macOS) || os(Windows) || os(Linux)
+                let graphs = viewModel.projectSidebar.items.filter { !$0.isFolder && $0.title.hasSuffix(".shadergraph") }
+                let pickerHeight: Float = graphs.isEmpty ? 0 : 34
+                VStack(alignment: .leading, spacing: 0) {
+                    if !graphs.isEmpty {
+                        shaderGraphPicker(graphs)
+                            .frame(height: pickerHeight)
+                    }
+                    EditorShaderEditor(viewModel: viewModel, width: width, height: max(0, height - pickerHeight))
+                }
+            #endif
+        case .terrain:
+            if let viewport = viewModel.inspectorSidebar.numericViewport {
+                EditorTerrainDockPanel(state: viewport.terrainEditing, onChange: viewport.invalidatePreviewFrame, viewport: viewport) {
+                    viewModel.showBottomPanel = false
+                }
+                .id(ObjectIdentifier(viewport))
+            } else {
+                Text(L10n.tr("Open a scene to edit its terrain.")).padding(12)
+            }
+        }
+    }
+
+    #if os(macOS) || os(Windows) || os(Linux)
+        private func shaderGraphPicker(_ graphs: [EditorProjectSidebarViewModel.Item]) -> some View {
+            EditorEnumField(cases: [""] + graphs.map(\.relativePath), selection: Binding(
+                get: { shaderGraphChoice }, set: { path in
+                    guard let item = graphs.first(where: { $0.relativePath == path }) else { return }
+                    viewModel.workbench.open(.asset(EditorViewModel.assetDocument(for: item)))
+                    shaderGraphChoice = ""
+                }
+            ), accessibilityID: "AdaEditor.Tools.OpenShaderGraph", labels: ["": L10n.tr("Open Shader Graph")], localizesValues: false)
+            .frame(width: 235)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+        }
+    #endif
 }

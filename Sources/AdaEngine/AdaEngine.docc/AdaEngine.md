@@ -73,6 +73,7 @@ For more details and guides, check out the tutorials below.
 - <doc:StudioSpine2D>
 - <doc:StudioSpriteLayout>
 - <doc:StudioShaderEditor>
+- <doc:StudioAudioMixer>
 - <doc:StudioShaderGraph>
 - <doc:StudioMovieMaker>
 - <doc:StudioUIScenes>

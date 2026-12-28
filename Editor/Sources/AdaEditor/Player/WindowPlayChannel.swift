@@ -15,7 +15,7 @@ struct WindowPlayError: LocalizedError {
 struct WindowPlayMessage: Codable, Sendable {
     enum Kind: String, Codable, Sendable {
         case profileCommand, profileUpdate, openPerformance
-        case ready, logs, selection, stop, reload, capture, screenshot, scenario, result, failure
+        case ready, logs, selection, stop, reload, capture, screenshot, scenario, audioMixer, result, failure
     }
 
     var kind: Kind

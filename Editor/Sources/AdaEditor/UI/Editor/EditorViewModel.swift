@@ -129,6 +129,8 @@ final class EditorViewModel {
     var showRightPanel = false
     var showBottomPanel = false {
         didSet {
+    var studioAuthoringTool: EditorStudioAuthoringTool = .audioMixer
+    let audioMixer = EditorAudioMixerSession()
             if !showBottomPanel { leaveAuthoringTool() }
         }
     }
@@ -439,6 +441,20 @@ final class EditorViewModel {
         synchronizeAgentSceneContext()
     }
 }
+    var isStudioToolsSelected: Bool { toolStrip.activeLeftBottomTool == "tools" }
+    var isTerrainToolSelected: Bool { isStudioToolsSelected && studioAuthoringTool == .terrain }
+    var isShaderToolSelected: Bool { isStudioToolsSelected && studioAuthoringTool == .shaderEditor }
+
+    func showStudioTools(_ tool: EditorStudioAuthoringTool? = nil) {
+        if let tool {
+            if tool != .terrain { leaveTerrainTool() }
+            studioAuthoringTool = tool
+        }
+        if toolStrip.activeLeftBottomTool == "animator" { cinematic.stop() }
+        toolStrip.activeLeftBottomTool = "tools"
+        showBottomPanel = true
+    }
+
 
 
 extension EditorViewModel {
@@ -452,6 +468,7 @@ extension EditorViewModel {
         let time: Double
         let span: Double?
         let origin: Double
+        if isTerrainToolSelected { leaveTerrainTool() }
     }
 
     func switchSceneDock(from previous: String?, to next: String?) {
@@ -471,14 +488,11 @@ extension EditorViewModel {
         cinematic.origin = saved?.origin ?? 0
         cinematic.visibleDuration = saved?.span
         cinematic.message = nil
-        if let saved {
+        if let saved, !isStudioToolsSelected {
             cinematic.isOpen = saved.isTimeline
             toolStrip.activeLeftBottomTool = saved.tool
             activeOutputTab = saved.tab
             showBottomPanel = saved.shown
-        } else if toolStrip.activeLeftBottomTool == "terrain" {
-            toolStrip.activeLeftBottomTool = "build"
-            showBottomPanel = false
         }
     }
 
@@ -491,7 +505,13 @@ extension EditorViewModel {
     }
 
     func leaveAuthoringTool() {
-        if let viewport = inspectorSidebar.numericViewport, viewport.terrainEditing.isEnabled { viewport.setTerrainEditing(false) }
+        leaveTerrainTool()
+    func leaveTerrainTool() {
+        if let viewport = inspectorSidebar.numericViewport, viewport.terrainEditing.isEnabled {
+            viewport.setTerrainEditing(false)
+        }
+    }
+
         cinematic.stop()
     }
 
@@ -506,8 +526,7 @@ extension EditorViewModel {
         }
         if usesAuthoringDock {
             cinematic.stop()
-            toolStrip.activeLeftBottomTool = "terrain"
-            showBottomPanel = true
+            showStudioTools(.terrain)
             if !viewport.hasTerrainSelection {
                 viewport.refreshTerrainSourceControls()
                 return

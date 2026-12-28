@@ -1,6 +1,6 @@
 # Edit terrain in Ada Studio
 
-Select **Terrain** in the viewport toolbar. In a desktop scene, Terrain shares the lower dock with Animation. Choose an existing terrain and **Edit Terrain** or create one. Available modes depend on the surface. The **Meshes** palette accepts any supported model you import. Follow <doc:SceneAuthoring3D> to combine a painted patch with camera keys.
+On desktop, open a scene and choose **Tools > Terrain**. Select a terrain and choose **Edit Terrain** in the viewport or Inspector to arm the brush. The dock also offers terrain creation. Available modes depend on the surface. The **Meshes** palette accepts any supported model you import. Follow <doc:SceneAuthoring3D> to combine a painted patch with camera keys.
 
 ## Create and join Mesh Terrain
 

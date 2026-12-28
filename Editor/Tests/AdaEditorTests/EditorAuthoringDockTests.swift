@@ -6,6 +6,13 @@ import Testing
 
 @MainActor
 @Suite(.serialized) struct EditorAuthoringDockTests {
+    @Test func toolsHasItsOwnRailEntryAndShaderLeavesBuildOutput() throws {
+        let items = AdaEngineStyleContent.leftBottomSidebarTools
+        let build = try #require(items.firstIndex { $0.identifier == "build" })
+        #expect(items.dropFirst(build + 1).first?.identifier == "tools")
+        #expect(!AdaEngineStyleContent.outputTabs.contains("Shader Editor"))
+    }
+
     @Test func zoomAndScrubKeepSelectionAndTime() {
         let state = EditorCinematicViewModel()
         let sequence = EditorCinematicSequence(name: "Drive", duration: 60)

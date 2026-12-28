@@ -5,11 +5,14 @@
 //  Created by v.prusakov on 5/3/23.
 //
 
+import AdaAssets
 import AdaECS
 import AdaRender
 import AdaUtils
 import Foundation
+import Logging
 import Math
+import Synchronization
 
 enum AudioError: Error {
     case engineInitializationFailed
@@ -30,6 +33,9 @@ public final class AudioServer: Resource {
 
     let engine: AudioEngine
     package let isIsolatedOutput: Bool
+    private enum ProjectMixerLoad { case pending, loading, resolved }
+    private let mixerLoad = Mutex(ProjectMixerLoad.pending)
+    private var mixer: MiniAudioMixer? { unsafe (engine as? MiniAudioEngine)?.mixer }
 
     init(engine: AudioEngine, isIsolatedOutput: Bool = false) {
         self.engine = engine
@@ -80,6 +86,60 @@ public final class AudioServer: Resource {
         self.engine.update(deltaTime)
     }
 
+    /// Settings defining the active bus hierarchy, authored gains and snapshots.
+    public var mixerConfiguration: AudioMixerConfiguration { unsafe mixer?.configuration ?? .init() }
+
+    /// Replaces the authored mixer after validating its complete bus topology.
+    public func configureMixer(_ configuration: AudioMixerConfiguration) throws {
+        try mixerLoad.withLock { load in
+            unsafe try mixer?.configure(configuration)
+            load = .resolved
+        }
+    }
+
+    /// Levels measured after bus processing, or `nil` for an unavailable bus.
+    public func busLevels(_ id: String) -> AudioBusLevels? { unsafe mixer?.levels(id) }
+
+    public var mixerSnapshotStatus: AudioMixerSnapshotStatus? { unsafe mixer?.snapshotStatus }
+
+    /// Sets the player's independent category volume as a linear multiplier in `0...1`.
+    public func setBusVolume(_ volume: Float, for id: String) { unsafe mixer?.setPlayerGain(volume, for: id) }
+
+    /// Auditions the given bus and its descendants. Pass `nil` to hear the full mix.
+    public func soloBus(_ id: String?) { unsafe mixer?.setSolo(id) }
+
+    /// Applies a named snapshot by stable identifier over the supplied duration in seconds.
+    public func applyMixerSnapshot(_ id: String, duration: Double = 0) throws {
+        unsafe try mixer?.applySnapshot(id, duration: duration)
+    }
+
+    func route(_ sound: Sound, to id: String?) -> Bool {
+        guard let sound = unsafe sound as? MiniSound, let mixer else { return id == nil }
+        return unsafe mixer.route(sound, to: id)
+    }
+
+    func hasBus(_ id: String) -> Bool { unsafe mixer?.hasBus(id) ?? false }
+
+    func loadProjectMixer() async {
+        let shouldLoad = mixerLoad.withLock { load -> Bool in
+            guard load == .pending else { return false }
+            load = .loading
+            return true
+        }
+        guard shouldLoad else { return }
+        defer { mixerLoad.withLock { if $0 == .loading { $0 = .resolved } } }
+        do {
+            guard let resource = try await AssetsManager.load(AudioProjectMixerAsset.self, at: AudioMixerConfiguration.assetPath).asset else { return }
+            try mixerLoad.withLock { load in
+                if load == .loading { unsafe try mixer?.configure(resource.configuration) }
+            }
+        } catch AssetError.notExistAtPath {
+            // Legacy projects use the implicit Master bus.
+        } catch {
+            Logger(label: "org.adaengine.audiomixer").warning("Could not load the project audio mixer: \(error)")
+        }
+    }
+
     /// Linear master gain applied to all audio. Negative values are clamped to zero.
     public var masterVolume: Float {
         get { engine.masterVolume }
@@ -116,6 +176,21 @@ public final class AudioServer: Resource {
     ) throws -> AudioCaptureSession {
         try self.engine.makeMicrophoneCapture(configuration: configuration)
     }
+}
+
+struct AudioProjectMixerAsset: Asset {
+    var assetMetaInfo: AssetMetaInfo?
+    let configuration: AudioMixerConfiguration
+
+    static var maximumEncodedBytes: Int? { 1_048_576 }
+    static func extensions() -> [String] { ["adamix"] }
+
+    init(from decoder: AssetDecoder) throws {
+        configuration = try JSONDecoder().decode(AudioMixerConfiguration.self, from: decoder.assetData)
+        _ = try configuration.routingOrder()
+    }
+
+    func encodeContents(with encoder: AssetEncoder) throws { try encoder.encode(configuration) }
 }
 
 /// Interface describes audio listener entity in spatial audio scene.
