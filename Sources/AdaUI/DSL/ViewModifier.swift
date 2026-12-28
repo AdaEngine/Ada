@@ -35,6 +35,15 @@ public protocol ViewModifier {
     ) -> _ViewListOutputs
 }
 
+private extension ViewNodeBuilder {
+    @MainActor
+    func modifierOutput(in inputs: _ViewInputs) -> _ViewOutputs {
+        let node = buildViewNode(in: inputs)
+        node.updateEnvironment(inputs.environment)
+        return _ViewOutputs(node: node)
+    }
+}
+
 extension ViewModifier {
     @MainActor
     public static func _makeView(
@@ -43,9 +52,7 @@ extension ViewModifier {
         body: @escaping (_ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         if let builder = modifier.value as? ViewNodeBuilder {
-            let node = builder.buildViewNode(in: inputs)
-            node.updateEnvironment(inputs.environment)
-            return _ViewOutputs(node: node)
+            return builder.modifierOutput(in: inputs)
         }
         let newBody = modifier.value.body(content: _ModifiedContent(storage: .makeView(body)))
         return Self.Body._makeView(_ViewGraphNode(value: newBody), inputs: inputs)
@@ -58,13 +65,32 @@ extension ViewModifier {
         body: @escaping (_ViewListInputs) -> _ViewListOutputs
     ) -> _ViewListOutputs {
         if let builder = modifier.value as? ViewNodeBuilder {
-            let node = builder.buildViewNode(in: inputs.input)
-            node.updateEnvironment(inputs.input.environment)
-            let output = _ViewOutputs(node: node)
-            return _ViewListOutputs(outputs: [output])
+            return _ViewListOutputs(outputs: [builder.modifierOutput(in: inputs.input)])
         }
         let newBody = modifier.value.body(content: _ModifiedContent(storage: .makeViewList(body)))
         return Self.Body._makeListView(_ViewGraphNode(value: newBody), inputs: inputs)
+    }
+}
+
+// Node-backed modifiers already know how to build their primitive. Use that
+// witness directly instead of rediscovering it for each generic modifier chain.
+extension ViewModifier where Self: ViewNodeBuilder {
+    @MainActor
+    static func _makeView(
+        for modifier: _ViewGraphNode<Self>,
+        inputs: _ViewInputs,
+        body _: @escaping (_ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        modifier.value.modifierOutput(in: inputs)
+    }
+
+    @MainActor
+    static func _makeListView(
+        for modifier: _ViewGraphNode<Self>,
+        inputs: _ViewListInputs,
+        body _: @escaping (_ViewListInputs) -> _ViewListOutputs
+    ) -> _ViewListOutputs {
+        _ViewListOutputs(outputs: [modifier.value.modifierOutput(in: inputs.input)])
     }
 }
 
@@ -151,7 +177,7 @@ public struct _ModifiedContent<Content: ViewModifier>: View {
     let storage: Storage
 
     public static func _makeView(_ view: _ViewGraphNode<Self>, inputs: _ViewInputs) -> _ViewOutputs {
-        let storage = view[\.storage].value
+        let storage = view.value.storage
         switch storage {
         case let .makeView(block):
             return block(inputs)
@@ -169,7 +195,7 @@ public struct _ModifiedContent<Content: ViewModifier>: View {
     }
 
     public static func _makeListView(_ view: _ViewGraphNode<Self>, inputs: _ViewListInputs) -> _ViewListOutputs {
-        let storage = view[\.storage].value
+        let storage = view.value.storage
         switch storage {
         case let .makeViewList(block):
             return block(inputs)
@@ -188,20 +214,17 @@ extension ModifiedContent: View where Modifier: ViewModifier, Content: View {
 
     @MainActor
     public static func _makeView(_ view: _ViewGraphNode<Self>, inputs: _ViewInputs) -> _ViewOutputs {
-        return Modifier._makeView(for: view[\.modifier], inputs: inputs) { inputs in
-            return Content._makeView(view[\.content], inputs: inputs)
+        return Modifier._makeView(for: _ViewGraphNode(value: view.value.modifier), inputs: inputs) { inputs in
+            return Content._makeView(_ViewGraphNode(value: view.value.content), inputs: inputs)
         }
     }
 
     @MainActor
     public static func _makeListView(_ view: _ViewGraphNode<Self>, inputs: _ViewListInputs) -> _ViewListOutputs {
-        return Modifier._makeListView(for: view[\.modifier], inputs: inputs) { inputs in
-            let content = view[\.content]
+        return Modifier._makeListView(for: _ViewGraphNode(value: view.value.modifier), inputs: inputs) { inputs in
+            let content = _ViewGraphNode(value: view.value.content)
             if let builder = content.value as? ViewNodeBuilder {
-                let node = builder.buildViewNode(in: inputs.input)
-                node.updateEnvironment(inputs.input.environment)
-                let output = _ViewOutputs(node: node)
-                return _ViewListOutputs(outputs: [output])
+                return _ViewListOutputs(outputs: [builder.modifierOutput(in: inputs.input)])
             }
 
             return Content._makeListView(content, inputs: inputs)

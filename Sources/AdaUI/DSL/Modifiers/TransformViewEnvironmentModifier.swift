@@ -18,7 +18,6 @@ extension View {
     ) -> some View {
         self.modifier(
             TransformViewEnvironmentModifier(
-                content: self,
                 keyPath: keyPath,
                 block: transform
             )
@@ -35,7 +34,6 @@ extension View {
     ) -> some View {
         self.modifier(
             TransformViewEnvironmentModifier(
-                content: self,
                 keyPath: keyPath,
                 block: { value in
                     value = newValue
@@ -45,8 +43,7 @@ extension View {
     }
 }
 
-struct TransformViewEnvironmentModifier<WrappedView: View, Value>: ViewModifier, _ViewInputsViewModifier {
-    let content: WrappedView
+struct TransformViewEnvironmentModifier<Value>: ViewModifier, _ViewInputsViewModifier {
     let keyPath: WritableKeyPath<EnvironmentValues, Value>
     let block: (inout Value) -> Void
 

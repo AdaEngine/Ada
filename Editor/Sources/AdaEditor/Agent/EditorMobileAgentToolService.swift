@@ -22,7 +22,7 @@ final class EditorMobileAgentToolService {
 
     private let workspace = GravityWorkspace()
     private let liveDiagnostics: @MainActor () -> [String]
-    private let startPlay: (@MainActor () throws -> Void)?
+    private let startPlay: (@MainActor () async throws -> Void)?
     private let capturePlay: (@MainActor () async throws -> Data)?
     private let assetTools: EditorAgentAssetToolService
     private let webTools: EditorAgentWebToolService
@@ -34,7 +34,7 @@ final class EditorMobileAgentToolService {
     init(
         projectURL: URL,
         liveDiagnostics: @escaping @MainActor () -> [String] = { [] },
-        startPlay: (@MainActor () throws -> Void)? = nil,
+        startPlay: (@MainActor () async throws -> Void)? = nil,
         imageCredentials: any EditorImageCredentialProviding = EditorOpenAIImageCredentialStore(),
         imageClient: any EditorImageGenerationHTTPClient = EditorImageHTTPClient(session: EditorCodexImageGeneration.makeSession()),
         imageRouting: EditorImageRouting = .init(),
@@ -68,8 +68,24 @@ final class EditorMobileAgentToolService {
     }
 
     func build() -> EditorMobileAgentToolResult {
+        buildReport(Result { try buildArtifact() })
+    }
+
+    func buildForAgent() async -> EditorMobileAgentToolResult {
+        buildReport(await prepareAgentBuild())
+    }
+
+    private func prepareAgentBuild() async -> Result<EditorAdaScriptProjectBuildArtifact, Error> {
         do {
-            let artifact = try buildArtifact()
+            return .success(try await buildForPlay())
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    private func buildReport(_ build: Result<EditorAdaScriptProjectBuildArtifact, Error>) -> EditorMobileAgentToolResult {
+        switch build {
+        case .success(let artifact):
             let summary = "AdaScript compilation and all project scenes succeeded: \(artifact.report.sourceCount) source(s), \(artifact.report.systemCount) system(s)."
             record(stage: "build", message: summary, ok: true)
             let warnings = artifact.report.contractWarnings
@@ -81,7 +97,10 @@ final class EditorMobileAgentToolService {
                 "summary": summary, "verification": "compilation_and_scene_loading", "gameplayVerified": false,
                 "contractWarnings": details, "contractWarningCount": warnings.count
             ])
-        } catch {
+        case .failure(let error):
+            if error is CancellationError {
+                return result(ok: false, data: ["stage": "build", "error": "Agent stopped."])
+            }
             let message = errorMessage(error)
             record(stage: "build", message: message, ok: false)
             // Preserve the compiler/loader's complete error and supplement it with navigable LSP positions.
@@ -103,12 +122,16 @@ final class EditorMobileAgentToolService {
 
     /// Completion gate: scene loading plus actual startup/update callbacks, with no rendering claim.
     func validatePrototype() async -> EditorMobileAgentToolResult {
-        let buildResult = build()
-        guard buildResult.ok else {
+        // Simulate exactly what was validated in this turn. A second build
+        // both blocks input and can pick up different files.
+        let build = await prepareAgentBuild()
+        let buildResult = buildReport(build)
+        guard buildResult.ok, case let .success(artifact) = build else {
             return buildResult
         }
         do {
-            let simulation = try EditorAgentSimulation(artifact: buildArtifact())
+            try Task.checkCancellation()
+            let simulation = try EditorAgentSimulation(artifact: artifact)
             defer { simulation.stop() }
             try await simulation.start()
             try await simulation.step(frames: 8, deltaTime: 1.0 / 60, keys: [])
@@ -124,14 +147,33 @@ final class EditorMobileAgentToolService {
     }
 
     func buildArtifact() throws -> EditorAdaScriptProjectBuildArtifact {
+        let artifact = try prepareArtifact()
+        try validateScenes(artifact: artifact)
+        return artifact
+    }
+
+    func buildForPlay() async throws -> EditorAdaScriptProjectBuildArtifact {
+        let artifact = try await compileForPlay()
+        try Task.checkCancellation()
+        // The scene loader installs project-specific runtime types. Keep that
+        // registration and all scene loads together on the UI actor.
+        try validateScenes(artifact: artifact)
+        return artifact
+    }
+
+    @concurrent
+    nonisolated private func compileForPlay() async throws -> EditorAdaScriptProjectBuildArtifact {
+        try Task.checkCancellation()
+        return try prepareArtifact()
+    }
+
+    nonisolated private func prepareArtifact() throws -> EditorAdaScriptProjectBuildArtifact {
         let project = try ProjectSystem.validateProjectLayout(at: projectURL)
         try ProjectSystem.validateRunCompatibility(of: project, at: projectURL, destination: .iPadOS)
         _ = try resolve(project.paths.sources ?? "Sources")
         _ = try resolve(project.paths.assets ?? "Assets")
         if let path = project.runtime.entry.scene { _ = try resolve(path) }
-        let artifact = try EditorAdaScriptProjectBuilder().prepare(project: project, at: projectURL)
-        try validateScenes(artifact: artifact)
-        return artifact
+        return try EditorAdaScriptProjectBuilder().prepare(project: project, at: projectURL)
     }
 
     private func execute(name: String, arguments: [String: Value]) async throws -> [String: Any] {
@@ -155,7 +197,9 @@ final class EditorMobileAgentToolService {
                 "model3D": EditorAgentModelToolService.capabilities,
                 "languageService": "embedded GravityWorkspace; current disk sources; zero-based UTF-16 positions",
                 "simulation": "AdaScript, scenes, keyboard input, transforms and physics; rendering, audio, networking and touch UI require visible Play",
-                "limitations": ["AdaScript @view declarations are currently unavailable in portable projects; use supported scene UI components. @resource structs are supported and are bound with @res."],
+                "limitations": [
+                    "AdaScript @view declarations are currently unavailable in portable projects; use supported scene UI components. @resource structs are supported and are bound with @res."
+                ],
             ]
         case "editor.gravity.diagnostics":
             return try diagnostics(path: arguments["path"]?.stringValue)
@@ -185,11 +229,15 @@ final class EditorMobileAgentToolService {
         case "editor.project.configure":
             return try configure(settings: requiredString("settingsJSON", arguments))
         case "editor.scene.validate":
-            let artifact = try buildArtifact()
-            let paths = try validateScenes(artifact: artifact, path: arguments["path"]?.stringValue)
+            let artifact = try await compileForPlay()
+            try Task.checkCancellation()
+            let path = arguments["path"]?.stringValue
+            // A scoped check must still reject invalid siblings in the project.
+            if path != nil { try validateScenes(artifact: artifact) }
+            let paths = try validateScenes(artifact: artifact, path: path)
             return ["scenes": paths, "summary": "All requested scenes loaded without warnings."]
         case "editor.runtime.start":
-            let artifact = try buildArtifact()
+            let artifact = try await buildForPlay()
             finish()
             let candidate = try EditorAgentSimulation(artifact: artifact)
             do { try await candidate.start() } catch {
@@ -222,7 +270,8 @@ final class EditorMobileAgentToolService {
             return ["stopped": true]
         case "editor.play.start":
             guard let startPlay else { throw ToolError("Visible Play is unavailable in this host. Use editor.runtime.start for simulation.") }
-            try startPlay()
+            try Task.checkCancellation()
+            try await startPlay()
             return ["presented": true, "diagnostics": liveDiagnostics(), "interactionVerified": false]
         case "editor.play.inspect":
             return ["diagnostics": liveDiagnostics(), "interactionVerified": false]
@@ -384,7 +433,7 @@ final class EditorMobileAgentToolService {
         return ["project": object, "requiresRebuild": true]
     }
 
-    func resolve(_ path: String, extensions: Set<String>? = nil) throws -> URL {
+    nonisolated func resolve(_ path: String, extensions: Set<String>? = nil) throws -> URL {
         guard !path.isEmpty, !path.hasPrefix("/"), !path.hasPrefix("~"), !path.split(separator: "/").contains("..") else {
             throw ToolError("Use a project-relative path without traversal: \(path)")
         }

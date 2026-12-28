@@ -17,11 +17,17 @@ import AdaText
 ///
 /// The surface has no cursor or text-input services. A focused viewport can traverse overlay controls with Tab.
 public struct ViewportUIOverlayPlugin: Plugin {
+    /// Fetch the mounted window once at setup. Keyboard focus lives on the
+    /// main actor and can change while a scene update owns the ECS world.
     @MainActor
-    package static func activateButton(_ event: KeyEvent, in world: World) -> Bool {
+    package static func window(in world: World) -> UIWindow? {
+        world.getResource(ViewportUIOverlay.self)?.surface.window
+    }
+
+    @MainActor
+    package static func activateButton(_ event: KeyEvent, in window: UIWindow) -> Bool {
         guard event.keyCode == .enter || event.keyCode == .space,
-            event.modifiers.subtracting(.capsLock).isEmpty,
-            let window = world.getResource(ViewportUIOverlay.self)?.surface.window else {
+            event.modifiers.subtracting(.capsLock).isEmpty else {
             return false
         }
         for case let container as any FocusedInputContainer in window.zSortedChildren.reversed() {
@@ -34,10 +40,7 @@ public struct ViewportUIOverlayPlugin: Plugin {
     }
 
     @MainActor
-    package static func offerTab(_ event: KeyEvent, in world: World) -> Bool {
-        guard let window = world.getResource(ViewportUIOverlay.self)?.surface.window else {
-            return false
-        }
+    package static func offerTab(_ event: KeyEvent, in window: UIWindow) -> Bool {
         let managers = window.zSortedChildren.compactMap { ($0 as? any FocusedInputContainer)?.focusManager }
         let targets = managers.flatMap { manager in manager.traversalOrder.map { (manager, $0) } }
         guard !targets.isEmpty else {

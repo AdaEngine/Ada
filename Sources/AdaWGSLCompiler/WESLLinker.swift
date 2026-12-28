@@ -1,8 +1,14 @@
 import Foundation
 
 struct WESLLinker {
+    struct Inputs: Sendable {
+        var files: [String: (url: URL, text: String)] = [:]
+        var itemLookups: Set<String> = []
+    }
+
     let roots: [String: URL]
     let features: [String: Bool]
+    private(set) var inputs = Inputs()
     /// Module source supplied in memory, by module path. It replaces (or stands in for) the module's file, so generated
     /// source can import siblings from the package without being written under the package root.
     var sourceOverrides: [String: String] = [:]
@@ -13,6 +19,19 @@ struct WESLLinker {
     init(roots: [String: URL], features: [String: Bool]) {
         self.roots = roots
         self.features = features
+    }
+
+    /// Recheck the actual resolution order, including a new .wesl overriding a .wgsl
+    /// or a new nested module shadowing a previously imported declaration.
+    func matches(_ previous: Inputs) -> Bool {
+        for (path, source) in previous.files {
+            guard let file = try? moduleFile(path), file == source.url,
+                  let text = try? String(contentsOf: file, encoding: .utf8),
+                  text.utf8.elementsEqual(source.text.utf8) else {
+                return false
+            }
+        }
+        return previous.itemLookups.allSatisfy { (try? moduleFile($0)) == nil }
     }
 
     mutating func link(_ entry: String) throws -> (wgsl: String, sources: [String]) {
@@ -93,6 +112,7 @@ struct WESLLinker {
         } else {
             file = try moduleFile(path)
             text = try String(contentsOf: file, encoding: .utf8)
+            inputs.files[path] = (file, text)
         }
         let raw = try tokenize(text, file: file)
         let conditions = WESLConditions(tokens: raw, features: features, file: file)
@@ -119,6 +139,7 @@ struct WESLLinker {
                 try load(qualified)
                 moduleAliases[alias] = qualified
             } else {
+                inputs.itemLookups.insert(qualified)
                 let parts = qualified.components(separatedBy: "::")
                 guard parts.count >= 2, let name = parts.last else { throw Failure("Invalid import in \(file.path)") }
                 let owner = parts.dropLast().joined(separator: "::")

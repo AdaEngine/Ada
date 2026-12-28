@@ -3,12 +3,12 @@
 //  AdaEngine
 //
 
-import Testing
-@testable import AdaUI
-@testable import AdaPlatform
 import AdaInput
+@testable import AdaPlatform
+@testable import AdaUI
 import AdaUtils
 import Math
+import Testing
 
 private struct TabContainerMarkerKey: EnvironmentKey {
     static let defaultValue: String = "default"
@@ -184,6 +184,89 @@ struct TabContainerTests {
     // MARK: - TabView switching
 
     @Test
+    func initialTabBarIsBuiltOnceWithLiveSelection() throws {
+        @MainActor
+        final class Probe {
+            var builds = 0
+            var selected = 0
+            var firstAction: (() -> Void)?
+        }
+
+        struct Style: TabViewStyle {
+            let probe: Probe
+
+            func makeBody(configuration: Configuration) -> some View {
+                probe.builds += 1
+                if probe.firstAction == nil {
+                    probe.firstAction = configuration.tabs.last?.action
+                }
+                return configuration.content
+            }
+        }
+
+        let probe = Probe()
+        var environment = EnvironmentValues()
+        environment.tabViewStyle = Style(probe: probe)
+        let tabs = TabView(selection: Binding(get: { probe.selected }, set: { probe.selected = $0 })) {
+            Tab("Home", value: 0) { EmptyView() }
+            Tab("Files", value: 1) { EmptyView() }
+        }
+        let node = tabs.buildViewNode(in: _ViewInputs(parentNode: nil, environment: environment))
+        #expect(probe.builds == 1)
+        let action = try #require(probe.firstAction)
+        withExtendedLifetime(node) { action() }
+        #expect(probe.selected == 1)
+    }
+
+    @Test
+    func activeTabReconcilesTheIncomingNavigationStackOnce() throws {
+        @MainActor
+        final class NavigationProbe {
+            var path = NavigationPath()
+            var stacks = 0
+            var destinations = 0
+
+            func stack() -> some View {
+                stacks += 1
+                return NavigationStack(path: Binding(get: { self.path }, set: { self.path = $0 })) {
+                    Text("Projects")
+                        .accessibilityIdentifier("projects")
+                        .navigate(for: String.self) { value in
+                            self.destination(value)
+                        }
+                }
+            }
+
+            func destination(_ value: String) -> some View {
+                destinations += 1
+                return Text(value).accessibilityIdentifier(value)
+            }
+        }
+
+        let probe = NavigationProbe()
+        func makeTabs() -> ViewNode {
+            let tabs = TabView(selection: Binding(get: { 0 }, set: { _ in })) {
+                Tab("Studio", value: 0) { probe.stack() }
+                Tab("Files", value: 1) { EmptyView() }
+            }
+            return tabs.buildViewNode(in: _ViewInputs(parentNode: nil, environment: EnvironmentValues()))
+        }
+        let current = makeTabs()
+        let projects = try #require(current.findNodyByAccessibilityIdentifier("projects"))
+        probe.path.append("workspace")
+        let incoming = makeTabs()
+        let stacks = probe.stacks
+        let destinations = probe.destinations
+        current.update(from: incoming)
+        #expect(probe.stacks == stacks)
+        #expect(probe.destinations == destinations + 1)
+        #expect(current.findNodyByAccessibilityIdentifier("workspace") != nil)
+        probe.path.removeLast()
+        current.update(from: makeTabs())
+        #expect(current.findNodyByAccessibilityIdentifier("projects") === projects)
+    }
+
+    @Test
     func navigationPopRestoresDrawnHomeContentAfterTabStyleChanges() async {
         let root = NavigatingHomeTabRoot()
         let size = Size(width: 390, height: 844)
@@ -200,6 +283,7 @@ struct TabContainerTests {
             tester.advanceFrame(deltaTime: 0.4).performLayout()
             #expect(tester.collectHitAccessibilityIdentifiers(in: bounds).contains("home-projects"))
             #expect(tester.findNodeByAccessibilityIdentifier("home-tab-bar") != nil)
+            #expect(root.selected == 0)
         }
     }
 

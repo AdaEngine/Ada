@@ -1,11 +1,11 @@
 @_spi(Internal) import AdaApp
 import AdaECS
+@testable import AdaEngine
 import AdaInput
 @_spi(Internal) import AdaRender
 import AdaTransform
 import Math
 import Testing
-@testable import AdaEngine
 
 @MainActor
 @Suite("Standalone viewport scheduling", .serialized)
@@ -151,12 +151,16 @@ struct SceneViewStandaloneSchedulingTests {
     func slowFrameRetainsTarget() async throws {
         unsafe RenderEngine.configurations.preferredBackend = .headless
         let gate = ViewportFrameGate()
-        let coordinator = SceneViewCoordinator(useSceneCameras: true, make: { app in
-            app.addPlugin(TransformPlugin()).addPlugin(RenderWorldPlugin()).addPlugin(CameraPlugin())
-                .addPlugin(ViewportGatePlugin())
-            app.insertResource(gate)
-            app.main.spawn("Camera") { Camera(); Transform() }
-        }, updateContent: { _, _ in })
+        let coordinator = SceneViewCoordinator(
+            useSceneCameras: true,
+            make: { app in
+                app.addPlugin(TransformPlugin()).addPlugin(RenderWorldPlugin()).addPlugin(CameraPlugin())
+                    .addPlugin(ViewportGatePlugin())
+                app.insertResource(gate)
+                app.main.spawn("Camera") { Camera(); Transform() }
+            },
+            updateContent: { _, _ in }
+        )
         defer {
             gate.release()
             coordinator.shutdown()
@@ -177,14 +181,83 @@ struct SceneViewStandaloneSchedulingTests {
         }
     }
 
+    @Test("A suspended frame keeps its camera until the next accepted tick")
+    func suspendedFrameDefersResize() async throws {
+        unsafe RenderEngine.configurations.preferredBackend = .headless
+        let gate = ViewportFrameGate()
+        var now = ContinuousClock.now
+        let coordinator = SceneViewCoordinator(
+            make: { app in
+                app.addPlugin(RenderWorldPlugin()).addPlugin(CameraPlugin()).addPlugin(ViewportGatePlugin())
+                app.insertResource(gate)
+            },
+            updateContent: { _, _ in },
+            joinsHostSession: false,
+            resizeClock: { now }
+        )
+        defer { gate.release(); coordinator.shutdown() }
+        coordinator.bootstrapIfNeeded()
+        for _ in 0..<5000 where coordinator.appWorlds == nil { await Task.yield() }
+        let app = try #require(coordinator.appWorlds)
+        coordinator.updateSize([64, 64], scaleFactor: 1)
+        let camera = try #require(app.main.getEntityByName("SceneView_Camera"))
+        coordinator.tick(1.0 / 60)
+        for _ in 0..<5000 where !gate.entered { await Task.yield() }
+        try #require(gate.entered)
+
+        coordinator.updateSize([128, 96], scaleFactor: 1)
+        now = now.advanced(by: .seconds(1))
+        coordinator.tick(1.0 / 60)
+        #expect(camera.components[Camera.self]?.viewport.rect.size.width == 64)
+        gate.release()
+        for _ in 0..<5000 where coordinator.standaloneTickInFlight { await Task.yield() }
+        coordinator.tick(1.0 / 60)
+        for _ in 0..<5000 where coordinator.standaloneTickInFlight { await Task.yield() }
+        #expect(camera.components[Camera.self]?.viewport.rect.size.width == 128)
+    }
+
+    @Test("Closing a suspended viewport stops scheduling before releasing its world")
+    func suspendedFrameDefersShutdown() async throws {
+        unsafe RenderEngine.configurations.preferredBackend = .headless
+        let gate = ViewportFrameGate()
+        let coordinator = SceneViewCoordinator(
+            make: { app in
+                app.addPlugin(RenderWorldPlugin()).addPlugin(ViewportGatePlugin())
+                app.insertResource(gate)
+            },
+            updateContent: { _, _ in },
+            joinsHostSession: false
+        )
+        defer { gate.release(); coordinator.shutdown() }
+        coordinator.bootstrapIfNeeded()
+        for _ in 0..<5000 where coordinator.appWorlds == nil { await Task.yield() }
+        let app = try #require(coordinator.appWorlds)
+        coordinator.updateSize([64, 64], scaleFactor: 1)
+        coordinator.tick(1.0 / 60)
+        for _ in 0..<5000 where !gate.entered { await Task.yield() }
+        try #require(gate.entered)
+        coordinator.shutdown()
+        #expect(coordinator.isShutdown)
+        #expect(coordinator.appWorlds === app)
+        #expect(coordinator.standaloneTickInFlight)
+        gate.release()
+        for _ in 0..<5000 where coordinator.standaloneTickInFlight { await Task.yield() }
+        #expect(!coordinator.standaloneTickInFlight)
+        #expect(coordinator.appWorlds == nil)
+    }
+
     @Test("A camera created during startup does not leave an unrendered frame in the display queue")
     func lateCameraCanPresent() async throws {
         unsafe RenderEngine.configurations.preferredBackend = .headless
         let gate = ViewportFrameGate()
-        let coordinator = SceneViewCoordinator(useSceneCameras: true, make: { app in
-            app.addPlugin(RenderWorldPlugin()).addPlugin(ViewportGatePlugin())
-            app.insertResource(gate)
-        }, updateContent: { _, _ in })
+        let coordinator = SceneViewCoordinator(
+            useSceneCameras: true,
+            make: { app in
+                app.addPlugin(RenderWorldPlugin()).addPlugin(ViewportGatePlugin())
+                app.insertResource(gate)
+            },
+            updateContent: { _, _ in }
+        )
         defer { gate.release(); coordinator.shutdown() }
         coordinator.bootstrapIfNeeded()
         for _ in 0..<5000 where coordinator.appWorlds == nil { await Task.yield() }
@@ -217,7 +290,9 @@ private final class ViewportFrameGate: Resource {
     private var continuation: CheckedContinuation<Void, Never>?
 
     func wait() async {
-        guard !entered else { return }
+        guard !entered else {
+            return
+        }
         entered = true
         await withCheckedContinuation { continuation = $0 }
     }

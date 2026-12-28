@@ -43,7 +43,9 @@ struct SceneViewNavigationResolution {
     private var nextAdjustment: ContinuousClock.Instant?
 
     mutating func configure(_ value: SceneViewQuality?) {
-        guard value != policy else { return }
+        guard value != policy else {
+            return
+        }
         self = .init()
         policy = value
         step = value?.steps.upperBound ?? 8
@@ -62,7 +64,9 @@ struct SceneViewNavigationResolution {
     // Sample completed images, never a UI tick or an empty slot. Test one step
     // before sacrificing more resolution on a CPU- or refresh-limited view.
     mutating func published(at now: ContinuousClock.Instant) {
-        guard let policy, policy.mode != .cinematic, reduced else { return }
+        guard let policy, policy.mode != .cinematic, reduced else {
+            return
+        }
         defer { lastPublication = now }
         guard let previous = lastPublication, now > previous, now - previous < .milliseconds(100),
               nextAdjustment.map({ now >= $0 }) ?? true else { return }
@@ -73,7 +77,9 @@ struct SceneViewNavigationResolution {
         let cost = min(duration, 2 * budget)
         total += cost + max(0, cost - budget) * 2
         samples += 1
-        guard samples >= 48 else { return }
+        guard samples >= 48 else {
+            return
+        }
         let mean = total / Double(samples)
         samples = 0
         total = 0
@@ -117,14 +123,18 @@ struct SceneViewNavigationResolution {
                 resetSamples()
                 step = policy.steps.upperBound
             }
-            guard size.width > 0, size.height > 0 else { return size }
+            guard size.width > 0, size.height > 0 else {
+                return size
+            }
             // Only try the established navigation pixel budget after measuring
             // sustained pressure at native resolution.
             if step == 8 {
                 let ratio = (1_600_000 / (Double(size.width) * Double(size.height))).squareRoot()
                 navigationStep = min(8, max(policy.steps.lowerBound, Int((ratio * 8).rounded())))
             }
-            guard step != 8 else { return size }
+            guard step != 8 else {
+                return size
+            }
             return SizeInt(width: max(1, (size.width * step + 4) / 8), height: max(1, (size.height * step + 4) / 8))
         }
         guard reduced, let lastMovement, now - lastMovement < .milliseconds(450) else {
@@ -184,6 +194,14 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     private var isRenderingEnabled = true
     /// Fallback when no host session exists (e.g. unusual test harnesses).
     private(set) var standaloneTickInFlight = false
+    private var shutdownAfterTick = false
+    private var standalonePointerRelease: (@MainActor () -> Void)?
+    private weak var overlayWindow: UIWindow?
+    private enum PendingInput {
+        case event(any InputEvent)
+        case mousePosition(Point)
+    }
+    private var pendingInput: [PendingInput] = []
 
     private let hostSubworldName: AppWorldName
     private let pipelinedRendering: Bool
@@ -314,11 +332,14 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
                 return
             }
             self.appWorlds = app
+            self.overlayWindow = ViewportUIOverlayPlugin.window(in: app.main)
             // Visible game UI may consume every click before it reaches the
             // viewport. Install the driver before gameplay requests capture.
             // Standalone offscreen runtimes must never capture a host cursor.
             if self.isHostedSubworld, app.main.getResource(Input.self) != nil {
                 app.main.getRefResource(Input.self).wrappedValue.attachPointerDriver(UIWindowManager.shared)
+            } else if !self.isHostedSubworld {
+                self.standalonePointerRelease = app.main.getResource(Input.self)?.pointerReleaseAction
             }
             app.isHostedUpdateSuspended = !self.isRenderingEnabled
             self.hostWorlds?.addSubworld(app, by: self.hostSubworldName)
@@ -329,6 +350,7 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
 
     func beginShutdown() {
         isShutdown = true
+        overlayWindow = nil
         cancelPendingPointerSuspension()
         frameSource.map { SceneViewFrameRegistry.unregister($0) }
     }
@@ -336,6 +358,13 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     func shutdown() {
         overlayKeys.removeAll()
         beginShutdown()
+        pendingInput.removeAll()
+        if standaloneTickInFlight {
+            standalonePointerRelease?()
+            shutdownAfterTick = true
+            return
+        }
+        standalonePointerRelease = nil
         releasePointerCapture()
         stopAudioPlaybacks()
         hostWorlds?.removeSubworld(by: hostSubworldName)
@@ -413,7 +442,9 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     }
 
     func tick(_ deltaTime: AdaUtils.TimeInterval) {
-        guard isRenderingEnabled, !isShutdown else {
+        // Even checking edit quality reads camera components and world resources.
+        // Keep resize requests pending until the previous update has finished.
+        guard isRenderingEnabled, !isShutdown, !standaloneTickInFlight else {
             return
         }
         applyPendingSizeIfReady()
@@ -430,11 +461,6 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
         publishRenderTextureIfReady()
 
         guard appWorlds != nil, hasCalledSetup else {
-            return
-        }
-        // A standalone update may suspend during startup, asset loading or rendering.
-        // Retargeting before it finishes reserves textures for frames that were never submitted.
-        guard isHostedSubworld || !standaloneTickInFlight else {
             return
         }
         contentDeltaTime = deltaTime
@@ -456,38 +482,55 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     }
 
     func offerTab(_ event: KeyEvent) -> Bool {
-        guard let app = appWorlds else {
+        guard let overlayWindow else {
             return false
         }
-        return ViewportUIOverlayPlugin.offerTab(event, in: app.main)
+        return ViewportUIOverlayPlugin.offerTab(event, in: overlayWindow)
     }
 
     func receiveInputEvent(_ event: any InputEvent) {
-        guard let app = appWorlds else {
+        guard !isShutdown else {
             return
         }
-        if let key = event as? KeyEvent {
-            if key.status == .up, overlayKeys.remove(key.keyCode) != nil {
-                return
-            }
-            if key.status == .down {
-                if overlayKeys.contains(key.keyCode) {
-                    return
-                }
-                if !key.isRepeated, ViewportUIOverlayPlugin.activateButton(key, in: app.main) {
-                    overlayKeys.insert(key.keyCode)
-                    return
-                }
-            }
-        }
-        guard app.main.getResource(Input.self) != nil else {
+        // Resolve keyboard focus before it can move. Only events destined for
+        // gameplay need to wait until the scene is safe to mutate.
+        if let key = event as? KeyEvent, overlayConsumes(key) {
             return
         }
         if let mouse = event as? MouseEvent, mouse.button == .left, mouse.phase == .began {
             cancelPendingPointerSuspension()
         }
+        if standaloneTickInFlight {
+            pendingInput.append(.event(event))
+            return
+        }
+        forwardGameInput(event)
+    }
+
+    private func overlayConsumes(_ key: KeyEvent) -> Bool {
+        if key.status == .up {
+            return overlayKeys.remove(key.keyCode) != nil
+        }
+        if overlayKeys.contains(key.keyCode) {
+            return true
+        }
+        guard key.status == .down, !key.isRepeated, let overlayWindow,
+              ViewportUIOverlayPlugin.activateButton(key, in: overlayWindow) else {
+            return false
+        }
+        overlayKeys.insert(key.keyCode)
+        return true
+    }
+
+    private func forwardGameInput(_ event: any InputEvent) {
+        guard let app = appWorlds, app.main.getResource(Input.self) != nil else {
+            return
+        }
         let input = app.main.getRefResource(Input.self)
         input.wrappedValue.attachPointerDriver(UIWindowManager.shared)
+        if !isHostedSubworld, standalonePointerRelease == nil {
+            standalonePointerRelease = input.wrappedValue.pointerReleaseAction
+        }
         // Parse on the next preUpdate. Flushing during an in-flight async frame
         // lets its postUpdate cleanup discard the event before input systems see it.
         if event is MouseEvent { traceInput("receive", texture: nil) }
@@ -495,10 +538,14 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     }
 
     func releasePointerCapture() {
-        guard let app = appWorlds, let input = app.main.getResource(Input.self) else {
+        guard let app = appWorlds else {
             return
         }
-        input.releasePointerCapture()
+        if standaloneTickInFlight {
+            standalonePointerRelease?()
+        } else {
+            app.main.getResource(Input.self)?.releasePointerCapture()
+        }
         guard app.isPlaytestSimulationConfigured, !isShutdown, pendingPointerSuspension == nil,
               let root = worldAccessRoot else {
             return
@@ -527,6 +574,18 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
     }
 
     func updateMousePosition(_ position: Point) {
+        guard !isShutdown else {
+            return
+        }
+        if standaloneTickInFlight {
+            // Consecutive position assignments have no observer between them.
+            if case .mousePosition? = pendingInput.last {
+                pendingInput[pendingInput.count - 1] = .mousePosition(position)
+            } else {
+                pendingInput.append(.mousePosition(position))
+            }
+            return
+        }
         guard let app = appWorlds else {
             return
         }
@@ -581,9 +640,10 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
             return
         }
         standaloneTickInFlight = true
-        Task { @MainActor [weak self] in
-            defer { self?.standaloneTickInFlight = false }
-            guard let self, let app = self.appWorlds else {
+        // Retain the coordinator until the accepted frame can finish its own teardown.
+        Task { @MainActor [self] in
+            defer { finishStandaloneTick() }
+            guard !isShutdown, let app = appWorlds else {
                 return
             }
             try? await app.update { world in
@@ -591,6 +651,26 @@ final class SceneViewCoordinator: OffscreenViewportDelegate {
                     throw CancellationError()
                 }
                 world.insertResource(DeltaTime(deltaTime: deltaTime))
+            }
+        }
+    }
+
+    private func finishStandaloneTick() {
+        standaloneTickInFlight = false
+        if shutdownAfterTick {
+            shutdownAfterTick = false
+            shutdown()
+            return
+        }
+        guard !isShutdown, !pendingInput.isEmpty else {
+            return
+        }
+        let received = pendingInput
+        pendingInput = []
+        for item in received {
+            switch item {
+            case .event(let event): forwardGameInput(event)
+            case .mousePosition(let position): updateMousePosition(position)
             }
         }
     }

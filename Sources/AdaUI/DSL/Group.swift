@@ -34,8 +34,6 @@ public struct Group<Content: View>: View {
 
     @MainActor @preconcurrency
     public static func _makeListView(_ view: _ViewGraphNode<Self>, inputs: _ViewListInputs) -> _ViewListOutputs {
-        let content = view[\.content]
-        let inputs = inputs.input.resolveStorages(in: content.value)
-        return Content._makeListView(content, inputs: _ViewListInputs(input: inputs))
+        Content._makeListView(_ViewGraphNode(value: view.value.content), inputs: inputs)
     }
 }

@@ -118,6 +118,7 @@ struct EditorSceneViewportView: View {
         }
         .accessibilityIdentifier("AdaEditor.SceneViewport.\(document.title)")
         .onAppear {
+            viewportModel.resumePresentation()
             selectViewportMode(has3DGeometry ? .threeD : initialDisplayMode)
             if isAssetPreview || sessionViewer != nil { selectTool(.select) }
         }
@@ -145,8 +146,7 @@ struct EditorSceneViewportView: View {
             if revision != nil { _ = viewportModel.reloadSceneRuntimeIfReady(refreshesResources: true) }
         }
         .onDisappear {
-            try? viewportModel.updateCinematicPreview(nil, assets: nil)
-            viewportModel.disconnect()
+            viewportModel.disconnectAfterFrame()
             inspectorViewModel.clearSceneViewportActions(owner: viewportModel)
         }
         .onChange(of: isPlayingThisDocument) { _, playing in
@@ -222,6 +222,7 @@ struct EditorSceneViewportView: View {
                                 return
                             }
                             let world = app.main
+                            let presentation = viewportPresentation
                             viewportModel.loadSceneWorld(
                                 world,
                                 application: app,
@@ -231,8 +232,8 @@ struct EditorSceneViewportView: View {
                                     onPreviewLoading?(loading, owner)
                                 },
                                 onLoadingProgress: { loadingProgress.value = $0 },
-                                onPreviewBatch: { [weak viewportPresentation] in
-                                    viewportPresentation?.invalidateAnnotations()
+                                onPreviewBatch: { [weak presentation] in
+                                    presentation?.invalidateAnnotations()
                                     viewProxy.setNeedsDisplay()
                                 },
                                 onLoaded: { result in

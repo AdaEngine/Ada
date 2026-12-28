@@ -5,12 +5,9 @@
 //  Created by Vladislav Prusakov on 07.06.2024.
 //
 
-import AdaAnimation
 import AdaInput
 @_spi(Internal) import AdaUtils
-import Logging
 import Math
-import Observation
 
 @MainActor
 enum UILayoutDebugCounters {
@@ -107,6 +104,11 @@ enum UILayoutDebugCounters {
         snapshot.updateVisits += count
     }
 }
+
+private protocol StructuralViewContent {}
+extension ModifiedContent: StructuralViewContent {}
+extension _ConditionalContent: StructuralViewContent {}
+extension ViewTuple: StructuralViewContent {}
 
 // TODO: Add texture for drawing, to avoid rendering each time.
 
@@ -206,6 +208,9 @@ class ViewNode: Identifiable {
     /// hold storages that can invalidate that view node.
     var storages: WeakSet<UpdatablePropertyStorage> = []
     var stateContainer: ViewStateContainer?
+    // Evidence from construction of this value. Never infer it from the
+    // subscriptions of the previous value or from the view type alone.
+    var resolvedWithoutProperties = false
 
     private var isAttached: Bool {
         return owner != nil
@@ -248,7 +253,6 @@ class ViewNode: Identifiable {
     // Outer nil means layout-only work; inner nil explicitly requests a snap.
     private var pendingLayoutAnimation: UIAnimationController??
     private(set) var lastLayoutProposal: ProposedViewSize = .unspecified
-    var transform: Transform3D = .identity
     private(set) var layoutProperties = LayoutProperties()
     private var isPerformingAnimatedLayout = false
     private(set) var needsLayoutPass = true
@@ -301,6 +305,7 @@ class ViewNode: Identifiable {
     /// - Note: This method don't call ``invalidateContent()`` method
     func setContent<Content: View>(_ content: Content, marksLayout: Bool = true) {
         self.content = content
+        resolvedWithoutProperties = false
         self.shouldNotifyAboutChanges = ViewGraph.shouldNotifyAboutChanges(type(of: content))
         if marksLayout {
             self.markNeedsLayout()
@@ -617,18 +622,6 @@ class ViewNode: Identifiable {
         allowsNestedFrameAnimation && oldFrame.size != newFrame.size
     }
 
-    func nearestAnimationController() -> UIAnimationController? {
-        var current: ViewNode? = self
-        while let node = current {
-            if let provider = node as? _AnimationControllerProvider,
-                let animationController = provider.providedAnimationController {
-                return animationController
-            }
-            current = node.parent
-        }
-        return nil
-    }
-
     func canUpdate(_ node: ViewNode) -> Bool {
         return self.isEquals(node)
             && self.id != node.id
@@ -667,6 +660,7 @@ class ViewNode: Identifiable {
             self.applyResolvedEnvironmentSilently(newNode.environment)
         }
         self.setContent(newNode.content, marksLayout: requiresLayoutOnEveryUpdate)
+        resolvedWithoutProperties = newNode.resolvedWithoutProperties
         if !requiresLayoutOnEveryUpdate {
             // Values that only affect drawing still change; a cached layer must redraw them.
             self.layer?.invalidate()
@@ -690,7 +684,14 @@ class ViewNode: Identifiable {
     }
 
     private func rebindStorages() {
-        var inputs = _ViewInputs(parentNode: self.parent, environment: self.environment)
+        // These wrappers only carry the structure of the view tree. Their
+        // children own the bindings. An empty subscription set alone cannot
+        // prove this, since a new content value may introduce an environment.
+        if resolvedWithoutProperties || content is any StructuralViewContent {
+            storages = []
+            return
+        }
+        var inputs = _ViewInputs(parentNode: self)
         inputs = inputs.resolveStorages(in: self.content, stateContainer: self.stateContainer)
         self.storages = []
         inputs.registerNodeForStorages(self)
@@ -1072,28 +1073,7 @@ class ViewNode: Identifiable {
 
     func onMouseLeave() {}
 
-    func findFirstResponder(for event: any InputEvent) -> ViewNode? {
-        let responder: ViewNode?
-
-        switch event {
-        case let event as MouseEvent:
-            let point = event.mousePosition
-            responder = self.hitTest(point, with: event)
-        case let event as TouchEvent:
-            let point = event.location
-            responder = self.hitTest(point, with: event)
-        default:
-            return nil
-        }
-
-        return responder
-    }
-
     // MARK: - Debug
-
-    func _printDebugNode() {
-        Logger(label: "org.adaengine.AdaUI").error("\(self.debugDescription(hierarchy: 0))")
-    }
 
     func debugDescription(hierarchy: Int = 0, identation: Int = 2) -> String {
         let identation = String(repeating: " ", count: hierarchy * identation)

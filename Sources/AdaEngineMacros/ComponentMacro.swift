@@ -6,11 +6,8 @@
 //
 
 import Foundation
-import SwiftDiagnostics
-import SwiftOperators
 import SwiftSyntax
 import SwiftSyntaxBuilder
-import SwiftSyntaxMacroExpansion
 import SwiftSyntaxMacros
 
 // TODO: Support Comments for generated methods
@@ -137,7 +134,9 @@ extension ComponentMacro {
             guard let declaration = member.decl.as(VariableDeclSyntax.self),
                 !declaration.modifiers.contains(where: { ["static", "class"].contains($0.name.text) }),
                 !declaration.attributes.contains(where: { element in
-                    guard let attribute = element.as(AttributeSyntax.self) else { return false }
+                    guard let attribute = element.as(AttributeSyntax.self) else {
+                        return false
+                    }
                     return attribute.attributeName.trimmedDescription.split(separator: ".").last == "MainActor"
                 }),
                 let binding = declaration.bindings.first,
@@ -417,7 +416,9 @@ extension ComponentMacro {
     }
 
     private static func isSupportedRuntimeConstructorType(_ typeName: String) -> Bool {
-        if typeName.hasSuffix("?") { return isSupportedRuntimeConstructorType(String(typeName.dropLast())) }
+        if typeName.hasSuffix("?") {
+            return isSupportedRuntimeConstructorType(String(typeName.dropLast()))
+        }
         let supportedTypes = [
             "Bool", "Int", "Float", "Double", "String",
             "Vector2", "Vector3", "Vector4", "Quat", "Color",
@@ -456,7 +457,7 @@ extension ComponentMacro {
     ) -> [SwiftSyntax.ExtensionDeclSyntax] {
         // Process modifiers: if private or private, change to internal
         let processedAvailability = processModifiers(availability)
-        let requiredComponentTypeNames = requiredComponents.map { "String(reflecting: \($0))" }.joined(separator: ", ")
+        let requiredComponentTypeNames = requiredComponents.map { "Swift._typeName(\($0), qualified: true)" }.joined(separator: ", ")
         let generatedRuntimeConstructorBody = if let runtimeConstructorBody {
             runtimeConstructorBody
         } else if runtimeConstructorAssignments.isEmpty {
@@ -505,7 +506,6 @@ extension ComponentMacro {
                 \(processedAvailability) static var componentDescriptor: AdaECS.ReflectedComponentDescriptor {
                     AdaECS.ReflectedComponentDescriptor(
                         type: Self.self,
-                        displayName: String(describing: Self.self),
                         requiredComponentTypeNames: [\(raw: requiredComponentTypeNames)],
                         fields: [
                             \(raw: reflectedFields.joined(separator: ",\n"))
@@ -514,7 +514,7 @@ extension ComponentMacro {
                 }
                 \(processedAvailability) static var runtimeComponentConstructor: AdaECS.RuntimeComponentConstructorDescriptor {
                     AdaECS.RuntimeComponentConstructorDescriptor(
-                        typeName: String(reflecting: Self.self),
+                        typeName: Swift._typeName(Self.self, qualified: true),
                         parameters: [
                             \(raw: runtimeConstructorParameters.joined(separator: ",\n"))
                         ]\(raw: runtimeConstructorBody == nil ? ".filter { $0.kind != .readOnly }" : ""),

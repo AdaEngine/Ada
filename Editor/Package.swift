@@ -264,5 +264,13 @@ private func makeEditorTarget(
         let settings: [SwiftSetting] = isStudioInteractionHost ? [.define("EDITOR_INTERACTION_HOST")] : swiftSettings
         return .target(name: name, dependencies: dependencies, exclude: exclude, resources: resources, swiftSettings: settings, linkerSettings: linkerSettings)
     }
-    return .executableTarget(name: name, dependencies: dependencies, exclude: exclude, resources: resources, swiftSettings: swiftSettings, linkerSettings: linkerSettings)
+    let target = Target.executableTarget(name: name, dependencies: dependencies, exclude: exclude, resources: resources, swiftSettings: swiftSettings, linkerSettings: linkerSettings)
+    // Avoid resolving nested AdaUI types by mangled name on the first frame.
+    target.swiftSettings = (target.swiftSettings ?? []) + [
+        .unsafeFlags(
+            ["-Xfrontend", "-disable-concrete-type-metadata-mangled-name-accessors"],
+            .when(platforms: [.iOS], configuration: .release)
+        )
+    ]
+    return target
 }

@@ -46,7 +46,6 @@ public struct ViewTuple<Content>: View {
 
     @MainActor
     private static func makeView<V: View>(_ view: V, inputs: _ViewInputs) -> _ViewOutputs {
-        let inputs = inputs.resolveStorages(in: view)
         return V._makeView(_ViewGraphNode(value: view), inputs: inputs)
     }
 }
