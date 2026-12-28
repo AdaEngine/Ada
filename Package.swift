@@ -880,6 +880,18 @@ if isWebExportEnabled || !isAndroidBuildEnabled {
 }
 
 if isWebExportEnabled {
+    products.append(.executable(name: "WASMShowcase", targets: ["WASMShowcase"]))
+    targets.append(.executableTarget(
+        name: "WASMShowcase",
+        dependencies: [
+            "AdaEngine",
+            .product(name: "JavaScriptKit", package: "JavaScriptKit", condition: .when(platforms: [.wasi]))
+        ],
+        path: "Benchmarks/WASM/Sources",
+        linkerSettings: wasmExecutableLinkerSettings + [
+            .unsafeFlags(["-Xlinker", "--strip-debug"], .when(platforms: [.wasi], configuration: .release))
+        ]
+    ))
     products.append(.executable(name: "WebXRRoom", targets: ["WebXRRoom"]))
     targets.append(.executableTarget(
         name: "WebXRRoom",

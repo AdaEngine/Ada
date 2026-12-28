@@ -395,3 +395,17 @@ presentation admission in 310 of 312 matched frames versus zero of 265.
 The A–B–B–A run measured 64.8–67.6 FPS during camera movement and
 43.6–47.1 FPS in Play. The Play p95 frame interval was 49.6–51.0 ms.
 All eight shadow captures matched their controls byte for byte.
+
+## WASM frame performance comparison
+
+The [Swift tech demo design](../../specs/077-wasm-frame-performance/spec.md)
+extends browser performance checks to interactive 2D and 3D games. Compare
+completed canvas copies and frame intervals at fixed quality and workload.
+Keep simulation ticks, command submissions and browser callbacks separate.
+Preserve existing player pacing, the two-presentation limit and retirement
+guarantees. The earlier Studio measurements remain specific to their scenes.
+
+On WASI an instanced list containing only ordered sprite runs shares the four UV
+corners and depth within each run. Its instance stream stores center, size
+and tint. A mixed list still uses the affine layout for all sprites to keep
+one continuous range and the original draw order. See the [measurements](../../specs/077-wasm-frame-performance/results.md).

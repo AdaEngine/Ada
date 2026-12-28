@@ -122,6 +122,15 @@ public struct VisibleMesh3DLists: Resource {
         var fade: Float
     }
 
+    /// Valid only within one source and pass. Store indices into the records already
+    /// emitted for this LOD so appending more placements never copies a retained slice.
+    private struct PreparedParts {
+        var lod: Int
+        var records: Range<Int>
+        var triangles: Int
+        var lod0Triangles: Int
+    }
+
     private var entries: [Key: Entry] = [:]
     /// Passes prepared since creation, for tests that check which lists a frame rebuilt.
     private(set) var preparedPassCount = 0
@@ -177,10 +186,13 @@ public struct VisibleMesh3DLists: Resource {
                     prototypeBounds = AABB(min: min(prototypeBounds.min, alternative.bounds.min), max: max(prototypeBounds.max, alternative.bounds.max))
                 }
             }
-            let count = sources[sourceIndex].instances?.count ?? 1
+            let instances = sources[sourceIndex].instances
+            let count = instances?.count ?? 1
+            let parent = sources[sourceIndex].transform
+            var prototype: PreparedParts?
             for ordinal in 0..<count {
-                let placement = sources[sourceIndex].instances == nil ? -1 : ordinal
-                let instanceTransform = Self.transform(sources[sourceIndex], placement: placement)
+                let placement = instances == nil ? -1 : ordinal
+                let instanceTransform = instances.map { parent * $0[ordinal].transform } ?? parent
                 let instanceBounds = placement >= 0 ? MeshVisibility3DMath.transformed(prototypeBounds, by: instanceTransform) : sources[sourceIndex].bounds
                 entry.count.candidates += 1
                 if settings.frustumCulling, !sources[sourceIndex].forceVisible, let bounds = instanceBounds,
@@ -220,6 +232,20 @@ public struct VisibleMesh3DLists: Resource {
                 }
                 entry.count.visibleMeshes += 1
                 entry.count.lodInstances[min(lod, 2)] += 1
+                if let prototype, prototype.lod == lod {
+                    for index in prototype.records {
+                        var record = entry.records[index]
+                        record.instance = Int32(placement)
+                        record.fade = fade
+                        entry.records.append(record)
+                    }
+                    entry.count.triangles += prototype.triangles
+                    entry.count.lod0Triangles += prototype.lod0Triangles
+                    continue
+                }
+                let start = entry.records.count
+                let triangles = entry.count.triangles
+                let lod0Triangles = entry.count.lod0Triangles
                 let sourceMesh = sources[sourceIndex].mesh
                 for modelIndex in sourceMesh.models.indices {
                     for partIndex in sourceMesh.models[modelIndex].parts.indices {
@@ -311,6 +337,14 @@ public struct VisibleMesh3DLists: Resource {
                         entry.count.triangles += parts[partIndex].indexCount / 3
                     }
                 }
+                if count > 1 {
+                    prototype = PreparedParts(
+                        lod: lod,
+                        records: start..<entry.records.count,
+                        triangles: entry.count.triangles - triangles,
+                        lod0Triangles: entry.count.lod0Triangles - lod0Triangles
+                    )
+                }
             }
         }
         // Keep opaque buckets adjacent before packing: opaque batches first, each in the order it was first seen and
@@ -337,9 +371,10 @@ public struct VisibleMesh3DLists: Resource {
             let template = templates[Int(record.template)]
             let placement = Int(record.instance)
             let selectedMesh = record.lod == 0 ? sources[sourceIndex].mesh : sources[sourceIndex].alternatives[Int(record.lod) - 1]
-            let transform = Self.transform(sources[sourceIndex], placement: placement)
-            let previousTransform = Self.previousTransform(sources[sourceIndex], placement: placement)
-            let tint = placement >= 0 ? sources[sourceIndex].instances?[placement].color ?? .one : .one
+            let instance = placement >= 0 ? sources[sourceIndex].instances?[placement] : nil
+            let parent = sources[sourceIndex].transform
+            let transform = instance.map { parent * $0.transform } ?? parent
+            let tint = instance?.color ?? .one
             var shadowFlags = template.shadowFlags
             shadowFlags.w = 1 - record.fade
             // Positive Y belongs to atmospheres. Negative values carry an exact
@@ -372,7 +407,12 @@ public struct VisibleMesh3DLists: Resource {
                     material: template.material,
                     textureFlags: template.textureFlags,
                     shadowFlags: shadowFlags,
-                    previousModelMatrix: isShadowPass ? nil : previousTransform
+                    previousModelMatrix: isShadowPass ? nil : Self.previousTransform(
+                        parent: sources[sourceIndex].previousTransform,
+                        instance: instance,
+                        history: sources[sourceIndex].previousInstances,
+                        placement: placement
+                    )
                 )
             )
             if !template.blended, previousTemplate == record.template, let last = entry.items.indices.last {
@@ -537,15 +577,14 @@ public struct VisibleMesh3DLists: Resource {
         return source.transform * instances[placement].transform
     }
 
-    private static func previousTransform(_ source: borrowing Mesh3DRenderSource, placement: Int) -> Transform3D {
-        guard placement >= 0, let instances = source.instances else {
-            return source.previousTransform
+    private static func previousTransform(parent: Transform3D, instance: Mesh3DInstance?, history: [Mesh3DInstance]?, placement: Int) -> Transform3D {
+        guard let instance else {
+            return parent
         }
-        let previous = source.previousInstances
-        let local =
-            previous?.indices.contains(placement) == true && previous?[placement].id == instances[placement].id
-            ? previous?[placement].transform ?? instances[placement].transform : instances[placement].transform
-        return source.previousTransform * local
+        if let history, history.indices.contains(placement), history[placement].id == instance.id {
+            return parent * history[placement].transform
+        }
+        return parent * instance.transform
     }
 
     private static func makeTemplate(material: Material, descriptor: VertexDescriptor, shadowReceiver: Float, blended: Bool, shadowOnly: Bool) -> BatchTemplate {

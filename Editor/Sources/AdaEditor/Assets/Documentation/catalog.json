@@ -1203,7 +1203,7 @@
       },
       {
         "kind": "text",
-        "text": "• Linux development\n• AdaEngine developer CLI\n• Comparing Horde Survival profiles\n• Native Android apps\n• Meshlet preparation v1\n• AdaPlayer preview\n• ECS storage: in-place mutation and component lifetime",
+        "text": "• Linux development\n• AdaEngine developer CLI\n• Comparing Horde Survival profiles\n• Measuring frame rates in Swift WebAssembly games\n• Native Android apps\n• Meshlet preparation v1\n• AdaPlayer preview\n• ECS storage: in-place mutation and component lifetime",
         "level": 0,
         "links": [
           {
@@ -1217,6 +1217,10 @@
           {
             "title": "Comparing Horde Survival profiles",
             "destination": "https://docs.adaengine.org/adaengine/enginehordesurvival/"
+          },
+          {
+            "title": "Measuring frame rates in Swift WebAssembly games",
+            "destination": "https://docs.adaengine.org/adaengine/wasmframeperformance/"
           },
           {
             "title": "Native Android apps",

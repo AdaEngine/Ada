@@ -83,12 +83,7 @@ public struct SpriteDrawPass: DrawPass {
             material.bind(to: renderEncoder, device: device)
         }
         if spritesData.usesInstancing {
-            renderEncoder.setVertexBuffer(spritesData.instancing.quad, offset: 0, slot: ShaderSlots.vertexBuffer)
-            renderEncoder.setVertexBuffer(
-                spritesData.instancing.instances,
-                offset: Int(range.lowerBound) * MemoryLayout<SpriteInstanceData>.stride,
-                slot: 1
-            )
+            bindInstances(spritesData, first: Int(range.lowerBound), to: renderEncoder)
             renderEncoder.setIndexBuffer(spritesData.instancing.indices, indexFormat: .uInt32)
             renderEncoder.drawIndexed(indexCount: 6, indexBufferOffset: 0, instanceCount: range.count)
             return
@@ -103,5 +98,17 @@ public struct SpriteDrawPass: DrawPass {
             indexBufferOffset: 6 * indexBufferOffset,
             instanceCount: 1
         )
+    }
+
+    private func bindInstances(_ data: borrowing SpriteDrawData, first: Int, to encoder: RenderCommandEncoder) {
+        #if os(WASI)
+        if let runIndex, data.webRuns.isActive {
+            encoder.setVertexBuffer(data.webRuns.corners, offset: data.webRuns.cornerOffsets[runIndex], slot: 0)
+            encoder.setVertexBuffer(data.webRuns.quads, offset: first * MemoryLayout<SpriteRun.Quad>.stride, slot: 1)
+            return
+        }
+        #endif
+        encoder.setVertexBuffer(data.instancing.quad, offset: 0, slot: ShaderSlots.vertexBuffer)
+        encoder.setVertexBuffer(data.instancing.instances, offset: first * MemoryLayout<SpriteInstanceData>.stride, slot: 1)
     }
 }

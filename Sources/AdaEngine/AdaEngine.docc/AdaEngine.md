@@ -137,6 +137,7 @@ For more details and guides, check out the tutorials below.
 - <doc:EngineLinux>
 - <doc:EngineTooling>
 - <doc:EngineHordeSurvival>
+- <doc:WASMFramePerformance>
 - <doc:AndroidApps>
 - <doc:MeshletPreparation>
 - <doc:PlayerPreview>

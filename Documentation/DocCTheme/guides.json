@@ -266,6 +266,9 @@
   "Documentation/HordeSurvival.md": {
     "topic": "EngineHordeSurvival"
   },
+  "Sources/AdaEngine/AdaEngine.docc/Articles/Guides/WASMFramePerformance.md": {
+    "topic": "WASMFramePerformance"
+  },
   "Tools/Android/README.md": {
     "topic": "AndroidApps"
   },
