@@ -1,5 +1,9 @@
 #if defined(__linux__) && !defined(__ANDROID__)
 
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 #include "CGamepad.h"
 
 #include <dirent.h>

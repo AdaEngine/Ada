@@ -687,6 +687,53 @@ class AdapterTests(RepositoryFixture):
         self.assertIn(str((self.root / caller).resolve()), included)
         self.assertNotIn(str((self.root / inactive).resolve()), included)
 
+    def test_windows_swiftlint_adapts_real_driver_arguments_for_both_analyzers(self):
+        relative = "Tests/LibraryTests/Changed With Space.swift"
+        changed = self.root / relative
+        changed.parent.mkdir(parents=True)
+        changed.write_text("func sample() {}\n")
+        neighbor = changed.with_name("Other Developer's Source.swift")
+        neighbor.write_text("func other() {}\n")
+        git(self.root, "add", "Tests")
+        (self.root / ".swiftlint.yml").write_text("analyzer_rules:\n  - unused_declaration\n  - unused_import\n")
+        logs = self.root / "logs"
+        logs.mkdir()
+        original_log = logs / "swift-build.log"
+        compiler = '"C:\\Swift Tools\\usr\\bin\\swiftc.exe"'
+        diagnostics = r'warning: generated path C:\Build Cache\sources'
+        sources = logs / "SwiftPM build" / "sources"
+        sources.parent.mkdir()
+        sources.write_text(f'"{changed}"\n"{neighbor}"\n', encoding="utf-8")
+        # SwiftPM logs the source-list driver command and the frontend's actual inputs.
+        frontend = f'"C:\\Swift Tools\\usr\\bin\\swift-frontend.exe" -frontend -c "{changed}" "{neighbor}"'
+        arguments = f'-c "@{sources}" -I"C:\\SDK\'s Includes" -LC:\\Dev\'sSDK\\windows -D "literal\\value"'
+        original = f"{diagnostics}\n{compiler} {arguments}\n{frontend}\n"
+        original_log.write_text(original, encoding="utf-8")
+        analysis_inputs = []
+        real_run = subprocess.run
+
+        def run(command, **kwargs):
+            if command[0] == "git":
+                return real_run(command, **kwargs)
+            path = Path(command[command.index("--compiler-log-path") + 1])
+            analysis_inputs.append(path.read_text(encoding="utf-8"))
+            coverage = b"Analyzing 'Changed With Space.swift' (1/1)\nDone analyzing! Found 0 violations in 1 file.\n"
+            if kwargs.get("stdout") == subprocess.PIPE:
+                kwargs["stderr"].write(coverage)
+                return subprocess.CompletedProcess(command, 0, stdout="[]")
+            kwargs["stdout"].write(coverage)
+            return subprocess.CompletedProcess(command, 0)
+
+        with patch.object(adapters.shutil, "which", return_value="swiftlint.exe"), \
+                patch("sys.platform", "win32"), patch.object(adapters.subprocess, "run", side_effect=run):
+            self.assertEqual(adapters.swiftlint(self.root, [relative], "analyze", logs), 0)
+
+        escaped_sources = " ".join(path.as_posix().replace(" ", "\\ ") for path in (changed, neighbor))
+        expected = (f'{diagnostics}\nswiftc -c {escaped_sources} '
+                    f'-IC:/SDK\'s\\ Includes -LC:/Dev\'sSDK/windows -D "literal\\value"\n{frontend}\n')
+        self.assertEqual(analysis_inputs, [expected, expected], "SwiftLint must receive normalized Windows commands")
+        self.assertEqual(original_log.read_text(encoding="utf-8"), original)
+
     def test_swiftlint_ignores_interleaved_linker_output_when_selecting_toolchain(self):
         toolchain = "/Applications/Swift Test.xctoolchain"
         compiler = f'"{toolchain}/usr/bin/swiftc"'
