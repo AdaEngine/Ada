@@ -158,6 +158,28 @@ static inline gravity_aot_value gravity_aot_range_new(gravity_aot_context *c, gr
     r->start=start.integer; r->end=end.integer; r->inclusive=inclusive;
     v.kind=GRAVITY_AOT_RANGE; v.range=r; return v;
 }
+// Optional ABI 3 host operation. The name cannot be a script identifier.
+// A rejected loop (or zero) has not touched any rows. Positive counts include
+// the terminal next, a negative count reports a failed store without replay.
+static inline int gravity_aot_try_query(gravity_aot_context *c, gravity_aot_value iterable,
+                                         const char *program, uint32_t length) {
+    if (iterable.kind != GRAVITY_AOT_HOST || !c->host || !c->host->call ||
+        !c->fuel || c->fuel >= INT64_MAX || !gravity_aot_valid(c, iterable)) return 0;
+    gravity_aot_value args[] = {gravity_aot_string(program, length), gravity_aot_int((int64_t)c->fuel)};
+    gravity_aot_value result = gravity_aot_null();
+    if (!c->host->call(c->host_data, iterable, "\001query", args, 2, &result) ||
+        result.kind != GRAVITY_AOT_INT || !result.integer) return 0;
+    uint64_t ticks = result.integer < 0 ? UINT64_C(0) - (uint64_t)result.integer : (uint64_t)result.integer;
+    if (ticks > c->fuel) {
+        c->fuel = 0;
+        gravity_aot_error(c, GRAVITY_AOT_LIMIT);
+    } else {
+        c->fuel -= ticks;
+        if (result.integer < 0) gravity_aot_error(c, GRAVITY_AOT_HOST_ERROR);
+    }
+    return 1;
+}
+
 static inline int gravity_aot_next(gravity_aot_context *c, gravity_aot_value iterable, uint64_t *state, gravity_aot_value *value) {
     if (!gravity_aot_valid(c,iterable)) return -1;
     if (iterable.kind == GRAVITY_AOT_LIST) {
