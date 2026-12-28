@@ -285,12 +285,11 @@ extension EditorViewModel {
     }
 
     func runSelectedTarget() {
-        #if os(macOS) || os(Windows)
-            guard windowPlayer == nil, adaScriptRuntimeWindow == nil, !playModeState.isPlaying, workspaceTask == nil else {
-                appendOutput("Stop the running game before launching again.")
-                return
-            }
-        #endif
+        let canRepeatAdaPlayerRun = selectedRunDestination == .player && isAdaPlayerActive
+        guard workspaceTask == nil, !isAdaPlayerBusy, !isProjectRunning || canRepeatAdaPlayerRun else {
+            appendOutput("Stop the running game before launching again.")
+            return
+        }
         guard !movieMaker.isBusy else {
             return
         }
@@ -330,7 +329,8 @@ extension EditorViewModel {
         if let projectURL,
             let settings = projectSettings,
             settings.build.system == .adaScript,
-            selectedRunDestination == .macOS || selectedRunDestination == .windows || selectedRunDestination == .linux || selectedRunDestination == .visionOS {
+            (selectedRunDestination == EditorRunDestination.local || selectedRunDestination == .visionOS
+                || selectedRunDestination == .macOS || selectedRunDestination == .windows || selectedRunDestination == .linux) {
             let projectName = settings.project.displayName ?? settings.project.name ?? project?.name ?? "AdaScript Project"
             #if os(macOS) || os(Windows)
                 buildingWindowPlayer = destination == WindowPlaySession.destination
@@ -570,6 +570,12 @@ extension EditorViewModel {
         diagnosticsOverlay: Bool = false
     ) -> Bool {
         do {
+            #if os(iOS)
+            embeddedProjectPlay = try EditorAdaScriptProjectRuntimeSession(artifact: artifact)
+            workspaceStatus = .running(L10n.text("Run \(projectName)"))
+            footer.setWorkspaceFooterTitle(workspaceStatus.title)
+            return true
+            #else
             if let nativeAdaScriptLauncher {
                 try nativeAdaScriptLauncher(artifact, projectName)
                 workspaceStatus = .running("Run \(projectName)")
@@ -629,6 +635,7 @@ extension EditorViewModel {
             footer.setWorkspaceFooterTitle(workspaceStatus.title)
             appendOutput("Running AdaScript project \(windowTitle) in a separate window scene.")
             return true
+            #endif
         } catch {
             workspaceStatus = .failed(error.localizedDescription)
             footer.setWorkspaceFooterTitle(workspaceStatus.title)
@@ -770,6 +777,12 @@ extension EditorViewModel {
     }
 
     var canRunFromToolbar: Bool {
+        guard project != nil, workspaceTask == nil else {
+            return false
+        }
+        if selectedRunDestination == .android, selectedAndroidTarget?.isAvailable != true {
+            return false
+        }
         #if os(macOS) && canImport(GravityAOT)
         if usesAppleBuild {
             guard let choice = appleDestinations.selected, choice.platform.editor == selectedRunDestination,
@@ -877,6 +890,12 @@ extension EditorViewModel {
     }
 
     func cancelWorkspaceCommand() {
+        #if os(iOS)
+        if embeddedProjectPlay != nil {
+            stopEmbeddedProjectPlay()
+            return
+        }
+        #endif
         #if os(macOS) && canImport(GravityAOT)
         if appleBuildActive {
             workspaceTask?.cancel()
@@ -901,6 +920,12 @@ extension EditorViewModel {
                 windowPlayer.stop()
                 return
             }
+        #endif
+        #if os(macOS) || os(Windows) || os(Linux)
+        if androidRunner != nil, let workspaceTask {
+            workspaceTask.cancel()
+            return
+        }
         #endif
         if androidRunningSession != nil {
             stopAndroidRun()
@@ -968,7 +993,22 @@ extension EditorViewModel {
         }
     }
 
+    #if os(iOS)
+    func stopEmbeddedProjectPlay() {
+        guard let session = embeddedProjectPlay else {
+            return
+        }
+        session.view.performanceSession.stop()
+        embeddedProjectPlay = nil
+        workspaceStatus = .ready
+        footer.setWorkspaceFooterTitle(workspaceStatus.title)
+    }
+    #endif
+
     private func runProjectCommand() {
+        #if os(iOS)
+        runSelectedTarget()
+        #else
         #if os(macOS) && canImport(GravityAOT)
         if supportsAppleDestinations {
             runSelectedTarget()
@@ -982,6 +1022,7 @@ extension EditorViewModel {
         } else {
             runSelectedTarget()
         }
+        #endif
     }
 
     @discardableResult

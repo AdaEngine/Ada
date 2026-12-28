@@ -884,10 +884,11 @@ struct EditorSettingsWindowView: View {
             }
             settingsGroup("RUN DESTINATION") {
                 HStack(spacing: 8) {
-                    ForEach(EditorRunDestination.toolbarDestinations, id: \.self) { destination in
+                    ForEach(editorViewModel.pickerDestinations, id: \.self) { destination in
                         selectionButton(destination.rawValue, selected: editorViewModel.selectedRunDestination == destination) {
                             editorViewModel.selectRunDestination(destination)
                         }
+                        .disabled(!editorViewModel.canChangeBuildTarget)
                     }
                 }
             }

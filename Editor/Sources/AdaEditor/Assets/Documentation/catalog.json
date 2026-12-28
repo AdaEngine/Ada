@@ -642,9 +642,20 @@
       },
       {
         "kind": "text",
-        "text": "Choose **Build > Build Project** to build the project. **Build > Run** runs the active scene inside the editor when a scene is selected; otherwise it runs the selected target. **Build > Stop** stops the current operation. Build Output and Problems show progress and diagnostics.",
+        "text": "Choose **Build > Build Project** to build the project. Use **Play** in the\ntoolbar to run the selected target. The separate **Scene Play** command tests\nthe open scene inside Studio where available. **Build > Stop** stops the\ncurrent operation. Build Output and Problems show progress and diagnostics.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use **Run Destination** beside **Play** to choose where the current build runs.\nOn a phone or tablet, open an AdaScript sample, choose **This device**, and tap\n**Play** to open its local preview. In Studio Web, select **This browser** and\nchoose **Run**. For connected devices, simulators, and setup instructions, see\nBuild & Export.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Build & Export",
+            "destination": "BuildExport"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -3534,6 +3545,12 @@
       {
         "kind": "text",
         "text": "If startup fails, check the message, restore connectivity or enable WebGPU as\nappropriate, then choose **Retry loading**. If an update fails after a successful\nlaunch, the last frame remains visible. The system preference for reduced motion\nkeeps the island still.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Beside **Run**, open **Run Destination** and select **This browser**. That is\nthe Preview destination in both browser workspaces. Choose **Run** to start a\nplayable sample in the embedded Player. Choose **Stop** to return to editing.",
         "level": 0,
         "links": []
       },
@@ -7388,6 +7405,41 @@
         "text": "Run `adastudio validate --project <path> --format json` using the installed CLI,\nor build through the editor and read its diagnostics. The CLI `--target` flag is\nan export platform selector, not a named-target selector. Finally run the product\nand verify its startup scene; metadata/build validation alone is not runtime proof.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Choose a run destination",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open **Run Destination** beside **Play**. In a narrow desktop window, open the\ntoolbar's **More Toolbar Actions** menu to reach it. Choose a destination,\nthen press **Play** to run the selected build target. The toolbar shows the\nselected device. **Stop** ends that run.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Windows can discover Android phones and emulators using the native Android\n  tools. The configured WSL worker compiles the game.\n• Linux offers local Play and can discover Android devices with the native\n  tools. The Studio-to-device Linux build and launch path still needs\n  end-to-end verification.\n• Standalone macOS can also discover Apple devices and simulators for AdaScript\n  projects using Xcode. A row labeled **Build only** is available for building.\n• iPhone, iPad and Android Studio Mobile offer **This device** for a local\n  project preview. On visionOS, the local option opens the Play window.\n• Ada Studio Web offers **This browser** for the embedded preview.\n• When the picker offers **AdaPlayer**, choose it to use Studio's existing\n  pairing and deployment workflow.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Connect a device or start its simulator tools, then choose **Refresh** in the\npicker. If a selected device goes away, reconnect it or explicitly choose a\ndifferent destination. Studio labels devices that are unavailable.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On Windows, try a runnable AdaScript sample with an Android virtual device\ncreated in Android Studio. After Android setup, open\n**Run Destination**, select the emulator under **Android**, then press\n**Play**. The first run may boot the emulator and compile an APK. Confirm the\nsample appears in the emulator, then press **Stop** in Studio.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Android setup",
+            "destination": "https://docs.adaengine.org/adaengine/studioandroid/"
+          }
+        ]
       },
       {
         "kind": "heading",

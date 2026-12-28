@@ -109,6 +109,36 @@ or build through the editor and read its diagnostics. The CLI `--target` flag is
 an export platform selector, not a named-target selector. Finally run the product
 and verify its startup scene; metadata/build validation alone is not runtime proof.
 
+## Choose a run destination
+
+Open **Run Destination** beside **Play**. In a narrow desktop window, open the
+toolbar's **More Toolbar Actions** menu to reach it. Choose a destination,
+then press **Play** to run the selected build target. The toolbar shows the
+selected device. **Stop** ends that run.
+
+- Windows can discover Android phones and emulators using the native Android
+  tools. The configured WSL worker compiles the game.
+- Linux offers local Play and can discover Android devices with the native
+  tools. The Studio-to-device Linux build and launch path still needs
+  end-to-end verification.
+- Standalone macOS can also discover Apple devices and simulators for AdaScript
+  projects using Xcode. A row labeled **Build only** is available for building.
+- iPhone, iPad and Android Studio Mobile offer **This device** for a local
+  project preview. On visionOS, the local option opens the Play window.
+- Ada Studio Web offers **This browser** for the embedded preview.
+- When the picker offers **AdaPlayer**, choose it to use Studio's existing
+  pairing and deployment workflow.
+
+Connect a device or start its simulator tools, then choose **Refresh** in the
+picker. If a selected device goes away, reconnect it or explicitly choose a
+different destination. Studio labels devices that are unavailable.
+
+On Windows, try a runnable AdaScript sample with an Android virtual device
+created in Android Studio. After [Android setup](doc:StudioAndroid), open
+**Run Destination**, select the emulator under **Android**, then press
+**Play**. The first run may boot the emulator and compile an APK. Confirm the
+sample appears in the emulator, then press **Stop** in Studio.
+
 ## Run on Apple devices from a Mac
 
 In standalone Studio on macOS, open an AdaScript game and use the destination

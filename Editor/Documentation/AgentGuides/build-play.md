@@ -60,7 +60,10 @@ toolchain requirements and component support; check the selected path explicitly
 
 Android export/run also supports Swift AdaEngine App projects, ADB device discovery,
 AVD boot, per-project debug signing and toolbar Run/Stop. Physical devices require
-authorized USB debugging; host-side export remains standalone macOS only. See
+authorized USB debugging. The shared picker exposes Android endpoints directly
+on standalone desktop hosts with the configured toolchains. Windows compiles
+through WSL; Linux uses the native toolchain. Other Studio hosts offer their
+existing local and supported remote preview paths. See
 [Android.md](https://docs.adaengine.org/adaengine/studioandroid/) for setup and verification scope.
 Build & Export settings group Android, iOS, Web, Windows, Linux, macOS and VR / XR
 tool paths, with file browsing, path checks and host-local persistence. Android JDK,

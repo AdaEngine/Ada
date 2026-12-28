@@ -249,12 +249,20 @@ struct EditorTopToolbar: View {
             Text("\u{E5D4}")
                 .font(AdaEditorMaterialSymbolFont.font(size: 18))
                 .foregroundColor(theme.editorColors.text)
-                .frame(width: 30, height: 30)
+                .frame(width: max(30, runDestinationControlHeight), height: max(30, runDestinationControlHeight))
         }
         .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
         .editorCommandHelp("More Toolbar Actions")
         .accessibilityLabel(L10n.tr("More Toolbar Actions"))
         .accessibilityIdentifier("AdaEditor.Toolbar.More")
+    }
+
+    private var runDestinationControlHeight: Float {
+        #if os(iOS)
+        44
+        #else
+        compact ? 26 : 28
+        #endif
     }
 
     private var runDestinationControls: some View {
@@ -272,7 +280,10 @@ struct EditorTopToolbar: View {
                     .foregroundColor(theme.editorColors.muted)
             }
             .padding(.horizontal, 8)
-            .frame(width: destinationName == nil ? metrics.toolbarRunDestinationWidth : (metrics.size.width < 1120 ? 128 : 190), height: compact ? 26 : 28)
+            .frame(
+                width: destinationSymbol == nil ? metrics.toolbarRunDestinationWidth : (metrics.size.width < 1120 ? 128 : 190),
+                height: runDestinationControlHeight
+            )
         }
         .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
         .background {
@@ -287,8 +298,8 @@ struct EditorTopToolbar: View {
             }
         }
         .editorCommandHelp("Run Destination", shortcut: EditorWorkspaceShortcut.runDestination.label)
-        .disabled(destinationName != nil && !canChangeBuildTarget)
-        .accessibilityLabel(destinationName ?? L10n.text("Run Destination"))
+        .disabled(project == nil)
+        .accessibilityLabel(L10n.text("Run Destination: \(destinationName ?? runDestination.pickerLabel)"))
         .accessibilityIdentifier("AdaEditor.RunDestination.Button")
     }
 
@@ -366,132 +377,6 @@ extension EditorCloudAccount {
                 throw error
             }
         }
-    }
-}
-
-struct EditorRunDestinationMenu: View {
-    let selectedDestination: EditorRunDestination
-    let onSelect: (EditorRunDestination) -> Void
-    var androidTargets: [EditorAndroidTarget] = []
-    var selectedAndroidTargetID: String?
-    var androidStatus = ""
-    var onSelectAndroid: ((EditorAndroidTarget) -> Void)?
-    var onRefreshAndroid: (() -> Void)?
-    var canInstallAPK = false
-    var onInstallAPK: (() -> Void)?
-    var onOpenXRSettings: (() -> Void)?
-    var onAndroidSettings: (() -> Void)?
-
-    private func stateDetail(_ target: EditorAndroidTarget) -> String {
-        if target.serial == nil { return " · " + L10n.tr("Start emulator") }
-        if target.state == "device" { return "" }
-        return " · " + L10n.tr(target.state == "unauthorized" ? "Unauthorized" : "Offline")
-    }
-
-    private var menuWidth: Float { selectedDestination == .android ? 300 : EditorRunDestinationMenuLayout.width }
-
-    @Environment(\.theme) private var theme
-
-    private let deviceRowHeight: Float = 40
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ForEach(EditorRunDestination.toolbarDestinations, id: \.self) { destination in
-                choice(destination.rawValue, selected: selectedDestination == destination) {
-                    onSelect(destination)
-                }
-                .accessibilityIdentifier("AdaEditor.RunDestination.\(destination.rawValue)")
-            }
-            if selectedDestination == .android {
-                separator
-                HStack(spacing: 8) {
-                    Text(androidStatus).font(.system(size: 11)).foregroundColor(theme.editorColors.muted)
-                        .lineLimit(3).frame(width: menuWidth - 96, alignment: .leading)
-                    Button(action: { onRefreshAndroid?() }) {
-                        Text(L10n.text("Refresh")).font(.system(size: 11))
-                            .foregroundColor(theme.editorColors.controlInfo)
-                            .frame(width: 68, height: 26, alignment: .trailing)
-                    }
-                    .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
-                }
-                .padding(.horizontal, 10)
-                .frame(width: menuWidth)
-                if !androidTargets.isEmpty {
-                    ScrollView(.vertical, showsIndicators: true) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(androidTargets) { target in
-                                let kind = target.kind == .emulator ? L10n.text("Emulator · ") : L10n.text("Device · ")
-                                choice(kind + target.name + stateDetail(target), selected: selectedAndroidTargetID == target.id, height: deviceRowHeight) {
-                                    onSelectAndroid?(target)
-                                }
-                                .disabled(!target.isAvailable)
-                                .opacity(target.isAvailable ? 1 : 0.6)
-                                .accessibilityIdentifier("AdaEditor.Android.Target." + target.id)
-                            }
-                        }
-                    }
-                    .frame(width: menuWidth, height: min(Float(androidTargets.count), 5) * deviceRowHeight)
-                }
-                command("Install APK…", action: onInstallAPK)
-                    .accessibilityIdentifier("AdaEditor.Android.InstallAPK")
-                    .disabled(!canInstallAPK)
-                    .opacity(canInstallAPK ? 1 : 0.55)
-                Text(L10n.text("Install on the selected device without building or launching."))
-                    .font(.system(size: 11)).foregroundColor(theme.editorColors.muted)
-                    .lineLimit(3).padding(.horizontal, 10).frame(width: menuWidth, alignment: .leading)
-                separator
-                command("OpenXR settings", action: onOpenXRSettings)
-                command("Android Settings…", action: onAndroidSettings)
-            }
-        }
-        .padding(4)
-        .frame(width: menuWidth + 8)
-        .background(RoundedRectangleShape(cornerRadius: 8).fill(theme.editorColors.surfaceElevated))
-        .overlay {
-            RoundedRectangleShape(cornerRadius: 8)
-                .stroke(theme.editorColors.border, lineWidth: 1)
-        }
-        .accessibilityIdentifier("AdaEditor.RunDestination.Menu")
-    }
-
-    private var separator: some View {
-        RectangleShape().fill(theme.editorColors.border).frame(width: menuWidth - 12, height: 1)
-            .padding(.horizontal, 6).padding(.vertical, 4).allowsHitTesting(false)
-    }
-
-    private func choice(_ name: String, selected: Bool, height: Float = EditorRunDestinationMenuLayout.rowHeight,
-                        action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Text(name).font(.system(size: 12)).lineLimit(2)
-                    .frame(width: menuWidth - 44, alignment: .leading)
-                Text(selected ? "\u{E5CA}" : "").font(AdaEditorMaterialSymbolFont.font(size: 15))
-                    .frame(width: 16)
-            }
-            .foregroundColor(theme.editorColors.text).padding(.horizontal, 10)
-            .frame(width: menuWidth, height: height)
-            .background(RoundedRectangleShape(cornerRadius: AdaEngineStyleLayoutSpec.workspaceControlRadius)
-                .fill(theme.editorColors.blue.opacity(selected ? 0.26 : 0)))
-        }
-        .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
-    }
-
-    private func command(_ title: EditorLocalizedMessage, action: (() -> Void)?) -> some View {
-        Button(action: { action?() }) {
-            Text(L10n.text(title)).font(.system(size: 12)).foregroundColor(theme.editorColors.text)
-                .padding(.horizontal, 10).frame(width: menuWidth, height: 28, alignment: .leading)
-        }
-        .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
-    }
-}
-
-enum EditorRunDestinationMenuLayout {
-    static let width: Float = 108
-    static let rowHeight: Float = 30
-    static let trailingOffset: Float = 92
-
-    static func topOffset(toolbarHeight: Float) -> Float {
-        toolbarHeight - 2
     }
 }
 

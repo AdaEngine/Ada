@@ -5,11 +5,26 @@ import UniformTypeIdentifiers
 #endif
 
 struct EditorAndroidRunSession: Sendable {
-  let processID: String
+  var processID = ""
   let applicationID: String
   let serial: String
+  let target: EditorAndroidTarget
   let projectURL: URL
   let configuration: EditorAndroidConfiguration
+}
+
+extension EditorAndroidTarget {
+  var pickerSymbol: String { kind == .emulator ? "\u{E325}" : "\u{E324}" }
+
+  @MainActor var pickerDetail: String {
+    if state == "unauthorized" {
+      return L10n.tr("Authorize USB debugging")
+    }
+    if !isAvailable {
+      return L10n.tr("Unavailable")
+    }
+    return L10n.tr(kind == .emulator ? "Emulator" : "Device")
+  }
 }
 
 extension EditorAndroidConfiguration {
@@ -19,51 +34,84 @@ extension EditorAndroidConfiguration {
 }
 
 extension EditorViewModel {
-  func refreshAndroidTargets() {
+  var supportsAndroidDestinations: Bool {
     #if os(macOS) || os(Windows) || os(Linux)
-      androidDiscoveryTask?.cancel()
-      let configuration = androidConfiguration
-      let root = projectURL ?? FileManager.default.homeDirectoryForCurrentUser
-      androidStatus = L10n.tr("Searching for Android devices…")
-      androidDiscoveryTask = Task { [weak self] in
-        guard let self else { return }
-        do {
-          let targets = try await EditorAndroidTools().discover(
-            configuration: configuration, at: root)
-          guard !Task.isCancelled, self.androidConfiguration == configuration else { return }
-          androidTargets = targets
-          if selectedAndroidTargetID == nil,
-            targets.filter(\.isAvailable).count == 1
-          {
-            selectedAndroidTargetID = targets.first(where: \.isAvailable)?.id
-          }
-          updateAndroidStatus()
-        } catch {
-          guard !Task.isCancelled else { return }
-          androidTargets = []
-          androidStatus = L10n.tr("Android device search failed. Check platform tools.")
-          appendOutput(androidStatus + " " + error.localizedDescription)
-        }
-        androidDiscoveryTask = nil
-      }
+      project != nil && EditorDistribution.current == .standalone
     #else
-      androidStatus = "Android export and device launch require standalone macOS Ada Studio."
+      false
     #endif
   }
 
-  private func updateAndroidStatus() {
-    if androidTargets.contains(where: { $0.id == selectedAndroidTargetID && $0.state == "device" }) {
-      androidStatus = L10n.tr("Ready to install")
-    } else {
-      androidStatus = L10n.tr(androidTargets.contains(where: \.isAvailable)
-        ? "Select a device" : "Connect a device and authorize USB debugging.")
+  var selectedAndroidTarget: EditorAndroidTarget? {
+    androidTargets.first { $0.id == selectedAndroidTargetID }
+  }
+
+  var availableAndSelectedAndroidTargets: [EditorAndroidTarget] {
+    guard selectedRunDestination == .android, selectedAndroidTarget == nil,
+          let target = lastSelectedAndroidTarget else {
+      return androidTargets
     }
+    let missing = EditorAndroidTarget(
+      id: target.id, name: target.name, kind: target.kind, serial: target.serial, avd: nil, state: "disconnected"
+    )
+    return [missing] + androidTargets
+  }
+
+  var androidStatus: String {
+    androidDiscoveryNotice.map(L10n.text) ?? ""
+  }
+
+  func refreshAndroidTargets() {
+    #if os(macOS) || os(Windows) || os(Linux)
+      guard supportsAndroidDestinations, let root = projectURL else {
+        return
+      }
+      androidDiscoveryTask?.cancel()
+      let configuration = androidConfiguration
+      androidDiscoveryNotice = "Looking for Android devices and emulators…"
+      androidDiscoveryTask = Task { [weak self] in
+        guard let self else { return }
+        defer { if !Task.isCancelled { androidDiscoveryTask = nil } }
+        do {
+          let targets = try await EditorAndroidTools().discover(configuration: configuration, at: root)
+          guard !Task.isCancelled, androidConfiguration == configuration, projectURL == root else {
+            return
+          }
+          androidTargets = targets
+          if let previous = lastSelectedAndroidTarget, previous.serial == nil, let avd = previous.avd,
+             !targets.contains(where: { $0.id == previous.id }) {
+            let matching = targets.filter { $0.avd == avd && $0.isAvailable }
+            if matching.count == 1, let connected = matching.first {
+              lastSelectedAndroidTarget = connected
+              selectedAndroidTargetID = connected.id
+            }
+          }
+          if selectedRunDestination == .android, selectedAndroidTargetID != nil, selectedAndroidTarget?.isAvailable != true {
+            androidDiscoveryNotice = "Reconnect the device or choose another destination."
+          } else {
+            androidDiscoveryNotice = targets.isEmpty
+              ? "Connect an Android device or create an emulator in Android Studio."
+              : nil
+          }
+        } catch {
+          guard !Task.isCancelled, androidConfiguration == configuration, projectURL == root else {
+            return
+          }
+          androidTargets = []
+          androidDiscoveryNotice = "Android discovery failed: \(error.localizedDescription)"
+        }
+      }
+    #endif
   }
 
   func selectAndroidTarget(_ target: EditorAndroidTarget) {
+    guard canChangeBuildTarget, supportsAndroidDestinations,
+          let current = androidTargets.first(where: { $0.id == target.id }), current.isAvailable else {
+      return
+    }
     selectedAndroidTargetID = target.id
-    updateAndroidStatus()
-    selectRunDestination(.android)
+    lastSelectedAndroidTarget = current
+    if selectedRunDestination != .android { selectRunDestination(.android) }
   }
 
   var canInstallAPK: Bool {
@@ -139,7 +187,9 @@ extension EditorViewModel {
 
   func exportAndroidProject(launch: Bool = false) {
     #if os(macOS) || os(Windows) || os(Linux)
-      guard workspaceTask == nil, androidRunningSession == nil, let projectURL else { return }
+      guard workspaceTask == nil, let projectURL, !launch || androidRunningSession == nil else {
+        return
+      }
       guard EditorDistribution.current.supportsSwiftProjects else {
         appendOutput("Android export requires standalone macOS Ada Studio.")
         return
@@ -148,7 +198,7 @@ extension EditorViewModel {
         appendOutput("Android export blocked: project documents could not be saved.")
         return
       }
-      let target = androidTargets.first { $0.id == selectedAndroidTargetID }
+      let target = selectedAndroidTarget
       guard !launch || target?.isAvailable == true else {
         appendOutput("Select an authorized Android device or emulator from Run Destination.")
         refreshAndroidTargets()
@@ -199,25 +249,46 @@ extension EditorViewModel {
             buildConfiguration: project.build.configuration ?? "debug", log: log)
           let apk = try EditorAndroidProjectExporter.apk(in: result)
           appendOutput("Android APK ready: \(apk.path)")
-          if let serial {
-            guard self.selectedAndroidTargetID == target?.id, self.projectURL == projectURL else {
-              throw EditorPreviewBuildFailure(message: L10n.tr("Device selection changed. Choose the APK again."))
-            }
+          if let serial, let target {
+            try await tools.verify(target, serial: serial, configuration: configuration, at: projectURL)
             let applicationID = EditorAndroidConfiguration.applicationID(
               for: project.project.name ?? projectURL.lastPathComponent)
+            let connected = target.connected(at: serial)
+            let session = EditorAndroidRunSession(
+              applicationID: applicationID,
+              serial: serial,
+              target: connected,
+              projectURL: projectURL,
+              configuration: configuration
+            )
             let processID = try await tools.launch(
-              apk: apk, applicationID: applicationID, serial: serial, configuration: configuration,
-              at: projectURL, requiresAOTReady: project.build.system.isAdaScript, immersive: project.openXR.enabled, log: log)
-            guard !Task.isCancelled, self.selectedAndroidTargetID == target?.id, self.projectURL == projectURL else {
-              await tools.cleanUpRun(applicationID: applicationID, serial: serial, processID: processID,
-                                     configuration: configuration, at: projectURL, log: log)
+              apk: apk,
+              applicationID: applicationID,
+              serial: serial,
+              configuration: configuration,
+              at: projectURL,
+              requiresAOTReady: project.build.system.isAdaScript,
+              immersive: project.openXR.enabled,
+              onAttemptStart: { [weak self] in
+                guard let self, self.projectURL == projectURL, selectedAndroidTargetID == target.id else {
+                  throw CancellationError()
+                }
+                androidDiscoveryTask?.cancel()
+                androidRunningSession = session
+                androidStopNeedsRecovery = false
+                selectedAndroidTargetID = connected.id
+                lastSelectedAndroidTarget = connected
+                androidTargets.removeAll { $0.id == target.id || $0.id == connected.id }
+                androidTargets.append(connected)
+              },
+              log: log
+            )
+            androidRunningSession?.processID = processID
+            try Task.checkCancellation()
+            guard self.projectURL == projectURL, selectedAndroidTargetID == connected.id else {
               throw CancellationError()
             }
-            androidRunningSession = EditorAndroidRunSession(
-              processID: processID,
-              applicationID: applicationID, serial: serial, projectURL: projectURL,
-              configuration: configuration)
-            workspaceStatus = .running("Android · \(target?.name ?? serial)")
+            workspaceStatus = .running("Android · \(target.name)")
           } else {
             workspaceStatus = .ready
             _ = EditorPlatformFileActions.reveal(apk)
@@ -225,10 +296,12 @@ extension EditorViewModel {
           buildActivity?.finish(succeeded: true)
           finishWorkspaceActivity(activity, succeeded: true)
         } catch is CancellationError {
+          if launch { await cleanUpAndroidLaunch() }
           workspaceStatus = .cancelled
           buildActivity?.finish(succeeded: false)
           finishWorkspaceActivity(activity, succeeded: false, detail: "Cancelled")
         } catch {
+          if launch { await cleanUpAndroidLaunch() }
           appendOutput("Android export/run failed: " + L10n.tr(error.localizedDescription))
           workspaceStatus = .failed(error.localizedDescription)
           buildActivity?.finish(succeeded: false)
@@ -243,23 +316,66 @@ extension EditorViewModel {
     #endif
   }
 
+  #if os(macOS) || os(Windows) || os(Linux)
+  private nonisolated static func stopAndroidSession(_ session: EditorAndroidRunSession) async throws {
+    let tools = EditorAndroidTools()
+    try await tools.verify(session.target, serial: session.serial, configuration: session.configuration, at: session.projectURL)
+    try await tools.stop(
+      applicationID: session.applicationID, serial: session.serial, processID: session.processID,
+      configuration: session.configuration, at: session.projectURL
+    )
+  }
+
+  private func cleanUpAndroidLaunch() async {
+    guard let session = androidRunningSession else {
+      return
+    }
+    do {
+      // The launch task may already be cancelled. Cleanup still has to reach ADB.
+      try await Task { try await Self.stopAndroidSession(session) }.value
+      androidRunningSession = nil
+      androidStopNeedsRecovery = false
+    } catch {
+      androidStopNeedsRecovery = true
+      appendOutput(L10n.text("Could not stop the Android game: \(error.localizedDescription)"))
+    }
+    refreshAndroidTargets()
+  }
+  #endif
+
+  func forgetAndroidRun() {
+    guard androidStopNeedsRecovery, workspaceTask == nil else {
+      return
+    }
+    androidRunningSession = nil
+    androidStopNeedsRecovery = false
+    workspaceStatus = .ready
+    footer.setWorkspaceFooterTitle(workspaceStatus.title)
+  }
+
   func stopAndroidRun() {
     #if os(macOS) || os(Windows) || os(Linux)
-      guard let session = androidRunningSession else { return }
-      Task { [weak self] in
-        do {
-          try await EditorAndroidTools().stop(
-            applicationID: session.applicationID, serial: session.serial, processID: session.processID,
-            configuration: session.configuration, at: session.projectURL)
-          guard self?.androidRunningSession?.processID == session.processID else { return }
-          self?.androidRunningSession = nil
-          self?.workspaceStatus = .ready
-          self?.appendOutput("Stopped Android game on \(session.serial).")
-        } catch {
-          self?.workspaceStatus = .failed(error.localizedDescription)
-          self?.appendOutput("Could not stop the Android game: \(error.localizedDescription)")
+      guard let session = androidRunningSession, workspaceTask == nil else {
+        return
+      }
+      workspaceTask = Task { [weak self] in
+        guard let self else {
+          return
         }
-        self?.footer.setWorkspaceFooterTitle(self?.workspaceStatus.title ?? "Android")
+        defer { workspaceTask = nil }
+        do {
+          try await Self.stopAndroidSession(session)
+          androidRunningSession = nil
+          androidStopNeedsRecovery = false
+          workspaceStatus = .ready
+          appendOutput("Stopped Android game on \(session.serial).")
+        } catch {
+          workspaceStatus = .failed(error.localizedDescription)
+          appendOutput("Could not stop the Android game: \(error.localizedDescription)")
+          androidStopNeedsRecovery = true
+          refreshAndroidTargets()
+        }
+        footer.setWorkspaceFooterTitle(workspaceStatus.title)
       }
     #endif
   }

@@ -58,12 +58,21 @@ Save changes and rebuild after changing a switch. Selecting an existing APK inst
 
 ## Run
 
+Linux Studio can discover Android devices and emulators with the native
+platform-tools. The Linux build and launch path still needs end-to-end
+verification. It uses the standalone Studio build SDK, Android SDK/NDK, JDK
+and matching Swift Android SDK configured under **Settings → Build & Export → Android**.
+
 1. Open the project and save changes.
-2. Choose **Android** in the toolbar's Run Destination menu.
-3. Choose a connected device/emulator or an available AVD. **Refresh** rescans them.
+2. Open **Run Destination** beside **Play** and wait for device discovery.
+3. Select a connected device or an available AVD under **Android**. Use
+   **Refresh** to rescan or **Android Settings…** to fix a missing tool path.
 4. Press **Run**. Studio boots a stopped AVD if needed, chooses the device ABI,
    exports an APK, installs it, and waits for the engine to start.
 5. **Stop** stops that project's Android package. It leaves the emulator running.
+   If the connection drops during Stop, reconnect the same device and try again.
+   You can also choose **Forget Android run** in the picker to clear the session
+   from Studio. A disconnected device may still have the game open.
 
 Unauthorized and offline devices cannot be selected for Run. Errors and build
 output appear in Studio's existing Build Output/activity panels.

@@ -10,7 +10,8 @@ struct EditorLinuxTests {
     @Test @MainActor func nativeDestinationAndDistribution() throws {
         #expect(EditorDistribution.current == .standalone)
         #expect(EditorDistribution.current.supportsSwiftProjects)
-        #expect(EditorRunDestination.availableCases == [.linux])
+        #expect(EditorRunDestination.availableCases == [.linux, .android])
+        #expect(EditorRunDestination.local == .linux)
         #expect(KeyModifier.command == .control)
         #expect(EditorRunDestination.linux.adaProjectDestination == .linux)
         #expect(EditorViewModel.editorRunDestination(from: .linux) == .linux)

@@ -1,6 +1,9 @@
 import AdaEngine
 import AdaStudioCore
 import Foundation
+#if os(WASI)
+import JavaScriptKit
+#endif
 
 @main @MainActor
 struct AdaEditorWeb: App {
@@ -170,6 +173,7 @@ struct AdaEditorWeb: App {
                     }
                 }
                 Spacer()
+                runDestination
                 action(model.isRunning ? "Перезапустить" : "Запустить") { Task { await model.play() } }
                 if model.isRunning { action("Стоп", model.stop) }
             }.padding(.horizontal, 16).frame(height: 64)
@@ -287,6 +291,42 @@ struct AdaEditorWeb: App {
         }.padding(30).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
+    private var runDestination: some View {
+        let title = usesRussian ? "В этом браузере" : "This browser"
+        return DropDown(
+            selection: .constant("browser"),
+            options: [.init(label: title, value: "browser")],
+            identifier: "AdaStudio.Web.RunDestination"
+        ) {
+            HStack(spacing: 6) {
+                Text(title).font(.system(size: 13))
+                StudioDisclosureShape().stroke(muted, lineWidth: 1.5).frame(width: 8, height: 5)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(RoundedRectangleShape(cornerRadius: 7).fill(panel))
+        }
+        .buttonStyle(DefaultButtonStyle())
+        .disabled(model.isRunning)
+        .accessibilityLabel(usesRussian ? "Где запускать" : "Run Destination")
+    }
+
+    private var usesRussian: Bool {
+        #if os(WASI)
+        let preference = JSObject.global["localStorage"].object?.getItem?("AdaEditor.language").string
+        if preference == "ru" {
+            return true
+        }
+        if preference == "en" {
+            return false
+        }
+        let browserLanguage = JSObject.global["navigator"].object?["language"].string
+        return browserLanguage?.lowercased().hasPrefix("ru") == true
+        #else
+        return Locale.preferredLanguages.first?.lowercased().hasPrefix("ru") == true
+        #endif
+    }
+
     private func action(_ title: String, accent: Bool = false, _ callback: @escaping () -> Void) -> some View {
         Button(action: callback) { Text(title).font(.system(size: 13, weight: .regular)).padding(.horizontal, 12).padding(.vertical, 10)
             .foregroundColor(.white).background(RoundedRectangleShape(cornerRadius: 7).fill(accent ? blue : panel)) }
@@ -295,6 +335,16 @@ struct AdaEditorWeb: App {
     private func navigationAction(_ icon: StudioIcon, _ callback: @escaping () -> Void) -> some View {
         Button(action: callback) { StudioIconShape(icon: icon).stroke(muted, lineWidth: 1.8).frame(width: 22, height: 22).padding(12) }
             .buttonStyle(DefaultButtonStyle())
+    }
+}
+
+private struct StudioDisclosureShape: Shape {
+    func path(in rect: Rect) -> Path {
+        var path = Path()
+        path.move(to: Point(x: rect.minX, y: rect.minY))
+        path.addLine(to: Point(x: rect.midX, y: rect.maxY))
+        path.addLine(to: Point(x: rect.maxX, y: rect.minY))
+        return path
     }
 }
 
