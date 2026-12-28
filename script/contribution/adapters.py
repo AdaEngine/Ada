@@ -234,6 +234,51 @@ def swiftlint_compiled_sources(root, compiler_log):
     ))
 
 
+def swiftlint_windows_compiler_log(compiler_log, directory):
+    """Translate SwiftPM's Windows driver spelling for SwiftLint's log reader."""
+    driver = re.compile(
+        r"""^[ \t]*(?:"(?:[^"\r\n]*[\\/])?swiftc(?:\.exe)?"|(?:[^\s"]*[\\/])?swiftc(?:\.exe)?)"""
+        r"""(?P<arguments>[ \t]+[^\r\n]+)""",
+        re.IGNORECASE | re.MULTILINE,
+    )
+    argument = re.compile(r"""(?:"[^"\r\n]*"|[^\s"]+)+""")
+    path_prefix = re.compile(r"""^"?(?:@|-[ILF]|(?!-D)-[\w-]+=)?"?(?P<path>[A-Za-z]:[\\/]|\\{2})""")
+
+    def escaped_path(path):
+        prefix = "//" if path.startswith("\\\\") else ""
+        if prefix:
+            path = path.lstrip("\\")
+        return prefix + re.sub(r"\\+", "/", path).replace(" ", "\\ ")
+
+    def source_arguments(value):
+        path = directory / value.strip('"')[1:].strip('"')
+        if path.name != "sources":
+            return ""
+        try:
+            lines = path.read_text(encoding="utf-8-sig").splitlines()
+        except (OSError, ValueError):
+            return ""
+        sources = [line.strip().strip('"') for line in lines if line.strip()]
+        if not all(source.lower().endswith(".swift") and '"' not in source for source in sources):
+            return ""
+        return " ".join(escaped_path(source) for source in sources)
+
+    def normalize_argument(match):
+        value = match[0]
+        # SwiftLint splits response files on newlines without unquoting their entries.
+        if value.lstrip('"').startswith("@") and (expanded := source_arguments(value)):
+            return expanded
+        prefix = path_prefix.match(value)
+        if not prefix:
+            return value
+        start = prefix.start("path")
+        option = value[:start]
+        path = value[start:].removesuffix('"') if '"' in option else value[start:]
+        return option.strip('"') + escaped_path(path)
+
+    return driver.sub(lambda match: "swiftc" + argument.sub(normalize_argument, match["arguments"]), compiler_log)
+
+
 def swiftlint_plugin_commands(compiler_log):
     """Make the driver module name explicit for SwiftPM plugin invocations."""
     module_names = set(re.findall(r" -module-name ([A-Za-z_][A-Za-z_0-9]*)(?=\s|$)", compiler_log))
@@ -314,10 +359,13 @@ def swiftlint(root, paths, mode, logs, package="."):
             print("Compiler log has no compilation commands for changed files: " + ", ".join(missing))
             return 2
         environment = swiftlint_analyzer_environment(text)
-        plugin_commands = swiftlint_plugin_commands(text)
-        if plugin_commands:
+        analysis_log = swiftlint_windows_compiler_log(text, root / package) if sys.platform == "win32" else text
+        plugin_commands = swiftlint_plugin_commands(analysis_log)
+        if analysis_log != text or plugin_commands:
             compiler_log = Path(logs) / f"{compiler_log.stem}-swiftlint.log"
-            compiler_log.write_text(text + "\n" + "\n".join(plugin_commands) + "\n", encoding="utf-8")
+            if plugin_commands:
+                analysis_log += "\n" + "\n".join(plugin_commands) + "\n"
+            compiler_log.write_text(analysis_log, encoding="utf-8")
         command += ["--compiler-log-path", str(compiler_log)]
         # Declaration analysis needs the build's unchanged callers before reporting on changed files.
         rules_block = re.search(r"(?m)^analyzer_rules:\s*\n((?:[ \t]+-[^\n]+\n)+)", original)

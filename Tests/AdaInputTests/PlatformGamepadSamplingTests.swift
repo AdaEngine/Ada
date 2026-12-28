@@ -118,6 +118,31 @@ struct PlatformGamepadSamplingTests {
         #expect(input.isActionPressed("Jump"))
     }
 
+    @Test(arguments: [false, true])
+    func replacementInSameSlotDiscardsFormerDeviceTransitions(sameModel: Bool) async throws {
+        let source = RecordedSource()
+        let world = try world(source: source)
+        let original = GamepadSample(id: 3, info: GamepadInfo(name: "Pad"))
+        source.devices = [original]
+        _ = try await frame(world)
+
+        var stalePress = original
+        stalePress.buttons.insert(.a)
+        let name = sameModel ? original.info.name : "Replacement"
+        let generation: UInt64 = sameModel ? 1 : 0
+        let replacement = GamepadSample(id: original.id, info: GamepadInfo(name: name), generation: generation)
+        var replacementPress = replacement
+        replacementPress.buttons.insert(.leftTriggerButton)
+        source.devices = [replacement]
+        source.pending = [stalePress, replacementPress, replacement]
+
+        let input = try await frame(world)
+        #expect(!input.isActionJustPressed("Jump"))
+        #expect(!input.isActionJustReleased("Jump"))
+        #expect(input.isActionJustPressed("Boost"))
+        #expect(input.isActionJustReleased("Boost"))
+    }
+
     @Test func buttonTapBetweenSamplesRetainsBothObservedEdges() async throws {
         let source = RecordedSource()
         let world = try world(source: source)
