@@ -13,12 +13,18 @@ enum AdaEngineStyleContent {
         EditorToolStripItem(identifier: "fileTree", title: "File Tree", icon: "\u{E2C7}"),
         EditorToolStripItem(identifier: "sourceControl", title: "Source Control", icon: "\u{F1C4}"),
     ]
-    static let leftBottomSidebarTools = [
-        EditorToolStripItem(identifier: "logs", title: EditorDistribution.current == .standalone ? "Terminal" : "Logs", icon: "\u{EB8E}"),
-        EditorToolStripItem(identifier: "build", title: "Build", icon: "\u{E869}"),
-        EditorToolStripItem(identifier: "debug", title: "Debug", icon: "\u{E868}"),
-        EditorToolStripItem(identifier: "animator", title: "Animator", icon: "\u{E71C}"),
-    ]
+    static var leftBottomSidebarTools: [EditorToolStripItem] {
+        var tools = [
+            EditorToolStripItem(identifier: "logs", title: EditorDistribution.current == .standalone ? "Terminal" : "Logs", icon: "\u{EB8E}"),
+            EditorToolStripItem(identifier: "build", title: "Build", icon: "\u{E869}")
+        ]
+        #if os(macOS) || os(Windows) || os(Linux)
+            tools.append(EditorToolStripItem(identifier: "tools", title: "Tools", icon: "\u{E429}"))
+        #endif
+        tools.append(EditorToolStripItem(identifier: "debug", title: "Debug", icon: "\u{E868}"))
+        tools.append(EditorToolStripItem(identifier: "animator", title: "Animator", icon: "\u{E71C}"))
+        return tools
+    }
     /// Tweaks is a desktop tool.
     private static var tweakTools: [EditorToolStripItem] {
         #if os(macOS) || os(Windows) || os(Linux)
@@ -101,12 +107,7 @@ enum AdaEngineStyleContent {
     static let aiChips = ["Refactor current scene", "Optimize render batches", "Auto-light"]
     static let inspectorScript = "DynamicBouncer.ada"
     static let inspectorScriptDescription = "Object bounces on contact"
-    static let outputTabs = ["Problems", "Build", "Tests", "References", "Output", "Performance"] + shaderTabs
-    #if os(macOS) || os(Windows) || os(Linux)
-        static let shaderTabs = ["Shader Editor"]
-    #else
-        static let shaderTabs: [String] = []
-    #endif
+    static let outputTabs = ["Problems", "Build", "Tests", "References", "Output", "Performance"]
     static let logLines: [String] = []
 }
 
@@ -182,9 +183,9 @@ struct EditorWindowContentView: View {
             .onChange(of: viewModel.workbench.activeSceneDocument?.id) { previous, next in
                 viewModel.switchSceneDock(from: previous, to: next)
             }
-            .onChange(of: viewModel.toolStrip.activeLeftBottomTool) { old, new in
-                if old == "terrain", new != "terrain", viewModel.inspectorSidebar.numericViewport?.terrainEditing.isEnabled == true {
-                    viewModel.inspectorSidebar.numericViewport?.setTerrainEditing(false)
+            .onChange(of: viewModel.isTerrainToolSelected) { old, new in
+                if old, !new {
+                    viewModel.leaveTerrainTool()
                 }
             }
             .overlay(anchor: .bottomTrailing) {
@@ -619,7 +620,9 @@ private struct EditorWorkspaceRegion: View {
                         EditorRightSidebarContent(viewModel: viewModel)
                     },
                     bottomPanel: {
-                        if viewModel.usesAuthoringDock && viewModel.toolStrip.activeLeftBottomTool != "debug" {
+                        if viewModel.isStudioToolsSelected {
+                            EditorStudioToolsDock(viewModel: viewModel)
+                        } else if viewModel.usesAuthoringDock && viewModel.toolStrip.activeLeftBottomTool == "animator" {
                             EditorAuthoringDock(viewModel: viewModel)
                         } else if viewModel.toolStrip.activeLeftBottomTool == "animator" {
                             EditorAnimationPanel(viewModel: viewModel)

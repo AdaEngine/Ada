@@ -1,0 +1,5 @@
+# Mix game audio in Ada Studio
+
+[Read this guide on the AdaEngine documentation site](https://docs.adaengine.org/adaengine/studioaudiomixer/).
+
+[Edit the DocC source](../../Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAudioMixer.md).

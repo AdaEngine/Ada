@@ -140,7 +140,7 @@ extension EditorViewModel {
 
     func saveActiveDocument() {
         #if os(macOS) || os(Windows) || os(Linux)
-            if activeOutputTab == "Shader Editor", showBottomPanel, shaderSession.editing {
+            if isShaderToolSelected, showBottomPanel, shaderSession.editing {
                 if shaderSession.dirty { shaderSession.save() }
                 return
             }
@@ -367,6 +367,7 @@ extension EditorViewModel {
     }
 
     func activateLeftBottomTool(_ item: EditorToolStripItem) {
+        if isTerrainToolSelected, item.identifier != "tools" { leaveTerrainTool() }
         let consoleTab = EditorDistribution.current == .standalone ? "Terminal" : "Output"
         if item.identifier == "logs", activeOutputTab != consoleTab {
             toolStrip.selectLeftBottomTool(item)
@@ -379,6 +380,10 @@ extension EditorViewModel {
             return
         }
 
+        if item.identifier == "tools" {
+            showStudioTools()
+            return
+        }
         toolStrip.selectLeftBottomTool(item)
         if item.identifier == "logs" {
             selectOutputTab(consoleTab)
@@ -442,9 +447,19 @@ extension EditorViewModel {
 
     func selectOutputTab(_ tab: String) {
         recoveryLog = nil
+        #if os(macOS) || os(Windows) || os(Linux)
+            if tab == "Shader Editor" {
+                showStudioTools(.shaderEditor)
+                return
+            }
+        #endif
         if tab == "Debug" {
             presentDebugger()
             return
+        }
+        if isStudioToolsSelected {
+            leaveTerrainTool()
+            toolStrip.activeLeftBottomTool = "build"
         }
         activeOutputTab = tab
         workbench.activeOutputTab = tab

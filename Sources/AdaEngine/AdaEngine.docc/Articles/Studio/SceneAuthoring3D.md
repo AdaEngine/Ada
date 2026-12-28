@@ -2,7 +2,7 @@
 
 Create a patch of ground, frame a moving shot and key a spray effect in the same scene. Start in the desktop 3D viewport with a writable project open.
 
-Hover over an icon in the Scene View toolbar or focus it with the keyboard to read its action. The green mountain opens terrain editing. The purple grid opens the mesh brush for placing models on the ground. Use the bone icon beside the shading menu to show or hide the skeleton overlay. A highlighted background marks an active tool.
+Hover over an icon in the Scene View toolbar or focus it with the keyboard to read its action. **Tools > Terrain** opens the terrain dock. The green mountain and purple mesh brush open that dock for the corresponding edit. Use the bone icon beside the shading menu to show or hide the skeleton overlay. A highlighted background marks an active tool.
 
 ## Fly through the Scene View
 

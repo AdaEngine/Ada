@@ -56,6 +56,17 @@ struct AudioSourceTests {
         #expect(AudioSource().autoplay == false && AudioSource().volume == 1)
     }
 
+    @Test("Scene playback settings survive disk serialization")
+    func mixerSettingsRoundTrip() throws {
+        let input = Data(#"{"source":"step.wav","bus":"sfx","pitchScale":1.25,"pitchVariation":5}"#.utf8)
+        let value = try JSONDecoder().decode(AudioSource.self, from: input)
+        let encoded = try JSONEncoder().encode(value)
+        let payload = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        #expect(payload["bus"] as? String == "sfx")
+        #expect(payload["pitchScale"] as? Double == 1.25)
+        #expect(payload["pitchVariation"] as? Double == 5)
+    }
+
     @Test("Legacy scene sources are spatial by default and explicit opt-out survives serialization")
     func spatialSceneCompatibility() throws {
         for (fields, expected) in [("", true), (", \"spatializationEnabled\": false", false)] {

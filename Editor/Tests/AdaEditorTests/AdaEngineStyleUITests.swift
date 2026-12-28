@@ -832,14 +832,11 @@ struct AdaEngineStyleUITests {
         #expect(!AdaEngineStyleContent.topToolbarLabels.contains("Hot Reload"))
         #expect(AdaEngineStyleContent.leftTopSidebarTools.map(\.title) == ["File Tree", "Source Control"])
         let consoleTitle = EditorDistribution.current == .standalone ? "Terminal" : "Logs"
-        #expect(AdaEngineStyleContent.leftBottomSidebarTools.map(\.title) == [consoleTitle, "Build", "Debug", "Animator"])
+        #expect(AdaEngineStyleContent.leftBottomSidebarTools.map(\.title) == [consoleTitle, "Build", "Tools", "Debug", "Animator"])
         #expect(AdaEngineStyleContent.rightSidebarTools.map(\.title) == ["Agent Chat", "Inspector", "Tweaks", "Project Dependencies", "Swift Package Tasks", "Plugins", "Project Settings"])
         #expect(AdaEngineStyleContent.projectTreeItems == ["src", "EngineLoop.ada", "Renderer.ada", "Main.ascn"])
         #expect(AdaEngineStyleContent.editorTabs.contains("Main.ascn"))
-        var expectedTabs = ["Problems", "Build", "Tests", "References", "Output", "Performance"]
-        #if os(macOS) || os(Windows) || os(Linux)
-        expectedTabs.append("Shader Editor")
-        #endif
+        let expectedTabs = ["Problems", "Build", "Tests", "References", "Output", "Performance"]
         #expect(AdaEngineStyleContent.outputTabs == expectedTabs)
     }
 

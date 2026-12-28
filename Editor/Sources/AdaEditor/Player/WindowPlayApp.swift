@@ -225,6 +225,15 @@ private final class WindowPlayHost {
             }
             send(.init(kind: .result, id: id, body: result))
         } catch {
+            case .audioMixer:
+                let command = try JSONDecoder().decode(EditorAudioMixerRuntimeRequest.self, from: body)
+                guard let frame = SceneViewFrameRegistry.latest(label: EditorGameFrameCapture.gameLabel) else {
+                    throw EditorAdaScriptRuntimeError.runtimeNotReady
+                }
+                let levels = try await frame.withWorldAccess { world in
+                    try world.getResource(AudioServer.self).map { try command.perform(on: $0) }
+                }
+                result = try JSONEncoder().encode(levels)
             send(.init(kind: .failure, id: id, detail: WindowPlayApp.failureMessage(error)))
         }
     }

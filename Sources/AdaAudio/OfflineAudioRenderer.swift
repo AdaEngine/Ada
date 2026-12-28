@@ -27,6 +27,7 @@ package final class OfflineAudioRenderer {
         // Its graph clock must still advance through those silent movie frames.
         let timeResult = unsafe ma_engine_set_time_in_pcm_frames(engine.engine.enginePtr, start + ma_uint64(frameCount))
         guard timeResult == MA_SUCCESS else { throw MAError.failed("Offline audio clock failed", timeResult) }
+        unsafe engine.mixer.advance()
         return samples
     }
 }

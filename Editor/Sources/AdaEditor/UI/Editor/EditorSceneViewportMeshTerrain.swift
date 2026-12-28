@@ -19,9 +19,19 @@ extension EditorSceneViewportModel {
         applyMeshTerrainBinding(.detach)
     }
 
-    private func applyMeshTerrainBinding(_ command: MeshTerrainBindingCommand) {
+    func applyTerrainJoin(sourceID: String, targetID: String, operation: MeshTerrainModifierOperation) async throws {
+        guard !terrainEditing.isSourceBusy, sourceID != targetID, isMeshTerrainSource(for: targetID) else {
+            throw EditorTerrainSourceAuthoring.Failure.unavailable
+        }
+        applyMeshTerrainBinding(.join(.init(targetEditorID: targetID, parts: [], operation: operation, contactWidth: 0)), source: sourceID)
+        guard let task = terrainEditing.sourceTask else { throw EditorTerrainSourceAuthoring.Failure.unavailable }
+        await task.value
+        if let message = terrainEditing.sourceFailure { throw EditorTerrainSourceAuthoring.Failure.failed(message) }
+    }
+
+    private func applyMeshTerrainBinding(_ command: MeshTerrainBindingCommand, source: String? = nil) {
         guard !terrainEditing.isSourceBusy, let context = terrainSourceContext, let baseline = sceneModel,
-            let sourceID = selectedEditorID else { return }
+            let sourceID = source ?? selectedEditorID else { return }
         terrainEditing.sourceGeneration = UUID()
         let generation = terrainEditing.sourceGeneration
         terrainEditing.isSourceBusy = true

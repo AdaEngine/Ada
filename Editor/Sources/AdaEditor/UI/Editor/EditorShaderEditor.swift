@@ -6,6 +6,7 @@ import Foundation
 struct EditorShaderEditor: View {
     let viewModel: EditorViewModel
     let width: Float
+    let height: Float
     @State private var nameFocused = false
     @State private var hint: String?
     @State private var caret: (id: String, position: EditorSourceLocation)?
@@ -41,13 +42,10 @@ struct EditorShaderEditor: View {
             .background(theme.editorColors.surface)
 
             if let document = session.document {
-                GeometryReader { region in
-                    code(document)
-                        .id(document.id)
-                        .disabled(session.publishing)
-                        .frame(width: region.size.width, height: region.size.height, alignment: .topLeading)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                code(document)
+                    .id(document.id)
+                    .disabled(session.publishing)
+                    .frame(width: width, height: max(0, height - 64), alignment: .topLeading)
             } else {
                 Text(L10n.tr("Open a shader in Assets or create a shader here."))
                     .font(.system(size: 12))
@@ -57,6 +55,7 @@ struct EditorShaderEditor: View {
             }
             statusBar
         }
+        .frame(width: width, height: height, alignment: .topLeading)
         .overlay {
             if let hint {
                 VStack(spacing: 0) {
