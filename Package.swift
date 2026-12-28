@@ -1590,8 +1590,8 @@ if !isWebExportEnabled && !isAndroidBuildEnabled {
 if let sagaPath = sagaCheckoutPath {
     package.dependencies.append(.package(name: "SAGA", path: sagaPath))
 } else {
-    // Metal indexed draw grouping and nonblocking macOS drawable acquisition.
-    let sagaRevision = "33cad7c23dd77a09c50018ef738b115657735fe0"
+    // Android Vulkan orientation and swapchain sizing for unrotated frames.
+    let sagaRevision = "257de7af3bed4b70f6101a56368c19835acf7e18"
     package.dependencies.append(.package(
         url: "https://github.com/AdaEngine/SAGA.git",
         revision: sagaRevision
