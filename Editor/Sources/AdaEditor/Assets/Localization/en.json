@@ -4568,6 +4568,8 @@
   "Send": "Send",
   "Ada AI": "Ada AI",
   "This object has no transform.": "This object has no transform.",
+  "No object selected": "No object selected",
+  "Switch to {0} view": "Switch to {0} view",
   "Select an object in the scene to edit its properties.": "Select an object in the scene to edit its properties.",
   "Focus selection": "Focus selection",
   "Reload scene": "Reload scene",

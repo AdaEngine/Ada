@@ -50,7 +50,7 @@ struct MobileEditorSceneEditor: View {
                     HStack(spacing: 8) {
                         HStack(spacing: 2) {
                             section("Scene", properties: false, width: tabWidth)
-                            section("Inspector", properties: true, width: tabWidth)
+                            section("Properties", properties: true, width: tabWidth)
                         }
                         .padding(3)
                         .background(CapsuleShape().fill(theme.editorColors.surface))
@@ -108,8 +108,15 @@ struct MobileEditorSceneEditor: View {
                 }
                 if confirmReload {
                     Spacer(minLength: 0)
+                } else if workspace.showsProperties && scene.isLoading {
+                    EditorSceneLoadingProgressView(progress: .init(phase: .document))
+                    Spacer(minLength: 0)
                 } else if workspace.showsProperties {
-                    MobileEditorTransformInspector(inspector: workspace.inspector, isReadOnly: scene.isReadOnly || scene.isLoading)
+                    MobileEditorTransformInspector(
+                        inspector: workspace.inspector,
+                        isReadOnly: scene.isReadOnly,
+                        showHierarchy: { workspace.showsProperties = false }
+                    )
                 } else {
                     hierarchy(workbench: model, active: scene, projectRootURL: root)
                         .accessibilityIdentifier("AdaEditor.Mobile.Scene.Hierarchy")
@@ -142,13 +149,19 @@ struct MobileEditorSceneEditor: View {
         let active = workspace.showsProperties == properties
         return Button { workspace.showsProperties = properties } label: {
             Text(L10n.tr(title))
-                .font(.system(size: 15))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundColor(active ? theme.editorColors.controlInfo : theme.editorColors.text)
                 .frame(width: width, height: 44)
                 .background(CapsuleShape().fill(active ? theme.editorColors.blue.opacity(0.23) : .clear))
+                .overlay {
+                    if active {
+                        CapsuleShape().stroke(theme.editorColors.controlInfo.opacity(0.5), lineWidth: 1)
+                            .allowsHitTesting(false)
+                    }
+                }
         }
         .buttonStyle(EditorChromeHoverButtonStyle(theme: theme, cornerRadius: 22))
-        .accessibilityIdentifier("AdaEditor.Mobile.Scene.\(title)")
+        .accessibilityIdentifier(properties ? "AdaEditor.Mobile.Scene.Inspector" : "AdaEditor.Mobile.Scene.Scene")
     }
 
     private func action(_ title: String, symbol: String, id: String, perform: @escaping () -> Void) -> some View {
@@ -207,8 +220,10 @@ struct MobileSceneControls: View {
     @Environment(\.theme) private var theme
     let workspace: MobileEditorWorkspaceSession
     let tool: EditorSceneViewportTool
+    let displayMode: EditorSceneViewportDisplayMode
     let loading: Bool
     let select: (EditorSceneViewportTool) -> Void
+    let selectDisplayMode: (EditorSceneViewportDisplayMode) -> Void
     let focus: () -> Void
     let play: () -> Void
     let options: () -> Void
@@ -221,19 +236,24 @@ struct MobileSceneControls: View {
                     history(redo: true)
                 }
                 .glassEffect(.regular, in: .capsule)
-                Spacer(minLength: 0)
                 if let title = workspace.workbench?.activeSceneDocument?.title {
                     Text(title)
                         .font(.system(size: 14))
                         .lineLimit(1)
                         .foregroundColor(theme.editorColors.text)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 6)
                         .frame(height: 44)
                         .glassEffect(.regular, in: .capsule)
+                        .accessibilityLabel(title)
+                        .frame(minWidth: 0, maxWidth: .infinity)
+                } else {
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
-                control("Play", symbol: "\u{E037}", selected: true, action: play)
-                    .disabled(loading)
+                HStack(spacing: 8) {
+                    displayModeButton
+                    control("Play", symbol: "\u{E037}", selected: true, action: play)
+                        .disabled(loading)
+                }
             }
             Spacer(minLength: 0)
             HStack(spacing: 2) {
@@ -254,6 +274,27 @@ struct MobileSceneControls: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var displayModeButton: some View {
+        let target: EditorSceneViewportDisplayMode = displayMode == .twoD ? .threeD : .twoD
+        let title = L10n.tr(target.rawValue)
+        let label = L10n.text("Switch to \(title) view")
+        return Button {
+            selectDisplayMode(target)
+        } label: {
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(loading ? theme.editorColors.muted : theme.editorColors.text)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(theme.editorColors.surfaceElevated.opacity(0.82)))
+                .glassEffect(.regular, in: .circle)
+        }
+        .buttonStyle(EditorChromeHoverButtonStyle(theme: theme, cornerRadius: 22))
+        .disabled(loading)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier("AdaEditor.Mobile.Scene.DisplayMode")
+        .editorCommandHelp(label, localizesTitle: false, anchor: .bottomTrailing, offset: 44)
     }
 
     private func history(redo: Bool) -> some View {

@@ -4552,7 +4552,7 @@
       },
       {
         "kind": "text",
-        "text": "1\\. Open **Scene**. Choose an object with a Transform in the hierarchy. You can also tap\n   an object in the viewport and choose **Inspector**.\n2\\. In **Position**, type a different value in **X** and confirm the edit.\n   The viewport reflects the new position. **Undo** restores the original position and\n   **Redo** reapplies your edit. Studio saves committed changes with the scene.\n3\\. Switch to **Files** to inspect a script, then return to **Scene**.\n   On a wide phone, turn the screen sideways to keep the scene beside its properties.\n4\\. Open **Ada AI** and start a question about the scene. You can switch panels while composing.\n   See Mobile agent feedback and reference tools for project feedback and attachments.\n5\\. Tap **Play** to run the saved project. Pause to inspect a frame, resume to continue,\n   or restart to reset the game. Use **Ask Ada** to capture feedback. Close Play to return to the editor.",
+        "text": "1\\. Open **Scene**. Choose an object with a Transform in the hierarchy. You can also tap\n   an object in the viewport and choose **Properties**. If the panel says **No object selected**,\n   tap **Return to scene** to go back to the hierarchy.\n2\\. In **Position**, type a different value in **X** and confirm the edit.\n   The viewport reflects the new position. **Undo** restores the original position and\n   **Redo** reapplies your edit. Studio saves committed changes with the scene.\n3\\. Switch to **Files** to inspect a script, then return to **Scene**.\n   On a wide phone, turn the screen sideways to keep the scene beside its properties.\n4\\. Open **Ada AI** and start a question about the scene. You can switch panels while composing.\n   See Mobile agent feedback and reference tools for project feedback and attachments.\n5\\. Tap **Play** to run the saved project. Pause to inspect a frame, resume to continue,\n   or restart to reset the game. Use **Ask Ada** to capture feedback. Close Play to return to the editor.",
         "level": 0,
         "links": [
           {
@@ -4563,7 +4563,13 @@
       },
       {
         "kind": "text",
-        "text": "The Inspector uses the axes stored by the component. Rotation includes a fourth axis, W,\nfor the quaternion. Keep incomplete numeric input in the field until you have a valid value.\nIf another editor or the agent changed the file on disk, Studio blocks a conflicting save.\nReview that version before replacing any edits.",
+        "text": "Tap **3D** beside **Play** to view the same scene from the 3D editor camera. Tap **2D**\nto return to the flat view. This changes the editor view and preserves the scene document.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The Properties panel uses the axes stored by the component. Rotation includes a fourth axis, W,\nfor the quaternion. Keep incomplete numeric input in the field until you have a valid value.\nIf another editor or the agent changed the file on disk, Studio blocks a conflicting save.\nReview that version before replacing any edits.",
         "level": 0,
         "links": []
       },
@@ -7108,6 +7114,18 @@
       {
         "kind": "text",
         "text": "A removable component has a trash button in its header. Hover over the button\nto see its action. Use the editor's undo command to recover a removed\ncomponent.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In **Transform**, select an axis field under **Position**, **Rotation**, or\n**Scale** to type a value. Press Enter to apply it. Drag horizontally on a\nfield to adjust the value while watching the scene, then release to apply the\nedit. The X, Y, Z and W badges identify the axes. Rotation shows the four\nquaternion components.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Drag the Inspector divider to resize the panel. Axes wrap onto additional\nrows as the panel narrows. You can continue typing in the same field during\nthe resize. During Play, a selected live object's Transform shows its\ncurrent values for inspection.",
         "level": 0,
         "links": []
       },

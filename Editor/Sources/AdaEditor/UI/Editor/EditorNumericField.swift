@@ -2,8 +2,64 @@
 import Foundation
 import Math
 
+enum EditorMonospaceFont {
+    private static let resource: FontResource? = Bundle.editor.url(
+        forResource: "JetBrainsMono-Regular",
+        withExtension: "ttf",
+        subdirectory: "Assets/Fonts"
+    ).flatMap { FontResource.custom(fontPath: $0) }
+
+    static func font(size: Double) -> Font {
+        guard let resource else {
+            return .system(size: size)
+        }
+        return Font(fontResource: resource, pointSize: size)
+    }
+}
+
 struct EditorNumericField: View {
     enum Kind: Equatable { case decimal, integer, unsigned }
+
+    enum Appearance: Equatable {
+        case standard
+        case mobileInspector
+        case desktopTransform
+
+        var valueFont: Font {
+            switch self {
+            case .standard: .system(size: 11)
+            case .mobileInspector: EditorMonospaceFont.font(size: 14)
+            case .desktopTransform: EditorMonospaceFont.font(size: 12)
+            }
+        }
+
+        var cornerRadius: Float {
+            switch self {
+            case .standard: AdaEngineStyleLayoutSpec.workspaceControlRadius
+            case .mobileInspector: 12
+            case .desktopTransform: 8
+            }
+        }
+
+        var axisInset: Float {
+            switch self {
+            case .standard: AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 18 : 24
+            case .mobileInspector: 29
+            case .desktopTransform: 23
+            }
+        }
+
+        func restingFill(in colors: EditorThemeColors) -> Color {
+            switch self {
+            case .standard:
+                colors.surface
+            case .mobileInspector:
+                colors.background.opacity(0.65)
+            case .desktopTransform:
+                Color(red: colors.surfaceElevated.red * 0.7, green: colors.surfaceElevated.green * 0.7, blue: colors.surfaceElevated.blue * 0.7)
+            }
+        }
+    }
 
     struct Rejection: LocalizedError {
         let errorDescription: String?
@@ -62,6 +118,7 @@ struct EditorNumericField: View {
     var activate: () -> Bool = { false }
     var preview: ((String?) throws -> String?)?
     var preferredHeight: Float?
+    var appearance = Appearance.standard
     var onBegin: (() -> Void)?
     var onSubmit: (() -> Void)?
     let commit: (String) throws -> Void
@@ -82,7 +139,7 @@ struct EditorNumericField: View {
         #endif
     }
 
-    private var axisWidth: Float { AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 18 : 24 }
+    private var axisWidth: Float { appearance.axisInset }
     private var fieldHeight: Float {
         #if os(iOS)
             Self.height
@@ -98,6 +155,7 @@ struct EditorNumericField: View {
         rule: Rule = .init(),
         context: @escaping () -> String = { "" },
         height: Float? = nil,
+        appearance: Appearance = .standard,
         preview: ((String?) throws -> String?)? = nil,
         activate: @escaping () -> Bool = { false },
         onSubmit: (() -> Void)? = nil
@@ -116,18 +174,38 @@ struct EditorNumericField: View {
             activate: activate,
             preview: preview,
             preferredHeight: height,
+            appearance: appearance,
             onSubmit: onSubmit,
             commit: { text.wrappedValue = $0 }
         )
     }
 
     var body: some View {
+        if appearance == .desktopTransform {
+            VStack(alignment: .leading, spacing: 3) {
+                input
+                if let error {
+                    Text(verbatim: error)
+                        .font(.system(size: 10))
+                        .foregroundColor(theme.editorColors.controlDestructive)
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .allowsHitTesting(false)
+                }
+            }
+        } else {
+            input
+        }
+    }
+
+    private var input: some View {
         let colors = theme.editorColors
         let active = state == .editing || state == .adjusting || state == .focused
-        let radius = AdaEngineStyleLayoutSpec.workspaceControlRadius
+        let radius = appearance.cornerRadius
         let field = RoundedRectangleShape(cornerRadius: radius)
+        let restingFill = appearance.restingFill(in: colors)
         let label = axis.map { L10n.text("\(L10n.tr(title)), \($0) axis") } ?? L10n.tr(title)
-        TextField(label, text: .init(get: displayText, set: { draft = $0; error = nil }))
+        return TextField(label, text: .init(get: displayText, set: { draft = $0; error = nil }))
             .horizontalAdjustment(TextFieldHorizontalAdjustment(
                 revision: revision,
                 identity: identity,
@@ -162,16 +240,13 @@ struct EditorNumericField: View {
                 }
             ))
             .textFieldStyle(PlainTextFieldStyle())
-            .font(.system(size: 11))
+            .font(appearance.valueFont)
             .foregroundColor(isEnabled ? colors.text : colors.muted)
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: fieldHeight, maxHeight: fieldHeight)
-            .background(field.fill(state == .adjusting ? colors.blue.opacity(0.18) : state == .pressed ? colors.border : colors.surface))
+            .background(field.fill(state == .adjusting ? colors.blue.opacity(0.18) : state == .pressed ? colors.border : restingFill))
             .overlay(anchor: .leading) {
                 if let axis {
-                    Text(axis).font(.system(size: 10, weight: .bold)).foregroundColor(.white)
-                        .frame(width: axisWidth, height: fieldHeight)
-                        .background(RoundedRectangleShape(cornerRadius: radius).fill(Self.axisColor(axis, fallback: colors.muted)))
-                        .allowsHitTesting(false)
+                    axisBadge(axis, colors: colors, radius: radius)
                 }
             }
             .overlay(anchor: .bottomLeading) {
@@ -200,7 +275,7 @@ struct EditorNumericField: View {
                     .allowsHitTesting(false)
             }
             .overlay(anchor: .bottomLeading) {
-                if let error {
+                if appearance != .desktopTransform, let error {
                     Text(verbatim: error).font(.system(size: 10)).foregroundColor(.red)
                         .padding(.horizontal, 4)
                         .background(field.fill(colors.surfaceElevated))
@@ -208,6 +283,34 @@ struct EditorNumericField: View {
                         .allowsHitTesting(false)
                 }
             }
+    }
+
+    @ViewBuilder
+    private func axisBadge(_ axis: String, colors: EditorThemeColors, radius: Float) -> some View {
+        if appearance != .standard {
+            let mobile = appearance == .mobileInspector
+            let tint = switch axis {
+            case "X": colors.controlDestructive
+            case "Y": colors.controlPositive
+            case "Z": colors.controlInfo
+            case "W": colors.controlInspect
+            default: colors.muted
+            }
+            Text(axis)
+                .font(.system(size: mobile ? 12 : 10, weight: .semibold))
+                .foregroundColor(isEnabled || mobile ? tint : tint.opacity(0.78))
+                .frame(width: mobile ? 20 : 18, height: mobile ? 24 : 19)
+                .background(RoundedRectangleShape(cornerRadius: mobile ? 6 : 4).fill(tint.opacity(0.16)))
+                .padding(.leading, mobile ? 7 : 5)
+                .allowsHitTesting(false)
+        } else {
+            Text(axis)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundColor(.white)
+                .frame(width: axisWidth, height: fieldHeight)
+                .background(RoundedRectangleShape(cornerRadius: radius).fill(Self.axisColor(axis, fallback: colors.muted)))
+                .allowsHitTesting(false)
+        }
     }
 
     private var inputValue: String {

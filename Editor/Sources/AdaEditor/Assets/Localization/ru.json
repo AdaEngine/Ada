@@ -4568,6 +4568,8 @@
   "Send": "Отправить",
   "Ada AI": "Ada AI",
   "This object has no transform.": "У объекта нет компонента Transform.",
+  "No object selected": "Объект не выбран",
+  "Switch to {0} view": "Переключиться в режим {0}",
   "Select an object in the scene to edit its properties.": "Выберите объект в сцене, чтобы изменить его свойства.",
   "Focus selection": "Показать выбранный объект",
   "Reload scene": "Обновить сцену",

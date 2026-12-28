@@ -13,6 +13,26 @@ final class EditorPlayInspectionModel {
     struct ComponentValue: Equatable, Codable, Sendable {
         let name: String
         let value: String
+        let transform: TransformValues?
+    }
+
+    struct TransformValues: Equatable, Codable, Sendable {
+        let position: [String]
+        let rotation: [String]
+        let scale: [String]
+
+        init(_ value: Transform) {
+            // JSON also carries snapshots from worlds with nonfinite simulation values.
+            position = [String(value.position.x), String(value.position.y), String(value.position.z)]
+            rotation = [String(value.rotation.x), String(value.rotation.y), String(value.rotation.z), String(value.rotation.w)]
+            scale = [String(value.scale.x), String(value.scale.y), String(value.scale.z)]
+        }
+
+        var summary: String {
+            "Position: \(position.joined(separator: ", "))"
+                + " · Rotation: \(rotation.joined(separator: ", "))"
+                + " · Scale: \(scale.joined(separator: ", "))"
+        }
     }
 
     struct Snapshot: Equatable, Codable, Sendable {
@@ -76,7 +96,12 @@ final class EditorPlayInspectionModel {
         var components: [ComponentValue] = []
         for entry in world.getComponents(for: selectedID) {
             let name = entry.typeName.split(separator: ".").last.map(String.init) ?? entry.typeName
-            components.append(ComponentValue(name: name, value: Self.summary(of: entry.component, typeName: entry.typeName)))
+            let transform = (entry.component as? Transform).map(TransformValues.init)
+            components.append(ComponentValue(
+                name: name,
+                value: transform?.summary ?? Self.summary(of: entry.component, typeName: entry.typeName),
+                transform: transform
+            ))
         }
         components.sort { $0.name < $1.name }
         let snapshot = Snapshot(id: item.id, name: item.name, components: components)
@@ -118,12 +143,7 @@ final class EditorPlayInspectionModel {
 
     static func summary(of component: any Component, typeName: String) -> String {
         if let transform = component as? Transform {
-            let position = transform.position
-            let rotation = transform.rotation
-            let scale = transform.scale
-            return "Position: \(position.x), \(position.y), \(position.z)"
-                + " · Rotation: \(rotation.x), \(rotation.y), \(rotation.z), \(rotation.w)"
-                + " · Scale: \(scale.x), \(scale.y), \(scale.z)"
+            return TransformValues(transform).summary
         }
         if let tileMap = component as? TileMapComponent {
             return "Layers: \(tileMap.tileMap.layers.count) · Tile size: \(tileMap.tileDisplaySize.width) × \(tileMap.tileDisplaySize.height)"

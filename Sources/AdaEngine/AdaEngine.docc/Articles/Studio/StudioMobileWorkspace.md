@@ -17,7 +17,8 @@ Tap to switch. On a device with a side bar, use the icons along the outer edge.
 ## Move an object and check the result
 
 1. Open **Scene**. Choose an object with a Transform in the hierarchy. You can also tap
-   an object in the viewport and choose **Inspector**.
+   an object in the viewport and choose **Properties**. If the panel says **No object selected**,
+   tap **Return to scene** to go back to the hierarchy.
 2. In **Position**, type a different value in **X** and confirm the edit.
    The viewport reflects the new position. **Undo** restores the original position and
    **Redo** reapplies your edit. Studio saves committed changes with the scene.
@@ -28,7 +29,10 @@ Tap to switch. On a device with a side bar, use the icons along the outer edge.
 5. Tap **Play** to run the saved project. Pause to inspect a frame, resume to continue,
    or restart to reset the game. Use **Ask Ada** to capture feedback. Close Play to return to the editor.
 
-The Inspector uses the axes stored by the component. Rotation includes a fourth axis, W,
+Tap **3D** beside **Play** to view the same scene from the 3D editor camera. Tap **2D**
+to return to the flat view. This changes the editor view and preserves the scene document.
+
+The Properties panel uses the axes stored by the component. Rotation includes a fourth axis, W,
 for the quaternion. Keep incomplete numeric input in the field until you have a valid value.
 If another editor or the agent changed the file on disk, Studio blocks a conflicting save.
 Review that version before replacing any edits.
