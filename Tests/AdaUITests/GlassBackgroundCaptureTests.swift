@@ -7,6 +7,33 @@ import Testing
 @MainActor
 struct GlassBackgroundCaptureTests {
     @Test
+    func horizontalPrefilterKeepsTheOriginalSamplingDomain() throws {
+        let size = SizeInt(width: 1920, height: 1080)
+
+        func region(center: Vector3, bounds: Vector2, style: Glass, scale: Float = 1, height: Float = 1080) -> Rect? {
+            let viewport = Rect(x: 0, y: 0, width: 1920, height: height)
+            let vertices = UITessellator().tessellateGlassQuad(
+                transform: Transform3D(translation: center, rotation: .identity, scale: [bounds.x, bounds.y, 1]),
+                halfSize: bounds * 0.5,
+                configuration: style,
+                scaleFactor: scale
+            )
+            let capture = GlassBackgroundCapture.region(vertices: vertices, viewport: viewport, scaleFactor: 1, textureSize: size)
+            return GlassHorizontalPrefilter.region(vertices: vertices, capture: capture, viewport: viewport, textureSize: size, scaleFactor: 1)
+        }
+
+        let supported = try #require(region(center: [960, -540, 0], bounds: [900, 340], style: .regular))
+        #expect(supported.minX < 1920)
+        #expect(supported.maxX > 1920)
+        #expect(region(center: [200, -540, 0], bounds: [900, 340], style: .regular) == nil)
+        #expect(region(center: [960, -540, 0], bounds: [100, 30], style: .regular) == nil)
+        #expect(region(center: [960, -540, 0], bounds: [900, 340], style: .clear) == nil)
+        #expect(region(center: [960, -540, 0], bounds: [900, 340], style: .regular, scale: 2) == nil)
+        #expect(region(center: [960, -540, 0], bounds: [900, 340], style: .regular.blurRadius(7), scale: 2) != nil)
+        #expect(region(center: [960, -540, 0], bounds: [900, 340], style: .regular, height: 600) == nil)
+    }
+
+    @Test
     func alternatingGlassWindowsReuseTheirCaptureTextures() throws {
         if unsafe RenderEngine.shared == nil {
             unsafe RenderEngine.configurations.preferredBackend = .headless

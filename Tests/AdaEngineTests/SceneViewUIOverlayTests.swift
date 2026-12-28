@@ -158,6 +158,48 @@ struct SceneViewUIOverlayTests {
         #expect(outside.red < 200 || outside.green > 60, "scene pixel \(outside)")
     }
 
+    @Test("Glass samples intervening UI and preserves the layers in the resized game frame", .enabled(if: overlayGPUSmokeEnabled))
+    func capturedGlassUsesCurrentOverlayLayers() async throws {
+        func glassOverlay(accent: Color) -> UIComponent {
+            UIComponent(view: ZStack {
+                Color.black
+                Color.clear.frame(width: 440, height: 280).glassEffect(.regular, in: .rect(cornerRadius: 28))
+                accent.frame(width: 94, height: 80)
+                Color.clear.frame(width: 360, height: 220).glassEffect(.regular, in: .rect(cornerRadius: 24))
+                Color.green.frame(width: 22, height: 22).offset(x: 80)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity), behaviour: .overlay)
+        }
+        let game = Game(overlay: glassOverlay(accent: .red))
+        let otherGame = Game(overlay: glassOverlay(accent: .blue))
+        defer { game.coordinator.shutdown() }
+        defer { otherGame.coordinator.shutdown() }
+        try await game.start(size: SizeInt(width: 704, height: 512))
+        try await otherGame.start(size: SizeInt(width: 600, height: 440))
+        let source = try #require(game.coordinator.frameSource)
+        let otherSource = try #require(otherGame.coordinator.frameSource)
+
+        for size in [SizeInt(width: 704, height: 512), SizeInt(width: 640, height: 480)] {
+            game.coordinator.updateSize(size, scaleFactor: 1)
+            for _ in 0..<12 {
+                try await game.frame()
+                try await otherGame.frame()
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            let image = try await source.captureFrame(after: 0).image
+            try #require(image.width == size.width && image.height == size.height)
+            let center = pixel(of: image, x: size.width / 2, y: size.height / 2)
+            let foreground = pixel(of: image, x: size.width / 2 + 80, y: size.height / 2)
+            let outside = pixel(of: image, x: 8, y: 8)
+            #expect(center.red > 200 && center.green > 15 && center.green < 100)
+            #expect(foreground.red == 0 && foreground.green == 255 && foreground.blue == 0)
+            #expect(outside.red == 0 && outside.green == 0 && outside.blue == 0)
+            let otherImage = try await otherSource.captureFrame(after: 0).image
+            try #require(otherImage.width == 600 && otherImage.height == 440)
+            let otherCenter = pixel(of: otherImage, x: 300, y: 220)
+            #expect(otherCenter.blue > 200 && otherCenter.red < 100)
+        }
+    }
+
     @Test("Edit and Play share the camera panel but only Play dispatches", arguments: [false, true])
     func worldSpaceCamera(play: Bool) async throws {
         let presses = Presses()
@@ -306,13 +348,13 @@ struct SceneViewUIOverlayTests {
         }
 
         @MainActor
-        func start() async throws {
+        func start(size: SizeInt = SizeInt(width: 128, height: 96)) async throws {
             coordinator.bootstrapIfNeeded()
             for _ in 0..<2000 where coordinator.appWorlds == nil {
                 await Task.yield()
             }
             _ = try #require(coordinator.appWorlds)
-            coordinator.updateSize(SizeInt(width: 128, height: 96), scaleFactor: 1)
+            coordinator.updateSize(size, scaleFactor: 1)
             try await frame()
         }
 

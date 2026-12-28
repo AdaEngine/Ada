@@ -3,13 +3,17 @@
 //  AdaEngine
 //
 
+import Math
+
 #if SAGA_RENDER && canImport(SAGACompiler)
     import AdaUtils
     import Foundation
     import Logging
-    import Math
     import SAGA
     import SAGACore
+    #if os(Windows) && SAGA_NATIVE && canImport(SAGAVulkan)
+        import SAGAShaderIR
+    #endif
     import SAGATypes
     import Synchronization
 
@@ -17,6 +21,33 @@
     public final class SAGARenderDevice: RenderDevice, RenderDeviceWithCommandCompletion, @unchecked Sendable {
         let context: SAGAContext
         weak var windows: (any SAGAWindowProvider)?
+
+        #if os(Windows) && SAGA_NATIVE && canImport(SAGAVulkan)
+        private let optionalPipelines = Mutex<[String: VulkanPipelinePreparation]>([:])
+
+        func cachedOptionalPipelines(
+            key: String, descriptors: @escaping @Sendable () throws -> [RenderPipelineDescriptor]
+        ) -> VulkanPipelinePreparation {
+            let existing = optionalPipelines.withLock { cache -> VulkanPipelinePreparation? in
+                if let state = cache[key] {
+                    return state
+                }
+                cache[key] = .preparing
+                return nil
+            }
+            if let existing {
+                return existing
+            }
+            Task(priority: .utility) { [weak self] in
+                guard let self else {
+                    return
+                }
+                let prepared = try? descriptors().map { try SAGARenderPipeline(context: self.context, descriptor: $0) }
+                self.optionalPipelines.withLock { $0[key] = prepared.map { .ready($0) } ?? .unavailable }
+            }
+            return .preparing
+        }
+        #endif
 
         public var supportsFloat32TextureFiltering: Bool { context.capabilities.features.contains(.float32Filterable) }
 
@@ -200,4 +231,72 @@
             return SAGASwapchain(window: window)
         }
     }
+#endif
+
+#if os(Windows)
+package enum VulkanPipelinePreparation: Sendable {
+    case preparing
+    case ready([any RenderPipeline])
+    case unavailable
+}
+
+extension RenderDevice {
+    package var isWindowsVulkan: Bool {
+        #if SAGA_RENDER && SAGA_NATIVE && canImport(SAGAVulkan)
+        (self as? SAGARenderDevice)?.context.shaderOutput == .spirv
+        #else
+        false
+        #endif
+    }
+
+    package func cachedOptionalVulkanPipelines(
+        key: String, descriptors: @escaping @Sendable () throws -> [RenderPipelineDescriptor]
+    ) -> VulkanPipelinePreparation {
+        #if SAGA_RENDER && SAGA_NATIVE && canImport(SAGAVulkan)
+        guard let device = self as? SAGARenderDevice, device.context.shaderOutput == .spirv else {
+            return .unavailable
+        }
+        return device.cachedOptionalPipelines(key: key, descriptors: descriptors)
+        #else
+        return .unavailable
+        #endif
+    }
+
+    /// Once the queued allocation finishes, a nil readiness value becomes success or failure.
+    package func makeOptionalVulkanRenderTarget(
+        size: SizeInt, format: PixelFormat, label: String
+    ) -> (texture: RenderTexture, readiness: @Sendable () -> Bool?)? {
+        #if SAGA_RENDER && SAGA_NATIVE && canImport(SAGAVulkan)
+        guard let device = self as? SAGARenderDevice, device.context.shaderOutput == .spirv else {
+            return nil
+        }
+        let context = device.context
+        let limit = Int(context.capabilities.maxTextureDimension2D)
+        guard size.width > 0, size.height > 0, size.width <= limit, size.height <= limit else {
+            return nil
+        }
+        let descriptor = TextureDescriptor(
+            width: size.width,
+            height: size.height,
+            pixelFormat: format,
+            textureUsage: [.renderTarget, .read],
+            textureType: .texture2D,
+            debugLabel: label
+        )
+        guard let gpuTexture = try? SAGAGPUTexture(context: context, descriptor: descriptor) else {
+            return nil
+        }
+        let state = ResourceSlot<Bool>()
+        context.queue.enqueue(onUnavailable: { state.fulfill(false) }) { _ in
+            state.fulfill((try? gpuTexture.slot.get()) != nil)
+        }
+        let sampler = device.createSampler(
+            from: SamplerDescriptor(minFilter: .linear, magFilter: .linear, mipFilter: .notMipmapped)
+        )
+        return (RenderTexture(gpuTexture: gpuTexture, sampler: sampler, format: format), { try? state.get() })
+        #else
+        return nil
+        #endif
+    }
+}
 #endif

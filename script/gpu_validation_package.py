@@ -3,8 +3,8 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import shutil
+from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
@@ -29,6 +29,18 @@ if pixel_perfect:
     shutil.copy2(root / pixel_perfect_source, sources / Path(pixel_perfect_source).name)
 else:
     (sources / Path(pixel_perfect_source).name).unlink(missing_ok=True)
+glass = os.environ.get("ADAENGINE_GLASS_GPU_SMOKE") == "1"
+glass_source = "Tests/AdaUITests/GlassMetalRenderingTests.swift"
+if glass:
+    shutil.copy2(root / glass_source, sources / Path(glass_source).name)
+else:
+    (sources / Path(glass_source).name).unlink(missing_ok=True)
+viewport_overlay = os.environ.get("ADAENGINE_VIEWPORT_OVERLAY_GPU") == "1"
+viewport_source = "Tests/AdaEngineTests/SceneViewUIOverlayTests.swift"
+if viewport_overlay:
+    shutil.copy2(root / viewport_source, sources / Path(viewport_source).name)
+else:
+    (sources / Path(viewport_source).name).unlink(missing_ok=True)
 for legacy_test in ("ShaderIncluderTests.swift", "ShaderCacheKeyTests.swift", "MetalVisibilityProcessorTests.swift"):
     (sources / legacy_test).unlink(missing_ok=True)
 for relative in [
@@ -159,8 +171,14 @@ for name in ["Courtyard", "Bench", "Lantern", "Pedestal", "TwoBoneRibbon"]:
 # AdaAssets has no package product; AdaScene re-exports it.
 modules = ["AdaAnimation", "AdaApp", "AdaCorePipelines", "AdaECS", "AdaRender", "AdaScene", "AdaSprite", "AdaText", "AdaTilemap", "AdaTransform", "AdaUtils", "Math"]
 dependencies = ',\n'.join('.product(name: ' + json.dumps(module) + ', package: "AdaEngine")' for module in modules)
-dependencies += ',\n.product(name: "AdaUI", package: "AdaEngine", condition: .when(platforms: [.windows]))'
-if pixel_perfect:
+if glass or viewport_overlay:
+    dependencies += ',\n.product(name: "AdaUI", package: "AdaEngine")'
+else:
+    dependencies += ',\n.product(name: "AdaUI", package: "AdaEngine", condition: .when(platforms: [.windows]))'
+if viewport_overlay:
+    dependencies += ',\n.product(name: "AdaEngine", package: "AdaEngine")'
+    dependencies += ',\n.product(name: "AdaInput", package: "AdaEngine")'
+elif pixel_perfect:
     dependencies += ',\n.product(name: "AdaEngine", package: "AdaEngine", condition: .when(platforms: [.macOS]))'
 extra_targets = ""
 if args.include_sponza_demo:
