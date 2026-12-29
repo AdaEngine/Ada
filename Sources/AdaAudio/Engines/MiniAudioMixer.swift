@@ -1,8 +1,9 @@
-import Foundation
 import miniaudio
 import Synchronization
 #if os(Android)
 import Android
+#elseif !os(macOS)
+import Foundation
 #endif
 
 /// Owns the live graph. The mutex only protects control-side edits. The audio
