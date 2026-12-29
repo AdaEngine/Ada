@@ -240,19 +240,31 @@ struct EditorSettingsTreeTests {
         container.frame = Rect(x: 0, y: 0, width: 1000, height: 720)
         container.bounds.size = container.frame.size
 
-        var pageTopPositions: [Float] = []
-        for page in ["PROJECT", "FEATURE PLUGINS", "BUILD FILE SELECTION", "RUN DESTINATION"] {
+        let extensionInstaller = UINodeSelector.accessibilityIdentifier("studio.native-extensions.install")
+        func showPage(_ page: String) async {
             model.selectPage(page, in: .project)
             for _ in 0..<10 {
                 await Task.yield()
                 container.update(1.0 / 60.0)
                 container.layoutIfNeeded()
             }
+        }
+
+        var pageTopPositions: [Float] = []
+        for page in ["PROJECT", "FEATURE PLUGINS", "BUILD FILE SELECTION", "RUN DESTINATION"] {
+            await showPage(page)
             let group = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Settings.Group.\(page)"))
             pageTopPositions.append(group.absoluteFrame.minY)
+            #expect(container.uiFindNodes(matching: extensionInstaller).isEmpty)
         }
 
         let firstPageTop = try #require(pageTopPositions.first)
         #expect(pageTopPositions.allSatisfy { abs($0 - firstPageTop) < 1 })
+
+        #if (os(Windows) && arch(x86_64)) || (os(Linux) && arch(x86_64)) || os(macOS)
+            #expect(model.pages(in: .project).contains(EditorSettingsPage.nativeExtensions))
+            await showPage(EditorSettingsPage.nativeExtensions)
+            _ = try container.uiNode(matching: extensionInstaller)
+        #endif
     }
 }

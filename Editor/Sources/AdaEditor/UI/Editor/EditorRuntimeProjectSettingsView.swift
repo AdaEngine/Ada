@@ -32,7 +32,8 @@ struct EditorRuntimeProjectSettingsView: View {
             profileSettings
             pluginSettings
             #if (os(Windows) && arch(x86_64)) || (os(Linux) && arch(x86_64)) || os(macOS)
-            if let editor = viewModel.editorViewModel, let project = editor.projectURL,
+            if viewModel.showsPage(EditorSettingsPage.nativeExtensions),
+               let editor = viewModel.editorViewModel, let project = editor.projectURL,
                editor.projectBuildSystem?.isAdaScript == true {
                 EditorNativeExtensionsSettingsView(
                     editor: editor,

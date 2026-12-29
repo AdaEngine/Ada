@@ -1,8 +1,9 @@
-import Foundation
-import Synchronization
 import miniaudio
+import Synchronization
 #if os(Android)
 import Android
+#elseif !os(macOS)
+import Foundation
 #endif
 
 /// Owns the live graph. The mutex only protects control-side edits. The audio
@@ -38,15 +39,24 @@ final class MiniAudioMixer: @unchecked Sendable {
     }
 
     private let owner: MiniAudioStorage
-    private let master: MiniAudioBus
+    private let rootBus: MiniAudioBus
     private let state: Mutex<State>
 
     init(owner: MiniAudioStorage) throws {
-        let master = try MiniAudioBus(owner: owner)
-        try master.connect(to: nil)
+        let rootBus = try MiniAudioBus(owner: owner)
+        try rootBus.connect(to: nil)
         self.owner = owner
-        self.master = master
-        self.state = Mutex(State(nodes: [AudioMixerConfiguration.masterID: master], ordered: try AudioMixerConfiguration().routingOrder()))
+        self.rootBus = rootBus
+        self.state = Mutex(State(nodes: [AudioMixerConfiguration.masterID: rootBus], ordered: try AudioMixerConfiguration().routingOrder()))
+    }
+
+    deinit {
+        // Disconnect every child while its destination still exists.
+        unsafe state.withLock { state in
+            for unsafe node in unsafe state.nodes.values {
+                unsafe node.disconnect()
+            }
+        }
     }
 
     var configuration: AudioMixerConfiguration { state.withLock { $0.configuration } }
@@ -54,7 +64,9 @@ final class MiniAudioMixer: @unchecked Sendable {
     func configure(_ configuration: AudioMixerConfiguration) throws {
         let ordered = try configuration.routingOrder()
         try state.withLock { state in
-            guard state.configuration != configuration else { return }
+            guard state.configuration != configuration else {
+                return
+            }
             var pending: [String: MiniAudioBus] = [:]
             for bus in ordered {
                 pending[bus.id] = try state.nodes[bus.id] ?? MiniAudioBus(owner: owner)
@@ -64,7 +76,7 @@ final class MiniAudioMixer: @unchecked Sendable {
                     try pending[bus.id]?.connect(to: bus.parent.flatMap { pending[$0] })
                 }
                 for (id, node) in state.nodes where pending[id] == nil {
-                    try node.connect(to: pending[configuration.resolvedBus(id)] ?? master)
+                    try node.connect(to: pending[configuration.resolvedBus(id)] ?? rootBus)
                     node.setDirectInputEnabled(true)
                     node.apply(.neutral, playerGain: 1)
                 }
@@ -85,8 +97,10 @@ final class MiniAudioMixer: @unchecked Sendable {
             }
             updateSolo(state)
             state.voices = state.voices.filter { _, voice in
-                guard let sound = voice.sound else { return false }
-                _ = sound.connect(to: pending[configuration.resolvedBus(voice.requested)] ?? master)
+                guard let sound = voice.sound else {
+                    return false
+                }
+                _ = sound.connect(to: pending[configuration.resolvedBus(voice.requested)] ?? rootBus)
                 return true
             }
         }
@@ -100,7 +114,7 @@ final class MiniAudioMixer: @unchecked Sendable {
                 state.voices[identity] = VoiceRoute(sound, requested: id)
             }
             let node = state.nodes[state.configuration.resolvedBus(id)]
-            return sound.connect(to: node ?? master) && (id == nil || node != nil)
+            return sound.connect(to: node ?? rootBus) && (id == nil || node != nil)
         }
     }
 
@@ -113,9 +127,13 @@ final class MiniAudioMixer: @unchecked Sendable {
     var snapshotStatus: AudioMixerSnapshotStatus? { state.withLock { $0.snapshotStatus } }
 
     func setPlayerGain(_ gain: Float, for id: String) {
-        guard gain.isFinite else { return }
+        guard gain.isFinite else {
+            return
+        }
         state.withLock { state in
-            guard let node = state.nodes[id] else { return }
+            guard let node = state.nodes[id] else {
+                return
+            }
             let gain = min(1, max(0, gain))
             state.playerGain[id] = gain
             node.apply(node.currentControl, playerGain: gain)
@@ -154,17 +172,25 @@ final class MiniAudioMixer: @unchecked Sendable {
                     state.nodes[id]?.apply(settings, playerGain: state.playerGain[id] ?? 1)
                 }
             } else {
-                state.transition = Transition(startFrame: ma_engine_get_time_in_pcm_frames(owner.enginePtr),
-                                              duration: duration, before: before, after: after)
+                state.transition = Transition(
+                    startFrame: ma_engine_get_time_in_pcm_frames(owner.enginePtr),
+                    duration: duration,
+                    before: before,
+                    after: after
+                )
             }
         }
     }
 
     func advance() {
         state.withLock { state in
-            guard let transition = state.transition else { return }
+            guard let transition = state.transition else {
+                return
+            }
             let frame = ma_engine_get_time_in_pcm_frames(owner.enginePtr)
-            guard frame >= transition.startFrame else { return }
+            guard frame >= transition.startFrame else {
+                return
+            }
             let elapsed = Double(frame - transition.startFrame) / Double(ma_engine_get_sample_rate(owner.enginePtr))
             let fraction = Float(min(1, elapsed / transition.duration))
             for (id, target) in transition.after {
@@ -196,8 +222,10 @@ final class MiniAudioBus: @unchecked Sendable {
         var coefficient: Float
 
         func interpolated(to target: Self, fraction: Float) -> Self {
-            Self(gain: gain + (target.gain - gain) * fraction,
-                 coefficient: coefficient + (target.coefficient - coefficient) * fraction)
+            Self(
+                gain: gain + (target.gain - gain) * fraction,
+                coefficient: coefficient + (target.coefficient - coefficient) * fraction
+            )
         }
     }
 
@@ -224,10 +252,10 @@ final class MiniAudioBus: @unchecked Sendable {
         let signal = Signal()
         let table = UnsafeMutablePointer<ma_node_vtable>.allocate(capacity: 1)
         table.initialize(to: ma_node_vtable(
-            onProcess: { node, inputs, inputCount, outputs, outputCount in
-                MiniAudioBus.process(node: node, inputs: inputs, inputCount: inputCount, outputs: outputs, outputCount: outputCount)
-            },
-            onGetRequiredInputFrameCount: nil, inputBusCount: 1, outputBusCount: 1,
+            onProcess: processMixerBus,
+            onGetRequiredInputFrameCount: nil,
+            inputBusCount: 1,
+            outputBusCount: 1,
             flags: UInt32(MA_NODE_FLAG_CONTINUOUS_PROCESSING.rawValue | MA_NODE_FLAG_ALLOW_NULL_INPUT.rawValue)
         ))
         let node = UnsafeMutableRawPointer.allocate(
@@ -249,7 +277,10 @@ final class MiniAudioBus: @unchecked Sendable {
             throw MAError.failed("Mixer node initialization failed", nodeResult)
         }
         let input = UnsafeMutablePointer<ma_sound_group>.allocate(capacity: 1)
-        let flags = UInt32(MA_SOUND_FLAG_NO_SPATIALIZATION.rawValue | MA_SOUND_FLAG_NO_DEFAULT_ATTACHMENT.rawValue)
+        // This group only combines direct inputs. Resampling here would retain samples after a voice stops.
+        let flags = UInt32(
+            MA_SOUND_FLAG_NO_SPATIALIZATION.rawValue | MA_SOUND_FLAG_NO_PITCH.rawValue | MA_SOUND_FLAG_NO_DEFAULT_ATTACHMENT.rawValue
+        )
         let groupResult = ma_sound_group_init(owner.enginePtr, flags, nil, input)
         var result = groupResult
         if result == MA_SUCCESS { result = ma_node_attach_output_bus(UnsafeMutableRawPointer(input), 0, node, 0) }
@@ -278,10 +309,17 @@ final class MiniAudioBus: @unchecked Sendable {
 
     func connect(to parent: MiniAudioBus?) throws {
         let next = parent?.node ?? ma_engine_get_endpoint(owner.enginePtr)
-        guard next != destination else { return }
+        guard next != destination else {
+            return
+        }
         let result = ma_node_attach_output_bus(node, 0, next, 0)
         guard result == MA_SUCCESS else { throw MAError.failed("Mixer route failed", result) }
         destination = next
+    }
+
+    func disconnect() {
+        unsafe ma_node_detach_output_bus(node, 0)
+        unsafe destination = nil
     }
 
     func setDirectInputEnabled(_ enabled: Bool) { ma_sound_group_set_volume(input, enabled ? 1 : 0) }
@@ -296,12 +334,16 @@ final class MiniAudioBus: @unchecked Sendable {
         .init(left: signal.leftPeak.load(ordering: .relaxed), right: signal.rightPeak.load(ordering: .relaxed))
     }
 
-    private static func process(
-        node: UnsafeMutableRawPointer?, inputs: UnsafeMutablePointer<UnsafePointer<Float>?>?,
-        inputCount: UnsafeMutablePointer<ma_uint32>?, outputs: UnsafeMutablePointer<UnsafeMutablePointer<Float>?>?,
+    static func process(
+        node: UnsafeMutableRawPointer?,
+        inputs: UnsafeMutablePointer<UnsafePointer<Float>?>?,
+        inputCount: UnsafeMutablePointer<ma_uint32>?,
+        outputs: UnsafeMutablePointer<UnsafeMutablePointer<Float>?>?,
         outputCount: UnsafeMutablePointer<ma_uint32>?
     ) {
-        guard let node, let output = outputs?.pointee, let outputCount else { return }
+        guard let node, let output = outputs?.pointee, let outputCount else {
+            return
+        }
         let context = node.advanced(by: contextOffset).load(as: UnsafeMutableRawPointer.self)
         let signal = Unmanaged<Signal>.fromOpaque(context).takeUnretainedValue()
         let input = inputs?.pointee
@@ -329,4 +371,15 @@ final class MiniAudioBus: @unchecked Sendable {
         signal.leftPeak.store(leftPeak, ordering: .relaxed)
         signal.rightPeak.store(rightPeak, ordering: .relaxed)
     }
+}
+
+@unsafe
+private func processMixerBus(
+    _ node: UnsafeMutableRawPointer?,
+    _ inputs: UnsafeMutablePointer<UnsafePointer<Float>?>?,
+    _ inputCount: UnsafeMutablePointer<ma_uint32>?,
+    _ outputs: UnsafeMutablePointer<UnsafeMutablePointer<Float>?>?,
+    _ outputCount: UnsafeMutablePointer<ma_uint32>?
+) {
+    unsafe MiniAudioBus.process(node: node, inputs: inputs, inputCount: inputCount, outputs: outputs, outputCount: outputCount)
 }
