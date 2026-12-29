@@ -25,6 +25,7 @@ final class EditorLibrariesViewModel {
             guard let editorViewModel, editorViewModel.projectURL == projectURL else {
                 return
             }
+            editorViewModel.refreshProjectDependencies()
             editorViewModel.reloadScriptableObjectSupport()
         }
     }

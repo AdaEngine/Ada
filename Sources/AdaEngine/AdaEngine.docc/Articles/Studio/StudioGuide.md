@@ -40,6 +40,11 @@ adjustment in the Inspector and other Studio panels.
 
 The Project Navigator shows project files. Select a source file to edit it, or a `.ascn` scene to open the scene viewport. Use the scene hierarchy to select entities and the Inspector to edit their components. Use **File > New File** to create files and **File > Import Assets** to bring assets into the project.
 
+In desktop Studio, switch the Project Navigator to **Files** and expand **Dependencies**
+to browse the AdaScript libraries used by your project. Select a source to read it in the code editor.
+Use **Project > Project Dependencies** to install, update, or restore libraries.
+[Install and browse an example library](https://docs.adaengine.org/adascripting/adascriptlibraries/#Browse-installed-sources).
+
 On desktop, roll the mouse wheel over the code editor or a list to scroll it. You can also drag a visible scrollbar thumb to reach the start or end. In the code editor, dragging the thumb keeps the current caret and text selection. Source reference counts stay clickable while you scroll through the file.
 
 The **Place meshes and add collision** section below covers 3D levels built from GLB assets.
@@ -376,6 +381,10 @@ choose **Run**. For connected devices, simulators, and setup instructions, see
 ## Settings
 
 Open **Settings** for editor preferences and **Project > Project Settings** for project configuration. Project Dependencies and Swift Package Tasks are available in the Project menu.
+
+In standalone desktop Studio, open **Settings > General > Ada Studio CLI** to
+set the executable path and check its version. See [Ada Studio CLI](doc:StudioCLI)
+to install the command or use an existing copy.
 
 ## Read documentation offline
 

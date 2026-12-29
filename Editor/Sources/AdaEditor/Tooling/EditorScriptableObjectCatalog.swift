@@ -72,6 +72,11 @@ struct EditorScenePlayRuntime: Sendable {
 }
 
 enum EditorScriptableObjectCatalogLoader {
+    struct LibraryLoadError: LocalizedError {
+        let cause: any Error
+        var errorDescription: String? { cause.localizedDescription }
+    }
+
     struct Result: Sendable {
         var dataComponents: [EditorScriptDataComponent] = []
         var descriptors: [EditorScriptableObjectDescriptor]
@@ -84,10 +89,15 @@ enum EditorScriptableObjectCatalogLoader {
         fileManager: FileManager = .default
     ) throws -> Result {
         let sourceRoot = projectURL.appendingPathComponent(project.paths.sources ?? "Sources", isDirectory: true)
-        let sources =
-            try loadSources(at: sourceRoot, fileManager: fileManager)
-                .filter { project.includesSource(relativePath: $0.path) }
-            + AdaScriptLibraryLock.load(at: projectURL).loadSources(at: projectURL)
+        let authored = try loadSources(at: sourceRoot, fileManager: fileManager)
+            .filter { project.includesSource(relativePath: $0.path) }
+        let libraries: [AdaScriptSource]
+        do {
+            libraries = try AdaScriptLibraryLock.load(at: projectURL).loadSources(at: projectURL)
+        } catch {
+            throw LibraryLoadError(cause: error)
+        }
+        let sources = authored + libraries
         return try makeResult(project: project, sources: AdaScriptContractReport.prepare(sources, mode: project.build.adaScriptContracts))
     }
 

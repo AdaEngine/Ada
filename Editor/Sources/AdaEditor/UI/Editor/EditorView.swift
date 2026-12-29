@@ -6,6 +6,7 @@
 //
 
 @_spi(AdaEngine) import AdaEngine
+import Foundation
 
 enum AdaEngineStyleContent {
     static let topToolbarLabels = ["Search Everywhere", "main_scene", "Run"]
@@ -116,6 +117,7 @@ struct EditorWindowContentView: View {
     let usesNativeOrnaments: Bool
     @State private var viewModel: EditorViewModel
     @State private var projectSwitcher: EditorProjectSwitcherViewModel
+    @State private var notificationOwner = UUID()
     @State private var isRunDestinationMenuPresented = false
     @State private var restoreRunDestinationFocus: (@MainActor () -> Void)?
     @Environment(\.viewProxy) private var viewProxy
@@ -191,7 +193,7 @@ struct EditorWindowContentView: View {
                 }
             }
             .overlay(anchor: .bottomTrailing) {
-                EditorNotificationOverlay(model: viewModel, size: geometry.size)
+                EditorNotificationOverlay(model: viewModel, size: geometry.size, workbenchID: notificationOwner)
             }
             .overlay(anchor: .top) {
                 if !viewModel.toolbar.searchResults.isEmpty {
@@ -522,6 +524,11 @@ struct EditorWindowContentView: View {
                 viewModel.startStudioTools()
                 viewModel.startProjectFileWatching()
                 EditorNotificationRouter.shared.attach(viewModel)
+                #if os(macOS) || os(Windows) || os(Linux)
+                    if EditorDistribution.current == .standalone {
+                        Task { await EditorCLISetup.shared.workbenchDidOpen(owner: notificationOwner) }
+                    }
+                #endif
                 EditorMenuCommandRouter.shared.install(owner: editor) { [weak editor] command in
                     editor?.handleMenuCommand(command) ?? false
                 }
@@ -793,7 +800,8 @@ struct EditorLeftSidebarContent: View {
                     viewModel.presentDeleteProjectItemAlert(item)
                 },
                 onRevealActiveFile: { viewModel.revealActiveDocumentInProjectTree() },
-                isRevealActiveFileEnabled: viewModel.canRevealActiveDocumentInProjectTree
+                isRevealActiveFileEnabled: viewModel.canRevealActiveDocumentInProjectTree,
+                onOpenDependencies: { _ = viewModel.handleMenuCommand(.showProjectDependencies) }
             )
         }
     }

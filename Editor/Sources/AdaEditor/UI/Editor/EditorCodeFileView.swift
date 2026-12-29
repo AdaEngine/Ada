@@ -79,7 +79,7 @@ struct EditorCodeFileView: View {
                     .padding(.horizontal, 10)
             }
             if let errorMessage = document.errorMessage {
-                fileError(message: errorMessage)
+                fileError(message: L10n.tr(errorMessage))
             } else {
                 codeEditor
                     .overlay(anchor: .topLeading) {
@@ -108,12 +108,12 @@ extension EditorCodeFileView {
             Text(document.title)
                 .font(.system(size: 12))
                 .foregroundColor(theme.editorColors.text)
-            Text(document.relativePath)
+            Text(EditorProjectDependenciesTree.displayPath(for: document.relativePath))
                 .font(.system(size: 11))
                 .foregroundColor(theme.editorColors.muted)
             Spacer()
             if let statusMessage = document.statusMessage {
-                Text(statusMessage)
+                Text(L10n.tr(statusMessage))
                     .font(.system(size: 10))
                     .foregroundColor(document.isDirty ? theme.editorColors.purple : theme.editorColors.muted)
             }

@@ -93,6 +93,14 @@ final class EditorSettingsWindowViewModel {
         selectedSection == .general && selectedPage == EditorSettingsPage.graphics
     }
 
+    var showsStudioCLI: Bool {
+        #if os(macOS) || os(Windows) || os(Linux)
+        EditorDistribution.current == .standalone && selectedSection == .general && selectedPage == EditorSettingsPage.studioCLI
+        #else
+        false
+        #endif
+    }
+
     static func loadQuality(from defaults: UserDefaults) -> SceneViewQuality {
         SceneViewQuality(
             mode: SceneViewQuality.Mode(rawValue: defaults.string(forKey: qualityKey) ?? "") ?? .auto,
@@ -171,9 +179,13 @@ final class EditorSettingsWindowViewModel {
         selectedSection == .agent && !showsPage(EditorSettingsPage.imageGeneration)
     }
 
+    var showsGlobalScope: Bool {
+        showsGraphics || showsStudioCLI || usesGlobalAgentSettings || selectedSection == .buildExport
+    }
+
     var scopeTitle: String {
         if showsGraphics { return L10n.text("All Projects") }
-        if selectedSection == .buildExport {
+        if selectedSection == .buildExport || showsStudioCLI {
             return L10n.text("This Computer")
         }
         return usesGlobalAgentSettings ? L10n.text("All Projects") : projectName
@@ -601,7 +613,7 @@ struct EditorSettingsWindowView: View {
             .frame(minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(viewModel.showsGraphics || viewModel.usesGlobalAgentSettings || viewModel.selectedSection == .buildExport ? L10n.text("APPLIES TO") : L10n.text("CURRENT PROJECT"))
+                Text(viewModel.showsGlobalScope ? L10n.text("APPLIES TO") : L10n.text("CURRENT PROJECT"))
                     .font(.system(size: 9))
                     .foregroundColor(theme.editorColors.muted)
                 Text(viewModel.scopeTitle)
@@ -626,7 +638,7 @@ struct EditorSettingsWindowView: View {
                 if (viewModel.showsGraphics || viewModel.editorViewModel != nil || viewModel.selectedSection == .buildExport || showsACPConnection),
                    viewModel.selectedSection != .achievements,
                    viewModel.selectedPage != EditorSettingsPage.movieMaker,
-                   !viewModel.showsPage(EditorSettingsPage.studioTools), !viewModel.showsPage(EditorSettingsPage.localMCP) {
+                   !viewModel.showsPage(EditorSettingsPage.studioTools), !viewModel.showsPage(EditorSettingsPage.localMCP), !viewModel.showsStudioCLI {
                     if !viewModel.showsPage(EditorSettingsPage.imageGeneration) {
                         settingsFooter
                     }
@@ -701,7 +713,11 @@ struct EditorSettingsWindowView: View {
 
     @ViewBuilder
     private var selectedSectionContent: some View {
-        if viewModel.showsGraphics {
+        if viewModel.showsStudioCLI {
+            #if os(macOS) || os(Windows) || os(Linux)
+                EditorCLISettingsView()
+            #endif
+        } else if viewModel.showsGraphics {
             EditorGraphicsSettings(model: viewModel)
         } else if viewModel.selectedSection == .buildExport {
             if let platform = viewModel.selectedPage.flatMap(EditorBuildPlatform.init(rawValue:)) {

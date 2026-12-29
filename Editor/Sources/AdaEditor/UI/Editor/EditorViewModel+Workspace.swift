@@ -84,6 +84,7 @@ extension EditorViewModel {
         syncInspectorTextureAssets()
         reloadScriptableObjectSupport()
         if logsRefresh {
+            refreshProjectDependencies()
             appendOutput("Refreshed project files")
         }
         if shouldRefreshPackage {
@@ -232,6 +233,9 @@ extension EditorViewModel {
         guard workbench.isPreviewEnabled else {
             workbench.previewStatus = .hidden
             cancelPreviewBuild()
+            return
+        }
+        if EditorProjectDependenciesTree.ownsDocument(workbench.activeDocumentID), workbench.previewCanvas.placement == .detached {
             return
         }
         guard let document = activePreviewTextDocument() else {

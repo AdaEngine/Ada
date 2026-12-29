@@ -11,23 +11,31 @@ import Glibc
 enum EditorCLIInstallation {
     static let marker = "# Ada Studio command line"
 
-    static func install(executable: URL = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])) throws -> URL {
+    static func bundledLauncher(executable: URL = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])) -> URL? {
         let directory = executable.resolvingSymlinksInPath().deletingLastPathComponent()
         #if os(Windows)
         let launcher = directory.appendingPathComponent("adastudio.exe")
-        guard FileManager.default.isExecutableFile(atPath: launcher.path) else { throw InstallationError.launcherUnavailable }
-        try EditorCLIWindowsPath.install(directory: directory)
-        return directory
-        #else
-        #if os(macOS)
+        #elseif os(macOS)
         let launcher = directory.appendingPathComponent("adastudio")
         #else
         // The staged launcher supplies the bundled Swift runtime and SDK environment.
         let launcher = directory.appendingPathComponent("ada-studio")
         #endif
-        guard FileManager.default.isExecutableFile(atPath: launcher.path) else { throw InstallationError.launcherUnavailable }
-        return try installPOSIX(launcher: launcher, home: FileManager.default.homeDirectoryForCurrentUser,
-                                environment: ProcessInfo.processInfo.environment)
+        return EditorCLIExecutable.file(at: launcher.path)
+    }
+
+    static func install(executable: URL = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])) throws -> URL {
+        guard let launcher = bundledLauncher(executable: executable) else { throw InstallationError.launcherUnavailable }
+        #if os(Windows)
+        let directory = launcher.deletingLastPathComponent()
+        try EditorCLIWindowsPath.install(directory: directory)
+        return directory
+        #else
+        return try installPOSIX(
+            launcher: launcher,
+            home: FileManager.default.homeDirectoryForCurrentUser,
+            environment: ProcessInfo.processInfo.environment
+        )
         #endif
     }
 
@@ -43,16 +51,13 @@ enum EditorCLIInstallation {
                 throw InstallationError.existingCommand(command.path)
             }
         }
-        try manager.createDirectory(at: bin, withIntermediateDirectories: true)
-        let script = "#!/bin/sh\n\(marker)\nexec \(shellQuote(launcher.path)) --ada-studio-cli \"$@\"\n"
-        try script.write(to: command, atomically: true, encoding: .utf8)
-        try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: command.path)
-
         let path = shellQuote(bin.path)
         let block = "\(marker)\ncase \":$PATH:\" in\n  *:\(path):*) ;;\n  *) export PATH=\(path):\"$PATH\" ;;\nesac\n# End Ada Studio command line"
         let zshHome = environment["ZDOTDIR"].map { URL(fileURLWithPath: $0, relativeTo: home).standardizedFileURL } ?? home
-        var profiles = [home.appendingPathComponent(".profile"), home.appendingPathComponent(".bashrc"),
-                        zshHome.appendingPathComponent(".zprofile"), zshHome.appendingPathComponent(".zshrc")]
+        var profiles = [
+            home.appendingPathComponent(".profile"), home.appendingPathComponent(".bashrc"),
+            zshHome.appendingPathComponent(".zprofile"), zshHome.appendingPathComponent(".zshrc")
+        ]
         // Bash reads only the first existing login profile, which can hide .profile.
         if let login = [".bash_profile", ".bash_login"].map({ home.appendingPathComponent($0) }).first(where: { manager.fileExists(atPath: $0.path) }) {
             profiles.append(login)
@@ -63,6 +68,11 @@ enum EditorCLIInstallation {
         let fish = config.appendingPathComponent("fish/conf.d/adastudio-path.fish")
         let fishPath = "'" + bin.path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'") + "'"
         try updateProfile(fish, block: "\(marker)\ncontains -- \(fishPath) $PATH; or set -gx PATH \(fishPath) $PATH\n# End Ada Studio command line")
+
+        try manager.createDirectory(at: bin, withIntermediateDirectories: true)
+        let script = "#!/bin/sh\n\(marker)\nexec \(shellQuote(launcher.path)) --ada-studio-cli \"$@\"\n"
+        try script.write(to: command, atomically: true, encoding: .utf8)
+        try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: command.path)
         return bin
     }
 

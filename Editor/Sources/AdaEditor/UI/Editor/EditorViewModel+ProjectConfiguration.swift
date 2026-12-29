@@ -137,7 +137,7 @@ extension EditorViewModel {
         }
 
         let selectedItem = projectSidebar.selectedItem
-        if let selectedItem {
+        if let selectedItem, selectedItem.dependency == nil {
             newFileDestinationRelativePath =
                 selectedItem.isFolder
                 ? selectedItem.relativePath
@@ -235,6 +235,10 @@ extension EditorViewModel {
                 || resolvedDirectoryURL.path.hasPrefix("\(resolvedProjectURL.path)/")
         else {
             newFileErrorMessage = "The selected folder is outside the project."
+            return false
+        }
+        guard !EditorProjectDependenciesTree.containsStorage(resolvedDirectoryURL, in: projectURL) else {
+            newFileErrorMessage = L10n.tr("Read-only library source")
             return false
         }
 

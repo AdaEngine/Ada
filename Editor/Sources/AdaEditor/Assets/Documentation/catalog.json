@@ -129,6 +129,17 @@
       },
       {
         "kind": "text",
+        "text": "In desktop Studio, switch the Project Navigator to **Files** and expand **Dependencies**\nto browse the AdaScript libraries used by your project. Select a source to read it in the code editor.\nUse **Project > Project Dependencies** to install, update, or restore libraries.\nInstall and browse an example library.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Install and browse an example library",
+            "destination": "AdaScriptLibraries"
+          }
+        ]
+      },
+      {
+        "kind": "text",
         "text": "On desktop, roll the mouse wheel over the code editor or a list to scroll it. You can also drag a visible scrollbar thumb to reach the start or end. In the code editor, dragging the thumb keeps the current caret and text selection. Source reference counts stay clickable while you scroll through the file.",
         "level": 0,
         "links": []
@@ -679,6 +690,17 @@
         "text": "Open **Settings** for editor preferences and **Project > Project Settings** for project configuration. Project Dependencies and Swift Package Tasks are available in the Project menu.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In standalone desktop Studio, open **Settings > General > Ada Studio CLI** to\nset the executable path and check its version. See Ada Studio CLI\nto install the command or use an existing copy.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Ada Studio CLI",
+            "destination": "CLI"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -7813,13 +7835,19 @@
       },
       {
         "kind": "text",
-        "text": "In the standalone desktop app, choose **Install adastudio Command in PATH…**\nfrom the application menu (Ada Studio on macOS, Studio on Linux/Windows).\nRestart your terminal after installation, then open a project from its folder:",
+        "text": "When a project opens in standalone Studio and Studio cannot find `adastudio`,\nthe editor shows a setup notification. Choose **Install…** to add the bundled\ncommand for your user account. If the launcher is missing from Studio, this\naction opens [the release installation instructions](#Install-a-Studio-release).\nYou can also choose **Install adastudio Command in PATH…** from the application\nmenu (Ada Studio on macOS, Studio on Linux and Windows).",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open a new terminal after installation. Check the command's version, then open\na project from its folder:",
         "level": 0,
         "links": []
       },
       {
         "kind": "code",
-        "text": "adastudio .\nadastudio \"../My Game\"\nadastudio -- ./build",
+        "text": "adastudio --version --format json\nadastudio .\nadastudio \"../My Game\"\nadastudio -- ./build",
         "language": "sh",
         "links": []
       },
@@ -7832,6 +7860,24 @@
       {
         "kind": "text",
         "text": "Installation needs no administrator rights. macOS/Linux install a launcher in\n`~/.local/bin` and add that directory to bash, zsh and fish startup files,\npreserving existing settings. Windows adds the distribution folder to the current\nuser's persistent PATH. Repeating installation does not duplicate PATH entries;\nan unrelated `~/.local/bin/adastudio` is never overwritten. Keep the installed\nStudio folder in place; repeat installation after moving it. This menu action is\nunavailable in App Store and mobile editions.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Use a CLI you already have",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Choose **Set path…** in the notification, or open **Settings > General > Ada Studio CLI**.\nEnter the full path to `adastudio` (`adastudio.exe` on Windows), then choose **Apply**.\nUse **Browse…** on Windows or macOS to pick the executable. For example, on Windows\nenter `D:\\Tools\\Ada Studio\\adastudio.exe`. Choose **Check CLI** to see the version\nreported by the saved executable.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The path applies to all of your projects on this computer. If you move or remove\nthe executable, update the path in Settings. To use the command that Studio\ndiscovers on its own, clear the field and choose **Apply**. The Settings path is\nused inside Studio. To run the command by name in a terminal, install it in `PATH`.",
         "level": 0,
         "links": []
       },
@@ -15437,7 +15483,7 @@
       },
       {
         "kind": "text",
-        "text": "Open **Settings → Project → AdaScript Libraries**, enter `owner/repository` or its\n`https://github.com/owner/repository` URL, enter a tag or commit, and select **Install / Update**.\nRebuild or restart Play to activate the installed code.",
+        "text": "On desktop, open **Project > Project Dependencies**. Under **AdaScript Libraries**, enter `owner/repository` or its\n`https://github.com/owner/repository` URL, enter a tag or commit, and select **Install / Update**.\nRebuild or restart Play to activate the installed code.",
         "level": 0,
         "links": []
       },
@@ -15456,6 +15502,24 @@
       {
         "kind": "text",
         "text": "Calling `remainingHealth(100, 25)` returns `75`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Browse installed sources",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Switch the desktop Project Navigator to **Files** and expand **Dependencies**.\nOpen `example.gameplay > Sources > Health.ada` to read the function in the code editor.\nThe branch shows the libraries your project uses, including libraries installed for another library.\nTheir sources open read-only because the project uses a pinned version.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If a library shows **Restore needed**, open **Project Dependencies** from the row's context menu\nand choose **Restore Locked Libraries**. The tree refreshes when Studio installs, updates, restores,\nor removes a library. If you brought in a lock file or sources from another checkout, choose\n**Project > Refresh Files** to update the view.",
         "level": 0,
         "links": []
       },

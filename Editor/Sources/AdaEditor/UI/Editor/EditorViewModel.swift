@@ -306,6 +306,9 @@ final class EditorViewModel {
             projectSidebar
             ?? EditorProjectSidebarViewModel(
                 items: startupData?.items ?? Self.projectTreeItems(for: project, fileManager: fileManager),
+                dependencyItems: startupData?.dependencyItems ?? EditorProjectDependenciesTree.items(at: project.map {
+                    URL(fileURLWithPath: $0.path, isDirectory: true)
+                }),
                 sourceRootTarget: sourceRootTarget,
                 projectPath: project?.path
             )
