@@ -154,6 +154,7 @@ final class EditorProjectSidebarViewModel {
         var assetRoot: String?
         var shaderStatus: String?
         var targetPath: String?
+        var dependency: EditorProjectDependencyRow?
 
         var navigationPath: String { targetPath ?? relativePath }
     }
@@ -176,13 +177,18 @@ final class EditorProjectSidebarViewModel {
         }
         set {
             storedItems = newValue
-            synchronizeRowSelections()
-            let validIDs = Set(newValue.map(\.id))
+            if let selectedDependencyItem {
+                select(selectedDependencyItem)
+            } else {
+                synchronizeRowSelections(dependencyID: nil)
+            }
+            let validIDs = Set((newValue + dependencyItems).map(\.id))
             rowSelections = rowSelections.filter { validIDs.contains($0.key) }
             refreshSwiftTargetRows()
             itemsRevision &+= 1
         }
     }
+    private(set) var dependencyItems: [Item]
     var collapsedFolderIDs: Set<String> {
         didSet { persistExpandedFolders() }
     }
@@ -219,7 +225,15 @@ final class EditorProjectSidebarViewModel {
     var selectedItem: Item? {
         _ = itemsRevision
         _ = selectionRevision
-        return storedItems.first(where: \.isActive)
+        return selectedDependencyItem ?? storedItems.first(where: \.isActive)
+    }
+
+    private var selectedDependencyItem: Item? {
+        guard var item = dependencyItems.first(where: { $0.id == selectedItemID }) else {
+            return nil
+        }
+        item.isActive = true
+        return item
     }
 
     init(
@@ -259,6 +273,7 @@ final class EditorProjectSidebarViewModel {
                 kind: .scene
             ),
         ],
+        dependencyItems: [Item] = [],
         collapsedFolderIDs: Set<String>? = nil,
         displayMode: DisplayMode = .targets,
         isDisplayModeMenuPresented: Bool = false,
@@ -271,9 +286,10 @@ final class EditorProjectSidebarViewModel {
         self.expansionPreferenceKey = preferenceKey
         let expandedPaths = Set(preferenceKey.flatMap { defaults.stringArray(forKey: $0) } ?? [])
         self.storedItems = items
+        self.dependencyItems = dependencyItems
         self.selectedItemID = items.first(where: \.isActive)?.id
         self.collapsedFolderIDs = collapsedFolderIDs
-            ?? Set(items.lazy.filter { $0.isFolder && !expandedPaths.contains($0.relativePath) }.map(\.id))
+            ?? Set((items + dependencyItems).lazy.filter { $0.isFolder && !expandedPaths.contains($0.navigationPath) }.map(\.id))
         self.displayMode = displayMode
         self.isDisplayModeMenuPresented = isDisplayModeMenuPresented
         self.sourceRootTarget = sourceRootTarget
@@ -282,14 +298,17 @@ final class EditorProjectSidebarViewModel {
     private var displayedItems: [Item] {
         switch displayMode {
         case .files:
-            items
+            items + dependencyItems
         case .targets:
             targetItems
         }
     }
 
     var displayedItemOrder: [String] {
-        (usesSwiftPM && displayMode == .targets ? targetItems : items).map(\.id)
+        if displayMode == .files {
+            return (items + dependencyItems).map(\.id)
+        }
+        return (usesSwiftPM ? targetItems : items).map(\.id)
     }
 
     private var targetItems: [Item] {
@@ -400,6 +419,8 @@ final class EditorProjectSidebarViewModel {
     }
 
     func select(_ selectedItem: Item) {
+        let dependencyID = selectedItem.dependency != nil && dependencyItems.contains(where: { $0.id == selectedItem.id })
+            ? selectedItem.id : nil
         var updated = storedItems
         var changed = false
         for index in updated.indices {
@@ -409,31 +430,30 @@ final class EditorProjectSidebarViewModel {
                 changed = true
             }
         }
-        guard changed else {
+        guard changed || selectedItemID != (dependencyID ?? updated.first(where: \.isActive)?.id) else {
             return
         }
         storedItems = updated
-        synchronizeRowSelections()
+        synchronizeRowSelections(dependencyID: dependencyID)
     }
 
     func rowSelection(for item: Item) -> EditorProjectTreeRowSelection {
         if let selection = rowSelections[item.id] {
             return selection
         }
-        let selection = EditorProjectTreeRowSelection(isActive: storedItems.first { $0.id == item.id }?.isActive ?? false)
+        let selection = EditorProjectTreeRowSelection(isActive: selectedItemID == item.id)
         rowSelections[item.id] = selection
         return selection
     }
 
-    private func synchronizeRowSelections() {
-        let activeIDs = Set(storedItems.lazy.filter(\.isActive).map(\.id))
-        let selectedID = storedItems.first(where: \.isActive)?.id
+    private func synchronizeRowSelections(dependencyID: String?) {
+        let selectedID = dependencyID ?? storedItems.first(where: \.isActive)?.id
         if selectedID != selectedItemID {
             selectedItemID = selectedID
             selectionRevision &+= 1
         }
         for (id, selection) in rowSelections {
-            let active = activeIDs.contains(id)
+            let active = id == selectedID
             if selection.isActive != active { selection.isActive = active }
         }
     }
@@ -450,7 +470,7 @@ final class EditorProjectSidebarViewModel {
 
     @discardableResult
     func revealFile(relativePath: String) -> Bool {
-        guard let item = items.first(where: { $0.relativePath == relativePath && !$0.isFolder }) else {
+        guard let item = revealableItem(relativePath: relativePath) else {
             return false
         }
         if !displayedItems.contains(where: { $0.id == item.id }) { displayMode = .files }
@@ -462,6 +482,11 @@ final class EditorProjectSidebarViewModel {
         revealedItemID = item.id
         revealRevision &+= 1
         return true
+    }
+
+    func revealableItem(relativePath: String) -> Item? {
+        items.first { $0.relativePath == relativePath && !$0.isFolder }
+            ?? dependencyItems.first { $0.relativePath == relativePath && $0.dependency != .status && !$0.isFolder }
     }
 
     func toggleFolder(_ item: Item) {
@@ -483,9 +508,26 @@ final class EditorProjectSidebarViewModel {
         let previousFolderIDs = Set(items.lazy.filter(\.isFolder).map(\.id))
         let newFolderIDs = Set(newItems.lazy.filter(\.isFolder).map(\.id))
         items = newItems
-        let swiftFolderIDs = swiftTargetRows.lazy.filter(\.isFolder).map(\.id)
-        collapsedFolderIDs = collapsedFolderIDs.intersection(newFolderIDs.union(swiftFolderIDs))
+        let otherFolderIDs = (swiftTargetRows + dependencyItems).lazy.filter(\.isFolder).map(\.id)
+        collapsedFolderIDs = collapsedFolderIDs.intersection(newFolderIDs.union(otherFolderIDs))
             .union(newFolderIDs.subtracting(previousFolderIDs))
+    }
+
+    func replaceDependencyItems(_ newItems: [Item]) {
+        guard newItems != dependencyItems else {
+            return
+        }
+        let oldFolders = Set(dependencyItems.lazy.filter(\.isFolder).map(\.id))
+        let newFolders = Set(newItems.lazy.filter(\.isFolder).map(\.id))
+        let newIDs = Set(newItems.map(\.id))
+        for item in dependencyItems where !newIDs.contains(item.id) {
+            rowSelections.removeValue(forKey: item.id)
+            if revealedItemID == item.id { revealedItemID = nil }
+        }
+        dependencyItems = newItems
+        synchronizeRowSelections(dependencyID: selectedDependencyItem?.id)
+        collapsedFolderIDs = collapsedFolderIDs.subtracting(oldFolders.subtracting(newFolders))
+            .union(newFolders.subtracting(oldFolders))
     }
 
     func isCollapsed(_ item: Item) -> Bool {
@@ -499,7 +541,7 @@ final class EditorProjectSidebarViewModel {
 
     func collapseAll() {
         revealedItemID = nil
-        collapsedFolderIDs = Set((items + swiftTargetRows).lazy.filter(\.isFolder).map(\.id))
+        collapsedFolderIDs = Set((items + swiftTargetRows + dependencyItems).lazy.filter(\.isFolder).map(\.id))
     }
 
     func toggleAllFolders() {
@@ -511,7 +553,8 @@ final class EditorProjectSidebarViewModel {
         guard let expansionPreferenceKey else {
             return
         }
-        let expandedPaths = (items + swiftTargetRows).filter { $0.isFolder && !collapsedFolderIDs.contains($0.id) }.map(\.navigationPath).sorted()
+        let expandedPaths = (items + swiftTargetRows + dependencyItems)
+            .filter { $0.isFolder && !collapsedFolderIDs.contains($0.id) }.map(\.navigationPath).sorted()
         let writeSpan = AdaTrace.startSpan("AdaEditor.FolderPreferences.set")
         defaults.set(expandedPaths, forKey: expansionPreferenceKey)
         writeSpan.end()

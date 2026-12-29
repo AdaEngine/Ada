@@ -9,6 +9,7 @@ extension EditorViewModel {
         let source = pinned.map { workbench.storedDocument(id: $0) } ?? workbench.activeDocument
         guard
             case let .text(document)? = source,
+            !EditorProjectDependenciesTree.ownsDocument(document.id),
             document.language == .ada || document.language == .swift || document.language == .packageManifest
         else {
             return nil

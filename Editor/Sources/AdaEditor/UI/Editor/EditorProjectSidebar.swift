@@ -23,6 +23,7 @@ enum EditorProjectTreeIcon {
     static let shader = "\u{E65F}"
     static let ui = "\u{E871}"
     static let configuration = "\u{E8B8}"
+    static let warning = "\u{E002}"
 
     static let allSymbols = [
         chevronRight,
@@ -46,6 +47,7 @@ enum EditorProjectTreeIcon {
         shader,
         ui,
         configuration,
+        warning,
     ]
 }
 
@@ -66,6 +68,7 @@ struct EditorProjectSidebar: View {
     let onDeleteItem: (EditorProjectSidebarViewModel.Item) -> Void
     var onRevealActiveFile: (() -> Void)?
     var isRevealActiveFileEnabled = false
+    var onOpenDependencies: (() -> Void)?
 
     @State private var rowActions = EditorProjectRowActions()
     @Environment(\.metrics) private var metrics
@@ -301,6 +304,7 @@ private final class EditorProjectRowActions {
     var onFindInFolder: (Item) -> Void = { _ in }
     var onCopyPath: (Item, Bool) -> Void = { _, _ in }
     var onDeleteItem: (Item) -> Void = { _ in }
+    var onOpenDependencies: (() -> Void)?
 
     func update(from sidebar: EditorProjectSidebar) {
         onOpenItem = sidebar.onOpenItem
@@ -312,6 +316,7 @@ private final class EditorProjectRowActions {
         onFindInFolder = sidebar.onFindInFolder
         onCopyPath = sidebar.onCopyPath
         onDeleteItem = sidebar.onDeleteItem
+        onOpenDependencies = sidebar.onOpenDependencies
     }
 }
 
@@ -329,10 +334,15 @@ private struct EditorProjectItemRow: View {
         }
     }
 
+    @ViewBuilder
     private func projectTreeRowContent(_ item: EditorProjectSidebarViewModel.Item, isHovered: Bool) -> some View {
         let isSwiftTargetFolder = item.isFolder && item.targetPath != nil
-        return Button(action: {
-            if isSwiftTargetFolder {
+        let isDependencyStatus = item.dependency == .status
+        let title = isDependencyStatus || item.id == EditorProjectDependenciesTree.rootID ? L10n.tr(item.title) : item.title
+        let button = Button(action: {
+            if isDependencyStatus {
+                actions.onOpenDependencies?()
+            } else if isSwiftTargetFolder {
                 viewModel.toggleFolder(item)
             } else {
                 actions.onOpenItem(item)
@@ -356,11 +366,16 @@ private struct EditorProjectItemRow: View {
                         .foregroundColor(iconColor(for: item))
                         .frame(width: Float(treeIconSize), height: Float(treeIconSize))
                 }
-                Text(item.title)
-                    .font(.system(size: compact ? treeSize.textSize : 12, weight: .bold))
-                    .foregroundColor(theme.editorColors.text)
+                let rowTitle = Text(title)
+                    .font(.system(size: compact ? treeSize.textSize : 12, weight: isDependencyStatus ? .regular : .bold))
+                    .foregroundColor(isDependencyStatus ? theme.editorColors.controlWarning : theme.editorColors.text)
                     .lineLimit(1)
-                Spacer()
+                if isDependencyStatus {
+                    rowTitle.fixedSize(horizontal: true, vertical: false)
+                } else {
+                    rowTitle
+                    Spacer()
+                }
                 if let state = item.shaderStatus {
                     let current = viewModel.importingShader == item.id ? "Importing…" : (viewModel.failedShader == item.id ? "Failed" : state)
                     Text(L10n.tr(current))
@@ -382,9 +397,23 @@ private struct EditorProjectItemRow: View {
                 }
             }
         }
-        .buttonStyle(DefaultButtonStyle())
-        .contextMenu(workbenchStyle: compact, onPresent: { if !isSwiftTargetFolder { viewModel.select(item) } }) {
-            if isSwiftTargetFolder {
+        .accessibilityLabel(title)
+        .accessibilityIdentifier("AdaEditor.ProjectTree.\(item.dependency == nil ? item.title : item.id)")
+        .contextMenu(workbenchStyle: compact, onPresent: {
+            if !isSwiftTargetFolder && !isDependencyStatus { viewModel.select(item) }
+        }) {
+            if item.dependency != nil {
+                if item.isFolder {
+                    Button(viewModel.isCollapsed(item) ? L10n.text("Expand") : L10n.text("Collapse")) {
+                        actions.onOpenItem(item)
+                    }
+                } else if !isDependencyStatus {
+                    Button(L10n.text("Open")) { actions.onOpenItem(item) }
+                }
+                if let onOpenDependencies = actions.onOpenDependencies {
+                    Button(L10n.text("Project Dependencies"), action: onOpenDependencies)
+                }
+            } else if isSwiftTargetFolder {
                 Button(viewModel.isCollapsed(item) ? L10n.text("Expand") : L10n.text("Collapse")) {
                     viewModel.toggleFolder(item)
                 }
@@ -436,7 +465,11 @@ private struct EditorProjectItemRow: View {
                 }
             }
         }
-        .accessibilityIdentifier("AdaEditor.ProjectTree.\(item.title)")
+        if item.dependency == nil {
+            button.buttonStyle(DefaultButtonStyle())
+        } else {
+            button.buttonStyle(EditorPickerRowButtonStyle(theme: theme, cornerRadius: compact ? 0 : 5))
+        }
     }
 
     private var treeSize: EditorTreeSize { EditorAppearanceSettings.shared.treeSize }
@@ -454,6 +487,9 @@ private struct EditorProjectItemRow: View {
     }
 
     private func fileIcon(for item: EditorProjectSidebarViewModel.Item) -> String {
+        if item.dependency == .status {
+            return EditorProjectTreeIcon.warning
+        }
         if item.isFolder {
             return viewModel.isCollapsed(item) ? EditorProjectTreeIcon.folder : EditorProjectTreeIcon.folderOpen
         }
@@ -468,6 +504,9 @@ private struct EditorProjectItemRow: View {
     }
 
     private func iconColor(for item: EditorProjectSidebarViewModel.Item) -> Color {
+        if item.dependency == .status {
+            return theme.editorColors.controlWarning
+        }
         EditorProjectFileAppearance.resolve(for: item).color(in: theme.editorColors)
     }
 }

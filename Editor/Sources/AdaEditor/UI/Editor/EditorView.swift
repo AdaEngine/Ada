@@ -793,7 +793,8 @@ struct EditorLeftSidebarContent: View {
                     viewModel.presentDeleteProjectItemAlert(item)
                 },
                 onRevealActiveFile: { viewModel.revealActiveDocumentInProjectTree() },
-                isRevealActiveFileEnabled: viewModel.canRevealActiveDocumentInProjectTree
+                isRevealActiveFileEnabled: viewModel.canRevealActiveDocumentInProjectTree,
+                onOpenDependencies: { _ = viewModel.handleMenuCommand(.showProjectDependencies) }
             )
         }
     }

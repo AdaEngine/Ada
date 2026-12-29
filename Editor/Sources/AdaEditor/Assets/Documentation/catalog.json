@@ -129,6 +129,17 @@
       },
       {
         "kind": "text",
+        "text": "In desktop Studio, switch the Project Navigator to **Files** and expand **Dependencies**\nto browse the AdaScript libraries used by your project. Select a source to read it in the code editor.\nUse **Project > Project Dependencies** to install, update, or restore libraries.\nInstall and browse an example library.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Install and browse an example library",
+            "destination": "AdaScriptLibraries"
+          }
+        ]
+      },
+      {
+        "kind": "text",
         "text": "On desktop, roll the mouse wheel over the code editor or a list to scroll it. You can also drag a visible scrollbar thumb to reach the start or end. In the code editor, dragging the thumb keeps the current caret and text selection. Source reference counts stay clickable while you scroll through the file.",
         "level": 0,
         "links": []
@@ -988,6 +999,10 @@
             "destination": "ShaderEditor"
           },
           {
+            "title": "Mix game audio in Ada Studio",
+            "destination": "StudioAudioMixer"
+          },
+          {
             "title": "Shader Graph",
             "destination": "https://docs.adaengine.org/adaengine/studioshadergraph/"
           },
@@ -1010,10 +1025,6 @@
         ]
       },
       {
-          {
-            "title": "Mix game audio in Ada Studio",
-            "destination": "StudioAudioMixer"
-          },
         "kind": "heading",
         "text": "Agents and automation",
         "level": 3,
@@ -5938,6 +5949,31 @@
     "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAgentCatalog.md",
     "blocks": [
       {
+        "kind": "heading",
+        "text": "Configure a scene from Agent Chat",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On desktop, connect an ACP agent that supports project MCP and enable **Editor MCP**\nfor the project. The connected agent can read and change the Audio Mixer,\nshader assets and bindings, and terrain.\nName a scene or asset and describe the result. For example, ask it to set the\nfootstep source to SFX with a 5% pitch spread, set a sprite's frost strength to 0.4,\nand generate hills on the Valley heightfield using seed 42. Keep the terrain scene\nactive so Studio can rebuild and verify it. Use the agent's returned revision and\ndiagnostics to check which changes were applied. Save changed scenes from Studio.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Audio Mixer",
+            "destination": "StudioAudioMixer"
+          },
+          {
+            "title": "shader assets and bindings",
+            "destination": "ShaderEditor"
+          },
+          {
+            "title": "terrain",
+            "destination": "EditorTerrain"
+          }
+        ]
+      },
+      {
         "kind": "text",
         "text": "Open **Agent Settings** from the application menu. The **ACP Registry** section\nfinds local agents and loads the official ACP Registry.\nOpen ACP connection arguments and environment to customize a local agent's launch.",
         "level": 0,
@@ -5969,31 +6005,6 @@
         "text": "On Windows, discovery also checks Sloppy's local installation and Codex Desktop's\nversioned executable folders under `%LOCALAPPDATA%/OpenAI/Codex/bin`. Empty folders\nleft by updates are ignored; the newest executable is preferred. Refresh rereads\nthe Windows environment and rescans these folders without restarting Studio.\nAdapter launches include current host/application paths even when their saved\nPATH refers to a removed Codex version. Added agents also show the executable\npath detected by the current scan.",
         "level": 0,
         "links": []
-      },
-      {
-        "kind": "heading",
-        "text": "Configure a scene from Agent Chat",
-        "level": 2,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "On desktop, connect an ACP agent that supports project MCP and enable **Editor MCP**\nfor the project. The connected agent can read and change the Audio Mixer,\nshader assets and bindings, and terrain.\nName a scene or asset and describe the result. For example, ask it to set the\nfootstep source to SFX with a 5% pitch spread, set a sprite's frost strength to 0.4,\nand generate hills on the Valley heightfield using seed 42. Keep the terrain scene\nactive so Studio can rebuild and verify it. Use the agent's returned revision and\ndiagnostics to check which changes were applied. Save changed scenes from Studio.",
-        "level": 0,
-        "links": [
-          {
-            "title": "Audio Mixer",
-            "destination": "StudioAudioMixer"
-          },
-          {
-            "title": "shader assets and bindings",
-            "destination": "ShaderEditor"
-          },
-          {
-            "title": "terrain",
-            "destination": "EditorTerrain"
-          }
-        ]
       },
       {
         "kind": "text",
@@ -9801,62 +9812,6 @@
     ]
   },
   {
-    "id": "Atmosphere",
-    "title": "Atmosphere",
-    "section": "AdaEngine",
-    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/3D/Atmosphere.md",
-    "blocks": [
-      {
-        "kind": "text",
-        "text": "Give a 3D camera a physically based sky. The atmosphere scatters the sun's light\nthe way air does, so the sky turns from blue at noon to orange near the horizon\nand dark at night, the sun appears as a disc that the air reddens, and distant\ngeometry fades into haze.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "The atmosphere is part of a camera's `Environment3D` and is off by default. A\ncamera that leaves it off draws and stores nothing for it, and its image is\nunchanged. The engine still compiles the four small table shaders once at startup\nand keeps a few small constant buffers, whether or not any camera uses them.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "heading",
-        "text": "Turn It On",
-        "level": 2,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "The sky is driven by the scene's primary directional light, so a scene needs a\n`DirectionalLightComponent` as well as the camera setting. A directional light\nshines along its local +Z axis. Rotating the light about X therefore moves the\nsun through the sky: with the rotation below the sun sits 10 degrees above the\nhorizon.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "code",
-        "text": "let camera = Camera(renderTarget: target)   // the texture or window the camera draws to\n\nvar environment = Environment3D()\nenvironment.atmosphere = Atmosphere3D(isEnabled: true)\n\napp.main.spawn(\n    \"Camera\",\n    bundle: Camera3D(camera: camera, transform: Transform(position: [0, 2, 0]), environment: environment)\n)\n\napp.main.spawn(\"Sun\") {\n    DirectionalLightComponent(radiance: [1, 0.95, 0.85], intensity: 3, castShadows: true)\n    Transform(rotation: Quat(axis: Vector3(1, 0, 0), angle: .pi - 0.17))\n}",
-        "language": "swift",
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "`Core3DPlugin` must be installed, as it is for any 3D rendering. Change the light's\nrotation at run time to move the sun; the sky follows on the next frame. With no\ndirectional light the atmosphere uses `fallbackSunDirection` with a white sun of\nstrength 1.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "text",
-        "text": "You can also switch it from scripts and tools through the flat accessors\n`Environment3D.atmosphereEnabled` and `Environment3D.atmosphereIntensity`.",
-        "level": 0,
-        "links": []
-      },
-      {
-        "kind": "heading",
-        "text": "What You See",
-        "level": 2,
-        "links": []
-      },
-      {
-        "kind": "text",
-  {
     "id": "StudioAudioMixer",
     "title": "Mix game audio in Ada Studio",
     "section": "Editor",
@@ -9933,6 +9888,62 @@
       }
     ]
   },
+  {
+    "id": "Atmosphere",
+    "title": "Atmosphere",
+    "section": "AdaEngine",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/3D/Atmosphere.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Give a 3D camera a physically based sky. The atmosphere scatters the sun's light\nthe way air does, so the sky turns from blue at noon to orange near the horizon\nand dark at night, the sun appears as a disc that the air reddens, and distant\ngeometry fades into haze.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The atmosphere is part of a camera's `Environment3D` and is off by default. A\ncamera that leaves it off draws and stores nothing for it, and its image is\nunchanged. The engine still compiles the four small table shaders once at startup\nand keeps a few small constant buffers, whether or not any camera uses them.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Turn It On",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The sky is driven by the scene's primary directional light, so a scene needs a\n`DirectionalLightComponent` as well as the camera setting. A directional light\nshines along its local +Z axis. Rotating the light about X therefore moves the\nsun through the sky: with the rotation below the sun sits 10 degrees above the\nhorizon.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "let camera = Camera(renderTarget: target)   // the texture or window the camera draws to\n\nvar environment = Environment3D()\nenvironment.atmosphere = Atmosphere3D(isEnabled: true)\n\napp.main.spawn(\n    \"Camera\",\n    bundle: Camera3D(camera: camera, transform: Transform(position: [0, 2, 0]), environment: environment)\n)\n\napp.main.spawn(\"Sun\") {\n    DirectionalLightComponent(radiance: [1, 0.95, 0.85], intensity: 3, castShadows: true)\n    Transform(rotation: Quat(axis: Vector3(1, 0, 0), angle: .pi - 0.17))\n}",
+        "language": "swift",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`Core3DPlugin` must be installed, as it is for any 3D rendering. Change the light's\nrotation at run time to move the sun; the sky follows on the next frame. With no\ndirectional light the atmosphere uses `fallbackSunDirection` with a white sun of\nstrength 1.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "You can also switch it from scripts and tools through the flat accessors\n`Environment3D.atmosphereEnabled` and `Environment3D.atmosphereIntensity`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "What You See",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
         "text": "• **Sky.** An enabled atmosphere replaces the gradient and the equirectangular\n  sky texture as the visible sky, whatever the `skybox` settings say.\n• **Sun disc.** Drawn analytically at the sun's direction, reddened by the air in\n  front of it and slightly darker toward its edge. `sunDiscScale` sets its size\n  (`0` hides it) and `sunDiscIntensity` its brightness. The disc is 100 times as\n  bright as the sun's illuminance before `sunDiscIntensity` scales it, so lower the\n  value if bloom is too strong.\n• **Stars.** If the skybox starfield is enabled, stars begin to fade in when the sun\n  is about 6 degrees above the horizon, are fully visible once it is about 9 degrees\n  below it, and are dimmed by the air in front of them.\n• **Aerial perspective.** Geometry gains the light scattered along the view ray, so\n  far objects turn hazy and bluish, and the light of the surface itself is dimmed\n  and reddened per color channel. `aerialPerspectiveScale` sets how strong the\n  haze is (`0` removes it) and `aerialPerspectiveMaxDistance` how far, in meters,\n  the effect is computed. Haze is applied before height fog.\n• **Reflections.** Surfaces without image-based lighting reflect the sky. The\n  reflection is blurred by roughness, so a rough metal sphere shows a soft sky and\n  a smooth one shows the horizon. The sun disc is left out of reflections;\n  the light's own specular highlight covers it.",
         "level": 0,
         "links": []
@@ -15283,7 +15294,7 @@
       },
       {
         "kind": "text",
-        "text": "Open **Settings → Project → AdaScript Libraries**, enter `owner/repository` or its\n`https://github.com/owner/repository` URL, enter a tag or commit, and select **Install / Update**.\nRebuild or restart Play to activate the installed code.",
+        "text": "On desktop, open **Project > Project Dependencies**. Under **AdaScript Libraries**, enter `owner/repository` or its\n`https://github.com/owner/repository` URL, enter a tag or commit, and select **Install / Update**.\nRebuild or restart Play to activate the installed code.",
         "level": 0,
         "links": []
       },
@@ -15302,6 +15313,24 @@
       {
         "kind": "text",
         "text": "Calling `remainingHealth(100, 25)` returns `75`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Browse installed sources",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Switch the desktop Project Navigator to **Files** and expand **Dependencies**.\nOpen `example.gameplay > Sources > Health.ada` to read the function in the code editor.\nThe branch shows the libraries your project uses, including libraries installed for another library.\nTheir sources open read-only because the project uses a pinned version.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If a library shows **Restore needed**, open **Project Dependencies** from the row's context menu\nand choose **Restore Locked Libraries**. The tree refreshes when Studio installs, updates, restores,\nor removes a library. If you brought in a lock file or sources from another checkout, choose\n**Project > Refresh Files** to update the view.",
         "level": 0,
         "links": []
       },

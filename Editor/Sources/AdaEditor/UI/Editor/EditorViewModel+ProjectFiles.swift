@@ -11,6 +11,10 @@ extension EditorViewModel {
     func openProjectItem(_ item: EditorProjectSidebarViewModel.Item, preparedDocument: EditorWorkbenchDocument?) {
         let stall = PerformanceStallProbe.begin()
         defer { PerformanceStallProbe.end("Studio.OpenFile", since: stall) }
+        if item.dependency != nil {
+            openProjectDependency(id: item.id)
+            return
+        }
         if item.isFolder {
             projectSidebar.select(item)
             projectSidebar.toggleFolder(item)
@@ -166,7 +170,10 @@ extension EditorViewModel {
     }
 
     func fileURL(for item: EditorProjectSidebarViewModel.Item) -> URL? {
-        Self.absoluteFilePath(from: item.id)
+        guard item.dependency == nil else {
+            return nil
+        }
+        return Self.absoluteFilePath(from: item.id)
             .map {
                 URL(fileURLWithPath: $0, isDirectory: item.isFolder)
             }
@@ -201,6 +208,10 @@ extension EditorViewModel {
         }
 
         let assetsURL = Self.assetsDirectoryURL(for: projectURL, fileManager: fileManager)
+        guard !EditorProjectDependenciesTree.containsStorage(assetsURL, in: projectURL) else {
+            appendOutput(L10n.tr("Read-only library source"))
+            return
+        }
         do {
             try fileManager.createDirectory(at: assetsURL, withIntermediateDirectories: true)
             var shader: URL?
@@ -269,7 +280,7 @@ extension EditorViewModel {
     }
 
     func openProjectItemAsRaw(_ item: EditorProjectSidebarViewModel.Item) {
-        guard !item.isFolder else {
+        guard !item.isFolder, item.dependency == nil else {
             return
         }
 
