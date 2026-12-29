@@ -329,6 +329,8 @@ jobs:
               or . == "Editor/Sources/AdaEditor/Tooling/EditorAdaScriptLint.swift")
           ' "$paths" >/dev/null; then
             recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--filter","EditorDistributionTests|EditorAdaScriptLintTests"]')
+          elif jq -e 'index("Editor/Sources/AdaEditor/UI/Editor/EditorAppleDestinationMenu.swift") != null' "$paths" >/dev/null; then
+            recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","EditorAppleDestinationTests"]')
           fi
           if [[ "$IPAD_VALIDATION" == true ]]; then
             recipes+=(--platform-command '["env","ADAENGINE_SKIP_SWIFTLINT=1","bash","script/shader_graph_apple_validation.sh","ipad-simulator",".build-tools/contribution/external-assets-ipad"]')

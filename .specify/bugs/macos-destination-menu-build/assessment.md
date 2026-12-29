@@ -1,0 +1,13 @@
+# macOS Studio destination menu build failure
+
+- **Result**: in-contract
+- **Verdict**: valid
+- **Severity**: high
+
+The Ada Studio 1.2.0 standalone archive from commit `cb15ecc56` fails while compiling AdaEditor on macOS with Xcode 26.6. Swift reports `invalid redeclaration of 'chrome'` in `EditorAppleDestinationMenu.body`.
+
+Archive the `AdaEditor-Standalone` scheme in Release with `ARCHS=arm64` and the pinned AdaMCP dependency. The destination menu should compile with enough room for the pinned actions when the device list scrolls.
+
+Commit `ba9b06bdd` declared two values for the same height. The menu shows three common actions and three additional actions when Android destinations are available. Android recovery adds one more row. Keep the existing calculation that matches those actions and remove the duplicate. Re-run the macOS standalone archive to verify the compiler regression.
+
+The hosted contributor job requires a runtime recipe for this path. Register the existing Apple destination tests for changes to this menu.
