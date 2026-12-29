@@ -121,6 +121,7 @@ actor EditorAdaScriptNativeExporter {
             }
             let native = stage.appendingPathComponent("Sources/GameplayNative", isDirectory: true)
             let archive = native.appendingPathComponent("libada_game.a")
+            let compilerEnvironment = try await hostCompilerEnvironment(options.buildEnvironment, at: stage, log: log)
             #if os(Windows)
             let hostCompiler = options.gravityRoot.appendingPathComponent("gravity.exe")
             guard FileManager.default.isExecutableFile(atPath: hostCompiler.path) else {
@@ -128,7 +129,7 @@ actor EditorAdaScriptNativeExporter {
             }
             #else
             if !FileManager.default.isExecutableFile(atPath: options.gravityRoot.appendingPathComponent("gravity").path) {
-                try await run("/usr/bin/make", ["-j4"], at: options.gravityRoot, environment: options.buildEnvironment, log: log)
+                try await run("/usr/bin/make", ["-j4"], at: options.gravityRoot, environment: compilerEnvironment, log: log)
             }
             #endif
             let tool = options.gravityRoot.appendingPathComponent("tools/aot_build.py")
@@ -138,7 +139,7 @@ actor EditorAdaScriptNativeExporter {
                 EditorHostTools.executable("python3", windowsName: "python.exe"),
                 [tool.path] + inputPaths + ["--module", "ada_game", "--output", native.appendingPathComponent("ada_game.c").path, "--gravity", hostCompiler.path],
                 at: stage,
-                environment: options.buildEnvironment,
+                environment: compilerEnvironment,
                 log: log
             )
             let inspection = stage.appendingPathComponent("ada_game-inspection.dll")
@@ -146,7 +147,7 @@ actor EditorAdaScriptNativeExporter {
                 EditorHostTools.executable("clang"),
                 ["-std=c11", "-shared", native.appendingPathComponent("ada_game.c").path, "-I", native.path, "-Wl,/EXPORT:ada_game_get_module", "-o", inspection.path],
                 at: stage,
-                environment: options.buildEnvironment,
+                environment: compilerEnvironment,
                 log: log
             )
             #else
@@ -154,7 +155,7 @@ actor EditorAdaScriptNativeExporter {
                 "/usr/bin/python3",
                 [tool.path] + inputPaths + ["--module", "ada_game", "--output", archive.path],
                 at: stage,
-                environment: options.buildEnvironment,
+                environment: compilerEnvironment,
                 log: log
             )
             let inspection = stage.appendingPathComponent("libada_game-inspection.dylib")
@@ -162,7 +163,7 @@ actor EditorAdaScriptNativeExporter {
                 "/usr/bin/clang",
                 ["-std=c11", "-dynamiclib", native.appendingPathComponent("ada_game.c").path, "-I", native.path, "-o", inspection.path],
                 at: stage,
-                environment: options.buildEnvironment,
+                environment: compilerEnvironment,
                 log: log
             )
             #endif
@@ -354,17 +355,43 @@ actor EditorAdaScriptNativeExporter {
         try plugin.validateBindings()
     }
 
+    private func hostCompilerEnvironment(
+        _ environment: [String: String],
+        at directory: URL,
+        log: @Sendable @escaping (EditorProcessOutputEvent) async -> Void
+    ) async throws -> [String: String] {
+        #if os(macOS)
+            if EditorHostTools.mergedEnvironment(environment)["SDKROOT"]?.isEmpty != false {
+                let result = try await run(
+                    "/usr/bin/xcrun",
+                    ["--sdk", "macosx", "--show-sdk-path"],
+                    at: directory,
+                    environment: environment,
+                    log: log
+                )
+                let sdk = result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !sdk.isEmpty else { throw EditorPreviewBuildFailure(message: "Xcode did not report a macOS SDK path.") }
+                var resolved = environment
+                resolved["SDKROOT"] = sdk
+                return resolved
+            }
+        #endif
+        return environment
+    }
+
+    @discardableResult
     private func run(
         _ executable: String,
         _ arguments: [String],
         at directory: URL,
         environment: [String: String] = [:],
         log: @Sendable @escaping (EditorProcessOutputEvent) async -> Void
-    ) async throws {
+    ) async throws -> EditorProcessResult {
         try Task.checkCancellation()
         let result = await runner.run(EditorProcessCommand(executablePath: executable, arguments: arguments, workingDirectory: directory, environment: environment), output: log)
         try Task.checkCancellation()
         guard result.succeeded else { throw EditorPreviewBuildFailure(message: result.combinedOutput) }
+        return result
     }
 
     private static func rejectLegacyShaders(in directory: URL) throws {
@@ -951,7 +978,8 @@ actor EditorAdaScriptNativeExporter {
             ENGINE_ROOT="${ADAENGINE_PACKAGE_PATH:-${ADA_STUDIO_SDK:+$ADA_STUDIO_SDK/AdaEngine}}"
             : "${ENGINE_ROOT:?Set ADAENGINE_PACKAGE_PATH or ADA_STUDIO_SDK to an installed build SDK.}"
             exec /usr/bin/python3 "$ENGINE_ROOT/Tools/Android/android.py" run \
-              --package "$ANDROID_EXPORT_ROOT" --product AdaNativeGame --application-id \(shellQuote(options.androidApplicationID)) \(openXR.arguments.joined(separator: " ")) \(nativeExtensions ? "--native-extensions" : "") "$@"
+              --package "$ANDROID_EXPORT_ROOT" --product AdaNativeGame --application-id \(shellQuote(options.androidApplicationID)) \
+              \(openXR.arguments.joined(separator: " ")) \(nativeExtensions ? "--native-extensions" : "") "$@"
             """
         }
         return """

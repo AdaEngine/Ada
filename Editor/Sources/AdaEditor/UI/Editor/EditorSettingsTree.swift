@@ -5,6 +5,7 @@ enum EditorSettingsPage {
     static let openXR = "OpenXR"
     static let language = "LANGUAGE"
     static let runtimeEntry = "RUNTIME ENTRY"
+    static let nativeExtensions = "Native Extensions"
     static let movieMaker = "MOVIE MAKER"
     static let editorDisplay = "EDITOR DISPLAY"
     static let graphics = "GRAPHICS"
@@ -15,8 +16,12 @@ enum EditorSettingsPage {
     static let imageGeneration = "IMAGE GENERATION"
 
     @MainActor static func title(_ page: String) -> String {
-        if page == openXR { return openXR }
-        if page == movieMaker { return L10n.tr("Movie Maker") }
+        if page == openXR {
+            return openXR
+        }
+        if page == movieMaker {
+            return L10n.tr("Movie Maker")
+        }
         if page == studioCLI {
             return L10n.tr("Ada Studio CLI")
         }
@@ -58,6 +63,9 @@ extension EditorSettingsWindowViewModel {
             if EditorStudioToolsPlatform.current != nil { pages.append(EditorSettingsPage.studioTools) }
             if isAdaScriptProject {
                 pages += [EditorSettingsPage.runtimeEntry, "TYPE CHECKING", "RUNTIME PROFILE", "FEATURE PLUGINS"]
+                #if (os(Windows) && arch(x86_64)) || (os(Linux) && arch(x86_64)) || os(macOS)
+                    if editorViewModel?.projectURL != nil { pages.append(EditorSettingsPage.nativeExtensions) }
+                #endif
                 if isRuntimePluginEnabled(.physics2D) {
                     pages.append("PHYSICS 2D")
                 }
