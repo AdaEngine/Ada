@@ -42,9 +42,14 @@ jobs:
         os: [macos-26, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: AdaEngine
     steps:
       - uses: actions/checkout@v4
         with:
+          # AdaMCP expects the local engine package identity AdaEngine.
+          path: AdaEngine
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -52,10 +57,10 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.12'
-          cache-dependency-path: Editor/scripts/studio-install/go.sum
+          cache-dependency-path: AdaEngine/Editor/scripts/studio-install/go.sum
       - name: Set up Swift on Ubuntu
         if: runner.os == 'Linux'
-        uses: ./.github/actions/setup-ubuntu-swift
+        uses: ./AdaEngine/.github/actions/setup-ubuntu-swift
       - name: Select Xcode
         if: runner.os == 'macOS'
         run: printf 'DEVELOPER_DIR=/Applications/Xcode_26.6.app\n' >> "$GITHUB_ENV"
@@ -84,9 +89,9 @@ jobs:
         with:
           name: AdaStudio-${{ matrix.os }}
           path: |
-            dist/*.zip
-            dist/*.tar.gz
-            dist/*.sha256
+            AdaEngine/dist/*.zip
+            AdaEngine/dist/*.tar.gz
+            AdaEngine/dist/*.sha256
           if-no-files-found: error
           compression-level: 0
 
