@@ -277,7 +277,7 @@ struct EditorNativeExtensionsSettingsView: View {
                    old.enabled && old.fingerprint != candidate.record.fingerprint {
                     request(.replace(candidate))
                 } else {
-                    try EditorNativeExtensions.install(candidate, in: project)
+                    try EditorNativeExtensions.install(candidate, in: project, platform: platform)
                 }
             }
         }

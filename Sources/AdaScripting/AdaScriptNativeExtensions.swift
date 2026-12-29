@@ -3,7 +3,10 @@ import AdaScriptCompilerCore
 import CAdaNativeExtension
 #endif
 #if os(Android)
+import Android
 import Crypto
+#elseif os(Linux)
+import Glibc
 #endif
 import Foundation
 import Gravity

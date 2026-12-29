@@ -1,6 +1,9 @@
 import Foundation
 import Synchronization
 import miniaudio
+#if os(Android)
+import Android
+#endif
 
 /// Owns the live graph. The mutex only protects control-side edits. The audio
 /// thread reads atomics and miniaudio's graph, never the control-side state.
@@ -177,8 +180,8 @@ final class MiniAudioMixer: @unchecked Sendable {
     private func control(_ settings: AudioMixerConfiguration.Settings) -> MiniAudioBus.Control {
         let rate = Float(ma_engine_get_sample_rate(owner.enginePtr))
         let cutoff = settings.isLowPassEnabled ? settings.lowPassCutoffHz : nil
-        let coefficient = cutoff.map { 1 - exp(-2 * .pi * $0 / rate) } ?? 1
-        let gain: Float = settings.isMuted ? 0 : pow(10, settings.gainDecibels / 20)
+        let coefficient = cutoff.map { 1 - expf(-2 * .pi * $0 / rate) } ?? 1
+        let gain: Float = settings.isMuted ? 0 : powf(10, settings.gainDecibels / 20)
         return .init(gain: gain, coefficient: coefficient)
     }
 }

@@ -37,7 +37,15 @@ final class WindowPlaySession {
         var environment = ProcessInfo.processInfo.environment
         environment[EditorLocalization.playerLanguageEnvironmentKey] = EditorLocalization.shared.language.rawValue
         let snapshot = EditorNativeExtensions.snapshotDirectory(for: session)
-        let payload = try EditorNativeExtensions.payload(in: project, needsApproval: true)
+        let payload: EditorNativeExtensions.Payload
+        if let target = EditorNativeExtensions.Platform.current {
+            payload = try EditorNativeExtensions.payload(in: project, needsApproval: true, platform: target)
+        } else {
+            guard try !EditorNativeExtensions.hasEnabled(in: project) else {
+                throw EditorNativeExtensions.Failure.unsupported
+            }
+            payload = .init(entries: [], managedIDs: [])
+        }
         let selection = payload.entries.isEmpty ? "empty" : "snapshot"
         let arguments = ["--ada-window-player", session.uuidString, project.path, selection]
         #if os(macOS)

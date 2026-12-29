@@ -94,6 +94,7 @@ int ada_extension_validate_elf(const uint8_t *bytes, size_t size, uint32_t targe
     if (target != ADA_EXTENSION_TARGET_LINUX_X64 && target != ADA_EXTENSION_TARGET_ANDROID_ARM64) return 0;
     const bool android = target == ADA_EXTENSION_TARGET_ANDROID_ARM64;
     if (!bytes || size < 64 || memcmp(bytes, "\x7f" "ELF\x02\x01\x01", 7) ||
+        (bytes[7] != 0 && (android || bytes[7] != 3)) || /* System V, or GNU on Linux. */
         le(bytes + 16, 2) != 3 || le(bytes + 18, 2) != (android ? 183u : 62u) ||
         le(bytes + 54, 2) != 56 || le(bytes + 58, 2) != 64) return 0;
     AdaELF elf = {bytes, size, le(bytes + 40, 8), (uint16_t)le(bytes + 60, 2)};

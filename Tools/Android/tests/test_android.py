@@ -89,6 +89,9 @@ class AndroidPackagingTests(unittest.TestCase):
                 android.stage_extension_libraries(project, output, "arm64-v8a")
             with self.assertRaisesRegex(android.AndroidError, "arm64-v8a"):
                 android.stage_extension_libraries(project, output, "x86_64")
+            (install / "inventory.json").unlink()
+            with self.assertRaisesRegex(android.AndroidError, "inventory"):
+                android.stage_extension_libraries(project, output, "arm64-v8a")
 
     def test_build_requires_explicit_external_package(self):
         for command in ("build", "run"):

@@ -1,4 +1,4 @@
-#if os(Windows) && arch(x86_64)
+#if (os(Windows) || os(Linux)) && arch(x86_64)
 @testable import AdaEditor
 import AdaScripting
 import Foundation
@@ -36,7 +36,7 @@ struct EditorNativeExtensionTests {
             _ = try EditorNativeExtensions.payload(in: copied, needsApproval: true)
         }
         let library = project.appendingPathComponent("extensions/\(record.id)/\(record.library)")
-        try Data("damaged DLL".utf8).write(to: library)
+        try Data("damaged native library".utf8).write(to: library)
         #expect(throws: EditorNativeExtensions.Failure.self) {
             _ = try EditorNativeExtensions.payload(in: project, needsApproval: true)
         }
@@ -46,6 +46,7 @@ struct EditorNativeExtensionTests {
         #expect(try EditorNativeExtensions.receipts(in: project).isEmpty)
     }
 
+    #if os(Windows)
     @MainActor
     @Test(.enabled(if: ProcessInfo.processInfo.environment["ADA_NATIVE_EXTENSION_FIXTURES"] != nil))
     func configuredStoreZIPPinsItsLocalDependencyAndPortableValues() throws {
@@ -116,5 +117,6 @@ struct EditorNativeExtensionTests {
         let reinstalled = try #require(try EditorNativeExtensions.receipts(in: project).first)
         #expect(!EditorNativeExtensions.isApproved(reinstalled, in: project))
     }
+    #endif
 }
 #endif
