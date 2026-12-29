@@ -25,6 +25,12 @@ This inventory was originally recorded on **2026-10-04** and subsequently mainta
 - In SwiftPM workspaces, **Targets** uses package target paths and source
   membership, including custom source directories. **Files** shows the full
   project tree. Refresh Project Files also refreshes the SwiftPM description.
+- Desktop **Files** adds a **Dependencies** branch for the AdaScript libraries
+  reachable from the project's lock. These rows use stable package and source
+  identities and open sources read-only. Keep them out of authored file lookup,
+  asset discovery and mutation destinations. Successful library operations and
+  **Project > Refresh Files** refresh the branch. Open **Project Dependencies**
+  to restore missing managed sources.
 - Source highlighting and semantic position conversion use `EditorSourceLines`
   so Windows CRLF counts as one newline, matching TextEditor's normalized text.
   Live text selections are kept outside the observed document array; command

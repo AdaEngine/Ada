@@ -203,6 +203,9 @@ extension EditorWorkbenchViewModel {
 
     @discardableResult
     func saveTextDocument(id documentID: String) -> Bool {
+        guard !EditorProjectDependenciesTree.ownsDocument(documentID) else {
+            return false
+        }
         let previousContent = textDocument(id: documentID)?.lastSavedContent
         var didSave = false
         updateTextDocument(id: documentID) { document in

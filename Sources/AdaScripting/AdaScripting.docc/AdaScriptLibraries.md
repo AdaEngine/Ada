@@ -42,7 +42,7 @@ can differ. The manifest's version describes the release; the resolved commit pi
 
 ## Install and use
 
-Open **Settings → Project → AdaScript Libraries**, enter `owner/repository` or its
+On desktop, open **Project > Project Dependencies**. Under **AdaScript Libraries**, enter `owner/repository` or its
 `https://github.com/owner/repository` URL, enter a tag or commit, and select **Install / Update**.
 Rebuild or restart Play to activate the installed code.
 
@@ -53,6 +53,18 @@ import { remainingHealth } from "@example.gameplay/Sources/Health";
 ```
 
 Calling `remainingHealth(100, 25)` returns `75`.
+
+## Browse installed sources
+
+Switch the desktop Project Navigator to **Files** and expand **Dependencies**.
+Open `example.gameplay > Sources > Health.ada` to read the function in the code editor.
+The branch shows the libraries your project uses, including libraries installed for another library.
+Their sources open read-only because the project uses a pinned version.
+
+If a library shows **Restore needed**, open **Project Dependencies** from the row's context menu
+and choose **Restore Locked Libraries**. The tree refreshes when Studio installs, updates, restores,
+or removes a library. If you brought in a lock file or sources from another checkout, choose
+**Project > Refresh Files** to update the view.
 
 Imports inside a library can use relative paths such as `./Shared/Math`, or the same `@id/path`
 form for another library. Extensions are optional in imports. Library paths are exposed as
