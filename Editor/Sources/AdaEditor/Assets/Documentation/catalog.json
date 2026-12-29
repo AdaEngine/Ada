@@ -670,6 +670,12 @@
       },
       {
         "kind": "text",
+        "text": "In desktop Studio, drag across a line in **Problems** or **Build Output** and\npress **Ctrl+C** on Windows or Linux, or **Command+C** on macOS, to copy the\nhighlighted text. Use the copy button on the right to copy every line in the\ncurrent panel, including lines outside the visible area.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
         "text": "Use **Run Destination** beside **Play** to choose where the current build runs.\nOn a phone or tablet, open an AdaScript sample, choose **This device**, and tap\n**Play** to open its local preview. In Studio Web, select **This browser** and\nchoose **Run**. For connected devices, simulators, and setup instructions, see\nBuild & Export.",
         "level": 0,
         "links": [

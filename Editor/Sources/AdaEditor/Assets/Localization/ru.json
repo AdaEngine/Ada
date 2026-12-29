@@ -1354,6 +1354,8 @@
   "Conversation": "Беседа",
   "Copied": "Скопировано",
   "Copy": "Скопировать",
+  "Copy All Build Output": "Скопировать весь вывод сборки",
+  "Copy All Problems": "Скопировать все проблемы",
   "Copy Absolute Path": "Скопировать полный путь",
   "Copy Article": "Скопировать статью",
   "Copy Code": "Скопировать код",

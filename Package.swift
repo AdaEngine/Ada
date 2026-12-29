@@ -70,12 +70,15 @@ let isSAGAD3D12Enabled = false
 let isSAGAMetalNativePassEnabled = isSAGAMetalEnabled
 
 // Local compiler development can override the checked-in, patched AdaScript runtime.
-let gravityDevelopmentPath = ProcessInfo.processInfo.environment["ADAENGINE_GRAVITY_PACKAGE_PATH"]
+let gravityDevelopmentPath = ProcessInfo.processInfo.environment["ADAENGINE_GRAVITY_PACKAGE_PATH"].flatMap {
+    $0.isEmpty ? nil : $0
+}
 let madoDevelopmentPath = ProcessInfo.processInfo.environment["ADAENGINE_MADO_PACKAGE_PATH"]
 let madoWindowPlatforms: [Platform] = [.windows, .linux, .android, .wasi]
-let gravityAOTDependencies: [Target.Dependency] = [
-    .product(name: "GravityAOT", package: "gravity-lang")
-]
+
+func gravityTarget(_ name: String) -> Target.Dependency {
+    gravityDevelopmentPath == nil ? .target(name: name) : .product(name: name, package: "gravity-lang")
+}
 
 #if canImport(Darwin)
 import Darwin.C
@@ -112,6 +115,7 @@ var products: [Product] = [
     .library(name: "AdaSpineRuntime", targets: ["AdaSpineRuntime"]),
     .library(name: "AdaNavigation", targets: ["AdaNavigation"]),
     .library(name: "AdaNavigationBaking", targets: ["AdaNavigationBaking"]),
+    .library(name: "AdaStudioCore", targets: ["AdaStudioCore"]),
     .library(name: "AdaSpine", targets: ["AdaSpine"]),
     .library(name: "CAndroid", targets: ["CAndroid"]),
     .executable(name: "AdaWebPlayer", targets: ["AdaWebPlayer"]),
@@ -558,8 +562,9 @@ var targets: [Target] = [
             "AdaTilemap",
             "AdaScene",
             "AdaUI",
-            .product(name: "Gravity", package: "gravity-lang")
-        ] + gravityAOTDependencies,
+            gravityTarget("Gravity"),
+            gravityTarget("GravityAOT")
+        ],
         swiftSettings: swiftSettings
     ),
     .adaTarget(
@@ -843,7 +848,7 @@ targets.append(
     .executableTarget(
         name: "AdaWebPlayer",
         dependencies: [
-            .product(name: "AdaStudioCore", package: "StudioCore"),
+            "AdaStudioCore",
             "AdaEngine", "AdaScriptCompilerCore", "AdaAssets", "AdaScripting", "AdaA2UI", "AdaUIDescription",
             .product(name: "Yams", package: "Yams"),
             "AdaMultiplayer",
@@ -1356,7 +1361,7 @@ if isECSBenchmarkEnabled {
 targets += [
     .testTarget(
         name: "AdaEngineTests",
-        dependencies: ["AdaEngine", "AdaNavigationBaking", "AdaScriptAOTFixture", .product(name: "GravityAOT", package: "gravity-lang")],
+        dependencies: ["AdaEngine", "AdaNavigationBaking", "AdaScriptAOTFixture", gravityTarget("GravityAOT")],
         exclude: ["Fixtures"],
     ),
     .testTarget(
@@ -1532,19 +1537,49 @@ let package = Package(
 if let gravityDevelopmentPath {
     package.dependencies.append(.package(name: "gravity-lang", path: gravityDevelopmentPath))
 } else {
-    package.dependencies.append(.package(name: "gravity-lang", path: "Sources/gravity-lang"))
+    // Source-control consumers cannot resolve local package dependencies.
+    // Build the patched AdaScript sources from this checkout as engine targets.
+    package.products += [
+        .library(name: "GravityAOT", targets: ["GravityAOT"]),
+        .library(name: "CGravity", targets: ["CGravity"]),
+    ]
+    package.targets += [
+        .target(
+            name: "CGravity",
+            path: "Sources/gravity-lang/src",
+            exclude: ["cli"],
+            publicHeadersPath: ".",
+            // Keep the glibc APIs available under the engine's C17 language mode.
+            cSettings: [.define("_DEFAULT_SOURCE", .when(platforms: [.linux]))]
+        ),
+        .target(name: "GravityAOT", dependencies: ["CGravity"], path: "Sources/gravity-lang/binding/GravityAOT"),
+        .target(name: "Gravity", dependencies: ["CGravity", "GravitySwiftMacros"], path: "Sources/gravity-lang/binding/GravitySwift"),
+        .macro(
+            name: "GravitySwiftMacros",
+            dependencies: [
+                .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
+                .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
+            ],
+            path: "Sources/gravity-lang/binding/GravitySwiftMacros"
+        ),
+    ]
 }
 
 package.targets.append(.target(
+    name: "AdaStudioCore",
+    dependencies: [.product(name: "Yams", package: "Yams"), .product(name: "ZLib", package: "zlib")],
+    path: "Editor/StudioCore/Sources/AdaStudioCore"
+))
+
+package.targets.append(.target(
     name: "AdaScriptAOTFixture",
-    dependencies: [.product(name: "CGravity", package: "gravity-lang")],
+    dependencies: [gravityTarget("CGravity")],
     path: "Tests/AdaScriptAOTFixture",
     exclude: ["Movement.ada", "HostAdapters.ada", "Async.ada", "Navigation.ada", "ShaderGraph.ada", "SwiftInterfaces.ada", "QuerySlots.ada"],
     publicHeadersPath: "include"
 ))
 
 package.dependencies += [
-    .package(path: "Editor/StudioCore"),
     // The supported WASI SDK traps in _swift_stdlib_immortalize with Swift Collections 1.7.6.
     isWebExportEnabled
         ? .package(url: "https://github.com/apple/swift-collections", exact: "1.4.1")

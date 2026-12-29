@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio output selection</title>
+<style>
+  @font-face { font-family: Studio; src: url('../../Editor/Sources/AdaEditor/Assets/Fonts/GoogleSans-Medium.ttf'); }
+  @font-face { font-family: Symbols; src: url('../../Editor/Sources/AdaEditor/Assets/Fonts/MaterialSymbolsRounded-Regular.ttf'); }
+  * { box-sizing: border-box; }
+  body { margin: 20px; background: #1e1f22; color: #dfe1e5; font: 13px Studio, sans-serif; }
+  section { max-width: 760px; margin: 0 auto 16px; border: 1px solid #42464e; border-radius: 6px; overflow: hidden; background: #18191d; }
+  nav { padding: 5px 8px; display: flex; gap: 8px; background: #27292e; }
+  nav span, .command { padding: 4px 9px; color: #8b919b; border: 1px solid #42464e; border-radius: 5px; }
+  nav .active { background: #18191d; border-color: #3574f0; color: #dfe1e5; }
+  .panel { display: flex; min-height: 112px; }
+  .lines { min-width: 0; flex: 1; padding: 10px 12px; overflow-x: auto; }
+  .row { margin: 3px 0 6px; white-space: pre; }
+  .error { color: #f05c63; }
+  mark, ::selection { background: #2857a8; color: #e6edff; }
+  aside { width: 38px; padding: 8px 5px; background: #27292e; }
+  button { font: 16px Symbols; width: 28px; height: 28px; border: 0; border-radius: 5px; background: transparent; color: #8b919b; cursor: pointer; }
+  button:hover, button:focus-visible { background: #18191d; color: #dfe1e5; }
+  .command { display: inline-block; color: #dfe1e5; margin-bottom: 8px; }
+  .title { margin: 2px 0 6px; font-size: 12px; }
+</style>
+<section aria-label="Problems">
+  <nav><span>Output</span><span class="active">Problems</span><span>Build</span><span>Tests</span></nav>
+  <div class="panel">
+    <div class="lines">
+      <div class="row error">ERROR Sources/Game.swift:17:9 <mark>cannot find 'playerSpeed' in scope</mark></div>
+      <div class="row">WARNING Sources/Game.swift:31:5 value 'score' was never used</div>
+    </div>
+    <aside><button title="Copy All Problems" aria-label="Copy All Problems">&#xe14d;</button></aside>
+  </div>
+</section>
+<section aria-label="Build Output">
+  <nav><span>Output</span><span>Problems</span><span class="active">Build</span><span>Tests</span></nav>
+  <div class="panel">
+    <div class="lines">
+      <span class="command">Build All</span>
+      <div class="title">Build Output</div>
+      <div class="row">Building for debugging...</div>
+      <div class="row error">Sources/Game.swift:17:9: <mark>error: cannot find 'playerSpeed' in scope</mark></div>
+    </div>
+    <aside>
+      <button title="Copy All Build Output" aria-label="Copy All Build Output">&#xe14d;</button>
+      <button title="Scroll to Top" aria-label="Scroll to Top">&#xe25a;</button>
+      <button title="Scroll to Bottom" aria-label="Scroll to Bottom">&#xe258;</button>
+      <button title="Clear" aria-label="Clear">&#xe872;</button>
+    </aside>
+  </div>
+</section>
+</html>

@@ -146,6 +146,7 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
     // extent over thousands of rows. Round only when publishing a frame.
     private var rowOffsets: [Double] = [0]
     private var totalRowHeight: Double?
+    private var measuredIntrinsicWidth: Float?
 
     private var rowSpacing: Float {
         spacing ?? 8
@@ -245,6 +246,13 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
         let width: Float
         if let proposedWidth = proposal.width, proposedWidth.isFinite {
             width = proposedWidth
+        } else if proposal.width == nil, nearestScrollView()?.axis.contains(.horizontal) == true {
+            // Horizontal scrolling needs the ideal row width before placement.
+            if nodes.isEmpty && !items.isEmpty {
+                rebuildVisibleRows(in: visibleRange(), updateExistingRows: false, isViewportUpdate: true)
+            }
+            width = intrinsicRowWidth()
+            measuredIntrinsicWidth = width
         } else {
             width = nodes.reduce(0) { max($0, $1.frame.width) }
         }
@@ -315,12 +323,22 @@ final class LazyVStackNode<Data: RandomAccessCollection, ID: Hashable, Row: View
             )
         }
 
-        if didMeasureNewHeight {
+        var didMeasureNewWidth = false
+        if let measuredIntrinsicWidth {
+            let width = intrinsicRowWidth()
+            didMeasureNewWidth = width != measuredIntrinsicWidth
+            self.measuredIntrinsicWidth = width
+        }
+        if didMeasureNewHeight || didMeasureNewWidth {
             markNeedsLayout()
             owner?.containerView?.setNeedsLayout()
         }
 
         invalidateLayerIfNeeded()
+    }
+
+    private func intrinsicRowWidth() -> Float {
+        nodes.lazy.map { $0.sizeThatFits(.unspecified).width }.filter(\.isFinite).max() ?? 0
     }
 
     override func findNodeById(_ id: AnyHashable) -> ViewNode? {

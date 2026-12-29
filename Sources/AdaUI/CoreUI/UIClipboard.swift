@@ -115,6 +115,9 @@ public enum UIClipboard {
             if sequence != 0, GetClipboardOwner() == owner {
                 clipboardCopy = WindowsClipboardCopy(sequence: sequence, text: value)
             }
+        #elseif os(Linux)
+            fallbackString = value
+            UIWindowManager.shared?.writeClipboardText(value)
         #else
             fallbackString = value
         #endif
