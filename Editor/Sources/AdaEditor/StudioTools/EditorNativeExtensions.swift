@@ -125,7 +125,10 @@ enum EditorNativeExtensions {
 
         static let empty = Self(apis: [:])
         var isEmpty: Bool { apis.isEmpty }
+
+        #if os(Windows) || os(Linux)
         var modulePaths: Set<String> { Set(apis.keys.map { "Libraries/\($0)/\(AdaScriptNativeExtensionAPI.importFilename)" }) }
+        #endif
 
         func modules(attachingTo sources: [AdaScriptCompilerSource]) throws -> [AdaScriptCompilerSource] {
             let modules = try apis.keys.sorted().map { id in
@@ -147,6 +150,7 @@ enum EditorNativeExtensions {
             Declarations(apis: Dictionary(uniqueKeysWithValues: entries.map { ($0.record.id, $0.api) }))
         }
 
+        #if os(Windows) || os(Linux)
         func stage(in project: URL, mode: AdaScriptNativeExtensionSession.RunMode = .exported) throws -> [AdaScriptNativeExtensionSession.Package] {
             guard !entries.isEmpty else {
                 return []
@@ -160,6 +164,13 @@ enum EditorNativeExtensions {
             try save(entries.map { enabled($0.record) }, in: project)
             return try packages(in: project, mode: mode)
         }
+
+        private func enabled(_ record: Receipt) -> Receipt {
+            var record = record
+            record.enabled = true
+            return record
+        }
+        #endif
 
         func packages(in project: URL, mode: AdaScriptNativeExtensionSession.RunMode = .exported) throws -> [AdaScriptNativeExtensionSession.Package] {
             let root = try extensionRoot(project)
@@ -184,7 +195,9 @@ enum EditorNativeExtensions {
         }
 
         func stageAndroid(in project: URL, assets: URL) throws {
-            guard !entries.isEmpty else { return }
+            guard !entries.isEmpty else {
+                return
+            }
             let directory = project.appendingPathComponent("NativeExtensions/arm64-v8a", isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let inventory = try entries.map { entry in
@@ -197,19 +210,17 @@ enum EditorNativeExtensions {
                 }
                 guard let api = entry.files[entry.manifest.api] else { throw Failure.invalidPackage }
                 return AdaScriptNativeExtensionSession.InstalledPackage(
-                    id: entry.record.id, apiData: api, library: URL(fileURLWithPath: target.library).lastPathComponent,
-                    binaries: binaries, abi: UInt32(entry.manifest.abiVersion), settings: entry.record.settings ?? [:]
+                    id: entry.record.id,
+                    apiData: api,
+                    library: URL(fileURLWithPath: target.library).lastPathComponent,
+                    binaries: binaries,
+                    abi: UInt32(entry.manifest.abiVersion),
+                    settings: entry.record.settings ?? [:]
                 )
             }
             let data = try JSONEncoder().encode(inventory)
             try data.write(to: project.appendingPathComponent("NativeExtensions/inventory.json"), options: .withoutOverwriting)
             try data.write(to: assets.appendingPathComponent("native-extension-inventory.json"), options: .withoutOverwriting)
-        }
-
-        private func enabled(_ record: Receipt) -> Receipt {
-            var record = record
-            record.enabled = true
-            return record
         }
     }
 
@@ -367,8 +378,10 @@ enum EditorNativeExtensions {
         let manifest = try manifest(for: record, in: project)
         let sources = localSources(for: record.id, in: project, platform: platform).mapValues { URL(fileURLWithPath: $0) }
         return Configuration(
-            integers: manifest.integers, dependencies: try manifest.requiredTarget(platform).localDependencies ?? [],
-            values: retainedSettings(record.settings ?? [:], for: manifest), sources: sources
+            integers: manifest.integers,
+            dependencies: try manifest.requiredTarget(platform).localDependencies ?? [],
+            values: retainedSettings(record.settings ?? [:], for: manifest),
+            sources: sources
         )
     }
 
@@ -505,8 +518,12 @@ enum EditorNativeExtensions {
     }
 
     static func setEnabled(
-        _ enabled: Bool, record: Receipt, in project: URL, approveNew: Bool = false,
-        approvedFingerprint: String? = nil, platform: Platform = defaultPlatform
+        _ enabled: Bool,
+        record: Receipt,
+        in project: URL,
+        approveNew: Bool = false,
+        approvedFingerprint: String? = nil,
+        platform: Platform = defaultPlatform
     ) throws {
         let root = try extensionRoot(project)
         try EditorStudioPluginInstaller.withDirectoryLock(in: root) {
@@ -557,7 +574,9 @@ enum EditorNativeExtensions {
         let files = FileManager.default
         let names = try files.contentsOfDirectory(atPath: directory.path)
         let libraries = directory.appendingPathComponent("lib", isDirectory: true)
-        guard files.fileExists(atPath: libraries.path) else { return names }
+        guard files.fileExists(atPath: libraries.path) else {
+            return names
+        }
         return try names + files.contentsOfDirectory(atPath: libraries.path)
     }
 
@@ -645,7 +664,9 @@ enum EditorNativeExtensions {
 
     static func approvalFingerprint(_ package: Candidate, in project: URL, platform: Platform = defaultPlatform) throws -> String {
         let existing = try receipts(in: project).first { $0.id == package.record.id }
-        if let existing { return try replacementPayload(package, retaining: existing, in: project, platform: platform).record.fingerprint }
+        if let existing {
+            return try replacementPayload(package, retaining: existing, in: project, platform: platform).record.fingerprint
+        }
         return try resolveLocalDependencies(package, project: project, platform: platform).record.fingerprint
     }
 
@@ -753,15 +774,23 @@ enum EditorNativeExtensions {
                     let allowedDependencies = isEntry || platform == nil ? dependencyNames :
                         orderedDependencies.prefix(while: { $0 != path }).map { String($0.dropFirst(selected.folder.count)) }
                     guard AdaScriptNativeExtensionSession.validatesELF(
-                        content, target: selected, entryABI: isEntry ? UInt32(manifest.abiVersion) : 0,
-                        privateLibraries: allowedDependencies, filename: name
+                        content,
+                        target: selected,
+                        entryABI: isEntry ? UInt32(manifest.abiVersion) : 0,
+                        privateLibraries: allowedDependencies,
+                        filename: name
                     ) else { throw Failure.invalidBinary(path) }
                 }
             }
         }
         let record = Receipt(
-            id: manifest.id, name: manifest.name, version: manifest.version, library: library,
-            files: files.mapValues(digest), settings: settings, platform: platform
+            id: manifest.id,
+            name: manifest.name,
+            version: manifest.version,
+            library: library,
+            files: files.mapValues(digest),
+            settings: settings,
+            platform: platform
         )
         return Candidate(manifest: manifest, api: api, record: record, files: files)
     }
@@ -789,7 +818,9 @@ enum EditorNativeExtensions {
     }
 
     private static func validSourcePath(_ path: String?) -> Bool {
-        guard let path else { return true }
+        guard let path else {
+            return true
+        }
         let components = path.split(separator: "/", omittingEmptySubsequences: false)
         return path.utf8.count <= 240 && components.count <= 8 && components.allSatisfy { filename(String($0)) }
     }
@@ -805,9 +836,13 @@ enum EditorNativeExtensions {
     }
 
     private static func binary(_ path: String, platform: Platform) -> Bool {
-        guard path.hasPrefix(platform.folder) else { return false }
+        guard path.hasPrefix(platform.folder) else {
+            return false
+        }
         let name = String(path.dropFirst(platform.folder.count))
-        guard filename(name) else { return false }
+        guard filename(name) else {
+            return false
+        }
         if platform == .windowsX64 {
             let normalized = name.lowercased()
             return normalized.hasSuffix(".dll") && !normalized.hasPrefix("api-ms-win-") && !normalized.hasPrefix("ext-ms-win-")
@@ -916,7 +951,7 @@ enum EditorNativeExtensions {
     private static func approvalURL(_ id: String, project: URL, platform: Platform) -> URL {
         let local = EditorHostTools.environmentValue("LOCALAPPDATA").map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.homeDirectoryForCurrentUser
+            ?? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
         let path = project.resolvingSymlinksInPath().standardizedFileURL.path.replacingOccurrences(of: "\\", with: "/")
         let address = platform == .windowsX64 ? "\(path)\n\(id)" : "\(path)\n\(id)\n\(platform.rawValue)"
         let key = SHA256.hash(data: Data(address.utf8))

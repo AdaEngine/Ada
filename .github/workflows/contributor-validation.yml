@@ -334,6 +334,8 @@ jobs:
             recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","EditorAppleDestinationTests|WindowPlayChannelTests|EditorAdaScriptNativeExportTests|workbenchPlaybackAndTabLifetime|groupedCatalogCoversAllNativeBindings|projectPagesStayTopAligned"]')
           elif jq -e 'index("Editor/Sources/AdaEditor/UI/Editor/EditorAppleDestinationMenu.swift") != null' "$paths" >/dev/null; then
             recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","EditorAppleDestinationTests"]')
+          elif jq -e 'index("Editor/Sources/AdaEditor/StudioTools/EditorNativeExtensions.swift") != null' "$paths" >/dev/null; then
+            recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","projectPagesStayTopAligned"]')
           fi
           if [[ "$IPAD_VALIDATION" == true ]]; then
             recipes+=(--platform-command '["env","ADAENGINE_SKIP_SWIFTLINT=1","bash","script/shader_graph_apple_validation.sh","ipad-simulator",".build-tools/contribution/external-assets-ipad"]')
