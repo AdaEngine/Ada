@@ -108,7 +108,7 @@ actor EditorAdaScriptNativeExporter {
         } else {
             let constructors = await MainActor.run {
                 EditorComponentRegistry.registerBuiltIns()
-                return Dictionary(uniqueKeysWithValues: RuntimeTypeRegistry.registeredRuntimeComponentConstructors().map { ($0.name, $0.parameters.map(\.name)) })
+                return Dictionary(uniqueKeysWithValues: AdaEngine.RuntimeTypeRegistry.registeredRuntimeComponentConstructors().map { ($0.name, $0.parameters.map(\.name)) })
             }
             let nativeSources = try AdaScriptNativeSourceBuilder.prepare(sources: sources, constructors: constructors, contracts: project.build.adaScriptContracts)
             let sourceDirectory = stage.appendingPathComponent("AdaScriptSources", isDirectory: true)
@@ -546,7 +546,7 @@ actor EditorAdaScriptNativeExporter {
                             guard graph.program.target == .pbrSurface else { throw ShaderGraphDiagnostic(code: .typeMismatch, nodeID: name) }
                         }
                         values[name] = try JSONEncoder().encode(reference)
-                    } else if payload.isEmpty, RuntimeTypeRegistry.makeDefaultComponent(named: name) != nil {
+                    } else if payload.isEmpty, AdaEngine.RuntimeTypeRegistry.makeDefaultComponent(named: name) != nil {
                         values[name] = Data("{}".utf8)
                     } else {
                         let decoded = try ShaderGraphResourceScope.$rootPath.withValue(originalRoot.path) {
