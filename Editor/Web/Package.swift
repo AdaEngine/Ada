@@ -7,7 +7,6 @@ let package = Package(
     products: [.executable(name: "AdaEditorWeb", targets: ["AdaEditorWeb"])],
     dependencies: [
         .package(name: "AdaEngine", path: "../.."),
-        .package(path: "../StudioCore"),
         // Match the engine's generated Swan bridges (newer JSKit changes the lowering ABI).
         .package(url: "https://github.com/swiftwasm/JavaScriptKit.git", exact: "0.53.0")
     ],
@@ -16,7 +15,7 @@ let package = Package(
         dependencies: [
             .product(name: "AdaEngine", package: "AdaEngine"),
             .product(name: "AdaScriptCompilerCore", package: "AdaEngine"),
-            .product(name: "AdaStudioCore", package: "StudioCore"),
+            .product(name: "AdaStudioCore", package: "AdaEngine"),
             .product(name: "JavaScriptKit", package: "JavaScriptKit", condition: .when(platforms: [.wasi]))
         ],
         resources: [.copy("Resources")],

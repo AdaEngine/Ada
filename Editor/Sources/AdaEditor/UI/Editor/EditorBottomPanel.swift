@@ -130,14 +130,14 @@ struct EditorBottomPanel: View {
 
     private var outputLog: some View {
         LazyVStack(
-            viewModel.activeOutputTab == "Output" && viewModel.activeLogSource == "Game" ? viewModel.gameLogLines : (viewModel.recoveryLog ?? viewModel.outputLines),
+            visibleLogLines,
             alignment: .leading,
             spacing: 6,
             estimatedRowHeight: 19,
             overscan: 12,
             reuseRowsWithStableIDs: true
         ) { line in
-            outputLine(line.text, color: logColor(for: line.text))
+            outputLine(line.text, selectable: viewModel.activeOutputTab == "Build")
         }
     }
 
@@ -152,14 +152,28 @@ struct EditorBottomPanel: View {
             reuseRowsWithStableIDs: true
         ) { problem in
             outputLine(
-                "\(problem.severity.rawValue.uppercased()) \(problem.filePath):\(problem.range.start.line + 1):\(problem.range.start.character + 1) \(problem.displayMessage)",
-                color: diagnosticColor(for: problem.severity)
+                problemText(problem),
+                color: diagnosticColor(for: problem.severity),
+                selectable: true
             )
         }
     }
 
-    private func outputLine(_ line: String, color: Color? = nil) -> some View {
+    private var visibleLogLines: [EditorWorkspaceLogLine] {
+        if viewModel.activeOutputTab == "Output", viewModel.activeLogSource == "Game" {
+            return viewModel.gameLogLines
+        }
+        return viewModel.recoveryLog ?? viewModel.outputLines
+    }
+
+    private func problemText(_ problem: EditorDiagnostic) -> String {
+        let location = problem.range.start
+        return "\(problem.severity.rawValue.uppercased()) \(problem.filePath):\(location.line + 1):\(location.character + 1) \(problem.displayMessage)"
+    }
+
+    private func outputLine(_ line: String, color: Color? = nil, selectable: Bool = false) -> some View {
         Text(line)
+            .textSelection(selectable && supportsPanelCopy ? .enabled : .disabled)
             .font(.system(size: 13))
             .foregroundColor(color ?? logColor(for: line))
             .lineLimit(1)
@@ -309,31 +323,59 @@ struct EditorBottomPanel: View {
     }
 
     private var showsOutputControls: Bool {
-        viewModel.activeOutputTab == "Build" || viewModel.activeOutputTab == "Output"
+        viewModel.activeOutputTab == "Build" || viewModel.activeOutputTab == "Output" ||
+            (supportsPanelCopy && viewModel.activeOutputTab == "Problems")
+    }
+
+    private var supportsPanelCopy: Bool {
+        #if os(macOS) || os(Windows) || os(Linux)
+        true
+        #else
+        false
+        #endif
+    }
+
+    private var copyOutputButton: some View {
+        let isProblems = viewModel.activeOutputTab == "Problems"
+        let title = isProblems ? "Copy All Problems" : "Copy All Build Output"
+        return outputControlButton(glyph: "\u{E14D}", identifier: "AdaEditor.Output.CopyAll") {
+            let lines = isProblems ? viewModel.problems.map { problemText($0) } : visibleLogLines.map(\.text)
+            if !lines.isEmpty {
+                UIClipboard.setString(lines.joined(separator: "\n"))
+            }
+        }
+        .disabled(isProblems ? viewModel.problems.isEmpty : visibleLogLines.isEmpty)
+        .accessibilityLabel(L10n.tr(title))
+        .modifier(EditorPlaytestTooltip(title: title))
     }
 
     private func outputControlRail(_ proxy: ScrollViewProxy) -> some View {
         VStack(spacing: 6) {
-            outputControlButton(
-                glyph: "\u{E25A}",
-                identifier: "AdaEditor.Output.ScrollToTop"
-            ) {
-                proxy.scrollTo(ScrollTarget.top, anchor: .top)
+            if supportsPanelCopy && viewModel.activeOutputTab != "Output" {
+                copyOutputButton
             }
-            outputControlButton(
-                glyph: "\u{E258}",
-                identifier: "AdaEditor.Output.ScrollToBottom"
-            ) {
-                proxy.scrollTo(ScrollTarget.bottom, anchor: .bottom)
-            }
-            RectangleShape()
-                .fill(theme.editorColors.border.opacity(0.55))
-                .frame(width: 20, height: 1)
-            outputControlButton(
-                glyph: "\u{E872}",
-                identifier: "AdaEditor.Output.Clear"
-            ) {
-                viewModel.clearVisibleLog()
+            if viewModel.activeOutputTab != "Problems" {
+                outputControlButton(
+                    glyph: "\u{E25A}",
+                    identifier: "AdaEditor.Output.ScrollToTop"
+                ) {
+                    proxy.scrollTo(ScrollTarget.top, anchor: .top)
+                }
+                outputControlButton(
+                    glyph: "\u{E258}",
+                    identifier: "AdaEditor.Output.ScrollToBottom"
+                ) {
+                    proxy.scrollTo(ScrollTarget.bottom, anchor: .bottom)
+                }
+                RectangleShape()
+                    .fill(theme.editorColors.border.opacity(0.55))
+                    .frame(width: 20, height: 1)
+                outputControlButton(
+                    glyph: "\u{E872}",
+                    identifier: "AdaEditor.Output.Clear"
+                ) {
+                    viewModel.clearVisibleLog()
+                }
             }
             Spacer()
         }
@@ -361,10 +403,12 @@ struct EditorBottomPanel: View {
 
 private struct EditorOutputControlButtonStyle: ButtonStyle {
     let theme: Theme
+    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundColor(configuration.state.isHighlighted ? theme.editorColors.text : theme.editorColors.muted)
+            .opacity(isEnabled ? 1 : 0.45)
             .background(
                 RoundedRectangleShape(cornerRadius: 5)
                     .fill(configuration.state.isHighlighted ? theme.editorColors.surfaceElevated : Color.clear)

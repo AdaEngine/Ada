@@ -1,6 +1,7 @@
 """Check the real Linux packaging and launcher boundary without compiling Studio."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import platform
 import shutil
@@ -56,6 +57,25 @@ class ReleaseInstallTests(unittest.TestCase):
             digest = hashlib.sha256(portable.read_bytes()).hexdigest()
             self.assertEqual(Path(str(portable) + ".sha256").read_text().strip(), digest + "  " + portable.name)
             subprocess.run([root / "adastudio", "--version"], check=True, timeout=10)
+
+    def test_normal_launch_does_not_inject_swiftpm_overrides(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            with patch.object(packaging.subprocess, "run"):
+                packaging.stage_launchers(root, platform.machine())
+            saga = root / "BuildSDK/SAGA"
+            saga.mkdir(parents=True)
+            (saga / "Package.swift").touch()
+            shutil.copy2("/usr/bin/env", root / "AdaEditor")
+            environment = os.environ.copy()
+            local_overrides = ("ADAENGINE_GRAVITY_PACKAGE_PATH", "ADAENGINE_SAGA_PACKAGE_PATH")
+            for name in local_overrides:
+                environment.pop(name, None)
+            output = subprocess.check_output([root / "ada-studio"], env=environment, text=True, timeout=10)
+            launch_environment = dict(line.split("=", 1) for line in output.splitlines() if "=" in line)
+            self.assertEqual(launch_environment["ADA_STUDIO_SDK"], str(root / "BuildSDK"))
+            for name in local_overrides:
+                self.assertNotIn(name, launch_environment)
 
 
 if __name__ == "__main__":

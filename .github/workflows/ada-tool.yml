@@ -23,11 +23,73 @@ on:
       - '.github/actions/setup-ubuntu-swift/action.yml'
       - '.github/workflows/ada-tool.yml'
   workflow_dispatch:
+    inputs:
+      studio_version:
+        description: Optional version for staging standalone Linux and macOS Studio bundles
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 jobs:
+  studio-bundles:
+    if: github.event_name == 'workflow_dispatch' && inputs.studio_version != ''
+    name: Bundle standalone Studio (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.12'
+          cache-dependency-path: Editor/scripts/studio-install/go.sum
+      - name: Set up Swift on Ubuntu
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/setup-ubuntu-swift
+      - name: Select Xcode
+        if: runner.os == 'macOS'
+        run: printf 'DEVELOPER_DIR=/Applications/Xcode_26.6.app\n' >> "$GITHUB_ENV"
+      - name: Build and stage the Studio bundle
+        shell: bash
+        env:
+          STUDIO_VERSION: ${{ inputs.studio_version }}
+        run: |
+          [[ "$STUDIO_VERSION" =~ ^[0-9][A-Za-z0-9._+-]{0,79}$ ]] || exit 2
+          python ada_tool.py prepare studio
+          output=$(python ada_tool.py --jobs 3 build studio --scratch-path "$RUNNER_TEMP/studio-build" | tee "$RUNNER_TEMP/build.out" | tail -n 1)
+          mkdir -p dist
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            test -d "$output/Contents/Resources/BuildSDK"
+            base_version=${STUDIO_VERSION%%-*}
+            [[ "$base_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+            /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $base_version" "$output/Contents/Info.plist"
+            /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(date -u +%Y%m%d)" "$output/Contents/Info.plist"
+            codesign --force --deep --sign - --entitlements Editor/Platforms/AdaEditor-Standalone.entitlements "$output"
+            ditto -c -k --keepParent "$output" "dist/AdaStudio-$STUDIO_VERSION-macOS-arm64-ci.zip"
+            (cd dist && shasum -a 256 ./*.zip > "AdaStudio-$STUDIO_VERSION-macOS-arm64-ci.zip.sha256")
+          else
+            python script/package_studio_linux.py --binary-directory "$output" --compiler Sources/gravity-lang --version "$STUDIO_VERSION" --output dist
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AdaStudio-${{ matrix.os }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.sha256
+          if-no-files-found: error
+          compression-level: 0
+
   test:
     strategy:
       fail-fast: false

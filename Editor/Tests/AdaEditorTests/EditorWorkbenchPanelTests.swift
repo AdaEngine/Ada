@@ -252,6 +252,73 @@ struct EditorWorkbenchPanelTests {
         #expect(String(bytes: second.terminal.getBufferAsData(), encoding: .utf8)?.contains("SECOND BUFFER") == true)
     }
 
+    #if os(macOS) || os(Windows) || os(Linux)
+    @Test func problemsAndBuildOutputSupportCopy() async throws {
+        let previousClipboard = UIClipboard.getString()
+        defer { UIClipboard.setString(previousClipboard ?? "") }
+        let model = EditorViewModel(activeOutputTab: "Problems", outputLines: [])
+        let root = UIContainerView(rootView: EditorBottomPanel(viewModel: model).theme(.adaEditor))
+        root.frame.size = Size(width: 720, height: 190)
+        root.bounds.size = root.frame.size
+        await settle(root)
+        let copyAll = UINodeSelector.accessibilityIdentifier("AdaEditor.Output.CopyAll")
+        UIClipboard.setString("keep this")
+        if !root.uiFindNodes(matching: copyAll).isEmpty {
+            _ = try root.uiTapNode(matching: copyAll)
+        }
+        #expect(UIClipboard.getString() == "keep this")
+
+        let location = EditorSourceLocation(line: 2, character: 5)
+        model.problems = [EditorDiagnostic(
+            filePath: "Sources/Game.swift", range: EditorSourceRange(start: location, end: location),
+            severity: .error, message: "Не найден игрок", source: "swift"
+        )]
+        await settle(root)
+        func firstSelectableText(in nodes: [UINodeSnapshot]) -> UINodeSnapshot? {
+            for node in nodes {
+                if node.nodeType.hasSuffix(".TextViewNode") && node.canBecomeFocused { return node }
+                if let child = firstSelectableText(in: node.children) { return child }
+            }
+            return nil
+        }
+        let problem = try #require(firstSelectableText(in: root.uiTreeRoots()))
+        let problemPoint = Point(x: problem.absoluteFrame.minX + 4, y: problem.absoluteFrame.midY)
+        #expect(root.uiHitTest(at: problemPoint)?.node.runtimeId == problem.runtimeId)
+        for phase in [MouseEvent.Phase.began, .ended] {
+            root.onMouseEvent(MouseEvent(window: .empty, button: .left, mousePosition: problemPoint, phase: phase, modifierKeys: [], time: 0))
+        }
+        root.onKeyEvent(KeyEvent(window: .empty, keyCode: .a, modifiers: [.control], status: .down, time: 0, isRepeated: false))
+        root.onKeyEvent(KeyEvent(window: .empty, keyCode: .c, modifiers: [.control], status: .down, time: 1, isRepeated: false))
+        #expect(UIClipboard.getString() == "ERROR Sources/Game.swift:3:6 Не найден игрок")
+        #expect(root.uiPerformTextEditingCommand(.selectAll))
+        UIClipboard.setString("reset")
+        #expect(root.uiPerformTextEditingCommand(.copy))
+        #expect(!root.uiPerformTextEditingCommand(.cut))
+        #expect(UIClipboard.getString() == "ERROR Sources/Game.swift:3:6 Не найден игрок")
+        _ = try root.uiTapNode(matching: copyAll)
+        #expect(UIClipboard.getString() == "ERROR Sources/Game.swift:3:6 Не найден игрок")
+
+        model.selectOutputTab("Build")
+        let lines = (1...80).map { "  Шаг \($0)" }
+        model.appendOutput(lines)
+        await settle(root)
+        let output = try #require(firstSelectableText(in: root.uiTreeRoots()))
+        let frame = output.absoluteFrame
+        let start = Point(x: frame.minX + 1, y: frame.midY)
+        let end = Point(x: frame.midX, y: frame.midY)
+        for (point, phase) in [(start, MouseEvent.Phase.began), (end, .changed), (end, .ended)] {
+            root.onMouseEvent(MouseEvent(window: .empty, button: .left, mousePosition: point, phase: phase, modifierKeys: [], time: 2))
+        }
+        UIClipboard.setString("reset")
+        root.onKeyEvent(KeyEvent(window: .empty, keyCode: .c, modifiers: [.control], status: .down, time: 3, isRepeated: false))
+        let selected = try #require(UIClipboard.getString())
+        #expect(!selected.isEmpty && lines[0].hasPrefix(selected) && selected != lines[0])
+        _ = try root.uiTapNode(matching: copyAll)
+        await settle(root)
+        #expect(UIClipboard.getString() == lines.joined(separator: "\n"))
+    }
+    #endif
+
     private func settle<V: View>(_ root: UIContainerView<V>) async {
         for _ in 0..<10 {
             await Task.yield()

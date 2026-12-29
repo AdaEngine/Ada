@@ -30,6 +30,17 @@ final class LinuxMadoWindowManager: UIWindowManager {
 
     isolated deinit { eventLoop.stop() }
 
+    override func writeClipboardText(_ text: String) {
+        let logger = self.logger
+        eventLoop.submit { context in
+            do {
+                try context.loop.setClipboardText(text)
+            } catch {
+                logger.warning("Cannot write to the system clipboard: \(error)")
+            }
+        }
+    }
+
     override func createWindow(for window: UIWindow) {
         guard !exiting else {
             return

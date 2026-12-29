@@ -649,7 +649,7 @@ actor EditorAdaScriptNativeExporter {
         let nativeTarget = interpreted ? "" : """
         .target(
             name: "GameplayNative",
-            dependencies: [.product(name: "CGravity", package: "gravity-lang")],
+            dependencies: [.product(name: "CGravity", package: gravityPackageName)],
             exclude: ["libada_game.a", "ada_game.h", "ada_game.sources.json"],
             publicHeadersPath: "include"
         ),
@@ -660,15 +660,19 @@ actor EditorAdaScriptNativeExporter {
         // swift-tools-version: 6.2
         import Foundation
         import PackageDescription
+        let gravityPath = ProcessInfo.processInfo.environment["ADAENGINE_GRAVITY_PACKAGE_PATH"].flatMap {
+            $0.isEmpty ? nil : $0
+        }
+        let gravityPackageName = gravityPath == nil ? "AdaEngine" : "gravity-lang"
+        let gravityPackages: [Package.Dependency] = gravityPath.map {
+            [.package(name: "gravity-lang", path: $0)]
+        } ?? []
         let package = Package(name: "AdaNativeGame", platforms: [.macOS(.v15)], products: [\(product)], dependencies: [
             ProcessInfo.processInfo.environment["ADAENGINE_PACKAGE_PATH"]
                 .map { Package.Dependency.package(name: "AdaEngine", path: $0) }
                 ?? .package(name: "AdaEngine", url: "https://github.com/AdaEngine/Ada.git", branch: "main"),
-            ProcessInfo.processInfo.environment["ADAENGINE_GRAVITY_PACKAGE_PATH"]
-                .map { Package.Dependency.package(name: "gravity-lang", path: $0) }
-                ?? .package(url: "https://github.com/AdaEngine/gravity-lang.git", branch: "master"),
             .package(url: "https://github.com/swiftwasm/JavaScriptKit.git", exact: "0.59.0")
-        ], targets: [
+        ] + gravityPackages, targets: [
             \(nativeTarget)
             .\(targetKind)(
                 name: "AdaNativeGame",
@@ -676,7 +680,7 @@ actor EditorAdaScriptNativeExporter {
                     \(nativeDependency).product(name: "AdaEngine", package: "AdaEngine"),
                     \(xrDependency)
                     .product(name: "AdaMultiplayer", package: "AdaEngine"),
-                    .product(name: "GravityAOT", package: "gravity-lang"),
+                    .product(name: "GravityAOT", package: gravityPackageName),
                     .product(name: "JavaScriptKit", package: "JavaScriptKit", condition: .when(platforms: [.wasi]))
                 ],
                 resources: [.copy("GameAssets")],
