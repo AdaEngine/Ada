@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package a Windows native extension for Ada Studio."""
+"""Package a native extension for Ada Studio."""
 
 import argparse
 import json
@@ -14,8 +14,20 @@ MANIFEST = "native-extension.json"
 def build(package: Path, output: Path) -> None:
     package = package.resolve(strict=True)
     manifest = json.loads((package / MANIFEST).read_text(encoding="utf-8"))
-    target = manifest["windowsX64"]
-    names = [MANIFEST, manifest["api"], target["library"], *target["dependencies"]]
+    targets = {"windowsX64": ("windows-x64", ".dll"), "linuxX64": ("linux-x64", ".so"),
+               "androidArm64": ("android-arm64", ".so")}
+    names = [MANIFEST, manifest["api"]]
+    for key, (folder, suffix) in targets.items():
+        if key not in manifest:
+            continue
+        target = manifest[key]
+        payload = [target["library"], *target["dependencies"]]
+        for name in payload:
+            if PurePosixPath(name).parent.as_posix() != f"bin/{folder}" or not name.lower().endswith(suffix):
+                raise ValueError(f"Invalid {key} path {name}")
+        names.extend(payload)
+    if len(names) == 2:
+        raise ValueError("Expected at least one supported extension target")
     names.extend(name for name in ("README.md", "LICENSE") if (package / name).is_file())
     if len({name.casefold() for name in names}) != len(names):
         raise ValueError("Duplicate extension path")

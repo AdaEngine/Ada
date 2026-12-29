@@ -11,7 +11,6 @@
       buildConfiguration: String = "debug", scratchDirectory: URL? = nil,
       log: @Sendable @escaping (EditorProcessOutputEvent) async -> Void = { _ in }
     ) async throws -> URL {
-      try await EditorWindowsGameExportError.validateOtherPlatform(at: root)
       guard EditorDistribution.current.supportsSwiftProjects else {
         throw EditorPreviewBuildFailure(
           message: "Android export requires standalone macOS Ada Studio.")
@@ -51,6 +50,7 @@
             message: "This Studio build does not include AdaScript AOT export.")
         #endif
       }
+      try await EditorWindowsGameExportError.validateOtherPlatform(at: root)
       let root = root.resolvingSymlinksInPath()
       let output = output.standardizedFileURL
       guard output != root, !root.path.hasPrefix(output.path + "/"), !output.path.contains("/.ada/")
@@ -105,7 +105,8 @@
       at package: URL, product: String, applicationID: String, label: String, engineRoot: URL,
       configuration: EditorAndroidConfiguration, abi: String, scratch: URL,
       buildConfiguration: String = "debug", signingKey: URL? = nil,
-      openXR: ProjectOpenXR = ProjectOpenXR(), runner: any EditorProcessRunning,
+      openXR: ProjectOpenXR = ProjectOpenXR(), nativeExtensions: Bool = false,
+      runner: any EditorProcessRunning,
       log: @Sendable @escaping (EditorProcessOutputEvent) async -> Void
     ) async throws -> URL {
       let output = package.appendingPathComponent("android")
@@ -118,13 +119,14 @@
           applicationID, "--label", label,
           "--abi", abi, "--configuration", buildConfiguration, "--scratch", scratch.path,
           "--output", output.path,
-        ] + signingArguments + openXR.arguments,
+        ] + signingArguments + openXR.arguments + (nativeExtensions ? ["--native-extensions"] : []),
         workingDirectory: package, environment: configuration.environment)
       #if os(Windows)
       command = EditorWindowsBuildWorker.androidCommand(
         package: package, product: product, applicationID: applicationID, label: label,
         engineRoot: engineRoot, configuration: configuration, abi: abi, scratch: scratch,
-        buildConfiguration: buildConfiguration, signingKey: signingKey, openXR: openXR)
+        buildConfiguration: buildConfiguration, signingKey: signingKey, openXR: openXR,
+        nativeExtensions: nativeExtensions)
       #endif
       let result = await runner.run(command, output: log)
       try Task.checkCancellation()

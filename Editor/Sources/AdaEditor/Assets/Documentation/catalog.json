@@ -435,7 +435,7 @@
       },
       {
         "kind": "text",
-        "text": "See Native runtime extensions to install a\nWindows x64 game extension and call its API from AdaScript.",
+        "text": "See Native runtime extensions to install a\nWindows x64, Linux x64 or Android arm64 game extension and call its API from AdaScript.",
         "level": 0,
         "links": [
           {
@@ -7555,7 +7555,7 @@
     "blocks": [
       {
         "kind": "text",
-        "text": "Install new AdaScript game APIs from a Windows x64 plugin ZIP in Ada Studio.\nThe ZIP supplies a separately built DLL and a description of its functions.\nThe same game player can load independently built packages.",
+        "text": "Install new AdaScript game APIs from a plugin ZIP in Ada Studio. One ZIP can\nshare an API across native libraries for Windows x64, Linux x64 and Android arm64.\nEach target uses the same package identity and AdaScript import.",
         "level": 0,
         "links": []
       },
@@ -7567,13 +7567,13 @@
       },
       {
         "kind": "text",
-        "text": "1\\. Open a Windows x64 AdaScript game in Ada Studio.\n2\\. Open **Project → Project Settings**. Under **Native Extensions**, choose **Install Plugin ZIP**.\n3\\. If the package shows **Configure…**, enter its project values, select the files\n   or folders it requires, and save. These fields come from the package manifest.\n4\\. Use the switch to enable the package. Review its version and runtime files,\n   then choose **Approve and Enable** if you trust the publisher.\n5\\. Start **Window Play**. Add the package import to gameplay code, then call a\n   method on the imported namespace.",
+        "text": "1\\. Open an AdaScript game in desktop Ada Studio.\n2\\. Open **Project → Project Settings**. Under **Native Extensions**, choose **Install Plugin ZIP**.\n3\\. Select the target you plan to run or export. If the package shows **Configure…**, enter its project values, select the files\n   or folders it requires, and save. These fields come from the package manifest.\n4\\. Use the switch to enable the package. Review its version and runtime files,\n   then choose **Approve and Enable** if you trust the publisher.\n5\\. Add the package import to gameplay code and call a method on the imported\n   namespace. Run the game with **Window Play** on Windows or Linux, or use the\n   Android **Run** action with an ARM64 destination.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
-        "text": "The installed files are stored under `extensions/<package-id>/`. The project\nkeeps the package version, its portable settings and activation. Local file or\nfolder selections stay on the author's machine. Approval belongs to this project\non this computer. Review an update or a package from a copied project before running\nor exporting its native code. Native DLLs execute with the game process's permissions.",
+        "text": "The installed files are stored under `extensions/<package-id>/`. The project\nkeeps the package version, its portable settings and activation. Local file or\nfolder selections stay on the author's machine. Approval binds the target and\nexact library bytes to this project on this computer. Review an update or a\npackage from a copied project before running or exporting its native code. Native\nlibraries execute with the game process's permissions.",
         "level": 0,
         "links": []
       },
@@ -7597,6 +7597,24 @@
       },
       {
         "kind": "text",
+        "text": "On Linux x64 with glibc, build the same score and dialogue APIs with the system C compiler.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "python3 Tools/NativeExtensions/build_examples.py .build-tools/native-extension-examples --no-windows --linux-cc cc",
+        "language": "bash",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To include Android in those ZIPs, also pass `--android-cc` with the path to the\nNDK's `aarch64-linux-android29-clang` compiler. Pass both compilers to share the\nsame API across the Linux and Android libraries.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
         "text": "Install and approve the score-tools and dialogue-tools ZIPs. Copy `Tools/NativeExtensions/NativeExtensionExample.ada`\ninto the game's AdaScript sources. In code, the two packages can expose the same\nmethod name through their separate namespaces.",
         "level": 0,
         "links": []
@@ -7615,7 +7633,7 @@
       },
       {
         "kind": "text",
-        "text": "To exercise configuration, install `configured-tools.zip`, open **Configure…**,\nand enter a bonus and initial limit from 1 to 100. Put the generated `score-support.dll` in a\n`bin` folder, select that folder's parent and save. Review the dependency and approve.\nImport `ConfiguredTools` from `@example.configured-tools/api.ada` and call\n`ConfiguredTools.value(5)`. A configured bonus of 17 yields 22.",
+        "text": "On Windows, install `configured-tools.zip` to exercise configuration. Open **Configure…**,\nand enter a bonus and initial limit from 1 to 100. Put the generated `score-support.dll` in a\n`bin` folder, select that folder's parent and save. Review the dependency and approve.\nImport `ConfiguredTools` from `@example.configured-tools/api.ada` and call\n`ConfiguredTools.value(5)`. A configured bonus of 17 yields 22.",
         "level": 0,
         "links": []
       },
@@ -7627,19 +7645,25 @@
       },
       {
         "kind": "text",
-        "text": "Use **Build → Export AdaScript to Windows**. Studio includes only enabled,\napproved extensions and their Windows payloads. Move the entire distribution\nfolder together when sharing or testing the game. A game built on another\ncomputer can run with its packaged extensions and does not need the authoring SDK.",
+        "text": "Studio includes enabled and approved extensions for the selected target.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
-        "text": "Use Window Play for projects with enabled native extensions. In-editor scene\npreview, SwiftPM and AOT game builds, and non-Windows game targets are outside\nthe first version. Disabling an extension takes effect the next time the game\nstarts. Remove its imports before running or exporting a build that excludes it.",
+        "text": "• **Windows x64.** Choose **Build → Export AdaScript to Windows** and run\n  `AdaGame.exe` from the exported folder.\n• **Linux x64 with glibc.** Choose **Build → Export AdaScript to Linux** from\n  standalone Studio and run `ada-game` in the exported folder. Keep the entire\n  folder together when moving or sharing the Windows or Linux game.\n• **Android arm64.** Select an `arm64-v8a` destination and use the Android Run\n  or APK Export action. Studio includes the libraries in the signed APK and\n  uses the AdaScript interpreter when an extension is enabled. Install the APK\n  on an ARM64 device running Android 10 (API 29) or later.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
-        "text": "Steamworks for Ada Studio is a\nseparately built package that uses the same settings, approval and export workflow.",
+        "text": "Native extensions run in the game player. They require Window Play on desktop and\nan APK on Android. Disabling an extension takes effect the next time the game\nstarts. Remove its imports before running or exporting a build that excludes it.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Steamworks for Ada Studio is a\nseparate Windows x64 package that uses the same settings, approval and export workflow.",
         "level": 0,
         "links": [
           {
@@ -7656,7 +7680,7 @@
       },
       {
         "kind": "text",
-        "text": "Use `Tools/NativeExtensions/README.md` and the C ABI header in\n`Sources/CAdaNativeExtension/include/AdaNativeExtension.h`. A package\ndeclares its ID and version in `native-extension.json`, describes an AdaScript\nnamespace and its functions in a separate JSON file, and supplies its Windows\nDLL and declared private dependencies in `bin/windows-x64/`. List any further\nprivate DLLs those dependencies use in the same manifest.\nA basic DLL exports `ada_plugin_init_v1`. A package that declares integer\nsettings or developer-supplied DLLs exports `ada_plugin_init_v2` and receives the\nvalidated launch context. Run `package_extension.py` to build the ZIP.",
+        "text": "Use `Tools/NativeExtensions/README.md` and the C ABI header in\n`Sources/CAdaNativeExtension/include/AdaNativeExtension.h`. A package\ndeclares its ID and version in `native-extension.json`, describes an AdaScript\nnamespace in a separate JSON file, and puts its native libraries in target\nfolders. Use `bin/windows-x64/` for DLLs, `bin/linux-x64/` for Linux ELF files,\nand `bin/android-arm64/` for Android `lib*.so` files. Build Android libraries\nwith the NDK for API 29 or an earlier supported API. List private dependencies\nin load order and give each private `.so` a SONAME matching its package filename.\nA basic library exports `ada_plugin_init_v1`. A package that declares integer\nsettings or developer-supplied libraries exports `ada_plugin_init_v2` and receives\nthe validated launch context. Run `package_extension.py` to build the ZIP.",
         "level": 0,
         "links": []
       }

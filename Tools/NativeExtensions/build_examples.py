@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the reference DLLs in an x64 Visual Studio developer shell."""
+"""Build reference ZIPs with Windows and optional Linux and Android libraries."""
 
 import argparse
 import json
@@ -18,22 +18,35 @@ EXAMPLES = (
 )
 
 
-def build_example(output: Path, slug: str, title: str, namespace: str, kind: str, parameter: str, help_text: str) -> None:
+def build_example(output: Path, slug: str, title: str, namespace: str, kind: str,
+                  parameter: str, help_text: str, *, windows: bool, elf_compilers: dict[str, tuple[str, str]]) -> None:
     with tempfile.TemporaryDirectory(prefix="ada-extension-") as directory:
         work = Path(directory)
         package = work / "package"
-        binary = f"bin/windows-x64/{slug}.dll"
-        library = package / binary
-        library.parent.mkdir(parents=True)
-        subprocess.run(
-            ["cl", "/nologo", "/std:c11", "/LD", "/MT", f"/I{HEADER}", str(HERE / f"{namespace}.c"),
-             f"/Fe:{library}", f"/Fo:{work / 'example.obj'}", "/link", "/MACHINE:X64", f"/IMPLIB:{work / 'example.lib'}"],
-            cwd=work, check=True,
-        )
         manifest = {
             "schemaVersion": 1, "id": f"example.{slug}", "name": title, "version": "1.0.0",
-            "abiVersion": 1, "api": "api.json", "windowsX64": {"library": binary, "dependencies": []},
+            "abiVersion": 1, "api": "api.json",
         }
+        source = HERE / f"{namespace}.c"
+        package.mkdir()
+        if windows:
+            binary = f"bin/windows-x64/{slug}.dll"
+            library = package / binary
+            library.parent.mkdir(parents=True)
+            subprocess.run(
+                ["cl", "/nologo", "/std:c11", "/LD", "/MT", f"/I{HEADER}", str(source),
+                 f"/Fe:{library}", f"/Fo:{work / 'example.obj'}", "/link", "/MACHINE:X64", f"/IMPLIB:{work / 'example.lib'}"],
+                cwd=work, check=True,
+            )
+            manifest["windowsX64"] = {"library": binary, "dependencies": []}
+        if slug != "configured-tools":
+            for key, (folder, compiler) in elf_compilers.items():
+                binary = f"bin/{folder}/lib{slug}.so"
+                library = package / binary
+                library.parent.mkdir(parents=True)
+                subprocess.run([compiler, "-std=c11", "-shared", "-fPIC", "-I", str(HEADER),
+                                str(source), "-o", str(library)], cwd=work, check=True)
+                manifest[key] = {"library": binary, "dependencies": []}
         if slug == "configured-tools":
             manifest["abiVersion"] = 2
             manifest["integerSettings"] = [
@@ -69,6 +82,18 @@ def build_example(output: Path, slug: str, title: str, namespace: str, kind: str
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--no-windows", action="store_true", help="Skip the Windows build and its ABI v2 example")
+    parser.add_argument("--linux-cc", help="Compiler for Linux x86_64 with glibc (for example, cc on Linux x64)")
+    parser.add_argument("--android-cc", help="Android NDK compiler for aarch64-linux-android29")
     options = parser.parse_args()
+    elf_compilers = {}
+    if options.linux_cc:
+        elf_compilers["linuxX64"] = ("linux-x64", options.linux_cc)
+    if options.android_cc:
+        elf_compilers["androidArm64"] = ("android-arm64", options.android_cc)
+    if options.no_windows and not elf_compilers:
+        parser.error("Select --linux-cc or --android-cc with --no-windows")
     for example in EXAMPLES:
-        build_example(options.output.resolve(), *example)
+        if options.no_windows and example[0] == "configured-tools":
+            continue
+        build_example(options.output.resolve(), *example, windows=not options.no_windows, elf_compilers=elf_compilers)

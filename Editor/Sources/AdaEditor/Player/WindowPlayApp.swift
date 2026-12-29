@@ -1,4 +1,4 @@
-#if os(macOS) || os(Windows)
+#if os(macOS) || os(Windows) || os(Linux)
 @_spi(AdaEngine) import AdaEngine
 import Foundation
 import MCP
@@ -110,15 +110,15 @@ struct WindowPlayApp: App {
     }
 }
 
-#if os(Windows)
+#if os(Windows) || os(Linux)
 @MainActor
-struct ExportedWindowsGameApp: App {
+struct ExportedDesktopGameApp: App {
     private let runtime: EditorAdaScriptProjectRuntimeView
     private let title: String
     private let window: AdaProjectRuntimeWindow
 
     static func run(distribution: URL) async throws {
-        let project = EditorWindowsGameExport.gameDirectory(in: distribution)
+        let project = EditorDesktopGameExport.gameDirectory(in: distribution)
         let settings = try ProjectSystem.loadProject(at: project)
         EditorComponentRegistry.registerBuiltIns()
         let extensionLaunch = try EditorNativeExtensions.Launch(
@@ -299,11 +299,6 @@ private final class WindowPlayHost {
                 let report = await runner.run(scenario)
                 await host.stopAndWait()
                 result = try JSONSerialization.data(withJSONObject: report)
-            default:
-                throw WindowPlayError(message: "Unsupported game command.")
-            }
-            send(.init(kind: .result, id: id, body: result))
-        } catch {
             case .audioMixer:
                 let command = try JSONDecoder().decode(EditorAudioMixerRuntimeRequest.self, from: body)
                 guard let frame = SceneViewFrameRegistry.latest(label: EditorGameFrameCapture.gameLabel) else {
@@ -313,6 +308,11 @@ private final class WindowPlayHost {
                     try world.getResource(AudioServer.self).map { try command.perform(on: $0) }
                 }
                 result = try JSONEncoder().encode(levels)
+            default:
+                throw WindowPlayError(message: "Unsupported game command.")
+            }
+            send(.init(kind: .result, id: id, body: result))
+        } catch {
             send(.init(kind: .failure, id: id, detail: WindowPlayApp.failureMessage(error)))
         }
     }

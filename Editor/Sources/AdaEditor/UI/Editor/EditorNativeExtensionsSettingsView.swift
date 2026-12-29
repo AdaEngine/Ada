@@ -1,6 +1,7 @@
-#if os(Windows) && arch(x86_64)
+#if (os(Windows) && arch(x86_64)) || (os(Linux) && arch(x86_64)) || os(macOS)
 @_spi(AdaEngine) import AdaEngine
 import Foundation
+import AdaScripting
 
 struct EditorNativeExtensionsSettingsView: View {
     let editor: EditorViewModel
@@ -8,6 +9,8 @@ struct EditorNativeExtensionsSettingsView: View {
     let review: (EditorNativeExtensionReview) -> Void
 
     @Environment(\.theme) private var theme
+    @State private var platform = EditorNativeExtensions.defaultPlatform
+    @State private var available: Set<String> = []
     @State private var records: [EditorNativeExtensions.Receipt] = []
     @State private var approved: Set<String> = []
     @State private var configurable: Set<String> = []
@@ -37,6 +40,18 @@ struct EditorNativeExtensionsSettingsView: View {
         }
     }
 
+    private var platforms: [EditorNativeExtensions.Platform] {
+        EditorNativeExtensions.Platform.allCases.filter { $0 != .windowsX64 || AdaScriptNativeExtensionSession.canInspectWindowsImage }
+    }
+
+    private func title(_ platform: EditorNativeExtensions.Platform) -> String {
+        switch platform {
+        case .windowsX64: L10n.tr("Windows x64")
+        case .linuxX64: L10n.tr("Linux x64")
+        case .androidArm64: L10n.tr("Android arm64")
+        }
+    }
+
     private var canEdit: Bool {
         editor.projectURL == project && editor.windowPlayer == nil && !editor.buildingWindowPlayer && !editor.playModeState.isPlaying
     }
@@ -51,6 +66,19 @@ struct EditorNativeExtensionsSettingsView: View {
                     .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
                     .disabled(picking || !canEdit)
                     .accessibilityIdentifier("studio.native-extensions.install")
+            }
+            HStack(spacing: 6) {
+                ForEach(platforms, id: \.self) { target in
+                    Button(title(target)) {
+                        stopConfiguring()
+                        error = nil
+                        platform = target
+                        refresh()
+                    }
+                    .font(.system(size: 12))
+                    .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: platform == target))
+                    .disabled(picking)
+                }
             }
             if records.isEmpty {
                 Text(L10n.text("No native extensions installed."))
@@ -81,17 +109,17 @@ struct EditorNativeExtensionsSettingsView: View {
                     if enabled && !isApproved {
                         request(.enable(record))
                     } else {
-                        perform { try EditorNativeExtensions.setEnabled(enabled, record: record, in: project) }
+                        perform { try EditorNativeExtensions.setEnabled(enabled, record: record, in: project, platform: platform) }
                     }
                 }
             ))
             .toggleStyle(SwitchToggleStyle(rowHeight: 32))
-            .disabled(!canEdit)
+            .disabled(!canEdit || (!available.contains(record.id) && !record.enabled))
             .accessibilityIdentifier("studio.native-extensions.\(record.id).enabled")
-            Text(L10n.text("\(record.id) · \(record.version) · Windows x64"))
+            Text(L10n.text("\(record.id) · \(record.version) · \(title(platform))"))
                 .font(.system(size: 11)).foregroundColor(theme.editorColors.muted)
             HStack(spacing: 8) {
-                Text(L10n.tr(!isApproved ? "Approval required for this package" : record.enabled ? "Enabled" : "Disabled"))
+                Text(L10n.tr(status(record, isApproved: isApproved)))
                     .font(.system(size: 11))
                     .foregroundColor(!isApproved ? theme.editorColors.controlWarning : theme.editorColors.muted)
                 Spacer()
@@ -101,7 +129,7 @@ struct EditorNativeExtensionsSettingsView: View {
                         .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
                         .disabled(!canEdit)
                 }
-                if !isApproved {
+                if available.contains(record.id) && !isApproved {
                     Button(L10n.text("Review…")) { request(.enable(record)) }
                         .font(.system(size: 12))
                         .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
@@ -117,21 +145,29 @@ struct EditorNativeExtensionsSettingsView: View {
         .background(RoundedRectangleShape(cornerRadius: 6).fill(theme.editorColors.background))
     }
 
+    private func status(_ record: EditorNativeExtensions.Receipt, isApproved: Bool) -> String {
+        guard available.contains(record.id) else { return "No payload for this target" }
+        guard isApproved else { return "Approval required for this package" }
+        return record.enabled ? "Enabled" : "Disabled"
+    }
+
     private func refresh() {
         do {
             records = try EditorNativeExtensions.receipts(in: project)
-            configurable = Set(records.filter { record in
-                guard let manifest = try? EditorNativeExtensions.manifest(for: record, in: project) else { return false }
-                return !manifest.integers.isEmpty || !manifest.dependencies.isEmpty
+            let manifests = records.compactMap { try? EditorNativeExtensions.manifest(for: $0, in: project) }
+            available = Set(manifests.filter { $0.target(platform) != nil }.map(\.id))
+            configurable = Set(manifests.filter { manifest in
+                guard let target = manifest.target(platform) else { return false }
+                return !manifest.integers.isEmpty || !target.localPaths.isEmpty
             }.map(\.id))
             if let editing, !records.contains(editing) { stopConfiguring() }
-            approved = Set(records.filter { EditorNativeExtensions.isApproved($0, in: project) }.map(\.id))
+            approved = Set(records.filter { EditorNativeExtensions.isApproved($0, in: project, platform: platform) }.map(\.id))
         } catch { show(error) }
     }
 
     private func startConfiguring(_ record: EditorNativeExtensions.Receipt) {
         do {
-            let draft = try EditorNativeExtensions.configuration(for: record, in: project)
+            let draft = try EditorNativeExtensions.configuration(for: record, in: project, platform: platform)
             editing = record
             configuration = draft
             integerText = draft.values.mapValues { String($0) }
@@ -195,7 +231,7 @@ struct EditorNativeExtensionsSettingsView: View {
                     perform {
                         var settings = draft
                         settings.values = values
-                        try EditorNativeExtensions.configure(settings, for: record, in: project)
+                        try EditorNativeExtensions.configure(settings, for: record, in: project, platform: platform)
                         stopConfiguring()
                     }
                 }
@@ -217,7 +253,7 @@ struct EditorNativeExtensionsSettingsView: View {
             defer { picking = false }
             let selection: URL?
             if dependency.sourcePath == nil {
-                selection = await EditorStudioPluginPicker.pick(title: display(dependency.label), extensions: ["dll"])
+                selection = await EditorStudioPluginPicker.pick(title: display(dependency.label), extensions: [platform == .windowsX64 ? "dll" : "so"])
             } else {
                 selection = await EditorStudioPluginPicker.pickFolder(title: display(dependency.label))
             }
@@ -250,31 +286,38 @@ struct EditorNativeExtensionsSettingsView: View {
     private func request(_ confirmation: Confirmation) {
         do {
             let fingerprint: String?
-            let dependencies: [String]
+            let target: EditorNativeExtensions.Manifest.Target?
+            let reviewedPlatform = platform
             switch confirmation {
             case let .enable(record):
-                fingerprint = try EditorNativeExtensions.approvalFingerprint(record, in: project)
-                dependencies = try EditorNativeExtensions.manifest(for: record, in: project).localDependencies
+                fingerprint = try EditorNativeExtensions.approvalFingerprint(record, in: project, platform: reviewedPlatform)
+                target = try EditorNativeExtensions.manifest(for: record, in: project).requiredTarget(reviewedPlatform)
             case let .replace(package):
-                fingerprint = try EditorNativeExtensions.approvalFingerprint(package, in: project)
-                dependencies = package.manifest.localDependencies
+                fingerprint = try EditorNativeExtensions.approvalFingerprint(package, in: project, platform: reviewedPlatform)
+                target = try package.manifest.requiredTarget(reviewedPlatform)
             case .remove:
                 fingerprint = nil
-                dependencies = []
+                target = nil
             }
-            review(EditorNativeExtensionReview(record: confirmation.record, dependencyPaths: dependencies, isRemoval: confirmation.isRemoval) {
-                confirm(confirmation, fingerprint: fingerprint)
+            review(EditorNativeExtensionReview(
+                record: confirmation.record, platform: title(reviewedPlatform), library: target?.library,
+                dependencyPaths: target?.dependencies ?? [], localDependencyPaths: target?.localPaths ?? [],
+                isRemoval: confirmation.isRemoval
+            ) {
+                confirm(confirmation, fingerprint: fingerprint, platform: reviewedPlatform)
             })
         } catch { show(error) }
     }
 
-    private func confirm(_ confirmation: Confirmation, fingerprint: String?) {
+    private func confirm(
+        _ confirmation: Confirmation, fingerprint: String?, platform: EditorNativeExtensions.Platform
+    ) {
         perform {
             switch confirmation {
             case let .enable(record):
-                try EditorNativeExtensions.setEnabled(true, record: record, in: project, approveNew: true, approvedFingerprint: fingerprint)
+                try EditorNativeExtensions.setEnabled(true, record: record, in: project, approveNew: true, approvedFingerprint: fingerprint, platform: platform)
             case let .replace(candidate):
-                try EditorNativeExtensions.install(candidate, in: project, approveReplacement: true, approvedFingerprint: fingerprint)
+                try EditorNativeExtensions.install(candidate, in: project, approveReplacement: true, approvedFingerprint: fingerprint, platform: platform)
             case let .remove(record):
                 try EditorNativeExtensions.remove(record, in: project)
             }
@@ -300,7 +343,10 @@ struct EditorNativeExtensionsSettingsView: View {
 
 struct EditorNativeExtensionReview {
     let record: EditorNativeExtensions.Receipt
+    let platform: String
+    let library: String?
     let dependencyPaths: [String]
+    let localDependencyPaths: [String]
     let isRemoval: Bool
     let confirm: @MainActor () -> Void
 }
@@ -322,10 +368,14 @@ struct EditorNativeExtensionReviewDialog: View {
                     if review.isRemoval {
                         Text(L10n.text("Remove \(record.name) from this project?"))
                     } else {
-                        Text(L10n.text("\(record.name) (\(record.id)), version \(record.version), Windows x64."))
-                        Text(record.library).foregroundColor(theme.editorColors.muted)
+                        Text(L10n.text("\(record.name) (\(record.id)), version \(record.version), \(review.platform)."))
+                        if let library = review.library { Text(library).foregroundColor(theme.editorColors.muted) }
                         ForEach(review.dependencyPaths, id: \.self) { path in
                             Text(URL(fileURLWithPath: path).lastPathComponent)
+                                .foregroundColor(theme.editorColors.muted)
+                        }
+                        ForEach(review.localDependencyPaths, id: \.self) { path in
+                            Text(L10n.text("\(URL(fileURLWithPath: path).lastPathComponent) · Local dependency"))
                                 .foregroundColor(theme.editorColors.muted)
                         }
                         Text(L10n.text("This package contains native code. It runs with the game's permissions. Approval applies to this package in this project on this computer."))

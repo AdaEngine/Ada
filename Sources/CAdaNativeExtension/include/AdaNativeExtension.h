@@ -17,6 +17,8 @@ extern "C" {
 enum {
     ADA_EXTENSION_ABI_V1 = 1,
     ADA_EXTENSION_ABI_V2 = 2,
+    ADA_EXTENSION_TARGET_LINUX_X64 = 1,
+    ADA_EXTENSION_TARGET_ANDROID_ARM64 = 2,
     ADA_EXTENSION_RUN_EXPORTED = 0,
     ADA_EXTENSION_RUN_WINDOW_PLAY = 1,
     ADA_EXTENSION_VOID = 0,
@@ -96,6 +98,8 @@ enum {
     ADA_EXTENSION_LOAD_ALREADY_LOADED = 5
 };
 
+int ada_extension_validate_elf(const uint8_t *bytes, size_t size, uint32_t target, uint32_t entry_abi,
+                               const char *private_names, const char *filename);
 int ada_extension_validate_pe(const uint8_t *bytes, size_t length, uint32_t entry_abi);
 int ada_extension_validate_imports(const uint8_t *bytes, size_t length, const char *private_names);
 void *ada_extension_pin(const uint16_t *absolute_path, const uint8_t *expected, size_t length);
@@ -104,6 +108,13 @@ int ada_extension_load_dependency(const uint16_t *absolute_path);
 AdaLoadedExtension *ada_extension_open(
     const uint16_t *absolute_path, const char *package_id,
     uint32_t api_revision, uint32_t abi, const AdaExtensionHostV2 *host, int32_t *failure
+);
+void *ada_extension_pin_posix(const char *absolute_path, const uint8_t *expected, size_t length);
+void ada_extension_unpin_posix(void *pin);
+int ada_extension_load_dependency_posix(const char *absolute_path, void *pin);
+AdaLoadedExtension *ada_extension_open_posix(
+    const char *absolute_path, void *pin, const char *package_id, uint32_t api_revision,
+    uint32_t abi, const AdaExtensionHostV2 *host, int32_t *failure
 );
 int32_t ada_extension_invoke(
     AdaLoadedExtension *extension, const char *method, const AdaExtensionValueV1 *arguments,

@@ -148,7 +148,7 @@
 
         override func terminate() {
             setResumed(false)
-            unsafe ada_android_finish()
+            AndroidRuntime.finishActivity()
         }
 
         override func openURL(_ url: URL) -> Bool {

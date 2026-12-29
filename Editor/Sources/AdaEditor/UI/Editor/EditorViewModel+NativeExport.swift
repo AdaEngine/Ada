@@ -90,8 +90,8 @@ extension EditorViewModel {
         #endif
     }
 
-    #if os(Windows)
-    func exportWindowsGame() {
+    #if os(Windows) || os(Linux)
+    func exportPortableDesktopGame() {
         guard workspaceTask == nil, let projectURL else {
             return
         }
@@ -99,7 +99,11 @@ extension EditorViewModel {
             appendOutput(L10n.tr("Save project documents before exporting."))
             return
         }
+        #if os(Linux)
+        let title = L10n.tr("Export AdaScript to Linux")
+        #else
         let title = L10n.tr("Export AdaScript to Windows")
+        #endif
         let activity = beginWorkspaceActivity(title: title, source: .build, supportsCancellation: false)
         workspaceStatus = .running(title)
         buildActivity = EditorBuildActivity(title: title)
@@ -116,12 +120,12 @@ extension EditorViewModel {
                 let project = try ProjectSystem.loadProject(at: projectURL)
                 guard project.build.system.isAdaScript else { throw EditorWindowsGameExportError.requiresAdaScript }
                 let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
-                var output = projectURL.appendingPathComponent("Exports/Windows")
+                var output = projectURL.appendingPathComponent("Exports/" + EditorDesktopGameExport.destinationName)
                 if let directory = project.buildTargetExportSubdirectory { output.appendPathComponent(directory) }
-                let result = try await EditorWindowsGameExport.export(
+                let result = try await EditorDesktopGameExport.export(
                     project: project, at: projectURL, to: output, studioExecutable: executable
                 )
-                appendOutput(L10n.tr("Windows game export is ready."))
+                appendOutput(L10n.tr("Game export is ready."))
                 appendOutput(result.path)
                 workspaceStatus = .ready
                 buildActivity?.finish(succeeded: true)
@@ -142,6 +146,9 @@ extension EditorViewModel {
         }
     }
 
+    #endif
+
+    #if os(Windows)
     private func serveWindowsWebExport(at directory: URL, engine: URL, runner: EditorProcessRunner) async throws {
         guard FileManager.default.fileExists(atPath: directory.appendingPathComponent("index.html").path) else {
             throw EditorPreviewBuildFailure(message: "The Web export has no index.html.")

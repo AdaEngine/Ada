@@ -540,7 +540,7 @@ struct EditorWindowContentView: View {
                 if let project = viewModel.projectURL {
                     EditorSessionController.shared.endHosting(project: project)
                 }
-                #if os(macOS) || os(Windows)
+                #if os(macOS) || os(Windows) || os(Linux)
                     if viewModel.buildingWindowPlayer || viewModel.windowPlayer != nil { viewModel.cancelWorkspaceCommand() }
                 #endif
                 #if os(macOS) && canImport(GravityAOT)

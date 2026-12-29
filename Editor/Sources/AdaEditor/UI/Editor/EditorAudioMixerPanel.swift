@@ -168,7 +168,7 @@ final class EditorAudioMixerSession {
     }
 
     private func request(_ command: EditorAudioMixerRuntimeRequest, in viewModel: EditorViewModel) async throws -> EditorAudioMixerReading? {
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(Linux)
             if let player = viewModel.windowPlayer, player.ready {
                 let result = try await player.request(.audioMixer, body: JSONEncoder().encode(command))
                 return try JSONDecoder().decode(EditorAudioMixerReading?.self, from: result)

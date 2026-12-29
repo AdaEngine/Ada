@@ -124,7 +124,8 @@ public enum AdaScriptObjectRegistration {
     public static func register(
         schemas: [AdaScriptObjectSchema],
         sources: [AdaScriptSource],
-        moduleName: String
+        moduleName: String,
+        nativeExtensions: AdaScriptNativeExtensionSession? = nil
     ) throws {
         _ = moduleName
         guard !schemas.isEmpty else {
@@ -132,7 +133,8 @@ public enum AdaScriptObjectRegistration {
         }
         let runtime = try GravityScriptableModuleRuntime(
             sources: sources,
-            schemas: schemas
+            schemas: schemas,
+            nativeExtensions: nativeExtensions
         )
         for schema in schemas {
             let definition = try GravityScriptableDefinition(schema: schema, runtime: runtime)

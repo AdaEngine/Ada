@@ -14,6 +14,8 @@
         static var textInputSession = TextInputEvent.Session()
 
         private static var task: Task<Void, Never>?
+        private static var stopsWithActivity = false
+        private static var finishAfterStop = false
 
         /// A recreated activity must wait for the previous compositor to return its GPU images.
         public nonisolated static func startImmersive(_ run: @escaping @MainActor @Sendable () async throws -> Void) {
@@ -53,7 +55,16 @@
 
         /// Routes a native Back gesture through the app before finishing its activity.
         public static func requestBack() {
-            if backRequested?() != true { unsafe ada_android_finish() }
+            if backRequested?() != true { finishActivity() }
+        }
+
+        static func finishActivity() {
+            if stopsWithActivity, let application = Application.shared as? AndroidApplication {
+                finishAfterStop = true
+                application.stop()
+            } else {
+                unsafe ada_android_finish()
+            }
         }
 
         /// Delivers committed IME text to the focused AdaUI control.
@@ -81,10 +92,28 @@
             unsafe message.withCString { unsafe ada_android_log($0) }
         }
 
-        public nonisolated static func start<A: App>(_ factory: @escaping @MainActor @Sendable () -> A) {
+        /// The installed application's native library directory, separate from extracted assets.
+        public static var nativeLibraryDirectory: URL? {
+            var bytes = [CChar](repeating: 0, count: 4096)
+            return unsafe bytes.withUnsafeMutableBufferPointer { path in
+                guard let start = unsafe path.baseAddress,
+                      unsafe ada_android_native_library_directory(start, path.count) else { return nil }
+                return URL(fileURLWithPath: unsafe String(cString: start), isDirectory: true)
+            }
+        }
+
+        public nonisolated static func start<A: App>(
+            onStop: (@MainActor @Sendable () -> Void)? = nil,
+            _ factory: @escaping @MainActor @Sendable () -> A
+        ) {
             Task { @MainActor in
                 guard task == nil else { return }
+                stopsWithActivity = onStop != nil
                 task = Task { @MainActor in
+                    defer {
+                        onStop?()
+                        if finishAfterStop { unsafe ada_android_finish_game() }
+                    }
                     do {
                         try await AppRuntime.run(factory())
                     } catch {

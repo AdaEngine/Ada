@@ -31,7 +31,7 @@ struct EditorRuntimeProjectSettingsView: View {
             typeCheckingSettings
             profileSettings
             pluginSettings
-            #if os(Windows) && arch(x86_64)
+            #if (os(Windows) && arch(x86_64)) || (os(Linux) && arch(x86_64)) || os(macOS)
             if let editor = viewModel.editorViewModel, let project = editor.projectURL,
                editor.projectBuildSystem?.isAdaScript == true {
                 EditorNativeExtensionsSettingsView(

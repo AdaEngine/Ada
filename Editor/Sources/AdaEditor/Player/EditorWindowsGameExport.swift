@@ -1,16 +1,16 @@
-#if os(Windows)
+#if os(Windows) || os(Linux)
 import AdaEngine
 import AdaScriptCompilerCore
 #endif
 import Foundation
 
 enum EditorWindowsGameExportError: String, LocalizedError {
-    case requiresAdaScript = "Windows game export requires an AdaScript project."
-    case requiresStudio = "Install or update standalone Ada Studio for Windows to export this game."
+    case requiresAdaScript = "Desktop game export requires an AdaScript project."
+    case requiresStudio = "Install or update standalone Ada Studio for this platform to export this game."
     case invalidOutput = "Choose an export location outside the project contents."
-    case unmanagedOutput = "This folder is not a Windows game export. Choose a different export location."
+    case unmanagedOutput = "This folder is not a desktop game export. Choose a different export location."
     case invalidGameFile = "A game file is outside the project or uses a symbolic link."
-    case incompatibleGame = "This Windows game export is incomplete or was built with an incompatible player."
+    case incompatibleGame = "This desktop game export is incomplete or was built with an incompatible player."
 
     var errorDescription: String? { rawValue }
 
@@ -22,21 +22,45 @@ enum EditorWindowsGameExportError: String, LocalizedError {
     }
 }
 
-#if os(Windows)
-/// Packages the game-only role of the installed Windows player with a portable AdaScript project.
-actor EditorWindowsGameExport {
+#if os(Windows) || os(Linux)
+/// Packages the game-only role of standalone Studio with a portable AdaScript project.
+actor EditorDesktopGameExport {
+    #if os(Linux)
+        static let destination = AdaProjectRunDestination.linux
+        static let platform = EditorNativeExtensions.Platform.linuxX64
+        static let destinationName = "Linux"
+        private static let marker = "ada-linux-game.json"
+        private static let executableName = "AdaGame"
+        private static let runtimeLibrary = "lib/libswiftCore.so"
+    #else
+        static let destination = AdaProjectRunDestination.windows
+        static let platform = EditorNativeExtensions.Platform.windowsX64
+        static let destinationName = "Windows"
+        private static let marker = "ada-windows-game.json"
+        private static let executableName = "AdaGame.exe"
+        private static let runtimeLibrary = "swiftCore.dll"
+    #endif
     struct Manifest: Codable, Sendable {
         var version = 1
     }
 
     private struct StudioRelease: Decodable {
         let distribution: String
-        let target: String
+        let target: String?
+        let platform: String?
+        let architecture: String?
+
+        var supportsExport: Bool {
+            guard distribution == "standalone" else { return false }
+            #if os(Linux)
+            return platform == "linux" && architecture == "x86_64"
+            #else
+            return target == "x86_64-unknown-windows-msvc"
+            #endif
+        }
     }
 
-    private static let packager = EditorWindowsGameExport()
-    private static let marker = "ada-windows-game.json"
-    private static let executableName = "AdaGame.exe"
+    private static let packager = EditorDesktopGameExport()
 
     static func gameDirectory(in distribution: URL) -> URL {
         distribution.appendingPathComponent("Game", isDirectory: true)
@@ -76,8 +100,8 @@ actor EditorWindowsGameExport {
         guard !Self.contains(root, in: destination), !Self.contains(destination, in: metadata) else {
             throw EditorWindowsGameExportError.invalidOutput
         }
-        try ProjectSystem.validateRunCompatibility(of: project, at: root, destination: .windows)
-        let extensions = try EditorNativeExtensions.payload(in: root, needsApproval: true)
+        try ProjectSystem.validateRunCompatibility(of: project, at: root, destination: Self.destination)
+        let extensions = try EditorNativeExtensions.payload(in: root, needsApproval: true, platform: Self.platform)
         let artifact = try EditorAdaScriptProjectBuilder().prepare(project: project, at: root, nativeExtensions: extensions.declarations)
         try Self.verifyStudio(studioExecutable)
         try Task.checkCancellation()
@@ -90,7 +114,7 @@ actor EditorWindowsGameExport {
         defer { try? files.removeItem(at: stage) }
         try Self.copyRuntime(from: studioExecutable, to: stage)
         let game = Self.gameDirectory(in: stage)
-        let runtimeNames = try files.contentsOfDirectory(atPath: stage.path)
+        let runtimeNames = try EditorNativeExtensions.runtimeLibraryNames(in: stage)
         try EditorNativeExtensions.checkRuntimeFilenames(extensions, runtimeNames: runtimeNames)
         let nativePackages = extensions.managedIDs.map {
             root.appendingPathComponent(EditorNativeExtensions.directoryName).appendingPathComponent($0, isDirectory: true)
@@ -113,11 +137,11 @@ actor EditorWindowsGameExport {
         let root = executable.deletingLastPathComponent()
         let releasePath = root.appendingPathComponent("release.json")
         guard let receipt = try? JSONDecoder().decode(StudioRelease.self, from: Data(contentsOf: releasePath)),
-              receipt.distribution == "standalone", receipt.target == "x86_64-unknown-windows-msvc",
+              receipt.supportsExport,
               files.fileExists(atPath: executable.path),
               files.fileExists(atPath: root.appendingPathComponent("AdaEditor_AdaEditor.resources/Assets").path),
               files.fileExists(atPath: root.appendingPathComponent("AdaEngine_AdaRender.resources").path),
-              files.fileExists(atPath: root.appendingPathComponent("swiftCore.dll").path) else {
+              files.fileExists(atPath: root.appendingPathComponent(runtimeLibrary).path) else {
             throw EditorWindowsGameExportError.requiresStudio
         }
     }
@@ -130,12 +154,24 @@ actor EditorWindowsGameExport {
         for file in children {
             try Task.checkCancellation()
             let name = file.lastPathComponent
-            if file.pathExtension.lowercased() == "dll" || name == "LICENSE" {
+            if file.pathExtension.lowercased() == "dll" || name.hasPrefix("LICENSE") {
                 try copyFile(file, in: runtimeRoot, to: stage.appendingPathComponent(name))
-            } else if file.pathExtension.lowercased() == "resources" || name == "ThirdPartyNotices" {
+            } else if file.pathExtension.lowercased() == "resources" || name == "ThirdPartyNotices" || (platform == .linuxX64 && name == "lib") {
                 try copyTree(file, in: runtimeRoot, to: stage.appendingPathComponent(name), excluding: [])
             }
         }
+        #if os(Linux)
+        let script = """
+        #!/usr/bin/env bash
+        set -euo pipefail
+        root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+        export LD_LIBRARY_PATH="$root/lib"
+        exec "$root/AdaGame" "$@"
+        """
+        let launcher = stage.appendingPathComponent("ada-game")
+        try script.write(to: launcher, atomically: true, encoding: .utf8)
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: launcher.path)
+        #endif
     }
 
     private static func copyProject(
@@ -152,7 +188,7 @@ actor EditorWindowsGameExport {
         portable.paths.build = nil
         portable.paths.generated = nil
         portable.paths.run = AdaProjectRunPaths()
-        portable.run = AdaProjectRun(destination: .windows)
+        portable.run = AdaProjectRun(destination: Self.destination)
         portable.editor = AdaProjectEditor()
         portable.ai = AdaProjectAI()
         portable.build.includedFiles = []
@@ -259,4 +295,8 @@ actor EditorWindowsGameExport {
         parent.appendingPathComponent(prefix + UUID().uuidString.prefix(8), isDirectory: true)
     }
 }
+
+#if os(Windows)
+typealias EditorWindowsGameExport = EditorDesktopGameExport
+#endif
 #endif

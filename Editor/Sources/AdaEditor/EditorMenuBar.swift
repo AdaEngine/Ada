@@ -29,8 +29,8 @@ enum EditorMenuCommand: CaseIterable {
     case refreshProjectFiles, revealProject, openProjectInTerminal, showAssetStore, showProjectSettings, showProjectDependencies, showPackageTasks
     case shareSession
     case build, run, runTests, stop, clean, updateDependencies, exportNativeMacOS, exportNativeWeb, exportNativeAndroid
-    #if os(Windows)
-        case exportNativeWindows
+    #if os(Windows) || os(Linux)
+        case exportPortableDesktop
     #endif
     case showPreview, rebuildPreview, closeEditorTab, closeAllEditorTabs, increaseCodeFontSize, decreaseCodeFontSize, resetCodeFontSize
     case minimizeWindow, zoomWindow, bringAllToFront, showDocumentation, showSourceRepository
@@ -356,7 +356,9 @@ enum EditorMenuBar {
             item("Export to Android…", command: .exportNativeAndroid),
         ]
         #if os(Windows)
-            items.append(item("Export AdaScript to Windows…", command: .exportNativeWindows))
+            items.append(item("Export AdaScript to Windows…", command: .exportPortableDesktop))
+        #elseif os(Linux)
+            items.append(item("Export AdaScript to Linux…", command: .exportPortableDesktop))
         #endif
         items += [
             item("Stop", command: .stop, key: .period),

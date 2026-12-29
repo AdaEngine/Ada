@@ -118,7 +118,7 @@ final class EditorAgentWorkspaceMCPTools {
         guard name == "editor.play.capture" || name == "editor.play.run_scenario" else { return nil }
         do {
             let payload: String
-            #if os(macOS) || os(Windows)
+            #if os(macOS) || os(Windows) || os(Linux)
                 if let player = try requireViewModel().windowPlayer,
                    name == "editor.play.capture" || arguments["target"]?.stringValue == "play" {
                     let result = try await player.request(
@@ -213,7 +213,7 @@ final class EditorAgentWorkspaceMCPTools {
 
     private func startPlay(mode: String?) throws -> String {
         let viewModel = try requireViewModel()
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(Linux)
             guard viewModel.windowPlayer == nil, viewModel.adaScriptRuntimeWindow == nil, !viewModel.playModeState.isPlaying else {
                 throw EditorWorkspaceMCPError.taskAlreadyRunning
             }
@@ -275,7 +275,7 @@ final class EditorAgentWorkspaceMCPTools {
     #endif
 
     private func hasWindowPlayer(_ model: EditorViewModel) -> Bool {
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(Linux)
             model.windowPlayer != nil
         #else
             false
@@ -319,7 +319,7 @@ final class EditorAgentWorkspaceMCPTools {
             "adaScriptTests": Self.testSummaryPayload(viewModel.adaScriptTestSummary),
             "buildStep": viewModel.buildActivity?.currentStep.map { ["title": $0.title, "detail": $0.detail ?? ""] } ?? [:]
         ]
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(Linux)
             if let player = viewModel.windowPlayer {
                 status["playerPID"] = player.pid
                 status["playerReady"] = player.ready

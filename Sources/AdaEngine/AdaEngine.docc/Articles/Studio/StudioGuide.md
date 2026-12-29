@@ -231,7 +231,7 @@ attach it as a local model. See [Studio Tools](doc:StudioTools) for plugin insta
 and [Ada AI](doc:StudioCloudAI) for enabling AI search of the saved library.
 
 See [Native runtime extensions](doc:StudioNativeRuntimeExtensions) to install a
-Windows x64 game extension and call its API from AdaScript.
+Windows x64, Linux x64 or Android arm64 game extension and call its API from AdaScript.
 
 ## Import and place a 3D model
 

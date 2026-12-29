@@ -2,6 +2,9 @@
 """Build, package and launch a native Swift AdaEngine Android app."""
 from __future__ import annotations
 import argparse
+import base64
+import hashlib
+import json
 import importlib.util
 import os
 from pathlib import Path
@@ -276,6 +279,42 @@ def select_swift_sdks(args,bundle):
         raise AndroidError(f"Unexpected SDK selection path: {link}")
     return selected_sdks
 
+def stage_extension_libraries(package, destination, abi):
+    directory = package / "NativeExtensions"
+    inventory = directory / "inventory.json"
+    if abi != "arm64-v8a":
+        raise AndroidError("Native extension APKs require arm64-v8a")
+    if not inventory.is_file() or inventory.is_symlink() or inventory.stat().st_size > 2 * 1024 * 1024:
+        raise AndroidError("Invalid native extension inventory")
+    try:
+        packages = json.loads(inventory.read_bytes())
+        libraries = [library for entry in packages for library in entry["binaries"]]
+    except (ValueError, KeyError, TypeError) as error:
+        raise AndroidError("Invalid native extension inventory") from error
+    destination.mkdir(parents=True, exist_ok=True)
+    names = {path.name.casefold() for path in destination.iterdir()}
+    binary_root = directory / abi
+    if binary_root.resolve() != binary_root.absolute():
+        raise AndroidError("Unexpected native extension source directory")
+    for library in libraries:
+        if not isinstance(library, dict):
+            raise AndroidError("Invalid native extension inventory")
+        name = library.get("name")
+        if not isinstance(name, str) or not re.fullmatch(r"lib[A-Za-z0-9._-]{1,66}\.so", name):
+            raise AndroidError("Invalid native extension library name")
+        if name.casefold() in names:
+            raise AndroidError(f"Native extension duplicate library: {name}")
+        names.add(name.casefold())
+        source = binary_root / name
+        if source.is_symlink() or not source.is_file() or source.stat().st_size > 16 * 1024 * 1024:
+            raise AndroidError(f"Native extension library is missing or invalid: {name}")
+        data = source.read_bytes()
+        digest = base64.b64encode(hashlib.sha256(data).digest()).decode("ascii")
+        if library.get("sha256") != digest:
+            raise AndroidError(f"Native extension library changed after review: {name}")
+        (destination / name).write_bytes(data)
+
+
 def build(args):
     validate_options(args)
     env=build_env()
@@ -344,6 +383,8 @@ def build(args):
             for name, path in collect_libraries(xr / "libopenxr_loader.so", [host/"sysroot/usr/lib"/ndk_triple], tool(host/"bin/llvm-readelf")).items():
                 if name not in dependencies:
                     shutil.copy2(path, staging/"lib"/abi/name)
+        if args.native_extensions:
+            stage_extension_libraries(Path(args.package).resolve(), staging/"lib"/abi, abi)
     manifest=output/"AndroidManifest.xml"
     write_manifest(manifest,args)
     unsigned=output/"unsigned.apk"
@@ -394,6 +435,7 @@ def parser():
     for flag in ("no-hand-tracking", "no-hand-grab", "no-haptics"):
         parser.add_argument("--" + flag, action="store_true")
     parser.add_argument("--openxr", choices=["quest", "pico"], help="Package an immersive OpenXR app for this headset family")
+    parser.add_argument("--native-extensions", action="store_true", help="Stage the exported arm64 native extension inventory")
     parser.add_argument("--product",default="AndroidDemo",help="Name of the Swift dynamic library product")
     parser.add_argument("--application-id",default="org.adaengine.android.demo")
     parser.add_argument("--label",default="AdaEngine Android")

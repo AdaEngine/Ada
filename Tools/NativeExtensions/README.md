@@ -1,6 +1,8 @@
 # Ada native extension examples
 
-These are two independent Windows x64 C DLLs for one prebuilt Ada Studio player.
+The score and dialogue reference extensions share API declarations across
+Windows x64, Linux x64 with glibc and Android arm64. The configuration example
+builds for Windows x64.
 Open an x64 Visual Studio developer shell at the repository root.
 
 ```powershell
@@ -14,11 +16,31 @@ prints `SCORE=15` and `DIALOGUE=Hello, Ada`. Stop the game to flush Windows
 script output if necessary. Export to Windows, move the entire output folder
 and run `AdaGame.exe` to check that the packaged extensions initialize.
 
-To package your own DLL, build it against
+On Linux x64, build the score and dialogue examples with `--no-windows --linux-cc cc`.
+For Android, pass `--android-cc /path/to/aarch64-linux-android29-clang` using
+the Android NDK toolchain. Pass both compiler options to include both binaries in
+each ZIP. The same `NativeExtensionExample.ada` prints the expected values in
+Linux Window Play, a portable Linux game launched with `ada-game`, and a signed
+Android `arm64-v8a` APK.
+
+To package your own library, build it against
 `Sources/CAdaNativeExtension/include/AdaNativeExtension.h`.
 Place the compiled library and its optional private dependencies under
-`bin/windows-x64/` in a staging folder. Add `native-extension.json` and the API
-JSON file. The examples generate manifest and API data in `build_examples.py`.
+the corresponding folder in a staging directory. Add `native-extension.json`
+and the API JSON file. The target keys are `windowsX64`, `linuxX64` and
+`androidArm64`.
+
+```json
+{
+  "windowsX64": {"library": "bin/windows-x64/score-tools.dll"},
+  "linuxX64": {"library": "bin/linux-x64/libscore-tools.so"},
+  "androidArm64": {"library": "bin/android-arm64/libscore-tools.so"}
+}
+```
+
+Use the platform ABI, keep the Android NDK identification note, and list private
+dependencies in the order they are loaded. The filenames of private `.so` files
+must match their SONAMEs. The examples generate complete manifests and APIs.
 
 ```powershell
 python Tools/NativeExtensions/package_extension.py path/to/staging path/to/extension.zip

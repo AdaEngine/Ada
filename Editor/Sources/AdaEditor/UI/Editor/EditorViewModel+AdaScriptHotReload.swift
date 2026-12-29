@@ -3,7 +3,7 @@ import Foundation
 
 extension EditorViewModel {
     func scheduleAdaScriptHotReload() {
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(Linux)
             if buildingWindowPlayer {
                 reloadAfterPlayerBuild = true
                 return
@@ -46,7 +46,7 @@ extension EditorViewModel {
                         return (text.relativePath, text.content)
                     }
                 )
-                #if os(macOS) || os(Windows)
+                #if os(macOS) || os(Windows) || os(Linux)
                     if let player = self.windowPlayer {
                         let data = try await player.request(.reload, body: JSONEncoder().encode(overrides))
                         let count = try JSONDecoder().decode(Int.self, from: data)

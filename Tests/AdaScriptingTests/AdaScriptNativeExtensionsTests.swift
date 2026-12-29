@@ -1,20 +1,20 @@
-#if os(Windows) && arch(x86_64)
+#if (os(Windows) || os(Linux)) && arch(x86_64)
 import AdaScriptCompilerCore
 import AdaScripting
 import Foundation
 import Testing
 
-@Suite("Native extension Windows DLLs")
+@Suite("Native extension gameplay APIs")
 struct AdaScriptNativeExtensionsTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["ADA_NATIVE_EXTENSION_FIXTURES"] != nil))
-    func twoDLLsExecuteThroughTheSameGravityVM() throws {
+    func twoLibrariesExecuteThroughTheSameGravityVM() throws {
         let directory = try #require(ProcessInfo.processInfo.environment["ADA_NATIVE_EXTENSION_FIXTURES"])
         let root = URL(fileURLWithPath: directory, isDirectory: true)
         let score = try api("ScoreTools", type: "int")
         let dialogue = try api("DialogueTools", type: "string")
         let session = try AdaScriptNativeExtensionSession.start([
-            .init(id: "example.score-tools", api: score, library: root.appendingPathComponent("score-tools.dll")),
-            .init(id: "example.dialogue-tools", api: dialogue, library: root.appendingPathComponent("dialogue-tools.dll"))
+            try package("score-tools", api: score, in: root),
+            try package("dialogue-tools", api: dialogue, in: root)
         ])
         defer { session.shutdown() }
         let script = AdaScriptSource(path: "Main.ada", source: """
@@ -34,6 +34,16 @@ struct AdaScriptNativeExtensionsTests {
         let results = plugin.runTests()
         #expect(results.count == 1)
         #expect(results.first?.outcome == .passed, "\(results.first?.diagnostics ?? [])")
+    }
+
+    private func package(_ slug: String, api: AdaScriptNativeExtensionAPI, in root: URL) throws -> AdaScriptNativeExtensionSession.Package {
+        #if os(Linux)
+        let url = root.appendingPathComponent("lib\(slug).so")
+        #else
+        let url = root.appendingPathComponent("\(slug).dll")
+        #endif
+        let binary = AdaScriptNativeExtensionSession.Package.Binary(url: url, bytes: try Data(contentsOf: url))
+        return .init(id: "example.\(slug)", api: api, library: url, binaries: [binary])
     }
 
     private func api(_ name: String, type: String) throws -> AdaScriptNativeExtensionAPI {

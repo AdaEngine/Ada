@@ -6,9 +6,7 @@
 #include <string.h>
 #include <wchar.h>
 
-struct AdaLoadedExtension {
-    AdaExtensionV1 table;
-};
+#include "ExtensionSession.h"
 
 typedef struct AdaImage {
     IMAGE_NT_HEADERS64 nt;
@@ -343,57 +341,11 @@ AdaLoadedExtension *ada_extension_open(
     } else if (abi == ADA_EXTENSION_ABI_V2 && host) {
         initialize = GetProcAddress(library, "ada_plugin_init_v2");
     }
-    if (!initialize) {
-        *failure = ADA_EXTENSION_LOAD_SYMBOL;
-        return NULL;
-    }
-    AdaLoadedExtension *loaded = calloc(1, sizeof(*loaded));
-    if (!loaded) {
-        *failure = ADA_EXTENSION_LOAD_INITIALIZE;
-        return NULL;
-    }
-    AdaExtensionV1 *table = &loaded->table;
-    table->struct_size = sizeof(*table);
-    int32_t status = abi == ADA_EXTENSION_ABI_V1
-        ? ((AdaExtensionInitV1)initialize)(table) : ((AdaExtensionInitV2)initialize)(host, table);
-    if (status != 0) {
-        *failure = ADA_EXTENSION_LOAD_INITIALIZE;
-        free(loaded);
-        return NULL;
-    }
-    if (table->abi_version != abi || table->struct_size < offsetof(AdaExtensionV1, tick) ||
-        !table->shutdown || !table->invoke || !table->package_id ||
-        strcmp(table->package_id, package_id) || table->api_revision != api_revision) {
-        *failure = ADA_EXTENSION_LOAD_IDENTITY;
-        if (table->abi_version == abi &&
-            table->struct_size >= offsetof(AdaExtensionV1, tick) && table->shutdown) {
-            table->shutdown(table->context);
-        }
-        free(loaded);
-        return NULL;
-    }
-    if (table->struct_size < sizeof(*table)) {
-        table->tick = NULL;
-    }
-    *failure = ADA_EXTENSION_LOAD_SUCCESS;
-    return loaded;
+    return initialize_session(
+        abi == ADA_EXTENSION_ABI_V1 ? (AdaExtensionInitV1)initialize : NULL,
+        abi == ADA_EXTENSION_ABI_V2 ? (AdaExtensionInitV2)initialize : NULL,
+        package_id, api_revision, abi, host, failure
+    );
 }
 
-int32_t ada_extension_invoke(
-    AdaLoadedExtension *extension, const char *method, const AdaExtensionValueV1 *arguments,
-    uint32_t count, AdaExtensionValueV1 *result, uint8_t *buffer, uint32_t capacity
-) {
-    return extension->table.invoke(extension->table.context, method, arguments, count, result, buffer, capacity);
-}
-
-void ada_extension_tick(AdaLoadedExtension *extension) {
-    if (extension->table.tick) {
-        extension->table.tick(extension->table.context);
-    }
-}
-
-void ada_extension_close(AdaLoadedExtension *extension) {
-    extension->table.shutdown(extension->table.context);
-    free(extension);
-}
 #endif

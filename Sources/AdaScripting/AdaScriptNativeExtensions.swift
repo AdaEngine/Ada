@@ -1,6 +1,9 @@
 import AdaScriptCompilerCore
-#if os(Windows) && arch(x86_64)
+#if os(Windows) || os(macOS) || os(Linux) || os(Android)
 import CAdaNativeExtension
+#endif
+#if os(Android)
+import Crypto
 #endif
 import Foundation
 import Gravity
@@ -8,6 +11,26 @@ import Synchronization
 #if os(Windows) && arch(x86_64)
 import WinSDK
 #endif
+
+public enum AdaScriptNativeExtensionTarget: String, Codable, CaseIterable, Sendable {
+    case windowsX64 = "windows-x64"
+    case linuxX64 = "linux-x64"
+    case androidArm64 = "android-arm64"
+
+    public var folder: String { "bin/\(rawValue)/" }
+
+    public static var current: Self? {
+        #if os(Windows) && arch(x86_64)
+        .windowsX64
+        #elseif os(Linux) && arch(x86_64)
+        .linuxX64
+        #elseif os(Android) && arch(arm64)
+        .androidArm64
+        #else
+        nil
+        #endif
+    }
+}
 
 /// One set of native extensions for a game process. Calls and shutdown share the same lock.
 public final class AdaScriptNativeExtensionSession: Sendable {
@@ -54,8 +77,79 @@ public final class AdaScriptNativeExtensionSession: Sendable {
         }
     }
 
+    /// Metadata for native libraries included in the signed Android application.
+    public struct InstalledPackage: Codable, Sendable {
+        public struct Library: Codable, Sendable {
+            public let name: String
+            public let sha256: String
+
+            public init(name: String, sha256: String) {
+                self.name = name
+                self.sha256 = sha256
+            }
+        }
+
+        public let id: String
+        public let apiData: Data
+        public let library: String
+        public let binaries: [Library]
+        public let abi: UInt32
+        public let settings: [String: Int64]
+
+        public init(id: String, apiData: Data, library: String, binaries: [Library], abi: UInt32, settings: [String: Int64]) {
+            self.id = id
+            self.apiData = apiData
+            self.library = library
+            self.binaries = binaries
+            self.abi = abi
+            self.settings = settings
+        }
+    }
+
+    /// The Android APK builder checks the signed payload inventory before packaging.
+    /// The installed native-library directory is owned by the operating system.
+    public static func startInstalled(at inventory: URL, libraries: URL) throws -> AdaScriptNativeExtensionSession {
+        #if os(Android) && arch(arm64)
+        guard AdaScriptNativeExtensionTarget.current == .androidArm64 else { throw Failure.unsupportedPlatform }
+        let data = try Data(contentsOf: inventory)
+        guard data.count <= 2 * 1_024 * 1_024 else { throw Failure.invalidInventory }
+        let entries = try JSONDecoder().decode([InstalledPackage].self, from: data)
+        guard entries.count <= 16, Set(entries.map(\.id)).count == entries.count else { throw Failure.invalidInventory }
+        let root = libraries.resolvingSymlinksInPath().standardizedFileURL
+        let packages = try entries.map { entry in
+            guard AdaScriptNativeExtensionAPI.isPackageID(entry.id),
+                  !entry.binaries.isEmpty, entry.binaries.count <= 21,
+                  entry.binaries.contains(where: { $0.name == entry.library }) else { throw Failure.invalidInventory }
+            let binaries = try entry.binaries.map { binary in
+                let name = binary.name
+                let alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_."
+                guard name.hasPrefix("lib"), name.hasSuffix(".so"), name.allSatisfy({ alphabet.contains($0) }),
+                      name.utf8.count <= 72 else { throw Failure.invalidInventory }
+                let url = root.appendingPathComponent(name)
+                let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                guard values.isRegularFile == true, values.isSymbolicLink != true, let size = values.fileSize,
+                      size > 0, size <= 16 * 1024 * 1024 else { throw Failure.modifiedBinary(name) }
+                let bytes = try Data(contentsOf: url)
+                guard Data(SHA256.hash(data: bytes)).base64EncodedString() == binary.sha256 else {
+                    throw Failure.modifiedBinary(name)
+                }
+                return Package.Binary(url: url, bytes: bytes)
+            }
+            return Package(
+                id: entry.id, api: try AdaScriptNativeExtensionAPI.decode(entry.apiData),
+                library: root.appendingPathComponent(entry.library), binaries: binaries,
+                abi: entry.abi, integerSettings: entry.settings
+            )
+        }
+        return try start(packages)
+        #else
+        throw Failure.unsupportedPlatform
+        #endif
+    }
+
     public enum Failure: LocalizedError {
         case unsupportedPlatform
+        case invalidInventory
         case load(String, Int32)
         case modifiedBinary(String)
         case conflictingBinary(String)
@@ -67,12 +161,13 @@ public final class AdaScriptNativeExtensionSession: Sendable {
 
         public var errorDescription: String? {
             switch self {
-            case .unsupportedPlatform: "Native extensions require a Windows x64 game process."
+            case .unsupportedPlatform: "The game process does not support this native extension target."
+            case .invalidInventory: "The packaged native extension inventory is invalid."
             case let .load(id, status): "Could not initialize native extension \(id). \(Self.loadReason(status))"
             case let .modifiedBinary(name): "The native extension library \(name) changed before loading."
             case let .conflictingBinary(name): "A library named \(name) is already loaded in the game."
             case let .invalidImports(name): "The library \(name) imports an undeclared or unavailable dependency."
-            case let .dependency(name): "Windows could not load the declared extension dependency \(name)."
+            case let .dependency(name): "The game could not load the declared extension dependency \(name)."
             case let .unavailable(id, method): "Native extension function \(id).\(method) is unavailable."
             case let .invalidArguments(id, method): "Invalid arguments for native extension function \(id).\(method)."
             case let .result(id, method): "Native extension function \(id).\(method) returned an error or invalid result."
@@ -80,13 +175,13 @@ public final class AdaScriptNativeExtensionSession: Sendable {
         }
 
         private static func loadReason(_ status: Int32) -> String {
-            #if os(Windows) && arch(x86_64)
+            #if os(Windows) && arch(x86_64) || (os(Linux) && arch(x86_64)) || (os(Android) && arch(arm64))
             switch Int(status) {
-            case ADA_EXTENSION_LOAD_LIBRARY: return "Windows could not load the DLL or one of its dependencies."
-            case ADA_EXTENSION_LOAD_SYMBOL: return "The DLL is missing the declared native extension entry point."
-            case ADA_EXTENSION_LOAD_INITIALIZE: return "The DLL reported an initialization error."
-            case ADA_EXTENSION_LOAD_IDENTITY: return "The DLL's ABI, package ID, or API revision differs from the package declaration."
-            case ADA_EXTENSION_LOAD_ALREADY_LOADED: return "A DLL with the same filename is already loaded."
+            case ADA_EXTENSION_LOAD_LIBRARY: return "The operating system could not load the library or one of its dependencies."
+            case ADA_EXTENSION_LOAD_SYMBOL: return "The library is missing the declared native extension entry point."
+            case ADA_EXTENSION_LOAD_INITIALIZE: return "The library reported an initialization error."
+            case ADA_EXTENSION_LOAD_IDENTITY: return "The library's ABI, package ID, or API revision differs from the package declaration."
+            case ADA_EXTENSION_LOAD_ALREADY_LOADED: return "A library with the same filename is already loaded."
             default: break
             }
             #endif
@@ -102,7 +197,7 @@ public final class AdaScriptNativeExtensionSession: Sendable {
         case string(String)
     }
 
-    #if os(Windows) && arch(x86_64)
+    #if os(Windows) && arch(x86_64) || (os(Linux) && arch(x86_64)) || (os(Android) && arch(arm64))
     private struct Loaded {
         let package: Package
         let handle: OpaquePointer
@@ -115,11 +210,37 @@ public final class AdaScriptNativeExtensionSession: Sendable {
     }
     #endif
 
-    public static var isSupported: Bool {
+    public static var isSupported: Bool { AdaScriptNativeExtensionTarget.current != nil }
+
+    public static var canInspectWindowsImage: Bool {
         #if os(Windows) && arch(x86_64)
         true
         #else
         false
+        #endif
+    }
+
+    public static func validatesELF(
+        _ bytes: Data, target: AdaScriptNativeExtensionTarget, entryABI: UInt32,
+        privateLibraries: [String], filename: String
+    ) -> Bool {
+        #if os(Windows) || os(macOS) || os(Linux) || os(Android)
+        let platform: Int
+        switch target {
+        case .linuxX64: platform = ADA_EXTENSION_TARGET_LINUX_X64
+        case .androidArm64: platform = ADA_EXTENSION_TARGET_ANDROID_ARM64
+        case .windowsX64: return false
+        }
+        return unsafe privateLibraries.joined(separator: "\n").withCString { names in
+            unsafe bytes.withUnsafeBytes { buffer in
+                let view = unsafe buffer.bindMemory(to: UInt8.self)
+                return unsafe filename.withCString {
+                    unsafe ada_extension_validate_elf(view.baseAddress, view.count, UInt32(platform), entryABI, names, $0) != 0
+                }
+            }
+        }
+        #else
+        return false
         #endif
     }
 
@@ -192,18 +313,84 @@ public final class AdaScriptNativeExtensionSession: Sendable {
             throw error
         }
         return AdaScriptNativeExtensionSession(loaded: active)
+        #elseif (os(Linux) && arch(x86_64)) || (os(Android) && arch(arm64))
+        return try startELF(packages)
         #else
         throw Failure.unsupportedPlatform
         #endif
     }
 
-    #if os(Windows) && arch(x86_64)
-    private static func open(_ package: Package, dependencies: [Package.Binary], failure: inout Int32) -> OpaquePointer? {
-        let keys = package.integerSettings.keys.sorted()
-        let keyStrings = unsafe keys.map { key in unsafe key.withCString { unsafe _strdup($0) } }
-        let pathStrings = unsafe dependencies.map { binary in
-            unsafe binary.url.path.withCString { unsafe _strdup($0) }
+    #if (os(Linux) && arch(x86_64)) || (os(Android) && arch(arm64))
+    private static func startELF(_ packages: [Package]) throws -> AdaScriptNativeExtensionSession {
+        AdaScriptNativeExtensionSession(loaded: try loadELF(packages))
+    }
+
+    private static func loadELF(_ packages: [Package]) throws -> [Loaded] {
+        guard let target = AdaScriptNativeExtensionTarget.current else { throw Failure.unsupportedPlatform }
+        var pins: [URL: UnsafeMutableRawPointer] = [:]
+        var names: Set<String> = []
+        defer { unsafe pins.values.forEach { unsafe ada_extension_unpin_posix($0) } }
+        for package in packages {
+            guard let entry = package.binaries.first(where: { $0.url == package.library }) else {
+                throw Failure.modifiedBinary(package.library.lastPathComponent)
+            }
+            let dependencies = package.binaries.filter { $0.url != package.library }
+            var available: [String] = []
+            for binary in dependencies + [entry] {
+                let name = binary.url.lastPathComponent
+                let isEntry = binary.url == package.library
+                guard names.insert(name.lowercased()).inserted else { throw Failure.conflictingBinary(name) }
+                guard validatesELF(binary.bytes, target: target, entryABI: isEntry ? package.abi : 0,
+                                   privateLibraries: available, filename: name) else {
+                    throw Failure.invalidImports(name)
+                }
+                let pin = unsafe binary.url.path.withCString { path in
+                    unsafe binary.bytes.withUnsafeBytes { bytes in
+                        let data = unsafe bytes.bindMemory(to: UInt8.self)
+                        return unsafe ada_extension_pin_posix(path, data.baseAddress, data.count)
+                    }
+                }
+                guard let pin else { throw Failure.modifiedBinary(name) }
+                unsafe pins[binary.url] = pin
+                available.append(name)
+            }
         }
+        var active: [Loaded] = []
+        do {
+            for package in packages {
+                let dependencies = package.binaries.filter { $0.url != package.library }
+                for dependency in dependencies {
+                    let loaded = unsafe dependency.url.path.withCString { path in
+                        unsafe ada_extension_load_dependency_posix(path, pins[dependency.url]) != 0
+                    }
+                    guard loaded else { throw Failure.dependency(dependency.url.lastPathComponent) }
+                }
+                var failure: Int32 = 0
+                let handle = unsafe open(package, dependencies: dependencies, pin: pins[package.library], failure: &failure)
+                guard let handle else { throw Failure.load(package.id, failure) }
+                active.append(Loaded(package: package, handle: handle))
+            }
+        } catch {
+            for item in active.reversed() { unsafe ada_extension_close(item.handle) }
+            throw error
+        }
+        return active
+    }
+    #endif
+
+    #if (os(Windows) && arch(x86_64)) || (os(Linux) && arch(x86_64)) || (os(Android) && arch(arm64))
+    private static func duplicate(_ value: String) -> UnsafeMutablePointer<CChar>? {
+        #if os(Windows)
+        return unsafe value.withCString { unsafe _strdup($0) }
+        #else
+        return unsafe value.withCString { unsafe strdup($0) }
+        #endif
+    }
+
+    private static func open(_ package: Package, dependencies: [Package.Binary], pin: UnsafeMutableRawPointer? = nil, failure: inout Int32) -> OpaquePointer? {
+        let keys = package.integerSettings.keys.sorted()
+        let keyStrings = unsafe keys.map { unsafe duplicate($0) }
+        let pathStrings = unsafe dependencies.map { unsafe duplicate($0.url.path) }
         defer {
             unsafe keyStrings.forEach { unsafe free($0) }
             unsafe pathStrings.forEach { unsafe free($0) }
@@ -226,11 +413,19 @@ public final class AdaScriptNativeExtensionSession: Sendable {
                     runtime_paths: paths.baseAddress,
                     runtime_path_count: UInt32(paths.count)
                 )
+                #if os(Windows)
                 return unsafe windowsPath(package.library).withUnsafeBufferPointer { path in
                     unsafe package.id.withCString { id in
                         unsafe ada_extension_open(path.baseAddress, id, package.api.revision, package.abi, &context, &failure)
                     }
                 }
+                #else
+                return unsafe package.library.path.withCString { path in
+                    unsafe package.id.withCString { id in
+                        unsafe ada_extension_open_posix(path, pin, id, package.api.revision, package.abi, &context, &failure)
+                    }
+                }
+                #endif
             }
         }
     }
@@ -243,7 +438,7 @@ public final class AdaScriptNativeExtensionSession: Sendable {
     deinit { shutdown() }
 
     public func shutdown() {
-        #if os(Windows) && arch(x86_64)
+        #if os(Windows) && arch(x86_64) || (os(Linux) && arch(x86_64)) || (os(Android) && arch(arm64))
         loaded.withLock { state in
             for item in state.reversed() { unsafe ada_extension_close(item.handle) }
             state.removeAll()
@@ -252,7 +447,7 @@ public final class AdaScriptNativeExtensionSession: Sendable {
     }
 
     func tick() {
-        #if os(Windows) && arch(x86_64)
+        #if os(Windows) && arch(x86_64) || (os(Linux) && arch(x86_64)) || (os(Android) && arch(arm64))
         loaded.withLock { state in
             for item in state { unsafe ada_extension_tick(item.handle) }
         }
@@ -260,7 +455,7 @@ public final class AdaScriptNativeExtensionSession: Sendable {
     }
 
     func invoke(_ id: String, _ method: String, arguments: [GSValue]) throws -> Value {
-        #if os(Windows) && arch(x86_64)
+        #if os(Windows) && arch(x86_64) || (os(Linux) && arch(x86_64)) || (os(Android) && arch(arm64))
         return try loaded.withLock { state in
             guard let item = state.first(where: { $0.package.id == id }),
                   let signature = item.package.api.methods.first(where: { $0.name == method }) else {

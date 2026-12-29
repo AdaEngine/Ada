@@ -1,4 +1,4 @@
-#if os(macOS) || os(Windows)
+#if os(macOS) || os(Windows) || os(Linux)
 import AdaEngine
 import Foundation
 
@@ -7,7 +7,10 @@ import Foundation
 final class WindowPlaySession {
     #if os(macOS)
         static let destination = AdaProjectRunDestination.macOS
-        private typealias PlayerProcess = MacPlayProcess
+        private typealias PlayerProcess = DesktopPlayProcess
+    #elseif os(Linux)
+        static let destination = AdaProjectRunDestination.linux
+        private typealias PlayerProcess = DesktopPlayProcess
     #else
         static let destination = AdaProjectRunDestination.windows
         private typealias PlayerProcess = EditorWindowsProcess
@@ -55,10 +58,14 @@ final class WindowPlaySession {
                 }
             }
             do {
+                #if os(Windows)
                 process = try PlayerProcess(
                     executable: executable, arguments: arguments, directory: directory,
                     environment: environment, showsWindow: true
                 )
+                #else
+                process = try PlayerProcess(executable: executable, arguments: arguments, environment: environment, directory: directory)
+                #endif
             } catch {
                 if !payload.entries.isEmpty { try? files.removeItem(at: snapshot) }
                 throw error

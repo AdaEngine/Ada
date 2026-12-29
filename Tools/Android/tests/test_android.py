@@ -1,4 +1,7 @@
+import base64
+import hashlib
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -61,6 +64,31 @@ class AndroidPackagingTests(unittest.TestCase):
             path.write_bytes(b"corrupt")
             with self.assertRaisesRegex(ValueError, "checksum"):
                 android.openxr_sdk.prepare(path.parent, "android")
+
+    def test_extension_libraries_preserve_pinned_bytes_and_reject_collisions(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = Path(temporary)
+            install = project / "NativeExtensions"
+            library = install / "arm64-v8a/libexample.so"
+            library.parent.mkdir(parents=True)
+            data = b"reviewed native extension"
+            library.write_bytes(data)
+            digest = base64.b64encode(hashlib.sha256(data).digest()).decode()
+            (install / "inventory.json").write_text(json.dumps([
+                {"binaries": [{"name": library.name, "sha256": digest}]}
+            ]), encoding="utf-8")
+            output = project / "staging" / "arm64-v8a"
+            output.mkdir(parents=True)
+            android.stage_extension_libraries(project, output, "arm64-v8a")
+            self.assertEqual((output / library.name).read_bytes(), data)
+            with self.assertRaisesRegex(android.AndroidError, "duplicate"):
+                android.stage_extension_libraries(project, output, "arm64-v8a")
+            (output / library.name).unlink()
+            library.write_bytes(b"changed")
+            with self.assertRaisesRegex(android.AndroidError, "changed"):
+                android.stage_extension_libraries(project, output, "arm64-v8a")
+            with self.assertRaisesRegex(android.AndroidError, "arm64-v8a"):
+                android.stage_extension_libraries(project, output, "x86_64")
 
     def test_build_requires_explicit_external_package(self):
         for command in ("build", "run"):
