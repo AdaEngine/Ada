@@ -70,6 +70,11 @@ jobs:
           mkdir -p dist
           if [[ "$RUNNER_OS" == macOS ]]; then
             test -d "$output/Contents/Resources/BuildSDK"
+            base_version=${STUDIO_VERSION%%-*}
+            [[ "$base_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+            /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $base_version" "$output/Contents/Info.plist"
+            /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(date -u +%Y%m%d)" "$output/Contents/Info.plist"
+            codesign --force --deep --sign - --entitlements Editor/Platforms/AdaEditor-Standalone.entitlements "$output"
             ditto -c -k --keepParent "$output" "dist/AdaStudio-$STUDIO_VERSION-macOS-arm64-ci.zip"
             (cd dist && shasum -a 256 ./*.zip > "AdaStudio-$STUDIO_VERSION-macOS-arm64-ci.zip.sha256")
           else

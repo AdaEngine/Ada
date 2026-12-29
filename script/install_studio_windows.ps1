@@ -183,6 +183,24 @@ try {
         Copy-Item -LiteralPath $item.FullName -Destination $studioStage -Recurse -Force
     }
     Assert-StudioDirectory $studioStage
+    $registryPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AdaStudioStandalone'
+    $registerUninstall = [bool]$SetupUninstaller
+    $oldUninstaller = Join-Path $studioDestination 'Uninstall-AdaStudio.ps1'
+    $oldInstallManifest = Join-Path $studioDestination '.ada-studio-installed.json'
+    if (-not $SetupUninstaller -and (Test-Path -LiteralPath $oldUninstaller -PathType Leaf) -and
+        (Test-Path -LiteralPath $oldInstallManifest -PathType Leaf)) {
+        $SetupUninstaller = $oldUninstaller
+        $registration = Get-ItemProperty -LiteralPath $registryPath -ErrorAction SilentlyContinue
+        $registerUninstall = $registration -and $registration.InstallLocation -eq $studioDestination
+    }
+    $version = $null
+    $stagedReceipt = Join-Path $studioStage 'release.json'
+    if ($registerUninstall -and (Test-Path -LiteralPath $stagedReceipt -PathType Leaf)) {
+        $version = (Get-Content -LiteralPath $stagedReceipt -Raw | ConvertFrom-Json).version
+    }
+    if ($registerUninstall -and -not $version) {
+        throw 'Incomplete Studio distribution: missing the release version in release.json.'
+    }
     if ($SetupUninstaller) {
         Copy-Item -LiteralPath $SetupUninstaller -Destination (Join-Path $studioStage 'Uninstall-AdaStudio.ps1')
         $manifest = @(Get-ChildItem -LiteralPath $studioStage -File -Recurse -Force | ForEach-Object {
@@ -213,18 +231,40 @@ try {
         }
         throw
     }
+    $registrationFailed = $false
+    if ($registerUninstall) {
+        try {
+            $uninstaller = Join-Path $studioDestination 'Uninstall-AdaStudio.ps1'
+            $null = New-Item -Path $registryPath -Force
+            $properties = @{
+                DisplayName = 'Ada Studio'; Publisher = 'AdaEngine'; DisplayVersion = $version
+                InstallLocation = $studioDestination
+                DisplayIcon = (Join-Path $studioDestination 'AdaEditor.exe')
+                UninstallString = '"' + (Join-Path $PSHOME 'powershell.exe') + '" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $uninstaller + '"'
+            }
+            foreach ($property in $properties.GetEnumerator()) {
+                $null = New-ItemProperty -Path $registryPath -Name $property.Key -Value $property.Value -PropertyType String -Force
+            }
+        } catch {
+            $registrationFailed = $true
+            [Console]::WriteLine('ADA_SETUP_REGISTRATION_WARNING')
+            Write-Warning "Studio is installed, but uninstall registration could not be updated: $_"
+        }
+    }
     if ($SetupUninstaller -and (Test-Path -LiteralPath $studioBackup)) {
         $oldManifest = Join-Path $studioBackup '.ada-studio-installed.json'
         $keepBackup = -not (Test-Path -LiteralPath $oldManifest) -and
             [bool](Get-ChildItem -LiteralPath $studioBackup -Force | Select-Object -First 1)
         if (Test-Path -LiteralPath $oldManifest) {
-            $oldFiles = @(Get-Content -LiteralPath $oldManifest -Raw | ConvertFrom-Json)
-            $keepBackup = @(
-                Get-ChildItem -LiteralPath $studioBackup -File -Recurse -Force |
-                    Where-Object { $_.FullName.Substring($studioBackup.Length + 1) -notin $oldFiles }
-            ).Count -gt 0
+            try {
+                $oldFiles = @(Get-Content -LiteralPath $oldManifest -Raw | ConvertFrom-Json)
+                $keepBackup = @(
+                    Get-ChildItem -LiteralPath $studioBackup -File -Recurse -Force |
+                        Where-Object { $_.FullName.Substring($studioBackup.Length + 1) -notin $oldFiles }
+                ).Count -gt 0
+            } catch { $keepBackup = $true }
         }
-        if ($keepBackup) {
+        if ($keepBackup -or $registrationFailed) {
             [Console]::WriteLine("ADA_SETUP_BACKUP:$studioBackup")
         } else {
             try { Remove-InstallerDirectory $studioBackup $studioParent }
@@ -232,21 +272,6 @@ try {
         }
     } else {
         Remove-InstallerDirectory $studioBackup $studioParent
-    }
-    if ($SetupUninstaller) {
-        $uninstaller = Join-Path $studioDestination 'Uninstall-AdaStudio.ps1'
-        $registryPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AdaStudioStandalone'
-        $version = (Get-Content -LiteralPath (Join-Path $studioDestination 'release.json') -Raw | ConvertFrom-Json).version
-        $null = New-Item -Path $registryPath -Force
-        $properties = @{
-            DisplayName = 'Ada Studio'; Publisher = 'AdaEngine'; DisplayVersion = $version
-            InstallLocation = $studioDestination
-            DisplayIcon = (Join-Path $studioDestination 'AdaEditor.exe')
-            UninstallString = '"' + (Join-Path $PSHOME 'powershell.exe') + '" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $uninstaller + '"'
-        }
-        foreach ($property in $properties.GetEnumerator()) {
-            $null = New-ItemProperty -Path $registryPath -Name $property.Key -Value $property.Value -PropertyType String -Force
-        }
     }
     if (-not $NoShortcut) {
         try {
