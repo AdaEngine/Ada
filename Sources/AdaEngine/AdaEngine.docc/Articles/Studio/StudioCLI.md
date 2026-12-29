@@ -13,11 +13,18 @@ CLI implementation and SDK staging are available on macOS, Linux and Windows.
 
 ## Install the command and open projects
 
-In the standalone desktop app, choose **Install adastudio Command in PATH…**
-from the application menu (Ada Studio on macOS, Studio on Linux/Windows).
-Restart your terminal after installation, then open a project from its folder:
+When a project opens in standalone Studio and Studio cannot find `adastudio`,
+the editor shows a setup notification. Choose **Install…** to add the bundled
+command for your user account. If the launcher is missing from Studio, this
+action opens [the release installation instructions](#Install-a-Studio-release).
+You can also choose **Install adastudio Command in PATH…** from the application
+menu (Ada Studio on macOS, Studio on Linux and Windows).
+
+Open a new terminal after installation. Check the command's version, then open
+a project from its folder:
 
 ```sh
+adastudio --version --format json
 adastudio .
 adastudio "../My Game"
 adastudio -- ./build
@@ -35,6 +42,19 @@ user's persistent PATH. Repeating installation does not duplicate PATH entries;
 an unrelated `~/.local/bin/adastudio` is never overwritten. Keep the installed
 Studio folder in place; repeat installation after moving it. This menu action is
 unavailable in App Store and mobile editions.
+
+## Use a CLI you already have
+
+Choose **Set path…** in the notification, or open **Settings > General > Ada Studio CLI**.
+Enter the full path to `adastudio` (`adastudio.exe` on Windows), then choose **Apply**.
+Use **Browse…** on Windows or macOS to pick the executable. For example, on Windows
+enter `D:\Tools\Ada Studio\adastudio.exe`. Choose **Check CLI** to see the version
+reported by the saved executable.
+
+The path applies to all of your projects on this computer. If you move or remove
+the executable, update the path in Settings. To use the command that Studio
+discovers on its own, clear the field and choose **Apply**. The Settings path is
+used inside Studio. To run the command by name in a terminal, install it in `PATH`.
 
 Linux supports help/version, `project inspect`, `validate`, `doctor` and
 `agent-resources`. CLI app export is unavailable on Linux; use the Studio

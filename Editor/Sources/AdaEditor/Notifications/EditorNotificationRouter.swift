@@ -85,6 +85,20 @@ final class EditorNotificationRouter {
         case .activity:
             model.notificationTab = .activity
             model.showsNotifications = true
+        case .cliInstall:
+            #if os(macOS) || os(Windows) || os(Linux)
+                guard EditorDistribution.current == .standalone else {
+                    return
+                }
+                EditorCLIInstallationPresentation.install(openGuideIfMissing: true)
+            #endif
+        case .cliSettings:
+            #if os(macOS) || os(Windows) || os(Linux)
+                guard EditorDistribution.current == .standalone else {
+                    return
+                }
+                model.presentSettings(.general, page: EditorSettingsPage.studioCLI)
+            #endif
         }
     }
 }

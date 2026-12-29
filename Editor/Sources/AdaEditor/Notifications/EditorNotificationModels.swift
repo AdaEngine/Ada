@@ -1,6 +1,7 @@
 import Foundation
 
 enum EditorNotificationSource: String, Codable, CaseIterable, Sendable {
+    case studio = "Ada Studio"
     case agent = "Agent"
     case build = "Build"
     case test = "Tests"
@@ -15,7 +16,9 @@ enum EditorNotificationImportance: String, Codable, Sendable {
 }
 
 struct EditorNotificationAction: Codable, Equatable, Sendable {
-    enum Destination: String, Codable, Sendable { case chat, build, tests, projectSettings, agentSettings, sourceControl, activity }
+    enum Destination: String, Codable, Sendable {
+        case chat, build, tests, projectSettings, agentSettings, sourceControl, activity, cliInstall, cliSettings
+    }
     var title: String
     var destination: Destination
     var projectID: String?

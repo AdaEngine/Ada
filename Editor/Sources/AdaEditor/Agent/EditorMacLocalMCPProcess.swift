@@ -9,6 +9,7 @@ final class EditorLocalMCPProcess: Sendable {
     let input: FileHandle
     let output: FileHandle
     let error: FileHandle
+    var exit: AsyncStream<Int32> { lifetime.exit.stream }
 
     init(executable: URL, arguments: [String], directory: URL, environment: [String: String]) throws {
         let stdin = Pipe()
@@ -73,6 +74,7 @@ final class EditorLocalMCPProcess: Sendable {
         private let lock = NSLock()
         private let pid: pid_t
         private var reaped = false
+        let exit = AsyncStream<Int32>.makeStream()
 
         init(_ pid: pid_t) { self.pid = pid }
 
@@ -84,13 +86,21 @@ final class EditorLocalMCPProcess: Sendable {
             var info = siginfo_t()
             var result: Int32
             repeat { result = waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT) } while result < 0 && errno == EINTR
-            lock.withLock {
+            let code: Int32 = lock.withLock {
+                defer { reaped = true }
                 if result == 0 {
                     _ = Darwin.kill(-pid, SIGKILL)
-                    while waitpid(pid, nil, 0) < 0 && errno == EINTR {}
+                    var status: Int32 = 0
+                    repeat { result = waitpid(pid, &status, 0) } while result < 0 && errno == EINTR
+                    if result > 0 {
+                        let signal = status & 0x7f
+                        return signal == 0 ? (status >> 8) & 0xff : 128 + signal
+                    }
                 }
-                reaped = true
+                return 1
             }
+            exit.continuation.yield(code)
+            exit.continuation.finish()
         }
     }
 }
