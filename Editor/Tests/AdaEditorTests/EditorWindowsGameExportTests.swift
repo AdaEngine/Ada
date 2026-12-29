@@ -1,10 +1,10 @@
-#if os(Windows)
+#if os(Windows) || (os(Linux) && arch(x86_64))
 @testable import AdaEditor
 import AdaScriptCompilerCore
 import Foundation
 import Testing
 
-@Suite("Windows game export")
+@Suite("Portable desktop game export")
 struct EditorWindowsGameExportTests {
     @Test func exportsOnlySelectedGameFiles() async throws {
         let fixture = try Fixture()
@@ -14,28 +14,35 @@ struct EditorWindowsGameExportTests {
         project.run.environment = ["LOCAL_TOKEN": "test-local-value"]
         try Data("func omitted() { return 7; }".utf8).write(to: fixture.root.appendingPathComponent("Sources/Omitted.ada"))
 
-        let output = try await EditorWindowsGameExport.export(
+        let output = try await EditorDesktopGameExport.export(
             project: project,
             at: fixture.root,
             to: fixture.output,
             studioExecutable: fixture.studioExecutable
         )
 
-        let storedManifest = try EditorWindowsGameExport.manifest(in: output)
+        let storedManifest = try EditorDesktopGameExport.manifest(in: output)
         let manifest = try #require(storedManifest)
         #expect(manifest.version == 1)
-        let portable = try ProjectSystem.loadProject(at: EditorWindowsGameExport.gameDirectory(in: output))
+        let portable = try ProjectSystem.loadProject(at: EditorDesktopGameExport.gameDirectory(in: output))
         #expect(portable.run.environment.isEmpty)
         #expect(portable.build.includedFiles.isEmpty)
         #expect(portable.runtime.entry.scene == project.runtime.entry.scene)
-        let sources = try EditorAdaScriptProjectBuilder().prepare(project: portable, at: EditorWindowsGameExport.gameDirectory(in: output)).sources
+        let sources = try EditorAdaScriptProjectBuilder().prepare(project: portable, at: EditorDesktopGameExport.gameDirectory(in: output)).sources
         #expect(sources.count == 1)
         #expect(sources.first?.source.contains("func gameValue()") == true)
+        #if os(Linux)
+        #expect(fixture.exists("AdaGame"))
+        #expect(fixture.exists("lib/libswiftCore.so"))
+        #expect(FileManager.default.isExecutableFile(atPath: output.appendingPathComponent("ada-game").path))
+        #expect(!fixture.exists("adastudio"))
+        #else
         #expect(fixture.exists("AdaGame.exe"))
         #expect(fixture.exists("swiftCore.dll"))
+        #expect(!fixture.exists("adastudio.exe"))
+        #endif
         #expect(fixture.exists("AdaEngine_AdaRender.resources"))
         #expect(!fixture.exists("BuildSDK"))
-        #expect(!fixture.exists("adastudio.exe"))
     }
 
     @Test func exportsAnOrdinaryAssetRootNamedExtensions() async throws {
@@ -48,13 +55,13 @@ struct EditorWindowsGameExportTests {
         let label = Data("Ordinary game asset".utf8)
         try label.write(to: assets.appendingPathComponent("label.txt"))
 
-        let output = try await EditorWindowsGameExport.export(
+        let output = try await EditorDesktopGameExport.export(
             project: project,
             at: fixture.root,
             to: fixture.output,
             studioExecutable: fixture.studioExecutable
         )
-        let asset = EditorWindowsGameExport.gameDirectory(in: output).appendingPathComponent("extensions/label.txt")
+        let asset = EditorDesktopGameExport.gameDirectory(in: output).appendingPathComponent("extensions/label.txt")
         #expect(try Data(contentsOf: asset) == label)
     }
 
@@ -82,10 +89,10 @@ struct EditorWindowsGameExportTests {
         }
         """.write(to: fixture.root.appendingPathComponent("Sources/Main.ada"), atomically: true, encoding: .utf8)
 
-        let output = try await EditorWindowsGameExport.export(
+        let output = try await EditorDesktopGameExport.export(
             project: project, at: fixture.root, to: fixture.output, studioExecutable: fixture.studioExecutable
         )
-        let root = EditorWindowsGameExport.gameDirectory(in: output)
+        let root = EditorDesktopGameExport.gameDirectory(in: output)
         let portable = try ProjectSystem.loadProject(at: root)
         let artifact = try EditorAdaScriptProjectBuilder().prepare(project: portable, at: root)
         #expect(artifact.sources.contains { $0.path == "Libraries/example.score-tools/api.ada" })
@@ -97,7 +104,7 @@ struct EditorWindowsGameExportTests {
         let enabledScore = try #require(active.first { $0.id == score.id })
         try EditorNativeExtensions.setEnabled(false, record: enabledScore, in: fixture.root)
         try Data("func gameValue() { return 42; }".utf8).write(to: fixture.root.appendingPathComponent("Sources/Main.ada"))
-        _ = try await EditorWindowsGameExport.export(
+        _ = try await EditorDesktopGameExport.export(
             project: project, at: fixture.root, to: fixture.output, studioExecutable: fixture.studioExecutable
         )
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent(EditorNativeExtensions.indexPath).path))
@@ -117,7 +124,7 @@ struct EditorWindowsGameExportTests {
         let notice = Data("Runtime dependency license".utf8)
         try notice.write(to: original)
 
-        let output = try await EditorWindowsGameExport.export(
+        let output = try await EditorDesktopGameExport.export(
             project: fixture.project,
             at: fixture.root,
             to: fixture.output,
@@ -155,7 +162,7 @@ struct EditorWindowsGameExportTests {
         }
         """.write(to: source.appendingPathComponent("Main.ada"), atomically: true, encoding: .utf8)
 
-        let output = try await EditorWindowsGameExport.export(
+        let output = try await EditorDesktopGameExport.export(
             project: fixture.project,
             at: fixture.root,
             to: fixture.output,
@@ -163,7 +170,7 @@ struct EditorWindowsGameExportTests {
         )
         let relocated = fixture.directory.appendingPathComponent("Relocated")
         try files.moveItem(at: output, to: relocated)
-        let root = EditorWindowsGameExport.gameDirectory(in: relocated)
+        let root = EditorDesktopGameExport.gameDirectory(in: relocated)
         let portable = try ProjectSystem.loadProject(at: root)
         let artifact = try EditorAdaScriptProjectBuilder().prepare(project: portable, at: root)
         #expect(Set(artifact.sources.map(\.path)) == ["Main.ada", "Rules/Scoring.ada", "Libraries/export.rules/Sources/Bonus.ada"])
@@ -173,12 +180,18 @@ struct EditorWindowsGameExportTests {
 
 
     private struct Fixture {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("AdaWindowsExport-\(UUID().uuidString)")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("AdaDesktopExport-\(UUID().uuidString)")
         let project: AdaProject
 
         var root: URL { directory.appendingPathComponent("Project") }
         var output: URL { directory.appendingPathComponent("Release") }
-        var studioExecutable: URL { directory.appendingPathComponent("Studio/AdaEditor.exe") }
+        var studioExecutable: URL {
+            #if os(Linux)
+            directory.appendingPathComponent("Studio/AdaEditor")
+            #else
+            directory.appendingPathComponent("Studio/AdaEditor.exe")
+            #endif
+        }
 
         init() throws {
             let root = directory.appendingPathComponent("Project")
@@ -192,12 +205,18 @@ struct EditorWindowsGameExportTests {
             for name in ["AdaEditor_AdaEditor.resources/Assets", "AdaEngine_AdaRender.resources", "BuildSDK", "ThirdPartyNotices"] {
                 try FileManager.default.createDirectory(at: studio.appendingPathComponent(name).standardizedFileURL, withIntermediateDirectories: true)
             }
-            for name in ["AdaEditor.exe", "adastudio.exe", "swiftCore.dll", "LICENSE"] {
+            #if os(Linux)
+            try FileManager.default.createDirectory(at: studio.appendingPathComponent("lib"), withIntermediateDirectories: false)
+            let runtimeFiles = ["AdaEditor", "adastudio", "lib/libswiftCore.so", "LICENSE"]
+            let release = #"{"distribution":"standalone","platform":"linux","architecture":"x86_64"}"#
+            #else
+            let runtimeFiles = ["AdaEditor.exe", "adastudio.exe", "swiftCore.dll", "LICENSE"]
+            let release = #"{"distribution":"standalone","target":"x86_64-unknown-windows-msvc"}"#
+            #endif
+            for name in runtimeFiles {
                 try Data(name.utf8).write(to: studio.appendingPathComponent(name))
             }
-            try Data("{\"distribution\":\"standalone\",\"target\":\"x86_64-unknown-windows-msvc\"}".utf8).write(
-                to: studio.appendingPathComponent("release.json")
-            )
+            try Data(release.utf8).write(to: studio.appendingPathComponent("release.json"))
         }
 
         func exists(_ path: String) -> Bool {

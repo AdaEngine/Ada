@@ -9,7 +9,7 @@ struct EditorNativeExtensionsSettingsView: View {
     let review: (EditorNativeExtensionReview) -> Void
 
     @Environment(\.theme) private var theme
-    @State private var platform = EditorNativeExtensions.defaultPlatform
+    @State private var platform: EditorNativeExtensions.Platform = EditorNativeExtensions.defaultPlatform
     @State private var available: Set<String> = []
     @State private var records: [EditorNativeExtensions.Receipt] = []
     @State private var approved: Set<String> = []
