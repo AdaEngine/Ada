@@ -97,7 +97,6 @@ struct EditorAppleDestinationMenu: View {
         // Search, divider and action list stay pinned as the device list scrolls.
         let recoverAndroid = model.androidStopNeedsRecovery && model.workspaceTask == nil
         let chrome: Float = 18 + 30 + 3 * 5 + 1 + (android ? 6 : 3) * 28 + (recoverAndroid ? 28 : 0)
-        let chrome: Float = 18 + 30 + 3 * 5 + 1 + (android ? 4 : 3) * 28 + (recoverAndroid ? 28 : 0)
         let height = max(28, metrics.size.height - metrics.topToolbarHeight - 8 - chrome)
         let shape = RoundedRectangleShape(cornerRadius: 12)
         return VStack(alignment: .leading, spacing: 5) {
