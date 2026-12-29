@@ -11,6 +11,24 @@ No window, recent-project update or agent connection is required. The iOS entry
 point, embedded runtime and mobile agent tools retain their existing behavior;
 CLI implementation and SDK staging are available on macOS, Linux and Windows.
 
+## Install Ada Studio with Windows Setup
+
+Download and run `AdaStudio-Setup-<version>-windows-x86_64.exe` from the
+[Ada Studio releases](https://github.com/AdaEngine/Ada/releases). The executable
+contains the full distribution and works offline for your Windows account.
+Choose an installation folder, then select **Install** and **Open Studio**.
+You can also open Ada Studio from the Start menu afterward.
+
+To update an existing copy, run the new Setup and choose **Update**. If Studio
+is still running from that folder, save your work, close every instance, and
+select **Check again**. Setup checks again immediately before replacing your
+installation. If Setup retains a folder containing previous files, the
+completion screen shows its location.
+
+For portable use, extract the Windows ZIP and open `AdaEditor.exe` from the
+extracted folder. To install from the terminal, see
+[Install a Studio release](#Install-a-Studio-release).
+
 ## Install the command and open projects
 
 When a project opens in standalone Studio and Studio cannot find `adastudio`,
