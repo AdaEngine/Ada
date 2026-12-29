@@ -11,3 +11,5 @@ Archive the `AdaEditor-Standalone` scheme in Release with `ARCHS=arm64` and the 
 Commit `ba9b06bdd` declared two values for the same height. The menu shows three common actions and three additional actions when Android destinations are available. Android recovery adds one more row. Keep the existing calculation that matches those actions and remove the duplicate. Re-run the macOS standalone archive to verify the compiler regression.
 
 The hosted contributor job requires a runtime recipe for this path. Register the existing Apple destination tests for changes to this menu.
+
+The full macOS package build with tests exposed another compiler failure on the same baseline. Three Window Play tests still reference `MacPlayProcess`, which was renamed to `DesktopPlayProcess` in commit `cb15ecc56`. Update the references so the required contributor tests can compile.
