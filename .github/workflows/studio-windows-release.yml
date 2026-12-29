@@ -4,9 +4,16 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version recorded in the test ZIP and Setup
+        type: string
+        required: false
   pull_request:
     paths:
       - '.github/workflows/studio-windows-release.yml'
+      - 'Editor/Platforms/Windows/Installer/**'
+      - 'Editor/WebUI/assets/playground/tags/single-player-v1.png'
       - 'script/*studio_windows*'
       - 'script/test_package_studio_windows.py'
       - 'script/test_windows_sdk.swift'
@@ -75,24 +82,29 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'SDK check compilation failed.' }
           & ./.build-tools/WindowsSDKCheck.exe
           if ($LASTEXITCODE -ne 0) { throw 'Installed SDK tests failed.' }
-      - name: Package and smoke-test portable ZIP
+      - name: Package portable ZIP and offline Setup
         env:
           STUDIO_BIN: ${{ steps.build.outputs.bin }}
           STUDIO_GRAVITY: ${{ steps.build.outputs.gravity }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
+          BUILD_VERSION: ${{ inputs.version }}
         run: |
-          $studioVersion = if ($env:RELEASE_TAG) { $env:RELEASE_TAG } else { "ci-$($env:GITHUB_SHA.Substring(0, 12))" }
+          $studioVersion = if ($env:RELEASE_TAG) { $env:RELEASE_TAG } elseif ($env:BUILD_VERSION) { $env:BUILD_VERSION } else { "ci-$($env:GITHUB_SHA.Substring(0, 12))" }
           python script/package_studio_windows.py --bin "$env:STUDIO_BIN" --compiler-root "$env:STUDIO_GRAVITY" --version "$studioVersion"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python script/package_studio_windows_setup.py --archive "dist/AdaStudio-$studioVersion-windows-x86_64.zip"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item -LiteralPath 'Editor/Sources/AdaEditor/Assets/Documentation/catalog.json' -Destination 'dist/ada-studio-docs.json' -ErrorAction Stop
           if ($LASTEXITCODE -ne 0) { throw 'Studio packaging failed.' }
-      - name: Upload ZIP and SHA-256
+      - name: Upload ZIP, offline Setup and SHA-256
         uses: actions/upload-artifact@v4
         with:
           name: AdaStudio-windows-x86_64
           path: |
             AdaEngine/dist/*.zip
             AdaEngine/dist/*.zip.sha256
+            AdaEngine/dist/AdaStudio-Setup-*-windows-x86_64.exe
+            AdaEngine/dist/AdaStudio-Setup-*-windows-x86_64.exe.sha256
             AdaEngine/dist/adastudio.exe
             AdaEngine/dist/ada-studio-docs.json
           if-no-files-found: error
@@ -108,7 +120,7 @@ jobs:
           retention-days: 14
 
   publish:
-    name: Attach Windows archive to release
+    name: Attach Windows packages to release
     if: github.event_name == 'release'
     needs: build
     runs-on: ubuntu-latest
@@ -127,4 +139,4 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           # Avoid overwriting an existing published binary on a workflow rerun.
-          gh release upload "$RELEASE_TAG" dist/*.zip dist/*.zip.sha256 dist/adastudio.exe dist/ada-studio-docs.json
+          gh release upload "$RELEASE_TAG" dist/*.zip dist/*.zip.sha256 dist/AdaStudio-Setup-*.exe dist/AdaStudio-Setup-*.exe.sha256 dist/adastudio.exe dist/ada-studio-docs.json
