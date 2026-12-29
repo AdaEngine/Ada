@@ -305,7 +305,9 @@ internal sealed class Setup
         catch (Exception error) { result = error.Message; }
         finally { working = false; switching = false; }
 
-        bool installed = result == "" || result.StartsWith("ADA_SETUP_BACKUP:", StringComparison.Ordinal);
+        bool keptBackup = result.StartsWith("ADA_SETUP_BACKUP:", StringComparison.Ordinal);
+        bool registrationWarning = result.EndsWith("ADA_SETUP_REGISTRATION_WARNING", StringComparison.Ordinal);
+        bool installed = result == "" || keptBackup || result == "ADA_SETUP_REGISTRATION_WARNING";
         if (result.Contains("ADA_SETUP_CANCELLED") ||
             (cancellation.IsCancellationRequested && !installed && !result.Contains("ADA_SETUP_RECOVERY:")))
         {
@@ -345,9 +347,13 @@ internal sealed class Setup
             Show(T("Installation complete", "Установка завершена"), T("Ada Studio is ready", "Ada Studio готова"),
                 T("Version " + version + " is ready to open.", "Версия " + version + " готова к запуску."),
                 T("Open Studio", "Открыть Studio"), "Positive", true);
-            if (result != "")
-                Get<TextBlock>("Detail").Text = T("Previous files were kept in: ", "Предыдущие файлы сохранены в папке: ") +
-                    result.Substring("ADA_SETUP_BACKUP:".Length);
+            var detail = Get<TextBlock>("Detail");
+            if (keptBackup)
+                detail.Text = T("Previous files were kept in: ", "Предыдущие файлы сохранены в папке: ") +
+                    result.Split('\n')[0].Substring("ADA_SETUP_BACKUP:".Length);
+            if (registrationWarning)
+                detail.Text += (detail.Text == "" ? "" : "\n") +
+                    T("Windows could not update the uninstall entry.", "Windows не смогла обновить запись об удалении приложения.");
         }
         else
         {
@@ -424,11 +430,13 @@ internal sealed class Setup
         using (var process = Process.Start(info))
         {
             string backup = "";
+            bool registrationWarning = false;
             var errorRead = process.StandardError.ReadToEndAsync();
             string line;
             while ((line = process.StandardOutput.ReadLine()) != null)
             {
                 if (line.StartsWith("ADA_SETUP_BACKUP:", StringComparison.Ordinal)) backup = line;
+                if (line == "ADA_SETUP_REGISTRATION_WARNING") registrationWarning = true;
                 if (line != "ADA_SETUP_SWITCHING") continue;
                 window.Dispatcher.Invoke(new Action(delegate
                 {
@@ -439,7 +447,8 @@ internal sealed class Setup
             }
             process.WaitForExit();
             var error = errorRead.GetAwaiter().GetResult();
-            if (process.ExitCode == 0) return backup;
+            if (process.ExitCode == 0)
+                return backup + (registrationWarning ? (backup == "" ? "" : "\n") + "ADA_SETUP_REGISTRATION_WARNING" : "");
             // EncodedCommand can produce CLIXML. Keep the error message, while preserving our stable status markers.
             if (error.StartsWith("#< CLIXML", StringComparison.Ordinal))
             {
