@@ -61,6 +61,14 @@ jobs:
       - name: Set up Swift on Ubuntu
         if: runner.os == 'Linux'
         uses: ./AdaEngine/.github/actions/setup-ubuntu-swift
+      - name: Check out the pinned local MCP dependency
+        if: runner.os == 'macOS'
+        uses: actions/checkout@v4
+        with:
+          repository: AdaEngine/AdaMCP
+          ref: f6ebe0e9929f6134a585a354fac8b349dce6f043
+          path: AdaMCP
+          persist-credentials: false
       - name: Select Xcode
         if: runner.os == 'macOS'
         run: printf 'DEVELOPER_DIR=/Applications/Xcode_26.6.app\n' >> "$GITHUB_ENV"
