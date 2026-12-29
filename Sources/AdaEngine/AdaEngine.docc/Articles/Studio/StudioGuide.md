@@ -5,6 +5,8 @@ Open **Tools** beside **Build** to use the [Audio Mixer](doc:StudioAudioMixer),
 
 Create a project, edit its scenes and run your game on desktop or in the browser.
 
+On Windows, see <doc:StudioCLI#Install-Ada-Studio-with-Windows-Setup> to install or update Ada Studio with Setup.
+
 On desktop, [Playtest a game](doc:StudioPlaytesting) shows how to use Stats,
 pause, change game speed, and inspect live objects.
 

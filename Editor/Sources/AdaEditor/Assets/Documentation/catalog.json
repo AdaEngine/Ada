@@ -32,6 +32,17 @@
       },
       {
         "kind": "text",
+        "text": "On Windows, see Ada Studio CLI to install or update Ada Studio with Setup.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Ada Studio CLI",
+            "destination": "CLI"
+          }
+        ]
+      },
+      {
+        "kind": "text",
         "text": "On desktop, Playtest a game shows how to use Stats,\npause, change game speed, and inspect live objects.",
         "level": 0,
         "links": [
@@ -7830,6 +7841,35 @@
       {
         "kind": "text",
         "text": "The standalone macOS application includes `Contents/MacOS/adastudio`; the Windows\ndistribution includes a console `adastudio.exe` beside `AdaEditor.exe`. Linux\nincludes an `adastudio` launcher beside `ada-studio`. Each launcher forwards to\nthe installed editor. CLI dispatch happens before `AppRuntime` starts\nand uses the editor's project validator, AdaScript builder and native exporter.\nNo window, recent-project update or agent connection is required. The iOS entry\npoint, embedded runtime and mobile agent tools retain their existing behavior;\nCLI implementation and SDK staging are available on macOS, Linux and Windows.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Install Ada Studio with Windows Setup",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Download and run `AdaStudio-Setup-<version>-windows-x86_64.exe` from the\nAda Studio releases. The executable\ncontains the full distribution and works offline for your Windows account.\nChoose an installation folder, then select **Install** and **Open Studio**.\nYou can also open Ada Studio from the Start menu afterward.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Ada Studio releases",
+            "destination": "https://github.com/AdaEngine/Ada/releases"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "To update an existing copy, run the new Setup and choose **Update**. If Studio\nis still running from that folder, save your work, close every instance, and\nselect **Check again**. Setup checks again immediately before replacing your\ninstallation. If Setup retains a folder containing previous files, the\ncompletion screen shows its location.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For portable use, extract the Windows ZIP and open `AdaEditor.exe` from the\nextracted folder. To install from the terminal, see\n[Install a Studio release](#Install-a-Studio-release).",
         "level": 0,
         "links": []
       },
