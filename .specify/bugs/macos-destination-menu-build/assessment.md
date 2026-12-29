@@ -20,3 +20,5 @@ The compiled Editor suite also reproduced four regressions in the release checko
 - Native Extensions is inserted into the runtime settings view regardless of the selected project page. It displaces later settings headers.
 - The grouped catalog test treats the documented desktop MCP authoring commands as grouped Cloud calls. Their six direct bindings need the same explicit coverage as the movie tools.
 - An AdaScript native export can invoke a raw Clang from PATH with no SDKROOT. Determine the macOS host SDK for the C steps if the caller has not provided one.
+
+The macOS contributor runner terminated Editor declaration analysis at file 1,172 of 1,213 after the configured 3,600 seconds. The source-specific analyzer had completed without violations. The production context check needs sufficient time for the complete scan.

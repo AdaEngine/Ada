@@ -13,3 +13,5 @@ Updated the three macOS process fixtures in `WindowPlayChannelTests` to instanti
 - Give Native Extensions its own Project Settings page using the existing label and platform availability.
 - Include the six documented direct desktop MCP tools in the coverage test for the grouped catalog.
 - Resolve the macOS host SDK for the C compiler steps in native AdaScript exports if no SDK was supplied.
+
+Give macOS Editor declaration analysis 4,500 seconds. The check still uses the full compiled declaration context, including unchanged references, and the profile test verifies the new budget.
