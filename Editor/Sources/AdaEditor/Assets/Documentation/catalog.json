@@ -681,6 +681,17 @@
         "links": []
       },
       {
+        "kind": "text",
+        "text": "In standalone desktop Studio, open **Settings > General > Ada Studio CLI** to\nset the executable path and check its version. See Ada Studio CLI\nto install the command or use an existing copy.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Ada Studio CLI",
+            "destination": "CLI"
+          }
+        ]
+      },
+      {
         "kind": "heading",
         "text": "Read documentation offline",
         "level": 2,
@@ -7670,13 +7681,19 @@
       },
       {
         "kind": "text",
-        "text": "In the standalone desktop app, choose **Install adastudio Command in PATH…**\nfrom the application menu (Ada Studio on macOS, Studio on Linux/Windows).\nRestart your terminal after installation, then open a project from its folder:",
+        "text": "When a project opens in standalone Studio and Studio cannot find `adastudio`,\nthe editor shows a setup notification. Choose **Install…** to add the bundled\ncommand for your user account. If the launcher is missing from Studio, this\naction opens [the release installation instructions](#Install-a-Studio-release).\nYou can also choose **Install adastudio Command in PATH…** from the application\nmenu (Ada Studio on macOS, Studio on Linux and Windows).",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open a new terminal after installation. Check the command's version, then open\na project from its folder:",
         "level": 0,
         "links": []
       },
       {
         "kind": "code",
-        "text": "adastudio .\nadastudio \"../My Game\"\nadastudio -- ./build",
+        "text": "adastudio --version --format json\nadastudio .\nadastudio \"../My Game\"\nadastudio -- ./build",
         "language": "sh",
         "links": []
       },
@@ -7689,6 +7706,24 @@
       {
         "kind": "text",
         "text": "Installation needs no administrator rights. macOS/Linux install a launcher in\n`~/.local/bin` and add that directory to bash, zsh and fish startup files,\npreserving existing settings. Windows adds the distribution folder to the current\nuser's persistent PATH. Repeating installation does not duplicate PATH entries;\nan unrelated `~/.local/bin/adastudio` is never overwritten. Keep the installed\nStudio folder in place; repeat installation after moving it. This menu action is\nunavailable in App Store and mobile editions.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Use a CLI you already have",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Choose **Set path…** in the notification, or open **Settings > General > Ada Studio CLI**.\nEnter the full path to `adastudio` (`adastudio.exe` on Windows), then choose **Apply**.\nUse **Browse…** on Windows or macOS to pick the executable. For example, on Windows\nenter `D:\\Tools\\Ada Studio\\adastudio.exe`. Choose **Check CLI** to see the version\nreported by the saved executable.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The path applies to all of your projects on this computer. If you move or remove\nthe executable, update the path in Settings. To use the command that Studio\ndiscovers on its own, clear the field and choose **Apply**. The Settings path is\nused inside Studio. To run the command by name in a terminal, install it in `PATH`.",
         "level": 0,
         "links": []
       },

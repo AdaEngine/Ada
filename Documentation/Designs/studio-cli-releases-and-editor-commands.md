@@ -53,6 +53,18 @@ returns a nonzero exit without writing destination files. An interrupted install
 previous release usable. `--format json` reports the resolved release and installation
 path for automation.
 
+### Set up the CLI from Desktop Studio
+
+Standalone Windows, macOS and Linux expose **Settings > General > Ada Studio CLI**.
+A local, user-owned executable path takes precedence over automatic discovery in
+the process and persistent user `PATH` locations. Users commit the path with
+**Apply**, can clear it to restore discovery, and can explicitly run the selected
+file's version check. The first workbench offers current-user installation when
+the CLI is unavailable. The installer uses the bundled launcher when present
+and directs users to the release installation guide otherwise. See the [accepted
+CLI setup specification](../../specs/080-studio-cli-setup/spec.md) for notification
+lifetime, validation and platform behavior.
+
 ## Command the open workspace
 
 `adastudio status --format json` reports available Studio instances and their current

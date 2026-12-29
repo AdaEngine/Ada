@@ -9,6 +9,7 @@ enum EditorSettingsPage {
     static let editorDisplay = "EDITOR DISPLAY"
     static let graphics = "GRAPHICS"
     static let studioTools = "STUDIO TOOLS"
+    static let studioCLI = "STUDIO CLI"
     static let blenderMCP = "BLENDER MCP"
     static let localMCP = "LOCAL MCP SERVERS"
     static let imageGeneration = "IMAGE GENERATION"
@@ -16,6 +17,9 @@ enum EditorSettingsPage {
     @MainActor static func title(_ page: String) -> String {
         if page == openXR { return openXR }
         if page == movieMaker { return L10n.tr("Movie Maker") }
+        if page == studioCLI {
+            return L10n.tr("Ada Studio CLI")
+        }
         if page == blenderMCP {
             return L10n.tr("Blender MCP")
         }
@@ -36,6 +40,9 @@ extension EditorSettingsWindowViewModel {
             var globalPages = ["ADA CLOUD", EditorSettingsPage.language, "APPEARANCE", EditorSettingsPage.editorDisplay]
             #if os(Windows) || os(macOS)
             globalPages.insert(EditorSettingsPage.graphics, at: 3)
+            #endif
+            #if os(macOS) || os(Windows) || os(Linux)
+                if EditorDistribution.current == .standalone { globalPages.append(EditorSettingsPage.studioCLI) }
             #endif
             return editorViewModel == nil ? globalPages : globalPages + ["EDITOR FONT", "SYNTAX APPEARANCE"]
         case .buildExport:

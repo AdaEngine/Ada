@@ -87,7 +87,10 @@ build SDK. Linux stages an `adastudio` launcher through `ada-studio` and support
 headless inspection/validation, but not CLI app export. The standalone application
 menu installs the command in the current user's PATH on all three desktop platforms
 (macOS/Linux shell profiles and `~/.local/bin`; Windows user environment registry).
-Coverage: `EditorCommandLineTests` and `EditorMenuBarTests`.
+The first workbench checks command availability and offers installation or a path
+override. **Settings > General > Ada Studio CLI** saves the executable path for
+the current user and can run a version check. Clearing the path restores discovery.
+Coverage: `EditorCommandLineTests`, `EditorMenuBarTests` and `EditorCLISetupTests`.
 The CLI dispatches before app/UI startup and reuses project inspection,
 AdaScript validation and native build/export services, with JSON diagnostics and
 stable exit codes. CLI/SDK staging is excluded from iOS and App Store wrappers.

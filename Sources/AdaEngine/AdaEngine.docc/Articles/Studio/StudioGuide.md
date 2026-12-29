@@ -379,6 +379,10 @@ choose **Run**. For connected devices, simulators, and setup instructions, see
 
 Open **Settings** for editor preferences and **Project > Project Settings** for project configuration. Project Dependencies and Swift Package Tasks are available in the Project menu.
 
+In standalone desktop Studio, open **Settings > General > Ada Studio CLI** to
+set the executable path and check its version. See [Ada Studio CLI](doc:StudioCLI)
+to install the command or use an existing copy.
+
 ## Read documentation offline
 
 Choose **Help > AdaEngine Documentation** or use the **Documentation** button. These guides ship with the editor and are available without a network connection or an engine checkout. Search matches article titles and contents. Use the article list, section links, and Back and Forward buttons to navigate. Code examples and complete articles can be copied.
