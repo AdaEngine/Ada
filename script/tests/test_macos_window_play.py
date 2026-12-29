@@ -21,7 +21,7 @@ class MacWindowPlayTests(unittest.TestCase):
         missing = Path(tempfile.gettempdir()) / f"missing-{session}"
         try:
             result = subprocess.run(
-                [str(executable), "--ada-window-player", session, str(missing)],
+                [str(executable), "--ada-window-player", session, str(missing), "empty"],
                 capture_output=True,
                 timeout=10,
                 check=False,
@@ -39,7 +39,7 @@ class MacWindowPlayTests(unittest.TestCase):
         executable = Path(os.environ["ADA_STUDIO_EXECUTABLE"]).resolve(strict=True)
         project = Path(os.environ["ADA_STUDIO_PLAY_PROJECT"]).resolve(strict=True)
         with subprocess.Popen(
-            [str(executable), "--ada-window-player", session, str(project)],
+            [str(executable), "--ada-window-player", session, str(project), "empty"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         ) as child:
             buffer = bytearray()

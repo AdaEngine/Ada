@@ -6,22 +6,25 @@ public enum AdaScriptAnalyzer {
     public static func analyze(
         source: String,
         path: String = "<memory>",
-        environment: AdaScriptTypeEnvironment = .standard
+        environment: AdaScriptTypeEnvironment = .standard,
+        nativeExtensions: [String: AdaScriptNativeExtensionAPI] = [:]
     ) -> AdaScriptSourceAnalysis {
         analyze(
             sources: [AdaScriptCompilerSource(path: path, source: source)],
-            environment: environment
+            environment: environment,
+            nativeExtensions: nativeExtensions
         ).sources[0]
     }
 
     public static func analyze(
         sources: [AdaScriptCompilerSource],
-        environment: AdaScriptTypeEnvironment = .standard
+        environment: AdaScriptTypeEnvironment = .standard,
+        nativeExtensions: [String: AdaScriptNativeExtensionAPI] = [:]
     ) -> AdaScriptModuleAnalysis {
         let documents = sources.map { source in
             AdaScriptSyntaxParser(source: source.source, path: source.path).parse()
         }
-        var analyzer = ModuleAnalyzer(documents: documents, environment: environment)
+        var analyzer = ModuleAnalyzer(documents: documents, environment: environment, nativeExtensions: nativeExtensions)
         return analyzer.analyze()
     }
 }
@@ -33,13 +36,29 @@ private struct ModuleAnalyzer {
     }
 
     private let documents: [AdaScriptParsedDocument]
+    private let nativeExtensions: [String: AdaScriptNativeExtensionAPI]
+    private let nativeNamespaces: [String: String]
     private var environment: AdaScriptTypeEnvironment
     private var functions: [String: AdaScriptCallableType] = [:]
     private var globalBindings: [String: Binding] = [:]
 
-    init(documents: [AdaScriptParsedDocument], environment: AdaScriptTypeEnvironment) {
+    init(documents: [AdaScriptParsedDocument], environment: AdaScriptTypeEnvironment, nativeExtensions: [String: AdaScriptNativeExtensionAPI]) {
         self.documents = documents
         self.environment = environment
+        self.nativeExtensions = nativeExtensions
+        self.nativeNamespaces = Dictionary(uniqueKeysWithValues: nativeExtensions.map { (Self.nativeType($0.key), $0.value.namespace) })
+        for (id, api) in nativeExtensions {
+            let type = Self.nativeType(id)
+            self.environment.members["@\(id)"] = [api.namespace: AdaScriptMemberType(type: .named(type))]
+            self.environment.members[type] = Dictionary(uniqueKeysWithValues: api.methods.map { method in
+                let signature = AdaScriptCallableType(parameters: method.parameters.map { $0.type.scriptType }, returnType: method.result.scriptType)
+                return (method.name, AdaScriptMemberType(type: signature.returnType, callable: signature, detail: method.documentation, kind: .method))
+            })
+        }
+    }
+
+    private static func nativeType(_ id: String) -> String {
+        "native-extension:\(id)"
     }
 
     mutating func analyze() -> AdaScriptModuleAnalysis {
@@ -102,9 +121,26 @@ private extension ModuleAnalyzer {
     private func analyzeDocument(_ document: AdaScriptParsedDocument) -> AdaScriptSourceAnalysis {
         var inferredTypes: [String: AdaScriptType] = [:]
         var issues: [AdaScriptTypeIssue] = []
+        var documentScope = globalBindings
+        for scriptImport in document.syntax.imports {
+            let prefix = "@"
+            let suffix = "/" + AdaScriptNativeExtensionAPI.importFilename
+            guard scriptImport.path.hasPrefix(prefix), scriptImport.path.hasSuffix(suffix) else { continue }
+            let id = String(scriptImport.path.dropFirst(prefix.count).dropLast(suffix.count))
+            guard let api = nativeExtensions[id] else { continue }
+            switch scriptImport.kind {
+            case let .selected(bindings):
+                for binding in bindings where binding.name == api.namespace {
+                    documentScope[binding.localName] = Binding(isConstrained: true, type: .named(Self.nativeType(id)))
+                }
+            case let .namespace(alias):
+                documentScope[alias] = Binding(isConstrained: true, type: .named("@\(id)"))
+            }
+        }
 
         for binding in document.bindings {
-            let actual = inferExpression(binding.initializerRange, tokens: document.tokens, scope: globalBindings)
+            analyzeNativeInitializer(binding.initializerRange, document: document, scope: documentScope, issues: &issues)
+            let actual = inferExpression(binding.initializerRange, tokens: document.tokens, scope: documentScope)
             inferredTypes[binding.syntax.name] = binding.syntax.declaredType ?? actual
             appendAssignmentIssue(
                 expected: binding.syntax.declaredType,
@@ -116,8 +152,9 @@ private extension ModuleAnalyzer {
         }
 
         for type in document.types {
-            var memberScope = globalBindings
+            var memberScope = documentScope
             for binding in type.bindings {
+                analyzeNativeInitializer(binding.initializerRange, document: document, scope: memberScope, issues: &issues)
                 let actual = inferExpression(binding.initializerRange, tokens: document.tokens, scope: memberScope)
                 let type = binding.syntax.declaredType ?? queryType(for: binding.syntax) ?? actual
                 memberScope[binding.syntax.name] = Binding(
@@ -150,7 +187,7 @@ private extension ModuleAnalyzer {
                 function,
                 owner: nil,
                 document: document,
-                baseScope: globalBindings,
+                baseScope: documentScope,
                 inferredTypes: &inferredTypes,
                 issues: &issues
             )
@@ -252,6 +289,7 @@ private extension ModuleAnalyzer {
         if cursor < upperBound, document.tokens[cursor].text == "=" {
             initializerRange = statementExpressionRange(after: cursor, upperBound: upperBound, tokens: document.tokens)
         }
+        analyzeNativeInitializer(initializerRange, document: document, scope: scope, issues: &issues)
         let actual = inferExpression(initializerRange, tokens: document.tokens, scope: scope)
         let type = declaredType ?? actual
         scope[name] = Binding(isConstrained: declaredType != nil, type: type)
@@ -304,7 +342,8 @@ private extension ModuleAnalyzer {
         upperBound: Int,
         document: AdaScriptParsedDocument,
         scope: [String: Binding],
-        issues: inout [AdaScriptTypeIssue]
+        issues: inout [AdaScriptTypeIssue],
+        nativeOnly: Bool = false
     ) {
         guard
             !Self.controlFlowNames.contains(document.tokens[index].text),
@@ -320,6 +359,25 @@ private extension ModuleAnalyzer {
             return
         }
         let arguments = splitTopLevel((index + 2)..<close, separator: ",", tokens: document.tokens)
+        let isNativeCall: Bool
+        if index >= 2, document.tokens[index - 1].text == "." {
+            let receiver = assignmentReceiverRange(endingBefore: index - 1, lowerBound: 0, tokens: document.tokens)
+            isNativeCall = nativeNamespace(resolveExpressionType(receiver, tokens: document.tokens, scope: scope)) != nil
+        } else {
+            isNativeCall = false
+        }
+        guard !nativeOnly || isNativeCall else {
+            return
+        }
+        if isNativeCall && arguments.count != callable.parameters.count {
+            issues.append(AdaScriptTypeIssue(
+                kind: .argumentType,
+                message: "\(document.tokens[index].text) expects \(callable.parameters.count) arguments, got \(arguments.count)",
+                path: document.syntax.path,
+                range: document.tokens[index].range,
+                isRequired: true
+            ))
+        }
         for (offset, argument) in arguments.enumerated() where offset < callable.parameters.count {
             let expected = callable.parameters[offset]
             let actual = inferExpression(argument, tokens: document.tokens, scope: scope)
@@ -331,10 +389,18 @@ private extension ModuleAnalyzer {
                     kind: .argumentType,
                     message: "Argument \(offset + 1) expects \(expected.displayName), got \(actual.displayName)",
                     path: document.syntax.path,
-                    range: expressionRange(argument, tokens: document.tokens) ?? document.tokens[index].range
+                    range: expressionRange(argument, tokens: document.tokens) ?? document.tokens[index].range,
+                    isRequired: isNativeCall
                 )
             )
         }
+    }
+
+    private func nativeNamespace(_ type: AdaScriptType) -> String? {
+        guard case let .named(name) = type else {
+            return nil
+        }
+        return nativeNamespaces[name]
     }
 
     private func analyzeMemberAccess(
@@ -342,14 +408,17 @@ private extension ModuleAnalyzer {
         upperBound: Int,
         document: AdaScriptParsedDocument,
         scope: [String: Binding],
-        issues: inout [AdaScriptTypeIssue]
+        issues: inout [AdaScriptTypeIssue],
+        nativeOnly: Bool = false
     ) {
         guard index > 0, index + 1 < upperBound, document.tokens[index + 1].kind == .identifier else {
             return
         }
         let receiverRange = assignmentReceiverRange(endingBefore: index, lowerBound: 0, tokens: document.tokens)
         let receiverType = resolveExpressionType(receiverRange, tokens: document.tokens, scope: scope)
-        guard hasKnownMembers(receiverType) else {
+        let namespace = nativeNamespace(receiverType)
+        let isNative = namespace != nil
+        guard (!nativeOnly || isNative), hasKnownMembers(receiverType) else {
             return
         }
         let memberToken = document.tokens[index + 1]
@@ -359,11 +428,36 @@ private extension ModuleAnalyzer {
         issues.append(
             AdaScriptTypeIssue(
                 kind: .memberAccess,
-                message: "\(receiverType.displayName) has no member '\(memberToken.text)'",
+                message: "\(namespace ?? receiverType.displayName) has no member '\(memberToken.text)'",
                 path: document.syntax.path,
-                range: memberToken.range
+                range: memberToken.range,
+                isRequired: isNative
             )
         )
+    }
+
+    private func analyzeNativeInitializer(
+        _ range: Range<Int>?,
+        document: AdaScriptParsedDocument,
+        scope: [String: Binding],
+        issues: inout [AdaScriptTypeIssue]
+    ) {
+        guard !nativeNamespaces.isEmpty, let range else {
+            return
+        }
+        for index in range {
+            let token = document.tokens[index]
+            if token.text == "." {
+                analyzeMemberAccess(
+                    at: index, upperBound: range.upperBound, document: document, scope: scope, issues: &issues, nativeOnly: true
+                )
+            }
+            if token.kind == .identifier, index + 1 < range.upperBound, document.tokens[index + 1].text == "(" {
+                analyzeCall(
+                    at: index, upperBound: range.upperBound, document: document, scope: scope, issues: &issues, nativeOnly: true
+                )
+            }
+        }
     }
 }
 

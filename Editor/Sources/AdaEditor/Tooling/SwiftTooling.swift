@@ -1024,6 +1024,12 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
         indexedSwiftWorkspace = nil
         swiftSourceRevision &+= 1
         gravityWorkspace.configure(rootURIs: [root.absoluteString])
+        refreshNativeExtensionDeclarations()
+    }
+
+    private func refreshNativeExtensionDeclarations() {
+        let apis = sourceWorkspaceURL.flatMap { try? EditorNativeExtensions.declarations(in: $0).apis } ?? [:]
+        gravityWorkspace.setNativeExtensions(apis)
     }
 
     func referenceSourceFilesDidChange(_ files: [URL], projectURL: URL) async {
@@ -1039,6 +1045,7 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
 
     func semanticTokens(fileURL: URL, language: EditorSourceLanguage, text: String) async -> [EditorSemanticToken] {
         if language == .ada {
+            refreshNativeExtensionDeclarations()
             let diagnostics = EditorGravityLanguageService.diagnostics(workspace: gravityWorkspace, fileURL: fileURL, text: text)
             await diagnosticsHandler?(fileURL.standardizedFileURL.absoluteString, diagnostics)
             return EditorGravityLanguageService.semanticTokens(text: text)
@@ -1056,7 +1063,8 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
     }
 
     func adaScriptAnalysis(fileURL: URL, text: String) async -> EditorAdaScriptSourceAnalysis {
-        EditorAdaScriptSourceAnalysis(
+        refreshNativeExtensionDeclarations()
+        return EditorAdaScriptSourceAnalysis(
             diagnostics: EditorGravityLanguageService.diagnostics(workspace: gravityWorkspace, fileURL: fileURL, text: text),
             semanticTokens: EditorGravityLanguageService.semanticTokens(text: text)
         )
@@ -1064,6 +1072,7 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
 
     func completions(fileURL: URL, language: EditorSourceLanguage, text: String, position: EditorSourceLocation) async -> [EditorCompletionItem] {
         if language == .ada {
+            refreshNativeExtensionDeclarations()
             return EditorGravityLanguageService.completions(
                 workspace: gravityWorkspace,
                 uri: fileURL.standardizedFileURL.absoluteString,

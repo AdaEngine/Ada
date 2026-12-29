@@ -126,6 +126,9 @@ final class EditorSettingsWindowViewModel {
     var runtimeDraft: EditorRuntimeSettingsDraft
     var runtimeSettings: AdaProjectRuntime
     var runtimeSettingsStatusMessage = ""
+    #if (os(Windows) && arch(x86_64)) || (os(Linux) && arch(x86_64)) || os(macOS)
+    var nativeExtensionReview: EditorNativeExtensionReview?
+    #endif
     var buildSystemDraft: String
 
     init(
@@ -193,6 +196,9 @@ final class EditorSettingsWindowViewModel {
         selectedSection: EditorSettingsSection,
         selectedPage: String? = nil
     ) {
+        #if (os(Windows) && arch(x86_64)) || (os(Linux) && arch(x86_64)) || os(macOS)
+        nativeExtensionReview = nil
+        #endif
         self.editorViewModel = editorViewModel
         self.selectedSection = selectedSection
         let availablePages = pages(in: selectedSection)
@@ -552,6 +558,16 @@ struct EditorSettingsWindowView: View {
         .foregroundColor(theme.editorColors.text)
         .accessibilityIdentifier(Self.accessibilityIdentifier)
         .modifier(EditorStudioToolPermissionPresentation(host: viewModel.editorViewModel?.studioTools, presentation: .settings))
+        #if (os(Windows) && arch(x86_64)) || (os(Linux) && arch(x86_64)) || os(macOS)
+        .fullScreenCover(isPresented: Binding(
+            get: { viewModel.nativeExtensionReview != nil },
+            set: { if !$0 { viewModel.nativeExtensionReview = nil } }
+        )) {
+            if let review = viewModel.nativeExtensionReview {
+                EditorNativeExtensionReviewDialog(review: review) { viewModel.nativeExtensionReview = nil }
+            }
+        }
+        #endif
     }
 
     private var sidebar: some View {

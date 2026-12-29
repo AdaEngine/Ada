@@ -507,6 +507,6 @@ private struct EditorProjectItemRow: View {
         if item.dependency == .status {
             return theme.editorColors.controlWarning
         }
-        EditorProjectFileAppearance.resolve(for: item).color(in: theme.editorColors)
+        return EditorProjectFileAppearance.resolve(for: item).color(in: theme.editorColors)
     }
 }

@@ -56,16 +56,17 @@ struct EditorScenePlayRuntime: Sendable {
     }
 
     @MainActor
-    func makeScriptableCatalog() throws -> AdaScriptObjectCatalog {
+    func makeScriptableCatalog(nativeExtensions: AdaScriptNativeExtensionSession? = nil) throws -> AdaScriptObjectCatalog {
         EditorScriptComponentStore.shared.replace(with: EditorScriptComponentCatalog.makeComponents(from: try AdaScriptSchemaParser.parse(sources: sources)))
-        return try AdaScriptObjectCatalog(schemas: schemas, sources: sources)
+        return try AdaScriptObjectCatalog(schemas: schemas, sources: sources, nativeExtensions: nativeExtensions)
     }
 
-    func makeScriptPlugin() throws -> AdaScriptPlugin? {
+    func makeScriptPlugin(nativeExtensions: AdaScriptNativeExtensionSession? = nil) throws -> AdaScriptPlugin? {
         return try AdaScriptPlugin(
             sources: sources,
             name: moduleName,
-            startupSystemIdentifier: startupSystemIdentifier
+            startupSystemIdentifier: startupSystemIdentifier,
+            nativeExtensions: nativeExtensions
         )
     }
 }

@@ -36,8 +36,10 @@ struct EditorAdaScriptProjectRuntimeView: View {
         controls: EditorGameWindowControls? = nil,
         previewCapture: EditorProjectPreviewCapture? = nil,
         diagnosticsOverlay: Bool = false,
-        openPerformance: ((String) -> Void)? = nil
+        openPerformance: ((String) -> Void)? = nil,
+        nativeExtensions: AdaScriptNativeExtensionSession? = nil
     ) throws {
+        guard artifact.nativeExtensions.isEmpty || nativeExtensions != nil else { throw EditorNativeExtensions.Failure.needsWindowPlay }
         self.artifact = artifact
         self.controls = controls
         self.previewCapture = previewCapture
@@ -60,8 +62,8 @@ struct EditorAdaScriptProjectRuntimeView: View {
                 identifier: identifier
             )
         }
-        self.objectCatalog = try artifact.scenePlayRuntime.makeScriptableCatalog()
-        self.scriptPlugin = try artifact.scenePlayRuntime.makeScriptPlugin()
+        self.objectCatalog = try artifact.scenePlayRuntime.makeScriptableCatalog(nativeExtensions: nativeExtensions)
+        self.scriptPlugin = try artifact.scenePlayRuntime.makeScriptPlugin(nativeExtensions: nativeExtensions)
     }
 
     var body: some View {

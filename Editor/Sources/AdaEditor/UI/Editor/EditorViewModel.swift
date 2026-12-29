@@ -131,11 +131,12 @@ final class EditorViewModel {
     var showRightPanel = false
     var showBottomPanel = false {
         didSet {
-    var studioAuthoringTool: EditorStudioAuthoringTool = .audioMixer
-    let audioMixer = EditorAudioMixerSession()
             if !showBottomPanel { leaveAuthoringTool() }
         }
     }
+
+    var studioAuthoringTool: EditorStudioAuthoringTool = .audioMixer
+    let audioMixer = EditorAudioMixerSession()
 
     @ObservationIgnored private var sceneDocks: [String: SceneDockState] = [:]
     var isSessionPanelPresented = false
@@ -170,7 +171,7 @@ final class EditorViewModel {
     var previewTask: Task<Void, Never>?
     @ObservationIgnored
     var previewBuildGeneration = 0
-    #if os(macOS) || os(Windows)
+    #if os(macOS) || os(Windows) || os(Linux)
         var windowPlayer: WindowPlaySession?
         @ObservationIgnored var buildingWindowPlayer = false
         @ObservationIgnored var reloadAfterPlayerBuild = false
@@ -441,6 +442,8 @@ final class EditorViewModel {
         synchronizeAgentSceneContext()
     }
 }
+
+extension EditorViewModel {
     var isStudioToolsSelected: Bool { toolStrip.activeLeftBottomTool == "tools" }
     var isTerrainToolSelected: Bool { isStudioToolsSelected && studioAuthoringTool == .terrain }
     var isShaderToolSelected: Bool { isStudioToolsSelected && studioAuthoringTool == .shaderEditor }
@@ -455,9 +458,6 @@ final class EditorViewModel {
         showBottomPanel = true
     }
 
-
-
-extension EditorViewModel {
     private struct SceneDockState {
         let tool: String
         let tab: String
@@ -468,7 +468,6 @@ extension EditorViewModel {
         let time: Double
         let span: Double?
         let origin: Double
-        if isTerrainToolSelected { leaveTerrainTool() }
     }
 
     func switchSceneDock(from previous: String?, to next: String?) {
@@ -506,13 +505,13 @@ extension EditorViewModel {
 
     func leaveAuthoringTool() {
         leaveTerrainTool()
+        cinematic.stop()
+    }
+
     func leaveTerrainTool() {
         if let viewport = inspectorSidebar.numericViewport, viewport.terrainEditing.isEnabled {
             viewport.setTerrainEditing(false)
         }
-    }
-
-        cinematic.stop()
     }
 
     func showTerrainDock(_ viewport: EditorSceneViewportModel, vegetation: Bool = false) {

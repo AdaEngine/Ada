@@ -332,8 +332,13 @@ extension EditorViewModel {
             (selectedRunDestination == EditorRunDestination.local || selectedRunDestination == .visionOS
                 || selectedRunDestination == .macOS || selectedRunDestination == .windows || selectedRunDestination == .linux) {
             let projectName = settings.project.displayName ?? settings.project.name ?? project?.name ?? "AdaScript Project"
-            #if os(macOS) || os(Windows)
-                buildingWindowPlayer = destination == WindowPlaySession.destination
+            #if os(macOS) || os(Windows) || os(Linux)
+                #if os(Linux)
+                let needsDedicatedPlayer = (try? EditorNativeExtensions.hasEnabled(in: projectURL)) != false
+                #else
+                let needsDedicatedPlayer = true
+                #endif
+                buildingWindowPlayer = destination == WindowPlaySession.destination && needsDedicatedPlayer
                 reloadAfterPlayerBuild = false
             #endif
             buildAdaScriptProject(
@@ -341,8 +346,8 @@ extension EditorViewModel {
                 at: projectURL,
                 statusTitle: "Build AdaScript Project"
             ) { [weak self] artifact in
-                #if os(macOS) || os(Windows)
-                    if destination == WindowPlaySession.destination, let self {
+                #if os(macOS) || os(Windows) || os(Linux)
+                    if destination == WindowPlaySession.destination, needsDedicatedPlayer, let self {
                         do {
                             let player = try WindowPlaySession(editor: self, project: projectURL)
                             player.reloadWhenReady = self.reloadAfterPlayerBuild
@@ -470,7 +475,7 @@ extension EditorViewModel {
                 return
             }
             self.workspaceTask = nil
-            #if os(macOS) || os(Windows)
+            #if os(macOS) || os(Windows) || os(Linux)
                 self.buildingWindowPlayer = false
             #endif
             switch outcome {
@@ -652,7 +657,7 @@ extension EditorViewModel {
     }
 
     var isProjectRunning: Bool {
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(Linux)
             if windowPlayer != nil {
                 return true
             }
@@ -697,7 +702,16 @@ extension EditorViewModel {
     }
 
     func runActiveSceneInEditor(tracking run: EditorTrackedScenePlay?) {
-        #if os(macOS) || os(Windows)
+        do {
+            if let projectURL, try EditorNativeExtensions.hasEnabled(in: projectURL) {
+                failPlayMode(L10n.text(EditorNativeExtensions.Failure.needsWindowPlay.message))
+                return
+            }
+        } catch {
+            failPlayMode(error.localizedDescription)
+            return
+        }
+        #if os(macOS) || os(Windows) || os(Linux)
             guard windowPlayer == nil, !buildingWindowPlayer else {
                 appendOutput("Stop the running game before starting Scene Play.")
                 return
@@ -902,7 +916,7 @@ extension EditorViewModel {
             return
         }
         #endif
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(Linux)
             if buildingWindowPlayer {
                 buildingWindowPlayer = false
                 if let id = notificationWorkspaceRunID {
@@ -1120,6 +1134,10 @@ extension EditorViewModel {
             exportAdaScriptNativeGame(web: true)
         case .exportNativeAndroid:
             exportAndroidProject()
+        #if os(Windows) || os(Linux)
+        case .exportPortableDesktop:
+            exportPortableDesktopGame()
+        #endif
         case .runTests:
             runTests()
         case .stop:

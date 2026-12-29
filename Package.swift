@@ -536,12 +536,19 @@ var targets: [Target] = [
         name: "AdaScriptCompilerCore",
         swiftSettings: swiftSettings
     ),
+    .target(
+        name: "CAdaNativeExtension",
+        publicHeadersPath: "include",
+        linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux, .android]))]
+    ),
     .adaTarget(
         name: "AdaScripting",
         dependencies: [
             "AdaAnimation",
             "AdaEngineMacros",
             "AdaScriptCompilerCore",
+            .target(name: "CAdaNativeExtension", condition: .when(platforms: [.windows, .linux, .android, .macOS])),
+            .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.android])),
             "AdaApp",
             "AdaAssets",
             "AdaECS",
@@ -1547,6 +1554,7 @@ package.dependencies += [
     .package(url: "https://github.com/apple/swift-service-context", from: "1.0.0"),
     .package(url: "https://github.com/apple/swift-numerics", from: "1.1.1"),
     .package(url: "https://github.com/apple/swift-atomics", from: "1.3.0"),
+    .package(url: "https://github.com/apple/swift-crypto.git", from: "4.0.0"),
     .package(url: "https://github.com/the-swift-collective/zlib.git", from: "1.3.2"),
     .package(url: "https://github.com/swiftlang/swift-markdown.git", from: "0.7.3"),
     // TODO: SpectralDragon packages should move to AdaEngine

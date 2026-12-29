@@ -55,7 +55,7 @@ extension EditorViewModel {
     }
 
     func debugSelectedTarget() {
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(Linux)
             guard windowPlayer == nil, !buildingWindowPlayer else {
                 return
             }

@@ -21,6 +21,11 @@ enum EditorStudioPluginInstaller {
         storeAsset: UUID? = nil,
         replacing: (String, () throws -> Void) throws -> Void = { _, publish in try publish() }
     ) throws -> String {
+        if let native = try EditorNativeExtensions.installStoreZIPIfPresent(
+            archive, in: project, requiresExisting: requiresExisting, expectedVersion: expectedVersion
+        ) {
+            return native
+        }
         let failure = EditorStudioPluginManifest.Failure.archive
         let archiveBytes = try EditorStudioPluginManifest.readFile(archive, limit: archiveLimit)
         let files: [StudioFile]
@@ -31,7 +36,9 @@ enum EditorStudioPluginInstaller {
                 maximumFileBytes: EditorStudioPluginManifest.fileLimit,
                 maximumFiles: 12,
                 regularFilesOnly: true,
-                permits: { $0 == EditorStudioPluginManifest.filename || EditorStudioPluginManifest.sourceLayout(of: $0) != nil }
+                permits: {
+                    $0 == EditorStudioPluginManifest.filename || EditorStudioPluginManifest.sourceLayout(of: $0) != nil
+                }
             )
         } catch { throw failure }
         guard let manifestFile = files.first(where: { $0.path == EditorStudioPluginManifest.filename }) else { throw failure }

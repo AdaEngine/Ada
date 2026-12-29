@@ -53,6 +53,7 @@ public struct AdaScriptObjectBinding: Codable, Equatable, Sendable {
 public final class AdaScriptObjectCatalog {
     public private(set) var descriptors: [ScriptableObjectDescriptor]
     private var runtime: GravityScriptableModuleRuntime?
+    let nativeExtensions: AdaScriptNativeExtensionSession?
 
     public var diagnostics: [String] { AdaScriptRuntimeCoordinator.lock.withLock { runtime?.diagnostics ?? [] } }
 
@@ -65,13 +66,21 @@ public final class AdaScriptObjectCatalog {
         }
     }
 
-    public init(schemas: [AdaScriptObjectSchema], sources: [AdaScriptSource], communityPolicy: AdaScriptCommunityPolicy? = nil) throws {
+    public init(
+        schemas: [AdaScriptObjectSchema],
+        sources: [AdaScriptSource],
+        communityPolicy: AdaScriptCommunityPolicy? = nil,
+        nativeExtensions: AdaScriptNativeExtensionSession? = nil
+    ) throws {
+        self.nativeExtensions = nativeExtensions
         guard !schemas.isEmpty else {
             runtime = nil
             descriptors = []
             return
         }
-        let runtime = try GravityScriptableModuleRuntime(sources: sources, schemas: schemas, communityPolicy: communityPolicy)
+        let runtime = try GravityScriptableModuleRuntime(
+            sources: sources, schemas: schemas, communityPolicy: communityPolicy, nativeExtensions: nativeExtensions
+        )
         self.runtime = runtime
         descriptors = try schemas.map { schema in
             let definition = try GravityScriptableDefinition(schema: schema, runtime: runtime)
@@ -115,7 +124,8 @@ public enum AdaScriptObjectRegistration {
     public static func register(
         schemas: [AdaScriptObjectSchema],
         sources: [AdaScriptSource],
-        moduleName: String
+        moduleName: String,
+        nativeExtensions: AdaScriptNativeExtensionSession? = nil
     ) throws {
         _ = moduleName
         guard !schemas.isEmpty else {
@@ -123,7 +133,8 @@ public enum AdaScriptObjectRegistration {
         }
         let runtime = try GravityScriptableModuleRuntime(
             sources: sources,
-            schemas: schemas
+            schemas: schemas,
+            nativeExtensions: nativeExtensions
         )
         for schema in schemas {
             let definition = try GravityScriptableDefinition(schema: schema, runtime: runtime)
@@ -166,7 +177,7 @@ public final class AdaScriptObjectReloadCandidate {
         moduleName _: String,
         replacing catalog: AdaScriptObjectCatalog?
     ) throws {
-        let runtime = try GravityScriptableModuleRuntime(sources: sources, schemas: schemas)
+        let runtime = try GravityScriptableModuleRuntime(sources: sources, schemas: schemas, nativeExtensions: catalog?.nativeExtensions)
         self.runtime = runtime
         self.catalogToReplace = catalog
         let definitions = try schemas.map { try GravityScriptableDefinition(schema: $0, runtime: runtime) }
@@ -669,7 +680,12 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
         }
     }
 
-    init(sources: [AdaScriptSource], schemas: [AdaScriptObjectSchema], communityPolicy: AdaScriptCommunityPolicy? = nil) throws {
+    init(
+        sources: [AdaScriptSource],
+        schemas: [AdaScriptObjectSchema],
+        communityPolicy: AdaScriptCommunityPolicy? = nil,
+        nativeExtensions: AdaScriptNativeExtensionSession? = nil
+    ) throws {
         AdaScriptRuntimeCoordinator.lock.lock()
         defer { AdaScriptRuntimeCoordinator.lock.unlock() }
         if communityPolicy != nil { for source in sources { try AdaScriptCommunityLowerer.validate(source: source.source) } }
@@ -715,6 +731,10 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
         self.delegate = delegate
         let virtualMachine = GravityVirtualMachine(settings: .init(), delegate: delegate)
         try AdaScriptIdentifiers.bind(to: virtualMachine)
+        let nativeExtensionPrelude = communityPolicy == nil && (nativeExtensions != nil ||
+            module.sourcesByPath.values.contains { AdaScriptNativeExtensionBridge.usesExtensions(in: $0.source) })
+            ? try AdaScriptNativeExtensionBridge.bind(to: virtualMachine, session: nativeExtensions, report: delegate.append)
+            : ""
         self.virtualMachine = virtualMachine
         self.communityBudget = try communityPolicy.map { try AdaScriptCommunityBudget.install(in: virtualMachine, policy: $0) }
 
@@ -761,7 +781,7 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
             .sorted()
         let generatedSource = (factories + getters).joined(separator: "\n")
         let standardLibrary = communityPolicy == nil ? AdaScriptStandardLibrary.source : AdaScriptStandardLibrary.communitySource
-        let runtimeSource = (communityPolicy == nil ? "" : "extern var __adaUGCBudget;\n") + standardLibrary + "\n"
+        let runtimeSource = (communityPolicy == nil ? "" : "extern var __adaUGCBudget;\n") + nativeExtensionPrelude + standardLibrary + "\n"
                 + GravityScriptableAsyncBoundary.source + "\n"
                 + AdaScriptComponentRuntime.prelude(constructors: componentConstructors, authoredSource: module.combinedSource)
                 + AdaScriptNetworkBridge.prelude(commands: networkCommands)

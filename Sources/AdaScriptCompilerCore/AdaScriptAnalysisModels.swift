@@ -480,12 +480,14 @@ public struct AdaScriptTypeIssue: Equatable, Hashable, Sendable {
     public var message: String
     public var path: String
     public var range: AdaScriptSourceRange
+    public var isRequired: Bool
 
-    public init(kind: Kind, message: String, path: String, range: AdaScriptSourceRange) {
+    public init(kind: Kind, message: String, path: String, range: AdaScriptSourceRange, isRequired: Bool = false) {
         self.kind = kind
         self.message = message
         self.path = path
         self.range = range
+        self.isRequired = isRequired
     }
 }
 
@@ -518,7 +520,7 @@ public struct AdaScriptModuleAnalysis: Equatable, Sendable {
 
     public func enforcedTypeIssues(mode: AdaScriptTypeCheckingMode) -> [AdaScriptTypeIssue] {
         sources.flatMap { source in
-            mode == .strict || source.syntax.isStrict ? source.typeIssues : []
+            mode == .strict || source.syntax.isStrict ? source.typeIssues : source.typeIssues.filter(\.isRequired)
         }
     }
 

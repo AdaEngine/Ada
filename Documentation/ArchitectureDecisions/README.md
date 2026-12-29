@@ -26,6 +26,7 @@ describes the intended design even when its implementation is still planned.
 
 | ADR | Status | Implementation | Decision |
 | --- | --- | --- | --- |
+| [ADR-0043](0043-native-runtime-extensions.md) | Accepted | In progress | Load native runtime extensions in the game process |
 | [ADR-0001](0001-ada-script-annotation-modules.md) | Accepted | Implemented | Annotation-driven modules, imports, and discovery without `main()` |
 | [ADR-0002](0002-ada-script-ecs-query-api.md) | Accepted | Implemented | Iterator-based ECS queries, canonical filter syntax, and inferred access |
 | [ADR-0003](0003-ada-script-components-and-resources.md) | Accepted | Implemented | Ada Script-defined components and resources backed by generated Swift types |

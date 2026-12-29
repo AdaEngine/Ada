@@ -1,4 +1,4 @@
-#if os(macOS) || os(Windows)
+#if os(macOS) || os(Windows) || os(Linux)
 @_spi(AdaEngine) import AdaEngine
 import Foundation
 import MCP
@@ -12,37 +12,74 @@ struct WindowPlayApp: App {
     private let resizable: Bool
 
     static func failureMessage(_ error: any Error) -> String {
-        (error as? ProjectSystemError)?.message ?? error.localizedDescription
+        if let extensionError = error as? EditorNativeExtensions.Failure {
+            return L10n.text(extensionError.message)
+        }
+        if let exportError = error as? EditorWindowsGameExportError {
+            return L10n.tr(exportError.rawValue)
+        }
+        return (error as? ProjectSystemError)?.message ?? error.localizedDescription
     }
 
     static func run(arguments: [String]) async throws {
-        guard arguments.count == 4, let id = UUID(uuidString: arguments[2]) else {
+        guard arguments.count == 5, let id = UUID(uuidString: arguments[2]) else {
             throw WindowPlayError(message: "Invalid Window Play session.")
         }
         let url = URL(fileURLWithPath: arguments[3], isDirectory: true)
         RuntimeLogStore.shared.setEnabled(true)
         EditorComponentRegistry.registerBuiltIns()
         let settings = try ProjectSystem.loadProject(at: url, fileManager: .default)
-        try ProjectSystem.validateRunCompatibility(of: settings, at: url, destination: WindowPlaySession.destination, fileManager: .default)
-        var artifact = try EditorAdaScriptProjectBuilder().prepare(project: settings, at: url)
+        let source: URL
+        let payload: EditorNativeExtensions.Payload
+        switch arguments[4] {
+        case "empty":
+            source = url
+            payload = .init(entries: [], managedIDs: [])
+        case "snapshot":
+            source = EditorNativeExtensions.snapshotDirectory(for: id)
+            payload = try EditorNativeExtensions.payload(in: source, needsApproval: false)
+            guard !payload.entries.isEmpty else { throw WindowPlayError(message: "Window Play extension snapshot is missing.") }
+        default:
+            throw WindowPlayError(message: "Invalid Window Play extension selection.")
+        }
+        let launch = try EditorNativeExtensions.Launch(
+            payload: payload,
+            project: source,
+            runtimeDirectory: Bundle.main.executableURL?.deletingLastPathComponent() ?? url,
+            mode: .windowPlay
+        )
+        let artifact = try await Self.prepareProject(settings, at: url, nativeExtensions: launch.declarations)
+        let nativeExtensions = try launch.start()
+        defer { nativeExtensions?.shutdown() }
+        let player = WindowPlayHost(id: id, project: url, settings: settings, window: artifact.window, nativeExtensions: launch.declarations)
+        let app = try Self(player: player, artifact: artifact, nativeExtensions: nativeExtensions)
+        unsafe RenderEngine.presentationMode = .synchronizedLatest
+        try await AppRuntime.run(app)
+    }
+
+    static func prepareProject(
+        _ settings: AdaProject, at url: URL, nativeExtensions: EditorNativeExtensions.Declarations? = nil
+    ) async throws -> EditorAdaScriptProjectBuildArtifact {
+        try ProjectSystem.validateRunCompatibility(of: settings, at: url, destination: WindowPlaySession.destination)
+        var artifact = try EditorAdaScriptProjectBuilder().prepare(project: settings, at: url, nativeExtensions: nativeExtensions)
         if let model = artifact.sceneModel, model.requiresCSGPreparation {
             artifact.csgProducts = try await EditorCSGScene.prepare(
                 model, sourceURL: artifact.sceneSourceURL, resourceRootURL: artifact.assetsDirectory
             )
         }
-        let player = WindowPlayHost(id: id, project: url, settings: settings, window: artifact.window)
-        let app = try Self(player: player, artifact: artifact)
-        unsafe RenderEngine.presentationMode = .synchronizedLatest
-        try await AppRuntime.run(app)
+        return artifact
     }
 
-    private init(player: WindowPlayHost, artifact: EditorAdaScriptProjectBuildArtifact) throws {
+    private init(
+        player: WindowPlayHost, artifact: EditorAdaScriptProjectBuildArtifact, nativeExtensions: AdaScriptNativeExtensionSession?
+    ) throws {
         self.player = player
         runtime = try EditorAdaScriptProjectRuntimeView(
             artifact: artifact,
             controls: player.controls,
             diagnosticsOverlay: player.settings.run.diagnosticsOverlay,
-            openPerformance: player.openPerformance
+            openPerformance: player.openPerformance,
+            nativeExtensions: nativeExtensions
         )
         title = artifact.window.title.flatMap { $0.isEmpty ? nil : $0 }
             ?? player.settings.project.displayName ?? player.settings.project.name ?? player.project.lastPathComponent
@@ -73,11 +110,48 @@ struct WindowPlayApp: App {
     }
 }
 
+#if os(Windows) || os(Linux)
+@MainActor
+struct ExportedDesktopGameApp: App {
+    private let runtime: EditorAdaScriptProjectRuntimeView
+    private let title: String
+    private let window: AdaProjectRuntimeWindow
+
+    static func run(distribution: URL) async throws {
+        let project = EditorDesktopGameExport.gameDirectory(in: distribution)
+        let settings = try ProjectSystem.loadProject(at: project)
+        EditorComponentRegistry.registerBuiltIns()
+        let extensionLaunch = try EditorNativeExtensions.Launch(
+            payload: EditorNativeExtensions.payload(in: project, needsApproval: false),
+            project: project,
+            runtimeDirectory: distribution
+        )
+        let artifact = try await WindowPlayApp.prepareProject(settings, at: project, nativeExtensions: extensionLaunch.declarations)
+        let nativeExtensions = try extensionLaunch.start()
+        defer { nativeExtensions?.shutdown() }
+        unsafe RenderEngine.presentationMode = .synchronizedLatest
+        let runtime = try EditorAdaScriptProjectRuntimeView(artifact: artifact, diagnosticsOverlay: false, nativeExtensions: nativeExtensions)
+        let title = artifact.window.title.flatMap { $0.isEmpty ? nil : $0 }
+            ?? settings.project.displayName ?? settings.project.name ?? "AdaScript Game"
+        try await AppRuntime.run(Self(runtime: runtime, title: title, window: artifact.window))
+    }
+
+    var body: some AppScene {
+        WindowGroup { runtime }
+            .windowTitle(title)
+            .windowMode(.windowed)
+            .windowResizable(window.isResizable)
+            .minimumSize(width: Float(window.size.width), height: Float(window.size.height))
+    }
+}
+#endif
+
 @MainActor
 private final class WindowPlayHost {
     let controls: EditorGameWindowControls
     let project: URL
     let settings: AdaProject
+    private let nativeExtensions: EditorNativeExtensions.Declarations
     private let channel: WindowPlayChannel
     private weak var window: UIWindow?
     #if os(macOS)
@@ -91,10 +165,11 @@ private final class WindowPlayHost {
     private var runningScenario = false
     private var reloadTask: Task<Void, Never>?
 
-    init(id: UUID, project: URL, settings: AdaProject, window: AdaProjectRuntimeWindow) {
+    init(id: UUID, project: URL, settings: AdaProject, window: AdaProjectRuntimeWindow, nativeExtensions: EditorNativeExtensions.Declarations) {
         self.channel = WindowPlayChannel(session: id, output: WindowPlayChannel.replies)
         self.project = project
         self.settings = settings
+        self.nativeExtensions = nativeExtensions
         controls = EditorGameWindowControls(projectSize: Size(width: Float(window.size.width), height: Float(window.size.height)))
     }
 
@@ -186,7 +261,11 @@ private final class WindowPlayHost {
                 let overrides = try JSONDecoder().decode([String: String].self, from: body)
                 let updated = try ProjectSystem.loadProject(at: project, fileManager: .default)
                 let artifact = try EditorAdaScriptProjectBuilder().prepare(
-                    project: updated, at: project, sourceOverrides: overrides, validatesRuntime: false
+                    project: updated,
+                    at: project,
+                    sourceOverrides: overrides,
+                    validatesRuntime: false,
+                    nativeExtensions: nativeExtensions
                 )
                 let changed = try await controls.reloadAdaScript(artifact)
                 result = try JSONEncoder().encode(changed ? artifact.report.sourceCount : 0)
@@ -220,11 +299,6 @@ private final class WindowPlayHost {
                 let report = await runner.run(scenario)
                 await host.stopAndWait()
                 result = try JSONSerialization.data(withJSONObject: report)
-            default:
-                throw WindowPlayError(message: "Unsupported game command.")
-            }
-            send(.init(kind: .result, id: id, body: result))
-        } catch {
             case .audioMixer:
                 let command = try JSONDecoder().decode(EditorAudioMixerRuntimeRequest.self, from: body)
                 guard let frame = SceneViewFrameRegistry.latest(label: EditorGameFrameCapture.gameLabel) else {
@@ -234,6 +308,11 @@ private final class WindowPlayHost {
                     try world.getResource(AudioServer.self).map { try command.perform(on: $0) }
                 }
                 result = try JSONEncoder().encode(levels)
+            default:
+                throw WindowPlayError(message: "Unsupported game command.")
+            }
+            send(.init(kind: .result, id: id, body: result))
+        } catch {
             send(.init(kind: .failure, id: id, detail: WindowPlayApp.failureMessage(error)))
         }
     }

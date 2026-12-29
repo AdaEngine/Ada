@@ -1,6 +1,8 @@
-#if os(macOS) || os(Windows)
+#if os(macOS) || os(Windows) || os(Linux)
 #if os(macOS)
 import Darwin
+#elseif os(Linux)
+import Glibc
 #endif
 import Dispatch
 import Foundation
@@ -62,13 +64,17 @@ final class WindowPlayChannel: Sendable {
     // Reserve the reply pipe for protocol messages. Buffered stdout from
     // app code and Metal traces must not split a large capture or reload.
     static let replies: FileHandle = {
-        #if os(macOS)
+        #if os(macOS) || os(Linux)
             let descriptor = dup(STDOUT_FILENO)
             guard descriptor >= 0 else {
                 return .standardOutput
             }
             let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-            _ = fcntl(descriptor, F_SETNOSIGPIPE, 1)
+            #if os(macOS)
+                _ = fcntl(descriptor, F_SETNOSIGPIPE, 1)
+            #else
+                _ = unsafe Glibc.signal(SIGPIPE, SIG_IGN)
+            #endif
             _ = dup2(STDERR_FILENO, STDOUT_FILENO)
             return handle
         #else

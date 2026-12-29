@@ -1,6 +1,7 @@
 #pragma once
 #include <stdint.h>
 #include <stdbool.h>
+#include <stddef.h>
 
 #if defined(__ANDROID__)
 #include <CGamepad.h>
@@ -15,12 +16,15 @@ void ada_android_gamepads_reset(bool remove_devices);
 void ada_android_enqueue_job(void *job);
 bool ada_android_is_main_thread(void);
 void ada_android_finish(void);
+void ada_android_finish_game(void);
 bool ada_android_open_url(const char *url);
 bool ada_android_has_surface(void);
 int32_t ada_android_width(void);
 int32_t ada_android_height(void);
 float ada_android_scale(void);
 const char *ada_android_files_path(void);
+// Main-looper access only. Returns a UTF-8 installed APK library directory.
+bool ada_android_native_library_directory(char *destination, size_t capacity);
 // acquire returns a retained ANativeWindow, released by the render surface owner.
 void *ada_android_acquire_window(void);
 void ada_android_retain_window(void *window);

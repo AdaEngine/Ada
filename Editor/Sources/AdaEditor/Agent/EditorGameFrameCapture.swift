@@ -56,7 +56,7 @@ enum EditorGameFrameCapture {
     /// the result's `world` field says so: that image is not evidence about the game.
     static var mcpCaptureOverride: RenderCaptureService.CaptureOverride {
         { appWorlds, cameraEntityID, cameraName, _, refreshFrame in
-            #if os(macOS) || os(Windows)
+            #if os(macOS) || os(Windows) || os(Linux)
                 if let player = EditorAgentMCPTools.shared.activeViewModel?.windowPlayer {
                     var args: [String: String] = [:]
                     if let cameraEntityID { args["id"] = String(cameraEntityID) }

@@ -45,6 +45,7 @@ static bool uses_mado_input;
 static bool resumed = false, frame_pending = false;
 static uintptr_t frame_generation = 1;
 static bool started = false;
+static bool finish_game = false;
 static bool external_frames = false;
 static uint64_t activity_generation = 0;
 void ada_android_use_external_frames(void) { external_frames = true; frame_generation++; frame_pending = false; }
@@ -163,6 +164,7 @@ static void on_destroy(ANativeActivity *a) {
     activity_generation++;
     if (external_frames) started = false;
     ada_android_state(-1);
+    if (finish_game) exit(EXIT_SUCCESS);
 }
 static void on_focus_changed(ANativeActivity *a, int focused) {
     if (a != activity) return;
@@ -329,7 +331,40 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
 }
 void *ada_android_activity(void) { return activity; }
 bool ada_android_is_main_thread(void) { return pthread_equal(pthread_self(),main_thread); }
+bool ada_android_native_library_directory(char *destination, size_t capacity) {
+    if (!activity || !destination || !capacity || !ada_android_is_main_thread()) return false;
+    JNIEnv *env = activity->env;
+    if ((*env)->PushLocalFrame(env, 8) != JNI_OK) return false;
+    bool found = false;
+    jclass activity_class = (*env)->GetObjectClass(env, activity->clazz);
+    jmethodID getter = activity_class ? (*env)->GetMethodID(env, activity_class, "getApplicationInfo",
+                                                            "()Landroid/content/pm/ApplicationInfo;") : NULL;
+    jobject info = getter ? (*env)->CallObjectMethod(env, activity->clazz, getter) : NULL;
+    jclass info_class = info ? (*env)->GetObjectClass(env, info) : NULL;
+    jfieldID field = info_class ? (*env)->GetFieldID(env, info_class, "nativeLibraryDir", "Ljava/lang/String;") : NULL;
+    jstring value = field ? (jstring)(*env)->GetObjectField(env, info, field) : NULL;
+    if (value) {
+        const char *path = (*env)->GetStringUTFChars(env, value, NULL);
+        if (path) {
+            size_t length = strlen(path);
+            found = length && path[0] == '/' && length < capacity;
+            if (found) memcpy(destination, path, length + 1);
+            (*env)->ReleaseStringUTFChars(env, value, path);
+        }
+    }
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    (*env)->PopLocalFrame(env, NULL);
+    return found;
+}
+
 void ada_android_finish(void) { if (activity) ANativeActivity_finish(activity); }
+/* A finished interpreter game needs a fresh process for the next launch.
+   Recreating a paused activity does not finish the game session. */
+void ada_android_finish_game(void) {
+    finish_game = true;
+    if (activity) ANativeActivity_finish(activity);
+    else exit(EXIT_SUCCESS);
+}
 bool ada_android_open_url(const char *url) {
     if (!activity || !resumed || !url || !url[0] || !ada_android_is_main_thread()) return false;
     JNIEnv *env = activity->env;

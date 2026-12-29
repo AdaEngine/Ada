@@ -22,13 +22,21 @@ import Logging
 #endif
 enum AdaApplicationEntry {
     @MainActor static func main() async throws {
-        #if os(macOS) || os(Windows)
+        #if os(Windows) || os(Linux)
+        let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
+        let distribution = executable.deletingLastPathComponent()
+        if try EditorDesktopGameExport.manifest(in: distribution) != nil {
+            try await ExportedDesktopGameApp.run(distribution: distribution)
+            return
+        }
+        #endif
+        #if os(macOS) || os(Windows) || os(Linux)
         if CommandLine.arguments.dropFirst().first == "--ada-window-player" {
             do {
                 try await WindowPlayApp.run(arguments: CommandLine.arguments)
             } catch {
                 let reason = WindowPlayApp.failureMessage(error)
-                if CommandLine.arguments.count == 4, let id = UUID(uuidString: CommandLine.arguments[2]),
+                if CommandLine.arguments.indices.contains(2), let id = UUID(uuidString: CommandLine.arguments[2]),
                    let bytes = try? WindowPlayFramer(session: id).encode(.init(kind: .failure, detail: reason)) {
                     try? WindowPlayChannel.replies.write(contentsOf: bytes)
                 }

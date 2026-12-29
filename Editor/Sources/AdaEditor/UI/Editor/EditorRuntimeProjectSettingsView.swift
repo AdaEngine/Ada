@@ -31,6 +31,18 @@ struct EditorRuntimeProjectSettingsView: View {
             typeCheckingSettings
             profileSettings
             pluginSettings
+            #if (os(Windows) && arch(x86_64)) || (os(Linux) && arch(x86_64)) || os(macOS)
+            if let editor = viewModel.editorViewModel, let project = editor.projectURL,
+               editor.projectBuildSystem?.isAdaScript == true {
+                EditorNativeExtensionsSettingsView(
+                    editor: editor,
+                    project: project
+                ) { [weak viewModel] review in
+                    viewModel?.nativeExtensionReview = review
+                }
+                .id(project)
+            }
+            #endif
             if viewModel.isRuntimePluginEnabled(.physics2D) {
                 physicsSettings
             }

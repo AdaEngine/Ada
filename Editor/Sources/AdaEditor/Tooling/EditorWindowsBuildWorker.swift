@@ -34,13 +34,15 @@ enum EditorWindowsBuildWorker {
     static func androidCommand(
         package: URL, product: String, applicationID: String, label: String, engineRoot: URL,
         configuration: EditorAndroidConfiguration, abi: String, scratch: URL,
-        buildConfiguration: String, signingKey: URL?, openXR: ProjectOpenXR = ProjectOpenXR()
+        buildConfiguration: String, signingKey: URL?, openXR: ProjectOpenXR = ProjectOpenXR(),
+        nativeExtensions: Bool = false
     ) -> EditorProcessCommand {
         var arguments = ["--mode", "android", "--package", linuxPath(package.path), "--output", linuxPath(package.appendingPathComponent("android").path),
                          "--product", product, "--application-id", applicationID, "--label", label,
                          "--abi", abi, "--scratch", linuxPath(scratch.path), "--configuration", buildConfiguration,
                          "--swift-sdk", configuration.environment["SWIFT_ANDROID_SDK"] ?? "swift-6.4.0-RELEASE_android"]
         arguments += openXR.arguments
+        if nativeExtensions { arguments += ["--native-extensions"] }
         if let signingKey { arguments += ["--debug-keystore", linuxPath(signingKey.path)] }
         if let gravity = configuration.environment["ADAENGINE_GRAVITY_PACKAGE_PATH"] ?? ProcessInfo.processInfo.environment["ADAENGINE_GRAVITY_PACKAGE_PATH"] {
             arguments += ["--gravity", linuxPath(gravity)]

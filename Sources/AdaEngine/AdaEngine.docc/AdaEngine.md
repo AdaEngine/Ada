@@ -98,6 +98,7 @@ For more details and guides, check out the tutorials below.
 ### Build, run and publish
 
 - <doc:StudioBuildExport>
+- <doc:StudioNativeRuntimeExtensions>
 - <doc:StudioAndroid>
 - <doc:StudioAndroidMobile>
 - <doc:StudioCommunityPublishing>

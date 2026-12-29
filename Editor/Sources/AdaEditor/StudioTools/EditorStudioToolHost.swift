@@ -35,6 +35,7 @@ enum EditorStudioToolsPlatform {
 @Observable
 final class EditorStudioToolHost {
     typealias AnimationExecutor = @MainActor (AnimationAuthoringRequest, EditorWorkbenchViewModel) async throws -> [String: Any]
+    private(set) var pluginListRevision = 0
     private(set) var definitions: [EditorStudioToolDefinition] = []
     private(set) var panels: [EditorStudioToolPanel] = []
     var selectedPanelID: String?
@@ -117,6 +118,7 @@ final class EditorStudioToolHost {
     }
 
     func reload() {
+        defer { pluginListRevision &+= 1 }
         guard let projectURL else {
             return
         }

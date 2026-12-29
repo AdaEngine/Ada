@@ -78,6 +78,10 @@
     "topic": "StudioBuildExport",
     "offline": "BuildExport"
   },
+  "Editor/Documentation/NativeRuntimeExtensions.md": {
+    "topic": "StudioNativeRuntimeExtensions",
+    "offline": "NativeRuntimeExtensions"
+  },
   "Editor/Documentation/Playtesting.md": {
     "topic": "StudioPlaytesting",
     "offline": "Playtesting"
