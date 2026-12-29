@@ -372,6 +372,11 @@ toolbar to run the selected target. The separate **Scene Play** command tests
 the open scene inside Studio where available. **Build > Stop** stops the
 current operation. Build Output and Problems show progress and diagnostics.
 
+In desktop Studio, drag across a line in **Problems** or **Build Output** and
+press **Ctrl+C** on Windows or Linux, or **Command+C** on macOS, to copy the
+highlighted text. Use the copy button on the right to copy every line in the
+current panel, including lines outside the visible area.
+
 Use **Run Destination** beside **Play** to choose where the current build runs.
 On a phone or tablet, open an AdaScript sample, choose **This device**, and tap
 **Play** to open its local preview. In Studio Web, select **This browser** and

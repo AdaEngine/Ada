@@ -134,6 +134,11 @@ open class UIWindowManager: InputPointerDriver {
 
     public init() {}
 
+    #if os(Linux)
+    /// Publishes clipboard text through the active native display backend.
+    @_spi(Internal) open func writeClipboardText(_ text: String) {}
+    #endif
+
     open func menuBuilder(for _: UIWindow) -> UIMenuBuilder? {
         return nil
     }

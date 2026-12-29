@@ -63,14 +63,17 @@ def prepare(args):
             plist + "NSHandsTrackingUsageDescription": config["handTracking"],
             plist + "NSWorldSensingUsageDescription": config["worldSensing"],
         })
-        packages["StudioCore"] = {"path": str(ENGINE / "Editor/StudioCore")}
         dependencies += [{"package": "AdaEngine", "product": "AdaEngineEmbeddable"},
-                         {"package": "StudioCore", "product": "AdaStudioCore"}]
+                         {"package": "AdaEngine", "product": "AdaStudioCore"}]
         sources.append({"path": "Game.gravity", "buildPhase": "resources"})
     else:
-        packages["gravity-lang"] = {"path": str(gravity)}
+        gravity_override = os.environ.get("ADAENGINE_GRAVITY_PACKAGE_PATH")
+        gravity_package = "AdaEngine"
+        if gravity_override:
+            gravity_package = "gravity-lang"
+            packages[gravity_package] = {"path": gravity_override}
         dependencies += [{"package": "AdaEngine", "product": "AdaMultiplayer"},
-                         {"package": "gravity-lang", "product": "GravityAOT"}]
+                         {"package": gravity_package, "product": "GravityAOT"}]
     app = {"type": "application", "platform": platform, "sources": sources, "dependencies": dependencies,
            "settings": settings, "scheme": {}}
     targets = {"StudioGame": app}

@@ -61,11 +61,15 @@ let adaMCPPackage: Package.Dependency = adaMCPURL.map {
     .package(name: "AdaMCP", path: $0.path)
 } ?? .package(url: "https://github.com/AdaEngine/AdaMCP.git", revision: "f6ebe0e9929f6134a585a354fac8b349dce6f043")
 
-let engineSourceURL = URL(fileURLWithPath: adaEngineLocalPath, relativeTo: URL(fileURLWithPath: #filePath).deletingLastPathComponent()).standardizedFileURL
-let gravityAOTPath = ProcessInfo.processInfo.environment["ADAENGINE_GRAVITY_PACKAGE_PATH"]
-    ?? engineSourceURL.appendingPathComponent("Sources/gravity-lang").path
-let gravityAOTPackage: [Package.Dependency] = [.package(name: "gravity-lang", path: gravityAOTPath)]
-let gravityAOTTarget: [Target.Dependency] = [.product(name: "GravityAOT", package: "gravity-lang"), .product(name: "CGravity", package: "gravity-lang")]
+let gravityAOTPath = ProcessInfo.processInfo.environment["ADAENGINE_GRAVITY_PACKAGE_PATH"].flatMap {
+    $0.isEmpty ? nil : $0
+}
+let gravityAOTPackage: [Package.Dependency] = gravityAOTPath.map { [.package(name: "gravity-lang", path: $0)] } ?? []
+let gravityAOTPackageName = gravityAOTPath == nil ? "AdaEngine" : "gravity-lang"
+let gravityAOTTarget: [Target.Dependency] = [
+    .product(name: "GravityAOT", package: gravityAOTPackageName),
+    .product(name: "CGravity", package: gravityAOTPackageName),
+]
 
 if isAndroidStudio && !hasSloppyRuntime {
     fatalError("Android Studio requires SLOPPY_RUNTIME_LOCAL_PATH pointing to Sloppy/Packages/SloppyRuntime.")
@@ -93,7 +97,6 @@ let package = Package(
         ),
     ],
     dependencies: [
-        .package(path: "StudioCore"),
         ProcessInfo.processInfo.environment["ADAEDITOR_SWIFTTERM_PACKAGE_PATH"].map { .package(name: "SwiftTerm", path: $0) }
             ?? .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", revision: "caa1bdd3f1396c5b0ed66121f299d1c8b42bc94c"),
         .package(url: "https://github.com/apple/swift-crypto.git", from: "4.0.0"),
@@ -145,7 +148,7 @@ let package = Package(
         makeEditorTarget(
             name: "AdaEditor",
             dependencies: [
-                .product(name: "AdaStudioCore", package: "StudioCore"),
+                .product(name: "AdaStudioCore", package: "AdaEngine"),
                 .product(name: "AdaDebugging", package: "AdaDebugging"),
                 .product(name: "AdaPlayerConnect", package: "AdaPlayerConnect"),
                 .product(name: "AdaEngine", package: "AdaEngine"),

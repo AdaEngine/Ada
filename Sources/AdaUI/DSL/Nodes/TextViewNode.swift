@@ -267,14 +267,11 @@ final class TextViewNode: ViewNode {
         }
         if event.modifiers.contains(.main) || event.modifiers.contains(.control) {
             switch event.keyCode {
-            case .a:
-                selectionAnchor = selectableText.startIndex
-                selectionHead = selectableText.endIndex
-                presentSelectionAction()
-            case .c:
-                if let range = selectedSourceRange { UIClipboard.setString(String(selectableText[range])) }
-            default: return
+            case .a: _ = performSelectionCommand(.selectAll)
+            case .c: _ = performSelectionCommand(.copy)
+            default: break
             }
+            return
         } else if event.keyCode == .f10, event.modifiers.contains(.shift) {
             presentSelectionAction(explicit: true)
         } else if event.keyCode == .escape {
@@ -283,6 +280,22 @@ final class TextViewNode: ViewNode {
             selectionHead = nil
         }
         invalidateSelection()
+    }
+
+    func performSelectionCommand(_ command: UITextEditingCommand) -> Bool {
+        guard selectionEnabled, selectionIsFocused else { return false }
+        switch command {
+        case .selectAll:
+            selectionAnchor = selectableText.startIndex
+            selectionHead = selectableText.endIndex
+            presentSelectionAction()
+            invalidateSelection()
+        case .copy:
+            if let range = selectedSourceRange { UIClipboard.setString(String(selectableText[range])) }
+        case .undo, .redo, .cut, .paste:
+            return false
+        }
+        return true
     }
 
     private func presentSelectionAction(explicit: Bool = false) {
