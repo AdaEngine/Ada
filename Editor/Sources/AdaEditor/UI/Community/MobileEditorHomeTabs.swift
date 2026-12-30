@@ -11,10 +11,18 @@ struct MobileEditorHomeTabs<Studio: View>: View {
     @State private var selection: MobileEditorHomeTab
     @Binding private var playingGame: EditorCommunityGame?
     let studio: Studio
+    let controls: MobileCommunityControls?
     var showsTabBar = true
     let server: URL?
 
-    init(studio: Studio, playingGame: Binding<EditorCommunityGame?>, showsTabBar: Bool = true, server: URL? = nil) {
+    init(
+        studio: Studio,
+        playingGame: Binding<EditorCommunityGame?>,
+        controls: MobileCommunityControls? = nil,
+        showsTabBar: Bool = true,
+        server: URL? = nil
+    ) {
+        self.controls = controls
         self.studio = studio
         self._playingGame = playingGame
         self.server = server
@@ -69,15 +77,19 @@ struct MobileEditorHomeTabs<Studio: View>: View {
         .onChange(of: selection) { _, tab in
             UserDefaults.standard.set(tab.rawValue, forKey: "AdaEditor.mobile.homeTab")
         }
-        .communityPlayer(item: _playingGame, client: client)
+        .communityPlayer(item: _playingGame, client: client, controls: controls)
     }
 }
 
 extension View {
     /// Keep the catalog and its detail stack mounted below the game.
-    func communityPlayer(item: Binding<EditorCommunityGame?>, client: EditorCommunityClient) -> some View {
+    func communityPlayer(
+        item: Binding<EditorCommunityGame?>,
+        client: EditorCommunityClient,
+        controls: MobileCommunityControls? = nil
+    ) -> some View {
         fullScreenCover(item: item) { game in
-            EditorCommunityPlayerView(game: game, client: client)
+            EditorCommunityPlayerView(game: game, client: client, controls: controls)
         }
     }
 }

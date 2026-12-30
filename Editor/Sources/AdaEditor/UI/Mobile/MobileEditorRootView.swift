@@ -57,6 +57,7 @@ struct MobileEditorRootView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var navigationPath: NavigationPath = NavigationPath()
     @State private var communityGame: EditorCommunityGame?
+    @State private var communityControls = MobileCommunityControls()
     @State private var projects: [MobileEditorProject] = MobileAdaScriptProjectService.loadProjects()
     @State private var workspaceTab: MobileEditorWorkspaceTab = .build
     @State private var workspace = MobileEditorWorkspaceSession()
@@ -140,9 +141,11 @@ struct MobileEditorRootView: View {
         MobileEditorHomeTabs(
             studio: studioNavigation,
             playingGame: $communityGame,
+            controls: communityControls,
             showsTabBar: navigationPath.isEmpty,
             server: URL(string: EditorCloudAccount.shared.server)
         )
+        .modifier(MobileEditorChatTextScalingModifier())
         .mobileEditorSafeAreaContent(.bottom)
         .background(Color.black.ignoresSafeArea())
         .overlay {
@@ -170,7 +173,9 @@ struct MobileEditorRootView: View {
             AndroidStudioHost.refreshInsets()
             AndroidRuntime.backRequested = {
                 if communityGame != nil {
-                    communityGame = nil
+                    if !communityControls.back() {
+                        communityGame = nil
+                    }
                 } else if isPromptPresented {
                     isPromptPresented = false
                 } else if isVoicePresented {

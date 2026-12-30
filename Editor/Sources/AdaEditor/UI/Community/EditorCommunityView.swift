@@ -34,22 +34,29 @@ struct EditorCommunityView: View {
         NavigationStack(path: $path) {
             GeometryReader { geometry in
                 let width = min(1000, geometry.size.width)
-                catalog(width: width, columns: 2)
+                if model.games.isEmpty {
+                    firstPage(size: geometry.size)
+                } else {
+                    catalog(width: width, columns: 2)
+                }
             }
             .navigationTitle(L10n.text("Community"))
-            .navigationTitleFont(AdaEditorTitleFont.font(size: 24))
+            .navigationTitleFont(MobileEditorFont.navigationFont(size: 24))
             .navigationTitlePosition(.leading)
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarColor(theme.editorColors.background)
             .navigationBarTrailingItems {
-                Button { Task { @MainActor in await model.reload() } } label: {
-                    Text("\u{E863}")
-                        .font(AdaEditorMaterialSymbolFont.font(size: 24))
-                        .foregroundColor(theme.editorColors.text)
-                        .frame(width: 44, height: 44)
+                if !model.games.isEmpty {
+                    Button { Task { @MainActor in await model.reload() } } label: {
+                        Text("\u{E863}")
+                            .font(AdaEditorMaterialSymbolFont.font(size: 24))
+                            .foregroundColor(theme.editorColors.text)
+                            .frame(width: 44, height: 44)
+                    }
+                    .disabled(model.loading)
+                    .accessibilityLabel(L10n.text("Refresh"))
+                    .accessibilityIdentifier("AdaEditor.Community.Refresh")
                 }
-                .disabled(model.loading)
-                .accessibilityIdentifier("AdaEditor.Community.Refresh")
             }
             .navigate(for: EditorCommunityGame.self) { game in
                 EditorCommunityDetailView(game: game, client: model.client, playingGame: _playingGame, openGame: openGame)
@@ -59,6 +66,45 @@ struct EditorCommunityView: View {
         .task { await model.reload() }
     }
 
+    private func firstPage(size: Size) -> some View {
+        MobileEditorPageScrollView {
+            VStack {
+                if model.loading || (!model.hasLoaded && model.error == nil) {
+                    MobileLibraryState(.busy, title: L10n.text("Loading worlds…"), detail: L10n.text("Connecting to the community.")) {
+                        EmptyView()
+                    }
+                } else if let error = model.error {
+                    MobileLibraryState(
+                        .offline,
+                        title: L10n.text("Couldn’t load the community"),
+                        detail: L10n.tr(error)
+                    ) {
+                        MobileLibraryAction(label: L10n.text("Try again"), symbol: "\u{E5D5}") {
+                            Task { @MainActor in await model.reload() }
+                        }
+                        .accessibilityIdentifier("AdaEditor.Community.Retry")
+                    }
+                } else {
+                    MobileLibraryState(
+                        .community,
+                        title: L10n.text("No games yet"),
+                        detail: L10n.text("Games published by other creators will appear here."),
+                        viewport: size
+                    ) {
+                        MobileLibraryAction(label: L10n.text("Refresh"), symbol: "\u{E5D5}") {
+                            Task { @MainActor in await model.reload() }
+                        }
+                        .accessibilityIdentifier("AdaEditor.Community.Refresh")
+                    }
+                }
+            }
+            .padding(.horizontal, 22)
+            .frame(width: size.width)
+            .frame(minHeight: max(0, size.height - 96))
+            .accessibilityIdentifier("AdaEditor.Community.Status")
+        }
+    }
+
     private func catalog(width: Float, columns: Int) -> some View {
         let rows = rows(columns: columns)
         let cardWidth = max(0, (width - 44 - Float(columns - 1) * 14) / Float(columns))
@@ -66,7 +112,7 @@ struct EditorCommunityView: View {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 9) {
                     Text(L10n.text("Discover worlds"))
-                        .font(AdaEditorTitleFont.font(size: 28))
+                        .font(MobileEditorFont.navigationFont(size: 28))
                         .foregroundColor(theme.editorColors.text)
                     Text(L10n.text("Games created by the community."))
                         .font(.system(size: 15))
@@ -85,20 +131,22 @@ struct EditorCommunityView: View {
                     sortButton("Recently added", popular: false)
                     sortButton("Most liked", popular: true)
                 }
-                if model.loading && model.games.isEmpty {
-                    status("Loading worlds…", detail: "Connecting to the community.")
-                } else if let error = model.error {
+                if let error = model.error {
                     status("Couldn’t load the community", detail: error)
-                    Button(L10n.text("Try again")) { Task { @MainActor in await model.reload() } }
-                        .font(.system(size: 16))
-                        .foregroundColor(theme.editorColors.blue)
-                        .disabled(model.loading)
-                        .accessibilityIdentifier("AdaEditor.Community.Retry")
+                    MobileLibraryAction(label: L10n.text("Try again")) {
+                        Task { @MainActor in await model.reload() }
+                    }
+                    .disabled(model.loading)
+                    .accessibilityIdentifier("AdaEditor.Community.Retry")
                 } else if model.results.isEmpty {
-                    status(
-                        model.games.isEmpty ? "New worlds are on their way" : "No worlds found",
-                        detail: model.games.isEmpty ? "Published games from the community will appear here." : "Try another name or tag."
-                    )
+                    MobileLibraryState(
+                        .search,
+                        title: L10n.text("No results"),
+                        detail: L10n.text("Try another name or clear the search.")
+                    ) {
+                        MobileLibraryAction(label: L10n.text("Clear search")) { model.query = "" }
+                            .accessibilityIdentifier("AdaEditor.Community.ClearSearch")
+                    }
                 }
                 LazyVStack(rows.indices, id: \.self, alignment: .leading, spacing: 14, estimatedRowHeight: 220) { row in
                     HStack(alignment: .top, spacing: 14) {
@@ -130,7 +178,7 @@ struct EditorCommunityView: View {
             Text(L10n.tr(title))
                 .font(.system(size: 13))
                 .foregroundColor(model.popularFirst == popular ? theme.editorColors.text : theme.editorColors.muted)
-                .frame(height: 40)
+                .frame(minHeight: 44)
                 .frame(maxWidth: .infinity)
                 .background(RoundedRectangleShape(cornerRadius: 12).fill(model.popularFirst == popular ? theme.editorColors.surface : theme.editorColors.background))
         }
@@ -197,7 +245,14 @@ struct EditorCommunityDetailView: View {
                 }
                 .foregroundColor(theme.editorColors.muted)
                 Button(action: play) {
-                    Text(checking ? "Checking availability…" : (game.runtime == .web ? "Play in browser" : L10n.text("Play")))
+                    HStack(spacing: 8) {
+                        if checking {
+                            EditorFlipLoadingIndicator(size: 14, color: .white)
+                            Text(L10n.text("Checking availability…"))
+                        } else {
+                            Text(game.runtime == .web ? L10n.text("Play in browser") : L10n.text("Play"))
+                        }
+                    }
                         .font(.system(size: 17))
                         .foregroundColor(.white)
                         .frame(height: 52)
@@ -208,7 +263,7 @@ struct EditorCommunityDetailView: View {
                 .disabled(checking)
                 .accessibilityIdentifier("AdaEditor.Community.Play")
                 if let error {
-                    Text(error).font(.system(size: 14)).foregroundColor(theme.editorColors.muted).lineLimit(4)
+                    Text(L10n.tr(error)).font(.system(size: 14)).foregroundColor(theme.editorColors.muted).lineLimit(4)
                         .accessibilityIdentifier("AdaEditor.Community.PlayError")
                 }
                 Text(L10n.text("About this world")).font(.system(size: 22)).foregroundColor(theme.editorColors.text)
@@ -243,6 +298,7 @@ struct EditorCommunityDetailView: View {
             return
         }
         checking = true
+        error = nil
         openingTask = Task { @MainActor in
             defer { checking = false }
             do {
@@ -258,7 +314,7 @@ struct EditorCommunityDetailView: View {
                 guard !Task.isCancelled else {
                     return
                 }
-                self.error = error.localizedDescription
+                self.error = error is URLError ? "Check your connection and try again." : error.localizedDescription
             }
         }
     }

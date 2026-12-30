@@ -27,7 +27,7 @@ struct MobileEditorProjectsScreen: View {
                                 .font(MobileEditorFont.navigationFont(size: 30))
                                 .foregroundColor(theme.editorColors.text)
                             Spacer(minLength: 0)
-                            newGame
+                            if !projects.isEmpty { newGame }
                         }
                     }
                     if let featured = matches.first {
@@ -39,11 +39,29 @@ struct MobileEditorProjectsScreen: View {
                         }
                         .accessibilityIdentifier("AdaEditor.Mobile.ProjectGrid")
                     } else {
-                        Text(searching ? L10n.text("No matching projects") : L10n.text("Create your first game"))
-                            .font(MobileEditorFont.navigationFont(size: 20))
-                            .foregroundColor(theme.editorColors.muted)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .padding(.top, 44)
+                        if projects.isEmpty {
+                            MobileLibraryState(
+                                .projects,
+                                title: L10n.text("Create your first game"),
+                                detail: L10n.text("Tell Ada your idea or start with an empty scene."),
+                                viewport: geometry.size
+                            ) {
+                                MobileLibraryAction(label: L10n.text("New game"), symbol: "\u{E145}", primary: true, action: create)
+                                    .accessibilityIdentifier("AdaEditor.Mobile.CreateGame")
+                            }
+                            .frame(minHeight: max(0, geometry.size.height - 196))
+                        } else {
+                            MobileLibraryState(
+                                .search,
+                                title: L10n.text("No results"),
+                                detail: L10n.text("Try another name or clear the search."),
+                                viewport: geometry.size
+                            ) {
+                                MobileLibraryAction(label: L10n.text("Clear search")) { query = "" }
+                                    .accessibilityIdentifier("AdaEditor.Mobile.ClearSearch")
+                            }
+                            .frame(minHeight: max(0, geometry.size.height - 196))
+                        }
                     }
                 }
                 .padding(.horizontal, 18)

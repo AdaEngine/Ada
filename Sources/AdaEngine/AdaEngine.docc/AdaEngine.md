@@ -80,6 +80,11 @@ For more details and guides, check out the tutorials below.
 - <doc:StudioProceduralRigging>
 - <doc:StudioAdaScriptGameplayRecipes>
 
+### Mobile Studio
+
+- <doc:StudioMobileWorkspace>
+- <doc:StudioAndroidMobile>
+
 ### Agents and automation
 
 - <doc:StudioAgentInterface>
@@ -89,7 +94,6 @@ For more details and guides, check out the tutorials below.
 - <doc:StudioAgentGameUI>
 - <doc:StudioAgentGameWorkflows>
 - <doc:StudioAgentPixelArt>
-- <doc:StudioMobileWorkspace>
 - <doc:StudioMobileAgentTools>
 - <doc:StudioMobileAgentHarness>
 - <doc:StudioCloudAI>
@@ -100,7 +104,6 @@ For more details and guides, check out the tutorials below.
 - <doc:StudioBuildExport>
 - <doc:StudioNativeRuntimeExtensions>
 - <doc:StudioAndroid>
-- <doc:StudioAndroidMobile>
 - <doc:StudioCommunityPublishing>
 - <doc:StudioVRStudio>
 

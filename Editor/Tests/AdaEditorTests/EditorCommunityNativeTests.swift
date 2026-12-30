@@ -95,9 +95,32 @@ struct EditorCommunityNativeTests {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let store = EditorCommunityPackageStore(root: root)
-        let directory = try await store.load(game: game, client: client)
-        #expect(try Data(contentsOf: directory.appendingPathComponent("Sources/Game.ada")) == original["Sources/Game.ada"])
-        _ = try await store.load(game: game, client: client)
+        func loadWithProgress() async throws -> (URL, [CommunityLoadProgress]) {
+            let (events, sink) = AsyncStream<CommunityLoadProgress>.makeStream()
+            let directory = try await store.load(game: game, client: client) { sink.yield($0) }
+            sink.finish()
+            var progress: [CommunityLoadProgress] = []
+            for await event in events { progress.append(event) }
+            return (directory, progress)
+        }
+        let (directory, first) = try await loadWithProgress()
+        let total = original.values.reduce(0) { $0 + $1.count }
+        #expect(first.first == .checking)
+        #expect(first.contains(.downloading(received: 0, total: total)))
+        #expect(first.contains(.downloading(received: total, total: total)))
+        #expect(first.last == .verifying)
+        let scriptURL = directory.appendingPathComponent("Sources/Game.ada")
+        #expect(try Data(contentsOf: scriptURL) == original["Sources/Game.ada"])
+        let (_, cached) = try await loadWithProgress()
+        #expect(cached == [.checking, .verifying])
+        try Data("invalid".utf8).write(to: scriptURL)
+        let (_, repaired) = try await loadWithProgress()
+        let missing = try #require(original["Sources/Game.ada"]?.count)
+        #expect(repaired == [
+            .checking, .downloading(received: 0, total: missing),
+            .downloading(received: missing, total: missing), .verifying
+        ])
+        #expect(try Data(contentsOf: scriptURL) == original["Sources/Game.ada"])
         let preview = EditorCommunityGame(id: id, title: "Preview", description: "", tags: [], likes: 0, coverURL: nil, screenshotURLs: [], playURL: try #require(URL(string: "https://another-origin.example.com/")), runtime: game.runtime, isPreview: true)
         let previewClient = EditorCommunityClient(server: client.server) { request in
             let url = try #require(request.url)

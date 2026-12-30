@@ -1065,13 +1065,34 @@
       },
       {
         "kind": "heading",
+        "text": "Mobile Studio",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Edit a game on your phone\n• Ada Studio Mobile for Android",
+        "level": 0,
+        "links": [
+          {
+            "title": "Edit a game on your phone",
+            "destination": "MobileWorkspace"
+          },
+          {
+            "title": "Ada Studio Mobile for Android",
+            "destination": "https://docs.adaengine.org/adaengine/studioandroidmobile/"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
         "text": "Agents and automation",
         "level": 3,
         "links": []
       },
       {
         "kind": "text",
-        "text": "• Agent Interface\n• Agent catalog\n• Genre skills for game-building agents\n• AI-assisted 3D work in Ada Studio\n• Game interfaces built by the Studio agent\n• Game development workflows in Ada Studio\n• AI-assisted pixel art in Ada Studio\n• Edit a game on your phone\n• Mobile agent feedback and reference tools\n• Mobile Studio agent settings\n• Ada AI in Cloud Pro\n• Interactive agent UI",
+        "text": "• Agent Interface\n• Agent catalog\n• Genre skills for game-building agents\n• AI-assisted 3D work in Ada Studio\n• Game interfaces built by the Studio agent\n• Game development workflows in Ada Studio\n• AI-assisted pixel art in Ada Studio\n• Mobile agent feedback and reference tools\n• Mobile Studio agent settings\n• Ada AI in Cloud Pro\n• Interactive agent UI",
         "level": 0,
         "links": [
           {
@@ -1103,10 +1124,6 @@
             "destination": "AgentPixelArt"
           },
           {
-            "title": "Edit a game on your phone",
-            "destination": "MobileWorkspace"
-          },
-          {
             "title": "Mobile agent feedback and reference tools",
             "destination": "MobileAgentTools"
           },
@@ -1132,7 +1149,7 @@
       },
       {
         "kind": "text",
-        "text": "• Build & Export settings\n• Native runtime extensions\n• Android export and run\n• Ada Studio Mobile for Android\n• Community publishing\n• Ada Studio VR",
+        "text": "• Build & Export settings\n• Native runtime extensions\n• Android export and run\n• Community publishing\n• Ada Studio VR",
         "level": 0,
         "links": [
           {
@@ -1146,10 +1163,6 @@
           {
             "title": "Android export and run",
             "destination": "https://docs.adaengine.org/adaengine/studioandroid/"
-          },
-          {
-            "title": "Ada Studio Mobile for Android",
-            "destination": "https://docs.adaengine.org/adaengine/studioandroidmobile/"
           },
           {
             "title": "Community publishing",
@@ -4614,6 +4627,35 @@
         "text": "On a bottom bar, touch and hold an icon to read its name. Release to dismiss the label.\nTap to switch. On a device with a side bar, use the icons along the outer edge.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Play a Community game",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "With an empty project library, tap **New game** below the illustration to create a project.\nTo play someone else's game, switch to **Community**. An empty catalog offers **Refresh**.\nIf a search has no matches, use **Clear search** to restore the list.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Choose a native game, open its detail page and tap **Play**. Studio checks the release and its files.\n   The download bar counts only the bytes needed for missing or damaged files. Tap **Cancel** to\n   return to the game page. If a download fails, check your connection and tap **Try again**.\n2\\. Tap the floating Ada button to open the game menu. **Settings** lets you move the button\n   to the other side and switch sound off when the game has its own audio output.\n   These settings last until you leave the game.\n3\\. **Resume** continues a solo game at the same point. **Restart** reloads the game.\n   In a connected room, the other players keep playing while the menu is open and Restart is unavailable.\n4\\. Choose **Leave game**, then **Play** on the same page. Studio still checks the release online.\n   When all cached files are valid, the game can start without showing a download bar.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Games marked **Play in browser** open outside Studio. For Android Back behavior, see\nAda Studio Mobile for Android.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Ada Studio Mobile for Android",
+            "destination": "https://docs.adaengine.org/adaengine/studioandroidmobile/"
+          }
+        ]
       },
       {
         "kind": "heading",

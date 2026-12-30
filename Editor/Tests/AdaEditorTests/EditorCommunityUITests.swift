@@ -44,6 +44,31 @@ struct EditorCommunityUITests {
         return container
     }
 
+    @Test func emptyCommunityOffersOneRefreshWithoutFilters() async throws {
+        let server = try #require(URL(string: "https://cloud.example.com"))
+        let model = EditorCommunityModel(client: EditorCommunityClient(server: server) { request in
+            let url = try #require(request.url)
+            let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            return (Data("[]".utf8), response)
+        })
+        await model.reload()
+        let view = container(EditorCommunityView(model: model).theme(.mobileStudio))
+        #expect(view.uiFindNodes(matching: .accessibilityIdentifier("AdaEditor.Community.Search")).isEmpty)
+        #expect(view.uiFindNodes(matching: .accessibilityIdentifier("AdaEditor.Community.Sort.Popular")).isEmpty)
+        _ = try view.uiTapNode(matching: .accessibilityIdentifier("AdaEditor.Community.Refresh"))
+    }
+
+    @Test func clearingUnmatchedSearchPreservesSort() async throws {
+        let model = EditorCommunityModel(client: try client())
+        await model.reload()
+        model.popularFirst = true
+        model.query = "Nonexistent"
+        let view = container(EditorCommunityView(model: model).theme(.mobileStudio))
+        _ = try view.uiTapNode(matching: .accessibilityIdentifier("AdaEditor.Community.ClearSearch"))
+        #expect(model.query.isEmpty)
+        #expect(model.results.first?.title == "Star Runner")
+    }
+
     @Test func sortAndSearchUseSharedControls() async throws {
         let model = EditorCommunityModel(client: try client())
         await model.reload()
