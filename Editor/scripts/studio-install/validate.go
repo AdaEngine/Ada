@@ -45,7 +45,7 @@ func verify(ctx context.Context, root string) error {
 	if err := exec.CommandContext(ctx, "/usr/bin/codesign", "--verify", "--strict", "--deep", root).Run(); err != nil {
 		return fmt.Errorf("invalid application or nested code signature: %w", err)
 	}
-	if err := exec.CommandContext(ctx, "/usr/bin/codesign", "--verify", "-R", requirement, root).Run(); err != nil {
+	if err := exec.CommandContext(ctx, "/usr/bin/codesign", "--verify", "-R", "="+requirement, root).Run(); err != nil {
 		return fmt.Errorf("Ada Studio signature or notarization check failed: %w", err)
 	}
 	if err := exec.CommandContext(ctx, "/usr/sbin/spctl", "--assess", "--type", "execute", root).Run(); err != nil {
