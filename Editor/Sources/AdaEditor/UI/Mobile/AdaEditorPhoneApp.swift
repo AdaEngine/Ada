@@ -12,6 +12,13 @@
                     .theme(.adaEditor)
                     .ignoresSafeArea([.horizontal, .bottom])
             }, assetBundle: mobileAssetBundle)
+            #if os(Android)
+            // Only the 2D UI camera renders in the host. Project viewports install
+            // their own 3D plugins, whose shaders would block Android's focus event.
+            .configureDefaultPlugins {
+                $0.disable(Core3DPlugin.self).set(ScenePlugin(includesModel3D: false))
+            }
+            #endif
             .windowMode(.windowed)
             .windowTitle("Ada Studio")
             .addPlugins(MobileEditorFramePacingPlugin())

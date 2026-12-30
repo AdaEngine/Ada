@@ -1,6 +1,6 @@
-@_spi(AdaEngine) import AdaEngine
 @_spi(Internal) import AdaApp
 @_spi(Internal) import AdaAssets
+@_spi(AdaEngine) import AdaEngine
 import AdaMultiplayer
 import AdaScriptCompilerCore
 import Foundation
@@ -27,7 +27,9 @@ final class EditorCommunityPlayerModel {
     }
 
     func load() async {
-        guard !loading else { return }
+        guard !loading else {
+            return
+        }
         loading = true; error = nil; session = nil
         defer { loading = false }
         do {
@@ -47,12 +49,16 @@ final class EditorCommunityPlayerModel {
     func solo() { choosingMode = false; networkError = nil }
 
     func connect(host: Bool) async {
-        guard !loading, let directory, let currentGame else { return }
+        guard !loading, let directory, let currentGame else {
+            return
+        }
         loading = true; networkError = nil
         defer { loading = false }
         do {
             let multiplayer = EditorCommunityMultiplayerClient(server: client.server)
-            let room = try await (host ? multiplayer.create(gameID: game.id, buildID: Self.release(currentGame)) : multiplayer.join(code: joinCode, gameID: game.id, buildID: Self.release(currentGame)))
+            let room = try await (host
+                ? multiplayer.create(gameID: game.id, buildID: Self.release(currentGame))
+                : multiplayer.join(code: joinCode, gameID: game.id, buildID: Self.release(currentGame)))
             try Task.checkCancellation()
             self.session = try EditorCommunityPlayerSession(directory: directory, gameID: game.id, releaseID: Self.release(currentGame), apiVersion: currentGame.apiVersion, room: room)
             self.room = room
@@ -61,7 +67,9 @@ final class EditorCommunityPlayerModel {
     }
 
     private static func release(_ game: EditorCommunityGame) -> String {
-        if case .adaScript(let release) = game.runtime { return release }
+        if case .adaScript(let release) = game.runtime {
+            return release
+        }
         return game.id
     }
 
@@ -104,8 +112,16 @@ final class EditorCommunityPlayerSession {
         AdaScriptMultiplayerState.registerRuntimeType()
         let assets = directory.appendingPathComponent("Assets")
         let support = (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory)
-            .appendingPathComponent("AdaStudioCommunity").appendingPathComponent(directory.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent).appendingPathComponent(gameID)
-        let roots = ProjectDirectories(source: directory, assetsDirectory: assets, userDataDirectory: support.appendingPathComponent("Saves"), cacheDirectory: support.appendingPathComponent("Cache"), restrictToVirtualRoots: true)
+            .appendingPathComponent("AdaStudioCommunity")
+            .appendingPathComponent(directory.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent)
+            .appendingPathComponent(gameID)
+        let roots = ProjectDirectories(
+            source: directory,
+            assetsDirectory: assets,
+            userDataDirectory: support.appendingPathComponent("Saves"),
+            cacheDirectory: support.appendingPathComponent("Cache"),
+            restrictToVirtualRoots: true
+        )
         directories = roots
         let preparation = CommunityPreparationScope(directories: roots)
         self.preparation = preparation
@@ -116,7 +132,9 @@ final class EditorCommunityPlayerSession {
         guard artifact.plugins.pluginIDs.allSatisfy({ allowed.contains($0.rawValue) }) else {
             throw EditorCommunityPackageManifest.Failure.incompatibleProject
         }
-        let advanced = artifact.plugins.contains(.core3D) || artifact.plugins.contains(.model3D) || artifact.plugins.contains(.physics3D) || artifact.plugins.contains(.multiplayer) || !artifact.scenePlayRuntime.schemas.isEmpty
+        let advanced = artifact.plugins.contains(.core3D) || artifact.plugins.contains(.model3D)
+            || artifact.plugins.contains(.physics3D) || artifact.plugins.contains(.multiplayer)
+            || !artifact.scenePlayRuntime.schemas.isEmpty
         guard !advanced || apiVersion >= 2 else { throw EditorCommunityPackageManifest.Failure.incompatibleProject }
         try EditorCommunityModelAssets.validate(in: directory)
         let schemas = artifact.scenePlayRuntime.schemas, sources = artifact.sources
@@ -129,7 +147,14 @@ final class EditorCommunityPlayerSession {
             let transport: any MultiplayerTransport
             if let room {
                 guard room.gameID == gameID, room.buildID == releaseID else { throw EditorCommunityMultiplayerError.unavailable }
-                configuration = MultiplayerConfiguration(role: room.role, sessionID: SessionID(rawValue: room.sessionID), localPeerID: PeerID(rawValue: room.peerID), compatibility: compatibility, snapshotsPerSecond: 20, disconnectGracePeriod: 10)
+                configuration = MultiplayerConfiguration(
+                    role: room.role,
+                    sessionID: SessionID(rawValue: room.sessionID),
+                    localPeerID: PeerID(rawValue: room.peerID),
+                    compatibility: compatibility,
+                    snapshotsPerSecond: 20,
+                    disconnectGracePeriod: 10
+                )
                 transport = CloudWebSocketTransport(credentials: room.relay)
             } else {
                 configuration = MultiplayerConfiguration(role: .host, compatibility: compatibility)
@@ -141,8 +166,17 @@ final class EditorCommunityPlayerSession {
         if let files = FileManager.default.enumerator(at: assets, includingPropertiesForKeys: nil) {
             for case let file as URL in files where file.pathExtension == "ascn" {
                 let model = try EditorSceneModel.decode(from: String(contentsOf: file, encoding: .utf8))
-                let components: Set<String> = ["Transform", "Visibility", "BoundingComponent", "NoFrustumCulling", "Camera", "Camera2D", "OrthographicCamera", "Sprite", "Light2D", "LightOccluder2D", "LightModulate2D", "Mesh2D", "PhysicsBody2DComponent", "RigidBody2D", "Collider2D", "TileMapComponent", "TextComponent", "Mesh3D", "Mesh3DComponent", "Model3DSource", "DirectionalLight", "DirectionalLightComponent", "PointLight", "PointLightComponent", "SpotLight", "SpotLightComponent", "LightEnvironment", "ImageBasedLight", "Environment3D", "PhysicsBody3DComponent", "RigidBody3D", "Collider3D", "ScriptableComponents", "ReplicatedEntity", "NetworkOwner"]
-                guard model.entities.count <= 2048, model.entities.allSatisfy({ Set($0.components.keys.map { $0.split(separator: ".").last.map(String.init) ?? $0 }).isSubset(of: components) }) else {
+                let components: Set<String> = [
+                    "Transform", "Visibility", "BoundingComponent", "NoFrustumCulling", "Camera", "Camera2D", "OrthographicCamera",
+                    "Sprite", "Light2D", "LightOccluder2D", "LightModulate2D", "Mesh2D", "PhysicsBody2DComponent", "RigidBody2D",
+                    "Collider2D", "TileMapComponent", "TextComponent", "Mesh3D", "Mesh3DComponent", "Model3DSource", "DirectionalLight",
+                    "DirectionalLightComponent", "PointLight", "PointLightComponent", "SpotLight", "SpotLightComponent", "LightEnvironment",
+                    "ImageBasedLight", "Environment3D", "PhysicsBody3DComponent", "RigidBody3D", "Collider3D", "ScriptableComponents",
+                    "ReplicatedEntity", "NetworkOwner"
+                ]
+                guard model.entities.count <= 2048, model.entities.allSatisfy({
+                    Set($0.components.keys.map { $0.split(separator: ".").last.map(String.init) ?? $0 }).isSubset(of: components)
+                }) else {
                     throw EditorCommunityPackageManifest.Failure.incompatibleProject
                 }
             }
@@ -205,6 +239,18 @@ struct EditorCommunityPlayerView: View {
         _model = State(wrappedValue: EditorCommunityPlayerModel(game: game, client: client))
     }
 
+    private var readySession: EditorCommunityPlayerSession? {
+        guard let session = model.session else {
+            return nil
+        }
+        #if os(Android)
+        if AndroidStudioScenePreparation.pending(for: session.artifact) != nil {
+            return nil
+        }
+        #endif
+        return session
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 16) {
@@ -227,7 +273,7 @@ struct EditorCommunityPlayerView: View {
                 Spacer()
             } else if model.choosingMode {
                 multiplayerLobby
-            } else if let session = model.session {
+            } else if let session = readySession {
                 SceneView(useSceneCameras: session.artifact.plugins.contains(.core3D), make: { app in session.configure(&app) }, updateContent: { world, _ in
                     if let diagnostic = session.diagnostics.first { runtimeError = diagnostic; model.stop() }
                     if model.room != nil, connectionMonitor == nil, let network = world.getResource(MultiplayerSession.self) {
@@ -285,7 +331,13 @@ struct EditorCommunityPlayerView: View {
     private func connect(host: Bool) {
         let previous = loadTask
         previous?.cancel()
-        loadTask = Task { @MainActor in await previous?.value; guard !Task.isCancelled else { return }; await model.connect(host: host) }
+        loadTask = Task { @MainActor in
+            await previous?.value
+            guard !Task.isCancelled else {
+                return
+            }
+            await model.connect(host: host)
+        }
     }
 
     private func reload() {
@@ -294,7 +346,9 @@ struct EditorCommunityPlayerView: View {
         previous?.cancel(); runtimeError = nil
         loadTask = Task { @MainActor in
             await previous?.value
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             await model.load()
         }
     }
