@@ -44,8 +44,37 @@ actor EditorAgentSessionStore {
     }
 
     func loadSession(id: String) throws -> EditorAgentSession {
-        let data = try Data(contentsOf: sessionURL(id: id))
-        return try decoder.decode(EditorAgentSession.self, from: data)
+        var session = try readSession(id: id)
+        for index in session.events.indices {
+            guard var workflow = session.events[index].workflow, workflow.status == .running else { continue }
+            workflow.status = .interrupted
+            workflow.manualPlayActive = false
+            workflow.activeAsset = nil
+            workflow.receivedBytes = nil
+            workflow.totalBytes = nil
+            session.events[index].workflow = workflow
+        }
+        return session
+    }
+
+    private func readSession(id: String) throws -> EditorAgentSession {
+        try decoder.decode(EditorAgentSession.self, from: Data(contentsOf: sessionURL(id: id)))
+    }
+
+    func upsertWorkflow(_ event: EditorAgentEvent, in id: String, owner: String?) throws {
+        guard let workflow = event.workflow, workflow.sessionID == id, workflow.agentIdentity == owner,
+            let sequence = workflow.updateSequence
+        else { return }
+        var session = try readSession(id: id)
+        guard session.agentTargetIdentity == owner else { return }
+        if let index = session.events.firstIndex(where: { $0.id == event.id }) {
+            guard (session.events[index].workflow?.updateSequence ?? 0) < sequence else { return }
+            session.events[index] = event
+        } else {
+            session.events.append(event)
+        }
+        session.updatedAt = max(session.updatedAt, event.createdAt)
+        try saveSession(session, makeActive: false)
     }
 
     @discardableResult

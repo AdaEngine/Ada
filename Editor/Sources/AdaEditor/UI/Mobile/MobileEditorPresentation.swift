@@ -42,6 +42,7 @@
             let isPresented = presentation.isPresented
             ZStack {
                 MobileEditorHomeTabs(studio: ProjectOpeningView())
+                    .modifier(MobileEditorChatTextScalingModifier())
                     .opacity(isPresented ? 0 : 1)
                     .allowsHitTesting(!isPresented)
                     .disabled(isPresented)

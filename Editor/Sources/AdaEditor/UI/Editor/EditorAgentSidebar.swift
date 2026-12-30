@@ -27,6 +27,7 @@ struct EditorAgentSidebar: View {
     @State private var completionAnchor = EditorAgentCompletionAnchor()
     @State private var completionUpdate: EditorAgentCompletionUpdate?
     @State private var promptFocusRequest: UInt64 = 0
+    @State private var transcriptJump: EditorAgentTranscriptJump?
     @Environment(\.metrics) private var metrics
     @Environment(\.theme) private var theme
 
@@ -114,7 +115,7 @@ struct EditorAgentSidebar: View {
     private var desktopTranscript: some View {
         VStack(alignment: .leading, spacing: 0) {
             if viewModel.hasActiveSessionEvents {
-                EditorAgentTranscript(viewModel: viewModel, compactMessages: true)
+                configuredTranscript(compactMessages: true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if let message = viewModel.statusMessage {
@@ -124,6 +125,9 @@ struct EditorAgentSidebar: View {
                     .lineLimit(2)
                     .padding(8)
                     .accessibilityIdentifier("AdaEditor.Agent.StatusMessage")
+            }
+            if let goal = viewModel.activeWorkflowGoal {
+                EditorAgentWorkflowGoalStrip(record: goal) { transcriptJump = .init(eventID: goal.id) }
             }
             if presentation == .workspace, let onOpenChangedFile {
                 EditorAgentLiveChangesSummary(viewModel: viewModel, onOpenFile: onOpenChangedFile)
@@ -169,6 +173,9 @@ struct EditorAgentSidebar: View {
             }
             if presentation == .workspace, let onOpenChangedFile {
                 EditorAgentLiveChangesSummary(viewModel: viewModel, onOpenFile: onOpenChangedFile)
+            }
+            if let goal = viewModel.activeWorkflowGoal {
+                EditorAgentWorkflowGoalStrip(record: goal) { transcriptJump = .init(eventID: goal.id) }
             }
             composer
                 .padding(.bottom, presentation == .workspace ? 12 : 0)
@@ -350,10 +357,16 @@ struct EditorAgentSidebar: View {
     @ViewBuilder
     private var transcript: some View {
         if viewModel.hasActiveSessionEvents {
-            EditorAgentTranscript(viewModel: viewModel)
+            configuredTranscript()
         } else {
             ScrollView { emptyState.padding(10) }
         }
+    }
+
+    private func configuredTranscript(compactMessages: Bool = false) -> some View {
+        var transcript = EditorAgentTranscript(viewModel: viewModel, compactMessages: compactMessages)
+        transcript.jump = transcriptJump
+        return transcript
     }
 
     @ViewBuilder

@@ -104,8 +104,18 @@ public struct DefaultButtonStyle: ButtonStyle {
     }
 }
 
+extension EnvironmentValues {
+    /// Whether navigation buttons use the glass backing when an app adapts to accessibility settings.
+    @_spi(AdaEngine) @Entry public var navigationControlsUseGlass: Bool = true
+    @_spi(AdaEngine) @Entry public var navigationControlGlass: Glass = Glass.clear.glareIntensity(1.2)
+    @_spi(AdaEngine) @Entry public var navigationOpaqueControlColor: Color = Color(red: 0.15, green: 0.16, blue: 0.18)
+}
+
 /// The default button style used inside navigation bars.
 public struct NavigationBarButtonStyle: ButtonStyle {
+    @Environment(\.navigationControlsUseGlass) private var usesGlass
+    @Environment(\.navigationControlGlass) private var restingGlass
+    @Environment(\.navigationOpaqueControlColor) private var opaqueColor
     private enum Constants {
         static let height: Float = 48
     }
@@ -117,15 +127,25 @@ public struct NavigationBarButtonStyle: ButtonStyle {
     ///
     /// - Parameter configuration: The configuration of the navigation bar button style.
     /// - Returns: The body of the navigation bar button style.
+    @ViewBuilder
     public func makeBody(configuration: Configuration) -> some View {
         let isPressed = configuration.isSelected
-        let isHoveredOrFocused = configuration.isHighlighted || configuration.state.contains(.focused)
-        let glass = isPressed ? Glass.interaction : (isHoveredOrFocused ? Glass.regular : Glass.clear.glareIntensity(1.2))
-
-        return configuration.label
-            .frame(minWidth: Constants.height, minHeight: Constants.height)
-            .glassEffect(glass.interactive().stretchStrength(0.25), in: .capsule)
-            .animation(.linear(duration: 0.2), value: isPressed)
+        let emphasized = configuration.isHighlighted || configuration.state.contains(.focused)
+        let content = configuration.label.frame(minWidth: Constants.height, minHeight: Constants.height)
+        if usesGlass {
+            let glass = isPressed ? Glass.interaction : (emphasized ? Glass.regular : restingGlass)
+            content
+                .glassEffect(glass.interactive().stretchStrength(0.25), in: .capsule)
+                .animation(.linear(duration: 0.2), value: isPressed)
+        } else {
+            content
+                .background(Capsule().fill(opaqueColor))
+                .overlay {
+                    Capsule()
+                        .stroke(Color.white.opacity(isPressed || emphasized ? 0.55 : 0.18), lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
+        }
     }
 
     static let clearGlass: Glass = {

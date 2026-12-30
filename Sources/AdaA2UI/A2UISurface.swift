@@ -180,7 +180,7 @@ public final class A2UISurface {
         case "TextField":
             node.arguments["text"] = try argument("text", type: .string, writable: true)
             node.arguments["placeholder"] = .init(value: component.properties["placeholder"] ?? .string(""))
-            node.modifiers.append(.init(id: "inputSize", type: "frame", arguments: ["height": .init(value: .number(36))]))
+            node.modifiers.append(.init(id: "inputSize", type: "flexibleFrame", arguments: ["minHeight": .init(value: .number(36))]))
         case "Toggle":
             node.arguments["title"] = try argument("label", type: .string)
             node.arguments["isOn"] = try argument("value", type: .bool, writable: true)
@@ -213,6 +213,30 @@ public final class A2UISurface {
             ]))
         }
         return node
+    }
+
+    var primaryButtonToken: String? {
+        var firstAction: String?
+        var primaryAction: String?
+
+        func inspect(_ node: UINodeDescription) {
+            if let token = node.actions["action"], token.hasPrefix("event:"),
+                let action = try? A2UIAction(components[String(token.dropFirst(6))]?.properties["action"]) {
+                let name = action.name.lowercased().split { !$0.isLetter }.first
+                switch name {
+                case "skip", "cancel", "dismiss", "later", "back", "close":
+                    break
+                case "continue", "submit", "confirm", "apply":
+                    if primaryAction == nil { primaryAction = token }
+                default:
+                    if firstAction == nil { firstAction = token }
+                }
+            }
+            for child in node.children { inspect(child) }
+        }
+
+        inspect(scene.document.root)
+        return primaryAction ?? firstAction
     }
 
     private func sceneNodeID(_ componentID: String) -> String {

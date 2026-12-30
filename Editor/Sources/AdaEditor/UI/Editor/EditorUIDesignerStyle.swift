@@ -23,19 +23,20 @@ struct EditorUIDesignerButtonStyle: ButtonStyle {
     let colors: EditorThemeColors
     var selected = false
     var bordered = false
+    var height: Float = 30
 
     func makeBody(configuration: Configuration) -> some View {
         let highlighted = configuration.state.isHighlighted || configuration.state.contains(.focused)
+        let surface = configuration.isPressed ? colors.blue.opacity(0.28)
+            : selected ? colors.blue.opacity(0.16) : highlighted || bordered ? colors.surfaceElevated : .clear
         return configuration.label
             .font(.system(size: 12, weight: selected ? .semibold : .regular))
             .foregroundColor(colors.text)
             .padding(.horizontal, 8)
-            .frame(height: 30)
+            .frame(height: height)
             .background(
                 RoundedRectangleShape(cornerRadius: 6)
-                    .fill(
-                        selected ? colors.blue.opacity(0.16) : (highlighted || bordered ? colors.surfaceElevated : .clear)
-                    )
+                    .fill(surface)
             )
             .overlay {
                 RoundedRectangleShape(cornerRadius: 6)
@@ -160,7 +161,7 @@ extension EditorUISceneEditor {
     }
 }
 
-private struct EditorUIDesignerSymbol: View {
+struct EditorUIDesignerSymbol: View {
     let code: String
     let size: Float
     @Environment(\.foregroundColor) private var foregroundColor

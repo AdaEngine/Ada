@@ -351,6 +351,7 @@ extension EditorViewModel {
                         do {
                             let player = try WindowPlaySession(editor: self, project: projectURL)
                             player.reloadWhenReady = self.reloadAfterPlayerBuild
+                            self.gameWindowPlayRunID = EditorAgentManualPlay.started()
                             self.windowPlayer = player
                             self.inspectorSidebar.isInspectingPlayMode = true
                             self.inspectorSidebar.runtimeSelection = nil
@@ -634,6 +635,7 @@ extension EditorViewModel {
                 }
             }
             window.showWindow(makeFocused: true)
+            gameWindowPlayRunID = EditorAgentManualPlay.started()
             adaScriptRuntimeWindow = window
             adaScriptRuntimeControls = controls
             workspaceStatus = .running("Run \(windowTitle)")
@@ -785,6 +787,7 @@ extension EditorViewModel {
         workbench.open(.scene(document))
         toolbar.sceneName = URL(fileURLWithPath: document.title).deletingPathExtension().lastPathComponent
         trackedScenePlay = run
+        scenePlayRunID = EditorAgentManualPlay.started()
         playModeState = .playing(sceneDocumentID: document.id, title: document.title)
         workspaceStatus = .running("Play \(document.title)")
         appendOutput("Playing \(document.relativePath)")

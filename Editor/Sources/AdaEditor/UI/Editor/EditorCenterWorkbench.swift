@@ -118,6 +118,9 @@ extension EditorCenterWorkbench {
 
     private func documentPane(_ pane: EditorWorkbenchPane) -> some View {
         VStack(spacing: 0) {
+            if pane == .primary, playModeState.isPlaying, let agent = annotationAgent, let record = agent.activeGuidedPlay {
+                EditorAgentGuidedPlayPanel(record: record, presentation: agent.workflowPresentation)
+            }
             if showsDocumentTabs {
                 editorTabs(in: pane)
                     .frame(height: max(AdaEngineStyleLayoutSpec.workspaceHeaderHeight, tabHeight + (compactChrome ? 0 : 8)))

@@ -4,6 +4,26 @@ Studio's macOS ACP and iPhone SloppyRuntime chats display native AdaUI forms and
 A2UI v0.9.1 Ada forms catalog. Use **Run Studio A2UI** in this worktree or
 `./script/run_studio_a2ui.sh`, open a project, and connect an ACP agent normally.
 
+## Design interviews in Ada AI
+
+In the built-in Ada AI chat on desktop and Mobile Studio, ask for a design
+interview when a choice affects gameplay or project scope. Ada can stream a native
+A2UI form with named fields, choices and validation. When the form is ready,
+submit your values in the owning conversation. You can reopen a saved conversation
+to continue answering, and an unsent composer draft is preserved.
+
+On a phone, use the sparkle icon to return from the scene to **Ada AI**.
+You can switch to **Files** to check an asset name before completing the form.
+For example, enter the name of the checkpoint in the form and keep a follow-up
+question about its sound in the message field. The form's submit button sends
+the checkpoint choice. Use **Send** when you want to ask the follow-up.
+If you change accounts, return to the original account and project to submit it.
+
+A goal, playtest checklist, or Store selection may follow as a native Studio
+card. Review a proposed goal before starting a Build turn, or confirm a Store
+selection before downloading any files. See [Agent Interface](doc:StudioAgentInterface)
+for a walkthrough that starts with an interview.
+
 ## NPC configuration workflow
 
 Ask: “Create an interactive NPC configuration form, then generate an editable
@@ -142,9 +162,9 @@ provider history rebinds card message IDs without replaying old form defaults.
 
 The iPhone SloppyRuntime chat streams these same native cards and advertises the
 same action contract. Ordinary submissions preserve the composer draft and
-attachments. **Open UI Source** exports an editable `.ui` snapshot and opens its
-YAML source in the mobile file editor; the desktop **Open in UI Designer** handoff
-continues to use the visual designer. Applying a scene tool affects authored scene
+attachments. The code button below the form opens its editable `.ui` snapshot.
+Its accessible label is **Open UI Source** on mobile, which opens the YAML in
+the file editor, and **Open in UI Designer** on desktop. Applying a scene tool affects authored scene
 content, not an already running Play world's entities; restart Play to see it.
 
 ## Desktop context budgeting

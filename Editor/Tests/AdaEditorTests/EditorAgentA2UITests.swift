@@ -243,10 +243,16 @@ struct EditorAgentA2UITests {
             let field = try #require(surface.scene.document.root.children.first { $0.type == "TextField" })
             surface.scene.context.binding(try #require(field.arguments["text"]?.binding)).wrappedValue = .string(name)
         }
-        try await Task.sleep(for: .milliseconds(350))
         let store = EditorAgentSessionStore(projectURL: root)
-        for (id, name) in [(firstID, "First local edit"), (secondID, "Second local edit")] {
-            let saved = try await store.loadSession(id: id)
+        // The two writes are debounced independently and share the main actor with UI tests.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        for (id, ui, name) in [(firstID, first, "First local edit"), (secondID, second, "Second local edit")] {
+            var saved = try await store.loadSession(id: id)
+            while saved.a2uiSurfaces != ui.persistedRecords && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(25))
+                saved = try await store.loadSession(id: id)
+            }
+            #expect(saved.a2uiSurfaces == ui.persistedRecords)
             let restored = EditorAgentA2UISession(session: saved)
             let surface = try #require(restored.client.surfaces["npc-config"])
             let field = try #require(surface.scene.document.root.children.first { $0.type == "TextField" })

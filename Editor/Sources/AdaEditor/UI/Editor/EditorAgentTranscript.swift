@@ -1,5 +1,6 @@
 @_spi(AdaEngine) import AdaEngine
 @_spi(Internal) import AdaUI
+import Foundation
 import Math
 import Observation
 
@@ -114,11 +115,16 @@ private struct EditorAgentTranscriptRows: View {
     let state: EditorAgentTranscriptState
     let viewModel: EditorAgentViewModel?
     let a2uiPresentation: EditorAgentA2UIPresentation?
+    let workflowPresentation: EditorAgentWorkflowPresentation?
     let compactMessages: Bool
 
     var body: some View {
         ForEach(state.rows) { row in
-            EditorAgentTranscriptRowView(row: row, viewModel: viewModel, a2uiPresentation: a2uiPresentation, compactMessages: compactMessages)
+            EditorAgentTranscriptRowView(
+                row: row, viewModel: viewModel, a2uiPresentation: a2uiPresentation, workflowPresentation: workflowPresentation,
+                compactMessages: compactMessages
+            )
+                .id(row.id)
                 .cullDrawingOutsideScrollView(outset: 12)
         }
     }
@@ -128,12 +134,14 @@ private struct EditorAgentTranscriptRowView: View {
     let row: EditorAgentTranscriptRow
     let viewModel: EditorAgentViewModel?
     let a2uiPresentation: EditorAgentA2UIPresentation?
+    let workflowPresentation: EditorAgentWorkflowPresentation?
     let compactMessages: Bool
 
     var body: some View {
         switch row.entry {
         case let .event(event):
-            EditorAgentEventCard(event: event, viewModel: viewModel, a2uiPresentation: a2uiPresentation, compactMessages: compactMessages)
+            EditorAgentEventCard(event: event, viewModel: viewModel, a2uiPresentation: a2uiPresentation,
+                                 workflowPresentation: workflowPresentation, compactMessages: compactMessages)
         case let .actions(id, events):
             EditorAgentActionsDisclosure(id: id, events: events, viewModel: viewModel, a2uiPresentation: a2uiPresentation)
         }
@@ -159,6 +167,7 @@ struct EditorAgentActionsDisclosure: View {
                         .font(AdaEditorMaterialSymbolFont.font(size: 16))
                     Text(L10n.text("Actions · \(events.count)"))
                         .font(.system(size: 12, weight: .semibold))
+                        .fixedSize(horizontal: true, vertical: false)
                     Spacer()
                     if let title = events.last?.title {
                         Text(title).font(.system(size: 11)).lineLimit(1)
@@ -167,7 +176,7 @@ struct EditorAgentActionsDisclosure: View {
                 .foregroundColor(theme.editorColors.muted)
                 .frame(height: idiom == .phone ? 44 : 30)
                 .padding(.horizontal, 8)
-                .background(RoundedRectangleShape(cornerRadius: 6).fill(theme.editorColors.surface))
+                .background(RoundedRectangleShape(cornerRadius: idiom == .phone ? 13 : 6).fill(theme.editorColors.surface))
             }
             .buttonStyle(DefaultButtonStyle())
             .accessibilityIdentifier("AdaEditor.Agent.ToggleActions.\(id)")
@@ -179,6 +188,15 @@ struct EditorAgentActionsDisclosure: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("AdaEditor.Agent.Actions.\(id)")
+    }
+}
+
+struct EditorAgentTranscriptJump: Equatable {
+    let eventID: String
+    private let requestID = UUID()
+
+    init(eventID: String) {
+        self.eventID = eventID
     }
 }
 
@@ -205,6 +223,8 @@ struct EditorAgentTranscript: View {
     }
 
     var a2uiPresentation: EditorAgentA2UIPresentation?
+    var workflowPresentation: EditorAgentWorkflowPresentation?
+    var jump: EditorAgentTranscriptJump?
     var openURL = OpenURLAction { _ = Application.shared?.openURL($0) }
     var openProjectLink: (@MainActor @Sendable (URL) -> Void)?
     private var compactMessages = false
@@ -217,6 +237,8 @@ struct EditorAgentTranscript: View {
         let state = viewModel?.transcript ?? standaloneState
         let projectURL = viewModel?.projectURL
         let projectLinkHandler = openProjectLink
+        let workflows = (workflowPresentation ?? viewModel?.workflowPresentation)?
+            .forTranscript(standaloneEvents ?? viewModel?.activeSession?.events ?? [])
         GeometryReader { geometry in
             ScrollViewReader { proxy in
                 ScrollView(
@@ -231,6 +253,7 @@ struct EditorAgentTranscript: View {
                             state: state,
                             viewModel: viewModel,
                             a2uiPresentation: a2uiPresentation,
+                            workflowPresentation: workflows,
                             compactMessages: compactMessages
                         )
                         VStack(alignment: .leading, spacing: 0) {
@@ -272,6 +295,11 @@ struct EditorAgentTranscript: View {
                 }
                 .onChange(of: state.sessionID) { _, _ in
                     ContextMenuPresentationCenter.dismissForViewportChange?(nil)
+                }
+                .onChange(of: jump) { _, request in
+                    if let request, state.rows.contains(where: { $0.id == request.eventID }) {
+                        follower.jump(to: request.eventID, using: proxy)
+                    }
                 }
             }
         }
@@ -339,6 +367,13 @@ private final class EditorAgentTranscriptFollower {
         if force || followsBottom {
             pending = proxy
         }
+    }
+
+    func jump(to id: String, using proxy: ScrollViewProxy) {
+        pending = nil
+        followsBottom = false
+        self.proxy = proxy
+        proxy.scrollTo(id, anchor: .top)
     }
 
     func flush() {

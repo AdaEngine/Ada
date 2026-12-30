@@ -17,12 +17,17 @@ struct MobileEditorPlayScreen: View {
     let capture: EditorProjectPreviewCapture?
     let message: String?
     let isAgentRunning: Bool
+    var guidedPlay: EditorAgentWorkflowRecord? = nil
+    var workflowPresentation: EditorAgentWorkflowPresentation? = nil
     let submitFeedback: (Image, EditorGameScreenshotMarkup, String) async throws -> Void
 
     var body: some View {
         ZStack {
             VStack(spacing: 0) {
                 toolbar
+                if let guidedPlay, let workflowPresentation {
+                    EditorAgentGuidedPlayPanel(record: guidedPlay, presentation: workflowPresentation)
+                }
                 game
                     .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                 if let captureError {

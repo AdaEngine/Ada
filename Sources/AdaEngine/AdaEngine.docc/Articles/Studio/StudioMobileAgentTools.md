@@ -1,5 +1,12 @@
 # Mobile agent feedback and reference tools
 
+To try the full loop, open a blank game and ask the agent to create a character
+that jumps on tap or Space. Expand **Actions** to inspect the tool results.
+Check that the scene and script appear in the changed files. Ask the agent
+to compare the character's height before and after a simulated Space press,
+then open **Play** and tap the game yourself. If only Space works, check that
+the same input action includes a touch binding.
+
 Mobile Studio hosts SloppyRuntime in process. The host advertises editor-owned tool schemas to both API and Codex providers and dispatches them on the UI actor against the current project. These operations use the embedded Gravity language core; iOS does not need to launch `gravity-lsp` or a compiler subprocess.
 
 Mobile requests include short host rules, user instructions and a bounded catalog of enabled mobile skills. Full skill bodies, the detailed mobile workflow and the A2UI protocol are loaded on demand through `editor.skills.read`, rather than repeated in every user and repair prompt. `editor.skills.list` searches bundled workflows and enabled built-in/imported mobile skills. Imported skills use `mobile:<id>` IDs and remain readable from the saved run settings after the original Markdown file is removed; disabled skills are unavailable on subsequent runs. `mobile-studio-workflow` covers editing and verification, and `mobile-chat-ui` provides the complete A2UI contract. Existing saved prompt envelopes retain their chat presentation.
@@ -21,6 +28,36 @@ Simulation verifies game logic and keyboard input. Rendering, audio, network tra
 SloppyRuntime accepts host tool definitions at initialization and an allowlisted handler for each turn. Built-in file/build tools keep precedence. The default tool budget is 80 rounds, bounded to 200. Tool calls and results continue through the existing transcript/activity persistence path.
 
 Debug Simulator builds accept `--mobile-agent-tools-smoke`. This runs the real portable executor and mobile bridge against an isolated temporary project, prints a `MOBILE_AGENT_SMOKE_REPORT` JSON record, and removes the fixture. It checks provider schemas, offline references, compilation, keyboard simulation, output and rejection of broken sources without using credentials.
+
+## Chat on touch devices
+
+Projects with a valid entry scene open in **Scene**. Tap the sparkle icon for
+**Ada AI**. The other controls open **Files**, return to **Scene**, or start
+**Play**. On a wide screen the scene and conversation can share the workspace.
+
+In the built-in Ada AI chat, switch between **Build** and **Plan** in the
+header or the actions menu. Type a message and tap **Send**. Use the plus
+button to attach a file. To send a pasted image, first choose a provider
+and model that support image input. The actions menu opens the full
+composer, voice input, AI credits and project settings.
+The controls and message list reserve separate space around the keyboard. On iOS,
+Reduce Transparency replaces the glass on the controls with solid Studio surfaces.
+
+## Guided Play in Ada AI chat
+
+In a project conversation on iPhone, iPad, or Android, ask Ada for observable
+checks, such as “Does restarting reset the score?” Choose **Play myself** on
+the checklist and wait for Studio to build the saved project. If the project
+changed since Ada proposed the checks, ask for a new checklist. After the
+game opens in the regular Play screen, open or hide the
+checklist as needed. Use **Works**, **Issue**, or **Unchecked** for each item
+and choose **Record playtest** to save your observations in the conversation.
+You can close Play and continue recording from the same chat. A bounded automated
+scenario with runtime assertions is available in supported desktop AdaScript projects.
+
+The same chat also supports a review-only **Plan** mode, interactive A2UI forms,
+and selection and confirmed import of Store packs. See
+[Agent Interface](doc:StudioAgentInterface) for the full workflow.
 
 ## Internet tools
 

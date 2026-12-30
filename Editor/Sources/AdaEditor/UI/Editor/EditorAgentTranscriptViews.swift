@@ -40,6 +40,7 @@ struct EditorAgentEventCard: View {
     let event: EditorAgentEvent
     let viewModel: EditorAgentViewModel?
     var a2uiPresentation: EditorAgentA2UIPresentation?
+    var workflowPresentation: EditorAgentWorkflowPresentation?
     var compactMessages = false
 
     @Environment(\.theme) private var theme
@@ -54,6 +55,14 @@ struct EditorAgentEventCard: View {
     }
 
     var body: some View {
+        if let record = event.workflow {
+            EditorAgentWorkflowCard(record: record, presentation: workflowPresentation)
+        } else {
+            messageRow
+        }
+    }
+
+    private var messageRow: some View {
         EditorAgentMessageRowLayout(isUser: isUser && !isCompactUser) {
             if isCompactUser {
                 cardContent.accessibilityIdentifier("AdaEditor.Agent.UserMessage.\(event.id)")
@@ -331,6 +340,7 @@ struct EditorAgentEventCard: View {
             .permission:
             theme.editorColors.blue
         case .message,
+            .workflow,
             .runStatus:
             theme.editorColors.muted
         }

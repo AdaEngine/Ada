@@ -129,7 +129,7 @@ struct MobileEditorAttachmentPreviews: View {
                             } label: {
                                 Text("\u{E5CD}").font(AdaEditorMaterialSymbolFont.font(size: 16))
                                     .foregroundColor(theme.editorColors.text)
-                                    .frame(width: 44, height: 44)
+                                    .frame(width: 48, height: 48)
                                     .background(Circle().fill(theme.editorColors.surface))
                             }
                             .accessibilityLabel(L10n.text("Remove attachment"))

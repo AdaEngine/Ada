@@ -2,10 +2,22 @@ import AdaInput
 import AdaUtils
 import Math
 
+extension EnvironmentValues {
+    @Entry var sliderMinimumHeight: Float = 32
+}
+
+extension View {
+    /// Increases the interactive height of sliders in this view.
+    public func sliderMinimumHeight(_ height: Float) -> some View {
+        environment(\.sliderMinimumHeight, height)
+    }
+}
+
 /// A numeric mouse/touch slider. The host binding owns the value; steps snap from the lower bound.
 public struct Slider: View {
     public enum Orientation: Equatable, Sendable { case horizontal, vertical }
 
+    @Environment(\.sliderMinimumHeight) private var minimumHeight
     private let value: Binding<Double>
     private let bounds: ClosedRange<Double>
     private let step: Double
@@ -31,8 +43,12 @@ public struct Slider: View {
         self.tint = tint
     }
     public var body: some View {
-        SliderSurface(value: value, bounds: bounds, step: step, orientation: orientation, tint: tint, onPreview: onPreview)
-            .frame(width: orientation == .vertical ? 32 : nil, height: orientation == .horizontal ? 32 : nil)
+        let height = max(32, minimumHeight)
+        SliderSurface(
+            value: value, bounds: bounds, step: step, orientation: orientation,
+            tint: tint, onPreview: onPreview, height: height
+        )
+        .frame(width: orientation == .vertical ? 32 : nil, height: orientation == .horizontal ? height : nil)
     }
 }
 
@@ -43,6 +59,8 @@ private struct SliderSurface: UIViewRepresentable {
     let orientation: Slider.Orientation
     let tint: Color
     let onPreview: ((Double) -> Void)?
+    let height: Float
+
     func makeUIView(in _: Context) -> SliderHost { SliderHost() }
     func updateUIView(_ view: SliderHost, in context: Context) {
         view.backgroundColor = .clear
@@ -57,7 +75,7 @@ private struct SliderSurface: UIViewRepresentable {
     }
     func sizeThatFits(_ proposal: ProposedViewSize, view _: SliderHost, context _: Context) -> Size {
         if orientation == .vertical { return Size(width: 32, height: proposal.height ?? 120) }
-        return Size(width: proposal.width ?? 200, height: 32)
+        return Size(width: proposal.width ?? 200, height: height)
     }
 }
 
