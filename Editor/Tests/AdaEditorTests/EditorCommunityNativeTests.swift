@@ -128,6 +128,36 @@ struct EditorCommunityNativeTests {
         #expect(session.script.diagnostics.isEmpty)
     }
 
+    @Test @MainActor func communityGameAcceptsInputResourceButRejectsConsoleInput() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        for (path, data) in files() {
+            let url = root.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url)
+        }
+        let source = """
+        @scriptable(id: "game.marker") class Marker {}
+        @system(scheduler: "startup", id: "game.start")
+        class Game {
+            @res(optional: true) var input: Input;
+            func update(context) {
+                if (input.available()) { var jump = input.isActionJustPressed("Jump"); }
+            }
+        }
+        """
+        try Data(source.utf8).write(to: root.appendingPathComponent("Sources/Game.ada"))
+        let session = try EditorCommunityPlayerSession(directory: root, gameID: id, apiVersion: 2)
+        #expect(session.catalog.descriptors.count == 1)
+        #expect(session.diagnostics.isEmpty)
+        for forbidden in ["input()", "input", "System.input()"] {
+            let unsafe = source.replacingOccurrences(of: "input.available()", with: forbidden)
+            #expect(throws: AdaScriptCommunityLowerer.Failure.self) {
+                try AdaScriptCommunityLowerer.validate(source: unsafe, allowsProjectInputBinding: true)
+            }
+        }
+    }
+
     @Test @MainActor func assetRootsDenyNativePathsAndSymlinkEscapes() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

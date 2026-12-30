@@ -77,7 +77,7 @@ struct EditorCommunityUITests {
         let model = EditorCommunityModel(client: try client())
         await model.reload()
         let game = try #require(model.games.first)
-        let view = container(EditorCommunityDetailView(game: game, client: model.client) { url in
+        let view = container(EditorCommunityDetailView(game: game, client: model.client, playingGame: .constant(nil)) { url in
             opened.urls.append(url)
             return true
         }.theme(.adaEditor))
@@ -87,5 +87,51 @@ struct EditorCommunityUITests {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(opened.urls == [game.playURL])
+    }
+
+    @Test func nativePlayPresentsRecheckedGameAndReturnsToDetail() async throws {
+        @MainActor final class Selection { var game: EditorCommunityGame? }
+        let selection = Selection()
+        let playing = Binding(get: { selection.game }, set: { selection.game = $0 })
+        let release = UUID().uuidString
+        var current = page(id: firstID, title: "Current release", likes: 1)
+        current["publication"]["releaseId"] = .string(release)
+        current["publication"]["runtime"] = ["kind": "adascript", "apiVersion": 2, "manifestPath": "ada-manifest.json"]
+        let metadata = try JSONEncoder().encode(current)
+        let client = EditorCommunityClient(server: try #require(URL(string: "https://cloud.example.com"))) { request in
+            let url = try #require(request.url)
+            let status = url.path.hasPrefix("/v1/catalog/") ? 200 : 404
+            let response = try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil))
+            return (metadata, response)
+        }
+        let original = try await self.client().games()
+        let game = try #require(original.first)
+        let view = container(
+            EditorCommunityDetailView(game: game, client: client, playingGame: playing) { _ in
+                Issue.record("The rechecked publication is native")
+                return false
+            }
+            .communityPlayer(item: playing, client: client)
+            .theme(.adaEditor)
+        )
+        _ = try view.uiTapNode(matching: .accessibilityIdentifier("AdaEditor.Community.Play"))
+        for _ in 0..<100 where selection.game == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(selection.game?.runtime == .adaScript(releaseID: release))
+        #expect(selection.game?.title == "Current release")
+        for _ in 0..<40 {
+            view.update(1 / 60)
+            view.layoutIfNeeded()
+        }
+        let close = UINodeSelector.accessibilityIdentifier("AdaEditor.Community.Player.Close")
+        _ = try view.uiTapNode(matching: close)
+        #expect(selection.game == nil)
+        for _ in 0..<40 {
+            view.update(1 / 60)
+            view.layoutIfNeeded()
+        }
+        #expect(view.uiFindNodes(matching: close).isEmpty)
+        _ = try view.uiNode(matching: .accessibilityIdentifier("AdaEditor.Community.Play"))
     }
 }

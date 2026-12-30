@@ -7,18 +7,26 @@ struct EditorCommunityView: View {
     @Environment(\.theme) private var theme
     @State private var model: EditorCommunityModel
     @State private var path = NavigationPath()
+    @Binding private var playingGame: EditorCommunityGame?
     let openGame: @MainActor @Sendable (URL) -> Bool
 
     init(
         client: EditorCommunityClient,
+        playingGame: Binding<EditorCommunityGame?>,
         openGame: @escaping @MainActor @Sendable (URL) -> Bool = { Application.shared?.openURL($0) ?? false }
     ) {
         self._model = State(wrappedValue: EditorCommunityModel(client: client))
+        self._playingGame = playingGame
         self.openGame = openGame
     }
 
-    init(model: EditorCommunityModel, openGame: @escaping @MainActor @Sendable (URL) -> Bool = { _ in false }) {
+    init(
+        model: EditorCommunityModel,
+        playingGame: Binding<EditorCommunityGame?> = .constant(nil),
+        openGame: @escaping @MainActor @Sendable (URL) -> Bool = { _ in false }
+    ) {
         self._model = State(wrappedValue: model)
+        self._playingGame = playingGame
         self.openGame = openGame
     }
 
@@ -44,7 +52,7 @@ struct EditorCommunityView: View {
                 .accessibilityIdentifier("AdaEditor.Community.Refresh")
             }
             .navigate(for: EditorCommunityGame.self) { game in
-                EditorCommunityDetailView(game: game, client: model.client, openGame: openGame)
+                EditorCommunityDetailView(game: game, client: model.client, playingGame: _playingGame, openGame: openGame)
             }
         }
         .background(theme.editorColors.background.ignoresSafeArea())
@@ -174,6 +182,7 @@ struct EditorCommunityDetailView: View {
     @State private var openingTask: Task<Void, Never>?
     let game: EditorCommunityGame
     let client: EditorCommunityClient
+    @Binding var playingGame: EditorCommunityGame?
     let openGame: @MainActor @Sendable (URL) -> Bool
 
     var body: some View {
@@ -230,7 +239,9 @@ struct EditorCommunityDetailView: View {
     }
 
     private func play() {
-        guard !checking else { return }
+        guard !checking else {
+            return
+        }
         checking = true
         openingTask = Task { @MainActor in
             defer { checking = false }
@@ -239,10 +250,14 @@ struct EditorCommunityDetailView: View {
                 try Task.checkCancellation()
                 switch current.runtime {
                 case .web: error = openGame(current.playURL) ? nil : "Could not open this world in your browser."
-                case .adaScript: error = nil; EditorCommunityLinkRouter.open(game: current, client: client)
+                case .adaScript:
+                    error = nil
+                    playingGame = current
                 }
             } catch {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled else {
+                    return
+                }
                 self.error = error.localizedDescription
             }
         }

@@ -139,7 +139,7 @@ final class EditorCommunityPlayerSession {
         try EditorCommunityModelAssets.validate(in: directory)
         let schemas = artifact.scenePlayRuntime.schemas, sources = artifact.sources
         catalog = try AppWorldsExecutionContext.$currentID.withValue(preparation.id) {
-            try AdaScriptObjectCatalog(schemas: schemas, sources: sources, communityPolicy: AdaScriptCommunityPolicy())
+            try AdaScriptObjectCatalog(schemas: schemas, sources: sources, communityPolicy: .gameplay)
         }
         if artifact.plugins.contains(.multiplayer) {
             let compatibility = NetworkCompatibility(gameIdentifier: gameID, buildIdentifier: releaseID ?? gameID)
@@ -183,7 +183,7 @@ final class EditorCommunityPlayerSession {
         }
         let moduleName = artifact.moduleName, startup = artifact.entry.startupSystem
         script = try AppWorldsExecutionContext.$currentID.withValue(preparation.id) {
-            try AdaScriptPlugin(sources: sources, name: moduleName, startupSystemIdentifier: startup, communityPolicy: AdaScriptCommunityPolicy())
+            try AdaScriptPlugin(sources: sources, name: moduleName, startupSystemIdentifier: startup, communityPolicy: .gameplay)
         }
     }
 
@@ -253,22 +253,35 @@ struct EditorCommunityPlayerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 16) {
-                Button(L10n.text("Close")) { if let close { close() } else { dismiss() } }.accessibilityIdentifier("AdaEditor.Community.Player.Close")
+            HStack(spacing: 8) {
+                Button {
+                    if let close { close() } else { dismiss() }
+                } label: {
+                    controlLabel(L10n.text("Close"))
+                }
+                .buttonStyle(DefaultButtonStyle())
+                .accessibilityIdentifier("AdaEditor.Community.Player.Close")
                 Spacer()
                 Text(model.game.title).lineLimit(1)
                 Spacer()
-                Button(L10n.text("Restart")) { reload() }.disabled(model.loading || model.room != nil)
-                    .accessibilityIdentifier("AdaEditor.Community.Player.Restart")
+                Button { reload() } label: {
+                    controlLabel(L10n.text("Restart"))
+                }
+                .buttonStyle(DefaultButtonStyle())
+                .disabled(model.loading || model.room != nil)
+                .accessibilityIdentifier("AdaEditor.Community.Player.Restart")
             }
-            .font(.system(size: 16)).foregroundColor(theme.editorColors.text).padding(18)
+            .font(.system(size: 16))
+            .foregroundColor(theme.editorColors.text)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
             if let room = model.room {
                 Text(room.joinCode.map { "Room code: " + $0 } ?? "Connected to room").font(.system(size: 14)).padding(8)
             }
             if let error = runtimeError ?? model.error {
                 Spacer()
                 Text(L10n.text("Couldn’t start this world")).font(.system(size: 22))
-                Text(error).font(.system(size: 14)).lineLimit(6).padding(22)
+                Text(error).font(.system(size: 14)).lineLimit(6).padding(22).id(error)
                 Button(L10n.text("Try again")) { reload() }
                 Spacer()
             } else if model.choosingMode {
@@ -305,6 +318,15 @@ struct EditorCommunityPlayerView: View {
         .accessibilityIdentifier("AdaEditor.Community.Player")
         .onAppear { reload() }
         .onDisappear { loadTask?.cancel(); connectionMonitor?.cancel(); model.stop() }
+    }
+
+    private func controlLabel(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 14))
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .frame(minWidth: 44, minHeight: 44)
+            .background(CapsuleShape().fill(theme.editorColors.surface))
     }
 
     private var multiplayerLobby: some View {

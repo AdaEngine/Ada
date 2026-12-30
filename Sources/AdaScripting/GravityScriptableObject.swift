@@ -688,7 +688,14 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
     ) throws {
         AdaScriptRuntimeCoordinator.lock.lock()
         defer { AdaScriptRuntimeCoordinator.lock.unlock() }
-        if communityPolicy != nil { for source in sources { try AdaScriptCommunityLowerer.validate(source: source.source) } }
+        if let communityPolicy {
+            for source in sources {
+                try AdaScriptCommunityLowerer.validate(
+                    source: source.source,
+                    allowsProjectInputBinding: communityPolicy.allowsProjectInputBinding
+                )
+            }
+        }
         let componentConstructors = AdaScriptComponentRuntime.linkedConstructors()
         let module = try GravityScriptModuleResolver.resolve(sources)
         uiActions = try AdaScriptUIActionDeclarations.parse(sources: sources)

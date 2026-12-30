@@ -56,6 +56,7 @@ struct MobileEditorRootView: View {
     @Environment(\.navigationBarControlsAxis) private var navigationBarControlsAxis
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var navigationPath: NavigationPath = NavigationPath()
+    @State private var communityGame: EditorCommunityGame?
     @State private var projects: [MobileEditorProject] = MobileAdaScriptProjectService.loadProjects()
     @State private var workspaceTab: MobileEditorWorkspaceTab = .build
     @State private var workspace = MobileEditorWorkspaceSession()
@@ -138,6 +139,7 @@ struct MobileEditorRootView: View {
     private var homeContent: some View {
         MobileEditorHomeTabs(
             studio: studioNavigation,
+            playingGame: $communityGame,
             showsTabBar: navigationPath.isEmpty,
             server: URL(string: EditorCloudAccount.shared.server)
         )
@@ -167,7 +169,9 @@ struct MobileEditorRootView: View {
             #if os(Android)
             AndroidStudioHost.refreshInsets()
             AndroidRuntime.backRequested = {
-                if isPromptPresented {
+                if communityGame != nil {
+                    communityGame = nil
+                } else if isPromptPresented {
                     isPromptPresented = false
                 } else if isVoicePresented {
                     isVoicePresented = false
