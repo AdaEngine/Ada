@@ -1,4 +1,4 @@
-#if os(Windows)
+#if os(Windows) || os(Android) || os(Linux)
 import CWindowsPlayer
 import Dispatch
 import Foundation
@@ -9,7 +9,7 @@ public struct PlayerEndpoint: Sendable, Equatable {
     public init(host: String, port: UInt16) { self.host = host; self.port = port }
 }
 
-/// Blocking WinSock calls run on separate serial read/write queues, leaving the
+/// Blocking WinSock and POSIX calls run on separate serial read/write queues, leaving the
 /// UI executor free. A connection has exactly one reader; writes are ordered.
 @MainActor
 public final class PlayerConnection {
@@ -35,7 +35,7 @@ public final class PlayerConnection {
                 }
             }
             guard !cancelled else { ada_player_close(value); throw CancellationError() }
-            guard value != .max else { throw PlayerConnectError.invalid("Cannot connect to AdaPlayer. Check the address, port and firewall.") }
+            guard value != .max else { throw PlayerConnectError.invalid("Cannot connect to Ada Mirror. Check the address, port and firewall.") }
             socket = value
             return value
         }
@@ -47,20 +47,25 @@ public final class PlayerConnection {
         if socket != .max { ada_player_close(socket); socket = .max }
     }
 
-    public func send(_ message: PlayerMessage) async throws {
+    @concurrent private static func encode(_ message: PlayerMessage) async throws -> Data {
         let payload = try JSONEncoder().encode(message)
         guard payload.count <= Self.maximumFrameBytes else { throw PlayerConnectError.invalid("Message is too large.") }
         let count = UInt32(payload.count)
         var frame = Data([UInt8(count >> 24), UInt8(truncatingIfNeeded: count >> 16), UInt8(truncatingIfNeeded: count >> 8), UInt8(truncatingIfNeeded: count)])
         frame.append(payload)
-        let data = frame
+        return frame
+    }
+
+    public func send(_ message: PlayerMessage) async throws {
+        let data = try await Self.encode(message)
         let handle = try await connectedSocket()
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 writes.async {
+                    defer { ada_player_release(handle) }
                     let result = data.withUnsafeBytes { ada_player_write(handle, $0.baseAddress, $0.count) }
                     if result != 0 { continuation.resume() }
-                    else { continuation.resume(throwing: PlayerConnectError.invalid("AdaPlayer disconnected while sending.")) }
+                    else { continuation.resume(throwing: PlayerConnectError.invalid("Ada Mirror disconnected while sending.")) }
                 }
             }
         } onCancel: { Task { @MainActor in self.cancel() } }
@@ -71,10 +76,11 @@ public final class PlayerConnection {
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 reads.async {
+                    defer { ada_player_release(handle) }
                     do {
                         var header = Data(count: 4)
                         guard header.withUnsafeMutableBytes({ ada_player_read(handle, $0.baseAddress, 4) }) != 0 else {
-                            throw PlayerConnectError.invalid("AdaPlayer disconnected.")
+                            throw PlayerConnectError.invalid("Ada Mirror disconnected.")
                         }
                         let count = header.reduce(0) { ($0 << 8) | Int($1) }
                         guard count > 0, count <= maximumBytes, count <= Self.maximumFrameBytes else {
@@ -82,10 +88,10 @@ public final class PlayerConnection {
                         }
                         var payload = Data(count: count)
                         guard payload.withUnsafeMutableBytes({ ada_player_read(handle, $0.baseAddress, $0.count) }) != 0 else {
-                            throw PlayerConnectError.invalid("AdaPlayer disconnected.")
+                            throw PlayerConnectError.invalid("Ada Mirror disconnected.")
                         }
                         let message = try JSONDecoder().decode(PlayerMessage.self, from: payload)
-                        guard message.version == 1 else { throw PlayerConnectError.invalid("AdaPlayer protocol version mismatch. Update both apps.") }
+                        guard message.version == 1 else { throw PlayerConnectError.invalid("Ada Mirror protocol version mismatch. Update both apps.") }
                         continuation.resume(returning: message)
                     } catch { continuation.resume(throwing: error) }
                 }
@@ -96,8 +102,10 @@ public final class PlayerConnection {
     private func connectedSocket() async throws -> UInt {
         if let opening { _ = try await opening.value }
         try Task.checkCancellation()
-        guard !cancelled, socket != .max else { throw PlayerConnectError.invalid("AdaPlayer is not connected.") }
-        return socket
+        guard !cancelled, socket != .max else { throw PlayerConnectError.invalid("Ada Mirror is not connected.") }
+        let handle = ada_player_borrow(socket)
+        guard handle != .max else { throw PlayerConnectError.invalid("Could not access the connection.") }
+        return handle
     }
 }
 #endif

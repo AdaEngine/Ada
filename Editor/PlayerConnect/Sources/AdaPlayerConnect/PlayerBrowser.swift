@@ -11,25 +11,30 @@ public final class PlayerBrowser {
         public let endpoint: NWEndpoint
     }
     public private(set) var devices: [Device] = []
-    public private(set) var status = "Looking for AdaPlayer on this network…"
+    public private(set) var status = "Looking for Ada Mirror on this network…"
     @ObservationIgnored private var browser: NWBrowser?
     public init() {}
 
     public func start() {
         guard browser == nil else { return }
+        status = "Looking for Ada Mirror on this network…"
         let browser = NWBrowser(for: .bonjour(type: PlayerConnection.serviceType, domain: nil), using: .tcp)
         self.browser = browser
-        browser.browseResultsChangedHandler = { [weak self] results, _ in
+        browser.browseResultsChangedHandler = { [weak self, weak browser] results, _ in
             Task { @MainActor in
-                self?.devices = results.compactMap { result in
+                guard let self, let browser, self.browser === browser else { return }
+                self.devices = results.compactMap { result in
                     guard case .service(let name, _, _, _) = result.endpoint else { return nil }
                     return Device(id: String(describing: result.endpoint), name: name, endpoint: result.endpoint)
                 }.sorted { $0.id < $1.id }
             }
         }
-        browser.stateUpdateHandler = { [weak self] state in
-            if case .failed(let error) = state {
-                Task { @MainActor in self?.status = error.localizedDescription }
+        browser.stateUpdateHandler = { [weak self, weak browser] state in
+            if case .failed = state {
+                Task { @MainActor in
+                    guard let self, let browser, self.browser === browser else { return }
+                    self.status = "Discovery is unavailable. Connect with the device address and port."
+                }
             }
         }
         browser.start(queue: .main)

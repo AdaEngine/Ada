@@ -35,12 +35,12 @@ extension EditorViewModel {
         guard let projectURL else {
             return
         }
-        playerSession.onOutput = { [weak self] message in self?.appendOutput("[AdaPlayer] \(message)") }
+        playerSession.onOutput = { [weak self] message in self?.appendOutput("[Ada Mirror] \(message)") }
         playerSession.onState = { [weak self] running in
             guard let self else {
                 return
             }
-            self.workspaceStatus = running ? .running("AdaPlayer") : .ready
+            self.workspaceStatus = running ? .running("Ada Mirror") : .ready
             self.footer.setWorkspaceFooterTitle(self.workspaceStatus.title)
         }
         if playerSession.connected {
@@ -52,8 +52,8 @@ extension EditorViewModel {
             playerPairingWindow?.close()
             let window = manager.spawnWindow(
                 configuration: .init(
-                    title: "Connect AdaPlayer",
-                    frame: Rect(x: 0, y: 0, width: 520, height: 480),
+                    title: L10n.text("Connect Ada Mirror"),
+                    frame: Rect(x: 0, y: 0, width: 520, height: 560),
                     minimumSize: Size(width: 360, height: 400),
                     mode: .windowed,
                     showsImmediately: false,
@@ -79,9 +79,9 @@ extension EditorViewModel {
             }
             playerPairingWindow = window
             window.showWindow(makeFocused: true)
-        } catch { appendOutput("AdaPlayer: \(error.localizedDescription)") }
+        } catch { appendOutput("Ada Mirror: \(error.localizedDescription)") }
         #else
-        appendOutput("AdaPlayer device pairing is unavailable on this platform. Use embedded Play.")
+        appendOutput(L10n.text("Ada Mirror pairing is unavailable here. Use embedded Play."))
         #endif
     }
 }

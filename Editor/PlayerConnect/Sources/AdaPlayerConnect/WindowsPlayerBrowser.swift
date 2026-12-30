@@ -14,13 +14,14 @@ public final class PlayerBrowser {
     private static var deliveries: [UInt: Delivery] = [:]
     private static var nextID: UInt = 0
     public private(set) var devices: [Device] = []
-    public private(set) var status = "Looking for AdaPlayer on this network…"
+    public private(set) var status = "Looking for Ada Mirror on this network…"
     private var request: UnsafeMutableRawPointer?
     private var requestID: UInt?
     public init() {}
 
     public func start() {
         guard request == nil else { return }
+        status = "Looking for Ada Mirror on this network…"
         Self.nextID += 1
         let id = Self.nextID
         Self.deliveries[id] = Delivery(self)
@@ -47,7 +48,7 @@ public final class PlayerBrowser {
         browser.devices.removeAll { $0.id == device.id }
         browser.devices.append(device)
         browser.devices.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        browser.status = "\(browser.devices.count) AdaPlayer devices"
+        browser.status = "\(browser.devices.count) Ada Mirror devices"
     }
 }
 

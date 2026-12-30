@@ -1,4 +1,4 @@
-# AdaPlayer preview
+# Ada Mirror preview
 
 [Read this guide on the AdaEngine documentation site](https://docs.adaengine.org/adaengine/playerpreview/).
 

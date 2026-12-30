@@ -9,7 +9,7 @@ final class EditorPlayerSession {
     private(set) var connected = false
     private(set) var isBusy = false
     private(set) var isRunning = false
-    let status = "AdaPlayer device connections are currently available on Apple platforms."
+    var status: String { L10n.text("Ada Mirror pairing is unavailable here. Use embedded Play.") }
     var onOutput: ((String) -> Void)?
     var onState: ((Bool) -> Void)?
     var onConnected: (() -> Void)?

@@ -47,7 +47,7 @@ public final class PlayerConnection {
         guard count > 0, count <= maximumBytes else { throw PlayerConnectError.invalid("Invalid message size.") }
         let payload = try await read(count: count)
         let message = try await Self.decode(payload)
-        guard message.version == 1 else { throw PlayerConnectError.invalid("AdaPlayer protocol version mismatch. Update both apps.") }
+        guard message.version == 1 else { throw PlayerConnectError.invalid("Ada Mirror protocol version mismatch. Update both apps.") }
         return message
     }
 

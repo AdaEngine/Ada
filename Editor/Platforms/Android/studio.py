@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build or run Ada Studio Mobile using the engine's Android toolchain."""
+"""Build Studio Mobile or pass --product AdaMirror for the standalone receiver."""
 import importlib.util
 import os
 from pathlib import Path
@@ -12,23 +12,32 @@ android = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(android)
 
 
-def main():
+def launcher_parser():
     parser = android.parser()
+    mirror = parser.parse_known_args()[0].product == "AdaMirror"
+    scratch = ROOT / (".build-android-mirror" if mirror else ".build-android-studio")
+    activity = "MirrorActivity" if mirror else "StudioActivity"
     parser.set_defaults(
         package=str(ROOT / "Editor"), product="AdaStudioMobile",
-        application_id="org.adaengine.studio", label="Ada Studio",
-        activity="org.adaengine.studio.StudioActivity",
-        java_source=[str(Path(__file__).with_name("StudioActivity.java"))],
-        callback_url=[
+        application_id="org.adaengine.player" if mirror else "org.adaengine.studio",
+        label="Ada Mirror" if mirror else "Ada Studio",
+        activity="org.adaengine.player.MirrorActivity" if mirror else "org.adaengine.studio.StudioActivity",
+        java_source=[str(Path(__file__).with_name(activity + ".java"))],
+        callback_url=[] if mirror else [
             "adaeditor://cloud/callback",
             "https://cloud.adaengine.org/v1/ai/chatgpt-plan/mobile-return",
             "https://cloud-test.adaengine.org/v1/ai/chatgpt-plan/mobile-return",
         ],
-        scratch=str(ROOT / ".build-android-studio"),
-        output=str(ROOT / ".build-android-studio/apk"),
+        scratch=str(scratch), output=str(scratch / "apk"),
     )
+    return parser
+
+
+def main():
+    parser = launcher_parser()
     args = parser.parse_args()
     os.environ["ADAEDITOR_ANDROID"] = "1"
+    os.environ["ADAEDITOR_MIRROR"] = "1" if args.product == "AdaMirror" else "0"
     try:
         if args.command == "build" or (args.command == "run" and not args.apk):
             source = os.environ.get("SLOPPY_RUNTIME_LOCAL_PATH", str(ROOT.parent / "Sloppy/Packages/SloppyRuntime"))
@@ -54,6 +63,4 @@ def main():
 
 
 if __name__ == "__main__":
-
-
     sys.exit(main())

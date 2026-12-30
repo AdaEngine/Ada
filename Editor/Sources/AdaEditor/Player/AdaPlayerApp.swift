@@ -1,8 +1,11 @@
-#if canImport(Network) || os(Windows)
-import AdaEngine
+#if canImport(Network) || os(Windows) || ADA_MIRROR
+@_spi(AdaEngine) import AdaEngine
 import AdaPlayerConnect
 import Foundation
 import Observation
+#if canImport(Darwin)
+import Darwin
+#endif
 
 #if canImport(UIKit)
     import UIKit
@@ -13,9 +16,19 @@ struct AdaPlayerApp: App {
         EditorComponentRegistry.registerBuiltIns()
     }
 
+    private var assetBundle: Bundle? {
+        #if ADA_MIRROR
+        .editor
+        #else
+        nil
+        #endif
+    }
+
     var body: some AppScene {
-        WindowGroup { AdaPlayerHomeView() }
-            .windowTitle("AdaPlayer")
+        WindowGroup(content: {
+            AdaPlayerHomeView().theme(.adaEditor)
+        }, assetBundle: assetBundle)
+            .windowTitle("Ada Mirror")
             .windowMode(.windowed)
             .minimumSize(width: 320, height: 480)
     }
@@ -24,18 +37,36 @@ struct AdaPlayerApp: App {
 @Observable @MainActor
 final class AdaPlayerController {
     let host = PlayerHost()
-    struct Session {
+    final class Session {
         let id = UUID()
         let view: EditorAdaScriptProjectRuntimeView
         let directory: URL
+
+        init(view: EditorAdaScriptProjectRuntimeView, directory: URL) {
+            self.view = view
+            self.directory = directory
+        }
+
+        deinit {
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
     var runtime: Session?
-    var startupError: String?
+    private(set) var startupFailed = false
+    private(set) var deviceName = "Ada Mirror"
+    private(set) var textScale = 1.0
+    private(set) var address: String?
+    private(set) var offline = false
     private var logTask: Task<Void, Never>?
+    private var logCursor = 0
     private var lifecycleTasks: [Task<Void, Never>] = []
 
     func watchLifecycle() {
-        #if canImport(UIKit)
+        #if ADA_MIRROR
+            AndroidStudioHost.mirrorLifecycle = { [weak self] active in
+                if active { self?.start() } else { self?.shutdown() }
+            }
+        #elseif canImport(UIKit)
             guard lifecycleTasks.isEmpty else {
                 return
             }
@@ -55,6 +86,9 @@ final class AdaPlayerController {
     }
 
     func close() {
+        #if ADA_MIRROR
+        AndroidStudioHost.mirrorLifecycle = nil
+        #endif
         lifecycleTasks.forEach { $0.cancel() }
         lifecycleTasks = []
         shutdown()
@@ -64,8 +98,16 @@ final class AdaPlayerController {
         guard logTask == nil else {
             return
         }
-        startupError = nil
+        #if os(iOS)
+        textScale = Double(UIFontMetrics(forTextStyle: .body).scaledValue(for: 14) / 14)
+        #elseif ADA_MIRROR
+        textScale = (try? AndroidStudioHost.call("accessibility.font-scale").text).flatMap(Double.init) ?? 1
+        #endif
+        startupFailed = false
+        offline = false
+        address = nil
         host.onDeploy = { [weak self] snapshot in
+            self?.stop()
             let prepared = try await Self.prepare(snapshot)
             guard let self, !Task.isCancelled else {
                 try? FileManager.default.removeItem(at: prepared.directory)
@@ -73,57 +115,125 @@ final class AdaPlayerController {
             }
             do {
                 let runtime = try EditorAdaScriptProjectRuntimeView(artifact: prepared.artifact)
-                self.stop()
                 self.runtime = Session(view: runtime, directory: prepared.directory)
             } catch {
                 try? FileManager.default.removeItem(at: prepared.directory)
                 throw error
             }
         }
+        host.onPair = { [weak self] in
+            self?.logCursor = RuntimeLogStore.shared.read(after: Int.max, limit: 1).nextCursor
+        }
         host.onStop = { [weak self] in self?.stop() }
         do {
-            #if canImport(UIKit)
+            #if ADA_MIRROR
+                let activity = try AndroidStudioHost.call("foreground")
+                guard activity.flag == true else { return }
+                let name = activity.text ?? "Android"
+                deviceName = name
+                EditorLocalization.shared.preference = activity.language == "ru" ? .russian : .english
+                AndroidStudioHost.refreshInsets()
+                if let ip = try? AndroidStudioHost.call("mirror.address").text, !ip.isEmpty {
+                    address = ip
+                } else {
+                    offline = true
+                    return
+                }
+            #elseif canImport(UIKit)
                 let name = UIDevice.current.name
             #elseif os(Windows)
                 let name = ProcessInfo.processInfo.hostName
+                address = name
             #else
-                let name = Host.current().localizedName ?? "AdaPlayer"
+                let name = Host.current().localizedName ?? "Ada Mirror"
             #endif
+            #if canImport(Darwin)
+            address = Self.localAddress()
+            #endif
+            deviceName = name
             try host.start(name: name)
+            #if ADA_MIRROR
+            if let port = host.port {
+                // A failed NSD registration still permits direct connections.
+                _ = try? AndroidStudioHost.call("mirror.publish", text: String(port))
+            }
+            #endif
         } catch {
-            startupError = error.localizedDescription
+            startupFailed = true
             return
         }
         RuntimeLogStore.shared.setEnabled(true)
         logTask = Task { [weak self] in
-            var cursor = RuntimeLogStore.shared.read(after: Int.max, limit: 1).nextCursor
+            #if ADA_MIRROR
+            var networkCheck = 0
+            #endif
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
                 guard let self else {
                     return
                 }
-                let batch = RuntimeLogStore.shared.read(after: cursor, limit: 100)
-                cursor = batch.nextCursor
-                guard self.host.isPaired else {
-                    continue
+                #if ADA_MIRROR
+                networkCheck += 1
+                if networkCheck == 12 {
+                    networkCheck = 0
+                    let current = try? AndroidStudioHost.call("mirror.address").text
+                    if current != self.address {
+                        self.restart()
+                        return
+                    }
                 }
+                #endif
+                guard let pairing = self.host.pairingID else { continue }
+                let batch = RuntimeLogStore.shared.read(after: self.logCursor, limit: 100)
+                self.logCursor = batch.nextCursor
                 do {
                     if batch.dropped > 0 {
                         try await self.host.send(PlayerMessage(.log, text: "[warning] \(batch.dropped) log entries dropped."))
                     }
                     for entry in batch.entries {
+                        guard self.host.pairingID == pairing else { break }
                         try await self.host.send(PlayerMessage(.log, text: "[\(entry.level)] \(entry.label): \(entry.message)"))
                     }
-                } catch { self.host.disconnect() }
+                } catch {
+                    if !Task.isCancelled, self.host.pairingID == pairing { self.host.disconnect() }
+                }
             }
         }
     }
+
+    #if canImport(Darwin)
+    private static func localAddress() -> String? {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let head = list else { return nil }
+        defer { freeifaddrs(head) }
+        for item in sequence(first: head, next: { $0.pointee.ifa_next }) {
+            let interface = item.pointee
+            guard String(cString: interface.ifa_name).hasPrefix("en"),
+                  interface.ifa_flags & UInt32(IFF_UP) != 0,
+                  let address = interface.ifa_addr, address.pointee.sa_family == AF_INET else { continue }
+            var buffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            if getnameinfo(address, socklen_t(address.pointee.sa_len), &buffer, socklen_t(buffer.count),
+                           nil, 0, NI_NUMERICHOST) == 0 {
+                return String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+            }
+        }
+        return nil
+    }
+    #endif
 
     func stop() {
         runtime = nil
     }
 
+    func restart() {
+        shutdown()
+        start()
+    }
+
     func shutdown() {
+        #if ADA_MIRROR
+        _ = try? AndroidStudioHost.call("mirror.stop")
+        #endif
         logTask?.cancel()
         logTask = nil
         host.shutdown()
@@ -134,8 +244,12 @@ final class AdaPlayerController {
         let cache = FileManager.default.temporaryDirectory.appendingPathComponent("AdaPlayerSessions", isDirectory: true)
         let directory = try snapshot.install(in: cache)
         do {
-            let project = try ProjectSystem.loadProject(at: directory)
-            try ProjectSystem.validateRunCompatibility(of: project, at: directory, destination: .iPadOS)
+            try Task.checkCancellation()
+            var project = try ProjectSystem.loadProject(at: directory)
+            #if ADA_MIRROR
+            project.run.destination = .android
+            #endif
+            try EditorPlayerProjectPackager.validate(project, at: directory, destination: project.run.destination)
             let artifact = try EditorAdaScriptProjectBuilder().prepare(project: project, at: directory)
             return Prepared(directory: directory, artifact: artifact)
         } catch {
@@ -155,47 +269,25 @@ private struct AdaPlayerHomeView: View {
 
     var body: some View {
         ZStack {
-            Color.black
-            if let runtime = controller.runtime {
+            if let runtime = controller.runtime, controller.host.phase == .running {
                 runtime.view.id(runtime.id)
-                    .onDisappear { try? FileManager.default.removeItem(at: runtime.directory) }
-            } else {
-                VStack(spacing: 24) {
-                    Text(L10n.text("AdaPlayer")).font(.system(size: 32, weight: .bold))
-                    Text(controller.startupError ?? controller.host.status).font(.system(size: 16))
-                    if let port = controller.host.port {
-                        Text(L10n.text("Port \(port)"))
-                            .font(.system(size: 14))
-                            .accessibilityIdentifier("AdaPlayer.ListeningAddress")
-                    }
-                    if !controller.host.isPaired {
-                        Text(controller.host.code).font(.system(size: 42, weight: .bold))
-                            .accessibilityIdentifier("AdaPlayer.PairingCode")
-                        Text(L10n.text("On the same Wi-Fi, choose AdaPlayer in AdaEditor and press Run. Enter this code to connect."))
-                            .font(.system(size: 16))
-                    }
-                    Button(L10n.text("Restart connection")) {
-                        controller.shutdown()
-                        controller.start()
-                    }
-                }
-                .padding(.all, 28)
-                .frame(maxWidth: 520)
-                .foregroundColor(.white)
-            }
-            if controller.host.isPaired {
                 VStack {
                     HStack {
                         Spacer()
-                        Button(L10n.text("Disconnect")) { controller.host.disconnect() }
-                            .padding(.all, 12)
-                            .background(.black.opacity(0.7))
-                            .foregroundColor(.white)
-                            .accessibilityIdentifier("AdaPlayer.Disconnect")
+                        Button(action: controller.host.disconnect) {
+                            Text(L10n.text("Disconnect"))
+                                .font(.system(size: 14 * controller.textScale, weight: .semibold))
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 48)
+                        }
+                        .buttonStyle(MirrorButtonStyle())
+                        .accessibilityIdentifier("AdaPlayer.Disconnect")
                     }
                     Spacer()
                 }
-                .padding(.all, 16)
+                .padding(12)
+            } else {
+                MirrorConnectionView(controller: controller)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

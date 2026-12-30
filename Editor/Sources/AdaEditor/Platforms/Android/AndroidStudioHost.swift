@@ -6,6 +6,20 @@ import Foundation
 
 @_cdecl("ada_android_start")
 public func startAndroidStudio() {
+    #if ADA_MIRROR
+    Task { @MainActor in
+        // Let NativeActivity acknowledge the initial focus event before loading the renderer.
+        AndroidStudioHost.request("mirror.start") { _ in
+            AndroidRuntime.start {
+                AndroidRuntime.didResume = {
+                    AndroidStudioHost.refreshInsets()
+                    AndroidStudioHost.mirrorLifecycle?(true)
+                }
+                return AdaPlayerApp()
+            }
+        }
+    }
+    #else
     AndroidRuntime.start {
         AndroidStudioHost.install()
         EditorComponentRegistry.registerBuiltIns()
@@ -16,11 +30,15 @@ public func startAndroidStudio() {
         Task { await center.start() }
         return AdaEditorPhoneApp()
     }
+    #endif
 }
 
 /// JNI calls and callbacks are confined to Android's UI looper / Swift MainActor.
 @MainActor
 enum AndroidStudioHost {
+    #if ADA_MIRROR
+    static var mirrorLifecycle: (@MainActor (Bool) -> Void)?
+    #endif
     struct Reply: Codable, Sendable {
         var generation: Int64?
         var action: UInt8?
@@ -30,6 +48,7 @@ enum AndroidStudioHost {
         var text: String?
         var paths: [String]?
         var insets: [Float]?
+        var language: String?
         var flag: Bool?
         var cancelled: Bool?
         var error: String?
@@ -84,6 +103,12 @@ enum AndroidStudioHost {
     }
 
     static func receive(_ reply: Reply, request: Int64) {
+        #if ADA_MIRROR
+        if request == -5 {
+            mirrorLifecycle?(false)
+            return
+        }
+        #endif
         if request == -1 {
             guard reply.generation == inputGeneration,
                   let rawAction = reply.action, let action = TextInputEvent.Action(rawValue: rawAction) else { return }

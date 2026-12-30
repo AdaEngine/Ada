@@ -3194,13 +3194,33 @@ static bool system_nanotime (gravity_vm *vm, gravity_value_t *args, uint16_t nar
 
 static bool system_realprint (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex, bool cr) {
     #pragma unused (rindex)
+    gravity_delegate_t *delegate = gravity_vm_delegate(vm);
+    // Keep stdout intact. Forward one bounded message for hosts without a console.
+    char message[4097];
+    size_t written = 0;
+    bool truncated = false;
     for (uint16_t i=1; i<nargs; ++i) {
         gravity_value_t v = GET_VALUE(i);
         INTERNAL_CONVERT_STRING(v, true);
         gravity_string_t *s = VALUE_AS_STRING(v);
         printf("%.*s", s->len, s->s);
+        if (delegate && delegate->log_callback && !truncated) {
+            size_t remaining = sizeof(message) - 1 - written;
+            size_t count = s->len < remaining ? s->len : remaining;
+            if (count < s->len) {
+                truncated = true;
+                // If the first omitted byte continues a UTF-8 scalar, omit the whole scalar.
+                while (count && ((unsigned char)s->s[count] & 0xC0) == 0x80) --count;
+            }
+            if (count) memcpy(message + written, s->s, count);
+            written += count;
+        }
     }
     if (cr) printf("\n");
+    if (written) {
+        message[written] = 0;
+        delegate->log_callback(vm, message, delegate->xdata);
+    }
     RETURN_NOVALUE();
 }
 

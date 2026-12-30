@@ -2,6 +2,7 @@
 import AdaECS
 import AdaScriptCompilerCore
 import AdaScripting
+import AdaUtils
 import Testing
 
 @Suite("AdaScript standard library", .serialized)
@@ -26,12 +27,14 @@ struct AdaScriptStandardLibraryTests {
     @Test("Free System functions and Math helpers execute in a system")
     @MainActor
     func functionsExecute() async throws {
+        let prefix = "LongMirror" + String(repeating: "x", count: 4085)
         let plugin = try AdaScriptPlugin(
             source: """
             @system(id: "standard.library")
             class StandardLibrarySystem {
                 func update(context) {
                     print("AdaScript", " standard library");
+                    print("\(prefix)Ж", "z");
                     put("");
                     assert(nanotime() > 0);
                     assert(Math.clamp(12, 0, 10) == 10);
@@ -65,10 +68,15 @@ struct AdaScriptStandardLibraryTests {
             """,
             name: "StandardLibrary"
         )
+        RuntimeLogStore.shared.setEnabled(true)
+        let cursor = RuntimeLogStore.shared.read(after: Int.max, limit: 1).nextCursor
         let world = World(name: "AdaScript standard library")
         plugin.setup(in: AppWorlds(main: world))
         await world.runScheduler(.update)
         #expect(plugin.diagnostics.isEmpty)
+        let messages = RuntimeLogStore.shared.read(after: cursor).entries
+        #expect(messages.contains { $0.label == "AdaScript" && $0.message == "AdaScript standard library" })
+        #expect(messages.contains { $0.label == "AdaScript" && $0.message == prefix })
     }
 
     @Test("A failed assertion reports a VM diagnostic")

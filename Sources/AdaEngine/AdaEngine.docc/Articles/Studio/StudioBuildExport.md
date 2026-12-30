@@ -126,8 +126,8 @@ selected device. **Stop** ends that run.
 - iPhone, iPad and Android Studio Mobile offer **This device** for a local
   project preview. On visionOS, the local option opens the Play window.
 - Ada Studio Web offers **This browser** for the embedded preview.
-- When the picker offers **AdaPlayer**, choose it to use Studio's existing
-  pairing and deployment workflow.
+- Choose **Ada Mirror** to send an AdaScript game to the companion app on
+  Android, iPhone or iPad. See <doc:PlayerPreview> for installation and pairing.
 
 Connect a device or start its simulator tools, then choose **Refresh** in the
 picker. If a selected device goes away, reconnect it or explicitly choose a

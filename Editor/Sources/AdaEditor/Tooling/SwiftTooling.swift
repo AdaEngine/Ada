@@ -562,6 +562,7 @@ enum EditorRunDestination: String, CaseIterable, Equatable, Sendable {
     var pickerSymbol: String {
         switch self {
         case .iPadOS, .visionOS: "\u{E325}"
+        case .player: "\u{E1B1}"
         case .web: "\u{E894}"
         case .android: "\u{E324}"
         default: "\u{E30C}"
@@ -570,6 +571,7 @@ enum EditorRunDestination: String, CaseIterable, Equatable, Sendable {
 
     @MainActor var pickerLabel: String {
         switch self {
+        case .player: "Ada Mirror"
         case .macOS: L10n.tr("This Mac")
         case .windows: L10n.tr("This PC")
         case .iPadOS, .visionOS: self == Self.local ? L10n.tr("This device") : rawValue

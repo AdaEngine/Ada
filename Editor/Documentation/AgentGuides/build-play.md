@@ -53,7 +53,7 @@ in `editor.task.status` (`adaScriptTests`). Coverage:
 [EditorAdaScriptTestRunnerTests.swift](../../Tests/AdaEditorTests/EditorAdaScriptTestRunnerTests.swift).
 Scene Play and embedded AdaScript project runtime; AdaScript hot reload compiles
 dirty source buffers and keeps previous running code when reload fails.
-Swift view previews have a dedicated build/host path. AdaPlayer pairing and
+Swift view previews have a dedicated build/host path. Ada Mirror pairing and
 project deployment are implemented separately from embedded Play.
 Web run/export paths and AdaScript AOT export to macOS/Web/Android exist, with different
 toolchain requirements and component support; check the selected path explicitly.

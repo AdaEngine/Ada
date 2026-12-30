@@ -13,6 +13,7 @@ let adaMCPURL = ProcessInfo.processInfo.environment["ADA_MCP_LOCAL_PATH"].map {
     URL(fileURLWithPath: $0, relativeTo: editorPackageURL).standardizedFileURL
 } ?? (FileManager.default.fileExists(atPath: adjacentAdaMCP.appendingPathComponent("Package.swift").path) ? adjacentAdaMCP : nil)
 let isAndroidStudio = ProcessInfo.processInfo.environment["ADAEDITOR_ANDROID"] == "1"
+let isAndroidMirror = isAndroidStudio && ProcessInfo.processInfo.environment["ADAEDITOR_MIRROR"] == "1"
 #if os(macOS)
 let isStudioInteractionHost = !isAndroidStudio && ProcessInfo.processInfo.environment["ADAEDITOR_INTERACTION_HOST"] == "1"
 #else
@@ -89,7 +90,7 @@ let package = Package(
     ],
     products: [
         isAndroidStudio
-            ? .library(name: "AdaStudioMobile", type: .dynamic, targets: ["AdaEditor"])
+            ? .library(name: isAndroidMirror ? "AdaMirror" : "AdaStudioMobile", type: .dynamic, targets: ["AdaEditor"])
             : .executable(name: "AdaEditor", targets: ["AdaEditor"]),
         .executable(
             name: "gravity-lsp",
@@ -264,7 +265,8 @@ private func makeEditorTarget(
     linkerSettings: [LinkerSetting]
 ) -> Target {
     if isAndroidStudio || isStudioInteractionHost {
-        let settings: [SwiftSetting] = isStudioInteractionHost ? [.define("EDITOR_INTERACTION_HOST")] : swiftSettings
+        let settings: [SwiftSetting] = isStudioInteractionHost ? [.define("EDITOR_INTERACTION_HOST")]
+            : isAndroidMirror ? [.define("ADA_MIRROR")] : swiftSettings
         return .target(name: name, dependencies: dependencies, exclude: exclude, resources: resources, swiftSettings: settings, linkerSettings: linkerSettings)
     }
     let target = Target.executableTarget(name: name, dependencies: dependencies, exclude: exclude, resources: resources, swiftSettings: swiftSettings, linkerSettings: linkerSettings)
