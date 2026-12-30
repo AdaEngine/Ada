@@ -16,11 +16,13 @@ Tap to switch. On a device with a side bar, use the icons along the outer edge.
 
 ## Play a Community game
 
-With an empty project library, tap **New game** below the illustration to create a project.
-To play someone else's game, switch to **Community**. An empty catalog offers **Refresh**.
+With an empty project library, tap **New game** below or beside the blue play cube to create a project.
+To play someone else's game, switch to **Community**. If the catalog is empty, tap **Refresh** next to the blue planet.
 If a search has no matches, use **Clear search** to restore the list.
 
 1. Choose a native game, open its detail page and tap **Play**. Studio checks the release and its files.
+   The loading screen shows the cover in the center and a blurred copy in the background.
+   Games without a cover use a dark background and a placeholder.
    The download bar counts only the bytes needed for missing or damaged files. Tap **Cancel** to
    return to the game page. If a download fails, check your connection and tap **Try again**.
 2. Tap the floating Ada button to open the game menu. **Settings** lets you move the button

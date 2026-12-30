@@ -15,7 +15,8 @@ their device key.
 ## Navigate a Community game
 
 In **Community**, choose a native game and tap **Play**. The game opens over the Studio tabs
-in the same window. Back during a download cancels it. From the game, tap the Ada button,
+in the same window. During loading, look below the cover for the download progress.
+Press Back to cancel the download. From the game, tap the Ada button,
 then **Settings**. Press Back once to return to the menu, again to resume, and once more to
 return to the game page. You can also choose **Leave game** in the menu.
 

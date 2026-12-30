@@ -341,6 +341,7 @@ struct MobileCommunityLoading: View {
     @Environment(\.theme) private var theme
     @Environment(\.editorAgentTextScale) private var textScale
     let game: EditorCommunityGame
+    @State private var backdrop: Image?
     let progress: CommunityLoadProgress
     let cancel: () -> Void
 
@@ -348,7 +349,7 @@ struct MobileCommunityLoading: View {
         GeometryReader { geo in
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 0) {
-                    EditorCommunityArtwork(url: game.coverURL, height: 110)
+                    EditorCommunityArtwork(url: game.coverURL, height: 110) { backdrop = $0 }
                         .frame(width: 110)
                     Text(game.title)
                         .font(MobileEditorFont.navigationFont(size: 27 * textScale))
@@ -365,6 +366,21 @@ struct MobileCommunityLoading: View {
                 .padding(18)
                 .frame(width: geo.size.width)
                 .frame(minHeight: geo.size.height)
+            }
+            .background {
+                if let backdrop {
+                    ZStack {
+                        backdrop.resizable().scaledToFill()
+                            .frame(width: geo.size.width, height: geo.size.height)
+                        LinearGradient(
+                            colors: [.black.opacity(0.42), .black.opacity(0.76), .black.opacity(0.91)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .allowsHitTesting(false)
+                }
             }
         }
         .accessibilityIdentifier("AdaEditor.Community.Player.Loading")
