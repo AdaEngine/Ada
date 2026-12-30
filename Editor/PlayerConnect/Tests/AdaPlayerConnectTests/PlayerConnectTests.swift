@@ -78,10 +78,40 @@ struct PlayerConnectTests {
         try await client.send(PlayerMessage(.stop))
         #expect(try await client.receive().text == "stopped")
         #expect(stops == 1)
+        let pairing = try #require(host.pairingID)
+        try await client.send(PlayerMessage(.deploy, project: snapshot("third")))
+        #expect(try await client.receive().text == "running")
+        #expect(host.pairingID == pairing)
         client.cancel()
         for _ in 0..<100 where host.isPaired { try await Task.sleep(for: .milliseconds(10)) }
         #expect(!host.isPaired)
         #expect(stops == 2)
+    }
+
+    @Test @MainActor func disconnectReturnsToReadyAndRetiresTheCode() async throws {
+        let host = PlayerHost()
+        try host.start(name: "Mirror")
+        defer { host.shutdown() }
+        let port = try await listeningPort(host)
+        let code = host.code
+        let client = PlayerConnection(endpoint: PlayerEndpoint(host: "127.0.0.1", port: port))
+        client.start()
+        defer { client.cancel() }
+        try await client.send(PlayerMessage(.pair, text: code))
+        #expect(try await client.receive().kind == .paired)
+        host.disconnect()
+        #expect(host.pairingID == nil)
+        #expect(host.status == "Waiting for Ada Studio")
+        #expect(host.code != code)
+        #expect(host.port == port)
+        #expect(!host.isPaired)
+        let stale = PlayerConnection(endpoint: PlayerEndpoint(host: "127.0.0.1", port: port))
+        stale.start()
+        defer { stale.cancel() }
+        try await stale.send(PlayerMessage(.pair, text: code))
+        #expect(try await stale.receive().kind == .failure)
+        host.shutdown()
+        #expect(host.port == nil)
     }
 
     @Test @MainActor func rejectsUnpairedDeploymentAndWrongCode() async throws {
@@ -107,6 +137,8 @@ struct PlayerConnectTests {
     @Test @MainActor func failedDeploymentKeepsSessionUsable() async throws {
         let host = PlayerHost()
         var attempts = 0
+        var retired = 0
+        host.onStop = { retired += 1 }
         host.onDeploy = { _ in
             attempts += 1
             if attempts == 1 { throw PlayerConnectError.invalid("Invalid scene") }
@@ -124,7 +156,14 @@ struct PlayerConnectTests {
         #expect(try await client.receive().text == "Invalid scene")
         try await client.send(PlayerMessage(.deploy, project: snapshot()))
         #expect(try await client.receive().text == "running")
-        #expect(host.isPaired)
+        let pairing = try #require(host.pairingID)
+        try await client.send(PlayerMessage(.deploy, project: PlayerProjectSnapshot(files: [])))
+        #expect(try await client.receive().kind == .failure)
+        #expect(host.phase == .deploymentFailed)
+        #expect(retired == 1)
+        try await client.send(PlayerMessage(.deploy, project: snapshot("retry")))
+        #expect(try await client.receive().text == "running")
+        #expect(host.pairingID == pairing)
     }
 
     @MainActor private func listeningPort(_ host: PlayerHost) async throws -> UInt16 {

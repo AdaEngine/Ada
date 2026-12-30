@@ -386,7 +386,7 @@ struct EditorAudioMixerPanel: View {
     }
 
     private func meter(_ peak: Float) -> some View {
-        let level = peak > 0 ? min(1, max(0, (20 * log10(peak) + 60) / 60)) : 0
+        let level = peak > 0 ? min(1, max(0, (20 * Float(log10(Double(peak))) + 60) / 60)) : 0
         return VStack(spacing: 1) {
             ForEach(Array((1...24).reversed()), id: \.self) { segment in
                 RoundedRectangleShape(cornerRadius: 0.5)

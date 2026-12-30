@@ -917,7 +917,7 @@ struct EditorSettingsWindowView: View {
             settingsGroup("RUN DESTINATION") {
                 HStack(spacing: 8) {
                     ForEach(editorViewModel.pickerDestinations, id: \.self) { destination in
-                        selectionButton(destination.rawValue, selected: editorViewModel.selectedRunDestination == destination) {
+                        selectionButton(destination == .player ? destination.pickerLabel : destination.rawValue, selected: editorViewModel.selectedRunDestination == destination) {
                             editorViewModel.selectRunDestination(destination)
                         }
                         .disabled(!editorViewModel.canChangeBuildTarget)

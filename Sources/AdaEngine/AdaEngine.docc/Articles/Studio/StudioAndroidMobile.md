@@ -64,8 +64,8 @@ extracted `ADAENGINE_RESOURCE_ROOT`, instead of SwiftPM's build-machine paths.
   polling. Ada Cloud uses a validated state/PKCE callback and encrypted storage.
 - Existing Cloud subscriptions can be refreshed after sign-in. New Pro purchases
   and purchase restoration through Google Play Billing are not implemented.
-- External AdaPlayer pairing depends on Apple's Network framework and is not
-  provided on Android. Use the embedded mobile Play screen.
+- Use the mobile Play screen for a local project. Install the separate
+  <doc:PlayerPreview> companion to receive a game from desktop Studio.
 - This produces a development-signed APK, not a Play Store AAB.
 
 ## Validation

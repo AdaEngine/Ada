@@ -1295,7 +1295,7 @@
       },
       {
         "kind": "text",
-        "text": "• Linux development\n• AdaEngine developer CLI\n• Comparing Horde Survival profiles\n• Measuring frame rates in Swift WebAssembly games\n• Native Android apps\n• Meshlet preparation v1\n• AdaPlayer preview\n• ECS storage: in-place mutation and component lifetime",
+        "text": "• Linux development\n• AdaEngine developer CLI\n• Comparing Horde Survival profiles\n• Measuring frame rates in Swift WebAssembly games\n• Native Android apps\n• Meshlet preparation v1\n• Test a game on your phone with Ada Mirror\n• ECS storage: in-place mutation and component lifetime",
         "level": 0,
         "links": [
           {
@@ -1323,7 +1323,7 @@
             "destination": "https://docs.adaengine.org/adaengine/meshletpreparation/"
           },
           {
-            "title": "AdaPlayer preview",
+            "title": "Test a game on your phone with Ada Mirror",
             "destination": "https://docs.adaengine.org/adaengine/playerpreview/"
           },
           {
@@ -7474,9 +7474,14 @@
       },
       {
         "kind": "text",
-        "text": "• Windows can discover Android phones and emulators using the native Android\n  tools. The configured WSL worker compiles the game.\n• Linux offers local Play and can discover Android devices with the native\n  tools. The Studio-to-device Linux build and launch path still needs\n  end-to-end verification.\n• Standalone macOS can also discover Apple devices and simulators for AdaScript\n  projects using Xcode. A row labeled **Build only** is available for building.\n• iPhone, iPad and Android Studio Mobile offer **This device** for a local\n  project preview. On visionOS, the local option opens the Play window.\n• Ada Studio Web offers **This browser** for the embedded preview.\n• When the picker offers **AdaPlayer**, choose it to use Studio's existing\n  pairing and deployment workflow.",
+        "text": "• Windows can discover Android phones and emulators using the native Android\n  tools. The configured WSL worker compiles the game.\n• Linux offers local Play and can discover Android devices with the native\n  tools. The Studio-to-device Linux build and launch path still needs\n  end-to-end verification.\n• Standalone macOS can also discover Apple devices and simulators for AdaScript\n  projects using Xcode. A row labeled **Build only** is available for building.\n• iPhone, iPad and Android Studio Mobile offer **This device** for a local\n  project preview. On visionOS, the local option opens the Play window.\n• Ada Studio Web offers **This browser** for the embedded preview.\n• Choose **Ada Mirror** to send an AdaScript game to the companion app on\n  Android, iPhone or iPad. See Test a game on your phone with Ada Mirror for installation and pairing.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Test a game on your phone with Ada Mirror",
+            "destination": "https://docs.adaengine.org/adaengine/playerpreview/"
+          }
+        ]
       },
       {
         "kind": "text",

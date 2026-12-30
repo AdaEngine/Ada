@@ -1,10 +1,10 @@
-#if os(Windows)
+#if os(Windows) || os(Android) || os(Linux)
 import CWindowsPlayer
 import Dispatch
 import Foundation
 
 @MainActor
-final class WindowsPlayerListener {
+final class SocketPlayerListener {
     private var socket: UInt = .max
     private var task: Task<Void, Never>?
     let port: UInt16
@@ -17,9 +17,12 @@ final class WindowsPlayerListener {
         self.port = port
         task = Task { [weak self] in
             while !Task.isCancelled {
+                let handle = ada_player_borrow(socket)
+                guard handle != .max else { return }
                 let incoming: UInt = await withCheckedContinuation { continuation in
                     DispatchQueue.global(qos: .userInitiated).async {
-                        continuation.resume(returning: ada_player_accept(socket))
+                        defer { ada_player_release(handle) }
+                        continuation.resume(returning: ada_player_accept(handle))
                     }
                 }
                 guard let self, self.socket == socket, !Task.isCancelled else { ada_player_close(incoming); return }

@@ -11,7 +11,7 @@ This inventory was originally recorded on **2026-10-04** and subsequently mainta
 - `Editor/` is a separate Swift 6.2 SwiftPM package, depending on AdaEngine by
   local path. Run editor builds/tests from this directory.
 - Release wrappers include Studio for iOS/iPadOS, macOS App Store, native visionOS
-  and standalone macOS, plus the separate iOS AdaPlayer. `fastlane/SETUP.md`
+  and standalone macOS, plus the separate iOS Ada Mirror app. `fastlane/SETUP.md`
   documents the `upload_xcode` targets `ios`, `macos`, `visionos` and `player`.
   The visionOS wrapper uses the shared workbench and a dedicated layered icon;
   archive/upload validation does not establish visionOS interaction parity.
@@ -29,7 +29,7 @@ This inventory was originally recorded on **2026-10-04** and subsequently mainta
   readback are implemented. Windows also has a menu row, native Settings window,
   a theme-coloured Settings caption using the shared Windows window controls,
   contextual cursors, Cloud browser PKCE sign-in with Credential Manager, and
-  WinSock/DNS-SD AdaPlayer pairing (including manual host:port). Apple in-app
+  WinSock/DNS-SD Ada Mirror pairing (including manual host:port). Apple in-app
   purchases remain Apple-only. WebAssembly and Android compilation use the WSL
   worker prepared by `../script/setup_windows_build_tools.ps1`; adb/emulator run
   natively on Windows. See [README.md](../../README.md#Windows).
@@ -60,7 +60,7 @@ This inventory was originally recorded on **2026-10-04** and subsequently mainta
   `../script/run_studio_linux.sh` to stage resources, runtime libraries and BuildSDK.
   Use the bundled Gravity compiler and staged Linux Swan overrides for builds/tests;
   native dialogs require Zenity. The initial Linux workbench/local Run port does
-  not establish remote AdaPlayer, ACP, debugger, Cloud or cross-export parity.
+  not establish remote Ada Mirror, ACP, debugger, Cloud or cross-export parity.
 - Use an isolated scratch/module cache when necessary; never delete the shared
   `.build`. Preserve unrelated engine, demo, and editor changes.
 - Desktop builds accept `--editor-project=<absolute-path>` to open the

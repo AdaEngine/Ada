@@ -1,5 +1,5 @@
 #if canImport(Network) || os(Windows)
-import AdaEngine
+@_spi(AdaEngine) import AdaEngine
 import AdaPlayerConnect
 import Foundation
 #if canImport(Network)
@@ -16,6 +16,7 @@ final class EditorPlayerSession {
     private(set) var connected = false
     private(set) var isBusy = false
     private(set) var isRunning = false
+    private var stopRequested = false
     var onOutput: ((String) -> Void)?
     var onState: ((Bool) -> Void)?
     var onConnected: (() -> Void)?
@@ -71,13 +72,22 @@ final class EditorPlayerSession {
                     case .status:
                         self.isRunning = message.text == "running"
                         self.isBusy = false
-                        self.status = self.isRunning ? "Running on AdaPlayer" : "Stopped"
-                        self.onOutput?(self.status)
+                        let shouldStop = self.stopRequested && self.isRunning
+                        self.stopRequested = false
+                        if shouldStop {
+                            self.stop()
+                            continue
+                        }
+                        self.status = self.isRunning ? "Running on Ada Mirror" : "Stopped"
+                        self.onOutput?(L10n.tr(self.status))
                         self.onState?(self.isRunning)
                     case .failure:
                         self.isBusy = false
-                        self.status = message.text ?? "Device error"
-                        self.onOutput?(self.status)
+                        self.isRunning = false
+                        self.stopRequested = false
+                        self.onState?(false)
+                        self.status = L10n.tr("Could not start the game.") + " " + L10n.tr(message.text ?? "Device error")
+                        self.onOutput?(L10n.tr(self.status))
                     default: throw PlayerConnectError.invalid("Unexpected device response.")
                     }
                 }
@@ -96,27 +106,36 @@ final class EditorPlayerSession {
         }
         isBusy = true
         status = "Preparing device preview…"
-        onOutput?(status)
+        onOutput?(L10n.tr(status))
         operation = Task { [weak self] in
             do {
                 let snapshot = try await EditorPlayerProjectPackager.prepare(at: project)
                 try Task.checkCancellation()
                 try await channel.send(PlayerMessage(.deploy, project: snapshot))
-                self?.status = "Launching on device…"
+                if let self, self.channel === channel, self.isBusy { self.status = "Launching on device…" }
             } catch {
                 guard let self, self.channel === channel else {
                     return
                 }
                 self.isBusy = false
-                self.status = error.localizedDescription
-                self.onOutput?(self.status)
+                if self.stopRequested {
+                    self.stopRequested = false
+                    self.stop()
+                }
+                self.status = L10n.tr("Could not start the game.") + " " + L10n.tr(error.localizedDescription)
+                self.onOutput?(L10n.tr(self.status))
             }
         }
     }
 
     func stop() {
-        if isBusy {
+        guard connected else {
             disconnect()
+            return
+        }
+        if isBusy {
+            // Wait for the deployment acknowledgement so Stop cannot overtake the snapshot.
+            stopRequested = true
             return
         }
         guard let channel else {
@@ -124,7 +143,11 @@ final class EditorPlayerSession {
         }
         isBusy = true
         operation = Task { [weak self] in
-            do { try await channel.send(PlayerMessage(.stop)) } catch { self?.fail(error.localizedDescription) }
+            do {
+                try await channel.send(PlayerMessage(.stop))
+            } catch {
+                if let self, self.channel === channel { self.fail(error.localizedDescription) }
+            }
         }
     }
 
@@ -137,7 +160,9 @@ final class EditorPlayerSession {
         timeout = nil
         channel?.cancel()
         channel = nil
+        status = "Choose a device and enter its code."
         connected = false
+        stopRequested = false
         isRunning = false
         isBusy = false
         browser.stop()
@@ -147,7 +172,7 @@ final class EditorPlayerSession {
     private func fail(_ message: String) {
         disconnect()
         status = message
-        onOutput?(message)
+        onOutput?(L10n.tr(message))
         browser.start()
     }
 }
@@ -159,41 +184,51 @@ struct EditorPlayerPairingView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(L10n.text("Connect AdaPlayer"))
-                    .font(.system(size: 20, weight: .bold))
-                Text(L10n.text("Open AdaPlayer on the target device on the same network."))
-                    .font(.system(size: 13))
-                    .foregroundColor(theme.editorColors.muted)
-                codeField
-                #if os(Windows)
-                TextField(L10n.text("Device IP or hostname:port"), text: Binding(get: { session.address }, set: { session.address = $0 }))
-                    .textFieldStyle(PlainTextFieldStyle())
-                    .font(.system(size: 13))
-                    .padding(10)
-                    .background(theme.editorColors.surfaceElevated)
-                    .accessibilityIdentifier("AdaPlayer.Editor.Address")
-                #endif
-                Text(session.status)
-                    .font(.system(size: 12))
-                    .foregroundColor(theme.editorColors.muted)
-                if session.browser.devices.isEmpty {
-                    Text(session.browser.status)
-                        .font(.system(size: 12))
-                        .foregroundColor(theme.editorColors.muted)
-                }
-            }
-            .padding(.all, 24)
-
-            Spacer(minLength: 16)
-            actionPanel
+        ScrollView(.vertical, showsIndicators: true) {
+            pairingForm
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .foregroundColor(theme.editorColors.text)
         .background(theme.editorColors.background)
         .onAppear { session.browser.start() }
         .onDisappear { session.browser.stop() }
+    }
+
+    private var pairingForm: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(L10n.text("Connect Ada Mirror"))
+                    .font(.system(size: 20, weight: .bold))
+                Text(L10n.text("Open Ada Mirror on the same trusted Wi-Fi network. Projects and logs are sent without encryption."))
+                    .font(.system(size: 13))
+                    .foregroundColor(theme.editorColors.muted)
+                codeField
+                Text(L10n.text("Direct address (optional)"))
+                    .font(.system(size: 12, weight: .semibold))
+                TextField(L10n.text("Device IP or hostname:port"), text: Binding(get: { session.address }, set: { session.address = $0 }))
+                    .textFieldStyle(PlainTextFieldStyle())
+                    .font(.system(size: 13))
+                    .padding(10)
+                    .background(RoundedRectangleShape(cornerRadius: 6).fill(theme.editorColors.surfaceElevated))
+                    .overlay {
+                        RoundedRectangleShape(cornerRadius: 6).stroke(theme.editorColors.border, lineWidth: 1)
+                            .allowsHitTesting(false)
+                    }
+                    .accessibilityIdentifier("AdaPlayer.Editor.Address")
+                Text(L10n.tr(session.status))
+                    .font(.system(size: 12))
+                    .foregroundColor(theme.editorColors.muted)
+                if session.browser.devices.isEmpty {
+                    Text(L10n.tr(session.browser.status))
+                        .font(.system(size: 12))
+                        .foregroundColor(theme.editorColors.muted)
+                }
+            }
+            .padding(.all, 24)
+
+            actionPanel
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var codeField: some View {
@@ -216,6 +251,7 @@ struct EditorPlayerPairingView: View {
             .overlay {
                 RoundedRectangleShape(cornerRadius: 6)
                     .stroke(theme.editorColors.border, lineWidth: 1)
+                    .allowsHitTesting(false)
             }
             .accessibilityIdentifier("AdaPlayer.Editor.Code")
         }
@@ -225,7 +261,6 @@ struct EditorPlayerPairingView: View {
         VStack(spacing: 0) {
             theme.editorColors.border.frame(height: 1)
             VStack(spacing: 10) {
-                #if os(Windows)
                 Button(L10n.text("Connect to address")) {
                     let value = session.address.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard let separator = value.lastIndex(of: ":"),
@@ -234,19 +269,27 @@ struct EditorPlayerPairingView: View {
                         return
                     }
                     let host = String(value[..<separator]).trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-                    guard !host.isEmpty else { return }
+                    guard !host.isEmpty, !host.contains(where: \.isWhitespace) else {
+                        session.status = "Enter a device address and port, for example 192.168.1.20:51881."
+                        return
+                    }
                     session.connect(to: PlayerEndpoint(host: host, port: port), project: project)
                 }
+                .buttonStyle(EditorUIDesignerButtonStyle(colors: theme.editorColors, bordered: true))
                 .disabled(session.code.count != 6 || session.isBusy || session.address.isEmpty)
                 .accessibilityIdentifier("AdaPlayer.Editor.ConnectAddress")
-                #endif
                 ForEach(session.browser.devices) { device in
                     Button(action: { session.connect(to: device.endpoint, project: project) }) {
-                        Text(L10n.text("Connect and Run on \(device.name)"))
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity)
+                        VStack(spacing: 3) {
+                            Text(L10n.text("Connect and Run on \(device.name)")).lineLimit(1)
+                            if session.browser.devices.filter({ $0.name == device.name }).count > 1 {
+                                Text(device.id).font(.system(size: 11)).lineLimit(1)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 46)
                     }
-                    .buttonStyle(EditorUIDesignerButtonStyle(colors: theme.editorColors, selected: true, bordered: true))
+                    .buttonStyle(MirrorButtonStyle())
+                    .opacity(session.code.count != 6 || session.isBusy ? 0.38 : 1)
                     .disabled(session.code.count != 6 || session.isBusy)
                 }
                 Button(action: {

@@ -125,7 +125,7 @@ def package(binary_directory, compiler, output, version):
             "Swift runtime, resources, AdaScript compiler and source BuildSDK are bundled.\n"
             "Building Swift games requires Swift 6.3.2, clang and pkg-config. "
             "See the Linux development guide for the development library packages.\n"
-            "Web/Android export, remote AdaPlayer, local agents and debugger parity are not validated on Linux.\n",
+            "Web/Android export, remote Ada Mirror, local agents and debugger parity are not validated on Linux.\n",
             encoding="utf-8",
         )
         # Resolve every executable with the bundled runtime, detecting missing host dependencies.

@@ -55,7 +55,7 @@ lane :upload_xcode do |options|
     "ios" => ["AdaEditor-iPadOS", "iOS", APP_IDENTIFIER, "Ada Studio"],
     "macos" => ["AdaEditor-Distribution", "macOS", APP_IDENTIFIER, "Ada Studio"],
     "visionos" => ["AdaStudio-VR", "visionOS", APP_IDENTIFIER, "Ada Studio VR"],
-    "player" => ["AdaPlayer-iOS", "iOS", "org.adaengine.player", "Ada Remote Player"]
+    "player" => ["AdaPlayer-iOS", "iOS", "org.adaengine.player", "Ada Mirror"]
   }
   UI.user_error!("Use target:ios, target:macos, target:visionos or target:player") unless targets.key?(target)
   scheme, platform, identifier, product = targets.fetch(target)
