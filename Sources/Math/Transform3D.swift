@@ -327,7 +327,13 @@ extension Transform3D {
     /// Create TRS matrix
     @inline(__always)
     public init(translation: borrowing Vector3, rotation: borrowing Quat, scale: borrowing Vector3) {
-        self = Transform3D(translation: translation) * Transform3D(quat: rotation) * Transform3D(scale: scale)
+        // In column-major T * R * S, scaling acts on the basis columns only.
+        // Keep the quaternion conversion identical to matrix composition.
+        let basis = Transform3D(quat: rotation)
+        self.x = basis.x * scale.x
+        self.y = basis.y * scale.y
+        self.z = basis.z * scale.z
+        self.w = Vector4(translation.x, translation.y, translation.z, 1)
     }
 }
 
