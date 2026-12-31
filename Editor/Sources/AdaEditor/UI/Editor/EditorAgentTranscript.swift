@@ -92,6 +92,7 @@ final class EditorAgentTranscriptState {
     private(set) var revision: UInt64 = 0
     private(set) var sessionID: String?
     private(set) var userID: String?
+    private(set) var workflowEvents: [EditorAgentEvent] = []
 
     func update(events: [EditorAgentEvent], sessionID: String?) {
         let entries = EditorAgentTranscriptEntry.grouped(events)
@@ -107,6 +108,9 @@ final class EditorAgentTranscriptState {
         if !sameSession || rows.map(\.id) != updated.map(\.id) { rows = updated }
         self.sessionID = sessionID
         userID = events.last { $0.message?.role == .user }?.id
+        // The workflow cards need goal changes. Streamed text only invalidates its row.
+        let workflows = events.filter { $0.workflow != nil }
+        if workflows != workflowEvents { workflowEvents = workflows }
         revision &+= 1
     }
 }
@@ -121,11 +125,14 @@ private struct EditorAgentTranscriptRows: View {
     var body: some View {
         ForEach(state.rows) { row in
             EditorAgentTranscriptRowView(
-                row: row, viewModel: viewModel, a2uiPresentation: a2uiPresentation, workflowPresentation: workflowPresentation,
+                row: row,
+                viewModel: viewModel,
+                a2uiPresentation: a2uiPresentation,
+                workflowPresentation: workflowPresentation,
                 compactMessages: compactMessages
             )
-                .id(row.id)
-                .cullDrawingOutsideScrollView(outset: 12)
+            .id(row.id)
+            .cullDrawingOutsideScrollView(outset: 12)
         }
     }
 }
@@ -140,8 +147,13 @@ private struct EditorAgentTranscriptRowView: View {
     var body: some View {
         switch row.entry {
         case let .event(event):
-            EditorAgentEventCard(event: event, viewModel: viewModel, a2uiPresentation: a2uiPresentation,
-                                 workflowPresentation: workflowPresentation, compactMessages: compactMessages)
+            EditorAgentEventCard(
+                event: event,
+                viewModel: viewModel,
+                a2uiPresentation: a2uiPresentation,
+                workflowPresentation: workflowPresentation,
+                compactMessages: compactMessages
+            )
         case let .actions(id, events):
             EditorAgentActionsDisclosure(id: id, events: events, viewModel: viewModel, a2uiPresentation: a2uiPresentation)
         }
@@ -237,8 +249,7 @@ struct EditorAgentTranscript: View {
         let state = viewModel?.transcript ?? standaloneState
         let projectURL = viewModel?.projectURL
         let projectLinkHandler = openProjectLink
-        let workflows = (workflowPresentation ?? viewModel?.workflowPresentation)?
-            .forTranscript(standaloneEvents ?? viewModel?.activeSession?.events ?? [])
+        let workflows = (workflowPresentation ?? viewModel?.workflowPresentation)?.forTranscript(state.workflowEvents)
         GeometryReader { geometry in
             ScrollViewReader { proxy in
                 ScrollView(
