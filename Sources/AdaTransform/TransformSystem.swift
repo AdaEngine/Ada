@@ -172,6 +172,30 @@ public struct ChildTransformSystem {
         let parents: [Int]
         let order: [Int]
         let spans: [Range<Int>]
+        let spanForRow: [Int]
+
+        // Resolve dirty rows to whole trees so descendants in other chunks
+        // still follow their parents. Dense workloads use the original single pass.
+        private static func selectedSpans(
+            _ spans: [Range<Int>], spanForRow: [Int], rows: ChangedPairRows<Transform, GlobalTransform>
+        ) -> [Range<Int>] {
+            guard let chunks = unsafe rows.candidateChunks else {
+                return spans
+            }
+            guard !chunks.isEmpty else { return [] }
+            var selected = [Bool](repeating: false, count: spans.count)
+            for index in chunks {
+                let column = unsafe rows.columns[index]!
+                for row in unsafe column.inputs.indices {
+                    let i = column.start + row
+                    let span = spanForRow[i]
+                    if !selected[span], unsafe rows.needsUpdate(i) {
+                        selected[span] = true
+                    }
+                }
+            }
+            return spans.indices.compactMap { selected[$0] ? spans[$0] : nil }
+        }
 
         // Post-multiplying a pure translation changes only the last column.
         @inline(__always)
@@ -194,10 +218,11 @@ public struct ChildTransformSystem {
                 return false
             }
             cursor = changes.cursor
-            let parents = parents, order = order, spans = spans
+            let parents = parents, order = order, spans = spans, spanForRow = spanForRow
             return unsafe query.batched().withChangedPairRows(
                 Transform.self, RelationshipComponent.self, writing: globals.batched(), order: &rows
             ) { rows in
+                let spans = unsafe Self.selectedSpans(spans, spanForRow: spanForRow, rows: rows)
                 #if DEBUG
                 ChildTransformSystem.forestSpanObserver.get()?(spans.count)
                 #endif
@@ -209,7 +234,9 @@ public struct ChildTransformSystem {
                     return
                 }
                 #endif
-                unsafe Self.propagate(order.indices, order: order, parents: parents, rows: rows)
+                for span in spans {
+                    unsafe Self.propagate(span, order: order, parents: parents, rows: rows)
+                }
             }
         }
 
@@ -308,13 +335,18 @@ public struct ChildTransformSystem {
         spans.append(start..<order.count)
         let cursor = world.componentChanges.observe([RelationshipComponent.identifier])
         if world.componentChanges.changedComponents(after: cursor).components != nil {
+            var spanForRow = [Int](repeating: 0, count: entries.count)
+            for (index, span) in spans.enumerated() {
+                for position in span { spanForRow[order[position]] = index }
+            }
             forest = ForestPlan(
                 worldID: world.id,
                 cursor: cursor,
-                rows: QueryRowOrder(entries.map(\.id)),
+                rows: QueryRowOrder(entries.map(\.id), groupForRow: spanForRow, groupCount: spans.count),
                 parents: parents,
                 order: order,
-                spans: spans
+                spans: spans,
+                spanForRow: spanForRow
             )
         }
         globalAccess.batched().replaceEach(GlobalTransform.self) { id in
@@ -424,7 +456,7 @@ public struct ChildTransformSystem {
 private extension ChangedPairRows where Input == Transform, Output == GlobalTransform {
     @inline(__always)
     func needsUpdate(_ index: Int) -> Bool {
-        let c = unsafe columns[location[index]]
+        let c = unsafe columns[location[index]]!
         let row = index - c.start
         return unsafe c.local.changed[row].isNewerThan(lastTick: last, currentTick: current)
             || c.local.added[row].value == last.value
@@ -434,7 +466,7 @@ private extension ChangedPairRows where Input == Transform, Output == GlobalTran
 
     @inline(__always)
     func input(_ index: Int) -> Input {
-        let c = unsafe columns[location[index]]
+        let c = unsafe columns[location[index]]!
         return unsafe c.inputs[index - c.start]
     }
 
@@ -443,13 +475,13 @@ private extension ChangedPairRows where Input == Transform, Output == GlobalTran
         guard unsafe written[index] else {
             return nil
         }
-        let c = unsafe columns[location[index]]
+        let c = unsafe columns[location[index]]!
         return unsafe c.outputs[index - c.start]
     }
 
     @inline(__always)
     func write(_ value: Output, at index: Int) {
-        let c = unsafe columns[location[index]]
+        let c = unsafe columns[location[index]]!
         let row = index - c.start
         unsafe c.outputs[row] = value
         unsafe c.global.changed[row] = current

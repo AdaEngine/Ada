@@ -393,7 +393,7 @@ public struct Changed<T: Component>: Filter {
     @safe
     public struct ChangedFetch {
         @usableFromInline
-        var ticks: UnsafeMutablePointer<Tick>?
+        var ticks: UnsafePointer<Tick>?
         @usableFromInline
         var lastTick: Tick
         @usableFromInline
@@ -401,7 +401,7 @@ public struct Changed<T: Component>: Filter {
 
         @usableFromInline
         init(
-            ticks: UnsafeMutablePointer<Tick>? = nil,
+            ticks: UnsafePointer<Tick>? = nil,
             lastTick: Tick,
             currentTick: Tick
         ) {
@@ -446,10 +446,10 @@ public struct Changed<T: Component>: Filter {
         archetype _: Archetype
     ) -> ChangedFetch {
         var newFetch = fetch
-        guard let slice = chunk.getMutableComponentTicksSlice(for: T.self) else {
+        guard let slice = chunk.getComponentTicksSlice(for: T.self) else {
             return fetch
         }
-        unsafe newFetch.ticks = slice.changed
+        unsafe newFetch.ticks = slice.changed.baseAddress
         return newFetch
     }
 
@@ -467,7 +467,7 @@ public struct Added<T: Component>: Filter {
     @safe
     public struct AddedFetch {
         @usableFromInline
-        var ticks: UnsafeMutablePointer<Tick>?
+        var ticks: UnsafePointer<Tick>?
         @usableFromInline
         var lastTick: Tick
         @usableFromInline
@@ -475,7 +475,7 @@ public struct Added<T: Component>: Filter {
 
         @usableFromInline
         init(
-            ticks: UnsafeMutablePointer<Tick>? = nil,
+            ticks: UnsafePointer<Tick>? = nil,
             lastTick: Tick,
             currentTick: Tick
         ) {
@@ -520,10 +520,10 @@ public struct Added<T: Component>: Filter {
         archetype _: Archetype
     ) -> AddedFetch {
         var newFetch = fetch
-        guard let slice = chunk.getMutableComponentTicksSlice(for: T.self) else {
+        guard let slice = chunk.getComponentTicksSlice(for: T.self) else {
             return fetch
         }
-        unsafe newFetch.ticks = slice.added
+        unsafe newFetch.ticks = slice.added.baseAddress
         return newFetch
     }
 
