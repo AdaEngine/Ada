@@ -179,8 +179,11 @@ public struct ChildTransformSystem {
         private static func selectedSpans(
             _ spans: [Range<Int>], spanForRow: [Int], rows: ChangedPairRows<Transform, GlobalTransform>
         ) -> [Range<Int>] {
-            guard let chunks = unsafe rows.candidateChunks else {
-                return spans
+            let chunks: [Int]
+            switch unsafe rows.candidates {
+            case nil: return spans
+            case .groups(let groups): return groups.map { spans[$0] }
+            case .chunks(let indices): chunks = indices
             }
             guard !chunks.isEmpty else { return [] }
             var selected = [Bool](repeating: false, count: spans.count)

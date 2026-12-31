@@ -72,6 +72,19 @@ struct AdaTransformTests {
         scene.clearTrackers()
         let after = await run()
         #expect(after == 0)
+
+        // A block of adjacent trees touches many chunks but fits inside
+        // one independent group. Their children must all follow the edit.
+        scene.clearTrackers()
+        let moving = roots.suffix(900)
+        for root in moving { root.components[Transform.self]?.position.x = -3 }
+        let mixed = await run()
+        #expect(mixed == 1, "A mixed update scheduled an untouched group")
+        for root in moving {
+            let id = try #require(root.components[RelationshipComponent.self]?.children.first)
+            #expect(scene.get(GlobalTransform.self, from: id)?.matrix.origin == Vector3(-3, 2, 0))
+        }
+        #expect(scene.get(GlobalTransform.self, from: child)?.matrix.origin == Vector3(5, 2, 0))
     }
 
     @Test("A cursor spanning a tick still updates descendants in other chunks")

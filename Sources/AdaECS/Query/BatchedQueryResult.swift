@@ -410,18 +410,22 @@ package struct QueryRowOrder: Sendable {
         groupsByChunk.append(groups)
     }
 
+    package enum Candidates: Sendable {
+        case chunks([Int])
+        case groups([Int])
+    }
+
     // A changed input can affect a whole group, including other chunks.
     // Added matches the following tick too. Repeating a tick without clearing
     // trackers must still see all the edits that matched its first run.
-    mutating func selection(last: Tick, current: Tick) -> (candidates: [Int], required: [Bool])? {
+    mutating func selection(last: Tick, current: Tick) -> (candidates: Candidates, required: [Bool])? {
         defer { previousTick = current }
         guard let firstTick, let previousTick, current > last, current >= previousTick else {
             firstTick = current
             return nil
         }
-        // Beyond this point a second scan of the candidates is more
-        // expensive than processing the groups together in parallel.
-        let limit = writes.count / 8
+        // Use the full parallel walk when most of the chunks changed.
+        let limit = writes.count * 3 / 4
         var changed: [Int] = []
         for i in writes.indices {
             let revision = writes[i].load(ordering: .relaxed)
@@ -441,7 +445,12 @@ package struct QueryRowOrder: Sendable {
                 for column in chunksByGroup[group] { required[column] = true }
             }
         }
-        return (changed, required)
+        // With many writers, let the parallel walk inspect row ticks.
+        // For sparse edits, narrow down the groups before scheduling.
+        if changed.count > writes.count / 8 {
+            return (.groups(visited.indices.filter { visited[$0] }), required)
+        }
+        return (.chunks(changed), required)
     }
 
     mutating func matches(_ ids: ContiguousArray<Entity.ID>, chunk: Int) -> Bool {
@@ -482,7 +491,7 @@ package struct ChangedPairRows<Input: Component, Output: Component>: @unchecked 
 
     package let columns: [Columns?]
     /// Nil requests a full traversal. An empty list means no possible writes.
-    package let candidateChunks: [Int]?
+    package let candidates: QueryRowOrder.Candidates?
     package let location: [Int]
     package let written: UnsafeMutableBufferPointer<Bool>
     package let last: Tick
@@ -557,7 +566,7 @@ extension BatchedQueryResult {
         var written = [Bool](repeating: false, count: count)
         unsafe written.withUnsafeMutableBufferPointer { flags in
             unsafe operation(ChangedPairRows(
-                columns: columns, candidateChunks: selection?.candidates, location: order.location,
+                columns: columns, candidates: selection?.candidates, location: order.location,
                 written: flags, last: state.lastTick, current: current
             ))
         }
