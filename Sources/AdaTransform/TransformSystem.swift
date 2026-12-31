@@ -5,6 +5,9 @@
 //  Created by v.prusakov on 5/5/24.
 //
 
+#if canImport(Dispatch) && !os(WASI)
+import Dispatch
+#endif
 @_spi(Internal) import AdaECS
 import AdaUtils
 import Math
@@ -12,12 +15,10 @@ import Math
 /// A system that updates the global transform of the entity.
 @PlainSystem
 public struct TransformSystem {
-    private typealias LocalChange = Or<Changed<Transform>, Added<Transform>, Added<GlobalTransform>>
-
-    @FilterQuery<Transform, Ref<GlobalTransform>, LocalChange>
+    @Query<Transform, Ref<GlobalTransform>>
     private var query
 
-    @FilterQuery<Transform, Ref<GlobalTransform>, And<Without<RelationshipComponent>, LocalChange>>
+    @FilterQuery<Transform, Ref<GlobalTransform>, Without<RelationshipComponent>>
     private var unparented
 
     public init(world _: World) {}
@@ -26,13 +27,13 @@ public struct TransformSystem {
         if Scheduler.executingGraph?.containsSystem(ChildTransformSystem.self) == true {
             // The hierarchy pass owns both roots with children and their descendants.
             // Avoid publishing a temporary local matrix to global change observers.
-            unparented.batched().forEach { transform, global in
-                global.wrappedValue = GlobalTransform(matrix: transform.matrix)
+            unparented.batched().updateChangedPairs(Transform.self, GlobalTransform.self) { transform in
+                GlobalTransform(matrix: transform.matrix)
             }
         } else {
             // A standalone TransformSystem also handles entities with relationships.
-            query.batched().forEach { transform, global in
-                global.wrappedValue = GlobalTransform(matrix: transform.matrix)
+            query.batched().updateChangedPairs(Transform.self, GlobalTransform.self) { transform in
+                GlobalTransform(matrix: transform.matrix)
             }
         }
     }
@@ -43,29 +44,31 @@ public struct TransformSystem {
     .after(TransformSystem.self)
 ])
 public struct ChildTransformSystem {
-    @FilterQuery<
-        Transform,
-        RelationshipComponent,
-        Or<
-            Changed<Transform>,
-            Added<Transform>,
-            Changed<RelationshipComponent>,
-            Added<RelationshipComponent>,
-            Added<GlobalTransform>
-        >
+    private typealias ChangedNodes = FilterQuery<
+        Transform, RelationshipComponent,
+        Or<Changed<Transform>, Added<Transform>, Changed<RelationshipComponent>, Added<RelationshipComponent>, Added<GlobalTransform>>
     >
+
+    @ChangedNodes
     private var query
 
     // Declare the writes performed by ID during traversal to the scheduler.
     @Query<Ref<GlobalTransform>> private var globalAccess
     @FilterQuery<Transform, RelationshipComponent, With<GlobalTransform>> private var hierarchy
     @Commands private var commands
+    @Local private var forest: ForestPlan?
 
     public init(world _: World) {}
 
     public func update(context: UpdateContext) async {
         _ = globalAccess.wrappedValue
         let world = context.world
+        if forest != nil {
+            if forest?.apply(in: world, query: query, globals: globalAccess) == true {
+                return
+            }
+            forest = nil
+        }
         let pending = sparseChanges(in: world)
         guard !pending.isEmpty else {
             return
@@ -136,7 +139,7 @@ public struct ChildTransformSystem {
 
     // Bound the lookup table by the number of live entities, even if the ID
     // counter has advanced far past it. Gaps fall back to the sparse traversal.
-    private struct Rows {
+    private struct Rows: Sendable {
         let start: Int
         var rows: [Int]
         init(near id: Entity.ID, count: Int) {
@@ -155,6 +158,82 @@ public struct ChildTransformSystem {
             set {
                 let offset = id &- start
                 if rows.indices.contains(offset) { rows[offset] = newValue ?? -1 }
+            }
+        }
+    }
+
+    /// Only a complete, validated forest may reuse its traversal. The journal
+    /// covers edits to links. Checking each chunk also catches unrelated migrations,
+    /// removed transforms and missing globals, including moves between chunks.
+    private struct ForestPlan: Sendable {
+        let worldID: World.ID
+        var cursor: UInt64
+        var rows: QueryRowOrder
+        let parents: [Int]
+        let order: [Int]
+        let spans: [Range<Int>]
+
+        // Post-multiplying a pure translation changes only the last column.
+        @inline(__always)
+        private static func compose(_ parent: Transform3D, _ local: Transform) -> Transform3D {
+            guard local.rotation == .identity, local.scale == .one else {
+                return parent * local.matrix
+            }
+            var result = parent
+            let t = local.position
+            result.w = parent.x * t.x + parent.y * t.y + parent.z * t.z + parent.w
+            return result
+        }
+
+        mutating func apply(in world: World, query: ChangedNodes, globals: Query<Ref<GlobalTransform>>) -> Bool {
+            guard world.id == worldID else {
+                return false
+            }
+            let changes = world.componentChanges.changedComponents(after: cursor)
+            guard let components = changes.components, !components.contains(RelationshipComponent.identifier) else {
+                return false
+            }
+            cursor = changes.cursor
+            let parents = parents, order = order, spans = spans
+            return unsafe query.batched().withChangedPairRows(
+                Transform.self, RelationshipComponent.self, writing: globals.batched(), order: &rows
+            ) { rows in
+                #if DEBUG
+                ChildTransformSystem.forestSpanObserver.get()?(spans.count)
+                #endif
+                #if canImport(Dispatch) && !os(WASI)
+                if spans.count > 1 {
+                    DispatchQueue.concurrentPerform(iterations: spans.count) { i in
+                        unsafe Self.propagate(spans[i], order: order, parents: parents, rows: rows)
+                    }
+                    return
+                }
+                #endif
+                unsafe Self.propagate(order.indices, order: order, parents: parents, rows: rows)
+            }
+        }
+
+        // A span starts at a root and ends between trees. No ancestor or
+        // mutable row can be shared by spans of a validated forest.
+        private static func propagate(
+            _ span: Range<Int>, order: [Int], parents: [Int], rows: ChangedPairRows<Transform, GlobalTransform>
+        ) {
+            for position in span {
+                let index = order[position]
+                let parent = parents[index]
+                if parent >= 0, let result = unsafe rows.output(parent) {
+                    unsafe rows.write(GlobalTransform(matrix: compose(result.matrix, rows.input(index))), at: index)
+                } else if unsafe rows.needsUpdate(index) {
+                    // A clean parent may carry a manually authored global. Match
+                    // resolveGlobalTransform's order of multiplication from locals.
+                    var matrix = unsafe rows.input(index).matrix
+                    var ancestor = parent
+                    while ancestor >= 0 {
+                        matrix = unsafe rows.input(ancestor).matrix * matrix
+                        ancestor = parents[ancestor]
+                    }
+                    unsafe rows.write(GlobalTransform(matrix: matrix), at: index)
+                }
             }
         }
     }
@@ -193,10 +272,18 @@ public struct ChildTransformSystem {
         }
 
         var globals = [Transform3D?](repeating: nil, count: entries.count)
-        var visited = 0
+        var order: [Int] = []
+        order.reserveCapacity(entries.count)
+        var spans: [Range<Int>] = []
+        var start = 0
+        var parents = [Int](repeating: -1, count: entries.count)
         while let index = stack.popLast() {
             let entry = entries[index]
-            visited += 1
+            if entry.parent == nil, order.count - start >= 4_096 {
+                spans.append(start..<order.count)
+                start = order.count
+            }
+            order.append(index)
             if let parent = entry.parent, let parentIndex = indices[parent],
                let global = globals[parentIndex] {
                 globals[index] = global * entry.transform.matrix
@@ -211,11 +298,24 @@ public struct ChildTransformSystem {
                 guard let next = indices[child], entries[next].parent == entry.id else {
                     return false
                 }
+                parents[next] = index
                 stack.append(next)
             }
         }
-        guard visited == entries.count else {
+        guard order.count == entries.count else {
             return false
+        }
+        spans.append(start..<order.count)
+        let cursor = world.componentChanges.observe([RelationshipComponent.identifier])
+        if world.componentChanges.changedComponents(after: cursor).components != nil {
+            forest = ForestPlan(
+                worldID: world.id,
+                cursor: cursor,
+                rows: QueryRowOrder(entries.map(\.id)),
+                parents: parents,
+                order: order,
+                spans: spans
+            )
         }
         globalAccess.batched().replaceEach(GlobalTransform.self) { id in
             guard let index = indices[id], let matrix = globals[index] else {
@@ -227,6 +327,9 @@ public struct ChildTransformSystem {
     }
 
     #if DEBUG
+    /// Number of independently schedulable groups of whole trees.
+    static let forestSpanObserver = TaskLocal<(@Sendable (Int) -> Void)?>(wrappedValue: nil)
+
     /// Number of complete relationship snapshots retained by the change scan.
     static let stagedEntryObserver = TaskLocal<(@Sendable (Int) -> Void)?>(wrappedValue: nil)
 
@@ -315,5 +418,41 @@ public struct ChildTransformSystem {
                 updateChildren(relationship.children, world: world, parentTransform: GlobalTransform(matrix: newMatrix), propagated: &propagated)
             }
         }
+    }
+}
+
+private extension ChangedPairRows where Input == Transform, Output == GlobalTransform {
+    @inline(__always)
+    func needsUpdate(_ index: Int) -> Bool {
+        let c = unsafe columns[location[index]]
+        let row = index - c.start
+        return unsafe c.local.changed[row].isNewerThan(lastTick: last, currentTick: current)
+            || c.local.added[row].value == last.value
+            || c.links.changed[row].isNewerThan(lastTick: last, currentTick: current)
+            || c.links.added[row].value == last.value || c.global.added[row].value == last.value
+    }
+
+    @inline(__always)
+    func input(_ index: Int) -> Input {
+        let c = unsafe columns[location[index]]
+        return unsafe c.inputs[index - c.start]
+    }
+
+    @inline(__always)
+    func output(_ index: Int) -> Output? {
+        guard unsafe written[index] else {
+            return nil
+        }
+        let c = unsafe columns[location[index]]
+        return unsafe c.outputs[index - c.start]
+    }
+
+    @inline(__always)
+    func write(_ value: Output, at index: Int) {
+        let c = unsafe columns[location[index]]
+        let row = index - c.start
+        unsafe c.outputs[row] = value
+        unsafe c.global.changed[row] = current
+        unsafe written[index] = true
     }
 }

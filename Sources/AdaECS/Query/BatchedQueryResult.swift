@@ -173,6 +173,45 @@ extension BatchedQueryResult {
 }
 
 extension BatchedQueryResult {
+    /// Publish the converted value for a changed or newly added input, or a new output.
+    /// The query selects archetypes. Read the three tick columns once per chunk, using
+    /// the same tick windows as Changed<Key>, Added<Key> and Added<Value>.
+    @inlinable
+    package func updateChangedPairs<Key: Component, Value: Component>(
+        _ key: Key.Type, _ value: Value.Type, _ convert: (Key) -> Value
+    ) where B == QueryBuilderTargets<Key, Ref<Value>> {
+        precondition(!F.requiresRowEvaluation)
+        guard let world = state.world else {
+            return
+        }
+        world.checkQueryWriter(key)
+        world.checkQueryWriter(Ref<Value>.self)
+        let last = state.lastTick
+        let tick = world.currentTick
+        let component = Value.identifier
+        let base = Ref<Value>._initFetch(world: world, state: component, lastTick: last, currentTick: tick)
+        var written: [Entity.ID] = []
+        for index in state.archetypeIndecies {
+            let archetype = world.storageArchetypes.archetypes[index]
+            for chunk in archetype.chunks.chunks where !chunk.isEmpty {
+                let fetch = Ref<Value>._setData(state: component, fetch: base, chunk: chunk, archetype: archetype)
+                guard let keys = unsafe chunk.getComponentSlice(for: key),
+                      let input = chunk.getComponentTicksSlice(for: key),
+                      let values = unsafe fetch.data, let changes = unsafe fetch.change,
+                      let added = unsafe fetch.added else { continue }
+                for row in keys.indices {
+                    guard unsafe input.changed[row].isNewerThan(lastTick: last, currentTick: tick)
+                        || input.added[row] == last || added[row] == last else { continue }
+                    unsafe values[row] = convert(keys[row])
+                    unsafe changes[row] = tick
+                    if base.journal != nil { written.append(chunk.entities[row]) }
+                }
+                base.journal?.record(entities: written, component: component)
+                written.removeAll(keepingCapacity: true)
+            }
+        }
+    }
+
     /// Zip two columns of the same chunk. Only changed values are published.
     @inlinable
     package func updatePairs<Key: Component, Value: Component>(
@@ -304,7 +343,7 @@ extension BatchedQueryResult {
         let component = Ref<Value>._initState(world: world)
         var base = Ref<Value>._initFetch(world: world, state: component, lastTick: state.lastTick, currentTick: world.currentTick)
         let journal = base.journal
-        base.journal = nil
+        base.context = nil
         var rows: [Ref<Value>] = []
         var ids: [Entity.ID] = []
         rows.reserveCapacity(count)
@@ -332,6 +371,129 @@ extension BatchedQueryResult {
             return false
         }
         journal?.record(entities: ids, component: component)
+        return true
+    }
+}
+
+/// Row identities for a traversal whose dependency order survives across ticks.
+/// Only IDs and indices cross frames. Chunk pointers are rebound for each call.
+package struct QueryRowOrder: Sendable {
+    private(set) var expected: [Entity.ID]
+    private(set) var chunks: [ContiguousArray<Entity.ID>] = []
+    private(set) var location: [Int] = []
+
+    package init(_ ids: [Entity.ID]) { expected = ids }
+
+    mutating func matches(_ ids: ContiguousArray<Entity.ID>, chunk: Int) -> Bool {
+        // An unchanged chunk shares its copy-on-write ID array with this plan.
+        // Any mutation forces a comparison of the actual IDs before reuse.
+        if chunk < chunks.count {
+            return chunks[chunk] == ids
+        }
+        let start = location.count
+        let end = start + ids.count
+        guard end <= expected.count, expected[start..<end].elementsEqual(ids) else {
+            return false
+        }
+        if location.isEmpty { location.reserveCapacity(expected.count) }
+        location.append(contentsOf: repeatElement(chunk, count: ids.count))
+        chunks.append(ids)
+        if end == expected.count { expected.removeAll() }
+        return true
+    }
+}
+
+/// A synchronous traversal over validated dependency groups. Each group owns
+/// its rows, including all ancestors. The caller must join before returning.
+@unsafe
+package struct ChangedPairRows<Input: Component, Output: Component>: @unchecked Sendable {
+    @safe package struct Columns {
+        package let start: Int
+        package let inputs: UnsafeBufferPointer<Input>
+        package let outputs: UnsafeMutablePointer<Output>
+        package let local: ChangeTickSlices
+        package let links: ChangeTickSlices
+        package let global: ChangeMutableTickSlices
+    }
+
+    package let columns: [Columns]
+    package let location: [Int]
+    package let written: UnsafeMutableBufferPointer<Bool>
+    package let last: Tick
+    package let current: Tick
+}
+
+extension BatchedQueryResult {
+    /// Bind a matching read pair and output for the duration of a synchronous
+    /// operation. Finish every row check before allowing any writes. Structural
+    /// mutations and escaping rows are forbidden. Publish only after joining.
+    package func withChangedPairRows<First: Component, Second: Component, Value: Component>(
+        _ first: First.Type,
+        _ second: Second.Type,
+        writing: BatchedQueryResult<QueryBuilderTargets<Ref<Value>>, NoFilter>,
+        order: inout QueryRowOrder,
+        _ operation: (ChangedPairRows<First, Value>) -> Void
+    ) -> Bool where B == QueryBuilderTargets<First, Second>,
+                  F == Or<Changed<First>, Added<First>, Changed<Second>, Added<Second>, Added<Value>> {
+        guard let world = state.world, world === writing.state.world else {
+            return false
+        }
+        world.checkQueryWriter(Ref<Value>.self)
+        let component = Value.identifier
+        var columns: [ChangedPairRows<First, Value>.Columns] = []
+        columns.reserveCapacity(order.chunks.count)
+        var count = 0
+        let inputID = first.identifier, linkID = second.identifier
+        for index in state.archetypeIndecies {
+            let archetype = world.storageArchetypes.archetypes[index]
+            // Chunks of one archetype normally have the same column order. Resolve
+            // indices once, then verify every key before borrowing typed storage.
+            guard let layout = archetype.chunks.chunks.first?.componentsData,
+                  let input = layout.firstIndex(for: inputID),
+                  let links = layout.firstIndex(for: linkID),
+                  let output = layout.firstIndex(for: component) else {
+                if archetype.chunks.chunks.allSatisfy({ $0.isEmpty }) { continue }
+                return false
+            }
+            for chunk in archetype.chunks.chunks where !chunk.isEmpty {
+                let storage = chunk.componentsData.values
+                guard order.matches(chunk.entities, chunk: columns.count),
+                      storage.indices.contains(input), storage[input].key == inputID,
+                      storage.indices.contains(links), storage[links].key == linkID,
+                      storage.indices.contains(output), storage[output].key == component else {
+                    return false
+                }
+                unsafe columns.append(.init(
+                    start: count,
+                    inputs: UnsafeBufferPointer(
+                        start: storage[input].value.data.getMutablePointer(at: 0, as: First.self), count: chunk.count
+                    ),
+                    outputs: storage[output].value.data.getMutablePointer(at: 0, as: Value.self),
+                    local: storage[input].value.ticks(count: chunk.count),
+                    links: storage[links].value.ticks(count: chunk.count),
+                    global: storage[output].value.mutableTicks()
+                ))
+                count += chunk.count
+            }
+        }
+        guard order.expected.isEmpty, count == order.location.count, columns.count == order.chunks.count else {
+            return false
+        }
+        var written = [Bool](repeating: false, count: count)
+        unsafe written.withUnsafeMutableBufferPointer { flags in
+            unsafe operation(ChangedPairRows(
+                columns: columns, location: order.location, written: flags, last: state.lastTick, current: world.currentTick
+            ))
+        }
+        if world.componentChanges.observes(component) {
+            var changes: [Entity.ID] = []
+            for (index, ids) in order.chunks.enumerated() {
+                let start = columns[index].start
+                for row in ids.indices where written[start + row] { changes.append(ids[row]) }
+                world.componentChanges.record(entities: changes, component: component)
+                changes.removeAll(keepingCapacity: true)
+            }
+        }
         return true
     }
 }

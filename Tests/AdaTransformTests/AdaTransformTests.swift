@@ -7,6 +7,9 @@ import Synchronization
 @testable import AdaTransform
 import Math
 
+@Component
+private struct ForestTag {}
+
 @Suite("AdaTransform Tests")
 @MainActor
 struct AdaTransformTests {
@@ -21,6 +24,155 @@ struct AdaTransformTests {
     }
 
     #if DEBUG
+    @Test("Independent trees keep all descendants and publish in ECS order")
+    func independentForests() async throws {
+        let scene = world.main
+        let rotation = Quat(axis: [0, 0, 1], angle: 0.41)
+        var chains = [[Entity]]()
+        for i in 0..<200 {
+            let root = scene.spawn {
+                Transform(rotation: rotation, scale: [-1, 2, 1], position: [Float(i), 0, 1])
+            }
+            var nodes = [root]
+            for j in 1..<25 {
+                let node = scene.spawn {
+                    Transform(rotation: j == 7 ? rotation : .identity, position: [0.2, Float(j), 0])
+                }
+                nodes[j - 1].addChild(node)
+                nodes.append(node)
+            }
+            chains.append(nodes)
+        }
+        for _ in 0..<2 {
+            await scene.runScheduler(.postUpdate)
+            scene.clearTrackers()
+        }
+        func move(_ step: Float) {
+            for chain in chains.dropLast() {
+                for i in 0..<7 { chain[i].components[Transform.self]?.position.z = step }
+            }
+        }
+        move(3)
+        await scene.runScheduler(.postUpdate)
+        scene.clearTrackers()
+        let journal = scene.componentChanges
+        let cursor = journal.observe([GlobalTransform.identifier])
+        let untouched = Set(chains[199].map(\.id))
+        let expected = Query<Entity, GlobalTransform>(from: scene).compactMap { entity, _ in
+            untouched.contains(entity.id) ? nil : entity.id
+        }
+        move(5)
+        final class Counter: Sendable { let value = Atomic<Int>(0) }
+        let groups = Counter()
+        await ChildTransformSystem.forestSpanObserver.withValue({ n in
+            groups.value.store(n, ordering: .relaxed)
+        }) {
+            await scene.runScheduler(.postUpdate)
+        }
+        #expect(groups.value.load(ordering: .relaxed) > 1, "Independent roots shared one serial span")
+        #expect(journal.read(after: cursor).changes?.map(\.entity) == expected)
+        for chain in chains {
+            var matrix = try #require(chain[0].components[Transform.self]).matrix
+            for node in chain.dropFirst() {
+                matrix = matrix * (try #require(node.components[Transform.self])).matrix
+                #expect(node.components[GlobalTransform.self]?.matrix == matrix)
+            }
+        }
+        // An unrelated archetype move leaves the same parent IDs but changes row offsets.
+        scene.clearTrackers()
+        scene.insert(ForestTag(), for: chains[5][8].id)
+        move(7)
+        await scene.runScheduler(.postUpdate)
+        for i in [0, 5, 6, 198, 199] {
+            let chain = chains[i]
+            var matrix = try #require(chain[0].components[Transform.self]).matrix
+            for node in chain.dropFirst() { matrix = matrix * (try #require(node.components[Transform.self])).matrix }
+            #expect(chain[24].components[GlobalTransform.self]?.matrix == matrix)
+        }
+    }
+
+    @Test("Flat updates publish changed globals in query order under one lock per chunk")
+    func batchedFlatUpdates() async throws {
+        let scene = world.main
+        let entities = (0..<800).map { _ in scene.spawn { Transform() } }
+        for _ in 0..<2 {
+            await scene.runScheduler(.postUpdate)
+            scene.clearTrackers()
+        }
+        let journal = scene.componentChanges
+        let cursor = journal.observe([GlobalTransform.identifier])
+        let moved = entities.enumerated().compactMap { index, entity -> Entity.ID? in
+            guard !index.isMultiple(of: 3) else {
+                return nil
+            }
+            entity.components[Transform.self]?.position = [1, 0, Float(index)]
+            return entity.id
+        }
+        final class Counter: Sendable { let value = Atomic<Int>(0) }
+        let singles = Counter()
+        await ComponentChangeJournal.singleWriteObserver.withValue({ component in
+            if component == GlobalTransform.identifier { _ = singles.value.wrappingAdd(1, ordering: .relaxed) }
+        }) {
+            await scene.runScheduler(.postUpdate)
+        }
+        let batch = journal.read(after: cursor)
+        #expect(batch.changes?.map(\.entity) == moved)
+        #expect(FilterQuery<Entity, Changed<GlobalTransform>>(from: scene).map(\.id) == moved)
+        #expect(singles.value.load(ordering: .relaxed) == 0, "Flat transforms published one journal entry at a time")
+        for (index, entity) in entities.enumerated() {
+            let expected: Vector3 = index.isMultiple(of: 3) ? .zero : [1, 0, Float(index)]
+            #expect(entity.components[GlobalTransform.self]?.matrix.origin == expected)
+        }
+        scene.clearTrackers()
+        await scene.runScheduler(.postUpdate)
+        #expect(journal.read(after: batch.cursor).changes?.isEmpty == true)
+    }
+
+    @Test("Dense repeated edits avoid staging links until the forest changes")
+    func steadyHierarchy() async throws {
+        let scene = world.main
+        var roots: [Entity] = [], children: [Entity] = [], tips: [Entity] = []
+        for index in 0..<240 {
+            let root = scene.spawn { Transform(position: [Float(index), 0, 0]) }
+            let child = scene.spawn { Transform(position: [0, 1, 0]) }
+            let tip = scene.spawn { Transform(position: [0, 0, 2]) }
+            root.addChild(child)
+            child.addChild(tip)
+            roots.append(root)
+            children.append(child)
+            tips.append(tip)
+        }
+        for _ in 0..<3 {
+            await scene.runScheduler(.postUpdate)
+            scene.clearTrackers()
+        }
+        let journal = scene.componentChanges
+        for child in children.dropLast() { child.components[Transform.self]?.position.y = 3 }
+        await scene.runScheduler(.postUpdate)
+        scene.clearTrackers()
+        let cursor = journal.observe([GlobalTransform.identifier])
+        for child in children.dropLast() { child.components[Transform.self]?.position.y = 4 }
+        final class Counter: Sendable { let value = Atomic<Int>(0) }
+        let staged = Counter()
+        await ChildTransformSystem.stagedEntryObserver.withValue({ count in
+            _ = staged.value.wrappingAdd(count, ordering: .relaxed)
+        }) {
+            await scene.runScheduler(.postUpdate)
+        }
+        #expect(staged.value.load(ordering: .relaxed) == 0, "Dense propagation rebuilt an unchanged forest")
+        let changes = try #require(journal.read(after: cursor).changes)
+        #expect(changes.count == 478)
+        #expect(Set(changes.map(\.entity)) == Set(children.dropLast().map(\.id) + tips.dropLast().map(\.id)))
+        #expect(tips[0].components[GlobalTransform.self]?.matrix.origin == Vector3(0, 4, 2))
+        #expect(tips[239].components[GlobalTransform.self]?.matrix.origin == Vector3(239, 1, 2))
+        scene.clearTrackers()
+        roots[0].removeChild(children[0])
+        roots[1].addChild(children[0])
+        for child in children { child.components[Transform.self]?.position.y = 5 }
+        await scene.runScheduler(.postUpdate)
+        #expect(tips[0].components[GlobalTransform.self]?.matrix.origin == Vector3(1, 5, 2))
+    }
+
     @Test("An animated forest publishes changed globals through query columns")
     func animatedForestBatchesGlobalWrites() async throws {
         let scene = world.main

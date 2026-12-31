@@ -42,14 +42,24 @@ package final class ComponentChangeJournal: Sendable {
         active.store(false, ordering: .releasing)
     }
 
+    @usableFromInline
+    var isActive: Bool { active.load(ordering: .acquiring) }
+
     func observes(_ component: ComponentId) -> Bool {
         active.load(ordering: .acquiring) && state.withLock { $0.components.contains(component) }
     }
+
+    #if DEBUG
+    static let singleWriteObserver = TaskLocal<(@Sendable (ComponentId?) -> Void)?>(wrappedValue: nil)
+    #endif
 
     func record(entity: Entity.ID, component: ComponentId? = nil) {
         guard active.load(ordering: .acquiring) else {
             return
         }
+        #if DEBUG
+        Self.singleWriteObserver.get()?(component)
+        #endif
         state.withLock { state in
             if let component, !state.components.contains(component) {
                 return
@@ -142,23 +152,5 @@ package final class ComponentChangeJournal: Sendable {
             }
             return (state.sequence, changes)
         }
-    }
-}
-
-@usableFromInline
-struct ObservedComponentWrite: Sendable {
-    let journal: ComponentChangeJournal
-    let entity: Entity.ID
-    let component: ComponentId
-
-    @usableFromInline
-    init(journal: ComponentChangeJournal, entity: Entity.ID, component: ComponentId) {
-        self.journal = journal
-        self.entity = entity
-        self.component = component
-    }
-
-    func record() {
-        journal.record(entity: entity, component: component)
     }
 }

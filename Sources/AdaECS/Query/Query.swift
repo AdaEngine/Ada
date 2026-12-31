@@ -5,9 +5,6 @@
 //  Created by v.prusakov on 5/21/25.
 //
 
-import AdaUtils
-import Foundation
-
 /// A query that can fetch query targets like components or entities.
 ///
 /// Use queries to efficiently access and iterate over entities and their components that match specific criteria.
@@ -58,7 +55,7 @@ public struct FilterQuery<each T: QueryTarget, F: Filter>: Sequence, Sendable {
         _read { yield self }
     }
 
-    let state: QueryState
+    @usableFromInline let state: QueryState
 
     /// Create a new query for specific predicate.
     /// - Parameter predicate: Describe what entity should contains to satisfy query.
@@ -249,6 +246,12 @@ public struct FilterQueryIterator<
     @usableFromInline
     var needsUpdateData = true
 
+    // Observed Ref fetches bind the IDs next to a column. If a callback swaps,
+    // appends or migrates rows the component addresses are stable, but the ID
+    // array has changed. Rebind before constructing the next observed reference.
+    @usableFromInline
+    var boundIDs: ContiguousArray<Entity.ID>?
+
     @usableFromInline
     init(state: QueryState) {
         self.count = state.archetypeIndecies.count
@@ -314,6 +317,9 @@ public struct FilterQueryIterator<
                 continue
             }
 
+            if let boundIDs, boundIDs != chunks[chunkIndex].entities {
+                needsUpdateData = true
+            }
             if needsUpdateData {
                 setChunkData(
                     chunk: chunks[chunkIndex],
@@ -372,7 +378,17 @@ public struct FilterQueryIterator<
             chunk: chunk,
             archetype: archetype
         )
+        if tracksEntityIDs() {
+            boundIDs = chunk.entities
+        } else {
+            boundIDs = nil
+        }
         needsUpdateData = false
+    }
+
+    @usableFromInline
+    func tracksEntityIDs() -> Bool {
+        state.world.componentChanges.isActive && B.access.hasComponentWrites
     }
 
     @usableFromInline
@@ -390,5 +406,110 @@ public struct FilterQueryIterator<
             lastTick: state.lastTick,
             currentTick: state.world.currentTick
         )
+    }
+}
+
+extension QueryState {
+    /// Ordinary queries allow immediate structural edits. A callback can change the
+    /// length of the current chunk, append another one, or swap a new ID into a row.
+    /// Keep only fixed-capacity column pointers across callbacks. Never pin a chunk.
+    @inlinable
+    @inline(__always)
+    func forEachLiveChunk(_ visit: (World, Archetypes, Int, Int) throws -> Void) rethrows {
+        guard let world else {
+            return
+        }
+        let storage = world.storageArchetypes
+        for index in archetypeIndecies {
+            var chunk = 0
+            while chunk < storage.archetypes[index].chunks.chunks.count {
+                if !storage.archetypes[index].chunks.chunks[chunk].isEmpty {
+                    try visit(world, storage, index, chunk)
+                }
+                chunk += 1
+            }
+        }
+    }
+}
+
+// Constrain the complete query type here. Swift cannot yet constrain an individual
+// parameter pack in a FilterQuery extension to a concrete mutable pair.
+extension SystemParameter {
+    /// Ordinary forEach for a mutable pair, without constructing variadic fetch tuples per row.
+    @inlinable
+    public func forEach<First: Component, Second: Component>(
+        _ operation: (Ref<First>, Ref<Second>) throws -> Void
+    ) rethrows where Self == Query<Ref<First>, Ref<Second>> {
+        let query: Query<Ref<First>, Ref<Second>> = self
+        let state = query.state
+        try state.forEachLiveChunk { world, storage, index, chunk in
+            let tick = world.currentTick
+            let first = LiveColumn<First>(world, storage.archetypes[index].chunks.chunks[chunk], state.lastTick, tick)
+            let second = LiveColumn<Second>(world, storage.archetypes[index].chunks.chunks[chunk], state.lastTick, tick)
+            if first.context == nil, second.context == nil {
+                try first.forEach(with: second, in: storage, index: index, chunk: chunk, operation)
+                return
+            }
+            var row = 0
+            while row < storage.archetypes[index].chunks.chunks[chunk].count {
+                let left = first.ref(at: row, id: storage.archetypes[index].chunks.chunks[chunk].entities[row])
+                let right = second.ref(at: row, id: storage.archetypes[index].chunks.chunks[chunk].entities[row])
+                try operation(left, right)
+                row += 1
+            }
+        }
+    }
+}
+
+@usableFromInline
+protocol DirectQuery {
+    var directQueryState: QueryState? { get }
+}
+
+private protocol ArchetypeOnly {}
+extension NoFilter: ArchetypeOnly {}
+extension With: ArchetypeOnly {}
+extension Without: ArchetypeOnly {}
+
+extension FilterQuery: DirectQuery {
+    @usableFromInline
+    var directQueryState: QueryState? { F.self is any ArchetypeOnly.Type ? state : nil }
+}
+
+extension SystemParameter where Self: Sequence, Element: QueryTarget & ChangeDetectionable, Element.State == ComponentId {
+    /// Avoid the variadic builder for one writable column. Tracked, custom and
+    /// row-filtered queries use the iterator with full rebinding and filtering.
+    @inlinable
+    public func forEach(_ operation: (Element) throws -> Void) rethrows {
+        guard Element.self is any JournaledQueryWriter.Type,
+              let state = (self as? any DirectQuery)?.directQueryState,
+              let world = state.world, state.canBind(Element.self) else {
+            for value in self { try operation(value) }
+            return
+        }
+        let target = Element._initState(world: world)
+        try state.forEachLiveChunk { world, storage, index, chunk in
+            let initial = Element._initFetch(world: world, state: target, lastTick: state.lastTick, currentTick: world.currentTick)
+            let fetch = Element._setData(
+                state: target,
+                fetch: initial,
+                chunk: storage.archetypes[index].chunks.chunks[chunk],
+                archetype: storage.archetypes[index]
+            )
+            var row = 0
+            while row < storage.archetypes[index].chunks.chunks[chunk].count {
+                if let value = Element._queryFetch(for: Entity.queryPlaceholder, state: target, fetch: fetch, at: row) {
+                    try operation(value)
+                }
+                row += 1
+            }
+        }
+    }
+}
+
+extension QueryState {
+    @usableFromInline
+    func canBind<Value: QueryTarget>(_ type: Value.Type) -> Bool where Value.State == ComponentId {
+        !world.componentChanges.observes(type._initState(world: world))
     }
 }

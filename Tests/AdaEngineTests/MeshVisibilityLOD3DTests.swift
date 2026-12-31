@@ -10,6 +10,46 @@ import Synchronization
 @Suite
 struct MeshVisibilityLOD3DTests {
     #if DEBUG
+    @Test("Consecutive plain meshes resolve common parts once and keep distinct transforms")
+    func adjacentPlainMeshes() throws {
+        try setup()
+        let device = unsafe RenderEngine.shared.renderDevice
+        let mesh = Mesh.generateCube(renderDevice: device)
+        let paint = PBRMaterial(), other = PBRMaterial()
+        let world = World(), view = world.spawn().id
+        var sources = [paint, paint, paint, other, other].enumerated().map { index, material in
+            source(world.spawn().id, mesh: mesh, material: material, at: [Float(index), 0, 5])
+        }
+        sources[2].receiveShadows.toggle()
+        let projection = Transform3D.orthographic(left: -10, right: 10, top: 10, bottom: -10, zNear: 0.1, zFar: 100)
+        var lists = VisibleMesh3DLists(), materials = PBR3DUniforms()
+        materials.beginFrame()
+        final class Counter: Sendable { let value = Atomic<Int>(0) }
+        let resolutions = Counter()
+        VisibleMesh3DLists.partResolutionObserver.withValue({
+            _ = resolutions.value.wrappingAdd(1, ordering: .relaxed)
+        }) {
+            lists.prepare(
+                sources: sources,
+                view: view,
+                pass: -1,
+                viewMatrix: .identity,
+                projection: projection,
+                cullingProjection: projection,
+                settings: MeshVisibilitySettings3D(),
+                device: device,
+                materials: &materials
+            )
+        }
+        #expect(resolutions.value.load(ordering: .relaxed) == 3, "Duplicate plain mesh part resolution")
+        #expect(lists.count(view: view, pass: -1).visibleMeshes == sources.count)
+        let buffer = try #require(lists.buffers(view: view, pass: -1).instances?.buffer)
+        for i in sources.indices {
+            let value = unsafe buffer.contents().load(fromByteOffset: i * MemoryLayout<Flat3DInstanceData>.stride, as: Flat3DInstanceData.self)
+            #expect(value.modelMatrix == sources[i].transform)
+        }
+    }
+
     @Test("An adjacent skin shares only immutable draw metadata within its own page")
     func adjacentSkinsResolvePartsOnce() throws {
         try setup()

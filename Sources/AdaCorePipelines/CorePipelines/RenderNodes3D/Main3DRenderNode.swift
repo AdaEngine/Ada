@@ -9,7 +9,6 @@ import AdaAssets
 import AdaECS
 @_spi(Internal) import AdaRender
 import AdaUtils
-import Foundation
 import Math
 
 /// This render node is responsible for rendering opaque 3D meshes.
@@ -150,20 +149,7 @@ public struct Main3DRenderNode: RenderNode {
                 return
             }
 
-            let prepareStall = PerformanceStallProbe.begin()
-            if !pathTracingOverlaysOnly { lists.prepare(
-                sources: candidates.meshes,
-                view: source.entityId,
-                pass: -1,
-                viewMatrix: uniform.viewMatrix,
-                projection: uniform.projectionMatrix,
-                cullingProjection: uniform.viewProjectionMatrix,
-                settings: environments.environments[source.entityId]?.meshVisibility ?? MeshVisibilitySettings3D(),
-                device: renderDevice.renderDevice,
-                materials: &_materials.wrappedValue
-            ) }
-            var visibleItems = lists.items(view: source.entityId, pass: -1)
-            PerformanceStallProbe.end("Main3D.PrepareVisible", since: prepareStall, count: visibleItems.count)
+            var visibleItems = prepareVisibleItems(candidates, view: source.entityId, uniform: uniform)
             if tracingRequested {
                 visibleItems.removeAll { item in
                     let overlay = PathTracing3DScene.isRasterOverlay(item.material, castsShadows: item.castShadows)
@@ -541,6 +527,29 @@ public struct Main3DRenderNode: RenderNode {
             if let metrics { await metrics.commit(submitted) } else { submitted.commit() }
         }
         return []
+    }
+
+    private func prepareVisibleItems(
+        _ candidates: ExtractedMesh3DSources,
+        view: Entity.ID,
+        uniform: GlobalViewUniform
+    ) -> [Opaque3DRenderItem] {
+        let prepareStall = PerformanceStallProbe.begin()
+        if !pathTracingOverlaysOnly {
+            lists.prepareMain(
+                sources: candidates,
+                view: view,
+                viewMatrix: uniform.viewMatrix,
+                projection: uniform.projectionMatrix,
+                cullingProjection: uniform.viewProjectionMatrix,
+                settings: environments.environments[view]?.meshVisibility ?? MeshVisibilitySettings3D(),
+                device: renderDevice.renderDevice,
+                materials: &_materials.wrappedValue
+            )
+        }
+        let visibleItems = lists.items(view: view, pass: -1)
+        PerformanceStallProbe.end("Main3D.PrepareVisible", since: prepareStall, count: visibleItems.count)
+        return visibleItems
     }
 
     /// Binds the visibility of the directional lights (the sun in alpha), the prepass normals that its upsampling

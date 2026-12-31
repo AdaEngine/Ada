@@ -5,8 +5,6 @@
 //  Created by Vladislav Prusakov on 22.05.2025.
 //
 
-import AdaUtils
-
 public protocol WorldQueryTarget: Sendable, ~Copyable {
     associatedtype Fetch
 
@@ -144,7 +142,9 @@ extension Component {
 @safe
 public struct RefFetch<T> {
     @usableFromInline
-    var journal: ComponentChangeJournal?
+    var context: TickContext?
+    @usableFromInline
+    var journal: ComponentChangeJournal? { context?.column?.journal }
     @usableFromInline
     var entityIDs: ContiguousArray<Entity.ID>?
     @usableFromInline
@@ -211,9 +211,7 @@ extension Ref: QueryTarget where T: Component {
             lastTick: lastTick,
             currentTick: currentTick
         )
-        if world.componentChanges.observes(state) {
-            fetch.journal = world.componentChanges
-        }
+        fetch.context = TickContext(observing: state, in: world)
         return fetch
     }
 
@@ -264,17 +262,15 @@ extension Ref: QueryTarget where T: Component {
         fetch: RefFetch<T>,
         at row: Int
     ) -> Ref<T>? {
-        let observedWrite = fetch.journal.flatMap { journal in
-            fetch.entityIDs.map { ObservedComponentWrite(journal: journal, entity: $0[row], component: state) }
-        }
         return unsafe Ref(
-            pointer: unsafe fetch.data?.baseAddress?.advanced(by: row),
+            pointer: fetch.data?.baseAddress?.advanced(by: row),
             changeTick: ChangeDetectionTick(
-                added: fetch.added?.baseAddress?.advanced(by: row).unsafeBox(),
-                change: fetch.change?.baseAddress?.advanced(by: row).unsafeBox(),
-                lastTick: fetch.lastTick,
-                currentTick: fetch.currentTick,
-                observedWrite: observedWrite
+                borrowing: fetch.added?.baseAddress?.advanced(by: row),
+                change: fetch.change?.baseAddress?.advanced(by: row),
+                last: fetch.lastTick,
+                current: fetch.currentTick,
+                context: fetch.context,
+                entity: fetch.entityIDs?[row] ?? 0
             )
         )
     }
@@ -382,4 +378,73 @@ extension Optional: QueryTarget where Wrapped: QueryTarget {
     }
 
     public static var _requiresEntity: Bool { Wrapped._requiresEntity }
+}
+
+@safe
+@usableFromInline
+struct LiveColumn<Value: Component> {
+    @usableFromInline let values: UnsafeMutablePointer<Value>
+    @usableFromInline let ticks: ChangeMutableTickSlices
+    @usableFromInline let last: Tick
+    @usableFromInline let current: Tick
+    @usableFromInline let context: TickContext?
+
+    @usableFromInline
+    init(_ world: World, _ chunk: borrowing Chunk, _ last: Tick, _ current: Tick) {
+        world.checkQueryWriter(Ref<Value>.self)
+        guard let values = unsafe chunk.getMutableComponentSlice(for: Value.self),
+              let ticks = chunk.getMutableComponentTicksSlice(for: Value.self) else {
+            preconditionFailure("Missing mutable column in a matched nonempty chunk")
+        }
+        unsafe self.values = values
+        self.ticks = ticks
+        self.last = last
+        self.current = current
+        self.context = TickContext(observing: Value.identifier, in: world)
+    }
+
+    @inlinable
+    @inline(__always)
+    func ref(at row: Int, id: @autoclosure () -> Entity.ID) -> Ref<Value> {
+        var result = ref(at: row)
+        if let context {
+            result.changeTick.context = context
+            result.changeTick.entity = id()
+        }
+        return result
+    }
+
+    @inlinable
+    @inline(__always)
+    func ref(at row: Int) -> Ref<Value> {
+        return unsafe Ref(
+            pointer: values.advanced(by: row),
+            changeTick: ChangeDetectionTick(
+                borrowing: ticks.added.advanced(by: row),
+                change: ticks.changed.advanced(by: row),
+                last: last,
+                current: current
+            )
+        )
+    }
+}
+
+extension LiveColumn {
+    // Keep the unobserved loop small enough for Swift to specialize the callback
+    // and promote its temporaries to the stack even in larger game systems.
+    @inline(never)
+    @inlinable
+    func forEach<Second: Component>(
+        with second: LiveColumn<Second>,
+        in storage: Archetypes,
+        index: Int,
+        chunk: Int,
+        _ operation: (Ref<Value>, Ref<Second>) throws -> Void
+    ) rethrows {
+        var row = 0
+        while row < storage.archetypes[index].chunks.chunks[chunk].count {
+            try operation(ref(at: row), second.ref(at: row))
+            row += 1
+        }
+    }
 }
