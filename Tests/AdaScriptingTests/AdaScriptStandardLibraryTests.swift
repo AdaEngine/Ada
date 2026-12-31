@@ -1,7 +1,7 @@
 @testable import AdaApp
 import AdaECS
 import AdaScriptCompilerCore
-import AdaScripting
+@testable import AdaScripting
 import AdaUtils
 import Testing
 
@@ -35,6 +35,8 @@ struct AdaScriptStandardLibraryTests {
                 func update(context) {
                     print("AdaScript", " standard library");
                     print("\(prefix)Ж", "z");
+                    put("Count=", 42);
+                    print();
                     put("");
                     assert(nanotime() > 0);
                     assert(Math.clamp(12, 0, 10) == 10);
@@ -77,6 +79,10 @@ struct AdaScriptStandardLibraryTests {
         let messages = RuntimeLogStore.shared.read(after: cursor).entries
         #expect(messages.contains { $0.label == "AdaScript" && $0.message == "AdaScript standard library" })
         #expect(messages.contains { $0.label == "AdaScript" && $0.message == prefix })
+        #expect(messages.contains { $0.label == "AdaScript" && $0.message == "Count=42" })
+        #expect(!messages.contains { $0.label == "AdaScript" && $0.message == "z" })
+        #expect(!AdaScriptStandardLibrary.communitySource.contains("System.print("))
+        #expect(!AdaScriptStandardLibrary.communitySource.contains("System.put("))
     }
 
     @Test("A failed assertion reports a VM diagnostic")

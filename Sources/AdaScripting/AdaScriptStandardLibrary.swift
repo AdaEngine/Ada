@@ -4,22 +4,18 @@ import Foundation
 enum AdaScriptStandardLibrary {
     static var communitySource: String {
         // These conveniences must not expose process control or block on stdin.
-        source.replacingOccurrences(of: "System.put(value);", with: "")
-            .replacingOccurrences(of: "System.print();", with: "")
+        source.replacingOccurrences(of: "System.put(_args.join());", with: "")
+            .replacingOccurrences(of: "System.print(_args.join());", with: "")
             .replacingOccurrences(of: "return System.input(removeTrailingNewline);", with: "return \"\";")
             .replacingOccurrences(of: "return System.nanotime();", with: "return 0;")
             .replacingOccurrences(of: "return System.exit(code);", with: "Fiber.abort(\"Process control is unavailable\");")
     }
     static let source = """
     extern var Identifiers;
-    // The VM's native print closure does not forward all arguments through apply().
-    func print() {
-        for (var value in _args) { System.put(value); }
-        System.print();
-    }
-    func put() {
-        for (var value in _args) { System.put(value); }
-    }
+    // A native call emits one log entry. Join the arguments before the host
+    // applies its UTF-8 byte limit while preserving print's trailing newline.
+    func print() { System.print(_args.join()); }
+    func put() { System.put(_args.join()); }
     func input(removeTrailingNewline = true) { return System.input(removeTrailingNewline); }
     func nanotime() { return System.nanotime(); }
     func exit(code = 0) { return System.exit(code); }
