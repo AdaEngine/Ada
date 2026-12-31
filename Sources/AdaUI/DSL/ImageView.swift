@@ -71,10 +71,54 @@ extension Image {
 }
 
 final class ImageViewNode: ViewNode {
-    /// The texture.
-    private(set) var texture: Texture2D
-    private var slices: [(column: Int, row: Int, texture: Texture2D)]
-    private var sliceGrid: ImageSliceGrid?
+    // Reconciliation constructs temporary nodes. Delay the upload until a
+    // texture is actually needed and keep the live node's existing backing.
+    private final class Backing {
+        let image: Image
+        let capInsets: ImageCapInsets?
+        lazy var prepared = PreparedImage(image: image, capInsets: capInsets)
+
+        init(image: Image, capInsets: ImageCapInsets?) {
+            self.image = image
+            self.capInsets = capInsets
+        }
+
+        func matches(_ other: Backing) -> Bool {
+            // Imported textures may supply different mip levels for equal base pixels.
+            capInsets == other.capInsets && image.importedTextureData == nil && other.image.importedTextureData == nil
+                && image.assetMetaInfo?.assetId == other.image.assetMetaInfo?.assetId
+                && image.width == other.image.width && image.height == other.image.height
+                && image.format == other.image.format && image.samplerDescription == other.image.samplerDescription
+                && image.data == other.image.data
+        }
+    }
+
+    private struct PreparedImage {
+        let texture: Texture2D
+        let slices: [(column: Int, row: Int, texture: Texture2D)]
+        let sliceGrid: ImageSliceGrid?
+
+        init(image: Image, capInsets: ImageCapInsets?) {
+            guard let capInsets, capInsets != .init(0) else {
+                texture = Texture2D(image: image)
+                sliceGrid = nil
+                slices = []
+                return
+            }
+            let atlas = TextureAtlas(from: image, size: SizeInt(width: image.width, height: image.height))
+            let grid = ImageSliceGrid(width: image.width, height: image.height, insets: capInsets)
+            texture = atlas
+            sliceGrid = grid
+            slices = (0..<3).flatMap { row in
+                (0..<3).compactMap { column in
+                    atlas.textureSlice(in: grid.sourceRect(column: column, row: row)).map { (column, row, $0 as Texture2D) }
+                }
+            }
+        }
+    }
+
+    private var backing: Backing
+    var texture: Texture2D { backing.prepared.texture }
     /// A Boolean value indicating whether the image view is resizable.
     private(set) var isResizable: Bool
     /// The render mode.
@@ -90,23 +134,7 @@ final class ImageViewNode: ViewNode {
         capInsets: ImageCapInsets? = nil,
         content: Content
     ) {
-        if let capInsets, capInsets != .init(0) {
-            let atlas = TextureAtlas(from: image, size: SizeInt(width: image.width, height: image.height))
-            let grid = ImageSliceGrid(width: image.width, height: image.height, insets: capInsets)
-            self.texture = atlas
-            self.sliceGrid = grid
-            self.slices = (0..<3)
-                .flatMap { row in
-                    (0..<3)
-                        .compactMap { column in
-                            atlas.textureSlice(in: grid.sourceRect(column: column, row: row)).map { (column, row, $0 as Texture2D) }
-                        }
-                }
-        } else {
-            self.texture = Texture2D(image: image)
-            self.sliceGrid = nil
-            self.slices = []
-        }
+        backing = Backing(image: image, capInsets: capInsets)
         self.tintColor = tintColor
         self.renderMode = renderMode
         self.isResizable = isResizable
@@ -120,9 +148,9 @@ final class ImageViewNode: ViewNode {
         }
 
         super.update(from: otherNode)
-        texture = otherNode.texture
-        slices = otherNode.slices
-        sliceGrid = otherNode.sliceGrid
+        if !backing.matches(otherNode.backing) {
+            backing = otherNode.backing
+        }
         isResizable = otherNode.isResizable
         renderMode = otherNode.renderMode
         tintColor = otherNode.tintColor
@@ -141,8 +169,8 @@ final class ImageViewNode: ViewNode {
 
     override func draw(with context: UIGraphicsContext) {
         let tintColor = renderMode == .original ? .white : tintColor ?? .white
-        if let grid = sliceGrid {
-            for slice in slices {
+        if let grid = backing.prepared.sliceGrid {
+            for slice in backing.prepared.slices {
                 let rect = grid.destinationRect(column: slice.column, row: slice.row, frame: frame)
                 if rect.size.width > 0, rect.size.height > 0 {
                     context.drawRect(rect, texture: slice.texture, color: tintColor)

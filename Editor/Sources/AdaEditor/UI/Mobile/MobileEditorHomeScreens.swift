@@ -1,4 +1,5 @@
 @_spi(AdaEngine) import AdaEngine
+@_spi(Internal) import AdaUI
 import Foundation
 #if canImport(UIKit)
 import UIKit
@@ -15,8 +16,8 @@ struct MobileEditorProjectsScreen: View {
 
     var body: some View {
         let matches = MobileEditorProject.library(projects, matching: searching ? query : "")
-        GeometryReader { geometry in
-            let columns = max(1, Int((geometry.size.width - 22) / 160))
+        GeometryReader(projecting: { $0 }) { size in
+            let columns = max(1, Int((size.width - 22) / 160))
             MobileEditorPageScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     if searching {
@@ -31,7 +32,7 @@ struct MobileEditorProjectsScreen: View {
                         }
                     }
                     if let featured = matches.first {
-                        featuredCard(featured, height: min(320, max(180, geometry.size.height * 0.39)))
+                        featuredCard(featured, height: min(320, max(180, size.height * 0.39)))
                         Grid(columns: columns, horizontalSpacing: 14, verticalSpacing: 20) {
                             ForEach(Array(matches.dropFirst())) { project in
                                 projectCard(project)

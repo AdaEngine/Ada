@@ -52,7 +52,6 @@ private struct MobileEditorPlaySession {
 
 struct MobileEditorRootView: View {
     @Environment(\.theme) private var theme
-    @Environment(\.navigationBarControlsAxis) private var navigationBarControlsAxis
     @State private var navigationPath: NavigationPath = NavigationPath()
     @State private var projects: [MobileEditorProject] = MobileAdaScriptProjectService.loadProjects()
     @State private var workspaceTab: MobileEditorWorkspaceTab = .build
@@ -114,12 +113,6 @@ struct MobileEditorRootView: View {
     init(notificationProjectID: UUID? = nil, onClose: (() -> Void)? = nil) {
         self.notificationProjectID = notificationProjectID
         self.onClose = onClose
-    }
-
-    private var navigationControlsLayout: AnyLayout {
-        navigationBarControlsAxis == .vertical
-            ? AnyLayout(VStackLayout(spacing: 8))
-            : AnyLayout(HStackLayout(spacing: 8))
     }
 
     private var homeContent: some View {
@@ -343,7 +336,7 @@ struct MobileEditorRootView: View {
                     }
                 }
                 .navigationBarTrailingItems {
-                    navigationControlsLayout {
+                    MobileEditorNavigationControls { _ in
                         Button { isSearchingProjects.toggle() } label: {
                             Text(isSearchingProjects ? "\u{E5CD}" : "\u{E8B6}")
                                 .font(AdaEditorMaterialSymbolFont.font(size: 23))
@@ -542,8 +535,8 @@ struct MobileEditorRootView: View {
     }
 
     private func workspaceControls(for id: UUID) -> some View {
-        navigationControlsLayout {
-            if navigationBarControlsAxis == .vertical {
+        MobileEditorNavigationControls { axis in
+            if axis == .vertical {
                 creditsBadge
             }
             if runningProjectID == id, !isVoicePresented {
@@ -573,7 +566,7 @@ struct MobileEditorRootView: View {
             if !isPromptPresented, !isVoicePresented {
                 MobileEditorLocalDestination(compact: true)
             }
-            if navigationBarControlsAxis == .vertical, !isPromptPresented, !isVoicePresented {
+            if axis == .vertical, !isPromptPresented, !isVoicePresented {
                 Button {
                     requestPlay(for: id)
                 } label: {

@@ -5,6 +5,57 @@
 
     @Suite("Studio built-in shader linking")
     struct BuiltinShaderLinkTests {
+        @Test func installedPackageReusesSnapshotsButWritableNeighborsReload() throws {
+            let manager = FileManager.default
+            let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? manager.removeItem(at: root) }
+            let installed = root.appendingPathComponent("Studio.app", isDirectory: true)
+            let writable = root.appendingPathComponent("Studio.app-data", isDirectory: true)
+            let alias = installed.appendingPathComponent("External", isDirectory: true)
+            let bundleAlias = root.appendingPathComponent("Mounted.app", isDirectory: true)
+            for directory in [installed, writable] {
+                try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+                try """
+                import package::color::tint;
+                @fragment fn shade() -> @location(0) vec4f {
+                    @if(bright) return tint() * 2.0;
+                    @else return tint();
+                }
+                """.write(to: directory.appendingPathComponent("entry.wesl"), atomically: true, encoding: .utf8)
+                try "fn tint() -> vec4f { return vec4f(0.25); }"
+                    .write(to: directory.appendingPathComponent("color.wesl"), atomically: true, encoding: .utf8)
+            }
+            try manager.createSymbolicLink(at: alias, withDestinationURL: writable)
+            // On device, Bundle.main uses /private/var while SwiftPM resource
+            // bundles use the canonical /var spelling for that same bundle.
+            try manager.createSymbolicLink(at: bundleAlias, withDestinationURL: installed)
+            let cache = BuiltinShaderCache(immutableBundleRoot: bundleAlias)
+            func source(_ directory: URL, defines: [String] = []) throws -> String {
+                let url = directory.appendingPathComponent("entry.wesl")
+                return try cache.linkedSource(at: url, defines: defines) { file, features in
+                    try ShaderModule.linkedSource(from: file, features: features)
+                }.wgsl
+            }
+
+            let resources = installed.resolvingSymlinksInPath().standardizedFileURL
+            let original = try source(resources)
+            let bright = try source(bundleAlias, defines: ["bright"])
+            #expect(original != bright)
+            #expect(try source(writable) == original)
+            #expect(try source(alias) == original)
+
+            // A changed import makes a second filesystem traversal observable. Only the
+            // simulated installed package may rely on its process-lifetime snapshot.
+            for directory in [installed, writable] {
+                try "fn tint() -> vec4f { return vec4f(0.75); }"
+                    .write(to: directory.appendingPathComponent("color.wesl"), atomically: true, encoding: .utf8)
+            }
+            #expect(try source(resources) == original, "A new scene must reuse immutable shader inputs")
+            #expect(try source(bundleAlias, defines: ["bright", "bright"]) == bright)
+            #expect(try source(writable).contains("0.75"))
+            #expect(try source(alias).contains("0.75"))
+        }
+
         @Test func reusesExactActiveInputsAcrossWorlds() throws {
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

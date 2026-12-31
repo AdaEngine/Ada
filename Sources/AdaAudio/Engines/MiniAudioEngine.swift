@@ -32,7 +32,14 @@ struct MiniAudioEngine: AudioEngine, @unchecked Sendable {
     let mixer: MiniAudioMixer
 
     init(headless: Bool = false) throws {
-        let storage = unsafe try MiniAudioStorage(headless: headless)
+        unsafe try self.init(storage: MiniAudioStorage(headless: headless))
+    }
+
+    init(output: Self) throws {
+        unsafe try self.init(storage: MiniAudioStorage(host: output.engine))
+    }
+
+    private init(storage: MiniAudioStorage) throws {
         engine = storage
         mixer = unsafe try MiniAudioMixer(owner: storage)
     }

@@ -292,10 +292,10 @@ extension EnvironmentValues {
         guard tabViewPosition == .automatic else {
             return tabViewPosition
         }
-        guard userInterfaceIdiom == .phone, max(displaySafeAreaInsets.leading, displaySafeAreaInsets.trailing) >= 60 else {
+        guard let edge = automaticSideControlEdge else {
             return .bottom
         }
-        return displaySafeAreaInsets.leading > displaySafeAreaInsets.trailing ? .left : .right
+        return edge == .leading ? .left : .right
     }
 
     var tabLabelStyle: TabLabelStyle {

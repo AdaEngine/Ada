@@ -1,4 +1,5 @@
 @_spi(AdaEngine) import AdaEngine
+@_spi(Internal) import AdaUI
 import Foundation
 
 /// A document's viewport is a sibling of the tab content, so changing panels keeps the camera.
@@ -45,8 +46,7 @@ struct MobileEditorSceneEditor: View {
     var body: some View {
         VStack(spacing: 6) {
             if let model = workspace.workbench, let scene = model.activeSceneDocument, let root = workspace.directory {
-                GeometryReader { geometry in
-                    let tabWidth = max(44, (geometry.size.width - 80) / 2)
+                GeometryReader(projecting: { max(44, ($0.width - 80) / 2) }) { tabWidth in
                     HStack(spacing: 8) {
                         HStack(spacing: 2) {
                             section("Scene", properties: false, width: tabWidth)

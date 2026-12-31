@@ -5,7 +5,6 @@
 //  Created by Vladislav Prusakov on 29.03.2026.
 //
 
-import AdaInput
 import AdaUtils
 import Math
 
@@ -90,21 +89,16 @@ private struct IgnoresSafeAreaModifier<Content: View>: ViewModifier, ViewNodeBui
 
 // MARK: - IgnoresSafeAreaNode
 
-private final class IgnoresSafeAreaNode: ViewNode {
+private final class IgnoresSafeAreaNode: ViewModifierNode {
     let edges: Edge.Set
-    var contentNode: ViewNode
     private var originalInsets = EdgeInsets()
 
     init<V: View>(edges: Edge.Set, contentNode: ViewNode, content: V, inputs: _ViewInputs) {
         self.edges = edges
-        self.contentNode = contentNode
-        super.init(content: content)
-        self.contentNode.parent = self
+        super.init(contentNode: contentNode, content: content)
+        // Keep ordinary modifier traversal for input, inspection and lifecycle.
+        // Only placement and inherited insets differ.
         self.updateEnvironment(inputs.environment)
-    }
-
-    override func sizeThatFits(_ proposal: ProposedViewSize) -> Size {
-        contentNode.sizeThatFits(proposal)
     }
 
     override func performLayout() {
@@ -140,51 +134,6 @@ private final class IgnoresSafeAreaNode: ViewNode {
             env.safeAreaInsets.trailing = 0
         }
 
-        let prevVersion = self.environment.version
         super.updateEnvironment(env)
-        guard self.environment.version != prevVersion else {
-            return
-        }
-        contentNode.updateEnvironment(self.environment)
-    }
-
-    override func draw(with context: UIGraphicsContext) {
-        var ctx = context
-        ctx.environment = environment
-        ctx.translateBy(x: frame.origin.x, y: -frame.origin.y)
-        contentNode.draw(with: ctx)
-    }
-
-    override func hitTest(_ point: Point, with event: any InputEvent) -> ViewNode? {
-        let newPoint = contentNode.convert(point, from: self)
-        return contentNode.hitTest(newPoint, with: event)
-    }
-
-    override func point(inside point: Point, with event: any InputEvent) -> Bool {
-        if super.point(inside: point, with: event) {
-            return true
-        }
-        return contentNode.point(inside: contentNode.convert(point, from: self), with: event)
-    }
-
-    override func update(_ deltaTime: TimeInterval) {
-        guard contentNode.updatingSubtreeCount > 0 else {
-            return
-        }
-        contentNode.update(deltaTime)
-    }
-
-    override func updateViewOwner(_ owner: ViewOwner) {
-        super.updateViewOwner(owner)
-        contentNode.updateViewOwner(owner)
-    }
-
-    override func update(from newNode: ViewNode) {
-        super.update(from: newNode)
-        guard let other = newNode as? IgnoresSafeAreaNode else {
-            return
-        }
-        contentNode.update(from: other.contentNode)
-        contentNode.parent = self
     }
 }

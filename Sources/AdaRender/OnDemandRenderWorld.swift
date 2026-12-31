@@ -24,7 +24,7 @@ package struct RenderFrameWork: Resource {
     }
 }
 
-#if os(macOS) && SAGA_METAL && canImport(SAGACompiler)
+#if (os(macOS) || os(iOS)) && SAGA_METAL && canImport(SAGACompiler)
     /// Accessed at the extraction boundary, after the preceding render update has joined.
     final class OnDemandRenderWorld {
         private let cameras = Query<Entity, Ref<Camera>>()

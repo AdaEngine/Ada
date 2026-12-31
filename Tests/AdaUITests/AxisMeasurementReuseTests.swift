@@ -5,6 +5,49 @@ import Testing
 @MainActor
 @Suite("Stack measurements during divider motion")
 struct AxisMeasurementReuseTests {
+    @Test("Repeated invalidations coalesce without skipping a cleaned or newly attached ancestor")
+    func repeatedMutationsOfAnEmbeddedControl() {
+        let leaf = CountingModifierLeaf(content: EmptyView())
+        var root: ViewNode = leaf
+        for _ in 0..<48 {
+            root = ViewModifierNode(contentNode: root, content: EmptyView())
+        }
+        let owner = UIContainerView(rootView: EmptyView())
+        root.updateViewOwner(owner)
+        let previouslyEnabled = UILayoutDebugCounters.isEnabled
+        UILayoutDebugCounters.isEnabled = true
+        UILayoutDebugCounters.reset()
+        defer {
+            UILayoutDebugCounters.reset()
+            UILayoutDebugCounters.isEnabled = previouslyEnabled
+            withExtendedLifetime(owner) {}
+        }
+
+        root.markLayoutClean()
+        leaf.markNeedsLayout()
+        #expect(root.needsLayoutPass)
+        for _ in 0..<32 {
+            leaf.markNeedsLayout()
+        }
+        #expect(UILayoutDebugCounters.snapshot.layoutInvalidations <= 81, "Already dirty ancestors should be visited only once")
+        let measurement = ViewNode.nextMeasurementStamp()
+        leaf.markNeedsLayout()
+        #expect(root.layoutMutationStamp >= measurement)
+
+        root.markLayoutClean()
+        ViewNode.withSuppressedLayoutPropagation { leaf.markNeedsLayout() }
+        #expect(!root.needsLayoutPass)
+        leaf.markNeedsLayout()
+        #expect(root.needsLayoutPass)
+
+        let newRoot = ViewModifierNode(contentNode: root, content: EmptyView())
+        newRoot.markLayoutClean()
+        leaf.markNeedsLayout(propagateToParent: false)
+        #expect(!newRoot.needsLayoutPass)
+        leaf.markNeedsLayout()
+        #expect(newRoot.needsLayoutPass)
+    }
+
     @Test("Transparent modifiers do not forward measurements for a replaced child")
     func modifierReplacement() throws {
         let tester = ViewTester { EmptyView() }

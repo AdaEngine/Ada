@@ -77,7 +77,7 @@ public final class RenderEngine: RenderBackend, Sendable {
     let fallbackTextures = Mutex<[Texture2D.Fallback: Texture2D]>([:])
 
     var supportsDeferredWindowFrames: Bool {
-        #if os(macOS) && SAGA_METAL && canImport(SAGACompiler)
+        #if (os(macOS) || os(iOS)) && SAGA_METAL && canImport(SAGACompiler)
         renderBackend is SAGAMetalRenderBackend
         #else
         false

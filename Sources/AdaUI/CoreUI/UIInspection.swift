@@ -589,6 +589,11 @@ extension ViewNode {
         if let cover = self as? FullScreenCoverNode {
             return cover.inspectionChildNodes
         }
+        // A custom tab bar embeds the active destination through a content
+        // proxy. Follow the input path once and leave cached tabs out.
+        if let presentation = self as? any PresentationInputProviding {
+            return presentation.inputContentNodes
+        }
         if let container = self as? ViewContainerNode {
             return container.nodes
         }

@@ -11,6 +11,24 @@ import Testing
 
 struct SAGAWindowBackbufferTests {
     @Test
+    func aFastDisplayLinkCannotQueueAThirdPendingFrame() async throws {
+        let (window, backend) = try makeWindow()
+        let first = try #require(window.acquireDrawable())
+        try first.present()
+        try await backend.started.wait(timeout: .seconds(2))
+        let second = try #require(window.acquireDrawable())
+        #expect(first.texture !== second.texture)
+        try second.present()
+        for _ in 0..<120 {
+            #expect(window.acquireDrawable() == nil)
+        }
+        await backend.release.finish(.success(()))
+        await window.context.queue.drain()
+        #expect(backend.presented.count == 2)
+        #expect(window.acquireDrawable() != nil)
+    }
+
+    @Test
     func queuesOutOfOrderRequestsInFIFOAndReusesTheLatestColor() async throws {
         let (window, backend) = try makeWindow()
         let first = try #require(window.acquireDrawable())

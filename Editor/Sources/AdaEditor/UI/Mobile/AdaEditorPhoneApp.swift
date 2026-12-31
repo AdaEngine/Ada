@@ -1,5 +1,6 @@
+@_spi(AdaEngine) import AdaEngine
+
 #if os(iOS) || os(Android)
-    @_spi(AdaEngine) import AdaEngine
     import Foundation
     #if DEBUG && !os(Android) && canImport(AdaMCPPlugin)
         import AdaMCPPlugin
@@ -36,10 +37,19 @@
             #endif
         }
     }
-
-    private struct MobileEditorFramePacingPlugin: Plugin {
-        func setup(in app: borrowing AppWorlds) {
-            app.insertResource(ApplicationFramePacing.adaptiveUI())
-        }
-    }
 #endif
+
+struct MobileEditorFramePacingPlugin: Plugin {
+    static let target = 120
+
+    func setup(in app: borrowing AppWorlds) {
+        var pacing = ApplicationFramePacing.adaptiveUI()
+        #if !os(Android)
+        // Request the full interactive rate. Display, idle and thermal limits
+        // still clamp both ends of the range when UIKit resolves it.
+        pacing.maximumFramesPerSecond = Self.target
+        pacing.minimumFramesPerSecond = Self.target
+        #endif
+        app.insertResource(pacing)
+    }
+}

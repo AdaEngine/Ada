@@ -158,6 +158,7 @@ class ViewNode: Identifiable {
             if updatingNodes != 0 {
                 _parent?.adjustUpdatingSubtreeCount(by: -updatingNodes)
             }
+            invalidatePropagatedPath()
             _parent = newValue
             if updatingNodes != 0 {
                 newValue?.adjustUpdatingSubtreeCount(by: updatingNodes)
@@ -256,6 +257,10 @@ class ViewNode: Identifiable {
     private(set) var layoutProperties = LayoutProperties()
     private var isPerformingAnimatedLayout = false
     private(set) var needsLayoutPass = true
+    // A dirty node may have been marked locally or kept under a clean
+    // ancestor. Only reuse a path that we actually walked to the root.
+    private static var propagationGeneration: UInt64 = 1
+    private var propagatedGeneration: UInt64 = 0
     private var inspectionRedrawRevision: UInt64 = 0
     /// Advances whenever a node caches a measurement, so a later mutation stamp is never older than it.
     private static var measurementClock: UInt64 = 0
@@ -718,23 +723,32 @@ class ViewNode: Identifiable {
     }
 
     func markNeedsLayout(propagateToParent: Bool = true) {
-        UILayoutDebugCounters.recordLayoutInvalidation()
-        stampLayoutMutation()
         let shouldPropagate = propagateToParent && Self.suppressedLayoutPropagationDepth == 0
-        guard !needsLayoutPass else {
-            if shouldPropagate {
-                parent?.markNeedsLayout()
+        var node: ViewNode? = self
+        while let current = node {
+            UILayoutDebugCounters.recordLayoutInvalidation()
+            // A measurement may have been cached while this path was dirty.
+            current.stampLayoutMutation()
+            current.needsLayoutPass = true
+            guard shouldPropagate else {
+                return
             }
-            return
+            if current.propagatedGeneration == Self.propagationGeneration, current.owner != nil {
+                return
+            }
+            current.propagatedGeneration = Self.propagationGeneration
+            node = current.parent
         }
+    }
 
-        needsLayoutPass = true
-        if shouldPropagate {
-            parent?.markNeedsLayout()
+    private func invalidatePropagatedPath() {
+        if propagatedGeneration == Self.propagationGeneration {
+            Self.propagationGeneration &+= 1
         }
     }
 
     func markLayoutClean() {
+        invalidatePropagatedPath()
         needsLayoutPass = false
     }
 

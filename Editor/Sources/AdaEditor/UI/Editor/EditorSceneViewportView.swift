@@ -677,13 +677,22 @@ struct EditorSceneViewportView: View {
         let cacheEditShadows = !isPlayingThisDocument && !isAssetPreview
         app.addPlugin(cacheEditShadows ? core3D.cachingStudioEditShadows() : core3D)
         if !isPlayingThisDocument { app.addPlugin(ScenePanelPlugin(interactive: false)) }
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(iOS)
         if cacheEditShadows && sessionViewer == nil {
+            #if os(iOS)
+            let isPhoneWorkspace = mobileWorkspace != nil
+            #endif
             app.main.insertResource(SceneViewQualitySource { [weak model = viewportModel, loading = $isLoadingScene] in
                 guard model?.displayMode == .threeD, !loading.wrappedValue else {
                     return nil
                 }
+                #if os(iOS)
+                // Only camera navigation adapts to completed frame times. Stopping
+                // restores full resolution and the authored player is unaffected.
+                return isPhoneWorkspace ? SceneViewQuality(mode: .auto, target: MobileEditorFramePacingPlugin.target) : nil
+                #else
                 return EditorSettingsWindowViewModel.appliedQuality
+                #endif
             })
         }
         #endif

@@ -53,11 +53,21 @@ public final class AudioServer: Resource {
     }
 
     @MainActor
-    static func serverForPlugin(isolatedOutput: Bool) throws -> AudioServer {
+    static func serverForPlugin(isolatedOutput: Bool, sharingOutputOf host: AudioServer? = nil) throws -> AudioServer {
         if let offlineServer {
             return offlineServer
         }
         if isolatedOutput {
+            #if os(iOS)
+            // Studio already owns the foreground audio device. Reopening its
+            // Core Audio session blocks both Play and teardown of the old game.
+            let output: AudioServer? = host ?? shared
+            #else
+            let output = host
+            #endif
+            if let engine = output?.engine as? MiniAudioEngine {
+                return AudioServer(engine: try MiniAudioEngine(output: engine), isIsolatedOutput: true)
+            }
             return AudioServer(engine: try makeEngine(), isIsolatedOutput: true)
         }
         try initialize()

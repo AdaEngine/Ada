@@ -242,7 +242,7 @@ struct EditorAdaScriptProjectRuntimeView: View {
     ) {
         switch pluginID {
         case .audio:
-            #if os(Windows) || os(macOS) || os(Linux)
+            #if os(Windows) || os(macOS) || os(Linux) || os(iOS)
                 app.addPlugin(artifact.plugins.audioPlugin(isolatedOutput: controls != nil))
             #else
                 app.addPlugin(artifact.plugins.audioPlugin())

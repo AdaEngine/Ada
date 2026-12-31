@@ -177,7 +177,7 @@ struct RenderWorldExctractor: FrameDeferringWorldExtractor {
             Self.advanceClock(from: main, to: subworld.main)
             return false
         }
-        #if os(macOS) && SAGA_METAL && canImport(SAGACompiler)
+        #if (os(macOS) || os(iOS)) && SAGA_METAL && canImport(SAGACompiler)
         return OnDemandRenderWorld.needsUpdate(from: main, to: subworld)
         #else
         return true
@@ -257,7 +257,7 @@ public final class WindowSurfaces: Resource, @unchecked Sendable {
     public var windows: SparseSet<WindowRef, WindowSurface>
     var pendingFrameRequests = PendingWindowFrameRequests()
     var automaticFrameRequests: WindowFrameRequests?
-    #if os(macOS) && SAGA_METAL && canImport(SAGACompiler)
+    #if (os(macOS) || os(iOS)) && SAGA_METAL && canImport(SAGACompiler)
     let onDemand = OnDemandRenderWorld()
     #endif
     let allowsWindowRendering: Bool
@@ -297,7 +297,7 @@ public func CreateWindowSurfaces(
     do {
         let renderWindows = try await renderInstance.renderEngine.getRenderWindows()
         surfaces.wrappedValue.pendingFrameRequests.retainWindows(renderWindows.windows.values.lazy.map { $0.0 })
-        #if os(macOS) && SAGA_METAL && canImport(SAGACompiler)
+        #if (os(macOS) || os(iOS)) && SAGA_METAL && canImport(SAGACompiler)
             let allowed = surfaces.wrappedValue.allowedWindowIDs
             let hasOneWindow = renderWindows.windows.values.lazy.filter { allowed?.contains($0.0) != false }.prefix(2).count == 1
             let primary = primaryWindow.wrappedValue?.windowId
@@ -347,7 +347,7 @@ public func CreateWindowSurfaces(
                     .windowId(windowId)
                 }
             let drawable: (any Drawable)?
-            #if os(macOS) && SAGA_METAL && canImport(SAGACompiler)
+            #if (os(macOS) || os(iOS)) && SAGA_METAL && canImport(SAGACompiler)
                 if let swapchain = swapchain as? SAGASwapchain {
                     // Draws that load the last frame must reuse its attachment.
                     let preservingColor = !fullWindowWriters.contains(windowId) || historyReaders.contains(windowId)

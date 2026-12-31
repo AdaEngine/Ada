@@ -38,8 +38,8 @@ public final class RuntimeWGSLMaterial: Material, @unchecked Sendable {
     override public func collectDefines(for _: VertexDescriptor, keys _: Set<String>) -> [ShaderDefine] { [] }
 
     override public func makeShaderModule(defines _: [ShaderDefine]) throws -> ShaderModule {
-        if let module {
-            return module
+        if let cached = lock.withLock({ module }) {
+            return cached
         }
         guard unsafe RenderEngine.shared.type.consumesWGSL else {
             throw RuntimeMaterialError.wgslRendererRequired
@@ -66,9 +66,15 @@ public final class RuntimeWGSLMaterial: Material, @unchecked Sendable {
         try vertex.compile()
         try fragment.compile()
         // The engine owns the view UBO. Only material-owned bindings belong in MaterialStorage.
-        let module = ShaderModule(shaders: [.vertex: vertex, .fragment: fragment], reflectionData: reflection)
-        self.module = module
-        return module
+        let compiled = ShaderModule(shaders: [.vertex: vertex, .fragment: fragment], reflectionData: reflection)
+        // Callers can also request a module independently of pipeline creation.
+        return lock.withLock {
+            if let module {
+                return module
+            }
+            module = compiled
+            return compiled
+        }
     }
 
     override public func configureRenderPipeline(for vertexDescriptor: VertexDescriptor, keys _: Set<String>, shaderModule: ShaderModule) -> RenderPipelineDescriptor? {

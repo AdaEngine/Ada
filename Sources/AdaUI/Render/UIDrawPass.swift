@@ -557,7 +557,7 @@ public struct UIDrawPass: DrawPass {
         for batch in uiDrawData.shaderEffectBatches {
             guard
                 let pipeline = batch.material.getOrCreateUIShaderEffectPipeline(device: renderDevice),
-                let materialData = unsafe MaterialStorage.shared.getMaterialData(for: batch.material)
+                let materialData = batch.material.renderBindings()
             else {
                 continue
             }
@@ -579,7 +579,7 @@ public struct UIDrawPass: DrawPass {
 
     private func setMaterialResourceSets(
         renderEncoder: RenderCommandEncoder,
-        materialData: MaterialStorageData
+        materialData: Material.Bindings
     ) {
         for (groupIndex, descriptorSet) in materialData.reflectionData.descriptorSets.enumerated() {
             var bindings: [RenderResourceSet.Binding] = []
