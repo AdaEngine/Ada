@@ -2,21 +2,20 @@ import Foundation
 
 /// AdaScript conveniences installed in every runtime before authored sources.
 enum AdaScriptStandardLibrary {
+    private static let printBody = #"System.print(_args.join(""));"#
+
     static var communitySource: String {
         // These conveniences must not expose process control or block on stdin.
         source.replacingOccurrences(of: "System.put(value);", with: "")
-            .replacingOccurrences(of: "System.print();", with: "")
+            .replacingOccurrences(of: printBody, with: "")
             .replacingOccurrences(of: "return System.input(removeTrailingNewline);", with: "return \"\";")
             .replacingOccurrences(of: "return System.nanotime();", with: "return 0;")
             .replacingOccurrences(of: "return System.exit(code);", with: "Fiber.abort(\"Process control is unavailable\");")
     }
     static let source = """
     extern var Identifiers;
-    // The VM's native print closure does not forward all arguments through apply().
-    func print() {
-        for (var value in _args) { System.put(value); }
-        System.print();
-    }
+    // Forward a single message so the VM applies one UTF-8 byte limit per call.
+    func print() { \(printBody) }
     func put() {
         for (var value in _args) { System.put(value); }
     }

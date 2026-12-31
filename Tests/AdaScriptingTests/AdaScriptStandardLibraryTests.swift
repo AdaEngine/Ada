@@ -35,7 +35,9 @@ struct AdaScriptStandardLibraryTests {
                 func update(context) {
                     print("AdaScript", " standard library");
                     print("\(prefix)Ж", "z");
-                    put("");
+                    print("total=", 3);
+                    print();
+                    put("tail");
                     assert(nanotime() > 0);
                     assert(Math.clamp(12, 0, 10) == 10);
                     assert(Math.clamp(-2, 0, 10) == 0);
@@ -75,8 +77,38 @@ struct AdaScriptStandardLibraryTests {
         await world.runScheduler(.update)
         #expect(plugin.diagnostics.isEmpty)
         let messages = RuntimeLogStore.shared.read(after: cursor).entries
-        #expect(messages.contains { $0.label == "AdaScript" && $0.message == "AdaScript standard library" })
-        #expect(messages.contains { $0.label == "AdaScript" && $0.message == prefix })
+            .filter { $0.label == "AdaScript" }.map(\.message)
+        #expect(messages.first == "AdaScript standard library")
+        #expect(messages.dropFirst().first == prefix)
+        #expect(messages.suffix(2) == ["total=3", "tail"])
+        #expect(messages.count == 4)
+    }
+
+    @Test("Community scripts cannot forward console output")
+    @MainActor
+    func communityOutput() async throws {
+        let source = """
+        @system(id: "standard.quiet")
+        class QuietSystem {
+            func update(context) {
+                print("quiet", 3);
+                put("silent");
+            }
+        }
+        """
+        let plugin = try AdaScriptPlugin(
+            sources: [.init(path: "Main.ada", source: source)],
+            name: "RestrictedOutput",
+            communityPolicy: .init()
+        )
+        let world = World(name: "Community output")
+        RuntimeLogStore.shared.setEnabled(true)
+        let cursor = RuntimeLogStore.shared.read(after: Int.max, limit: 1).nextCursor
+        plugin.setup(in: AppWorlds(main: world))
+        await world.runScheduler(.update)
+        #expect(plugin.diagnostics.isEmpty)
+        let entries = RuntimeLogStore.shared.read(after: cursor).entries
+        #expect(!entries.contains { $0.label == "AdaScript" })
     }
 
     @Test("A failed assertion reports a VM diagnostic")
