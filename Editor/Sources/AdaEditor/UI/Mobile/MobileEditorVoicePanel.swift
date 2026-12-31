@@ -1,6 +1,9 @@
 #if os(iOS) || os(Android)
 @_spi(AdaEngine) import AdaEngine
 import Foundation
+#if os(iOS) && canImport(CTinyASR)
+@_spi(Internal) import AdaUI
+#endif
 
 struct MobileEditorVoicePanel: View {
     @Environment(\.theme) private var theme
@@ -14,10 +17,30 @@ struct MobileEditorVoicePanel: View {
     let isAgentRunning: Bool
     let agentStatus: String?
     let agentActivity: EditorAgentActivityState
+    var draftID: () -> String = { "" }
     let submit: () -> Bool
     let openKeyboard: () -> Void
 
+    #if os(iOS) && canImport(CTinyASR)
+    @Environment(\.viewProxy) private var viewProxy
+    @State private var input = MobileEditorVoiceInput.shared
+    private var pad: Bool { MobileEditorVoiceInput.isPad }
+    private var isCapturing: Bool { voice.dictation.isStarting || voice.dictation.isRecording || voice.dictation.isFinishing }
+    private var canStart: Bool { !pad || input.useApple || (input.ready && input.percent == nil && !input.checking) }
+    private var preview: String { voice.dictation.partialText }
+    #else
+    private var pad: Bool { false }
     private var isCapturing: Bool { voice.dictation.isStarting || voice.dictation.isRecording }
+    private var canStart: Bool { true }
+    private var preview: String { "" }
+    #endif
+
+    private var transcript: String {
+        if !preview.isEmpty {
+            return text.isEmpty ? preview : text + " " + preview
+        }
+        return text.isEmpty ? submittedText ?? "" : text
+    }
 
     private var activity: MobileVoiceOrbActivity {
         if voice.isSpeaking {
@@ -30,6 +53,25 @@ struct MobileEditorVoicePanel: View {
     }
 
     private var status: String {
+        #if os(iOS) && canImport(CTinyASR)
+        if pad {
+            if voice.dictation.isFinishing {
+                return "Microphone off. Finishing dictation…"
+            }
+            if input.percent != nil {
+                return "The microphone is off."
+            }
+            if !input.useApple && input.checking {
+                return "Checking offline models…"
+            }
+            if !input.useApple && !input.ready {
+                return "Download the offline model"
+            }
+            if !input.useApple && voice.dictation.isRecording {
+                return "Listening · Offline"
+            }
+        }
+        #endif
         if voice.isSpeaking {
             return "Ada is speaking…"
         }
@@ -60,6 +102,9 @@ struct MobileEditorVoicePanel: View {
                         dismiss()
                     }
                 }
+                #if os(iOS) && canImport(CTinyASR)
+                if pad { voiceSettings(narrow: geometry.size.width < 460) }
+                #endif
                 ZStack {
                     VStack(spacing: 16) {
                         Button(action: toggleListening) {
@@ -69,15 +114,16 @@ struct MobileEditorVoicePanel: View {
                         }
                         .buttonStyle(DefaultButtonStyle())
                         .accessibilityIdentifier("AdaEditor.Mobile.VoiceBubble")
-                        Text(status)
+                        .disabled(!canStart && !voice.isSpeaking)
+                        Text(verbatim: L10n.tr(status))
                             .font(MobileEditorFont.font(size: 13))
                             .foregroundColor(theme.editorColors.muted)
                             .accessibilityIdentifier("AdaEditor.Mobile.VoiceStatus")
-                        if !text.isEmpty || submittedText?.isEmpty == false || response?.isEmpty == false {
+                        if !transcript.isEmpty || response?.isEmpty == false {
                             ScrollView(showsIndicators: true, contentInsets: EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0)) {
                                 VStack(alignment: .leading, spacing: 20) {
-                                    if !(text.isEmpty ? submittedText ?? "" : text).isEmpty {
-                                        Text(text.isEmpty ? submittedText ?? "" : text)
+                                    if !transcript.isEmpty {
+                                        Text(verbatim: transcript)
                                             .font(MobileEditorFont.font(size: 17))
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                             .accessibilityIdentifier("AdaEditor.Mobile.VoiceTranscript")
@@ -117,6 +163,7 @@ struct MobileEditorVoicePanel: View {
                         identifier: "AdaEditor.Mobile.VoiceMicrophone",
                         action: toggleListening
                     )
+                    .disabled(!canStart && !voice.isSpeaking)
                     Spacer()
                     Button(action: send) {
                         Text("\u{E163}")
@@ -125,7 +172,7 @@ struct MobileEditorVoicePanel: View {
                             .frame(width: 52, height: 52)
                             .background(Circle().fill(theme.editorColors.blue))
                     }
-                    .disabled(isAgentRunning || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled((pad && isCapturing) || isAgentRunning || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .accessibilityIdentifier("AdaEditor.Mobile.SendVoicePrompt")
                 }
             }
@@ -142,9 +189,23 @@ struct MobileEditorVoicePanel: View {
                 return
             }
             #endif
+            #if os(iOS) && canImport(CTinyASR)
+            if pad {
+                input.check()
+                return
+            }
+            #endif
             if !isAgentRunning { listen() }
         }
-        .onDisappear { voice.stop() }
+        .onDisappear {
+            voice.stop()
+            #if os(iOS) && canImport(CTinyASR)
+            if pad { input.cancelDownload() }
+            #endif
+        }
+        .onChange(of: draftID()) { _, _ in
+            if pad && isCapturing { voice.stop() }
+        }
         .onChange(of: isAgentRunning) { _, running in
             guard awaitingReply, !running else {
                 return
@@ -155,7 +216,7 @@ struct MobileEditorVoicePanel: View {
         }
     }
 
-    private func orbDiameter(_ size: Size) -> Float { min(260, size.width * 0.7, size.height * 0.34) }
+    private func orbDiameter(_ size: Size) -> Float { min(260, size.width * 0.7, size.height * (pad ? 0.21 : 0.34)) }
 
     private func symbolButton(_ symbol: String, identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -179,11 +240,138 @@ struct MobileEditorVoicePanel: View {
     }
 
     private func listen() {
+        guard canStart else {
+            return
+        }
+        #if os(iOS) && canImport(CTinyASR)
+        if pad {
+            let initial = text
+            let owner = draftID()
+            let commit: @MainActor (String) -> Void = { final in
+                guard draftID() == owner, text == initial, !final.isEmpty else {
+                    return
+                }
+                text = initial.isEmpty ? final : initial + " " + final
+            }
+            if input.useApple {
+                voice.listen(initialText: "") { voice.dictation.previewApple($0) }
+                voice.dictation.commitApple = commit
+            } else {
+                voice.listenOffline(input.models, language: input.language, onFinal: commit)
+            }
+            return
+        }
+        #endif
         voice.listen(initialText: text) { text = $0 }
     }
 
+    #if os(iOS) && canImport(CTinyASR)
+    private var providerPicker: some View {
+        choice(input.useApple ? "Apple Speech" : "TinyASR")
+            .contextMenu(opensOnPrimaryAction: true, keyboardSelection: true, onDismiss: {
+                viewProxy.focusFirstControl()
+            }) {
+                ContextMenuOption("TinyASR", isSelected: !input.useApple) { input.useApple = false }
+                ContextMenuOption("Apple Speech", isSelected: input.useApple) { input.useApple = true }
+                if input.ready {
+                    ContextMenuOption(L10n.tr("Remove offline models") + " · 1.0.0") { input.remove() }
+                }
+            }
+            .accessibilityIdentifier("AdaEditor.Mobile.VoiceProvider")
+    }
+
+    private func choice(_ title: String) -> some View {
+        HStack(spacing: 8) {
+            Text(verbatim: title).font(MobileEditorFont.font(size: 15))
+            Spacer()
+            Text("\u{E5CF}").font(AdaEditorMaterialSymbolFont.font(size: 20))
+        }
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .background(RoundedRectangleShape(cornerRadius: 8).fill(theme.editorColors.surface))
+        .accessibilityLabel(title)
+    }
+
+    @ViewBuilder
+    private var languagePicker: some View {
+        if input.useApple {
+            Text(L10n.text("System language")).font(MobileEditorFont.font(size: 15))
+                .frame(maxWidth: .infinity, minHeight: 44)
+        } else {
+            choice(input.languageTitle)
+                .contextMenu(opensOnPrimaryAction: true, keyboardSelection: true, onDismiss: {
+                    viewProxy.focusFirstControl()
+                }) {
+                    ContextMenuOption("English", isSelected: input.language == "en") { input.language = "en" }
+                    ContextMenuOption("Русский", isSelected: input.language == "ru") { input.language = "ru" }
+                    ContextMenuOption("Українська", isSelected: input.language == "uk") { input.language = "uk" }
+                }
+                .accessibilityIdentifier("AdaEditor.Mobile.VoiceLanguage")
+        }
+    }
+
+    private func actionButton(_ title: String, primary: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(verbatim: L10n.tr(title))
+                .font(MobileEditorFont.font(size: 15))
+                .foregroundColor(primary ? .white : theme.editorColors.text)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(RoundedRectangleShape(cornerRadius: 9).fill(primary ? theme.editorColors.blue : theme.editorColors.surface))
+        }
+        .buttonStyle(DefaultButtonStyle())
+    }
+
+    @ViewBuilder
+    private func voiceSettings(narrow: Bool) -> some View {
+        VStack(spacing: 8) {
+            if narrow {
+                VStack(spacing: 6) { providerPicker; languagePicker }
+            } else {
+                HStack(spacing: 10) { providerPicker; languagePicker }
+            }
+        }
+        .disabled(input.capturing || input.percent != nil || input.checking)
+        if let percent = input.percent {
+            Text(verbatim: L10n.tr("Downloading model…") + " \(percent)%")
+                .accessibilityIdentifier("AdaEditor.Mobile.ModelDownloadProgress")
+            HStack {
+                GeometryReader { proxy in
+                    RoundedRectangleShape(cornerRadius: 2)
+                        .fill(theme.editorColors.blue)
+                        .frame(width: proxy.size.width * Float(percent) / 100, height: 4)
+                }
+                .frame(height: 4)
+                actionButton("Cancel", primary: false) { input.cancelDownload() }
+            }
+        } else if !input.useApple && !input.ready && !input.checking && !input.capturing {
+            Text(L10n.text("English, Russian and Ukrainian · 36 MB"))
+                .font(MobileEditorFont.font(size: 13))
+            HStack {
+                actionButton("Use Apple Speech", primary: false) { input.useApple = true }
+                Spacer()
+                actionButton(input.failed ? "Retry" : "Download", primary: true) { input.download() }
+                    .accessibilityIdentifier("AdaEditor.Mobile.DownloadSpeechModels")
+            }
+        } else if isCapturing {
+            HStack {
+                actionButton("Cancel", primary: false) { voice.stop() }
+                Spacer()
+                actionButton("Done", primary: true) { voice.finishListening() }
+                    .disabled(!voice.dictation.isRecording)
+            }
+        } else if input.useApple {
+            Text(L10n.text("Apple Speech may require a connection.")).font(MobileEditorFont.font(size: 13))
+        }
+        if input.failed && !input.useApple {
+            Text(L10n.text("Could not verify the offline models. Try again."))
+                .font(MobileEditorFont.font(size: 13))
+        }
+    }
+    #endif
+
     private func send() {
-        guard !isAgentRunning, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard !(pad && (isCapturing || awaitingReply)), !isAgentRunning, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return
         }
         voice.stop()

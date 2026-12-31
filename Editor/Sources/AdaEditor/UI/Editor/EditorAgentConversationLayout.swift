@@ -15,10 +15,11 @@ struct EditorAgentConversationLayout: Layout {
         guard subviews.count == 3 else {
             return
         }
-        let footer = min(bounds.height, Self.footerHeight)
-        let available = max(0, bounds.height - footer)
         var draftProposal = ProposedViewSize.unspecified
         draftProposal.width = bounds.width
+        let measured = subviews[2].sizeThatFits(draftProposal).height
+        let footer = min(bounds.height, max(Self.footerHeight, measured))
+        let available = max(0, bounds.height - footer)
         let draft: Float
         if fillsDraft {
             let minimumDraft = min(available, EditorAgentPromptEditor.minimumDesktopHeight)

@@ -6,11 +6,25 @@ import Observation
 @Observable
 @MainActor
 final class EditorAgentViewModel {
+    #if os(Windows) || os(Linux)
+    let dictation = EditorAgentDictation()
+    var isDictating: Bool { dictation.active }
+    #else
+    var isDictating: Bool { false }
+    #endif
+
+    private func cancelDictation() {
+        #if os(Windows) || os(Linux)
+        dictation.cancel()
+        #endif
+    }
+
     var connectionState: EditorAgentConnectionState = .disconnected
     var sessions: [EditorAgentSessionSummary] = []
     var activeSession: EditorAgentSession? {
         didSet {
             if activeSessionID != activeSession?.id {
+                cancelDictation()
                 sceneEntityDrop.invalidateDraft()
                 fileDrop.invalidateDraft()
                 activeSessionID = activeSession?.id
@@ -41,6 +55,7 @@ final class EditorAgentViewModel {
     private var hasPromptText = false
     var prompt: String = "" {
         didSet {
+            if isDictating, !oldValue.utf8.elementsEqual(prompt.utf8) { cancelDictation() }
             let hasText = !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             if hasPromptText != hasText {
                 hasPromptText = hasText
@@ -321,7 +336,7 @@ final class EditorAgentViewModel {
     }
 
     var canSend: Bool {
-        hasPromptText && !isSending && !isConnectingCatalogAgent
+        hasPromptText && !isSending && !isConnectingCatalogAgent && !isDictating
     }
 
     var selectedSkills: [EditorAgentSkill] {
@@ -337,6 +352,7 @@ final class EditorAgentViewModel {
     }
 
     func configureForProject() {
+        cancelDictation()
         guard let projectURL else {
             statusMessage = "No project is open."
             return
@@ -527,6 +543,7 @@ final class EditorAgentViewModel {
     }
 
     func panelDidDisappear() {
+        cancelDictation()
         isPanelVisible = false
     }
 
@@ -901,6 +918,9 @@ final class EditorAgentViewModel {
     }
 
     func submitPromptFromKeyboard(attachingFile: Bool = false) -> Bool {
+        if isDictating {
+            return true
+        }
         if acceptCompletion(attachingFile: attachingFile) {
             return true
         }
@@ -1007,8 +1027,12 @@ final class EditorAgentViewModel {
     }
 
     var workflowPresentation: EditorAgentWorkflowPresentation {
-        .init(compact: EditorStudioToolsPlatform.usesTouchLayout, isEnabled: !isSending && !isSubmittingA2UI,
-              canRunScenario: canRunWorkflowScenario, perform: performWorkflowAction)
+        .init(
+            compact: EditorStudioToolsPlatform.usesTouchLayout,
+            isEnabled: !isSending && !isSubmittingA2UI,
+            canRunScenario: canRunWorkflowScenario,
+            perform: performWorkflowAction
+        )
     }
 
     private var canRunWorkflowScenario: Bool {
@@ -1016,13 +1040,19 @@ final class EditorAgentViewModel {
     }
 
     private func performWorkflowAction(_ id: String, _ action: EditorAgentWorkflowAction) {
-        guard let session = activeSession, let projectURL else { return }
+        guard let session = activeSession, let projectURL else {
+            return
+        }
         let sessionID = session.id
         let identity = workflowOwnerIdentity
         func current(_ id: String) -> EditorAgentWorkflowRecord? {
-            guard activeSession?.id == sessionID, workspaceOwns(projectURL), workflowOwnerIdentity == identity else { return nil }
+            guard activeSession?.id == sessionID, workspaceOwns(projectURL), workflowOwnerIdentity == identity else {
+                return nil
+            }
             let events = activeSession?.events ?? []
-            guard let record = events.first(where: { $0.id == id })?.workflow else { return nil }
+            guard let record = events.first(where: { $0.id == id })?.workflow else {
+                return nil
+            }
             if record.proposal.kind == .goal,
                 events.last(where: { $0.workflow?.proposal.kind == .goal })?.id != id {
                 return nil
@@ -1030,16 +1060,28 @@ final class EditorAgentViewModel {
             return record
         }
         let host = EditorAgentWorkflowHost(
-            project: projectURL, sessionID: sessionID, agentIdentity: identity, current: current,
+            project: projectURL,
+            sessionID: sessionID,
+            agentIdentity: identity,
+            current: current,
             replace: { [weak self] record in
-                guard let self, current(record.id) != nil else { return }
+                guard let self, current(record.id) != nil else {
+                    return
+                }
                 self.appendEvent(.init(id: record.id, kind: .workflow, workflow: record))
                 Task { [weak self] in
-                    guard let self, self.activeSession?.id == sessionID else { return }
+                    guard let self, self.activeSession?.id == sessionID else {
+                        return
+                    }
                     await self.saveActiveSession()
                 }
             },
-            isAvailable: { [weak self] in guard let self else { return false }; return !self.isSending && !self.isSubmittingA2UI },
+            isAvailable: { [weak self] in
+                guard let self else {
+                    return false
+                }
+                return !self.isSending && !self.isSubmittingA2UI
+            },
             send: { [weak self] record, prompt, mode in
                 Task { [weak self] in
                     guard let self, self.activeSession?.id == sessionID, self.workspaceOwns(projectURL),
@@ -1076,6 +1118,12 @@ final class EditorAgentViewModel {
     func sendPromptAsync(a2uiSubmission: EditorAgentA2UISubmission? = nil, workflowTurn: EditorAgentWorkflowTurn? = nil) async {
         guard !isSending else {
             return
+        }
+        if isDictating {
+            guard a2uiSubmission != nil else {
+                return
+            }
+            cancelDictation()
         }
         guard
             var session = activeSession,
