@@ -8,6 +8,30 @@ from pathlib import Path
 
 
 class GPUValidationPackageTests(unittest.TestCase):
+    def test_baker_stays_in_its_package(self):
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as temporary:
+            package = Path(temporary) / "validation"
+            subprocess.run(
+                [sys.executable, str(root / "script/shader_graph_validation_package.py"), str(package)],
+                check=True,
+                capture_output=True,
+                cwd=root,
+            )
+            sources = package / "Sources"
+            self.assertFalse(any(sources.rglob("AdaShaderGraphBaker.swift")), "The real baker must be built in AdaEngine")
+            for source in (
+                root / "Plugins/AdaShaderGraphBaker/ShaderGraphBakeVariants.swift",
+                root / "Plugins/AdaWebExportPlugin/WebExportSupport.swift",
+            ):
+                self.assertEqual((sources / "ShaderGraphValidationSupport" / source.name).read_bytes(), source.read_bytes())
+            tests = package / "Tests/ShaderGraphValidationTests"
+            for name in ("ShaderGraphBakerTests.swift", "WebExportSupportTests.swift"):
+                self.assertIn("@testable import ShaderGraphValidationSupport", (tests / name).read_text(encoding="utf-8"))
+            runner = (root / "script/shader_graph_apple_validation.sh").read_text(encoding="utf-8")
+            self.assertIn("--product AdaShaderGraphBaker", runner)
+            self.assertIn('ADAENGINE_SHADER_GRAPH_BAKER="$bin/AdaShaderGraphBaker"', runner)
+
     def test_stages_the_geometry_regression_and_its_windows_module(self):
         root = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as temporary:
