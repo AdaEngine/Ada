@@ -217,11 +217,15 @@
       },
       {
         "kind": "text",
-        "text": "See the Agent Interface guide for the conversation\nlayout and its keyboard controls.",
+        "text": "See the Agent Interface guide for the conversation\nlayout, keyboard controls and offline prompt dictation\nwith the optional TinyASR extension on Windows and Linux.",
         "level": 0,
         "links": [
           {
             "title": "Agent Interface guide",
+            "destination": "AgentInterface"
+          },
+          {
+            "title": "offline prompt dictation",
             "destination": "AgentInterface"
           }
         ]
@@ -855,6 +859,21 @@
         "text": "With Ada, both beginners and experienced Swift developers can build games rapidly, focusing on gameplay instead of low-level boilerplate. Extensive documentation and tutorials make it easy to get started, from setting up your first scene to advanced gameplay mechanics.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For voice input, learn how to dictate a prompt in Studio\nor use a speech provider in Swift.",
+        "level": 0,
+        "links": [
+          {
+            "title": "dictate a prompt in Studio",
+            "destination": "AgentInterface"
+          },
+          {
+            "title": "use a speech provider in Swift",
+            "destination": "https://docs.adaengine.org/adaengine/engineaudio/#Recognize-audio-from-your-host"
+          }
+        ]
       },
       {
         "kind": "text",
@@ -5883,6 +5902,48 @@
       {
         "kind": "text",
         "text": "The chat header shows the current conversation and offers **New Session**. In the\neditor sidebar, **Session history** opens conversations and their deletion actions.\nAgent has a project session list on the left. The history button appears in its\nchat header when the list cannot fit. **Add Project** opens Studio's project picker,\nand **Agent Settings** opens the provider catalog and configuration. The messages,\ncomposer, and toolbar span the available conversation pane, including when the\nworkbench is open beside it.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Dictate a prompt offline",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On Windows x64 and Linux x64 you can dictate into the Agent workspace or Agent Chat\nsidebar. Typing works without an extension. Installing TinyASR adds a local speech\nrecognizer to Studio. It does not add models or microphone access to exported games.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. In a project conversation, click the microphone beside Send. If TinyASR is missing,\n   choose **Download ZIP** or use a signed package supplied with your Studio build.\n   Keep the archive intact. Its name ends in `windows-x64.zip` or `linux-x64.zip`.\n2\\. Choose **File → Install Extension from File…**. Select the ZIP. Check the platform,\n   version and signing fingerprint against the publisher's release notes. The worker\n   runs native code under your account. Choose **Trust Publisher and Install** only\n   for a trusted release.\n3\\. In **Studio Tools**, select **TinyASR → Allow and Enable** for the current project.\n   Repeat this step in other projects and after a release changes.\n4\\. Type “Add a bridge.” and keep your scene reference attached. Put the caret after\n   the period. Select **EN**, **RU** or **UK** for English, Russian or Ukrainian.\n   Studio remembers your choice. Click the microphone and wait for **Recording**.\n5\\. Say “Put lights on both sides.” The text can change as you speak. A pause keeps\n   the microphone open. Choose **Done** to stop recording and finish recognition.\n   Change “lights” to “lanterns” and review the prompt before pressing **Send**.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "From the prompt, **Ctrl+Shift+M** focuses the language control. Press **Enter** to\nopen it, use the arrows to select a language and confirm with **Enter**. Press\n**Tab** to move to the microphone and **Enter** to start. While recording,\n**Ctrl+Shift+M** finishes the take.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Select plain text before recording to replace it. Move the selection off any inline\nreference first. Undo restores the previous draft. **Cancel** or **Escape** discards\nthe take, even while recognition finishes. Switching conversations or leaving the\nwindow also cancels it. Only one window can record at a time.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Recognition runs offline. Studio keeps audio and tentative words in memory. The final\ntext follows normal draft rules and goes to the selected agent when you send it.\nTo stop using TinyASR, choose **Disable Extension** for the project or **Uninstall\nExtension** in Studio Tools to remove the local package.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If the picker is missing on Linux, install Zenity and reopen it. The extension folder\nmust allow execution. If recording fails, check system microphone access and the\ndefault input device. If no words appear, check the selected language and retry.\nSilence or an interrupted take leaves your original text intact.",
         "level": 0,
         "links": []
       },

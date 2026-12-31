@@ -3,7 +3,7 @@ import Foundation
 
 extension EditorAgentViewModel {
     func refreshPromptSuggestions() {
-        guard isPanelVisible, !isSending, !isConnectingCatalogAgent, let session = activeSession else {
+        guard isPanelVisible, !isDictating, !isSending, !isConnectingCatalogAgent, let session = activeSession else {
             promptSuggestions.update(nil)
             return
         }
@@ -47,7 +47,9 @@ extension EditorAgentViewModel {
 
     func insertPromptSuggestion(_ text: String) {
         refreshPromptSuggestions()
-        guard promptSuggestions.canInsert(text) else { return }
+        guard promptSuggestions.canInsert(text) else {
+            return
+        }
         let visibleDraft = inlineDraft.plainText(prompt)
         if !visibleDraft.isEmpty, text.hasPrefix(visibleDraft) {
             prompt.append(contentsOf: text.dropFirst(visibleDraft.count))

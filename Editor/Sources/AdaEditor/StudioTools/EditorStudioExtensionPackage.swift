@@ -27,14 +27,18 @@ enum EditorStudioExtensionPlatform: String, Decodable, Equatable, Sendable {
 
     func recognizesExecutable(_ data: Data) -> Bool {
         let header = Array(data.prefix(64))
-        guard header.count == 64 else { return false }
+        guard header.count == 64 else {
+            return false
+        }
         switch self {
         case .linuxX64:
             return header.starts(with: [0x7f, 0x45, 0x4c, 0x46, 2, 1, 1]) &&
                 (header[16] == 2 || header[16] == 3) && header[17] == 0 && header[18] == 0x3e && header[19] == 0
         case .windowsX64:
             let offset = Int(header[60]) | Int(header[61]) << 8 | Int(header[62]) << 16 | Int(header[63]) << 24
-            guard header.starts(with: [0x4d, 0x5a]), offset >= 64, offset <= data.count - 26 else { return false }
+            guard header.starts(with: [0x4d, 0x5a]), offset >= 64, offset <= data.count - 26 else {
+                return false
+            }
             let index = data.startIndex + offset
             let pe = Array(data[index..<(index + 26)])
             return pe.starts(with: [0x50, 0x45, 0, 0, 0x64, 0x86]) &&
@@ -104,12 +108,17 @@ struct EditorStudioExtensionManifest: Decodable, Equatable, Sendable {
               }) else { throw EditorStudioExtensionError.invalidPackage }
 
         guard host == nil || manifest.platform == host,
-              manifest.capability == "animation.generate", manifest.transport == "native",
+              manifest.transport == "native",
               let minimum = versionParts(manifest.minimumStudioVersion), let installed = installedVersionParts(studioVersion),
               !installed.lexicographicallyPrecedes(minimum) else { throw EditorStudioExtensionError.incompatiblePackage }
         guard let executable = contents[manifest.worker], manifest.platform.recognizesExecutable(executable) else {
             throw EditorStudioExtensionError.invalidPackage
         }
+        if manifest.isSpeech {
+            return try EditorSpeechExtension.verify(manifest)
+        }
+        guard manifest.capability == "animation.generate", manifest.extensionID != EditorSpeechExtension.id,
+              manifest.entryPoint.hasSuffix(".ada") else { throw EditorStudioExtensionError.incompatiblePackage }
         return try verifiedTool(manifest, contents: contents)
     }
 
@@ -145,7 +154,7 @@ struct EditorStudioExtensionManifest: Decodable, Equatable, Sendable {
               manifest.publisherKey.count == 32,
               manifest.files[manifest.worker] != nil,
               manifest.platform != .windowsX64 || manifest.worker.lowercased().hasSuffix(".exe"),
-              manifest.entryPoint.hasSuffix(".ada"), manifest.files[manifest.entryPoint] != nil,
+              manifest.files[manifest.entryPoint] != nil,
               (1...maximumFiles - metadata.count).contains(manifest.files.count), manifest.files.keys.allSatisfy(validFilename),
               Set(manifest.files.keys.map { $0.lowercased() }).count == manifest.files.count,
               Set(manifest.files.keys.map { $0.lowercased() }).isDisjoint(with: metadata)
@@ -169,7 +178,7 @@ struct EditorStudioExtensionManifest: Decodable, Equatable, Sendable {
 
     static func read(_ file: URL, limit: Int) throws -> Data {
         let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-        guard values.isRegularFile == true, values.isSymbolicLink == false, let size = values.fileSize, (1...limit).contains(size)
+        guard values.isRegularFile == true, values.isSymbolicLink == false, let size = values.fileSize, size > 0, size <= limit
         else { throw EditorStudioExtensionError.invalidPackage }
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }

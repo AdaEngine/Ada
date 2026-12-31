@@ -40,6 +40,24 @@ extension EditorAgentViewModel {
         return promptSelection ?? offset..<offset
     }
 
+    #if os(Windows) || os(Linux)
+    func applyDictation(_ speech: String, to edit: EditorSpeechInsertion) {
+        guard prompt.utf8.elementsEqual(edit.draft.utf8), !isSending, !isDictating else {
+            return
+        }
+        let insertion = edit.replacing(with: speech)
+        guard insertion.text != prompt else {
+            return
+        }
+        prompt = insertion.text
+        inlineEditRevision &+= 1
+        inlineUndoOnMount = (edit.draft, edit.range)
+        promptSelection = nil
+        positionPromptCaret(at: insertion.caret)
+        dismissCompletions()
+    }
+    #endif
+
     func insertTranscriptExcerpt(_ selectedText: String, sessionID: String) {
         guard activeSessionID == sessionID, selectedText.contains(where: { !$0.isWhitespace }) else {
             return

@@ -25,7 +25,7 @@ import miniaudio
 
             self.format = format
             self.bytesPerFrame = Int(format.channels) * format.sampleFormat.bytesPerSample
-            unsafe self.ringBuffer = .allocate(capacity: 1)
+            let buffer = UnsafeMutablePointer<ma_pcm_rb>.allocate(capacity: 1)
 
             let result = unsafe ma_pcm_rb_init(
                 ma_format_f32,
@@ -33,13 +33,14 @@ import miniaudio
                 ma_uint32(frameCapacity),
                 nil,
                 nil,
-                self.ringBuffer
+                buffer
             )
 
             if result != MA_SUCCESS {
-                unsafe self.ringBuffer.deallocate()
+                unsafe buffer.deallocate()
                 throw MiniAudioCaptureSession.initializationError(for: result)
             }
+            unsafe self.ringBuffer = buffer
         }
 
         deinit {
@@ -154,20 +155,34 @@ import miniaudio
             )
 
             self.ringBuffer = try AudioCaptureRingBuffer(format: configuration.format, frameCapacity: frameCapacity)
-            unsafe self.device = .allocate(capacity: 1)
+            let device = UnsafeMutablePointer<ma_device>.allocate(capacity: 1)
 
             var deviceConfig = unsafe ma_device_config_init(ma_device_type_capture)
             unsafe deviceConfig.capture.format = ma_format_f32
             unsafe deviceConfig.capture.channels = configuration.format.channels
             unsafe deviceConfig.sampleRate = configuration.format.sampleRate
             unsafe deviceConfig.dataCallback = Self.captureDataCallback
-            unsafe deviceConfig.pUserData = Unmanaged.passUnretained(self).toOpaque()
+            // The ring outlives the device, including its final capture callback.
+            unsafe deviceConfig.pUserData = Unmanaged.passUnretained(self.ringBuffer).toOpaque()
 
-            let result = unsafe ma_device_init(nil, &deviceConfig, self.device)
+            #if os(Windows) || os(Linux)
+            // A null device would report success and feed silence indefinitely.
+            // Try real inputs in miniaudio's order and respect access denial.
+            var result = MA_NO_BACKEND
+            for raw in 0..<ma_backend_null.rawValue {
+                var backend = ma_backend(rawValue: raw)
+                guard ma_is_backend_enabled(backend) != 0 else { continue }
+                result = unsafe ma_device_init_ex(&backend, 1, nil, &deviceConfig, device)
+                if result == MA_SUCCESS || result == MA_ACCESS_DENIED { break }
+            }
+            #else
+            let result = unsafe ma_device_init(nil, &deviceConfig, device)
+            #endif
             if result != MA_SUCCESS {
-                unsafe self.device.deallocate()
+                unsafe device.deallocate()
                 throw Self.initializationError(for: result)
             }
+            unsafe self.device = device
         }
 
         deinit {
@@ -185,6 +200,7 @@ import miniaudio
 
         func start() throws {
             let result = unsafe ma_device_start(self.device)
+            if result == MA_ACCESS_DENIED { throw AudioCaptureError.permissionDenied }
             if result != MA_SUCCESS {
                 throw AudioCaptureError.startFailed(result.rawValue)
             }
@@ -263,8 +279,8 @@ import miniaudio
                 return
             }
 
-            let session = unsafe Unmanaged<MiniAudioCaptureSession>.fromOpaque(userData).takeUnretainedValue()
-            unsafe session.ringBuffer.write(frames: input, frameCount: Int(frameCount))
+            let buffer = unsafe Unmanaged<AudioCaptureRingBuffer>.fromOpaque(userData).takeUnretainedValue()
+            unsafe buffer.write(frames: input, frameCount: Int(frameCount))
         }
     }
 

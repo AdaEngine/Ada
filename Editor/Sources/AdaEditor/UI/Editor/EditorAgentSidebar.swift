@@ -58,6 +58,9 @@ struct EditorAgentSidebar: View {
         }
         .onAppear { viewModel.panelDidAppear() }
         .onDisappear { viewModel.panelDidDisappear() }
+        .onChange(of: viewModel.isDictating) { _, active in
+            if active { showsContextPicker = false }
+        }
         .onChange(of: viewModel.activeSessionID) { _, _ in
             showsContextPicker = false
             contextSearchText = ""
@@ -476,7 +479,7 @@ struct EditorAgentSidebar: View {
             EditorAgentSuggestionsView(viewModel: viewModel)
             EditorAgentComposerSurface {
                 VStack(alignment: .leading, spacing: 4) {
-                    EditorAgentPromptEditor(viewModel: viewModel)
+                    EditorAgentPromptEditor(viewModel: viewModel, focusRequest: promptFocusRequest)
 
                     composerControls
                 }
@@ -488,6 +491,16 @@ struct EditorAgentSidebar: View {
     }
 
     private var composerControls: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            #if os(Windows) || os(Linux)
+            EditorAgentDictationStatus(model: viewModel)
+                .padding(.horizontal, 6)
+            #endif
+            composerActions
+        }
+    }
+
+    private var composerActions: some View {
         HStack(spacing: 4) {
             Button(action: {
                 showsContextPicker.toggle()
@@ -500,11 +513,19 @@ struct EditorAgentSidebar: View {
             }
             .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
             .accessibilityIdentifier("AdaEditor.Agent.AddContext")
+            .disabled(viewModel.isDictating)
             ScrollView(.horizontal, showsIndicators: false) {
                 configurationControls.fixedSize(horizontal: true, vertical: false)
             }
             .frame(minWidth: 0, maxWidth: .infinity)
             .frame(height: 34)
+            .disabled(viewModel.isDictating)
+            #if os(Windows) || os(Linux)
+            if !viewModel.isSending {
+                EditorAgentDictationControls(model: viewModel)
+                    .onChange(of: viewModel.dictation.focusRevision) { _, _ in promptFocusRequest &+= 1 }
+            }
+            #endif
             if viewModel.isSending {
                 EditorSceneToolbarButton(
                     title: "Stop",
@@ -516,7 +537,7 @@ struct EditorAgentSidebar: View {
                     restingFill: theme.editorColors.danger.opacity(0.30),
                     action: { viewModel.interrupt() }
                 )
-            } else {
+            } else if !viewModel.isDictating {
                 Button(action: { viewModel.sendPrompt() }) {
                     Text(compact ? "\u{E163}" : "\u{E5D8}")
                         .font(AdaEditorMaterialSymbolFont.font(size: compact ? 14 : 22))
