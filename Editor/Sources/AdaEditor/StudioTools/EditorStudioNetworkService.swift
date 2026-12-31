@@ -331,7 +331,7 @@ actor EditorStudioNetworkService {
         return request
     }
 
-    private static func responseRange(
+    static func responseRange(
         _ response: HTTPURLResponse, offset: Int64, validator: String?, download: Download
     ) throws -> (Int64, Int64?) {
         guard (200...299).contains(response.statusCode) else { throw Failure.http(response.statusCode) }
@@ -352,7 +352,7 @@ actor EditorStudioNetworkService {
         return (offset, total)
     }
 
-    private static func strongETag(_ response: HTTPURLResponse) -> String? {
+    static func strongETag(_ response: HTTPURLResponse) -> String? {
         let value = response.value(forHTTPHeaderField: "ETag")
         guard let value, value.utf8.count <= 512, value.first == "\"", value.last == "\"" else {
             return nil

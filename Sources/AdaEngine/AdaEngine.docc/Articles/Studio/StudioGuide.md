@@ -244,6 +244,10 @@ and [Ada AI](doc:StudioCloudAI) for enabling AI search of the saved library.
 See [Native runtime extensions](doc:StudioNativeRuntimeExtensions) to install a
 Windows x64, Linux x64 or Android arm64 game extension and call its API from AdaScript.
 
+To write a plugin that calls a local model, opens a socket or starts a developer-selected
+program, follow [Desktop system plugins](doc:StudioSystemPlugins). The guide includes
+a source ZIP walkthrough and a C++ buffer example.
+
 ## Import and place a 3D model
 
 To create and export a Blender model with Ada AI on Windows, see the

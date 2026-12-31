@@ -22,7 +22,7 @@ enum EditorMenuCommand: CaseIterable {
     case debugOverlayOff, debugOverlayRedraw, debugOverlayLayoutBounds, debugOverlayHitTestTarget, debugOverlayFocusedNode
     case newFile, newProject, openProject, importAssets, save, saveAll, closeEditor
     #if os(Windows) || os(Linux)
-        case installStudioExtension
+        case installStudioExtension, showStudioTools
     #endif
     case undo, redo, cut, copy, paste, selectAll, findInFile, findInProject
     case navigateBack, navigateForward, showProjectNavigator, showInspector, showBuildOutput, showProblems, enterFullScreen
@@ -257,7 +257,7 @@ enum EditorMenuBar {
     #endif
 
     private static func fileMenu(workbenchCommand: ((EditorMenuCommand) -> Bool)?) -> UIMenu {
-        var file = menu(
+        let file = menu(
             "File",
             items: [
                 item("New File", command: .newFile, key: .n),
@@ -274,6 +274,7 @@ enum EditorMenuBar {
             ]
         )
         #if os(Windows) || os(Linux)
+            file.add(item("Studio Tools", command: .showStudioTools))
             file.add(item("Install Extension from File…", command: .installStudioExtension))
         #endif
         return file

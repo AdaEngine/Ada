@@ -1069,13 +1069,18 @@ extension EditorViewModel {
         case .newFile, .newProject, .openProject, .importAssets, .save, .saveAll, .findInFile, .findInProject, .navigateBack, .navigateForward:
             return handleFileMenuCommand(command)
         #if os(Windows) || os(Linux)
-        case .installStudioExtension:
+        case .showStudioTools, .installStudioExtension:
             guard projectURL != nil else {
                 return false
             }
             toolStrip.activeRightTool = "studioTools"
             showRightPanel = true
-            extensions.choosePackage()
+            if case .installStudioExtension = command {
+                extensions.choosePackage()
+            } else {
+                extensions.selectedID = nil
+                Task { await extensions.reload() }
+            }
         #endif
         case .showProjectNavigator:
             toolStrip.activeLeftTopTool = "fileTree"
@@ -1210,15 +1215,23 @@ extension EditorViewModel {
                 _ = EditorSearchShortcutMonitor.shared.focusSearchField(identifier: EditorCodeFileView.fileSearchFieldIdentifier)
             }
         case .findInProject:
-            if isStudioToolsSelected, studioAuthoringTool == .audioMixer, showBottomPanel, audioMixer.history(redo: false, in: self) { return true }
+            if isStudioToolsSelected, studioAuthoringTool == .audioMixer, showBottomPanel, audioMixer.history(redo: false, in: self) {
+                return true
+            }
             #if os(macOS) || os(Windows) || os(Linux)
-                if isShaderToolSelected, showBottomPanel, shaderSession.moveAgentHistory(redo: false) { return true }
+                if isShaderToolSelected, showBottomPanel, shaderSession.moveAgentHistory(redo: false) {
+                    return true
+                }
             #endif
             presentTextSearch()
         case .navigateBack:
-            if isStudioToolsSelected, studioAuthoringTool == .audioMixer, showBottomPanel, audioMixer.history(redo: true, in: self) { return true }
+            if isStudioToolsSelected, studioAuthoringTool == .audioMixer, showBottomPanel, audioMixer.history(redo: true, in: self) {
+                return true
+            }
             #if os(macOS) || os(Windows) || os(Linux)
-                if isShaderToolSelected, showBottomPanel, shaderSession.moveAgentHistory(redo: true) { return true }
+                if isShaderToolSelected, showBottomPanel, shaderSession.moveAgentHistory(redo: true) {
+                    return true
+                }
             #endif
             navigateBack()
         case .navigateForward:

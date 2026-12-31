@@ -1,0 +1,13 @@
+{
+  "version": 3,
+  "id": "sample.download",
+  "actions": [],
+  "system": {
+    "kind": "panel",
+    "entry": "Sources/Download.ada",
+    "roots": [{"id": "destination", "kind": "folder", "access": ["write"]}],
+    "endpoints": [
+      {"id": "asset", "method": "GET", "operation": "download", "url": "http://127.0.0.1:11434/transfer"}
+    ]
+  }
+}

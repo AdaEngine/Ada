@@ -53,12 +53,27 @@ enum EditorStudioToolDiscovery {
             let data = FileManager.default.fileExists(atPath: manifestURL.path) ? try EditorStudioPluginManifest.readFile(manifestURL) : nil
             let manifest = try data.map(EditorStudioPluginManifest.decode)
             let workbench = try manifest?.workbenchURL(in: folder)
-            if workbench != nil { try manifest?.validatePackagePaths(sourcePaths + [EditorStudioPluginManifest.filename]) }
+            if workbench != nil || manifest?.system != nil {
+                try manifest?.validatePackagePaths(sourcePaths + [EditorStudioPluginManifest.filename])
+            }
             let layout = try workbench.map { try EditorStudioPluginManifest.readFile($0).base64EncodedString() }
             let schemas = try AdaScriptSchemaParser.parseTools(sources: sources)
             if let manifest, schemas.count != 1 || schemas.first?.id != manifest.id { throw EditorStudioPluginManifest.Failure.manifest }
             for schema in schemas {
-                let revision = (data?.base64EncodedString() ?? "") + (layout.map { "|" + $0 } ?? "")
+                var revision = (data?.base64EncodedString() ?? "") + (layout.map { "|" + $0 } ?? "")
+                if schema.apiVersion == 5 || manifest?.system != nil {
+                    guard let system = manifest?.system, folder.lastPathComponent == schema.id else {
+                        throw EditorStudioPluginManifest.Failure.manifest
+                    }
+                    try system.inspect(sources, schema: schema)
+                    for path in sourcePaths.sorted() {
+                        let url = folder.appendingPathComponent(path)
+                        let relative = String(url.path.dropFirst(root.path.count + 1))
+                        let bytes = try overrides[relative].map { Data($0.utf8) } ?? EditorStudioPluginManifest.readFile(url)
+                        guard bytes.count <= EditorStudioPluginManifest.fileLimit else { throw EditorStudioPluginManifest.Failure.archive }
+                        revision += "|" + path + "|" + bytes.base64EncodedString()
+                    }
+                }
                 result.append(.init(schema: schema, sources: sources, directory: folder, manifest: manifest, manifestRevision: revision))
             }
         }

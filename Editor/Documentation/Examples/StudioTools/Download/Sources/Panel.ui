@@ -1,0 +1,38 @@
+format: ada.ui
+schemaVersion: 1
+inputs:
+  - {name: filename, type: string, defaultValue: sample.bin}
+  - {name: status, type: string, defaultValue: 'Choose a new file name.'}
+  - {name: active, type: bool, defaultValue: false}
+  - {name: paused, type: bool, defaultValue: false}
+actions:
+  - {name: fetch}
+  - {name: togglePause}
+  - {name: cancel}
+root:
+  id: downloader
+  type: VStack
+  arguments: {alignment: {value: leading}, spacing: {value: 10}}
+  children:
+    - {id: label, type: Text, arguments: {text: {value: File name}}}
+    - id: name
+      type: TextField
+      arguments: {text: {binding: filename}}
+      modifiers:
+        - {id: lock-name, type: disabled, arguments: {value: {binding: active}}}
+    - id: controls
+      type: If
+      arguments: {condition: {binding: active}}
+      children:
+        - id: actions
+          type: HStack
+          children:
+            - id: pause-state
+              type: If
+              arguments: {condition: {binding: paused}}
+              children:
+                - {id: resume, type: Button, arguments: {title: {value: Resume}}, actions: {action: togglePause}}
+                - {id: pause, type: Button, arguments: {title: {value: Pause}}, actions: {action: togglePause}}
+            - {id: cancel, type: Button, arguments: {title: {value: Cancel}}, actions: {action: cancel}}
+        - {id: start, type: Button, arguments: {title: {value: Download}}, actions: {action: fetch}}
+    - {id: result, type: Text, arguments: {text: {binding: status}}}

@@ -1,0 +1,12 @@
+{
+  "version": 3,
+  "id": "sample.service-status",
+  "actions": [],
+  "system": {
+    "entry": "Sources/Status.ada",
+    "kind": "panel",
+    "endpoints": [
+      {"id": "catalog", "url": "https://models.example.invalid/v1/models", "method": "GET", "operation": "getJSON", "credential": "catalog-token"}
+    ]
+  }
+}

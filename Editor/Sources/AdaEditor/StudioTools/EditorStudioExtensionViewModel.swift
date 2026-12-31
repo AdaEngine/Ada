@@ -16,12 +16,25 @@ private final class EditorStudioExtensionCatalog {
 final class EditorStudioExtensionViewModel {
     typealias Item = EditorStudioExtensionStore.InventoryItem
 
-    private static let catalog = EditorStudioExtensionCatalog()
+    private static let sharedCatalog = EditorStudioExtensionCatalog()
+    private let catalog: EditorStudioExtensionCatalog
     // The single active microphone must stop before a revoked grant can be re-enabled.
     static var onSpeechRevoked: (@MainActor (URL?) -> Void)?
-    private let store = EditorStudioExtensionStore.shared
-    private let defaults = UserDefaults.standard
-    var inventory: [Item] { Self.catalog.items }
+    let store: EditorStudioExtensionStore
+    private let defaults: UserDefaults
+
+    init() {
+        catalog = Self.sharedCatalog
+        store = .shared
+        defaults = .standard
+    }
+
+    init(store: EditorStudioExtensionStore, defaults: UserDefaults) {
+        catalog = EditorStudioExtensionCatalog()
+        self.store = store
+        self.defaults = defaults
+    }
+    var inventory: [Item] { catalog.items }
     private(set) var isBusy = false
     private(set) var candidate: EditorStudioExtensionStore.Candidate?
     private(set) var error: String?
@@ -32,12 +45,15 @@ final class EditorStudioExtensionViewModel {
 
     func reload() async {
         let token = UUID()
-        Self.catalog.reloadToken = token
+        catalog.reloadToken = token
         let inventory = await store.inventory()
-        guard Self.catalog.reloadToken == token else {
+        guard catalog.reloadToken == token else {
             return
         }
-        Self.catalog.items = inventory
+        for old in catalog.items where old.manifest.system != nil && !inventory.contains(old) {
+            EditorSystemSession.invalidate(old.id, store: store)
+        }
+        catalog.items = inventory
         if selectedItem == nil { selectedID = nil }
     }
 
@@ -87,14 +103,19 @@ final class EditorStudioExtensionViewModel {
         Task {
             defer { isBusy = false }
             do {
-                if !candidate.manifest.isSpeech {
+                if !candidate.manifest.isSpeech, candidate.manifest.system == nil {
                     let validationRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
                     let package = EditorStudioExtensionStore.ToolPackage(root: validationRoot, verified: candidate.verified, contents: candidate.contents)
                     let panel = try EditorStudioExtensionSession.makePanel(package, catalog: catalog, project: validationRoot)
                     panel.runtime.deactivate()
                 }
                 let item = try await store.install(candidate)
-                if item.manifest.isSpeech { Self.onSpeechRevoked?(nil) }
+                // Reinstalling an identical release keeps its grant and mounted panel.
+                if !inventory.contains(item) {
+                    EditorSystemSession.invalidate(item.id, store: store)
+                    if item.manifest.isSpeech { Self.onSpeechRevoked?(nil) }
+                }
+                EditorSystemSession.invalidate(item.id)
                 await reload()
                 selectedID = item.id
                 self.candidate = nil
@@ -113,19 +134,42 @@ final class EditorStudioExtensionViewModel {
             defer { isBusy = false }
             do {
                 try await store.uninstall(item)
+                EditorSystemSession.invalidate(item.id, store: store)
                 await reload()
             } catch { self.error = error.localizedDescription }
         }
     }
 
+    func systemGrant(_ item: Item, project: URL) -> EditorSystemGrant? {
+        _ = catalog.grantsRevision
+        let key = grantKey(item, project: project)
+        guard let manifest = item.manifest.system,
+              !EditorSystemGrant.hasProjectPackage(item.id, in: project),
+              let data = defaults.data(forKey: key), let grant = try? JSONDecoder().decode(EditorSystemGrant.self, from: data),
+              grant.valid(for: manifest, project: project, revision: item.grant, programs: false) else {
+            return nil
+        }
+        return grant
+    }
+
     func isEnabled(_ item: Item, project: URL) -> Bool {
-        _ = Self.catalog.grantsRevision
+        _ = catalog.grantsRevision
+        if item.manifest.system != nil {
+            return systemGrant(item, project: project) != nil
+        }
         return defaults.string(forKey: grantKey(item, project: project)) == item.grant
     }
 
     func speechRelease(in project: URL) -> Item? {
-        guard let item = inventory.first(where: { $0.manifest.isSpeech }),
-              isEnabled(item, project: project) else { return nil }
+        _ = catalog.grantsRevision
+        // Previous installations only had the single reviewed protocol 4 ID.
+        // Never infer a provider from installation order or a different release.
+        let saved = defaults.string(forKey: speechKey(project))
+        guard let item = inventory.first(where: { $0.id == (saved ?? EditorSpeechExtension.id) }),
+              item.manifest.isSpeech, saved != nil || item.manifest.system == nil,
+              isEnabled(item, project: project) else {
+            return nil
+        }
         return item
     }
 
@@ -133,15 +177,47 @@ final class EditorStudioExtensionViewModel {
         (try? await store.isActive(item)) == true
     }
 
-    func enable(_ item: Item, project: URL) {
-        defaults.set(item.grant, forKey: grantKey(item, project: project))
-        Self.catalog.grantsRevision += 1
+    func enable(_ item: Item, project: URL, selecting selections: [String: EditorSystemGrant.Selection] = [:]) {
+        let key = grantKey(item, project: project)
+        if let system = item.manifest.system {
+            guard !EditorSystemGrant.hasProjectPackage(item.id, in: project),
+                  (try? EditorStudioToolDiscovery.discover(at: project).contains(where: { $0.schema.id == item.id })) != true else {
+                error = L10n.tr(EditorSystemGrant.duplicate)
+                return
+            }
+            guard inventory.contains(item),
+                  let grant = try? EditorSystemGrant.make(project: project, revision: item.grant, selections: selections),
+                  grant.valid(for: system, project: project, revision: item.grant, programs: true),
+                  let data = try? JSONEncoder().encode(grant) else {
+                error = "Plugin access changed. Review access again."
+                return
+            }
+            EditorSystemSession.invalidate(item.id, project: project, store: store)
+            defaults.set(data, forKey: key)
+        } else {
+            defaults.set(item.grant, forKey: key)
+        }
+        if item.manifest.isSpeech {
+            Self.onSpeechRevoked?(project)
+            defaults.set(item.id, forKey: speechKey(project))
+        }
+        error = nil
+        catalog.grantsRevision += 1
     }
 
     func revoke(_ item: Item, project: URL) {
+        if item.manifest.isSpeech, speechRelease(in: project) == item {
+            defaults.set("", forKey: speechKey(project))
+            Self.onSpeechRevoked?(project)
+        }
+        EditorSystemSession.invalidate(item.id, project: project, store: store)
         defaults.removeObject(forKey: grantKey(item, project: project))
-        if item.manifest.isSpeech { Self.onSpeechRevoked?(project) }
-        Self.catalog.grantsRevision += 1
+        catalog.grantsRevision += 1
+    }
+
+    private func speechKey(_ project: URL) -> String {
+        let path = EditorAnimationAuthoringService.canonicalDestination(project).path
+        return "AdaEditor.SpeechProvider." + EditorStudioExtensionManifest.digest(Data(path.utf8))
     }
 
     private func grantKey(_ item: Item, project: URL) -> String {

@@ -33,6 +33,11 @@ enum AdaApplicationEntry {
             return
         }
         #endif
+        #if (os(Windows) || os(Linux)) && arch(x86_64)
+        if CommandLine.arguments.count == 2, CommandLine.arguments[1] == EditorNativeProtocol.marker {
+            Foundation.exit(await EditorNativeHelper.run())
+        }
+        #endif
         #if os(macOS) || os(Windows) || os(Linux)
         if CommandLine.arguments.dropFirst().first == "--ada-window-player" {
             do {

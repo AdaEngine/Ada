@@ -144,9 +144,20 @@ struct EditorStudioScriptPanelView: View {
             if let error = panel.error {
                 Text(error).foregroundColor(theme.editorColors.danger).font(.system(size: 11))
             }
-            UISceneView(session: panel.session)
-                .id(panel.id)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            if panel.runtime.schema.apiVersion == 5 {
+                scene
+                    .font(.system(size: 12))
+                    .textFieldStyle(EditorAnimationFieldStyle(colors: theme.editorColors))
+                    .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: true))
+            } else {
+                scene
+            }
         }
+    }
+
+    private var scene: some View {
+        UISceneView(session: panel.session)
+            .id(panel.id)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }

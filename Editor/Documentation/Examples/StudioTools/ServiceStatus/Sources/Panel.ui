@@ -1,0 +1,14 @@
+format: ada.ui
+schemaVersion: 1
+inputs:
+  - {name: status, type: string, defaultValue: Ready}
+actions:
+  - {name: checkService}
+root:
+  id: catalog
+  type: VStack
+  arguments:
+    spacing: {value: 10}
+  children:
+    - {id: check, type: Button, arguments: {title: {value: Check model catalog}}, actions: {action: checkService}}
+    - {id: status, type: Text, arguments: {text: {binding: status}}}

@@ -28,6 +28,11 @@ enum EditorStudioPluginPicker {
             return url
         }
         return nil
+        #elseif os(Linux)
+        if case let .selected(url) = await LinuxProjectFilePicker.folder(title: L10n.tr(title)) {
+            return url
+        }
+        return nil
         #elseif os(iOS)
         return await pickFromFiles(types: [.folder], directory: nil)
         #else
@@ -46,6 +51,13 @@ enum EditorStudioPluginPicker {
         return await panel.begin() == .OK ? panel.url : nil
         #elseif os(Windows)
         if case let .selected(urls) = await WindowsProjectFilePicker.files(
+            title: L10n.tr(title), extensions: extensions, allowsMultipleSelection: false, directory: directory
+        ) {
+            return urls.first
+        }
+        return nil
+        #elseif os(Linux)
+        if case let .selected(urls) = await LinuxProjectFilePicker.files(
             title: L10n.tr(title), extensions: extensions, allowsMultipleSelection: false, directory: directory
         ) {
             return urls.first

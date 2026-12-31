@@ -15,6 +15,8 @@ enum EditorSpeechExtension {
         0x00, 0xf7, 0x01, 0xe2, 0x2c, 0x69, 0x5f, 0x2a
     ])
 
+    static var reviewedPublishers: Set<Data> { [publisherKey] }
+
     static var download: URL? {
         guard let target = EditorStudioExtensionPlatform.current else {
             return nil

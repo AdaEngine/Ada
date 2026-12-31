@@ -55,6 +55,7 @@ struct EditorStudioExtensionManifest: Decodable, Equatable, Sendable {
     }
 
     static let protocolVersion = 4
+    static let systemProtocolVersion = 5
     static let jobProtocolVersion = 3
     static let maximumBytes = 128 * 1024 * 1024
     static let maximumFiles = 64
@@ -71,6 +72,7 @@ struct EditorStudioExtensionManifest: Decodable, Equatable, Sendable {
     let capability: String
     let publisherKey: Data
     let files: [String: String]
+    let system: EditorSystemManifest?
 
     var publisherFingerprint: String { Self.digest(publisherKey) }
 
@@ -88,12 +90,23 @@ struct EditorStudioExtensionManifest: Decodable, Equatable, Sendable {
     }
 
     /// Validates a package so its publisher may be presented for explicit first-install approval.
-    static func inspect(_ contents: [String: Data], studioVersion: String, host: EditorStudioExtensionPlatform) throws -> Verified {
+    static func inspect(
+        _ contents: [String: Data],
+        studioVersion: String,
+        host: EditorStudioExtensionPlatform,
+        speechPublishers: Set<Data> = EditorSpeechExtension.reviewedPublishers
+    ) throws -> Verified {
         let manifest = try decode(contents)
-        return try verify(contents, keys: [manifest.publisherKey], studioVersion: studioVersion, host: host)
+        return try verify(contents, keys: [manifest.publisherKey], studioVersion: studioVersion, host: host, speechPublishers: speechPublishers)
     }
 
-    static func verify(_ contents: [String: Data], keys: [Data], studioVersion: String, host: EditorStudioExtensionPlatform? = nil) throws -> Verified {
+    static func verify(
+        _ contents: [String: Data],
+        keys: [Data],
+        studioVersion: String,
+        host: EditorStudioExtensionPlatform? = nil,
+        speechPublishers: Set<Data> = EditorSpeechExtension.reviewedPublishers
+    ) throws -> Verified {
         let manifest = try decode(contents)
         guard keys.contains(manifest.publisherKey), let encoded = contents["manifest.json"], let signature = contents["manifest.sig"],
               signature.count == 64,
@@ -111,6 +124,9 @@ struct EditorStudioExtensionManifest: Decodable, Equatable, Sendable {
               manifest.transport == "native",
               let minimum = versionParts(manifest.minimumStudioVersion), let installed = installedVersionParts(studioVersion),
               !installed.lexicographicallyPrecedes(minimum) else { throw EditorStudioExtensionError.incompatiblePackage }
+        if manifest.protocolVersion == systemProtocolVersion {
+            return try manifest.verifySystem(contents, speechPublishers: speechPublishers)
+        }
         guard let executable = contents[manifest.worker], manifest.platform.recognizesExecutable(executable) else {
             throw EditorStudioExtensionError.invalidPackage
         }
@@ -148,12 +164,13 @@ struct EditorStudioExtensionManifest: Decodable, Equatable, Sendable {
     private static func decode(_ contents: [String: Data]) throws -> Self {
         guard let data = contents["manifest.json"], data.count <= 32 * 1024,
               let header = try? JSONDecoder().decode(Header.self, from: data) else { throw EditorStudioExtensionError.invalidPackage }
-        guard header.protocolVersion == protocolVersion else { throw EditorStudioExtensionError.incompatiblePackage }
+        guard [protocolVersion, systemProtocolVersion].contains(header.protocolVersion) else { throw EditorStudioExtensionError.incompatiblePackage }
         guard let manifest = try? JSONDecoder().decode(Self.self, from: data),
               validID(manifest.extensionID), versionParts(manifest.version) != nil,
               manifest.publisherKey.count == 32,
               manifest.files[manifest.worker] != nil,
-              manifest.platform != .windowsX64 || manifest.worker.lowercased().hasSuffix(".exe"),
+              (manifest.system != nil) == (manifest.protocolVersion == systemProtocolVersion),
+              manifest.system != nil || manifest.platform != .windowsX64 || manifest.worker.lowercased().hasSuffix(".exe"),
               manifest.files[manifest.entryPoint] != nil,
               (1...maximumFiles - metadata.count).contains(manifest.files.count), manifest.files.keys.allSatisfy(validFilename),
               Set(manifest.files.keys.map { $0.lowercased() }).count == manifest.files.count,
@@ -170,7 +187,9 @@ struct EditorStudioExtensionManifest: Decodable, Equatable, Sendable {
 
     private static func validFilename(_ value: String) -> Bool {
         guard (1...128).contains(value.utf8.count), value.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9_.-]*/) != nil,
-              !value.hasSuffix("."), let base = value.split(separator: ".").first?.lowercased() else { return false }
+              !value.hasSuffix("."), let base = value.split(separator: ".").first?.lowercased() else {
+            return false
+        }
         return !["con", "prn", "aux", "nul"].contains(base) && base.wholeMatch(of: /(com|lpt)[0-9]/) == nil
     }
 

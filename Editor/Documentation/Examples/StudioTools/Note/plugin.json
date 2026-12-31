@@ -1,0 +1,7 @@
+{
+  "version": 3, "id": "sample.note", "actions": [],
+  "system": {
+    "entry": "Sources/Note.ada", "kind": "service",
+    "roots": [{"id": "notes", "kind": "folder", "access": ["write"]}]
+  }
+}

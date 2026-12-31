@@ -11,6 +11,7 @@ struct EditorAgentDictationControls: View {
     private var voice: EditorAgentDictation { model.dictation }
 
     var body: some View {
+        let selectedLanguage = voice.language(in: model.projectURL)
         if voice.active {
             HStack(spacing: 5) {
                 Button(L10n.text("Cancel")) { voice.cancel() }
@@ -31,7 +32,7 @@ struct EditorAgentDictationControls: View {
         } else if EditorStudioExtensionPlatform.current != nil {
             HStack(spacing: 4) {
                 HStack(spacing: 2) {
-                    Text(verbatim: voice.language.uppercased()).font(.system(size: 11, weight: .semibold))
+                    Text(verbatim: selectedLanguage.uppercased()).font(.system(size: 11, weight: .semibold))
                     Text("\u{E5CF}").font(AdaEditorMaterialSymbolFont.font(size: 14))
                 }
                 .foregroundColor(theme.editorColors.text)
@@ -40,8 +41,8 @@ struct EditorAgentDictationControls: View {
                 .contextMenu(opensOnPrimaryAction: true, keyboardSelection: true, onDismiss: {
                     viewProxy.focusFirstControl()
                 }) {
-                    ForEach(EditorSpeechExtension.languages, id: \.self) { code in
-                        ContextMenuOption(Self.title(code), isSelected: voice.language == code) {
+                    ForEach(voice.languages(in: model.projectURL), id: \.self) { code in
+                        ContextMenuOption(Self.title(code), isSelected: selectedLanguage == code) {
                             voice.language = code
                         }
                     }
@@ -54,7 +55,7 @@ struct EditorAgentDictationControls: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .accessibilityLabel(L10n.tr("Dictation language") + " · " + Self.title(voice.language))
+                .accessibilityLabel(L10n.tr("Dictation language") + " · " + Self.title(selectedLanguage))
                 .editorCommandHelp("Dictation language", shortcut: "Ctrl+Shift+M")
                 .accessibilityIdentifier("AdaEditor.Agent.Dictation.Language")
                 EditorSceneToolbarButton(
@@ -79,7 +80,8 @@ struct EditorAgentDictationControls: View {
         switch code {
         case "ru": "Русский"
         case "uk": "Українська"
-        default: "English"
+        case "en": "English"
+        default: Locale.current.localizedString(forLanguageCode: code) ?? code.uppercased()
         }
     }
 }
@@ -110,9 +112,7 @@ struct EditorAgentDictationStatus: View {
                     if let message = voice.message {
                         Text(L10n.tr(message)).foregroundColor(theme.editorColors.controlWarning)
                         Spacer()
-                        if voice.needsPackage, let url = EditorSpeechExtension.download {
-                            Button(L10n.text("Download ZIP")) { _ = Application.shared?.openURL(url) }
-                                .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
+                        if voice.needsPackage {
                             Button(L10n.text("Install…")) {
                                 voice.cancel()
                                 EditorMenuCommandRouter.shared.perform(.installStudioExtension)
@@ -122,6 +122,11 @@ struct EditorAgentDictationStatus: View {
                             Button(L10n.text("Retry")) { voice.start(model) }
                                 .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
                         }
+                        Button(L10n.text("Studio Tools")) {
+                            voice.cancel()
+                            EditorMenuCommandRouter.shared.perform(.showStudioTools)
+                        }
+                        .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
                         EditorSceneToolbarButton(
                             title: "Dismiss",
                             symbol: "\u{E5CD}",
