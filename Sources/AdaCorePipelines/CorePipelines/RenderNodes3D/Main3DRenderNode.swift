@@ -9,7 +9,6 @@ import AdaAssets
 import AdaECS
 @_spi(Internal) import AdaRender
 import AdaUtils
-import Foundation
 import Math
 
 /// This render node is responsible for rendering opaque 3D meshes.

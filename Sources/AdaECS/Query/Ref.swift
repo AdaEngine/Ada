@@ -5,8 +5,6 @@
 //  Created by Vladislav Prusakov on 22.05.2025.
 //
 
-import AdaUtils
-
 /// A reference to a component.
 /// Used to mutate component values via ``Query``.
 @dynamicMemberLookup

@@ -5,8 +5,6 @@
 //  Created by Vladislav Prusakov on 22.05.2025.
 //
 
-import AdaUtils
-
 public protocol WorldQueryTarget: Sendable, ~Copyable {
     associatedtype Fetch
 

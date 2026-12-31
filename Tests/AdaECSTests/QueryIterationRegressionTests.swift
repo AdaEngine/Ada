@@ -244,8 +244,10 @@ struct QueryIterationRegressionTests {
         #expect(Query<IterationPosition>(from: world).count == 1_200)
     }
 
-    /// Opt-in CPU measurement; speed is reported, never asserted in CI.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["ADAENGINE_PERF"] == "1"))
+    private static let performanceEnabled = ProcessInfo.processInfo.environment["ADAENGINE_PERF"] == "1"
+
+    /// Opt-in CPU measurement. Speed is reported and never asserted in CI.
+    @Test(.enabled(if: QueryIterationRegressionTests.performanceEnabled))
     func batchedTraversalCost() {
         let (world, _) = fixture(17_500)
         let query = Query<Entity, IterationPosition, IterationVelocity>(from: world)
