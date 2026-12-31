@@ -3,12 +3,16 @@ import Foundation
 
 enum EditorPlayerProjectPackager {
     static func validate(_ project: AdaProject, at root: URL, destination: AdaProjectRunDestination) throws {
+        try validate(project, at: root, platform: destination.rawValue)
+    }
+
+    static func validate(_ project: AdaProject, at root: URL, platform: String) throws {
         guard project.build.system.isAdaScript else {
             throw ProjectSystemError.unsupportedBuildSystemForPlatform(
                 platform: "Ada Mirror", buildSystem: project.build.system.rawValue
             )
         }
-        try ProjectSystem.validateRunCompatibility(of: project, at: root, destination: destination)
+        try ProjectSystem.validateAdaScriptSources(of: project, at: root, platform: platform)
     }
 
     /// Resolved library sources travel with the project; no package manager runs on the device.
@@ -16,7 +20,7 @@ enum EditorPlayerProjectPackager {
     static func prepare(at root: URL) async throws -> PlayerProjectSnapshot {
         let project = try ProjectSystem.loadProject(at: root)
         try validate(project, at: root, destination: .iPadOS)
-        let artifact = try EditorAdaScriptProjectBuilder().prepare(project: project, at: root)
+        let artifact = try EditorAdaScriptProjectBuilder().prepare(project: project, at: root, allowsNativeEntryView: true)
         var portable = project
         // The build already resolved the active target and filtered the original source paths.
         portable.buildTargets = []

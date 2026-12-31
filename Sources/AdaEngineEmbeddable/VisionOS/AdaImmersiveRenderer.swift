@@ -77,7 +77,20 @@
         private var handFilter = SpatialHandFilter()
         private var isRunning = false
 
-        public init(layerRenderer: LayerRenderer, assetBundle: Bundle? = nil, configure: (AppWorlds) -> Void = { _ in }) {
+        public convenience init(layerRenderer: LayerRenderer, assetBundle: Bundle? = nil, configure: (AppWorlds) -> Void = { _ in }) {
+            self.init(layerRenderer: layerRenderer, assetBundle: assetBundle, installsDefaultRuntime: true)
+            configure(appWorlds)
+        }
+
+        /// Configure the project's runtime before installing support for authored spatial panels.
+        @_spi(AdaEngine)
+        public convenience init(projectLayerRenderer: LayerRenderer, configureProject: (AdaImmersiveRenderer) -> Void) {
+            self.init(layerRenderer: projectLayerRenderer, assetBundle: nil, installsDefaultRuntime: false)
+            configureProject(self)
+            appWorlds.addPlugin(SpatialUIPlugin())
+        }
+
+        private init(layerRenderer: LayerRenderer, assetBundle: Bundle?, installsDefaultRuntime: Bool) {
             layer = layerRenderer
             appWorlds = AppWorlds(main: World(name: "ImmersiveMainWorld"))
             appWorlds
@@ -86,8 +99,13 @@
                 .insertResource(SpatialInput())
                 .insertResource(SpatialSelection())
                 .addPlugin(MainSchedulerPlugin())
-                .addPlugin(ImmersiveRenderingPlugins(assetBundle: assetBundle))
-            configure(appWorlds)
+            if installsDefaultRuntime {
+                appWorlds.addPlugin(ImmersiveRenderingPlugins(assetBundle: assetBundle))
+            } else {
+                SpatialGrabbable.registerComponent()
+                appWorlds.addSystem(SpatialInteractionSystem.self, on: .update)
+                spatialSession = SpatialSession(SpatialView { _ in }, in: world)
+            }
         }
 
         /// Queues inspector edits for the next frame boundary without racing the two eye passes.
@@ -104,6 +122,7 @@
             isRunning = true
             defer {
                 isRunning = false
+                appWorlds.withExecutionContext { spatialSession?.stop() }
                 tracking.stop()
                 layer.onSpatialEvent = { _ in }
                 pointers.removeAll()

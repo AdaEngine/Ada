@@ -288,7 +288,15 @@ public enum ProjectSystem {
         guard project.build.system.isAdaScript else {
             return
         }
+        try validateAdaScriptSources(of: project, at: projectURL, platform: destination.rawValue, fileManager: fileManager)
+    }
 
+    static func validateAdaScriptSources(
+        of project: AdaProject,
+        at projectURL: URL,
+        platform: String,
+        fileManager: FileManager = .default
+    ) throws(ProjectSystemError) {
         let sourceRoot = project.paths.sources ?? "Sources"
         let sourceURL = projectURL.appendingPathComponent(sourceRoot, isDirectory: true)
         guard
@@ -307,7 +315,7 @@ public enum ProjectSystem {
                 filePath.hasPrefix(rootPath + "/")
                 ? String(filePath.dropFirst(rootPath.count + 1))
                 : fileURL.lastPathComponent
-            throw .unsupportedSourceLanguage(platform: destination.rawValue, path: relativePath)
+            throw .unsupportedSourceLanguage(platform: platform, path: relativePath)
         }
     }
 

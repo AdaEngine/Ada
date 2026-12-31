@@ -11,10 +11,10 @@ import Foundation
 #if canImport(AppKit)
     import AppKit
 #endif
-#if canImport(UIKit)
+#if (os(iOS) || os(visionOS))
     import UIKit
 #endif
-#if canImport(PhotosUI)
+#if canImport(PhotosUI) && (os(iOS) || os(visionOS))
     import PhotosUI
 #endif
 
@@ -57,7 +57,7 @@ enum ProjectOpenPicker {
             Task { completion(await pickProjectURL()) }
         #elseif os(Windows) || os(Linux)
             Task { completion(await pickProjectURL()) }
-        #elseif canImport(UIKit)
+        #elseif (os(iOS) || os(visionOS))
             guard let presenter = activeViewController() else {
                 completion(nil)
                 return
@@ -147,7 +147,7 @@ enum ProjectOpenPicker {
             Task { completion(await WindowsProjectFilePicker.folder(title: L10n.tr(title))) }
         #elseif os(Linux)
             Task { completion(await LinuxProjectFilePicker.folder(title: L10n.tr(title))) }
-        #elseif canImport(UIKit)
+        #elseif (os(iOS) || os(visionOS))
             guard let presenter = activeViewController() else {
                 completion(.unavailable("AdaEditor has no active window from which to open Files."))
                 return
@@ -223,7 +223,7 @@ enum ProjectOpenPicker {
             Task { completion(await WindowsProjectFilePicker.files(title: L10n.tr(agentContextTitle))) }
         #elseif os(Linux)
             Task { completion(await LinuxProjectFilePicker.files(title: L10n.tr(agentContextTitle))) }
-        #elseif canImport(UIKit)
+        #elseif (os(iOS) || os(visionOS))
             guard let presenter = activeViewController() else {
                 completion(.unavailable("AdaEditor has no active window from which to open Files."))
                 return
@@ -247,7 +247,7 @@ enum ProjectOpenPicker {
         pickFiles: @escaping @MainActor () -> Void,
         pickPhotos: @escaping @MainActor () -> Void
     ) {
-        #if canImport(UIKit)
+        #if (os(iOS) || os(visionOS))
             guard let presenter = activeViewController() else {
                 return
             }
@@ -273,7 +273,7 @@ enum ProjectOpenPicker {
     static func presentAgentPhotoPicker(
         completion: @escaping @MainActor (AssetFilePickerResult) -> Void
     ) {
-        #if canImport(PhotosUI) && canImport(UIKit)
+        #if canImport(PhotosUI) && (os(iOS) || os(visionOS)) && (os(iOS) || os(visionOS))
             guard let presenter = activeViewController() else {
                 completion(.unavailable("AdaEditor has no active window from which to open Photos."))
                 return
@@ -314,7 +314,7 @@ enum ProjectOpenPicker {
             Task { completion(await WindowsProjectFilePicker.files(title: L10n.text("Choose Build Files"), directory: directoryURL)) }
         #elseif os(Linux)
             Task { completion(await LinuxProjectFilePicker.files(title: L10n.text("Choose Build Files"), directory: directoryURL)) }
-        #elseif canImport(UIKit)
+        #elseif (os(iOS) || os(visionOS))
             guard let presenter = activeViewController() else {
                 completion(.unavailable("AdaEditor has no active window from which to open Files."))
                 return
@@ -360,7 +360,7 @@ enum ProjectOpenPicker {
             Task { completion(await WindowsProjectFilePicker.files(title: L10n.tr(atlasImageTitle), extensions: ["png"])) }
         #elseif os(Linux)
             Task { completion(await LinuxProjectFilePicker.files(title: L10n.tr(atlasImageTitle), extensions: ["png"])) }
-        #elseif canImport(UIKit)
+        #elseif (os(iOS) || os(visionOS))
             guard let presenter = activeViewController() else {
                 completion(.unavailable("AdaEditor has no active window from which to open Files."))
                 return
@@ -402,7 +402,7 @@ enum ProjectOpenPicker {
             Task { completion(await WindowsProjectFilePicker.files(title: L10n.text("Link Tile Source"), extensions: ["tileset"], allowsMultipleSelection: false, directory: directoryURL)) }
         #elseif os(Linux)
             Task { completion(await LinuxProjectFilePicker.files(title: L10n.text("Link Tile Source"), extensions: ["tileset"], allowsMultipleSelection: false, directory: directoryURL)) }
-        #elseif canImport(UIKit)
+        #elseif (os(iOS) || os(visionOS))
             guard let presenter = activeViewController() else {
                 completion(.unavailable("AdaEditor has no active window from which to open Files."))
                 return
@@ -439,12 +439,12 @@ enum ProjectOpenPicker {
         return selectedURL.deletingLastPathComponent().standardizedFileURL
     }
 
-    #if canImport(UIKit)
+    #if (os(iOS) || os(visionOS))
         @MainActor
         private static var activeProjectPickerDelegate: ProjectDocumentPickerDelegate?
         @MainActor
         private static var activeAgentContextPickerDelegate: AgentContextDocumentPickerDelegate?
-#if canImport(PhotosUI)
+#if canImport(PhotosUI) && (os(iOS) || os(visionOS))
         @MainActor
         private static var activeAgentPhotoPickerDelegate: AgentPhotoPickerDelegate?
 #endif
@@ -548,7 +548,7 @@ enum ProjectOpenPicker {
             }
         }
 
-#if canImport(PhotosUI)
+#if canImport(PhotosUI) && (os(iOS) || os(visionOS))
         @MainActor
         private final class AgentPhotoPickerDelegate: NSObject, PHPickerViewControllerDelegate {
             private let completion: @MainActor (AssetFilePickerResult) -> Void
@@ -647,7 +647,7 @@ enum ProjectOpenPicker {
 
     @MainActor
     static func retainSecurityScopedAccess(to url: URL) -> URL {
-        #if canImport(AppKit) || canImport(UIKit)
+        #if canImport(AppKit) || (os(iOS) || os(visionOS))
             let key = url.standardizedFileURL.path
             if securityScopedAccesses[key] == nil {
                 let access = SecurityScopedURLAccess(url: url)
@@ -659,7 +659,7 @@ enum ProjectOpenPicker {
         return url
     }
 
-    #if canImport(AppKit) || canImport(UIKit)
+    #if canImport(AppKit) || (os(iOS) || os(visionOS))
         @MainActor
         private static var securityScopedAccesses: [String: SecurityScopedURLAccess] = [:]
         private final class SecurityScopedURLAccess {

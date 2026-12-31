@@ -1,4 +1,4 @@
-#if canImport(AuthenticationServices)
+#if canImport(AuthenticationServices) && !os(tvOS)
 import AuthenticationServices
 #endif
 #if canImport(CryptoKit)
@@ -29,7 +29,7 @@ import StoreKit
 final class EditorCloudAccount: NSObject {
     static let shared = EditorCloudAccount()
     static var supportsSignIn: Bool {
-        #if (canImport(AuthenticationServices) && canImport(Security)) || os(Windows) || os(Android) || os(Linux)
+        #if (canImport(AuthenticationServices) && canImport(Security) && !os(tvOS)) || os(Windows) || os(Android) || os(Linux)
         true
         #else
         false
@@ -60,7 +60,7 @@ final class EditorCloudAccount: NSObject {
     var expiresAt: Date?
     var applySettings: ((EditorCloudValue) -> Void)?
     @ObservationIgnored private var credentials: EditorCloudValue = [:]
-    #if canImport(AuthenticationServices)
+    #if canImport(AuthenticationServices) && !os(tvOS)
     @ObservationIgnored private var authentication: ASWebAuthenticationSession?
     #endif
     @ObservationIgnored private var loop: Task<Void, Never>?
@@ -118,7 +118,7 @@ final class EditorCloudAccount: NSObject {
         }
     }
     func signInOnWebsite() async throws {
-        #if (canImport(AuthenticationServices) && canImport(Security)) || os(Windows) || os(Android) || os(Linux)
+        #if (canImport(AuthenticationServices) && canImport(Security) && !os(tvOS)) || os(Windows) || os(Android) || os(Linux)
         guard let endpoint = URL(string: server), Self.isAllowedCloudURL(endpoint) else {
             throw CloudError.message("Cloud sign-in is not configured for this build.")
         }
@@ -254,7 +254,7 @@ final class EditorCloudAccount: NSObject {
         _ = try? AndroidStudioHost.call("auth.cancel")
         #elseif os(Windows) || os(Linux)
         browserAuthentication?.cancel()
-        #elseif canImport(AuthenticationServices)
+        #elseif canImport(AuthenticationServices) && !os(tvOS)
         authentication?.cancel()
         #endif
     }
@@ -1002,7 +1002,7 @@ final class EditorCloudAccount: NSObject {
         }
     }
 
-    #if canImport(AuthenticationServices)
+    #if canImport(AuthenticationServices) && !os(tvOS)
     func presentationAnchor(for _: ASWebAuthenticationSession) -> ASPresentationAnchor {
         #if os(macOS)
             NSApplication.shared.keyWindow ?? ASPresentationAnchor()
@@ -1078,6 +1078,6 @@ final class EditorCloudAccount: NSObject {
     }
 }
 
-#if canImport(AuthenticationServices)
+#if canImport(AuthenticationServices) && !os(tvOS)
 extension EditorCloudAccount: ASWebAuthenticationPresentationContextProviding {}
 #endif

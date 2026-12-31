@@ -21,6 +21,8 @@ struct EditorAdaScriptProjectRuntimeView: View {
     let performanceSession = EditorGamePerformanceSession()
     private let artifact: EditorAdaScriptProjectBuildArtifact
     private let controls: EditorGameWindowControls?
+    private let showsControls: Bool
+    private let onWorldReady: (@MainActor () -> Void)?
     private let previewCapture: EditorProjectPreviewCapture?
     private let entryView: AdaScriptView?
     private let scriptPlugin: AdaScriptPlugin?
@@ -34,16 +36,20 @@ struct EditorAdaScriptProjectRuntimeView: View {
     init(
         artifact: EditorAdaScriptProjectBuildArtifact,
         controls: EditorGameWindowControls? = nil,
+        showsControls: Bool = true,
         previewCapture: EditorProjectPreviewCapture? = nil,
         diagnosticsOverlay: Bool = false,
         openPerformance: ((String) -> Void)? = nil,
+        onWorldReady: (@MainActor () -> Void)? = nil,
         nativeExtensions: AdaScriptNativeExtensionSession? = nil
     ) throws {
         guard artifact.nativeExtensions.isEmpty || nativeExtensions != nil else { throw EditorNativeExtensions.Failure.needsWindowPlay }
         self.artifact = artifact
         self.controls = controls
+        self.showsControls = showsControls
         self.previewCapture = previewCapture
         self.openPerformance = openPerformance
+        self.onWorldReady = onWorldReady
         #if os(Windows) || os(macOS) || os(Linux)
             diagnosticsSession = diagnosticsOverlay && controls == nil ? GameDiagnosticsSession() : nil
             if diagnosticsOverlay { controls?.setStatsPresented(true) }
@@ -68,7 +74,7 @@ struct EditorAdaScriptProjectRuntimeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let controls {
+            if showsControls, let controls {
                 #if os(Windows) || os(macOS) || os(Linux)
                     EditorPlaytestToolbar(controls: controls)
                         .environment(\.theme, .adaEditor)
@@ -95,7 +101,10 @@ struct EditorAdaScriptProjectRuntimeView: View {
                 isInteractive: controls?.inputEnabled ?? true,
                 useSceneCameras: usesSceneCameras,
                 make: { app in configureRuntime(&app) },
-                updateContent: { _, _ in controls?.refresh() },
+                updateContent: { _, _ in
+                    controls?.refresh()
+                    onWorldReady?()
+                },
                 onFrameRendered: { _ in previewCapture?.framePublished() }
             )
             .frameCaptureLabel(previewCapture?.label ?? EditorGameFrameCapture.gameLabel)
@@ -138,7 +147,12 @@ struct EditorAdaScriptProjectRuntimeView: View {
     }
 
     /// Installs the game's plugins and scene. Shared by the Play window and offscreen automation runs.
-    func configureRuntime(_ app: inout AppWorlds, includesEntryScene: Bool = true) {
+    func configureRuntime(
+        _ app: inout AppWorlds,
+        includesEntryScene: Bool = true,
+        isImmersive: Bool = false,
+        onInitialScenePrepared: (@MainActor @Sendable (World, EditorSceneRuntimeLoadResult) -> Void)? = nil
+    ) {
         diagnosticsSession?.attach(to: app)
         performanceSession.attach(app, title: artifact.report.entryDescription)
         app.addPlugin(TransformPlugin())
@@ -154,8 +168,10 @@ struct EditorAdaScriptProjectRuntimeView: View {
         app.addPlugin(EditorProjectScriptObjectsPlugin(catalog: objectCatalog))
         installFeaturePlugins(in: &app)
         // Draws scene overlays into the game frame, so Play and captured frames match.
-        app.addPlugin(ViewportUIOverlayPlugin())
-        app.addPlugin(ScenePanelPlugin())
+        if !isImmersive {
+            app.addPlugin(ViewportUIOverlayPlugin())
+            app.addPlugin(ScenePanelPlugin())
+        }
         if let scriptPlugin {
             app.addPlugin(scriptPlugin)
         }
@@ -164,7 +180,9 @@ struct EditorAdaScriptProjectRuntimeView: View {
                 sceneModel: sceneModel,
                 assetsDirectory: artifact.assetsDirectory,
                 sourceURL: artifact.sceneSourceURL,
-                csgProducts: artifact.csgProducts
+                recordsAchievement: !isImmersive,
+                csgProducts: artifact.csgProducts,
+                onInitialScenePrepared: onInitialScenePrepared
             ))
         }
         controls?.attach(world: app.main)

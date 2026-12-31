@@ -1,3 +1,4 @@
+#if canImport(SwiftTerm)
 @_spi(AdaEngine) import AdaEngine
 import Foundation
 import SwiftTerm
@@ -262,3 +263,11 @@ final class EditorTerminalView: UIView {
         AdaEngine.Color(red: Float(value.red) / 65535, green: Float(value.green) / 65535, blue: Float(value.blue) / 65535)
     }
 }
+#else
+import AdaEngine
+
+struct EditorTerminalPanel: View {
+    let viewModel: EditorViewModel
+    var body: some View { EmptyView() }
+}
+#endif

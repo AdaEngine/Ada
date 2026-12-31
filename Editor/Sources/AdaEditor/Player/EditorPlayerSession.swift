@@ -17,6 +17,7 @@ final class EditorPlayerSession {
     private(set) var isBusy = false
     private(set) var isRunning = false
     private var stopRequested = false
+    private var snapshotSent = false
     var onOutput: ((String) -> Void)?
     var onState: ((Bool) -> Void)?
     var onConnected: (() -> Void)?
@@ -71,13 +72,10 @@ final class EditorPlayerSession {
                     case .log: self.onOutput?(message.text ?? "")
                     case .status:
                         self.isRunning = message.text == "running"
+                        if self.isRunning && self.stopRequested { continue }
                         self.isBusy = false
-                        let shouldStop = self.stopRequested && self.isRunning
                         self.stopRequested = false
-                        if shouldStop {
-                            self.stop()
-                            continue
-                        }
+                        self.snapshotSent = false
                         self.status = self.isRunning ? "Running on Ada Mirror" : "Stopped"
                         self.onOutput?(L10n.tr(self.status))
                         self.onState?(self.isRunning)
@@ -85,6 +83,7 @@ final class EditorPlayerSession {
                         self.isBusy = false
                         self.isRunning = false
                         self.stopRequested = false
+                        self.snapshotSent = false
                         self.onState?(false)
                         self.status = L10n.tr("Could not start the game.") + " " + L10n.tr(message.text ?? "Device error")
                         self.onOutput?(L10n.tr(self.status))
@@ -105,6 +104,7 @@ final class EditorPlayerSession {
             return
         }
         isBusy = true
+        snapshotSent = false
         status = "Preparing device preview…"
         onOutput?(L10n.tr(status))
         operation = Task { [weak self] in
@@ -112,7 +112,13 @@ final class EditorPlayerSession {
                 let snapshot = try await EditorPlayerProjectPackager.prepare(at: project)
                 try Task.checkCancellation()
                 try await channel.send(PlayerMessage(.deploy, project: snapshot))
-                if let self, self.channel === channel, self.isBusy { self.status = "Launching on device…" }
+                guard let self, self.channel === channel, self.isBusy else { return }
+                self.snapshotSent = true
+                if self.stopRequested {
+                    try await channel.send(PlayerMessage(.stop))
+                } else {
+                    self.status = "Launching on device…"
+                }
             } catch {
                 guard let self, self.channel === channel else {
                     return
@@ -133,14 +139,11 @@ final class EditorPlayerSession {
             disconnect()
             return
         }
-        if isBusy {
-            // Wait for the deployment acknowledgement so Stop cannot overtake the snapshot.
-            stopRequested = true
-            return
-        }
-        guard let channel else {
-            return
-        }
+        guard !stopRequested, let channel else { return }
+        stopRequested = true
+        // Wait for the send, rather than the running response, so Stop follows the snapshot
+        // on the wire and the receiver can cancel preparation.
+        if isBusy && !snapshotSent { return }
         isBusy = true
         operation = Task { [weak self] in
             do {
@@ -163,6 +166,7 @@ final class EditorPlayerSession {
         status = "Choose a device and enter its code."
         connected = false
         stopRequested = false
+        snapshotSent = false
         isRunning = false
         isBusy = false
         browser.stop()

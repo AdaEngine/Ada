@@ -151,6 +151,10 @@
             self.nextGamepadId += 1
 
             self.knownGamepadIds[controller] = gamepadId
+            #if os(tvOS)
+                // The focus-to-game handoff and button callbacks both run on the main queue.
+                controller.handlerQueue = .main
+            #endif
 
             // Placeholder for input element setup
             // Will set up input element handlers for buttons and axes here.
@@ -174,6 +178,9 @@
 
         private func setupInputElementHandlers(for controller: GCController, gamepadId: Int) {
             guard let gamepad = controller.extendedGamepad else {
+                #if os(tvOS)
+                setupRemoteHandlers(for: controller, gamepadId: gamepadId)
+                #else
                 // TODO: Add support for other controller types like microGamepad if necessary
                 logger.info("Connected controller is not an ExtendedGamepad, input handling not fully set up.")
                 if let microGamepad = controller.microGamepad {  // Basic support for microGamepad
@@ -216,6 +223,7 @@
                         }
                     }
                 }
+                #endif
                 return
             }
 
@@ -274,6 +282,42 @@
             }
         }
 
+        #if os(tvOS)
+        private func setupRemoteHandlers(for controller: GCController, gamepadId: Int) {
+            guard let micro = controller.microGamepad else {
+                return
+            }
+            let profile = controller.physicalInputProfile
+            let pad = profile.dpads[GCInputDirectionalCardinalDpad] ?? micro.dpad
+            let primary = profile.buttons[GCInputDirectionalCenterButton] ?? micro.buttonA
+            let bindings: [(GCControllerButtonInput, GamepadButton)] = [
+                (pad.up, .dPadUp), (pad.down, .dPadDown), (pad.left, .dPadLeft), (pad.right, .dPadRight),
+                (primary, .a), (micro.buttonX, .x), (micro.buttonMenu, .start),
+            ]
+            for (input, button) in bindings {
+                input.pressedChangedHandler = { [weak self] element, _, pressed in
+                    let id = ObjectIdentifier(element)
+                    MainActor.assumeIsolated {
+                        let accepted = button == .start
+                            ? TVGamepadRouting.acceptsRemoteMenu(id, pressed: pressed)
+                            : TVGamepadRouting.accepts(id, active: pressed)
+                        guard accepted else {
+                            return
+                        }
+                        self?.inputEventPublisher.send(GamepadButtonEvent(
+                            gamepadId: gamepadId,
+                            button: button,
+                            isPressed: pressed,
+                            pressure: pressed ? 1 : 0,
+                            window: .empty,
+                            time: TimeInterval(Date().timeIntervalSince1970)
+                        ))
+                    }
+                }
+            }
+        }
+        #endif
+
         private func handleButtonChange(
             button: GCControllerButtonInput,
             controller: GCController,
@@ -281,6 +325,12 @@
             pressure: Float,
             pressed: Bool
         ) {
+            #if os(tvOS)
+            let id = ObjectIdentifier(button)
+            guard MainActor.assumeIsolated({ TVGamepadRouting.accepts(id, active: pressed) }) else {
+                return
+            }
+            #endif
             guard let mappedButton = self.mapGCButtonToGamepadButton(button, controller: controller) else {
                 logger.info("Unknown button pressed on gamepad \(gamepadId)")
                 return
@@ -304,6 +354,12 @@
         }
 
         private func handleAxisChange(axis: GCControllerAxisInput, controller: GCController, gamepadId: Int, value: Float) {
+            #if os(tvOS)
+            let id = ObjectIdentifier(axis)
+            guard MainActor.assumeIsolated({ TVGamepadRouting.accepts(id, active: abs(value) > 0.1) }) else {
+                return
+            }
+            #endif
             guard let mappedAxis = self.mapGCAxisToGamepadAxis(axis, controller: controller) else {
                 logger.info("Unknown axis changed on gamepad \(gamepadId)")
                 return
@@ -330,6 +386,12 @@
             gamepadId: Int,
             value: Float
         ) {
+            #if os(tvOS)
+            let id = ObjectIdentifier(button)
+            guard MainActor.assumeIsolated({ TVGamepadRouting.accepts(id, active: value > 0.1) }) else {
+                return
+            }
+            #endif
             guard let mappedAxis = self.mapGCTriggerToGamepadAxis(button, controller: controller) else {
                 // This trigger is not mapped as an axis (or shouldn't be)
                 return

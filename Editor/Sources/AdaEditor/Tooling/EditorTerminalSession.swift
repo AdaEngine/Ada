@@ -1,3 +1,4 @@
+#if canImport(SwiftTerm)
 import CEditorTerminal
 import Foundation
 import Observation
@@ -104,3 +105,4 @@ final class EditorTerminalSession: Identifiable, @preconcurrency SwiftTerm.Termi
         }
     }
 }
+#endif
