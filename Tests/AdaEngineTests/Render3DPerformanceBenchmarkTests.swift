@@ -148,6 +148,10 @@ extension Render3DGPUTests {
                 },
                 Configuration(name: "lights off", detail: "bare, no local lights", apply: bare, extraLights: false),
                 Configuration(name: "+ ssao", detail: "bare + SSAO") { bare(&$0); $0.ambientOcclusion.isEnabled = true },
+                Configuration(name: "+ cortao", detail: "bare + CORTAO with bent normals") {
+                    bare(&$0)
+                    $0.ambientOcclusion = .init(isEnabled: true, technique: .cortao, bentNormals: true)
+                },
                 Configuration(name: "+ ssr", detail: "bare + SSR") { bare(&$0); $0.screenSpaceReflection.isEnabled = true },
                 Configuration(name: "+ ssr 16 steps", detail: "bare + SSR limited to 16 ray steps") {
                     bare(&$0)
@@ -270,10 +274,11 @@ extension Render3DGPUTests {
             var passes = Set<String>()
             for result in results { for sample in result.samples { passes.insert(sample.pass) } }
             let columns = passes.sorted()
-            func cell(_ value: Double?) -> String { value.map { String(format: "%.2f", $0) } ?? "-" }
+            func cell(_ value: Double?) -> String { value.map { String(format: "%.3f", $0) } ?? "-" }
             var lines = [
                 "Scene: \(grid * grid) PBR spheres (8 materials), ground, sun with 3 cascades, 6 point and 2 spot lights, \(size.width)x\(size.height), \(frames) measured frames, best of \(rounds) rounds.",
-                "SAGA reports frame wall time for CPU and GPU work. The free-running measurement includes final readback. Per-pass GPU timestamps are unavailable.",
+                "Times in milliseconds. Wall time includes CPU and GPU work. Free-running time includes final readback.",
+                columns.isEmpty ? "Per-pass GPU timestamps are unavailable." : "Pass columns show GPU timestamps where available.",
                 "",
                 "| configuration | " + columns.joined(separator: " | ") + " | sum | wall | free |",
                 "| --- | " + columns.map { _ in "---:" }.joined(separator: " | ") + " | ---: | ---: | ---: |",

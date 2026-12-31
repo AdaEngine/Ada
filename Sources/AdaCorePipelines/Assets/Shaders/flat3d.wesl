@@ -1053,15 +1053,17 @@ fn additionalLighting(normal: vec3f, viewDirection: vec3f, baseColor: vec3f, met
         mask &= mask - 1u;
         let light = localLighting.u_LocalLights[i];
         let delta = light.positionRange.xyz - Input.viewPosition;
-        let lightDistance = length(delta);
+        let distanceSquared = dot(delta, delta);
         let range = light.positionRange.w;
-        if lightDistance >= range || range <= 0.0 {
+        // A coat can face a light that the underlying surface cannot see.
+        if range <= 0.0 || distanceSquared >= range * range || (!hasClearcoat() && dot(normal, delta) <= 0.0) {
             continue;
         }
+        let lightDistance = sqrt(distanceSquared);
         let direction = delta / max(lightDistance, 0.00001);
-        let ratio = lightDistance / range;
-        let cutoff = max(0.0, 1.0 - ratio * ratio * ratio * ratio);
-        var attenuation = cutoff * cutoff / max(lightDistance * lightDistance, 0.01);
+        let ratioSquared = distanceSquared / (range * range);
+        let cutoff = max(0.0, 1.0 - ratioSquared * ratioSquared);
+        var attenuation = cutoff * cutoff / max(distanceSquared, 0.01);
         if light.directionOuter.w >= 0.0 {
             let cone = dot(normalize(light.directionOuter.xyz), -direction);
             attenuation *= smoothstep(light.directionOuter.w, light.innerShadow.x, cone);

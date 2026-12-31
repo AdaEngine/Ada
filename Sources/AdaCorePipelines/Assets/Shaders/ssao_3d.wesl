@@ -22,6 +22,22 @@ fn sampleAt(image: texture_2d<f32>, uv: vec2f) -> vec3f {
     return textureSampleLevel(image, nearestSampler, uv, 0.0).xyz;
 }
 
+// The AO and bent-normal windows use the same guides. Return both
+// channels of the octahedral encoding along with the guide weight.
+fn guidedSample(uv: vec2f, pixel: vec2f, offset: vec2f, normal: vec3f, depth: f32, invTolerance: f32) -> vec4f {
+    let at = clamp(uv + offset * pixel, pixel * 0.5, vec2f(1.0) - pixel * 0.5);
+    let z = sampleAt(positionImage, at).z;
+    let n = sampleAt(normalImage, at);
+    let raw = textureSampleLevel(rawAO, nearestSampler, at, 0.0).rgb;
+    let len2 = dot(n, n);
+    let valid = z > 0.0 && len2 >= 0.01;
+    let cosine = max(dot(normal, n) * inverseSqrt(max(len2, 0.01)), 0.0);
+    let square = cosine * cosine;
+    let fourth = square * square;
+    let weight = exp(-abs(depth - z) * invTolerance) * fourth * fourth;
+    return vec4f(raw, select(0.0, weight, valid));
+}
+
 // x = filtered visibility, yz = filtered bent normal (octahedral, 0...1) when passParameters.y is set.
 fn bilateralAO(uv: vec2f, position: vec3f, normal: vec3f) -> vec3f {
     let pixel = 1.0 / vec2f(textureDimensions(rawAO, 0));
@@ -29,37 +45,31 @@ fn bilateralAO(uv: vec2f, position: vec3f, normal: vec3f) -> vec3f {
     var bentSum = vec3f(0.0);
     var weightSum = 0.0;
     let hasBentNormal = ssao.passParameters.y > 0.5;
-    for (var y = -2; y <= 2; y++) {
-        for (var x = -2; x <= 2; x++) {
-            let sampleUV = clamp(uv + vec2f(f32(x), f32(y)) * pixel, pixel * 0.5, vec2f(1.0) - pixel * 0.5);
-            let other = sampleAt(positionImage, sampleUV);
-            let otherNormal = sampleAt(normalImage, sampleUV);
-            if other.z <= 0.0 || length(otherNormal) < 0.1 {
-                continue;
-            }
-            var weight = exp(-f32(x*x + y*y) / 4.0) * exp(-abs(position.z - other.z) / max(0.02, ssao.parameters.x * 0.1));
-            weight *= pow(max(dot(normal, normalize(otherNormal)), 0.0), 8.0);
-            let rawSample = textureSampleLevel(rawAO, nearestSampler, sampleUV, 0.0);
-            sum += rawSample.r * weight;
-            weightSum += weight;
-        }
-    }
+    let invTolerance = 1.0 / max(0.02, ssao.parameters.x * 0.1);
     if hasBentNormal {
-        // A bent normal comes from a handful of random rays, so it is noisier than the visibility and, lit through
-        // an environment, shows as ripple. It gets a wider kernel (7 x 7 texels) with the same depth
-        // and normal weights. Vectors are averaged decoded; averaging the octahedral encoding would not average directions.
+        // The visibility window sits inside the wider 7 x 7 bent-normal
+        // window. Decode before averaging and sample the overlap once.
         for (var y = -3; y <= 3; y++) {
             for (var x = -3; x <= 3; x++) {
-                let sampleUV = clamp(uv + vec2f(f32(x), f32(y)) * pixel, pixel * 0.5, vec2f(1.0) - pixel * 0.5);
-                let other = sampleAt(positionImage, sampleUV);
-                let otherNormal = sampleAt(normalImage, sampleUV);
-                if other.z <= 0.0 || length(otherNormal) < 0.1 {
-                    continue;
+                let offset = vec2f(f32(x), f32(y));
+                let tap = guidedSample(uv, pixel, offset, normal, position.z, invTolerance);
+                let d2 = dot(offset, offset);
+                if abs(x) <= 2 && abs(y) <= 2 {
+                    let weight = exp(-d2 / 4.0) * tap.w;
+                    sum += tap.r * weight;
+                    weightSum += weight;
                 }
-                var weight = exp(-f32(x*x + y*y) / 8.0) * exp(-abs(position.z - other.z) / max(0.02, ssao.parameters.x * 0.1));
-                weight *= pow(max(dot(normal, normalize(otherNormal)), 0.0), 8.0);
-                let rawSample = textureSampleLevel(rawAO, nearestSampler, sampleUV, 0.0);
-                bentSum += cortaoOctDecode(rawSample.gb * 2.0 - vec2f(1.0)) * weight;
+                bentSum += cortaoOctDecode(tap.gb * 2.0 - vec2f(1.0)) * (exp(-d2 / 8.0) * tap.w);
+            }
+        }
+    } else {
+        for (var y = -2; y <= 2; y++) {
+            for (var x = -2; x <= 2; x++) {
+                let offset = vec2f(f32(x), f32(y));
+                let tap = guidedSample(uv, pixel, offset, normal, position.z, invTolerance);
+                let weight = exp(-dot(offset, offset) / 4.0) * tap.w;
+                sum += tap.r * weight;
+                weightSum += weight;
             }
         }
     }
@@ -98,11 +108,11 @@ fn rawOcclusion(screenPosition: vec2f, position: vec3f, normal: vec3f) -> f32 {
             continue;
         }
         let surface = sampleAt(positionImage, uv);
-        if surface.z <= 0.0 || distance(surface, position) > ssao.parameters.x {
-            continue;
-        }
-        let range = smoothstep(0.0, 1.0, ssao.parameters.x / max(abs(position.z - surface.z), 0.001));
-        occlusion += select(0.0, range, surface.z < samplePoint.z - ssao.parameters.z);
+        // The spherical cutoff already bounds the depth difference by the
+        // radius, so the former depth smoothstep was one for every accepted tap.
+        let delta = surface - position;
+        let inside = dot(delta, delta) <= ssao.parameters.x * ssao.parameters.x;
+        occlusion += select(0.0, 1.0, inside && surface.z > 0.0 && surface.z < samplePoint.z - ssao.parameters.z);
     }
     return clamp(1.0 - occlusion / ssao.parameters.w * ssao.parameters.y, 0.1, 1.0);
 }

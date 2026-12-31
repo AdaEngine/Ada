@@ -1,4 +1,5 @@
 import AdaUtils
+import Atomics
 
 /// Sequential query traversal that keeps column bindings for the current chunk.
 /// Structural mutations must be deferred until `forEach` returns. No component
@@ -376,19 +377,91 @@ extension BatchedQueryResult {
 }
 
 /// Row identities for a traversal whose dependency order survives across ticks.
-/// Only IDs and indices cross frames. Chunk pointers are rebound for each call.
+/// Only identities, indices and revisions survive. Rebind all pointers on each call.
 package struct QueryRowOrder: Sendable {
     private(set) var expected: [Entity.ID]
     private(set) var chunks: [ContiguousArray<Entity.ID>] = []
     private(set) var location: [Int] = []
+    private let groupForRow: [Int]
+    private var groupsByChunk: [[Int]] = []
+    private var chunksByGroup: [[Int]]
+    private var writes: [ManagedAtomic<UInt64>] = []
+    private var revisions: [UInt64] = []
+    private var firstTick: Tick?
+    private var previousTick: Tick?
 
-    package init(_ ids: [Entity.ID]) { expected = ids }
+    package init(_ ids: [Entity.ID], groupForRow: [Int], groupCount: Int) {
+        expected = ids
+        self.groupForRow = groupForRow
+        chunksByGroup = Array(repeating: [], count: groupCount)
+    }
+
+    // Only the revision counter is shared with the column. Incoming IDs
+    // are still checked before reusing the dependency map on every pass.
+    mutating func register(_ counter: ManagedAtomic<UInt64>, chunk index: Int, start: Int, count: Int) {
+        guard index == writes.count else { return }
+        writes.append(counter)
+        revisions.append(counter.load(ordering: .relaxed))
+        var groups: [Int] = []
+        for group in groupForRow[start..<(start + count)] where chunksByGroup[group].last != index {
+            groups.append(group)
+            chunksByGroup[group].append(index)
+        }
+        groupsByChunk.append(groups)
+    }
+
+    package enum Candidates: Sendable {
+        case chunks([Int])
+        case groups([Int])
+    }
+
+    // A changed input can affect a whole group, including other chunks.
+    // Added matches the following tick too. Repeating a tick without clearing
+    // trackers must still see all the edits that matched its first run.
+    mutating func selection(last: Tick, current: Tick) -> (candidates: Candidates, required: [Bool])? {
+        defer { previousTick = current }
+        guard let firstTick, let previousTick, current > last, current >= previousTick else {
+            firstTick = current
+            return nil
+        }
+        // Use the full parallel walk when most of the chunks changed.
+        let limit = writes.count * 3 / 4
+        var changed: [Int] = []
+        for i in writes.indices {
+            let revision = writes[i].load(ordering: .relaxed)
+            if revision != revisions[i] {
+                revisions[i] = revision
+                if changed.count <= limit { changed.append(i) }
+            }
+        }
+        guard last > firstTick, last >= previousTick, changed.count <= limit else {
+            return nil
+        }
+        var required = [Bool](repeating: false, count: writes.count)
+        var visited = [Bool](repeating: false, count: chunksByGroup.count)
+        for i in changed {
+            for group in groupsByChunk[i] where !visited[group] {
+                visited[group] = true
+                for column in chunksByGroup[group] { required[column] = true }
+            }
+        }
+        // With many writers, let the parallel walk inspect row ticks.
+        // For sparse edits, narrow down the groups before scheduling.
+        if changed.count > writes.count / 8 {
+            return (.groups(visited.indices.filter { visited[$0] }), required)
+        }
+        return (.chunks(changed), required)
+    }
 
     mutating func matches(_ ids: ContiguousArray<Entity.ID>, chunk: Int) -> Bool {
-        // An unchanged chunk shares its copy-on-write ID array with this plan.
-        // Any mutation forces a comparison of the actual IDs before reuse.
+        // Compare borrowed storage while both arrays are alive. Copy-on-write
+        // detects a migration even when it restores exactly the same ID order.
         if chunk < chunks.count {
-            return chunks[chunk] == ids
+            return unsafe chunks[chunk].withUnsafeBufferPointer { previous in
+                unsafe ids.withUnsafeBufferPointer { current in
+                    unsafe previous.count == current.count && previous.baseAddress == current.baseAddress
+                }
+            }
         }
         let start = location.count
         let end = start + ids.count
@@ -416,7 +489,9 @@ package struct ChangedPairRows<Input: Component, Output: Component>: @unchecked 
         package let global: ChangeMutableTickSlices
     }
 
-    package let columns: [Columns]
+    package let columns: [Columns?]
+    /// Nil requests a full traversal. An empty list means no possible writes.
+    package let candidates: QueryRowOrder.Candidates?
     package let location: [Int]
     package let written: UnsafeMutableBufferPointer<Bool>
     package let last: Tick
@@ -440,8 +515,10 @@ extension BatchedQueryResult {
         }
         world.checkQueryWriter(Ref<Value>.self)
         let component = Value.identifier
-        var columns: [ChangedPairRows<First, Value>.Columns] = []
+        var columns: [ChangedPairRows<First, Value>.Columns?] = []
         columns.reserveCapacity(order.chunks.count)
+        let current = world.currentTick
+        let selection = order.selection(last: state.lastTick, current: current)
         var count = 0
         let inputID = first.identifier, linkID = second.identifier
         for index in state.archetypeIndecies {
@@ -456,13 +533,20 @@ extension BatchedQueryResult {
                 return false
             }
             for chunk in archetype.chunks.chunks where !chunk.isEmpty {
+                let number = columns.count
+                guard order.matches(chunk.entities, chunk: number) else { return false }
+                if let selection, !selection.required[number] {
+                    columns.append(nil)
+                    count += chunk.count
+                    continue
+                }
                 let storage = chunk.componentsData.values
-                guard order.matches(chunk.entities, chunk: columns.count),
-                      storage.indices.contains(input), storage[input].key == inputID,
+                guard storage.indices.contains(input), storage[input].key == inputID,
                       storage.indices.contains(links), storage[links].key == linkID,
                       storage.indices.contains(output), storage[output].key == component else {
                     return false
                 }
+                order.register(storage[input].value.writes, chunk: number, start: count, count: chunk.count)
                 unsafe columns.append(.init(
                     start: count,
                     inputs: UnsafeBufferPointer(
@@ -482,13 +566,14 @@ extension BatchedQueryResult {
         var written = [Bool](repeating: false, count: count)
         unsafe written.withUnsafeMutableBufferPointer { flags in
             unsafe operation(ChangedPairRows(
-                columns: columns, location: order.location, written: flags, last: state.lastTick, current: world.currentTick
+                columns: columns, candidates: selection?.candidates, location: order.location,
+                written: flags, last: state.lastTick, current: current
             ))
         }
         if world.componentChanges.observes(component) {
             var changes: [Entity.ID] = []
             for (index, ids) in order.chunks.enumerated() {
-                let start = columns[index].start
+                guard let start = columns[index]?.start else { continue }
                 for row in ids.indices where written[start + row] { changes.append(ids[row]) }
                 world.componentChanges.record(entities: changes, component: component)
                 changes.removeAll(keepingCapacity: true)

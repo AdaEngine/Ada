@@ -3,7 +3,7 @@ import Testing
 import Synchronization
 #endif
 @testable import AdaApp
-@testable import AdaECS
+@_spi(Scripting) @testable import AdaECS
 @testable import AdaTransform
 import Math
 
@@ -24,6 +24,110 @@ struct AdaTransformTests {
     }
 
     #if DEBUG
+    @Test("Sparse edits schedule only the affected groups of trees")
+    func sparseForestUpdates() async throws {
+        let scene = world.main
+        let roots = (0..<2_500).map { index in
+            let root = scene.spawn { Transform(position: [Float(index), 0, 0]) }
+            root.addChild(scene.spawn { Transform(position: [0, 2, 0]) })
+            return root
+        }
+        for _ in 0..<3 {
+            await scene.runScheduler(.postUpdate)
+            scene.clearTrackers()
+        }
+        final class Counter: Sendable { let value = Atomic<Int>(-1) }
+        func run() async -> Int {
+            let groups = Counter()
+            await ChildTransformSystem.forestSpanObserver.withValue({ n in
+                groups.value.store(n, ordering: .relaxed)
+            }) {
+                await scene.runScheduler(.postUpdate)
+            }
+            return groups.value.load(ordering: .relaxed)
+        }
+        let journal = scene.componentChanges
+        let cursor = journal.observe([GlobalTransform.identifier])
+        // Inspecting a tick must not look like a mutable borrow of every column.
+        FilterQuery<Transform, Changed<Transform>>(from: scene).forEach { _ in }
+        FilterQuery<Transform, Added<Transform>>(from: scene).forEach { _ in }
+        let idle = await run()
+        #expect(idle == 0, "A clean forest scheduled propagation")
+        #expect(journal.read(after: cursor).changes?.isEmpty == true)
+        scene.clearTrackers()
+        let root = roots[111]
+        let child = try #require(root.components[RelationshipComponent.self]?.children.first)
+        root.components[Transform.self]?.position.x = 5
+        let changed = await run()
+        #expect(changed == 1, "A single edit traversed unrelated groups")
+        let expected = Query<Entity, GlobalTransform>(from: scene).compactMap { entity, _ in
+            entity.id == root.id || entity.id == child ? entity.id : nil
+        }
+        #expect(journal.read(after: cursor).changes?.map(\.entity) == expected)
+        #expect(scene.get(GlobalTransform.self, from: child)?.matrix.origin == Vector3(5, 2, 0))
+        // The current tick remains dirty until tracker clearing, even without another write.
+        let second = journal.observe([GlobalTransform.identifier])
+        await scene.runScheduler(.postUpdate)
+        #expect(journal.read(after: second).changes?.map(\.entity) == expected)
+        scene.clearTrackers()
+        let after = await run()
+        #expect(after == 0)
+
+        // A block of adjacent trees touches many chunks but fits inside
+        // one independent group. Their children must all follow the edit.
+        scene.clearTrackers()
+        let moving = roots.suffix(900)
+        for root in moving { root.components[Transform.self]?.position.x = -3 }
+        let mixed = await run()
+        #expect(mixed == 1, "A mixed update scheduled an untouched group")
+        for root in moving {
+            let id = try #require(root.components[RelationshipComponent.self]?.children.first)
+            #expect(scene.get(GlobalTransform.self, from: id)?.matrix.origin == Vector3(-3, 2, 0))
+        }
+        #expect(scene.get(GlobalTransform.self, from: child)?.matrix.origin == Vector3(5, 2, 0))
+    }
+
+    @Test("A cursor spanning a tick still updates descendants in other chunks")
+    func sparseColumnWrites() async throws {
+        let scene = world.main
+        let root = scene.spawn {
+            Transform()
+            ForestTag()
+        }
+        let child = scene.spawn { Transform(position: [0, 3, 0]) }
+        root.addChild(child)
+        for _ in 0..<2_500 {
+            let other = scene.spawn { Transform() }
+            other.addChild(scene.spawn { Transform() })
+        }
+        for _ in 0..<3 {
+            await scene.runScheduler(.postUpdate)
+            scene.clearTrackers()
+        }
+        var access = SystemAccessSet()
+        access.addComponentWrite(Transform.self)
+        let query = DynamicQuery(where: .has(ForestTag.self), components: [Transform.identifier], access: access)
+        query.update(from: scene)
+        let cursor = query.wrappedValue.makeCursor()
+        try #require(cursor.advance())
+        // No structural changes between binding the column and using it.
+        await scene.runScheduler(.postUpdate)
+        scene.clearTrackers()
+        try #require(cursor.updateTyped(Transform.self, componentAt: 0) { $0.position.x = 7 })
+        await scene.runScheduler(.postUpdate)
+        #expect(child.components[GlobalTransform.self]?.matrix.origin == Vector3(7, 3, 0), "Missed a deferred cursor write")
+        scene.clearTrackers()
+        FilterQuery<Ref<Transform>, With<ForestTag>>(from: scene).forEach { $0.position.z = 4 }
+        await scene.runScheduler(.postUpdate)
+        #expect(child.components[GlobalTransform.self]?.matrix.origin == Vector3(7, 3, 4))
+        scene.clearTrackers()
+        scene.remove(ForestTag.self, from: root.id)
+        scene.insert(ForestTag(), for: root.id)
+        root.components[Transform.self]?.position.x = 9
+        await scene.runScheduler(.postUpdate)
+        #expect(child.components[GlobalTransform.self]?.matrix.origin == Vector3(9, 3, 4))
+    }
+
     @Test("Independent trees keep all descendants and publish in ECS order")
     func independentForests() async throws {
         let scene = world.main

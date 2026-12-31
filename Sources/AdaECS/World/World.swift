@@ -50,7 +50,9 @@ public final class World: @unchecked Sendable, Codable {
 
     @usableFromInline
     func checkQueryWriter(_ target: any WorldQueryTarget.Type) {
-        if target.access.hasComponentWrites, !(target is any JournaledQueryWriter.Type) {
+        // A mutable pair binds two Ref targets on every chunk. Journaled
+        // writers report their changes without building a fresh access set.
+        if !(target is any JournaledQueryWriter.Type), target.access.hasComponentWrites {
             componentChanges.disableSparseReads()
         }
     }

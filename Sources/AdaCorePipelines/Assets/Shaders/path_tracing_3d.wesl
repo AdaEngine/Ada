@@ -971,6 +971,13 @@ fn rayReconstructionGuidePass(vUV: vec2f) -> vec4f {
     return vec4f(specular, 1.0);
 }
 
+@if(ADA_PATH_TRACING_WAVELET)
+@fragment
+fn filter_fragment(input: PathVertex) -> @location(0) vec4f {
+    return waveletPass(input.uv);
+}
+
+@if(!ADA_PATH_TRACING_WAVELET)
 @fragment
 fn path_fragment(input: PathVertex) -> @location(0) vec4f {
     let vUV = input.uv;

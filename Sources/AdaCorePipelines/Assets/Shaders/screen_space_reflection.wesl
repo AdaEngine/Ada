@@ -183,22 +183,22 @@ fn projectToScreen(point: vec3f) -> ScreenPoint {
 
 fn depthBehindSurface(point: vec3f, uv: vec2f) -> f32 {
     let scenePosition = sampleAt(viewPositionMetallic, gBufferSampler, uv).xyz;
-    return select(-1000000.0, point.z - scenePosition.z, length(scenePosition) > 0.0001);
+    return select(-1000000.0, point.z - scenePosition.z, dot(scenePosition, scenePosition) > 0.00000001);
 }
 
 // Use double strides for the march and four refinements after crossing a surface.
 fn traceReflection(origin: vec3f, direction: vec3f) -> ScreenPoint {
     let stride = environment.reflection.z * 2.0;
     let thickness = environment.reflection.w;
+    let step = direction * stride;
+    let limitSquared = environment.reflection.y * environment.reflection.y;
     var previous = origin + direction * thickness;
     var ray = previous;
     let steps = (min(i32(environment.reflectionQuality.x), 64) + 1) / 2;
-    for (var stepIndex = 0; stepIndex < 32; stepIndex++) {
-        if stepIndex >= steps {
-            break;
-        }
-        ray += direction * stride;
-        if distance(ray, origin) > environment.reflection.y {
+    for (var stepIndex = 0; stepIndex < steps; stepIndex++) {
+        ray += step;
+        let offset = ray - origin;
+        if dot(offset, offset) > limitSquared {
             break;
         }
         let projected = projectToScreen(ray);
@@ -209,20 +209,26 @@ fn traceReflection(origin: vec3f, direction: vec3f) -> ScreenPoint {
         if behind > 0.0 && behind < stride + thickness {
             var nearPoint = previous;
             var farPoint = ray;
+            // Each accepted far endpoint is visible and has a positive
+            // depth delta. Keep that sample through the last refinement.
+            var hit = projected;
+            var hitDepth = behind;
             for (var refinement = 0; refinement < 4; refinement++) {
                 let middle = (nearPoint + farPoint) * 0.5;
                 let projectedMiddle = projectToScreen(middle);
                 if !projectedMiddle.visible {
                     break;
                 }
-                if depthBehindSurface(middle, projectedMiddle.uv) > 0.0 {
+                let middleDepth = depthBehindSurface(middle, projectedMiddle.uv);
+                if middleDepth > 0.0 {
                     farPoint = middle;
+                    hit = projectedMiddle;
+                    hitDepth = middleDepth;
                 } else {
                     nearPoint = middle;
                 }
             }
-            let hit = projectToScreen(farPoint);
-            if hit.visible && abs(depthBehindSurface(farPoint, hit.uv)) <= thickness {
+            if hitDepth <= thickness {
                 return hit;
             }
         }
@@ -252,8 +258,10 @@ fn ambientOcclusion(uv: vec2f, position: vec3f, normal: vec3f) -> vec4f {
                 continue;
             }
             let bilinear = select(fraction.x, 1.0 - fraction.x, x == 0) * select(fraction.y, 1.0 - fraction.y, y == 0);
-            var weight = bilinear * exp(-abs(position.z - other.z) / max(0.02, environment.quality.y * 0.1));
-            weight *= pow(max(dot(normal, normalize(otherNormal)), 0.0), 8.0);
+            let cosine = max(dot(normal, normalize(otherNormal)), 0.0);
+            let square = cosine * cosine;
+            let fourth = square * square;
+            let weight = bilinear * exp(-abs(position.z - other.z) / max(0.02, environment.quality.y * 0.1)) * fourth * fourth;
             let aoTexel = sampleAt(aoImage, gBufferSampler, at);
             sum += aoTexel.r * weight;
             if hasBentNormal {

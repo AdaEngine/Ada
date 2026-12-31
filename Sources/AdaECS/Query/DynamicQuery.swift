@@ -1,4 +1,5 @@
 import AdaUtils
+import Atomics
 
 /// A query whose component types are resolved at runtime.
 ///
@@ -90,6 +91,14 @@ public final class DynamicQueryCursor: @unchecked Sendable {
         let data: UnsafeMutableRawPointer
         let stride: Int
         let changedTicks: UnsafeMutablePointer<Tick>
+        let writes: ManagedAtomic<UInt64>
+
+        // Dynamic cursors resolve the current tick at the write, which
+        // need not be the same tick at which the column was bound.
+        func markChanged(row: Int, tick: Tick) {
+            writes.wrappingIncrement(ordering: .relaxed)
+            unsafe changedTicks[row] = tick
+        }
     }
 
     private let componentIDs: [ComponentId]
@@ -214,7 +223,7 @@ public final class DynamicQueryCursor: @unchecked Sendable {
         let world: World = state.world
         let pointer = unsafe column.data.advanced(by: row * column.stride).assumingMemoryBound(to: C.self)
         defer {
-            unsafe column.changedTicks.advanced(by: row).pointee = world.currentTick
+            column.markChanged(row: row, tick: world.currentTick)
             world.componentChanges.record(entity: entity, component: type.identifier)
         }
         try unsafe update(&pointer.pointee)
@@ -281,7 +290,7 @@ public final class DynamicQueryCursor: @unchecked Sendable {
         guard unsafe writePointer(pointer, value) else {
             return false
         }
-        unsafe column.changedTicks.advanced(by: rowPosition).pointee = world.currentTick
+        column.markChanged(row: rowPosition, tick: world.currentTick)
         world.componentChanges.record(entity: entityID, component: componentIDs[componentIndex])
         return true
     }
@@ -388,7 +397,8 @@ public final class DynamicQueryCursor: @unchecked Sendable {
                 Column(
                     data: data,
                     stride: componentData.data.layout.size,
-                    changedTicks: changed
+                    changedTicks: changed,
+                    writes: componentData.writes
                 )
             )
         }
