@@ -75,10 +75,15 @@ struct SystemPluginRuntimeTests {
         #expect(runtime.values["status"] == .string("started"))
         #expect(throws: (any Error).self) { try runtime.perform("forge", inputs: [:], scene: nil) }
         _ = try runtime.perform("cancel", inputs: [:], scene: nil)
-        let denied = try makeRuntime(methods)
-        defer { denied.deactivate() }
-        try denied.activate()
-        #expect(throws: (any Error).self) { try denied.perform("generate", inputs: [:], scene: nil) }
+        #expect {
+            _ = try makeRuntime(methods)
+        } throws: { error in
+            String(describing: error).contains("network.streamJSON requires the network permission")
+        }
+        let denied = AdaScriptError.invalidManifest("The tool's requested permissions are unsupported or have not been granted.")
+        #expect(throws: denied) {
+            _ = try makeRuntime(methods, permissions: "\"network\"", grantPermissions: false)
+        }
     }
 
     @Test func eventsStayWithTheirIssuingVMAndFailedCallbacksCommitNoJobs() throws {
@@ -123,7 +128,13 @@ struct SystemPluginRuntimeTests {
         }
     }
 
-    private func makeRuntime(_ methods: String, api: Int = 5, readOnly: Bool = false, permissions: String = "") throws -> AdaScriptToolRuntime {
+    private func makeRuntime(
+        _ methods: String,
+        api: Int = 5,
+        readOnly: Bool = false,
+        permissions: String = "",
+        grantPermissions: Bool = true
+    ) throws -> AdaScriptToolRuntime {
         let source = AdaScriptSource(path: "Tool.ada", source: """
             @tool(id: "test.system", api: \(api), platforms: ["macos", "windows", "linux"], permissions: [\(permissions)])
             class Tool {
@@ -133,6 +144,7 @@ struct SystemPluginRuntimeTests {
             }
             """)
         let schema = try #require(AdaScriptSchemaParser.parseTools(sources: [source]).first)
-        return try .init(sources: [source], schema: schema, grantedPermissions: schema.permissions, readOnlyTool: readOnly)
+        let grants = grantPermissions ? schema.permissions : []
+        return try .init(sources: [source], schema: schema, grantedPermissions: grants, readOnlyTool: readOnly)
     }
 }
