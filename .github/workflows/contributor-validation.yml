@@ -349,7 +349,7 @@ jobs:
           elif [[ "$ADA_VALIDATE_TINYASR" == true ]]; then
             recipes+=(--runtime-command '["swift","test","--package-path","Editor","--scratch-path",".build-tools/contribution/swift-build-editor","--skip-build","--no-parallel","--filter","EditorTinyASRModelTests|EditorCLIStoreTests|EditorAgentTranscriptTests|EditorAgentWorkflowBehaviorTests"]')
           elif jq -e 'any(.[]; startswith("Sources/AdaUI/Scene/"))' "$paths" >/dev/null; then
-            recipes+=(--runtime-command '["swift","test","--scratch-path",".build-tools/contribution/swift-build","--skip-build","--no-parallel","--filter","ScriptHUDInvalidationTests|AdaTransformTests|AnimationLOD3DTests|Model3DIncrementalExtractionTests|Model3DRenderItemsExtractionTests"]')
+            recipes+=(--runtime-command '["swift","test","--scratch-path",".build-tools/contribution/swift-build","--skip-build","--disable-automatic-resolution","--no-parallel","--filter","ScriptHUDInvalidationTests|AdaTransformTests|AnimationLOD3DTests|Model3DIncrementalExtractionTests|Model3DRenderItemsExtractionTests"]')
           fi
           ipad_recipe='["env","ADAENGINE_SKIP_SWIFTLINT=1","bash","script/shader_graph_apple_validation.sh","ipad-simulator",".build-tools/contribution/external-assets-ipad"]'
           extra_voice_check="$ADA_VALIDATE_TINYASR"
