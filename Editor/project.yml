@@ -354,6 +354,22 @@ targets:
           mkdir -p "${destination_binary:h}"
           /usr/bin/ditto "${source_binary}" "${destination_binary}"
           /bin/chmod +x "${destination_binary}"
+          if [[ "${ACTION:-}" == install && -z "${ADA_STUDIO_TINYASR_XCFRAMEWORK:-}" ]]; then
+            echo "error: Archive Ada Studio with the ios Fastlane target or scripts/build-ipad-tinyasr.sh" >&2
+            exit 1
+          fi
+          if [[ -n "${ADA_STUDIO_TINYASR_XCFRAMEWORK:-}" ]]; then
+            runtime="${SRCROOT}/${ADA_STUDIO_TINYASR_XCFRAMEWORK:h}"
+            if ! /usr/bin/nm "${destination_binary}" | /usr/bin/grep '_tinyasr_session_new' >/dev/null; then
+              echo "error: Missing static TinyASR in Ada Studio" >&2
+              exit 1
+            fi
+            notices="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/TinyASR"
+            mkdir -p "${notices}"
+            for name in LICENSE LICENSE.Silero NOTICE; do
+              /usr/bin/ditto "${runtime}/${name}" "${notices}/${name}"
+            done
+          fi
           /bin/zsh "${SRCROOT}/scripts/stage-ios-sdk-version.sh" "${destination_binary}"
           mkdir -p "${destination_resources:h}"
           /usr/bin/ditto "${source_resources}" "${destination_resources}"
@@ -503,6 +519,10 @@ targets:
           mkdir -p "${destination_binary:h}"
           /usr/bin/ditto "${source_binary}" "${destination_binary}"
           /bin/chmod +x "${destination_binary}"
+          if [[ -n "${ADA_STUDIO_TINYASR_XCFRAMEWORK:-}" ]] || /usr/bin/nm "${destination_binary}" | /usr/bin/grep '_tinyasr_session_new' >/dev/null; then
+            echo "error: Build Ada Mirror separately without the Studio speech runtime" >&2
+            exit 1
+          fi
           /bin/zsh "${SRCROOT}/scripts/stage-ios-sdk-version.sh" "${destination_binary}"
           mkdir -p "${destination_resources:h}"
           /usr/bin/ditto "${source_resources}" "${destination_resources}"

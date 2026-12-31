@@ -31,11 +31,21 @@ struct EditorAgentWorkflowBehaviorTests {
         #expect(EditorAgentWorkflowRecord.pinnedGoal(in: [event(), .init(kind: .runStatus)]) == nil)
         #expect(EditorAgentWorkflowRecord.pinnedGoal(in: [event(), .init(kind: .message)])?.id == record.id)
         let revision = EditorAgentWorkflowRecord(
-            id: "revision", projectURL: FileManager.default.temporaryDirectory, sessionID: "chat",
-            agentIdentity: nil, revision: nil, proposal: proposal
+            id: "revision",
+            projectURL: FileManager.default.temporaryDirectory,
+            sessionID: "chat",
+            agentIdentity: nil,
+            revision: nil,
+            proposal: proposal
         )
+        let transcript = EditorAgentTranscriptState()
+        transcript.update(events: [event()], sessionID: "chat")
+        #expect(transcript.latestGoalID == record.id)
+        transcript.update(events: [event(), .init(id: revision.id, kind: .workflow, workflow: revision)], sessionID: "chat")
         let presentation = EditorAgentWorkflowPresentation(compact: true, isEnabled: true, canRunScenario: false) { _, _ in }
-            .forTranscript([event(), .init(id: revision.id, kind: .workflow, workflow: revision)])
+            .forTranscript(transcript)
+        transcript.update(events: [], sessionID: "another-chat")
+        #expect(transcript.latestGoalID == nil)
         #expect(presentation.supersedes(record))
         #expect(!presentation.supersedes(revision))
         record.status = .completed
@@ -51,7 +61,8 @@ struct EditorAgentWorkflowBehaviorTests {
         #expect(EditorAgentWorkflowProposal.decode(Data(repeating: 65, count: 16_385)) == nil)
         #expect(EditorAgentWorkflowProposal.decode(Data(#"{"kind":"goal","title":"Untestable","steps":[]}"#.utf8)) == nil)
         let objectExpectation =
-            #"{"kind":"playtest","title":"Check","steps":["Start"],"scenario":{"arguments":{"steps":[]},"assertions":[{"title":"Test","checkpoint":"start","path":["x"],"expected":{"x":1}}]}}"#
+            #"{"kind":"playtest","title":"Check","steps":["Start"],"#
+                + #""scenario":{"arguments":{"steps":[]},"assertions":[{"title":"Test","checkpoint":"start","path":["x"],"expected":{"x":1}}]}}"#
         #expect(EditorAgentWorkflowProposal.decode(Data(objectExpectation.utf8)) == nil)
         var record = EditorAgentWorkflowRecord(
             id: "goal",
@@ -223,14 +234,22 @@ struct EditorAgentWorkflowBehaviorTests {
             #"{"kind":"playtest","title":"Walk to the gate","steps":["Reach the gate"]}"#.utf8
         )))
         var record = EditorAgentWorkflowRecord(
-            id: "phone", projectURL: root, sessionID: "chat", agentIdentity: "owner",
-            revision: try #require(EditorAgentWorkflowRecord.savedRevision(root)), proposal: proposal
+            id: "phone",
+            projectURL: root,
+            sessionID: "chat",
+            agentIdentity: "owner",
+            revision: try #require(EditorAgentWorkflowRecord.savedRevision(root)),
+            proposal: proposal
         )
         var launches = 0
         var active: String?
         let host = EditorAgentWorkflowHost(
-            project: root, sessionID: "chat", agentIdentity: "owner", current: { _ in record },
-            replace: { record = $0 }, isAvailable: { true },
+            project: root,
+            sessionID: "chat",
+            agentIdentity: "owner",
+            current: { _ in record },
+            replace: { record = $0 },
+            isAvailable: { true },
             send: { _, _, _ in Issue.record("Unexpected agent turn") },
             preparePlay: { id in
                 #expect(id == "phone")
@@ -410,7 +429,8 @@ struct EditorAgentWorkflowBehaviorTests {
             let renderer = try EditorUISnapshotRenderer()
             let root = FileManager.default.temporaryDirectory
             let examples = [
-                #"{"kind":"goal","title":"Add a lab checkpoint","summary":"Restart at the last checkpoint after leaving the laboratory.","steps":["Place a checkpoint marker","Verify restart and movement"],"assumptions":["Keep the current camera"],"outOfScope":["A second level"]}"#,
+                #"{"kind":"goal","title":"Add a lab checkpoint","summary":"Restart at the last checkpoint after leaving the laboratory.","#
+                    + #""steps":["Place a checkpoint marker","Verify restart and movement"],"assumptions":["Keep the current camera"],"outOfScope":["A second level"]}"#,
                 #"{"kind":"playtest","title":"Playtest the laboratory","steps":["Reach the checkpoint on foot","Restart the level and confirm the player appears beside the marker"]}"#,
                 #"{"kind":"assets","title":"Choose a laboratory prop","roles":[{"title":"Checkpoint marker","query":"SCI-FI terminal","needsPrimary":true}]}"#,
             ]
@@ -427,12 +447,23 @@ struct EditorAgentWorkflowBehaviorTests {
                 )
                 if proposal.kind == .assets {
                     let terminal = EditorAgentWorkflowRecord.Asset(
-                        id: UUID(), title: "Terminal", author: "Sample pack", license: "CC0",
-                        listing: nil, artworkID: nil, bytes: 1_200_000, selected: true
+                        id: UUID(),
+                        title: "Terminal",
+                        author: "Sample pack",
+                        license: "CC0",
+                        listing: nil,
+                        artworkID: nil,
+                        bytes: 1_200_000,
+                        selected: true
                     )
                     let gate = EditorAgentWorkflowRecord.Asset(
-                        id: UUID(), title: "Laboratory gate", author: "Sample pack", license: "CC0",
-                        listing: nil, artworkID: nil, bytes: 840_000
+                        id: UUID(),
+                        title: "Laboratory gate",
+                        author: "Sample pack",
+                        license: "CC0",
+                        listing: nil,
+                        artworkID: nil,
+                        bytes: 840_000
                     )
                     record.assetGroups[0].assets = [terminal, gate]
                     record.assetGroups[0].primary = terminal.id
@@ -484,7 +515,13 @@ struct EditorAgentWorkflowBehaviorTests {
             let form = """
                 ```a2ui
                 {"version":"v0.9.1","createSurface":{"surfaceId":"camera","catalogId":"https://adaengine.org/a2ui/catalogs/forms/v1"}}
-                {"version":"v0.9.1","updateComponents":{"surfaceId":"camera","components":[{"id":"root","component":"Column","spacing":8,"children":["question","answer","actions"]},{"id":"question","component":"Text","text":"Which camera should the laboratory use?"},{"id":"answer","component":"TextField","text":{"path":"/camera"},"placeholder":"Camera perspective"},{"id":"actions","component":"Row","spacing":8,"children":["skip","continue"]},{"id":"skip","component":"Button","text":"Skip","action":{"event":{"name":"skip"}}},{"id":"continue","component":"Button","text":"Continue","action":{"event":{"name":"continue"}}}]}}
+                {"version":"v0.9.1","updateComponents":{"surfaceId":"camera","components":[\
+                {"id":"root","component":"Column","spacing":8,"children":["question","answer","actions"]},\
+                {"id":"question","component":"Text","text":"Which camera should the laboratory use?"},\
+                {"id":"answer","component":"TextField","text":{"path":"/camera"},"placeholder":"Camera perspective"},\
+                {"id":"actions","component":"Row","spacing":8,"children":["skip","continue"]},\
+                {"id":"skip","component":"Button","text":"Skip","action":{"event":{"name":"skip"}}},\
+                {"id":"continue","component":"Button","text":"Continue","action":{"event":{"name":"continue"}}}]}}
                 {"version":"v0.9.1","updateDataModel":{"surfaceId":"camera","value":{"camera":"Third person"}}}
                 ```
                 """
@@ -513,6 +550,5 @@ struct EditorAgentWorkflowBehaviorTests {
             let language = ProcessInfo.processInfo.environment["ADA_SHADER_SNAPSHOT_LANGUAGE"] ?? "en"
             try capture.writePNG(to: output.appendingPathComponent("interview-360-\(language).png"))
         }
-
     }
 #endif

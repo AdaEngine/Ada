@@ -1,7 +1,7 @@
 @testable import AdaApp
 import AdaECS
 import AdaScriptCompilerCore
-import AdaScripting
+@testable import AdaScripting
 import AdaUtils
 import Testing
 
@@ -36,7 +36,9 @@ struct AdaScriptStandardLibraryTests {
                     print("AdaScript", " standard library");
                     print("\(prefix)Ж", "z");
                     print("total=", 3);
+                    put("Count=", 42);
                     print();
+                    put("");
                     put("tail");
                     assert(nanotime() > 0);
                     assert(Math.clamp(12, 0, 10) == 10);
@@ -78,10 +80,9 @@ struct AdaScriptStandardLibraryTests {
         #expect(plugin.diagnostics.isEmpty)
         let messages = RuntimeLogStore.shared.read(after: cursor).entries
             .filter { $0.label == "AdaScript" }.map(\.message)
-        #expect(messages.first == "AdaScript standard library")
-        #expect(messages.dropFirst().first == prefix)
-        #expect(messages.suffix(2) == ["total=3", "tail"])
-        #expect(messages.count == 4)
+        #expect(messages == ["AdaScript standard library", prefix, "total=3", "Count=42", "tail"])
+        #expect(!AdaScriptStandardLibrary.communitySource.contains("System.print("))
+        #expect(!AdaScriptStandardLibrary.communitySource.contains("System.put("))
     }
 
     @Test("Community scripts cannot forward console output")
@@ -92,7 +93,7 @@ struct AdaScriptStandardLibraryTests {
         class QuietSystem {
             func update(context) {
                 print("quiet", 3);
-                put("silent");
+                put("silent", 4);
             }
         }
         """

@@ -217,12 +217,24 @@
       },
       {
         "kind": "text",
-        "text": "See the Agent Interface guide for the conversation\nlayout and its keyboard controls.",
+        "text": "See the Agent Interface guide for the conversation\nlayout, keyboard controls and offline prompt dictation\nwith the optional TinyASR extension on Windows and Linux.\nOn iPad, choose TinyASR or Apple Speech.\nTo download, publish or update a package, see\nAda Asset Store in the terminal.",
         "level": 0,
         "links": [
           {
             "title": "Agent Interface guide",
             "destination": "AgentInterface"
+          },
+          {
+            "title": "offline prompt dictation",
+            "destination": "AgentInterface"
+          },
+          {
+            "title": "choose TinyASR or Apple Speech",
+            "destination": "AgentInterface"
+          },
+          {
+            "title": "Ada Asset Store in the terminal",
+            "destination": "CLI"
           }
         ]
       },
@@ -855,6 +867,21 @@
         "text": "With Ada, both beginners and experienced Swift developers can build games rapidly, focusing on gameplay instead of low-level boilerplate. Extensive documentation and tutorials make it easy to get started, from setting up your first scene to advanced gameplay mechanics.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For voice input, learn how to dictate a prompt in Studio\nor use a speech provider in Swift.",
+        "level": 0,
+        "links": [
+          {
+            "title": "dictate a prompt in Studio",
+            "destination": "AgentInterface"
+          },
+          {
+            "title": "use a speech provider in Swift",
+            "destination": "https://docs.adaengine.org/adaengine/engineaudio/#Recognize-audio-from-your-host"
+          }
+        ]
       },
       {
         "kind": "text",
@@ -5888,6 +5915,83 @@
       },
       {
         "kind": "heading",
+        "text": "Dictate a prompt offline",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On Windows x64 and Linux x64 you can dictate into the Agent workspace or Agent Chat\nsidebar. Typing works without an extension. Installing TinyASR adds a local speech\nrecognizer to Studio. It does not add models or microphone access to exported games.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. In a project conversation, click the microphone beside Send. If TinyASR is missing,\n   choose **Download ZIP** or use a signed package supplied with your Studio build.\n   Keep the archive intact. Its name ends in `windows-x64.zip` or `linux-x64.zip`.\n2\\. Choose **File → Install Extension from File…**. Select the ZIP. Check the platform,\n   version and signing fingerprint against the publisher's release notes. The worker\n   runs native code under your account. Choose **Trust Publisher and Install** only\n   for a trusted release.\n3\\. In **Studio Tools**, select **TinyASR → Allow and Enable** for the current project.\n   Repeat this step in other projects and after a release changes.\n4\\. Type “Add a bridge.” and keep your scene reference attached. Put the caret after\n   the period. Select **EN**, **RU** or **UK** for English, Russian or Ukrainian.\n   Studio remembers your choice. Click the microphone and wait for **Recording**.\n5\\. Say “Put lights on both sides.” The text can change as you speak. A pause keeps\n   the microphone open. Choose **Done** to stop recording and finish recognition.\n   Change “lights” to “lanterns” and review the prompt before pressing **Send**.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "From the prompt, **Ctrl+Shift+M** focuses the language control. Press **Enter** to\nopen it, use the arrows to select a language and confirm with **Enter**. Press\n**Tab** to move to the microphone and **Enter** to start. While recording,\n**Ctrl+Shift+M** finishes the take.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Select plain text before recording to replace it. Move the selection off any inline\nreference first. Undo restores the previous draft. **Cancel** or **Escape** discards\nthe take, even while recognition finishes. Switching conversations or leaving the\nwindow also cancels it. Only one window can record at a time.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Recognition runs offline. Studio keeps audio and tentative words in memory. The final\ntext follows normal draft rules and goes to the selected agent when you send it.\nTo stop using TinyASR, choose **Disable Extension** for the project or **Uninstall\nExtension** in Studio Tools to remove the local package.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If the picker is missing on Linux, install Zenity and reopen it. The extension folder\nmust allow execution. If recording fails, check system microphone access and the\ndefault input device. If no words appear, check the selected language and retry.\nSilence or an interrupted take leaves your original text intact.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Dictate on iPad",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In an Ada Studio iPad build with TinyASR, open **Voice with Ada** from the\nmicrophone button in the chat or workspace. **TinyASR** is selected on first\nuse. Choose English, Russian or Ukrainian. Tap **Download** to fetch the\noffline model pack\nfrom Ada Asset Store. One download of about 36 MB includes all three languages\nand the Silero voice activity model. The microphone stays off during transfer.\nYou can cancel, retry or choose **Apple Speech** without downloading this pack.",
+        "level": 0,
+        "links": [
+          {
+            "title": "offline model pack",
+            "destination": "https://store.adaengine.org/store/assets/cfed3106-ce90-4723-8b35-c767d35c0d9a"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Choose **English**, tap the bubble and allow microphone access.\n2\\. Say “Add a bridge” and check the preview. Tap **Done** to append the final words\n   to your draft, or **Cancel** to discard this take.\n3\\. Tap the keyboard to edit the draft. Add where the bridge should go, then\n   send the prompt when you are ready.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "TinyASR processes microphone audio locally. You can dictate offline after the\ndownload. Sending the prompt to an online agent still requires a connection.\nStudio checks the models again before recognition. In the provider menu, choose\n**Remove offline models** to reclaim storage. The next offline take requires\nanother download.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Apple Speech** uses the system language and may require a connection and\nSpeech Recognition permission. Choosing it does not delete the TinyASR pack.\nThe iPad build includes the recognition library. Only model data and notices\ncome from the Store. Use the separate desktop extension on Windows or Linux.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
         "text": "Design and test a change with Ada AI",
         "level": 2,
         "links": []
@@ -8521,6 +8625,131 @@
       {
         "kind": "text",
         "text": "To add a terminal command, create a user-managed symlink to the bundled\n`adastudio` executable. Studio does not change PATH or install files automatically.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Use Ada Asset Store from the terminal",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use a Studio desktop build that lists `store` in `adastudio --help`. All commands\nbelow work outside a project. A public download needs no account. For example,\ndownload the TinyASR speech models\nto a new file in the current directory.",
+        "level": 0,
+        "links": [
+          {
+            "title": "TinyASR speech models",
+            "destination": "https://store.adaengine.org/store/assets/cfed3106-ce90-4723-8b35-c767d35c0d9a"
+          }
+        ]
+      },
+      {
+        "kind": "code",
+        "text": "adastudio store download cfed3106-ce90-4723-8b35-c767d35c0d9a --output ./voice.zip --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Check `details.path`, `details.bytes` and `details.sha256`. Compare the digest to\nthe publisher's release before using the package. Studio leaves an existing\ndestination untouched and never runs or extracts the ZIP. A download does\nnot install a plugin or enable speech input.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Sign in and find your listings",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "adastudio auth login\nadastudio auth status --format json\nadastudio store mine --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Complete the first sign-in in your browser. Later agent commands use the selected\nStudio account. Keep passwords, browser cookies and tokens out of commands and\nmanifests. Windows uses Credential Manager and macOS uses Keychain. Linux\nrequires a desktop browser, xdg-utils, an unlocked Secret Service and\n`secret-tool` from libsecret. Allow the browser to open the Ada Studio callback.\nIf another app handles `adaeditor` links, check your desktop URL associations.\nA headless agent can use an existing unlocked session. Public downloads and\nlocal validation also work without signing in.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Read the listing ID, title, version and public URL from each item in `entries`.\nUse `auth accounts` and `auth switch <account-id>` to change the active account.\nThe CLI pairs the production and test Cloud servers with their respective stores.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Publish a free ZIP",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Put `cover.png`, `bridge.zip` and the following `asset.json` in one directory.\nChoose a license that applies to all content you distribute and include any\nrequired notices in the archive.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "{\n  \"title\": \"Bridge kit\",\n  \"authorName\": \"Example Studio\",\n  \"description\": \"Wooden bridge pieces for a riverside level.\",\n  \"category\": \"3d\",\n  \"assetType\": \"asset-pack\",\n  \"license\": \"MIT\",\n  \"version\": \"1.0.0\",\n  \"tags\": [\"bridge\", \"wood\"],\n  \"cover\": \"cover.png\",\n  \"gallery\": [],\n  \"archive\": \"bridge.zip\"\n}",
+        "language": "json",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Paths resolve relative to the manifest. Use up to eight tags of 30 bytes each,\none cover, up to eight distinct gallery images and a ZIP of at most 300 MB.\nEach still PNG, JPEG or WebP may be up to 5 MB. Optional `sourceURL` and\n`documentationURL` fields accept HTTP or HTTPS links. Asset types are\n`asset-pack`, `addon` and `project-template`. Select a supported license from\n`MIT`, `Apache-2.0`, `CC0-1.0` and `CC-BY-4.0`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "adastudio store publish --manifest asset.json --dry-run --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A dry run checks local fields, paths, sizes and file signatures offline. The\nserver verifies image decoding, ZIP contents and account permissions during\nupload. Only run the next command with the creator's permission and confirmed\ndistribution rights. It publishes immediately.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "adastudio store publish --manifest asset.json --confirm-rights --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Save `details.id` and `details.url` from the receipt.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Update the same listing",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To edit the description alone, put `{\"description\":\"Now includes build instructions.\"}`\nin `changes.json`. To replace the ZIP, use a different version and a new archive\npath, for example `{\"version\":\"1.0.1\",\"archive\":\"bridge-1.0.1.zip\"}`.\nReplace `<uuid>` with your listing ID.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "adastudio store update <uuid> --manifest changes.json --dry-run --format json\nadastudio store update <uuid> --manifest changes.json --confirm-rights --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "An update retains omitted fields, images and ZIP. An empty gallery explicitly\nremoves gallery images. The online step checks ownership and compares the\nversion with the current listing. Avoid simultaneous edits to the same asset.\nOn a nonzero exit, read `diagnostics`. After a lost connection or an uncertain\nwrite, run `store mine` and inspect the listing before retrying to avoid\npublishing a duplicate.",
         "level": 0,
         "links": []
       },

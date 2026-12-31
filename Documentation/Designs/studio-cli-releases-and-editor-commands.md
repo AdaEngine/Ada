@@ -161,6 +161,18 @@ pipeline publishes a matching versioned catalog.
 
 ## Manage assets, projects, and Studio Tool plugins
 
+- `adastudio store download <uuid> --output <path>` saves a bounded public ZIP to
+  a new path and reports length and SHA-256. It never installs or executes content.
+- `store mine`, `store publish --manifest <file>` and `store update <uuid> --manifest <file>`
+  use the selected Ada Cloud account. Writes require `--confirm-rights`. Use
+  `--dry-run` instead for offline input validation. Omitted update fields are
+  retained. A replacement archive requires a version change. Check the listing
+  after an uncertain result before retrying. Authentication is restricted to the
+  configured environment. Storage tickets never receive account credentials.
+- Linux desktop login uses the existing PKCE exchange, an xdg callback and
+  Secret Service via secret-tool. Missing secure storage cannot cause a plaintext fallback.
+
+
 - `adastudio assets inspect|export|import` works with a versioned Ada asset bundle.
   Inspect shows the manifest and dependency list without modifying the project. Export
   packages selected assets and supported dependencies. Import validates entries and

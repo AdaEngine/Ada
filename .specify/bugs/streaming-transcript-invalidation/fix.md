@@ -7,7 +7,7 @@
 
 ## Implementation
 
-Keep workflow events in EditorAgentTranscriptState while reconciling the transcript. The parent observes this subset instead of reading the complete session. Unchanged workflow events do not trigger a write. Both standalone and model-backed transcripts use the existing goal selection logic.
+Reconcile the latest goal ID in EditorAgentTranscriptState. The parent observes only that ID for the workflow cards. Streamed text updates a single row and leaves the ID untouched. Both standalone and model-backed transcripts use the same goal selection logic.
 
 ## Validation
 

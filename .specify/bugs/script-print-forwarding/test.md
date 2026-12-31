@@ -8,7 +8,7 @@
 
 ## Local reproduction
 
-Run `swift test --no-parallel --filter "AdaScriptStandardLibraryTests|AdaScriptQuerySlotTests"`. The original call produced separate messages for two strings and leaked a trailing argument after the first argument reached the byte limit. The corrected log contains exactly four entries. Empty output stays silent, numbers convert to text, a multibyte character is never split and community scripts cannot log.
+Run `swift test --no-parallel --filter "AdaScriptStandardLibraryTests|AdaScriptQuerySlotTests"`. The original call produced separate messages for two strings and leaked a trailing argument after the first argument reached the byte limit. The original regression produced four entries after the fix. With the multi-argument `put("Count=", 42)` call from #358, the combined test expects a fifth entry, `Count=42`. Empty output stays silent, numbers convert to text, a multibyte character is never split and community scripts cannot log.
 
 ## Checks performed
 
