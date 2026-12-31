@@ -8,11 +8,21 @@ struct MobileEditorSceneCanvas: View {
     let play: () -> Void
     let inspect: () -> Void
 
+    private var preparingViewport: Bool {
+        #if os(Android)
+        AndroidStudioScenePreparation.shared.pending != nil
+        #else
+        false
+        #endif
+    }
+
     @ViewBuilder
     var body: some View {
         if let model = workspace.workbench, let document = model.activeSceneDocument {
             if document.isLoading {
                 EditorSceneLoadingProgressView(progress: .init(phase: .document))
+            } else if preparingViewport {
+                EditorSceneLoadingProgressView(progress: .init(phase: .resources))
             } else {
                 EditorSceneViewportView(
                     document: document,

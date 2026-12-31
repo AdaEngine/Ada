@@ -130,6 +130,42 @@ struct Temporal3DIntegrationTests {
         #expect(status.fallbackReason == (method == .dlss ? device.dlssStatus.unavailableReason : nil))
     }
 
+    @Test("Dense packed skins share large pages and preserve history across resizing")
+    func crowdPaletteGrowthPreservesHistory() throws {
+        try setup()
+        let device = HeadlessRenderBackend().renderDevice
+        let world = World()
+        let actors = (0..<120).map { _ in world.spawn().id }
+        var uniforms = Skinning3DUniforms()
+        var lastSize = 0
+        for (frame, count) in [120, 120, 120, 3, 3].enumerated() {
+            uniforms.beginFrame(device: device)
+            var pages: [any UniformBuffer] = []
+            let order = frame == 2 ? Array(actors.indices.reversed()) : Array(actors.indices.prefix(count))
+            for i in order {
+                let pose = Transform3D(translation: [Float(i), Float(frame), 0])
+                let matrices = [Transform3D](repeating: pose, count: 24)
+                let written = uniforms.writePacked(matrices, for: actors[i], device: device, revision: nil)
+                pages.append(try #require(written))
+            }
+            uniforms.finishPackedWrites()
+            if frame == 1 || frame == 2 {
+                #expect(Set(pages.map(ObjectIdentifier.init)).count == 1, "The same draw still splits every ten rigs")
+                #expect(uniforms.packedOffset(for: actors[order[100]]) == 2400)
+            }
+            for (slot, i) in order.enumerated() {
+                let previous = try #require(uniforms.previousBuffer(for: actors[i]))
+                let offset = uniforms.packedOffset(for: actors[i]) * MemoryLayout<Transform3D>.stride
+                let before = unsafe previous.contents().load(fromByteOffset: offset, as: Transform3D.self)
+                let after = unsafe pages[slot].contents().load(fromByteOffset: offset, as: Transform3D.self)
+                #expect(before.origin == Vector3(Float(i), Float(max(0, frame - 1)), 0))
+                #expect(after.origin == Vector3(Float(i), Float(frame), 0))
+            }
+            lastSize = pages[0].length
+        }
+        #expect(lastSize == Skinning3DUniforms.maximumJoints * MemoryLayout<Transform3D>.stride)
+    }
+
     @Test
     func previousSkinPaletteAndInstanceMatrixUseActualPriorPose() throws {
         try setup()

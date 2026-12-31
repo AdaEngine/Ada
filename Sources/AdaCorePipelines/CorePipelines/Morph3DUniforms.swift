@@ -25,9 +25,10 @@ public struct Morph3DUniforms: Resource {
     }
 
     private struct Entry {
-        var buffers: [(any UniformBuffer)?]
+        var buffers: [(any UniformBuffer)?] = []
         var frame: Int
         var previous: [(index: Int, weight: Float)]
+        var uploadedFrame: Int?
     }
 
     private var entries: [PartKey: Entry] = [:]
@@ -91,7 +92,7 @@ public struct Morph3DUniforms: Resource {
 
     /// The buffers written for the current frame, for tests.
     func debugBuffers() -> [any UniformBuffer] {
-        entries.values.compactMap { $0.frame == frame ? $0.buffers[currentIndex] : nil }
+        entries.values.compactMap { $0.uploadedFrame == frame ? $0.buffers[currentIndex] : nil }
     }
 
     /// Writes the buffers of every morphed part of `mesh` for an entity and returns them by part.
@@ -107,18 +108,29 @@ public struct Morph3DUniforms: Resource {
             for (partIndex, part) in model.parts.enumerated() {
                 guard let set = part.morphTargets else { continue }
                 let key = PartKey(entity: entity, model: modelIndex, part: partIndex)
-                var entry = entries[key] ?? Entry(buffers: Array(repeating: nil, count: bufferCount), frame: frame, previous: current)
+                var entry = entries[key] ?? Entry(frame: frame, previous: current)
+                let previous = entry.previous
+                entry.frame = frame
+                entry.previous = current
+                // Keep the presented rest pose in history. A transition in
+                // either direction still needs the morph motion shader.
+                if current.isEmpty && previous.isEmpty {
+                    entries[key] = entry
+                    continue
+                }
+                if entry.buffers.isEmpty {
+                    entry.buffers = Array(repeating: nil, count: bufferCount)
+                }
                 if entry.buffers[currentIndex] == nil {
                     entry.buffers[currentIndex] = device.createUniformBuffer(Vector4.self, count: Self.vectorCount, binding: Self.binding)
                 }
-                Self.pack(current: current, previous: entry.previous, set: set, into: &upload)
-                entry.buffers[currentIndex]?.setElements(&upload)
-                entry.previous = current
-                entry.frame = frame
-                entries[key] = entry
                 if let buffer = entry.buffers[currentIndex] {
+                    Self.pack(current: current, previous: previous, set: set, into: &upload)
+                    buffer.setElements(&upload)
+                    entry.uploadedFrame = frame
                     result[key] = buffer
                 }
+                entries[key] = entry
             }
         }
         return result

@@ -1,7 +1,12 @@
 @_spi(AdaEngine) import AdaEngine
 
 extension ToggleStyle where Self == SwitchToggleStyle {
-    static func editorSettings(colors: EditorThemeColors, minimumLabelControlSpacing: Float = 8) -> Self {
+    static func editorSettings(
+        colors: EditorThemeColors,
+        minimumLabelControlSpacing: Float = 8,
+        rowHeight: Float = 44,
+        labelFont: Font? = nil
+    ) -> Self {
         SwitchToggleStyle(
             tint: colors.blue,
             offTint: colors.border,
@@ -10,8 +15,9 @@ extension ToggleStyle where Self == SwitchToggleStyle {
             rowBackground: colors.surface,
             rowBorder: colors.border,
             minimumLabelControlSpacing: minimumLabelControlSpacing,
-            rowHeight: 44,
-            horizontalPadding: 12
+            rowHeight: rowHeight,
+            horizontalPadding: 12,
+            labelFont: labelFont
         )
     }
 }

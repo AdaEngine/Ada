@@ -7,8 +7,10 @@ public struct AdaScriptCommunityPolicy: Sendable {
     public let maximumCallbackSeconds: Double
     let allowsProjectInputBinding: Bool
 
-    /// Bounds private test execution while tolerating gameplay's declared Input resource.
-    public static let projectTests = Self(maximumCheckpoints: 50_000, maximumCallbackSeconds: 0.05, allowsProjectInputBinding: true)
+    /// Permit a declared Input resource while removing Gravity's console input function from the VM.
+    public static let gameplay = Self(maximumCheckpoints: 50_000, maximumCallbackSeconds: 0.05, allowsProjectInputBinding: true)
+
+    public static let projectTests = gameplay
 
     public init(maximumCheckpoints: Int = 50_000, maximumCallbackSeconds: Double = 0.05) {
         self.init(maximumCheckpoints: maximumCheckpoints, maximumCallbackSeconds: maximumCallbackSeconds, allowsProjectInputBinding: false)

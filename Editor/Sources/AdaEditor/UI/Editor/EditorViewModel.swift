@@ -110,6 +110,8 @@ final class EditorViewModel {
     var projectSettingsStatusMessage = ""
     var selectedTestFilter: String
     var playModeState: EditorPlayModeState
+    @ObservationIgnored var scenePlayRunID: String?
+    @ObservationIgnored var gameWindowPlayRunID: String?
     @ObservationIgnored var csgPlayPreparation: Task<Void, Never>?
     var trackedScenePlay: EditorTrackedScenePlay?
     var isNewFileDialogPresented = false

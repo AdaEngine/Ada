@@ -12,6 +12,7 @@ enum MobileEditorWorkspaceTab: Hashable {
 
 struct MobileEditorWorkspaceView: View {
     @Environment(\.theme) private var theme
+    @Environment(\.navigationControlsUseGlass) private var usesGlass
     @Environment(\.navigationBarContentInset) private var navigationBarContentInset
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.navigationContentSideInsets) private var navigationSideInsets
@@ -28,6 +29,7 @@ struct MobileEditorWorkspaceView: View {
     let chatEvents: [EditorAgentEvent]
     let sessionID: String
     var a2uiPresentation: EditorAgentA2UIPresentation?
+    var workflowPresentation: EditorAgentWorkflowPresentation? = nil
     let previousSession: MobileEditorChatSessionReference?
     let resumePreviousSession: () -> Void
     let agentStatus: String?
@@ -191,7 +193,7 @@ struct MobileEditorWorkspaceView: View {
                             .foregroundColor(theme.editorColors.text)
                             .padding(.horizontal, 12)
                             .frame(height: 44)
-                            .glassEffect(.regular, in: .capsule)
+                            .modifier(MobileWorkspaceCapsule())
                     }
                     .padding(.top, 62)
                     .padding(.leading, 12)
@@ -237,7 +239,7 @@ struct MobileEditorWorkspaceView: View {
         }
         .tabViewPosition(.automatic)
         .tabViewStyle(MobileEditorNavigation(sideStyle: LiquidGlassTabBarStyle(
-            backgroundColor: theme.editorColors.surface.opacity(0.12),
+            backgroundColor: theme.editorColors.surface.opacity(usesGlass ? 0.12 : 1),
             borderColor: theme.editorColors.border,
             selectedColor: theme.editorColors.text,
             unselectedColor: theme.editorColors.muted,
@@ -250,7 +252,9 @@ struct MobileEditorWorkspaceView: View {
             symbolFont: AdaEditorMaterialSymbolFont.font(size: 22),
             labelFont: .system(size: 11),
             bottomPadding: 6,
-            sideControlsClearance: 248
+            sideControlsClearance: 248,
+            usesGlass: usesGlass,
+            minimumVerticalTarget: EditorAgentControlSize.height(compact: true)
         )))
     }
 
@@ -270,7 +274,7 @@ struct MobileEditorWorkspaceView: View {
                     .foregroundColor(theme.editorColors.text)
                     .padding(.horizontal, 12)
                     .frame(height: 44)
-                    .glassEffect(.regular, in: .capsule)
+                    .modifier(MobileWorkspaceCapsule())
                 }
                 .buttonStyle(DefaultButtonStyle())
                 .disabled(agentActivityState == .working)
@@ -290,16 +294,32 @@ struct MobileEditorWorkspaceView: View {
                     return true
                 },
                 a2uiPresentation: a2uiPresentation,
+                workflowPresentation: workflowPresentation,
                 agentStatus: agentStatus,
                 isWorking: agentActivityState == .working,
                 openPrompt: openPrompt,
                 openVoice: openVoice,
-                inlineComposer: expanded ? inlineComposer : nil,
-                topAccessory: navigationControlsAxis == .vertical ? nil : topAccessory
+                inlineComposer: inlineComposer,
+                topAccessory: expanded && navigationControlsAxis != .vertical ? topAccessory : nil
             )
         }
     }
 }
+
+@MainActor
+private struct MobileWorkspaceCapsule: ViewModifier {
+    @Environment(\.theme) private var theme
+    @Environment(\.navigationControlsUseGlass) private var usesGlass
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if usesGlass {
+            content.glassEffect(.regular, in: .capsule)
+        } else {
+            content.background(CapsuleShape().fill(theme.editorColors.surface))
+        }
+    }
+}
+
 struct MobileEditorLocalDestination: View {
     @Environment(\.theme) private var theme
     var compact = false
@@ -330,6 +350,7 @@ struct MobileEditorLocalDestination: View {
 struct MobileEditorBuildScreen: View {
     @Environment(\.theme) private var theme
     @State private var missingFile = false
+    @State private var transcriptJump: EditorAgentTranscriptJump?
     @Binding var promptDraft: String
     let isComposerPresented: Bool
     let attachmentURLs: [URL]
@@ -337,6 +358,7 @@ struct MobileEditorBuildScreen: View {
     let sessionID: String
     let openChange: @MainActor @Sendable (String) -> Bool
     var a2uiPresentation: EditorAgentA2UIPresentation?
+    var workflowPresentation: EditorAgentWorkflowPresentation? = nil
     let agentStatus: String?
     let isWorking: Bool
     let openPrompt: () -> Void
@@ -346,94 +368,89 @@ struct MobileEditorBuildScreen: View {
 
     var body: some View {
         GeometryReader { geometry in
-            ZStack(anchor: .bottom) {
+            VStack(spacing: 0) {
+                if let topAccessory {
+                    HStack(spacing: 8) {
+                        EditorUIDesignerSymbol(code: "\u{E65F}", size: 18)
+                            .foregroundColor(theme.editorColors.controlInfo)
+                        Text(L10n.text("Ada AI")).font(MobileEditorFont.navigationFont(size: 18))
+                        Spacer(minLength: 8)
+                        topAccessory
+                    }
+                    .foregroundColor(theme.editorColors.text)
+                    .padding(.horizontal, 12)
+                    .frame(height: EditorAgentControlSize.height(compact: true))
+                    .accessibilityIdentifier("AdaEditor.Duo.AgentHeader")
+                }
                 if chatEvents.isEmpty {
-                    VStack(spacing: 24) {
-                        if geometry.size.height >= 340 {
-                            Text(L10n.text("What would you like\nto create today?"))
-                                .font(MobileEditorFont.font(size: 25))
-                                .foregroundColor(theme.editorColors.text)
-                                .multilineTextAlignment(.center)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.bottom, inlineComposer == nil ? 100 : 0)
-                    VStack(spacing: 6) {
-                        if let agentStatus {
-                            Text(agentStatus).font(.system(size: 13)).foregroundColor(theme.editorColors.muted).lineLimit(3)
-                        }
-                        composer
-                            .frame(width: max(0, geometry.size.width - 32))
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, 12)
-                    }
+                    Text(L10n.text("What would you like to create today?"))
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundColor(theme.editorColors.text)
+                        .multilineTextAlignment(.center)
+                        .padding(16)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    let changes = EditorAgentSessionChanges.files(in: chatEvents)
-                    transcript(hasChanges: !changes.isEmpty)
-                    LinearGradient(
-                        colors: [theme.editorColors.background.opacity(0), theme.editorColors.background.opacity(0.35)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: 240)
-                    .allowsHitTesting(false)
-                    VStack(spacing: 8) {
-                        if missingFile {
-                            Button { missingFile = false } label: {
-                                HStack(spacing: 8) {
-                                    Text(L10n.text("File not found")).font(.system(size: 14))
-                                    Text("\u{E5CD}").font(AdaEditorMaterialSymbolFont.font(size: 20))
-                                }
-                                .foregroundColor(theme.editorColors.text)
-                                .padding(.horizontal, 12)
-                                .frame(height: 44)
-                                .background(CapsuleShape().fill(theme.editorColors.surface))
-                            }
-                            .accessibilityLabel(L10n.text("File not found") + ". " + L10n.text("Close"))
-                        } else if !changes.isEmpty {
-                            changedFiles(changes, width: max(44, geometry.size.width - 32))
-                        }
-                        if let agentStatus {
-                            HStack(spacing: 6) {
-                                if isWorking {
-                                    Circle().fill(theme.editorColors.blue).frame(width: 6, height: 6)
-                                }
-                                Text(agentStatus)
-                            }
-                                .font(MobileEditorFont.font(size: 11))
-                                .foregroundColor(theme.editorColors.muted)
-                                .lineLimit(2)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        if isWorking {
-                            Text(L10n.text("You can switch screens while Ada works."))
-                                .font(.system(size: 11))
-                                .foregroundColor(theme.editorColors.muted)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        composer
-                            .frame(width: max(0, min(620, geometry.size.width - 32)))
+                    transcript.mask(RectangleShape())
+                }
+                footer(width: max(0, min(620, geometry.size.width - 24)))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+        .onChange(of: sessionID) { _, _ in
+            missingFile = false
+            transcriptJump = nil
+        }
+    }
+
+    private func footer(width: Float) -> some View {
+        let changes = EditorAgentSessionChanges.files(in: chatEvents)
+        return VStack(spacing: 4) {
+            if missingFile {
+                Button { missingFile = false } label: {
+                    HStack(spacing: 8) {
+                        Text(L10n.text("File not found")).font(.system(size: 14))
+                        Text("\u{E5CD}").font(AdaEditorMaterialSymbolFont.font(size: 20))
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
+                    .foregroundColor(theme.editorColors.text)
+                    .padding(.horizontal, 12)
+                    .frame(height: 44)
+                    .background(CapsuleShape().fill(theme.editorColors.surface))
+                }
+                .accessibilityLabel(L10n.text("File not found") + ". " + L10n.text("Close"))
+            } else if !changes.isEmpty {
+                changedFiles(changes, width: max(44, width))
+            }
+            if let agentStatus {
+                HStack(spacing: 6) {
+                    if isWorking {
+                        Circle().fill(theme.editorColors.blue).frame(width: 6, height: 6)
+                    }
+                    Text(agentStatus)
+                }
+                    .font(.system(size: 12))
+                    .foregroundColor(theme.editorColors.muted)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if isWorking {
+                Text(L10n.text("You can switch screens while Ada works."))
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.editorColors.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let goal = EditorAgentWorkflowRecord.pinnedGoal(in: chatEvents) {
+                EditorAgentWorkflowGoalStrip(record: goal, compact: true) {
+                    transcriptJump = .init(eventID: goal.id)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            composer
+                .opacity(isComposerPresented ? 0 : 1)
+                .allowsHitTesting(!isComposerPresented)
         }
-        .overlay(anchor: .topLeading) {
-            if topAccessory != nil || inlineComposer != nil {
-                HStack(spacing: 8) {
-                    Text("\u{E65F}").font(AdaEditorMaterialSymbolFont.font(size: 20)).foregroundColor(theme.editorColors.blue)
-                    Text(L10n.text("Ada AI")).font(MobileEditorFont.navigationFont(size: 18)).foregroundColor(theme.editorColors.text)
-                    Spacer(minLength: 8)
-                    if let topAccessory { topAccessory }
-                }
-                .padding(.horizontal, 16)
-                .frame(height: 44)
-                .accessibilityIdentifier("AdaEditor.Duo.AgentHeader")
-            }
-        }
-        .onChange(of: sessionID) { _, _ in missingFile = false }
+        .frame(width: width)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
     }
 
     private func changedFiles(_ changes: [EditorAgentChangedFile], width: Float) -> some View {
@@ -467,7 +484,7 @@ struct MobileEditorBuildScreen: View {
         if let inlineComposer { inlineComposer } else { promptLauncher }
     }
 
-    private func transcript(hasChanges: Bool) -> some View {
+    private var transcript: some View {
         var transcript = EditorAgentTranscript(events: chatEvents, sessionID: sessionID)
         transcript.a2uiPresentation = a2uiPresentation
         transcript.openProjectLink = { link in
@@ -477,13 +494,9 @@ struct MobileEditorBuildScreen: View {
             }
             missingFile = !openChange(link.path)
         }
-        let changeInset: Float = hasChanges ? 52 : 0
-        transcript.contentInsets = EdgeInsets(
-            top: topAccessory != nil || inlineComposer != nil ? 52 : 0,
-            leading: 16,
-            bottom: changeInset + (inlineComposer != nil ? 180 : (agentStatus == nil ? 220 : 260)),
-            trailing: 16
-        )
+        transcript.workflowPresentation = workflowPresentation
+        transcript.jump = transcriptJump
+        transcript.contentInsets = EdgeInsets(top: 8, leading: 12, bottom: 12, trailing: 12)
         transcript.scrollRespectsSafeArea = false
         transcript.scrollExtendsUnderNavigationBar = false
         return transcript

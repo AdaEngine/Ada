@@ -6,11 +6,25 @@ import Observation
 @Observable
 @MainActor
 final class EditorAgentViewModel {
+    #if os(Windows) || os(Linux)
+    let dictation = EditorAgentDictation()
+    var isDictating: Bool { dictation.active }
+    #else
+    var isDictating: Bool { false }
+    #endif
+
+    private func cancelDictation() {
+        #if os(Windows) || os(Linux)
+        dictation.cancel()
+        #endif
+    }
+
     var connectionState: EditorAgentConnectionState = .disconnected
     var sessions: [EditorAgentSessionSummary] = []
     var activeSession: EditorAgentSession? {
         didSet {
             if activeSessionID != activeSession?.id {
+                cancelDictation()
                 sceneEntityDrop.invalidateDraft()
                 fileDrop.invalidateDraft()
                 activeSessionID = activeSession?.id
@@ -30,6 +44,7 @@ final class EditorAgentViewModel {
     let transcript = EditorAgentTranscriptState()
     @ObservationIgnored private var runEventBatcher: EditorAgentEventBatcher?
     let a2ui = EditorAgentA2UIController()
+    private let workflowActions = EditorAgentWorkflowActions()
     let sceneAnnotations = EditorAgentSceneAnnotations()
     let sceneEntityDrop = EditorAgentSceneDrop()
     let fileDrop = EditorAgentFileDrop()
@@ -40,6 +55,7 @@ final class EditorAgentViewModel {
     private var hasPromptText = false
     var prompt: String = "" {
         didSet {
+            if isDictating, !oldValue.utf8.elementsEqual(prompt.utf8) { cancelDictation() }
             let hasText = !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             if hasPromptText != hasText {
                 hasPromptText = hasText
@@ -188,7 +204,7 @@ final class EditorAgentViewModel {
 
     func undoA2UITool(surfaceID: String) {
         guard !isSending, !isSubmittingA2UI, let id = activeSession?.id, let ui = a2ui.sessions[id],
-              let record = ui.records[surfaceID], record.agentIdentity == settings.configuration.target.sessionIdentity,
+              let record = ui.records[surfaceID], record.agentIdentity == a2uiOwnerIdentity,
               let result = record.lastApplication, let binding = record.revisionBinding else { return }
         do {
             guard let onUndoA2UITool else { throw EditorAgentA2UIToolRequest.Failure("Scene tools are unavailable.") }
@@ -213,7 +229,7 @@ final class EditorAgentViewModel {
 
     private func submitA2UI(_ submission: EditorAgentA2UISubmission) {
         guard activeSession?.id == submission.sessionID, !isSending, !isSubmittingA2UI, settings.configuration.enabled,
-              submission.agentIdentity == settings.configuration.target.sessionIdentity
+              submission.agentIdentity == a2uiOwnerIdentity
         else {
             a2ui.sessions[submission.sessionID]?.rejectSubmission(
                 "This interface belongs to another or unavailable agent session. Reconnect its agent before submitting.",
@@ -320,7 +336,7 @@ final class EditorAgentViewModel {
     }
 
     var canSend: Bool {
-        hasPromptText && !isSending && !isConnectingCatalogAgent
+        hasPromptText && !isSending && !isConnectingCatalogAgent && !isDictating
     }
 
     var selectedSkills: [EditorAgentSkill] {
@@ -336,6 +352,7 @@ final class EditorAgentViewModel {
     }
 
     func configureForProject() {
+        cancelDictation()
         guard let projectURL else {
             statusMessage = "No project is open."
             return
@@ -526,6 +543,7 @@ final class EditorAgentViewModel {
     }
 
     func panelDidDisappear() {
+        cancelDictation()
         isPanelVisible = false
     }
 
@@ -900,6 +918,9 @@ final class EditorAgentViewModel {
     }
 
     func submitPromptFromKeyboard(attachingFile: Bool = false) -> Bool {
+        if isDictating {
+            return true
+        }
         if acceptCompletion(attachingFile: attachingFile) {
             return true
         }
@@ -979,9 +1000,130 @@ final class EditorAgentViewModel {
         }
     }
 
-    func sendPromptAsync(a2uiSubmission: EditorAgentA2UISubmission? = nil) async {
+    var a2uiOwnerIdentity: String? {
+        let target = settings.configuration.target
+        return target.command == EditorCloudAgentRouter.command ? workflowOwnerIdentity : target.sessionIdentity
+    }
+
+    private var workflowOwnerIdentity: String {
+        let target = settings.configuration.target.sessionIdentity ?? ""
+        let account = EditorCloudAccount.shared
+        return [target, account.server, account.accountID ?? "signedout"].joined(separator: ":")
+    }
+
+    var activeWorkflowGoal: EditorAgentWorkflowRecord? {
+        EditorAgentWorkflowRecord.pinnedGoal(in: activeSession?.events ?? [])
+    }
+
+    var activeGuidedPlay: EditorAgentWorkflowRecord? {
+        guard let session = activeSession, let projectURL,
+            let play = EditorAgentWorkspaceMCPTools.shared.chatPlayIdentity(project: projectURL)
+        else { return nil }
+        return session.events.reversed().compactMap(\.workflow).first {
+            $0.status == .running && $0.manualPlayActive == true
+                && workflowActions.ownsPlay($0.id, identity: play)
+                && $0.belongs(to: projectURL, session: session.id, agent: workflowOwnerIdentity)
+        }
+    }
+
+    var workflowPresentation: EditorAgentWorkflowPresentation {
+        .init(
+            compact: EditorStudioToolsPlatform.usesTouchLayout,
+            isEnabled: !isSending && !isSubmittingA2UI,
+            canRunScenario: canRunWorkflowScenario,
+            perform: performWorkflowAction
+        )
+    }
+
+    private var canRunWorkflowScenario: Bool {
+        !EditorStudioToolsPlatform.usesTouchLayout && projectConfig?.build.system.isAdaScript == true
+    }
+
+    private func performWorkflowAction(_ id: String, _ action: EditorAgentWorkflowAction) {
+        guard let session = activeSession, let projectURL else {
+            return
+        }
+        let sessionID = session.id
+        let identity = workflowOwnerIdentity
+        func current(_ id: String) -> EditorAgentWorkflowRecord? {
+            guard activeSession?.id == sessionID, workspaceOwns(projectURL), workflowOwnerIdentity == identity else {
+                return nil
+            }
+            let events = activeSession?.events ?? []
+            guard let record = events.first(where: { $0.id == id })?.workflow else {
+                return nil
+            }
+            if record.proposal.kind == .goal,
+                events.last(where: { $0.workflow?.proposal.kind == .goal })?.id != id {
+                return nil
+            }
+            return record
+        }
+        let host = EditorAgentWorkflowHost(
+            project: projectURL,
+            sessionID: sessionID,
+            agentIdentity: identity,
+            current: current,
+            replace: { [weak self] record in
+                guard let self, current(record.id) != nil else {
+                    return
+                }
+                self.appendEvent(.init(id: record.id, kind: .workflow, workflow: record))
+                Task { [weak self] in
+                    guard let self, self.activeSession?.id == sessionID else {
+                        return
+                    }
+                    await self.saveActiveSession()
+                }
+            },
+            isAvailable: { [weak self] in
+                guard let self else {
+                    return false
+                }
+                return !self.isSending && !self.isSubmittingA2UI
+            },
+            send: { [weak self] record, prompt, mode in
+                Task { [weak self] in
+                    guard let self, self.activeSession?.id == sessionID, self.workspaceOwns(projectURL),
+                        self.workflowOwnerIdentity == identity
+                    else { return }
+                    await self.sendPromptAsync(workflowTurn: .init(recordID: record.id, prompt: prompt, mode: mode, record: record))
+                }
+            },
+            play: { try EditorAgentWorkspaceMCPTools.shared.startChatPlay(project: projectURL) },
+            currentPlayIdentity: { EditorAgentWorkspaceMCPTools.shared.chatPlayIdentity(project: projectURL) },
+            runScenario: canRunWorkflowScenario
+                ? { try await EditorAgentWorkspaceMCPTools.shared.runChatScenario($0, project: projectURL) } : nil,
+            onImport: { [weak self] paths in paths.forEach { self?.onProjectFileChanged($0) } }
+        )
+        workflowActions.perform(action, id: id, host: host)
+    }
+
+    private func workspaceOwns(_ root: URL) -> Bool {
+        projectURL?.resolvingSymlinksInPath().standardizedFileURL == root.resolvingSymlinksInPath().standardizedFileURL
+    }
+
+    private func finishWorkflow(
+        _ turn: EditorAgentWorkflowTurn?, status: EditorAgentWorkflowRecord.Status, project: URL, sessionID: String, activityID: String
+    ) {
+        guard let turn, turn.mode == .build,
+            var record = runningSession?.events.first(where: { $0.id == turn.recordID })?.workflow
+        else { return }
+        record.status = status
+        record.error = status == .blocked ? "The build outcome needs verification. Review Ada’s reply and resume the plan." : nil
+        record.revision = EditorAgentWorkflowRecord.savedRevision(project)
+        receiveRunEvent(.init(id: record.id, kind: .workflow, workflow: record), sessionID: sessionID, activityID: activityID)
+    }
+
+    func sendPromptAsync(a2uiSubmission: EditorAgentA2UISubmission? = nil, workflowTurn: EditorAgentWorkflowTurn? = nil) async {
         guard !isSending else {
             return
+        }
+        if isDictating {
+            guard a2uiSubmission != nil else {
+                return
+            }
+            cancelDictation()
         }
         guard
             var session = activeSession,
@@ -993,20 +1135,21 @@ final class EditorAgentViewModel {
         }
 
         if let submission = a2uiSubmission {
-            guard submission.sessionID == session.id, submission.agentIdentity == settings.configuration.target.sessionIdentity else {
+            guard submission.sessionID == session.id, submission.agentIdentity == a2uiOwnerIdentity else {
                 return
             }
         }
         session.a2uiSurfaces = a2ui.restoreIfNeeded(session).persistedRecords
         connectionSettings = projectConfig.ai.agent
         refreshSkills()
-        if session.agentTargetIdentity != settings.configuration.target.sessionIdentity {
+        if session.agentTargetIdentity != a2uiOwnerIdentity {
             session.upstreamSessionID = nil
         }
-        session.agentTargetIdentity = settings.configuration.target.sessionIdentity
-        let preparedPrompt = a2uiSubmission?.summary ?? inlineDraft.plainText(prompt).trimmingCharacters(in: .whitespacesAndNewlines)
-        let commandText = a2uiSubmission?.summary ?? inlineDraft.commandText(prompt).trimmingCharacters(in: .whitespacesAndNewlines)
-        let inlineItems = a2uiSubmission == nil ? inlineDraft.orderedItems(in: prompt) : []
+        session.agentTargetIdentity = a2uiOwnerIdentity
+        let fromComposer = a2uiSubmission == nil && workflowTurn == nil
+        let preparedPrompt = workflowTurn?.modelPrompt ?? a2uiSubmission?.summary ?? inlineDraft.plainText(prompt).trimmingCharacters(in: .whitespacesAndNewlines)
+        let commandText = fromComposer ? inlineDraft.commandText(prompt).trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        let inlineItems = fromComposer ? inlineDraft.orderedItems(in: prompt) : []
         unpersistedSuggestionSessions.insert(session.id)
         let invokedSkills = skillsInvokedByPrompt(commandText)
         let visibleRequestSkills = uniqueSkills(selectedSkills + invokedSkills)
@@ -1025,12 +1168,12 @@ final class EditorAgentViewModel {
                 }
                 return EditorAgentAttachmentContext.attachment(forFileAt: url, projectURL: projectURL, fileManager: fileManager)
             }
-        let attachmentsToSend = a2uiSubmission == nil ? uniqueAttachments(pendingAttachments + inlineItems.compactMap(\.file) + tokenAttachments) : []
-        let annotationsToSend = a2uiSubmission == nil ? sceneAnnotations.items : []
+        let attachmentsToSend = fromComposer ? uniqueAttachments(pendingAttachments + inlineItems.compactMap(\.file) + tokenAttachments) : []
+        let annotationsToSend = fromComposer ? sceneAnnotations.items : []
 
         let userSegments =
             [
-                EditorAgentMessageSegment(kind: .text, text: preparedPrompt)
+                EditorAgentMessageSegment(kind: .text, text: workflowTurn?.summary ?? preparedPrompt)
             ]
             + attachmentsToSend.map {
                 EditorAgentMessageSegment(kind: .attachment, attachment: $0)
@@ -1049,7 +1192,7 @@ final class EditorAgentViewModel {
         session.selectedSkillIDs = Array(selectedSkillIDs).sorted()
         session.updatedAt = Date()
         activeSession = session
-        if a2uiSubmission == nil {
+        if fromComposer {
             prompt = ""
             autocompleteSuggestions = []
             pendingAttachments = []
@@ -1058,10 +1201,10 @@ final class EditorAgentViewModel {
             sceneAnnotations.consume()
         }
         let attachments = attachmentsToSend
-        let codeSelectionToSend = a2uiSubmission == nil ? inlineItems.compactMap(\.code).last ?? codeSelection : nil
+        let codeSelectionToSend = fromComposer ? inlineItems.compactMap(\.code).last ?? codeSelection : nil
         let sceneContextsToSend = inlineItems.compactMap(\.scene)
         let sceneContextToSend = AdaEngineStyleLayoutSpec.usesCompactWorkspace ? sceneContextsToSend.last : sceneContext
-        if a2uiSubmission == nil { codeSelection = nil }
+        if fromComposer { codeSelection = nil }
         runningSession = session
         runningSessionID = session.id
         isSending = true
@@ -1097,7 +1240,7 @@ final class EditorAgentViewModel {
                     project: projectConfig,
                     projectURL: projectURL,
                     session: session,
-                    mode: mode,
+                    mode: workflowTurn?.mode ?? mode,
                     prompt: requestPrompt,
                     attachments: attachments,
                     sceneContext: sceneContextToSend,
@@ -1109,7 +1252,9 @@ final class EditorAgentViewModel {
                     a2uiEnabled: true,
                     sceneAnnotations: annotationsToSend,
                     sceneContexts: sceneContextsToSend,
-                    usesManagedCodex: EditorAgentAuthoringMCPTools.desktopAgentProvider(self) == .codex
+                    usesManagedCodex: EditorAgentAuthoringMCPTools.desktopAgentProvider(self) == .codex,
+                    workflowOwnerIdentity: workflowOwnerIdentity,
+                    workflowGoalID: workflowTurn?.mode == .build ? workflowTurn?.recordID : nil
                 ),
                 onEvent: { [weak self] event in
                     await MainActor.run {
@@ -1134,6 +1279,8 @@ final class EditorAgentViewModel {
                 sessionID: sessionID,
                 activityID: activityID
             )
+            let goalStatus: EditorAgentWorkflowRecord.Status = cancelled ? .interrupted : (result.workflowBuildVerified ? .completed : .blocked)
+            finishWorkflow(workflowTurn, status: goalStatus, project: projectURL, sessionID: sessionID, activityID: activityID)
             ui.finishRun(cancelled: cancelled, submission: a2uiSubmission)
             notifications.activities.finish(activityID, state: cancelled ? .cancelled : .completed)
         } catch {
@@ -1148,6 +1295,7 @@ final class EditorAgentViewModel {
                 sessionID: sessionID,
                 activityID: activityID
             )
+            finishWorkflow(workflowTurn, status: cancelled ? .interrupted : .blocked, project: projectURL, sessionID: sessionID, activityID: activityID)
             ui.finishRun(cancelled: cancelled, failed: !cancelled, submission: a2uiSubmission)
             notifications.activities.finish(activityID, state: cancelled ? .cancelled : .failed, detail: error.localizedDescription)
             if activeSession?.id == sessionID {

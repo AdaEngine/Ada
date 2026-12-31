@@ -400,6 +400,8 @@ enum ContextMenuMetrics {
     static let shadowRadius: Float = 7
     static let shadowOffset: Float = 4
     #if os(Android)
+        static let rowHeight: Float = 48
+    #elseif os(iOS)
         static let rowHeight: Float = 44
     #else
         static let rowHeight: Float = 28

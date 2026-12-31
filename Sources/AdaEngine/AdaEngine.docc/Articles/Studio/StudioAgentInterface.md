@@ -20,6 +20,116 @@ and **Agent Settings** opens the provider catalog and configuration. The message
 composer, and toolbar span the available conversation pane, including when the
 workbench is open beside it.
 
+## Dictate a prompt offline
+
+On Windows x64 and Linux x64 you can dictate into the Agent workspace or Agent Chat
+sidebar. Typing works without an extension. Installing TinyASR adds a local speech
+recognizer to Studio. It does not add models or microphone access to exported games.
+
+1. In a project conversation, click the microphone beside Send. If TinyASR is missing,
+   choose **Download ZIP** or use a signed package supplied with your Studio build.
+   Keep the archive intact. Its name ends in `windows-x64.zip` or `linux-x64.zip`.
+2. Choose **File → Install Extension from File…**. Select the ZIP. Check the platform,
+   version and signing fingerprint against the publisher's release notes. The worker
+   runs native code under your account. Choose **Trust Publisher and Install** only
+   for a trusted release.
+3. In **Studio Tools**, select **TinyASR → Allow and Enable** for the current project.
+   Repeat this step in other projects and after a release changes.
+4. Type “Add a bridge.” and keep your scene reference attached. Put the caret after
+   the period. Select **EN**, **RU** or **UK** for English, Russian or Ukrainian.
+   Studio remembers your choice. Click the microphone and wait for **Recording**.
+5. Say “Put lights on both sides.” The text can change as you speak. A pause keeps
+   the microphone open. Choose **Done** to stop recording and finish recognition.
+   Change “lights” to “lanterns” and review the prompt before pressing **Send**.
+
+From the prompt, **Ctrl+Shift+M** focuses the language control. Press **Enter** to
+open it, use the arrows to select a language and confirm with **Enter**. Press
+**Tab** to move to the microphone and **Enter** to start. While recording,
+**Ctrl+Shift+M** finishes the take.
+
+Select plain text before recording to replace it. Move the selection off any inline
+reference first. Undo restores the previous draft. **Cancel** or **Escape** discards
+the take, even while recognition finishes. Switching conversations or leaving the
+window also cancels it. Only one window can record at a time.
+
+Recognition runs offline. Studio keeps audio and tentative words in memory. The final
+text follows normal draft rules and goes to the selected agent when you send it.
+To stop using TinyASR, choose **Disable Extension** for the project or **Uninstall
+Extension** in Studio Tools to remove the local package.
+
+If the picker is missing on Linux, install Zenity and reopen it. The extension folder
+must allow execution. If recording fails, check system microphone access and the
+default input device. If no words appear, check the selected language and retry.
+Silence or an interrupted take leaves your original text intact.
+
+## Dictate on iPad
+
+In an Ada Studio iPad build with TinyASR, open **Voice with Ada** from the
+microphone button in the chat or workspace. **TinyASR** is selected on first
+use. Choose English, Russian or Ukrainian. Tap **Download** to fetch the
+[offline model pack](https://store.adaengine.org/store/assets/cfed3106-ce90-4723-8b35-c767d35c0d9a)
+from Ada Asset Store. One download of about 36 MB includes all three languages
+and the Silero voice activity model. The microphone stays off during transfer.
+You can cancel, retry or choose **Apple Speech** without downloading this pack.
+
+1. Choose **English**, tap the bubble and allow microphone access.
+2. Say “Add a bridge” and check the preview. Tap **Done** to append the final words
+   to your draft, or **Cancel** to discard this take.
+3. Tap the keyboard to edit the draft. Add where the bridge should go, then
+   send the prompt when you are ready.
+
+TinyASR processes microphone audio locally. You can dictate offline after the
+download. Sending the prompt to an online agent still requires a connection.
+Studio checks the models again before recognition. In the provider menu, choose
+**Remove offline models** to reclaim storage. The next offline take requires
+another download.
+
+**Apple Speech** uses the system language and may require a connection and
+Speech Recognition permission. Choosing it does not delete the TinyASR pack.
+The iPad build includes the recognition library. Only model data and notices
+come from the Store. Use the separate desktop extension on Windows or Linux.
+
+## Design and test a change with Ada AI
+
+Open the same AdaScript test project on desktop or in Mobile Studio and select
+**Ada AI**. The bundled `side-scroller-3d` example is a starting point. Use a copy
+of the project so you can test both setups independently.
+
+On phones, tap the sparkle icon to open the conversation from **Scene**.
+Tap a changed file in the conversation to inspect it. A scene file opens in
+the scene editor. Return to **Ada AI** to continue reviewing the goal.
+
+If a test fails to start, check the message above the composer. For example,
+`Game.ada:1:73` points to line 1, column 73 of the script. Open the file, fix
+the expression and tap **Play** again. A successful launch clears that error.
+
+1. Choose **Plan** and ask “Help me add a checkpoint to the first level. Interview me
+   about what happens when I reach it, then show a plan and wait.” Fill out the
+   interactive form in the reply and submit it. The draft stays in the composer.
+2. Review the goal and its steps. Open **Plan details** for assumptions and work
+   outside the plan. Use **Edit plan** to change the proposal or **Run plan** to
+   start a Build turn with the project's normal agent permissions. The goal link
+   above the composer returns you to an in-progress or earlier card. If the run
+   is interrupted, review the saved changes and choose **Resume plan**.
+3. Ask Ada for a Store asset pack for a checkpoint marker. Search the suggested
+   role, select one or more thumbnail rows, and set a primary asset when the
+   role requests one. The eye button opens a preview. The asset actions open
+   listing details or add a note. Choose **Review import** to check your selection.
+   Confirm to download and add the files. Studio reports the committed paths.
+   **Undo import** is available while the saved project revision matches the receipt.
+4. Ask for a playtest of entering the checkpoint and restarting the level. Choose
+   **Play myself**, open the checklist, and record what worked or where you saw
+   an issue. On desktop, **Let Ada test** is also available for a supported
+   AdaScript scenario with runtime assertions. Read the expected and observed
+   values alongside the result.
+
+The goal card reports build verification. Use the playtest card to record
+gameplay outcomes. The chat keeps both cards in their project conversation.
+If a saved project changes before an action, ask Ada for a fresh card.
+
+See [Interactive agent UI](doc:StudioA2UI) and
+[Mobile agent feedback and reference tools](doc:StudioMobileAgentTools).
+
 ## Check an AdaScript draft before saving
 
 On desktop and mobile, an agent with the AdaScript tools can request `editor.adascript.context` before proposing an edit. Ask for a source component, a field such as `Health.current`, or a public function. The reply includes a revision, source root, entry points, enabled runtime plugins, type mode and matching declarations. An ambiguous field requires a qualified name. If a component is missing, confirm the intended declaration before creating it. Use `editor.components.describe` for native registrations.

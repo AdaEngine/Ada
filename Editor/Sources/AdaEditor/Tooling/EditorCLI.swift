@@ -181,8 +181,31 @@ enum EditorCLI {
                 try await EditorCLIWorkspace.execute(invocation, report: &report)
             case .install:
                 throw EditorCLIError.environment("Use the adastudio launcher from a standalone Studio release to install another version.")
+            case .store:
+                try await EditorCLIStore.execute(invocation, report: &report)
+                return report
             case .auth:
-                try await EditorCLIResources.account(invocation.operands, report: &report)
+                do {
+                    try await EditorCLIResources.account(invocation.operands, report: &report)
+                    if let server = report.details["server"], var parts = URLComponents(string: server) {
+                        parts.user = nil
+                        parts.password = nil
+                        parts.fragment = nil
+                        parts.query = nil
+                        parts.path = ""
+                        report.details["server"] = parts.string
+                    } else {
+                        report.details["server"] = nil
+                    }
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch let error as EditorCLIError {
+                    throw error
+                } catch EditorCloudAccount.CloudError.http(let status, _) {
+                    throw EditorCLIError.environment("Ada Cloud rejected the request (HTTP \(status)). Check 'auth status'.")
+                } catch {
+                    throw EditorCLIError.environment("Cloud sign-in or account operation failed. Check your browser, network and secure credential store.")
+                }
             case .analytics:
                 report.details = try EditorCLIResources.analytics(invocation.operands)
             case .mcp, .setup:
@@ -304,7 +327,8 @@ enum EditorCLI {
                             serial: serial,
                             configuration: configuration,
                             at: root,
-                            requiresAOTReady: project.build.system.isAdaScript, immersive: project.openXR.enabled,
+                            requiresAOTReady: project.build.system.isAdaScript,
+                            immersive: project.openXR.enabled,
                             log: log
                         )
                         report.details["device"] = serial

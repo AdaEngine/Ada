@@ -8,6 +8,44 @@ import Testing
 @Suite
 struct CascadedShadow3DTests {
     @Test
+    func fourCascadeLimitsAndOverlaps() throws {
+        let projection = Transform3D.perspective(fieldOfView: .degrees(60), aspectRatio: 1.5, zNear: 0.1, zFar: 100)
+        var environment = Environment3D()
+        for (requested, expected) in [(0, 1), (1, 1), (2, 2), (3, 3), (4, 4), (Int.max, 4)] {
+            environment.shadowCascadeCount = requested
+            #expect(environment.shadowCascadeCount == expected)
+            let slices = DirectionalShadow3DMath.cascades(
+                view: .identity,
+                projection: projection,
+                near: 0.1,
+                far: 60,
+                directionToLight: [0.3, 1, -0.3],
+                count: requested,
+                lambda: 0.65,
+                blendFraction: 0.2
+            )
+            #expect(slices.count == expected)
+            let final = try #require(slices.last)
+            #expect(abs(final.farDepth - 60) < 0.001)
+            for (index, slice) in slices.enumerated() {
+                #expect(slice.radius.isFinite && slice.radius > 0)
+                for corner in slice.corners {
+                    let clip = slice.viewProjection * Vector4(corner, 1)
+                    #expect(abs(clip.x) <= 1.0001 && abs(clip.y) <= 1.0001 && clip.z > 0 && clip.z < 1)
+                }
+                guard index > 0 else { continue }
+                let previous = slices[index - 1]
+                #expect(previous.viewProjection != slice.viewProjection)
+                #expect(previous.farDepth < slice.farDepth)
+                let start: Float = index > 1 ? slices[index - 2].farDepth : 0.1
+                let overlap = (previous.farDepth - start) * 0.2
+                let front = try #require(slice.corners.first)
+                #expect(abs(front.z - (previous.farDepth - overlap)) < 0.001)
+            }
+        }
+    }
+
+    @Test
     func slicesCoverTheWholeFrustumAndIncreaseInDistance() {
         let projection = Transform3D.perspective(fieldOfView: .degrees(60), aspectRatio: 1.5, zNear: 0.1, zFar: 100)
         let cascades = DirectionalShadow3DMath.cascades(view: .identity, projection: projection, near: 0.1, far: 60, directionToLight: [0.3, 1, -0.3], count: 3, lambda: 0.65)

@@ -25,6 +25,9 @@ struct EditorAgentRunRequest: Sendable {
     var sceneAnnotations: [EditorAgentSceneAnnotation] = []
     var sceneContexts: [EditorAgentSceneContext] = []
     var usesManagedCodex = false
+    var workflowOwnerIdentity: String?
+    var workflowGoalID: String?
+    var workflowsEnabled = true
 }
 
 struct EditorAgentRunResult: Sendable {
@@ -32,6 +35,7 @@ struct EditorAgentRunResult: Sendable {
     var assistantText: String
     var stopReason: String
     var configuration: EditorAgentSessionConfiguration
+    var workflowBuildVerified = false
 }
 
 protocol EditorAgentServicing: Sendable {

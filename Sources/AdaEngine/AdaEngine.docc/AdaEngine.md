@@ -26,6 +26,9 @@ Ada provides a suite of built-in features, including:
 
 With Ada, both beginners and experienced Swift developers can build games rapidly, focusing on gameplay instead of low-level boilerplate. Extensive documentation and tutorials make it easy to get started, from setting up your first scene to advanced gameplay mechanics.
 
+For voice input, learn how to [dictate a prompt in Studio](doc:StudioAgentInterface#Dictate-a-prompt-offline)
+or [use a speech provider in Swift](doc:EngineAudio#Recognize-audio-from-your-host).
+
 Ada is actively developed, and contributions from the community are welcome.
 For more details and guides, check out the tutorials below.
 
@@ -80,6 +83,11 @@ For more details and guides, check out the tutorials below.
 - <doc:StudioProceduralRigging>
 - <doc:StudioAdaScriptGameplayRecipes>
 
+### Mobile Studio
+
+- <doc:StudioMobileWorkspace>
+- <doc:StudioAndroidMobile>
+
 ### Agents and automation
 
 - <doc:StudioAgentInterface>
@@ -89,7 +97,6 @@ For more details and guides, check out the tutorials below.
 - <doc:StudioAgentGameUI>
 - <doc:StudioAgentGameWorkflows>
 - <doc:StudioAgentPixelArt>
-- <doc:StudioMobileWorkspace>
 - <doc:StudioMobileAgentTools>
 - <doc:StudioMobileAgentHarness>
 - <doc:StudioCloudAI>
@@ -100,7 +107,6 @@ For more details and guides, check out the tutorials below.
 - <doc:StudioBuildExport>
 - <doc:StudioNativeRuntimeExtensions>
 - <doc:StudioAndroid>
-- <doc:StudioAndroidMobile>
 - <doc:StudioCommunityPublishing>
 - <doc:StudioVRStudio>
 

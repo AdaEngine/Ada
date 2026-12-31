@@ -3,6 +3,34 @@
 import AdaInput
 import CAndroidStudio
 import Foundation
+import Observation
+
+/// Start only when the first scene needs a viewport. Later scenes share the
+/// same device cache, even when the user leaves during the initial load.
+@MainActor
+@Observable
+final class AndroidStudioScenePreparation {
+    static let shared = AndroidStudioScenePreparation()
+    private(set) var pending: Task<Void, Never>?
+
+    static func pending(for artifact: EditorAdaScriptProjectBuildArtifact) -> Task<Void, Never>? {
+        guard artifact.plugins.contains(.core3D) || artifact.plugins.contains(.model3D) else {
+            return nil
+        }
+        return shared.pending
+    }
+
+    private init() {
+        pending = Task {
+            defer { pending = nil }
+            do {
+                try await Core3DPlugin.prepareStudioShaders()
+            } catch {
+                AndroidRuntime.log("Studio shader preparation failed, retrying on demand: \(error)")
+            }
+        }
+    }
+}
 
 @_cdecl("ada_android_start")
 public func startAndroidStudio() {

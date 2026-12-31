@@ -209,6 +209,7 @@ public final class StudioActivity extends NativeActivity {
             String text = args.optString("text"), key = args.optString("key");
             switch (action) {
                 case "foreground": return encode(object("flag", foreground));
+                case "accessibility.font-scale": return encode(object("text", Float.toString(getResources().getConfiguration().fontScale)));
                 case "insets": return encode(windowInsets(inputView.getRootWindowInsets()));
                 case "copy":
                     ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Ada Studio", text));

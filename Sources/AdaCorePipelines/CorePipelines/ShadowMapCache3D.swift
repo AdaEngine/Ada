@@ -128,6 +128,7 @@ extension VisibleMesh3DLists {
                 || (source.bounds.map { frustum.intersects($0) } ?? true)
         }
         guard mightHaveMovingCasters else {
+            discard(view: view, pass: pass + 1)
             return (staticDigest, false)
         }
         prepare(

@@ -41,7 +41,7 @@ public struct VolumetricFog3DRenderNode: RenderNode {
         }
         let shadow = context.world.getResource(DirectionalShadow3D.self)
         var submitted: CommandBuffer?
-        views.forEach { entity, camera, target, viewUniform, source in
+        views.forEach { entity, _, target, viewUniform, source in
             guard entity == view else {
                 return
             }
@@ -78,7 +78,9 @@ public struct VolumetricFog3DRenderNode: RenderNode {
                     sunDirection: Vector4(sun.directionToLight.normalized, settings.anisotropy),
                     sunRadiance: Vector4(sun.radiance * (sun.intensity * settings.intensity), settings.intensity),
                     medium: Vector4(fog.density, fog.heightFalloff, fog.baseHeight, fog.startDistance),
-                    march: Vector4(Float(settings.steps), settings.maxDistance, usesLocalMedium ? Float(settings.localLightLimit) : 0, fog.maximumOpacity)
+                    march: Vector4(Float(settings.steps), settings.maxDistance, usesLocalMedium ? Float(settings.localLightLimit) : 0, fog.maximumOpacity),
+                    shadowViewProjection3: shadow?.viewProjection3 ?? .identity,
+                    cascadeStarts: shadow?.cascadeStarts ?? [0, 1000, 1000, 1000]
                 ),
                 view: source.entityId,
                 device: device.renderDevice
@@ -93,11 +95,14 @@ public struct VolumetricFog3DRenderNode: RenderNode {
                 let color = fog.color.asVector.xyz
                 data[0] = Vector4(color * color, Float(fog.localVolumes.count))
                 for (i, volume) in fog.localVolumes.enumerated() {
-                    data[1+i*3] = Vector4(volume.minimum, min(volume.density, 10))
-                    data[2+i*3] = Vector4(volume.maximum, finiteRenderValue(volume.edgeFade, fallback: 0.25, range: 0.001...100))
-                    data[3+i*3] = [finiteRenderValue(volume.albedo.x, fallback: 1, range: 0...1),
+                    data[1 + i * 3] = Vector4(volume.minimum, min(volume.density, 10))
+                    data[2 + i * 3] = Vector4(volume.maximum, finiteRenderValue(volume.edgeFade, fallback: 0.25, range: 0.001...100))
+                    data[3 + i * 3] = [
+                        finiteRenderValue(volume.albedo.x, fallback: 1, range: 0...1),
                         finiteRenderValue(volume.albedo.y, fallback: 1, range: 0...1),
-                        finiteRenderValue(volume.albedo.z, fallback: 1, range: 0...1), settings.intensity]
+                        finiteRenderValue(volume.albedo.z, fallback: 1, range: 0...1),
+                        settings.intensity
+                    ]
                 }
             }
             let command = renderContext.commandQueue.makeCommandBuffer()
@@ -145,6 +150,8 @@ struct VolumetricFog3DUniform: Sendable {
     var sunRadiance: Vector4
     var medium: Vector4
     var march: Vector4
+    var shadowViewProjection3: Transform3D = .identity
+    var cascadeStarts: Vector4 = [0, 1000, 1000, 1000]
 }
 
 /// The light-shaft pipeline and a half-resolution result texture per camera, created only while the effect runs.
@@ -172,11 +179,17 @@ struct VolumetricFog3DViews: Resource {
     }
 
     mutating func localLightingPipeline(device: RenderDevice) -> any RenderPipeline {
-        if let localPipeline { return localPipeline }
+        if let localPipeline {
+            return localPipeline
+        }
         let shader = CorePipelineShaders.loadRequiredBuiltin("local_volumetric_fog_3d")
-        var descriptor = RenderPipelineDescriptor(vertex: shader.asset.requiredShader(for: .vertex),
-            fragment: shader.asset.getShader(for: .fragment), debugName: "Local volumetric fog",
-            backfaceCulling: false, depthPixelFormat: .none)
+        var descriptor = RenderPipelineDescriptor(
+            vertex: shader.asset.requiredShader(for: .vertex),
+            fragment: shader.asset.getShader(for: .fragment),
+            debugName: "Local volumetric fog",
+            backfaceCulling: false,
+            depthPixelFormat: .none
+        )
         descriptor.colorAttachments = [.init(format: .rgba_16f)]
         descriptor.unfilterableTextureBindings = [0: [1, 26]]
         let pipeline = device.createRenderPipeline(from: descriptor)

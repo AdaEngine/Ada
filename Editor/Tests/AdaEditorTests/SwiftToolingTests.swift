@@ -199,6 +199,8 @@ struct SwiftToolingTests {
 
         viewModel.runFromToolbar()
         try await waitForRecordedCommands(service, count: 1)
+        // The mock records the command before delivering its serving URL to the main actor.
+        await viewModel.workspaceTask?.value
 
         #expect(await service.commands == [.runWeb(target: "Game", outputPath: "dist/web", serve: true)])
         #expect(viewModel.playModeState == EditorPlayModeState.editing)

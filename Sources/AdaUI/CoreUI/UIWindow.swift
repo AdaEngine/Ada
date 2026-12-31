@@ -86,7 +86,14 @@ open class UIWindow: UIView {
     }
 
     /// Flag indicates that window is active.
-    public internal(set) var isActive: Bool = false
+    public internal(set) var isActive: Bool = false {
+        didSet {
+            if oldValue && !isActive { onResignActive?() }
+        }
+    }
+
+    /// Cancel focus-bound operations synchronously, including on a brief focus loss.
+    @_spi(Internal) public var onResignActive: (@MainActor () -> Void)?
     private var presentationRequested = false
 
     /// Called after the native window or scene has been removed.

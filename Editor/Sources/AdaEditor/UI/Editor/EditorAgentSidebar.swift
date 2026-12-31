@@ -22,11 +22,15 @@ struct EditorAgentSidebar: View {
     var onOpenChangedFile: ((String) -> Void)?
     var showsSessionHistory = true
 
+    #if os(iOS) && canImport(CTinyASR)
+    @State private var showsPadVoice = false
+    #endif
     @State private var showsContextPicker = false
     @State private var contextSearchText = ""
     @State private var completionAnchor = EditorAgentCompletionAnchor()
     @State private var completionUpdate: EditorAgentCompletionUpdate?
     @State private var promptFocusRequest: UInt64 = 0
+    @State private var transcriptJump: EditorAgentTranscriptJump?
     @Environment(\.metrics) private var metrics
     @Environment(\.theme) private var theme
 
@@ -55,9 +59,39 @@ struct EditorAgentSidebar: View {
         .overlay {
             adaEditorPanelBorder(theme: theme, cornerRadius: metrics.panelsRoundedCorner)
         }
+        #if os(iOS) && canImport(CTinyASR)
+        .fullScreenCover(isPresented: $showsPadVoice, transition: .opacity) {
+            MobileEditorVoicePanel(
+                text: Binding(get: { viewModel.prompt }, set: { viewModel.prompt = $0 }),
+                events: viewModel.activeSession?.events ?? [],
+                isAgentRunning: viewModel.isSending,
+                agentStatus: viewModel.statusMessage,
+                agentActivity: viewModel.activityState,
+                draftID: { (viewModel.projectURL?.path ?? "") + "/" + (viewModel.activeSessionID ?? "") },
+                submit: {
+                    guard viewModel.canSend, viewModel.activeSession != nil, viewModel.projectURL != nil else {
+                        return false
+                    }
+                    viewModel.sendPrompt()
+                    return true
+                },
+                openKeyboard: {
+                    showsPadVoice = false
+                    promptFocusRequest &+= 1
+                }
+            )
+            .mobileEditorSafeAreaContent()
+        }
+        #endif
         .onAppear { viewModel.panelDidAppear() }
         .onDisappear { viewModel.panelDidDisappear() }
+        .onChange(of: viewModel.isDictating) { _, active in
+            if active { showsContextPicker = false }
+        }
         .onChange(of: viewModel.activeSessionID) { _, _ in
+            #if os(iOS) && canImport(CTinyASR)
+            showsPadVoice = false
+            #endif
             showsContextPicker = false
             contextSearchText = ""
         }
@@ -114,7 +148,7 @@ struct EditorAgentSidebar: View {
     private var desktopTranscript: some View {
         VStack(alignment: .leading, spacing: 0) {
             if viewModel.hasActiveSessionEvents {
-                EditorAgentTranscript(viewModel: viewModel, compactMessages: true)
+                configuredTranscript(compactMessages: true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if let message = viewModel.statusMessage {
@@ -124,6 +158,9 @@ struct EditorAgentSidebar: View {
                     .lineLimit(2)
                     .padding(8)
                     .accessibilityIdentifier("AdaEditor.Agent.StatusMessage")
+            }
+            if let goal = viewModel.activeWorkflowGoal {
+                EditorAgentWorkflowGoalStrip(record: goal) { transcriptJump = .init(eventID: goal.id) }
             }
             if presentation == .workspace, let onOpenChangedFile {
                 EditorAgentLiveChangesSummary(viewModel: viewModel, onOpenFile: onOpenChangedFile)
@@ -169,6 +206,9 @@ struct EditorAgentSidebar: View {
             }
             if presentation == .workspace, let onOpenChangedFile {
                 EditorAgentLiveChangesSummary(viewModel: viewModel, onOpenFile: onOpenChangedFile)
+            }
+            if let goal = viewModel.activeWorkflowGoal {
+                EditorAgentWorkflowGoalStrip(record: goal) { transcriptJump = .init(eventID: goal.id) }
             }
             composer
                 .padding(.bottom, presentation == .workspace ? 12 : 0)
@@ -350,10 +390,16 @@ struct EditorAgentSidebar: View {
     @ViewBuilder
     private var transcript: some View {
         if viewModel.hasActiveSessionEvents {
-            EditorAgentTranscript(viewModel: viewModel)
+            configuredTranscript()
         } else {
             ScrollView { emptyState.padding(10) }
         }
+    }
+
+    private func configuredTranscript(compactMessages: Bool = false) -> some View {
+        var transcript = EditorAgentTranscript(viewModel: viewModel, compactMessages: compactMessages)
+        transcript.jump = transcriptJump
+        return transcript
     }
 
     @ViewBuilder
@@ -463,7 +509,7 @@ struct EditorAgentSidebar: View {
             EditorAgentSuggestionsView(viewModel: viewModel)
             EditorAgentComposerSurface {
                 VStack(alignment: .leading, spacing: 4) {
-                    EditorAgentPromptEditor(viewModel: viewModel)
+                    EditorAgentPromptEditor(viewModel: viewModel, focusRequest: promptFocusRequest)
 
                     composerControls
                 }
@@ -475,6 +521,16 @@ struct EditorAgentSidebar: View {
     }
 
     private var composerControls: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            #if os(Windows) || os(Linux)
+            EditorAgentDictationStatus(model: viewModel)
+                .padding(.horizontal, 6)
+            #endif
+            composerActions
+        }
+    }
+
+    private var composerActions: some View {
         HStack(spacing: 4) {
             Button(action: {
                 showsContextPicker.toggle()
@@ -487,11 +543,29 @@ struct EditorAgentSidebar: View {
             }
             .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
             .accessibilityIdentifier("AdaEditor.Agent.AddContext")
+            .disabled(viewModel.isDictating)
             ScrollView(.horizontal, showsIndicators: false) {
                 configurationControls.fixedSize(horizontal: true, vertical: false)
             }
             .frame(minWidth: 0, maxWidth: .infinity)
             .frame(height: 34)
+            .disabled(viewModel.isDictating)
+            #if os(iOS) && canImport(CTinyASR)
+            if MobileEditorVoiceInput.isPad && !viewModel.isSending {
+                Button(action: { showsPadVoice = true }) {
+                    Text("\u{E029}").font(AdaEditorMaterialSymbolFont.font(size: 22))
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(DefaultButtonStyle())
+                .accessibilityLabel(L10n.tr("Dictate a prompt"))
+                .accessibilityIdentifier("AdaEditor.Agent.VoiceMode")
+            }
+            #elseif os(Windows) || os(Linux)
+            if !viewModel.isSending {
+                EditorAgentDictationControls(model: viewModel)
+                    .onChange(of: viewModel.dictation.focusRevision) { _, _ in promptFocusRequest &+= 1 }
+            }
+            #endif
             if viewModel.isSending {
                 EditorSceneToolbarButton(
                     title: "Stop",
@@ -503,7 +577,7 @@ struct EditorAgentSidebar: View {
                     restingFill: theme.editorColors.danger.opacity(0.30),
                     action: { viewModel.interrupt() }
                 )
-            } else {
+            } else if !viewModel.isDictating {
                 Button(action: { viewModel.sendPrompt() }) {
                     Text(compact ? "\u{E163}" : "\u{E5D8}")
                         .font(AdaEditorMaterialSymbolFont.font(size: compact ? 14 : 22))

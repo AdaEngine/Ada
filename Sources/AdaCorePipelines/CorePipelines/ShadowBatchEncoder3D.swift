@@ -157,7 +157,7 @@ struct ShadowBatchEncoder3D {
             ]
         }
         if let palette {
-            bindings.append(.init(binding: Skinning3DUniforms.binding, shaderStages: .vertex, resource: .uniformBuffer(palette, offset: 0)))
+            bindings.append(.init(binding: Skinning3DUniforms.binding, shaderStages: .vertex, resource: .storageBuffer(palette)))
         }
         var morphResources: RenderResourceSet?
         if morphed, let morphBuffer = item.morphBuffer, let morphSet = part.morphTargets {

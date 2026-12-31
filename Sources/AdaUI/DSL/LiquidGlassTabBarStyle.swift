@@ -24,6 +24,9 @@ public struct LiquidGlassTabBarStyle: TabViewStyle {
     public var reservesSideSpaceForContent: Bool
     /// Clearance for navigation controls above a vertical tab bar.
     public var sideControlsClearance: Float
+    public var usesGlass: Bool
+    public var showsFloatingLabels: Bool
+    public var minimumVerticalTarget: Float
 
     public init(
         backgroundColor: Color = Color(red: 0.12, green: 0.12, blue: 0.12),
@@ -35,7 +38,10 @@ public struct LiquidGlassTabBarStyle: TabViewStyle {
         labelFont: Font = .system(size: 11),
         bottomPadding: Float = 20,
         reservesSideSpaceForContent: Bool = true,
-        sideControlsClearance: Float = 144
+        sideControlsClearance: Float = 144,
+        usesGlass: Bool = true,
+        showsFloatingLabels: Bool = false,
+        minimumVerticalTarget: Float = 44
     ) {
         self.backgroundColor = backgroundColor
         self.borderColor = borderColor
@@ -47,10 +53,34 @@ public struct LiquidGlassTabBarStyle: TabViewStyle {
         self.bottomPadding = bottomPadding
         self.reservesSideSpaceForContent = reservesSideSpaceForContent
         self.sideControlsClearance = sideControlsClearance
+        self.usesGlass = usesGlass
+        self.showsFloatingLabels = showsFloatingLabels
+        self.minimumVerticalTarget = minimumVerticalTarget
     }
 
     public func makeBody(configuration: Configuration) -> some View {
         LiquidGlassTabBar(configuration: configuration, style: self)
+    }
+}
+
+struct LiquidGlassTabMaterial<Outline: Shape>: ViewModifier {
+    let enabled: Bool
+    let glass: Glass
+    let shape: Outline
+
+    init(_ enabled: Bool, glass: Glass, shape: Outline) {
+        self.enabled = enabled
+        self.glass = glass
+        self.shape = shape
+    }
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content.glassEffect(glass, in: shape)
+        } else {
+            content
+        }
     }
 }
 
@@ -178,24 +208,26 @@ private struct LiquidGlassTabBarControls: View {
 
     private func floatingTab(_ tab: TabViewStyleConfiguration.Tab) -> some View {
         Button(action: tab.action) {
-            ZStack {
+            VStack(spacing: 2) {
                 if let label = tab.label, let symbol = style.symbols[label] {
-                    Text(symbol).font(style.symbolFont).frame(width: 28, height: 28)
+                    Text(symbol).font(style.symbolFont).frame(width: 28, height: style.showsFloatingLabels ? 22 : 28)
                 } else if let image = tab.image {
                     image.frame(width: 28, height: 28)
-                } else if let label = tab.label {
-                    Text(label).font(style.labelFont)
+                }
+                if let label = tab.label, style.showsFloatingLabels || (style.symbols[label] == nil && tab.image == nil) {
+                    Text(label).font(style.labelFont).lineLimit(1)
                 }
             }
             .foregroundColor(tab.isSelected ? style.selectedColor : style.unselectedColor)
             .frame(width: 68, height: 68)
             .background(Circle().fill(style.backgroundColor))
-            .glassEffect(.regular.tint(Color.white.opacity(tab.isSelected ? 0.12 : 0.035)), in: .circle)
+            .modifier(LiquidGlassTabMaterial(style.usesGlass, glass: .regular.tint(Color.white.opacity(tab.isSelected ? 0.12 : 0.035)), shape: CircleShape()))
             .overlay {
                 Circle().stroke(style.borderColor, lineWidth: 1).allowsHitTesting(false)
             }
         }
         .buttonStyle(DefaultButtonStyle())
+        .accessibilityLabel(tab.label ?? "")
         .accessibilityIdentifier("AdaUI.TabView.Floating.\(tab.id)")
     }
 
@@ -204,7 +236,7 @@ private struct LiquidGlassTabBarControls: View {
             CapsuleShape()
                 .fill(style.backgroundColor)
                 .frame(width: barWidth, height: 68)
-                .glassEffect(.regular.tint(Color.white.opacity(0.035)), in: .capsule)
+                .modifier(LiquidGlassTabMaterial(style.usesGlass, glass: .regular.tint(Color.white.opacity(0.035)), shape: CapsuleShape()))
                 .overlay {
                     CapsuleShape().stroke(style.borderColor, lineWidth: 1).allowsHitTesting(false)
                 }
@@ -251,7 +283,7 @@ private struct LiquidGlassTabBarControls: View {
             CapsuleShape().fill(Color.white.opacity(0.03 * glassPhase))
         }
         .frame(width: activeLensWidth, height: activeLensHeight)
-        .glassEffect(selectorGlass, in: .capsule)
+        .modifier(LiquidGlassTabMaterial(style.usesGlass, glass: selectorGlass, shape: CapsuleShape()))
         .scaleEffect(Vector2(
             x: (tabWidth + (activeLensWidth - tabWidth) * lensPhase) / activeLensWidth
                 * (1 + edgeWidthStretch * edgeStretch) * (1 - 0.20 * selectorCompression),

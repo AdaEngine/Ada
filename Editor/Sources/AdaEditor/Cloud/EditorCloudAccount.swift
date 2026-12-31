@@ -29,17 +29,21 @@ import StoreKit
 final class EditorCloudAccount: NSObject {
     static let shared = EditorCloudAccount()
     static var supportsSignIn: Bool {
-        #if (canImport(AuthenticationServices) && canImport(Security)) || os(Windows) || os(Android)
+        #if (canImport(AuthenticationServices) && canImport(Security)) || os(Windows) || os(Android) || os(Linux)
         true
         #else
         false
         #endif
     }
-    var server = EditorCloudConfiguration.server(
-        environment: ProcessInfo.processInfo.environment["ADA_CLOUD_API_URL"],
-        saved: UserDefaults.standard.string(forKey: "AdaEditor.cloud.server"),
-        bundled: Bundle.main.object(forInfoDictionaryKey: "AdaCloudAPIURL") as? String
-    ) {
+    static var configuredServer: String {
+        EditorCloudConfiguration.server(
+            environment: ProcessInfo.processInfo.environment["ADA_CLOUD_API_URL"],
+            saved: UserDefaults.standard.string(forKey: "AdaEditor.cloud.server"),
+            bundled: Bundle.main.object(forInfoDictionaryKey: "AdaCloudAPIURL") as? String
+        )
+    }
+
+    var server = EditorCloudAccount.configuredServer {
         didSet { if server != oldValue { invalidateAISession() } }
     }
     var status = ""
@@ -65,7 +69,7 @@ final class EditorCloudAccount: NSObject {
     @ObservationIgnored private var syncing = false
     @ObservationIgnored private var refreshTask: Task<EditorCloudValue, Error>?
     @ObservationIgnored private var sessionRevision = UUID()
-    #if os(Windows)
+    #if os(Windows) || os(Linux)
     @ObservationIgnored private var browserAuthentication: Task<URL, Error>?
     #endif
     static let settingKeys = ["appearance.agentActivityGlowEnabled", "appearance.agentGlowAccent", "appearance.agentGlowRadius", "appearance.agentGlowOpacity", "editor.fontSize"]
@@ -114,7 +118,7 @@ final class EditorCloudAccount: NSObject {
         }
     }
     func signInOnWebsite() async throws {
-        #if (canImport(AuthenticationServices) && canImport(Security)) || os(Windows) || os(Android)
+        #if (canImport(AuthenticationServices) && canImport(Security)) || os(Windows) || os(Android) || os(Linux)
         guard let endpoint = URL(string: server), Self.isAllowedCloudURL(endpoint) else {
             throw CloudError.message("Cloud sign-in is not configured for this build.")
         }
@@ -136,11 +140,18 @@ final class EditorCloudAccount: NSObject {
         let authenticationServer = server
         #if os(Android)
         let callback = try await AndroidStudioHost.authenticate(authorizeURL)
-        #elseif os(Windows)
+        #elseif os(Windows) || os(Linux)
+        guard browserAuthentication == nil else { throw CloudError.message("A browser sign-in is already in progress.") }
+        #if os(Linux)
+        let task = Task { try await EditorLinuxCloudAuthentication.authenticate(url: authorizeURL, state: state) }
+        #else
         let task = Task { try await EditorWindowsCloudAuthentication.authenticate(url: authorizeURL, state: state) }
+        #endif
         browserAuthentication = task
         defer { browserAuthentication = nil }
-        let callback = try await task.value
+        let callback = try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: { task.cancel() }
         #else
         guard authentication == nil else { throw CloudError.message("A browser sign-in is already in progress.") }
         defer { authentication = nil }
@@ -160,6 +171,7 @@ final class EditorCloudAccount: NSObject {
             }
         }
         #endif
+        try Task.checkCancellation()
         guard server == authenticationServer else { throw EditorAIError.sessionChanged }
         let code = try Self.exchangeCode(from: callback, expectedState: state)
         try await saveSession(try await self.request("/auth/exchange", method: "POST", body: ["code": .string(code), "verifier": .string(verifier)], authenticated: false))
@@ -240,7 +252,7 @@ final class EditorCloudAccount: NSObject {
     func cancelBrowserSignIn() {
         #if os(Android)
         _ = try? AndroidStudioHost.call("auth.cancel")
-        #elseif os(Windows)
+        #elseif os(Windows) || os(Linux)
         browserAuthentication?.cancel()
         #elseif canImport(AuthenticationServices)
         authentication?.cancel()
@@ -325,7 +337,7 @@ final class EditorCloudAccount: NSObject {
     }
 
     private func withProfileLock<T>(_ operation: () throws -> T) throws -> T {
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(Linux)
         let lockURL = EditorProjectStore.defaultStorageURL().deletingLastPathComponent().appendingPathComponent("CloudProfiles.lock")
         let lock = try EditorCLIBuildLock(at: lockURL, purpose: "Ada Cloud credentials", contentionError: ProfileStorageBusy())
         defer { lock.release() }
@@ -633,6 +645,22 @@ final class EditorCloudAccount: NSObject {
         return try await request("/multiplayer/sessions", method: "POST", body: [:])
     }
 
+    #if os(macOS) || os(Windows) || os(Linux)
+    func storePublisher() throws -> EditorAssetStorePublishing {
+        try synchronizeSelectedProfile()
+        let origin = try EditorStoreOrigin(server: server)
+        let revision = sessionRevision
+        guard let owner = accountID, credentials["server"].string == server, credentials["accessToken"].string != nil else {
+            throw EditorCLIError.environment("Sign in first with 'adastudio auth login'.")
+        }
+        return EditorAssetStorePublishing(origin: origin) { [self] path, method, body, bytes in
+            try synchronizeSelectedProfile()
+            guard revision == sessionRevision, accountID == owner else { throw EditorAIError.sessionChanged }
+            return try await self.request(path, method: method, body: body, retry: method == "GET", rawBody: bytes)
+        }
+    }
+    #endif
+
     func request(
         _ path: String,
         method: String = "GET",
@@ -659,8 +687,17 @@ final class EditorCloudAccount: NSObject {
             throw CloudError.message("Sign in to this server first.")
         }
         var request = URLRequest(url: url)
+        #if os(macOS) || os(Windows) || os(Linux)
+        if path.hasPrefix("/store/") {
+            let store = try EditorStoreOrigin(server: origin)
+            guard let endpoint = URL(string: store.base + "/v1" + path) else {
+                throw EditorCLIError.environment("Invalid Store endpoint.")
+            }
+            request.url = endpoint
+        }
+        #endif
         request.httpMethod = method
-        request.timeoutInterval = 30
+        request.timeoutInterval = path.hasPrefix("/store/") ? 180 : 30
         request.setValue(rawBody == nil ? "application/json" : "application/octet-stream", forHTTPHeaderField: "Content-Type")
         if authenticated, let token = credentials["accessToken"].string {
             request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
@@ -668,7 +705,18 @@ final class EditorCloudAccount: NSObject {
         if let rawBody { request.httpBody = rawBody } else if let body {
             request.httpBody = try JSONEncoder().encode(body)
         }
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let data: Data
+        let response: URLResponse
+        if path.hasPrefix("/store/") {
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.httpCookieStorage = nil
+            configuration.urlCredentialStorage = nil
+            (data, response) = try await EditorBoundedHTTPTransfer.load(
+                request, configuration: configuration, maximumBytes: 4_000_000, followRedirects: false
+            )
+        } else {
+            (data, response) = try await URLSession.shared.data(for: request)
+        }
         guard server == origin, sessionRevision == revision else { throw EditorAIError.sessionChanged }
         guard let http = response as? HTTPURLResponse else {
             throw CloudError.message("Invalid server response")
@@ -1000,6 +1048,14 @@ final class EditorCloudAccount: NSObject {
     private static func keychainRead(_ slot: String) throws -> Data? { AndroidStudioCredentials.load(key: "org.adaengine.cloud:" + slot) }
     private static func keychainWrite(_ data: Data, _ slot: String) throws { try AndroidStudioCredentials.save(data, key: "org.adaengine.cloud:" + slot) }
     private static func keychainDelete(_ slot: String) { try? AndroidStudioCredentials.delete(key: "org.adaengine.cloud:" + slot) }
+    #elseif os(Linux)
+    private static func keychainRead(_ slot: String) throws -> Data? {
+        try EditorLinuxCloudAuthentication.read(slot)
+    }
+    private static func keychainWrite(_ data: Data, _ slot: String) throws {
+        try EditorLinuxCloudAuthentication.write(data, slot: slot)
+    }
+    private static func keychainDelete(_ slot: String) { try? EditorLinuxCloudAuthentication.remove(slot) }
     #elseif os(Windows)
     private static func keychainRead(_ slot: String) throws -> Data? { try EditorWindowsCloudCredentials.read(target: "org.adaengine.cloud/" + slot) }
     private static func keychainWrite(_ data: Data, _ slot: String) throws { try EditorWindowsCloudCredentials.write(data, target: "org.adaengine.cloud/" + slot) }

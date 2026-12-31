@@ -29,13 +29,18 @@ public struct ModelAnimationPlayback3DSystem {
         controls.forEach { control, state in
             if let root = state.rootEntityID { byRoot[root] = control }
         }
+        guard !byRoot.isEmpty else {
+            return
+        }
         models.forEach { entity, animation in
             guard let control = byRoot[entity.id], control.speed.isFinite,
                 control.transitionDuration.isFinite, control.transitionDuration >= 0 else { return }
             var player = animation.player
             let oldClip = player.clipIndex.map { player.clips[$0] }
             if !control.clip.isEmpty, oldClip?.name != control.clip {
-                guard let next = player.clips.first(where: { $0.name == control.clip }) else { return }
+                guard let next = player.clips.first(where: { $0.name == control.clip }) else {
+                    return
+                }
                 let phase = control.synchronizePhase && player.repeats && control.repeats && (oldClip?.duration ?? 0) > 0
                     ? player.time.truncatingRemainder(dividingBy: oldClip?.duration ?? 1) / (oldClip?.duration ?? 1) : 0
                 do {

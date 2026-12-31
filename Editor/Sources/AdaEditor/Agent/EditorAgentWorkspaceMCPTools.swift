@@ -147,6 +147,69 @@ final class EditorAgentWorkspaceMCPTools {
         }
     }
 
+    func startChatPlay(project: URL) throws {
+        try requireChatProject(project)
+        let editor = try requireViewModel()
+        guard editor.csgPlayPreparation == nil else {
+            throw EditorWorkspaceMCPError.taskAlreadyRunning
+        }
+        guard !editor.workbench.openDocuments.contains(where: \.isDirty) else {
+            throw EditorAgentServiceError.providerFailure("Save project documents before starting guided Play.")
+        }
+        let inScene = editor.workbench.activeSceneDocument != nil
+        _ = try startPlay(mode: nil)
+        if inScene {
+            guard editor.playModeState.isPlaying || editor.csgPlayPreparation != nil else {
+                throw EditorAgentServiceError.providerFailure("Studio could not start guided Play.")
+            }
+            if editor.interface.mode == .agent { editor.interface.showsArtifact = true }
+        }
+    }
+
+    func chatPlayIdentity(project: URL) -> String? {
+        guard (try? requireChatProject(project)) != nil, let editor = try? requireViewModel() else {
+            return nil
+        }
+        if editor.playModeState.isPlaying { return editor.scenePlayRunID }
+        #if os(macOS) || os(Windows) || os(Linux)
+            if editor.windowPlayer != nil { return editor.gameWindowPlayRunID }
+        #endif
+        if editor.adaScriptRuntimeWindow != nil { return editor.gameWindowPlayRunID }
+        return nil
+    }
+
+    func runChatScenario(
+        _ proposal: EditorAgentWorkflowProposal.Scenario, project: URL
+    ) async throws -> [EditorAgentWorkflowRecord.AssertionResult] {
+        try requireChatProject(project)
+        guard try !requireViewModel().workbench.openDocuments.contains(where: \.isDirty) else {
+            throw EditorAgentServiceError.providerFailure("Save project documents before starting guided Play.")
+        }
+        var arguments = try JSONDecoder().decode([String: Value].self, from: JSONEncoder().encode(proposal.arguments))
+        arguments["target"] = .string("offscreen")
+        let result = try await runScenario(arguments)
+        try requireChatProject(project)
+        let snapshots = (result["snapshots"] as? [[String: Any]]) ?? []
+        let canVerify = result["status"] as? String == "completed" && result["scriptErrorCount"] as? Int == 0
+        return try proposal.assertions.map { assertion in
+            let matches = snapshots.filter { $0["label"] as? String == assertion.checkpoint }
+            let snapshot: EditorCloudValue?
+            if canVerify, matches.count == 1, let match = matches.first, match["error"] == nil {
+                snapshot = try JSONDecoder().decode(EditorCloudValue.self, from: JSONSerialization.data(withJSONObject: match))
+            } else {
+                snapshot = nil
+            }
+            return .evaluate(assertion, snapshot: snapshot)
+        }
+    }
+
+    private func requireChatProject(_ project: URL) throws {
+        let viewModel = try requireViewModel()
+        guard viewModel.projectURL?.resolvingSymlinksInPath().standardizedFileURL == project.resolvingSymlinksInPath().standardizedFileURL else {
+            throw EditorAgentWorkflowActions.Failure.stale
+        }
+    }
+
     private func runScenario(_ arguments: [String: Value]) async throws -> [String: Any] {
         guard !scenarioIsRunning else { throw EditorWorkspaceMCPError.scenarioAlreadyRunning }
         let scenario = try EditorPlayScenario.parse(arguments)

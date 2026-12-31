@@ -48,6 +48,16 @@ def verify_macos_distribution(app, channel)
   end
 end
 
+def prepare_ipad_speech
+  framework = Dir.chdir(EDITOR_ROOT) { sh("/bin/bash", "scripts/build-ipad-tinyasr.sh", "--prepare").lines.last.strip }
+  UI.user_error!("Missing TinyASR XCFramework") unless File.directory?(File.join(EDITOR_ROOT, framework))
+  ENV["ADA_STUDIO_TINYASR_XCFRAMEWORK"] = framework
+  args = Shellwords.join([
+    "ADA_STUDIO_TINYASR_XCFRAMEWORK=#{framework}", "LD_GENERATE_MAP_FILE=YES", "STRIP_INSTALLED_PRODUCT=NO"
+  ])
+  [framework, args]
+end
+
 desc "Archive and upload Studio (iOS, macOS, visionOS) or Player using the Xcode account"
 lane :upload_xcode do |options|
   target = options[:target].to_s
@@ -81,8 +91,18 @@ lane :upload_xcode do |options|
   }
 
   unless options[:skip_archive]
-    Dir.chdir(EDITOR_ROOT) { sh("xcodegen", "generate", "--spec", "project.yml") }
-    build_app(**build_options, skip_package_ipa: true, skip_package_pkg: true)
+    previous_runtime = ENV.delete("ADA_STUDIO_TINYASR_XCFRAMEWORK")
+    begin
+      if target == "ios"
+        framework, runtime_args = prepare_ipad_speech
+        build_options[:derived_data_path] = File.join(EDITOR_ROOT, File.dirname(framework), "DerivedData")
+        build_options[:xcargs] += " " + runtime_args
+      end
+      Dir.chdir(EDITOR_ROOT) { sh("xcodegen", "generate", "--spec", "project.yml") }
+      build_app(**build_options, skip_package_ipa: true, skip_package_pkg: true)
+    ensure
+      ENV["ADA_STUDIO_TINYASR_XCFRAMEWORK"] = previous_runtime
+    end
   end
 
   app = File.join(archive, "Products", "Applications", "#{product}.app")
@@ -132,7 +152,9 @@ platform :ios do
     # Only the generated app target needs a profile; SwiftPM dependencies do not.
     project_file = File.join(project, "project.pbxproj")
     original_project = File.binread(project_file)
+    previous_runtime = ENV["ADA_STUDIO_TINYASR_XCFRAMEWORK"]
     begin
+      framework, runtime_args = prepare_ipad_speech
       update_code_signing_settings(
         path: project,
         targets: ["AdaEditor-iPadOS"],
@@ -159,14 +181,15 @@ platform :ios do
         xcargs: Shellwords.join([
           "CURRENT_PROJECT_VERSION=#{build_number}",
           "MARKETING_VERSION=#{version}"
-        ]),
+        ]) + " " + runtime_args,
         output_directory: output,
         output_name: "AdaEditor.ipa",
         archive_path: File.join(output, "AdaEditor.xcarchive"),
-        derived_data_path: File.join(output, "DerivedData"),
+        derived_data_path: File.join(EDITOR_ROOT, File.dirname(framework), "DerivedData"),
         buildlog_path: File.join(output, "logs")
       )
     ensure
+      ENV["ADA_STUDIO_TINYASR_XCFRAMEWORK"] = previous_runtime
       File.binwrite(project_file, original_project)
     end
   end

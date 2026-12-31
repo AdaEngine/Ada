@@ -242,7 +242,32 @@ struct EditorAgentPromptEditor: View {
 
     private var editorHeight: Float { min(maximumHeight, max(composerHeight, isDocked ? 70 : minimumHeight)) }
 
+    @ViewBuilder
     private func prompt(in geometry: GeometryProxy?) -> some View {
+        #if os(Windows) || os(Linux)
+        editablePrompt(in: geometry)
+            .textEditorEditable(viewModel?.isDictating != true)
+            .allowsHitTesting(viewModel?.isDictating != true)
+            .overlay {
+                if let viewModel, viewModel.isDictating {
+                    ScrollView(.vertical) {
+                        Text(verbatim: viewModel.inlineDraft.plainText(viewModel.dictation.preview))
+                            .font(.system(size: 14))
+                            .foregroundColor(theme.editorColors.text)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(8)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(theme.editorColors.surface)
+                    .accessibilityIdentifier("AdaEditor.Agent.Dictation.Preview")
+                }
+            }
+        #else
+        editablePrompt(in: geometry)
+        #endif
+    }
+
+    private func editablePrompt(in geometry: GeometryProxy?) -> some View {
         let fileDropFocus = viewModel?.fileDrop.focusRequest
         return TextEditor(
             onCaret == nil ? placeholder : "",
@@ -260,7 +285,7 @@ struct EditorAgentPromptEditor: View {
         .frame(minWidth: 0, maxWidth: .infinity)
         .textEditorColors(composerTextEditorColors)
         .onTextEditorPaste {
-            guard onCaret != nil, let viewModel else {
+            guard onCaret != nil, let viewModel, !viewModel.isDictating else {
                 return false
             }
             return EditorAgentClipboardAttachment.paste(into: viewModel)
@@ -330,10 +355,10 @@ struct EditorAgentPromptEditor: View {
             onAcceptCompletion: { viewModel.submitPromptFromKeyboard(attachingFile: onCaret != nil) },
             onSelectionChange: { range, _ in viewModel.updatePromptSelection(range, in: viewModel.prompt) }
         )
+        interaction.inlineEditRevision = viewModel.inlineEditRevision
+        interaction.inlineHistoryScope = viewModel.activeSessionID
+        interaction.inlineUndoOnMount = viewModel.inlineUndoOnMount
         if onCaret != nil {
-            interaction.inlineEditRevision = viewModel.inlineEditRevision
-            interaction.inlineHistoryScope = viewModel.activeSessionID
-            interaction.inlineUndoOnMount = viewModel.inlineUndoOnMount
             interaction.onInlineItemHelp = { title, bounds in
                 let next = title.map { InlineHelp(title: $0, bounds: bounds) }
                 if inlineHelp != next { inlineHelp = next }

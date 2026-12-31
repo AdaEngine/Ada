@@ -17,13 +17,10 @@ public struct WindowGroup<Content: View>: AppScene {
     /// Content view
     let content: Content
 
-    /// The file path to use for the `AssetsPlugin`.
-    let filePath: StaticString
-    let assetBundle: Bundle?
+    private var window: DefaultAppWindow
 
     public var body: some AppScene {
-        DefaultAppWindow(filePath: filePath, assetBundle: assetBundle)
-            .addPlugins(WindowGroupPlugin(content: self.content))
+        window.addPlugins(WindowGroupPlugin(content: self.content))
     }
 
     /// Creates a window group.
@@ -31,8 +28,15 @@ public struct WindowGroup<Content: View>: AppScene {
     /// - Parameter filePath: The file path to use for the `AssetsPlugin`.
     public init(@ViewBuilder content: () -> Content, filePath: StaticString = #filePath, assetBundle: Bundle? = nil) {
         self.content = content()
-        self.filePath = filePath
-        self.assetBundle = assetBundle
+        self.window = DefaultAppWindow(filePath: filePath, assetBundle: assetBundle)
+    }
+
+    /// Lets a Studio host narrow its own plugins independently of project viewports.
+    @_spi(AdaEngine)
+    public func configureDefaultPlugins(_ configure: @escaping @Sendable (DefaultPlugins) -> DefaultPlugins) -> Self {
+        var group = self
+        group.window.configurePlugins = configure
+        return group
     }
 }
 

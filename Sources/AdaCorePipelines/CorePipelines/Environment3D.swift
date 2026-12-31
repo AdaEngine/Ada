@@ -118,14 +118,14 @@ public struct Environment3D: Codable, Sendable {
     public var screenSpaceReflection: ScreenSpaceReflection
     public var imageBasedLighting: ImageBasedLightingSettings?
     /// Optional parallax volume for the static IBL capture. Nil retains infinite-distance environment lighting.
-    public var localEnvironmentProbe: LocalEnvironmentProbe3D? = nil
+    public var localEnvironmentProbe: LocalEnvironmentProbe3D?
     public var screenSpaceGI: ScreenSpaceGI3D = ScreenSpaceGI3D()
     /// Opt-in world-space path transport. Disabled scenes retain the raster lighting pipeline.
     public var pathTracing: PathTracing3D = PathTracing3D()
     public var contactShadows: ContactShadows3D = ContactShadows3D()
-    public var irradianceProbes: IrradianceProbeSettings3D? = nil
+    public var irradianceProbes: IrradianceProbeSettings3D?
     /// Optional static world-space distance field for primary directional shadows.
-    public var distanceField: DistanceFieldSettings3D? = nil
+    public var distanceField: DistanceFieldSettings3D?
 
     public var shadows: ShadowSettings3D
     public var ambientOcclusion: ScreenSpaceAO3D
@@ -194,7 +194,7 @@ public struct Environment3D: Codable, Sendable {
     }
     public var shadowCascadeCount: Int {
         get { shadows.cascadeCount }
-        set { shadows.cascadeCount = min(max(newValue, 1), 3) }
+        set { shadows.cascadeCount = ShadowSettings3D.clampedCascadeCount(newValue) }
     }
     public var ambientOcclusionEnabled: Bool {
         get { ambientOcclusion.isEnabled }
@@ -411,7 +411,8 @@ public struct Environment3D: Codable, Sendable {
 
     private enum CodingKeys: CodingKey {
         case skybox, skyboxUsesImageBasedLighting, screenSpaceReflection, imageBasedLighting, shadows,
-             ambientOcclusion, antiAliasing, meshVisibility, localShadows, debugView, postProcess, fog, tiledLocalLights, localEnvironmentProbe, screenSpaceGI, pathTracing, contactShadows, irradianceProbes, distanceField, atmosphere
+             ambientOcclusion, antiAliasing, meshVisibility, localShadows, debugView, postProcess, fog, tiledLocalLights
+        case localEnvironmentProbe, screenSpaceGI, pathTracing, contactShadows, irradianceProbes, distanceField, atmosphere
         case globalIllumination, globalIlluminationDebugView
     }
 

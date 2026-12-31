@@ -35,7 +35,7 @@ export const environmentComponent = (name) =>
   name === "AdaCorePipelines.Environment3D";
 
 export const shadowBounds = {
-  cascadeCount: [1, 3],
+  cascadeCount: [1, 4],
   resolution: [256, 4096],
   splitLambda: [0, 1],
   blendFraction: [0, 0.25],

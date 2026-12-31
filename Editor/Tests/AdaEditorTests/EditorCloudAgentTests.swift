@@ -29,6 +29,156 @@ struct EditorCloudAgentTests {
             skills: []
         )
     }
+    @Test(arguments: [false, true])
+    func hostedWorkflowIsBoundToTheCompletedNativeResponse(enabled: Bool) async throws {
+        let service = EditorCloudAgentService(transportFactory: {
+            { _, receive in
+                let goal = #"{"kind":"goal","title":"Checkpoint","summary":"Restart at the checkpoint","steps":["Add the marker"]}"#
+                try await receive(["type": "text", "text": "Choose a goal.\n```ada-workflow\n"])
+                try await receive(["type": "text", "text": .string(goal + "\n```\n```ada-workflow\n{\"kind\":\"assets\"}")])
+                try await receive(["type": "complete"])
+            }
+        }, toolsFactory: { _ in [] })
+        let events = WorkflowEvents()
+        var run = request(mode: .plan)
+        run.workflowOwnerIdentity = "ada-account"
+        run.workflowsEnabled = enabled
+        _ = try await service.send(run, onEvent: { event in await events.append(event) }, onProjectFileChanged: { _ in
+            Issue.record("A proposal changed a project file")
+        })
+        let records = await events.values.compactMap(\.workflow)
+        #expect(records.count == (enabled ? 1 : 0))
+        if enabled {
+            let card = try #require(records.first)
+            #expect(card.proposal.title == "Checkpoint")
+            #expect(card.status == .pending)
+            #expect(card.belongs(to: run.projectURL, session: run.session.id, agent: "ada-account"))
+        }
+    }
+
+    @Test(arguments: [EditorCloudToolCatalog.Host.desktop, .mobile])
+    func oneHostedConversationStreamsFormAndAllWorkflowCards(host: EditorCloudToolCatalog.Host) async throws {
+        let reply = """
+            Which camera should the laboratory use?
+            ```a2ui
+            {"version":"v0.9.1","createSurface":{"surfaceId":"camera","catalogId":"https://adaengine.org/a2ui/catalogs/forms/v1"}}
+            ```
+            ```ada-workflow
+            {"kind":"goal","title":"Add a lab checkpoint","summary":"Restart at the last checkpoint","steps":["Place the checkpoint"]}
+            ```
+            ```ada-workflow
+            {"kind":"playtest","title":"Test the laboratory","steps":["Reach the checkpoint and restart"]}
+            ```
+            ```ada-workflow
+            {"kind":"assets","title":"Choose a lab prop","roles":[{"title":"Checkpoint marker","query":"sci-fi terminal"}]}
+            ```
+            """
+        let service = EditorCloudAgentService(
+            host: host,
+            connectionFactory: {
+                EditorCloudAIConnection(toolContract: nil) { _, receive in
+                    for part in reply.split(separator: "\n", omittingEmptySubsequences: false) {
+                        try await receive(["type": "text", "text": .string(part + "\n")])
+                    }
+                    try await receive(["type": "complete"])
+                }
+            },
+            toolsFactory: { _ in [] }
+        )
+        let events = WorkflowEvents()
+        _ = try await service.send(request(mode: .plan), onEvent: { event in await events.append(event) }, onProjectFileChanged: { _ in })
+        let received = await events.values
+        #expect(received.compactMap(\.workflow).map(\.proposal.kind) == [.goal, .playtest, .assets])
+        let text = try #require(received.compactMap(\.message).last?.segments.first?.text)
+        #expect(text.contains("createSurface"))
+        var stream = EditorAgentA2UIStream()
+        let surfaces = stream.append(text) + stream.finish()
+        #expect(surfaces.count == 1)
+        #expect(stream.didPresentUI)
+        #expect(stream.displayText.trimmingCharacters(in: .whitespacesAndNewlines) == "Which camera should the laboratory use?")
+    }
+
+    @Test func playtestFeedbackStaysWithTheOwningAgent() throws {
+        var run = request()
+        run.workflowOwnerIdentity = "owner"
+        run.workflowsEnabled = true
+        let proposal = try #require(EditorAgentWorkflowProposal.decode(Data(
+            #"{"kind":"playtest","title":"Test","steps":["Find the bridge","Cross it"]}"#.utf8
+        )))
+        var record = EditorAgentWorkflowRecord(
+            id: "bridge", projectURL: run.projectURL, sessionID: run.session.id,
+            agentIdentity: "owner", revision: "saved-revision", proposal: proposal
+        )
+        record.status = .completed
+        record.manualResults[0] = .issue
+        run.session.events = [.init(id: record.id, kind: .workflow, workflow: record)]
+        let feedback = EditorCloudAgentService.playtestContext(for: run)
+        #expect(feedback.contains("Find the bridge") && feedback.contains("saved-revision"))
+        #expect(feedback.contains("issue") && feedback.contains("unchecked"))
+        run.workflowOwnerIdentity = "other"
+        #expect(EditorCloudAgentService.playtestContext(for: run).isEmpty)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func previousBuildCannotVerifyAnEditAfterItCompletes(editedAfterBuild: Bool, wrapped: Bool) async throws {
+        let projectURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: projectURL) }
+        var run = request()
+        run.projectURL = projectURL
+        try ProjectSystem.saveProject(run.project, at: projectURL)
+        let proposal = try #require(EditorAgentWorkflowProposal.decode(Data(
+            #"{"kind":"goal","title":"Add a marker","summary":"A visible checkpoint","steps":["Save the marker"]}"#.utf8
+        )))
+        var goal = EditorAgentWorkflowRecord(
+            id: "goal",
+            projectURL: projectURL,
+            sessionID: run.session.id,
+            agentIdentity: nil,
+            revision: try #require(EditorAgentWorkflowRecord.savedRevision(projectURL)),
+            proposal: proposal
+        )
+        goal.status = .running
+        run.workflowGoalID = goal.id
+        run.session.events = [.init(id: goal.id, kind: .workflow, workflow: goal)]
+        let start = EditorCloudAgentTool(name: "editor_build_start", definition: [:], readOnly: false, invoke: { _ in
+            wrapped ? #"{"content":[{"type":"text","text":"{\"accepted\":true}"}],"isError":false}"# : #"{"accepted":true,"status":"Running Build"}"#
+        })
+        let status = EditorCloudAgentTool(name: "editor_task_status", definition: [:], readOnly: true, invoke: { _ in
+            wrapped
+                ? #"{"content":[{"type":"text","text":"{\"status\":\"Ready\",\"isWorkspaceTaskRunning\":false}"}],"isError":false}"#
+                : #"{"status":"Ready","isWorkspaceTaskRunning":false}"#
+        })
+        let write = EditorCloudAgentTool(name: "editor_file_write", definition: [:], readOnly: false, invoke: { _ in "Saved" })
+        let rounds = Counter()
+        let service = EditorCloudAgentService(transportFactory: {
+            { _, receive in
+                await rounds.increment()
+                let step = await rounds.value
+                let names = editedAfterBuild ? [start.name, status.name, write.name, status.name] : [start.name, status.name]
+                if step <= names.count {
+                    let args = names[step - 1] == write.name ? #"{"path":"Sources/Marker.ada"}"# : "{}"
+                    let call: EditorCloudValue = [
+                        "id": .string(String(step)),
+                        "function": ["name": .string(names[step - 1]), "arguments": .string(args)],
+                    ]
+                    try await receive(["type": "tool", "call": call])
+                } else {
+                    try await receive(["type": "text", "text": "Done"])
+                }
+                try await receive(["type": "complete"])
+            }
+        }, toolsFactory: { _ in [start, status, write] })
+        let result = try await service.send(run, onEvent: { event in
+            if let permission = event.permission { await service.resolvePermission(requestID: permission.id, optionID: "allow") }
+        }, onProjectFileChanged: { _ in })
+        #expect(result.workflowBuildVerified == !editedAfterBuild)
+    }
+
+    private actor WorkflowEvents {
+        var values: [EditorAgentEvent] = []
+        func append(_ event: EditorAgentEvent) { values.append(event) }
+    }
+
     @Test func normalizedStreamRequiresCompletionAndRejectsServerErrors() throws {
         var parser = EditorCloudAIStream()
         #expect(try parser.event(line: ": keepalive") == nil)

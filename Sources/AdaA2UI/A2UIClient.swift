@@ -1,5 +1,6 @@
 import AdaUI
 import AdaUIDescription
+import AdaUtils
 import Foundation
 import Observation
 
@@ -146,20 +147,36 @@ public final class A2UIClient {
     }
 }
 
+struct A2UIPrimaryButtonAppearance: Sendable {
+    let token: String
+    let style: AnyButtonStyle
+}
+
+extension EnvironmentValues {
+    @Entry var a2uiPrimaryButtonAppearance: A2UIPrimaryButtonAppearance?
+}
+
 /// Mounts a surface in any AdaUI view. Creation, updates, and deletion are observed automatically.
 @MainActor
 public struct A2UISurfaceView: View {
     public let client: A2UIClient
     public let surfaceID: String
+    private let primaryButtonStyle: AnyButtonStyle?
 
-    public init(client: A2UIClient, surfaceID: String) {
+    public init(client: A2UIClient, surfaceID: String, primaryButtonStyle: AnyButtonStyle? = nil) {
         self.client = client
         self.surfaceID = surfaceID
+        self.primaryButtonStyle = primaryButtonStyle
     }
 
     public var body: some View {
         if let surface = client.surfaces[surfaceID] {
-            UISceneView(session: surface.scene).id(surface.generation)
+            let appearance = primaryButtonStyle.flatMap { style in
+                surface.primaryButtonToken.map { A2UIPrimaryButtonAppearance(token: $0, style: style) }
+            }
+            UISceneView(session: surface.scene)
+                .environment(\.a2uiPrimaryButtonAppearance, appearance)
+                .id(surface.generation)
         } else {
             EmptyView()
         }

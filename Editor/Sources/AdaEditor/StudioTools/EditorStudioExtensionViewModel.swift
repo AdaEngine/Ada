@@ -17,6 +17,8 @@ final class EditorStudioExtensionViewModel {
     typealias Item = EditorStudioExtensionStore.InventoryItem
 
     private static let catalog = EditorStudioExtensionCatalog()
+    // The single active microphone must stop before a revoked grant can be re-enabled.
+    static var onSpeechRevoked: (@MainActor (URL?) -> Void)?
     private let store = EditorStudioExtensionStore.shared
     private let defaults = UserDefaults.standard
     var inventory: [Item] { Self.catalog.items }
@@ -54,6 +56,11 @@ final class EditorStudioExtensionViewModel {
             #elseif os(Linux)
             let result = await LinuxProjectFilePicker.files(title: title, extensions: ["zip"], allowsMultipleSelection: false)
             #endif
+            if case let .unavailable(message) = result {
+                error = message
+                showsInstaller = true
+                return
+            }
             guard case .selected(let urls) = result, urls.count == 1, let archive = urls.first else {
                 return
             }
@@ -80,11 +87,14 @@ final class EditorStudioExtensionViewModel {
         Task {
             defer { isBusy = false }
             do {
-                let validationRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-                let package = EditorStudioExtensionStore.ToolPackage(root: validationRoot, verified: candidate.verified, contents: candidate.contents)
-                let panel = try EditorStudioExtensionSession.makePanel(package, catalog: catalog, project: validationRoot)
-                panel.runtime.deactivate()
+                if !candidate.manifest.isSpeech {
+                    let validationRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                    let package = EditorStudioExtensionStore.ToolPackage(root: validationRoot, verified: candidate.verified, contents: candidate.contents)
+                    let panel = try EditorStudioExtensionSession.makePanel(package, catalog: catalog, project: validationRoot)
+                    panel.runtime.deactivate()
+                }
                 let item = try await store.install(candidate)
+                if item.manifest.isSpeech { Self.onSpeechRevoked?(nil) }
                 await reload()
                 selectedID = item.id
                 self.candidate = nil
@@ -113,6 +123,12 @@ final class EditorStudioExtensionViewModel {
         return defaults.string(forKey: grantKey(item, project: project)) == item.grant
     }
 
+    func speechRelease(in project: URL) -> Item? {
+        guard let item = inventory.first(where: { $0.manifest.isSpeech }),
+              isEnabled(item, project: project) else { return nil }
+        return item
+    }
+
     func isInstalled(_ item: Item) async -> Bool {
         (try? await store.isActive(item)) == true
     }
@@ -124,6 +140,7 @@ final class EditorStudioExtensionViewModel {
 
     func revoke(_ item: Item, project: URL) {
         defaults.removeObject(forKey: grantKey(item, project: project))
+        if item.manifest.isSpeech { Self.onSpeechRevoked?(project) }
         Self.catalog.grantsRevision += 1
     }
 

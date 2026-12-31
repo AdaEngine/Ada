@@ -64,6 +64,13 @@ struct EditorCommunityPackageManifest: Codable, Sendable {
     }
 }
 
+enum CommunityLoadProgress: Sendable, Equatable {
+    case checking
+    case downloading(received: Int, total: Int)
+    case verifying
+    case starting
+}
+
 actor EditorCommunityPackageStore {
     static let shared = EditorCommunityPackageStore()
     private let root: URL
@@ -71,7 +78,12 @@ actor EditorCommunityPackageStore {
         self.root = root ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("AdaStudioCommunity", isDirectory: true)
     }
 
-    func load(game: EditorCommunityGame, client: EditorCommunityClient) async throws -> URL {
+    func load(
+        game: EditorCommunityGame,
+        client: EditorCommunityClient,
+        progress: @escaping @Sendable (CommunityLoadProgress) -> Void = { _ in }
+    ) async throws -> URL {
+        progress(.checking)
         guard case .adaScript(let release) = game.runtime, UUID(uuidString: game.id) != nil, UUID(uuidString: release) != nil else {
             throw EditorCommunityPackageManifest.Failure.invalidPackage
         }
@@ -88,20 +100,40 @@ actor EditorCommunityPackageStore {
         let staging = base.appendingPathComponent("download-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: staging) }
-        var fullyCached = true
+        // Verify cached payloads before counting missing bytes. Copy only verified data to staging.
+        var missing: [EditorCommunityPackageManifest.File] = []
         for file in manifest.files {
             try Task.checkCancellation()
             let cachedURL = installed.appendingPathComponent(file.path)
-            let cached = try? Data(contentsOf: cachedURL)
-            let data: Data
-            if let cached, cached.count == file.size, EditorCommunityPackageManifest.digest(cached) == file.sha256 { data = cached }
-            else { fullyCached = false; data = try await fetch(file.path, game: game, release: release, client: client) }
-            guard data.count == file.size, EditorCommunityPackageManifest.digest(data) == file.sha256 else { throw EditorCommunityPackageManifest.Failure.corruptFile }
-            let target = staging.appendingPathComponent(file.path)
-            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: target, options: .atomic)
+            guard let cached = try? Data(contentsOf: cachedURL),
+                  cached.count == file.size,
+                  EditorCommunityPackageManifest.digest(cached) == file.sha256 else {
+                missing.append(file)
+                continue
+            }
+            try stage(cached, at: staging.appendingPathComponent(file.path))
+        }
+        let total = missing.reduce(0) { $0 + $1.size }
+        var completed = 0
+        if total > 0 {
+            progress(.downloading(received: 0, total: total))
+        }
+        for file in missing {
+            try Task.checkCancellation()
+            let data = try await fetch(file.path, game: game, release: release, client: client) { [completed] count in
+                if total > 0, count <= file.size {
+                    progress(.downloading(received: completed + count, total: total))
+                }
+            }
+            try Task.checkCancellation()
+            guard data.count == file.size, EditorCommunityPackageManifest.digest(data) == file.sha256 else {
+                throw EditorCommunityPackageManifest.Failure.corruptFile
+            }
+            try stage(data, at: staging.appendingPathComponent(file.path))
+            completed += file.size
         }
         try Task.checkCancellation()
+        progress(.verifying)
         // Recheck moderation and release after download, including cache hits.
         if game.isPreview {
             let current = try await fetch("ada-manifest.json", game: game, release: release, client: client)
@@ -110,20 +142,34 @@ actor EditorCommunityPackageStore {
             let current = try await client.game(id: game.id)
             guard current.runtime == game.runtime, current.playURL == game.playURL else { throw EditorCommunityClient.CommunityError.unavailable }
         }
-        if fullyCached { return installed }
+        try Task.checkCancellation()
+        if missing.isEmpty {
+            return installed
+        }
         if FileManager.default.fileExists(atPath: installed.path) { try FileManager.default.removeItem(at: installed) }
         try FileManager.default.moveItem(at: staging, to: installed)
         return installed
     }
 
-    private func fetch(_ path: String, game: EditorCommunityGame, release: String, client: EditorCommunityClient) async throws -> Data {
+    private func stage(_ data: Data, at target: URL) throws {
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: target, options: .atomic)
+    }
+
+    private func fetch(
+        _ path: String,
+        game: EditorCommunityGame,
+        release: String,
+        client: EditorCommunityClient,
+        received: (@Sendable (Int) -> Void)? = nil
+    ) async throws -> Data {
         var components = URLComponents(url: game.playURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)
         components?.queryItems = [URLQueryItem(name: "release", value: release)]
         guard let url = components?.url else { throw EditorCommunityPackageManifest.Failure.invalidPackage }
         var request = URLRequest(url: url)
         request.timeoutInterval = 30
         request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
-        let (data, response) = try await client.transport(request)
+        let (data, response) = try await client.transport(request, received: received)
         guard response.statusCode == 200 else { throw EditorCommunityClient.CommunityError.unavailable }
         guard data.count <= 16 * 1024 * 1024 else { throw EditorCommunityPackageManifest.Failure.invalidPackage }
         return data

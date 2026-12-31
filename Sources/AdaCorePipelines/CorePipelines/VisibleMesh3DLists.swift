@@ -41,6 +41,10 @@ struct FrameDigest3D: Sendable {
 }
 
 public struct VisibleMesh3DLists: Resource {
+    #if DEBUG
+    static let partResolutionObserver = TaskLocal<(@Sendable () -> Void)?>(wrappedValue: nil)
+    #endif
+
     private struct Key: Hashable {
         var view: Entity.ID
         var pass: Int
@@ -109,6 +113,28 @@ public struct VisibleMesh3DLists: Resource {
         var batchHash: UInt64 = 0
     }
 
+    /// Instances sharing one skinning page can also share immutable draw metadata.
+    /// The records retain each instance's source, pose offset, fade and transforms.
+    /// Array storage identity is only compared inside this synchronous borrow.
+    private static func shareSkinnedParts(
+        _ sources: [Mesh3DRenderSource], from previous: Int, to next: Int
+    ) -> Bool {
+        guard let page = sources[previous].skinningBuffer,
+              page === sources[next].skinningBuffer,
+              sources[next].instances == nil, sources[next].alternatives.isEmpty,
+              sources[next].morphBuffers.isEmpty, sources[next].decals.isEmpty,
+              sources[previous].castShadows == sources[next].castShadows,
+              sources[previous].receiveShadows == sources[next].receiveShadows,
+              sources[previous].mesh.models.count == sources[next].mesh.models.count,
+              sources[previous].materials.elementsEqual(sources[next].materials, by: { $0 === $1 })
+        else { return false }
+        return unsafe sources[previous].mesh.models.withUnsafeBufferPointer { left in
+            unsafe sources[next].mesh.models.withUnsafeBufferPointer { right in
+                unsafe left.baseAddress == right.baseAddress
+            }
+        }
+    }
+
     /// A visible part, kept free of references so building, ordering and reading thousands of them costs no
     /// reference counting.
     private struct Record {
@@ -122,7 +148,7 @@ public struct VisibleMesh3DLists: Resource {
         var fade: Float
     }
 
-    /// Valid only within one source and pass. Store indices into the records already
+    /// Within a single view pass, store indices into the records already
     /// emitted for this LOD so appending more placements never copies a retained slice.
     private struct PreparedParts {
         var lod: Int
@@ -139,6 +165,11 @@ public struct VisibleMesh3DLists: Resource {
     var cachedLODSelectionCount: Int { history.count }
     private(set) var historyReconciliationCount = 0
     public init() {}
+
+    /// Drop the retained draw items and their buffers without disturbing other passes for this view.
+    mutating func discard(view: Entity.ID, pass: Int) {
+        entries.removeValue(forKey: Key(view: view, pass: pass))
+    }
 
     public mutating func retainViews(_ views: [Entity.ID]) {
         for key in entries.keys where !views.contains(key.view) { entries.removeValue(forKey: key) }
@@ -175,6 +206,7 @@ public struct VisibleMesh3DLists: Resource {
         var templateIndex: [BatchKey: Int32] = [:]
         var templates: [BatchTemplate] = []
         var rankCount = 0
+        var adjacent: (source: Int, parts: PreparedParts)?
         var descriptors: [VertexDescriptor] = []
         // The loops read fields straight from the array instead of binding each source: a source is a large value
         // with several references, and copying it for every pass and every mesh dominated this function.
@@ -232,9 +264,14 @@ public struct VisibleMesh3DLists: Resource {
                 }
                 entry.count.visibleMeshes += 1
                 entry.count.lodInstances[min(lod, 2)] += 1
+                if let adjacent, prototype == nil, lod == 0,
+                   Self.shareSkinnedParts(sources, from: adjacent.source, to: sourceIndex) {
+                    prototype = adjacent.parts
+                }
                 if let prototype, prototype.lod == lod {
                     for index in prototype.records {
                         var record = entry.records[index]
+                        record.source = Int32(sourceIndex)
                         record.instance = Int32(placement)
                         record.fade = fade
                         entry.records.append(record)
@@ -246,6 +283,9 @@ public struct VisibleMesh3DLists: Resource {
                 let start = entry.records.count
                 let triangles = entry.count.triangles
                 let lod0Triangles = entry.count.lod0Triangles
+                #if DEBUG
+                Self.partResolutionObserver.get()?()
+                #endif
                 let sourceMesh = sources[sourceIndex].mesh
                 for modelIndex in sourceMesh.models.indices {
                     for partIndex in sourceMesh.models[modelIndex].parts.indices {
@@ -337,13 +377,18 @@ public struct VisibleMesh3DLists: Resource {
                         entry.count.triangles += parts[partIndex].indexCount / 3
                     }
                 }
-                if count > 1 {
-                    prototype = PreparedParts(
+                let shared = sources[sourceIndex].skinningBuffer != nil
+                    && sources[sourceIndex].instances == nil && sources[sourceIndex].alternatives.isEmpty
+                    && sources[sourceIndex].morphBuffers.isEmpty && sources[sourceIndex].decals.isEmpty
+                if count > 1 || shared {
+                    let parts = PreparedParts(
                         lod: lod,
                         records: start..<entry.records.count,
                         triangles: entry.count.triangles - triangles,
                         lod0Triangles: entry.count.lod0Triangles - lod0Triangles
                     )
+                    prototype = parts
+                    if shared { adjacent = (sourceIndex, parts) }
                 }
             }
         }
@@ -380,24 +425,25 @@ public struct VisibleMesh3DLists: Resource {
             // Positive Y belongs to atmospheres. Negative values carry an exact
             // joint base without exceeding WebGPU's 16 vertex-attribute limit.
             if sources[sourceIndex].skinningOffset > 0 { shadowFlags.y = -Float(sources[sourceIndex].skinningOffset) }
-            if isShadowPass {
+            if isShadowPass && !entry.isDynamic {
                 // A skinned pose changes without any CPU-visible identity change, so such a face is never reusable.
                 let part = selectedMesh.models[Int(record.model)].parts[Int(record.part)]
                 if sources[sourceIndex].skinningBuffer != nil || !sources[sourceIndex].morphBuffers.isEmpty
                     || part.vertexBuffer.hasUntrackedShadowWrites || part.indexBuffer.hasUntrackedShadowWrites {
                     entry.isDynamic = true
+                } else {
+                    if let revision = part.vertexBuffer.shadowRasterRevision { entry.digest.combine(revision) }
+                    if let revision = part.indexBuffer.shadowRasterRevision { entry.digest.combine(revision) }
+                    entry.digest.combine(template.batchHash)
+                    entry.digest.combine(transform)
+                    entry.digest.combine(tint)
+                    entry.digest.combine((sources[sourceIndex].materials[Int(record.material)] as? PBRMaterial)?.baseColorFactor ?? .one)
+                    if let pbr = sources[sourceIndex].materials[Int(record.material)] as? PBRMaterial,
+                        pbr.effectiveAlphaMode == .mask, let graph = pbr.graphMaterial {
+                        entry.digest.combine(graph.valueRevision)
+                    }
+                    entry.digest.combine(shadowFlags.w)
                 }
-                if let revision = part.vertexBuffer.shadowRasterRevision { entry.digest.combine(revision) }
-                if let revision = part.indexBuffer.shadowRasterRevision { entry.digest.combine(revision) }
-                entry.digest.combine(template.batchHash)
-                entry.digest.combine(transform)
-                entry.digest.combine(tint)
-                entry.digest.combine((sources[sourceIndex].materials[Int(record.material)] as? PBRMaterial)?.baseColorFactor ?? .one)
-                if let pbr = sources[sourceIndex].materials[Int(record.material)] as? PBRMaterial,
-                    pbr.effectiveAlphaMode == .mask, let graph = pbr.graphMaterial {
-                    entry.digest.combine(graph.valueRevision)
-                }
-                entry.digest.combine(shadowFlags.w)
             }
             let instanceIndex = entry.buffers.append(
                 Flat3DInstanceData(

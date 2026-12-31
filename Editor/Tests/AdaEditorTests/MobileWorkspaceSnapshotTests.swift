@@ -55,7 +55,8 @@
                         create: {},
                         open: { _ in }
                     ).navigationTitle("Ada Studio")
-                }
+                },
+                playingGame: .constant(nil)
             )
             try await capture(library, size: Size(width: 402, height: 820), name: "library")
 

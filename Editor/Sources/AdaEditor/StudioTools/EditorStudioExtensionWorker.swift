@@ -61,7 +61,7 @@ actor EditorStudioExtensionWorker {
         binding: AnimationRigBinding,
         onStatus: @Sendable @escaping (String) async -> Void
     ) async throws -> AnimationLibraryClip {
-        guard case .object = parameters, try JSONEncoder().encode(parameters).count <= 65_536 else {
+        guard !item.manifest.isSpeech, case .object = parameters, try JSONEncoder().encode(parameters).count <= 65_536 else {
             throw EditorStudioExtensionError.invalidRequest
         }
         guard running.insert(item.id).inserted else { throw EditorStudioExtensionError.workerFailed("busy") }

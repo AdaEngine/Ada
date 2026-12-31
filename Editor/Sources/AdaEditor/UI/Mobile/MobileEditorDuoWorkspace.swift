@@ -85,62 +85,92 @@ private struct MobileEditorDuoPlaybackControls: View {
 
 struct MobileEditorInlineComposer: View {
     @Environment(\.theme) private var theme
+    @Environment(\.editorAgentTextScale) private var textScale
     @Binding var text: String
     let attachmentURLs: [URL]
     let isWorking: Bool
+    var usesGlass = true
     let removeAttachment: (URL) -> Void
     let pasteImages: @MainActor () -> Bool
     let addAttachment: @MainActor () -> Void
     let submit: () -> Void
     let voice: () -> Void
 
+    private var target: Float { EditorAgentControlSize.height(compact: true) }
+    private var canSend: Bool {
+        !isWorking && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachmentURLs.isEmpty)
+    }
+
     var body: some View {
-        EditorAgentComposerSurface(cornerRadius: 24, horizontalInset: 12, topInset: 12, bottomInset: 12, usesGlass: true) {
-            VStack(spacing: 8) {
-                TextEditor(L10n.text("What should change in the game?"), text: _text, showsLineNumbers: false, showsScrollIndicators: true, wrapsLines: true)
-                    .onTextEditorPaste(pasteImages)
-                    .font(.system(size: 16))
-                    .foregroundColor(theme.editorColors.text)
-                    .textEditorColors(TextEditorColors(
-                        background: .clear,
-                        border: .clear,
-                        focusedBorder: .clear,
-                        gutter: .clear,
-                        gutterRule: .clear,
-                        currentLineBackground: .clear,
-                        selection: theme.editorColors.blue.opacity(0.24)
-                    ))
-                    .accessibilityIdentifier("AdaEditor.Duo.Prompt")
-                    .frame(height: 48)
-                if !attachmentURLs.isEmpty {
-                    MobileEditorAttachmentPreviews(urls: attachmentURLs, remove: removeAttachment)
-                }
-                HStack {
+        VStack(spacing: 4) {
+            if !attachmentURLs.isEmpty {
+                MobileEditorAttachmentPreviews(urls: attachmentURLs, remove: removeAttachment)
+            }
+            EditorAgentComposerSurface(cornerRadius: 28, horizontalInset: 4, topInset: 4, bottomInset: 4, usesGlass: usesGlass) {
+                HStack(spacing: 8) {
                     Button {
                         addAttachment()
-                    } label: { symbol("\u{E145}") }
-                    .accessibilityLabel(L10n.text("Add attachment"))
+                    } label: { EditorUIDesignerSymbol(code: "\u{E145}", size: 19) }
+                    .buttonStyle(MobileEditorGlassControlStyle())
+                    .accessibilityLabel(L10n.tr("Add attachment"))
                     .accessibilityIdentifier("AdaEditor.Duo.Attach")
-                    Spacer()
-                    Button(action: voice) { symbol("\u{E029}") }
-                    .accessibilityLabel(L10n.text("Voice input"))
-                    .accessibilityIdentifier("AdaEditor.Duo.Voice")
-                    Button(action: submit) {
-                        symbol("\u{E5D8}").foregroundColor(.white)
-                            .background(Circle().fill(theme.editorColors.blue))
+
+                    TextEditor(L10n.tr("Message Ada…"), text: _text, showsLineNumbers: false, showsScrollIndicators: false, wrapsLines: true)
+                        .onTextEditorPaste(pasteImages)
+                        .textEditorColors(TextEditorColors(
+                            background: .clear, border: .clear, focusedBorder: .clear, gutter: .clear,
+                            gutterRule: .clear, currentLineBackground: .clear, selection: theme.editorColors.blue.opacity(0.24)
+                        ))
+                        .font(.system(size: 14 * textScale))
+                        .foregroundColor(theme.editorColors.text)
+                        .frame(height: target)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityLabel(L10n.tr("Message Ada…"))
+                        .accessibilityIdentifier("AdaEditor.Duo.Prompt")
+
+                    if text.isEmpty && attachmentURLs.isEmpty {
+                        Button(action: voice) { EditorUIDesignerSymbol(code: "\u{E029}", size: 19) }
+                            .buttonStyle(MobileEditorGlassControlStyle())
+                            .accessibilityLabel(L10n.text("Voice input"))
+                            .accessibilityIdentifier("AdaEditor.Duo.Voice")
                     }
-                        .accessibilityLabel(L10n.text("Send"))
-                        .disabled(isWorking || (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachmentURLs.isEmpty))
-                        .accessibilityIdentifier("AdaEditor.Duo.Send")
+                    Button(action: send) {
+                        EditorUIDesignerSymbol(code: "\u{E163}", size: 19)
+                            .foregroundColor(canSend ? theme.editorColors.controlInfo : theme.editorColors.muted)
+                    }
+                    .buttonStyle(MobileEditorGlassControlStyle())
+                    .disabled(!canSend)
+                    .accessibilityLabel(L10n.tr("Send message"))
+                    .accessibilityIdentifier("AdaEditor.Duo.Send")
                 }
-                .buttonStyle(DefaultButtonStyle())
                 .foregroundColor(theme.editorColors.text)
             }
         }
         .accessibilityIdentifier("AdaEditor.Duo.Composer")
     }
 
-    private func symbol(_ value: String) -> some View {
-        Text(value).font(AdaEditorMaterialSymbolFont.font(size: 22)).frame(width: 44, height: 44)
+    private func send() {
+        if canSend { submit() }
+    }
+}
+
+/// Feedback inside a shared glass material, without adding a separate refractive surface.
+struct MobileEditorGlassControlStyle: ButtonStyle {
+    @Environment(\.theme) private var theme
+
+    func makeBody(configuration: Configuration) -> some View {
+        let focused = configuration.state.contains(.focused)
+        let active = configuration.isHighlighted || focused
+        let fill = configuration.isPressed ? theme.editorColors.text.opacity(0.20)
+            : active ? theme.editorColors.text.opacity(0.11) : .clear
+        let height = EditorAgentControlSize.height(compact: true)
+        return configuration.label
+            .frame(minWidth: height, minHeight: height)
+            .background(Capsule().fill(fill))
+            .overlay {
+                Capsule().stroke(focused ? theme.editorColors.controlInfo : .clear, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .opacity(configuration.state.isEnabled ? 1 : 0.53)
     }
 }

@@ -29,6 +29,14 @@ extension Render3DGPUTests {
             /// Every surface of the room.
             var shell: [Entity] { [farWall, nearWall, ceiling, leftWall, rightWall, floor] }
 
+            /// Paired measurements need the same sampling history. Build the actual fields
+            /// together so background completion cannot shift one room by a frame.
+            func synchronizeMeshFields(extraMeshes: Int = 0) throws {
+                let world = try #require(scene.app.getSubworldBuilder(by: .renderWorld)?.main)
+                let registry = MeshDistanceFieldRegistry3D(maximumConcurrentBuilds: shell.count + extraMeshes) { build in build() }
+                world.insertResource(registry)
+            }
+
             var statistics: Render3DGlobalIlluminationStatistics? {
                 scene.app.getSubworldBuilder(by: .renderWorld)?.getResource(Render3DGlobalIlluminationStatistics.self)
             }

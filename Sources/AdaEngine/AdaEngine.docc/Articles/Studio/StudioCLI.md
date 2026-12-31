@@ -448,6 +448,106 @@ reporting currently has no service endpoint.
 To add a terminal command, create a user-managed symlink to the bundled
 `adastudio` executable. Studio does not change PATH or install files automatically.
 
+## Use Ada Asset Store from the terminal
+
+Use a Studio desktop build that lists `store` in `adastudio --help`. All commands
+below work outside a project. A public download needs no account. For example,
+download the [TinyASR speech models](https://store.adaengine.org/store/assets/cfed3106-ce90-4723-8b35-c767d35c0d9a)
+to a new file in the current directory.
+
+```sh
+adastudio store download cfed3106-ce90-4723-8b35-c767d35c0d9a --output ./voice.zip --format json
+```
+
+Check `details.path`, `details.bytes` and `details.sha256`. Compare the digest to
+the publisher's release before using the package. Studio leaves an existing
+destination untouched and never runs or extracts the ZIP. A download does
+not install a plugin or enable speech input.
+
+### Sign in and find your listings
+
+```sh
+adastudio auth login
+adastudio auth status --format json
+adastudio store mine --format json
+```
+
+Complete the first sign-in in your browser. Later agent commands use the selected
+Studio account. Keep passwords, browser cookies and tokens out of commands and
+manifests. Windows uses Credential Manager and macOS uses Keychain. Linux
+requires a desktop browser, xdg-utils, an unlocked Secret Service and
+`secret-tool` from libsecret. Allow the browser to open the Ada Studio callback.
+If another app handles `adaeditor` links, check your desktop URL associations.
+A headless agent can use an existing unlocked session. Public downloads and
+local validation also work without signing in.
+
+Read the listing ID, title, version and public URL from each item in `entries`.
+Use `auth accounts` and `auth switch <account-id>` to change the active account.
+The CLI pairs the production and test Cloud servers with their respective stores.
+
+### Publish a free ZIP
+
+Put `cover.png`, `bridge.zip` and the following `asset.json` in one directory.
+Choose a license that applies to all content you distribute and include any
+required notices in the archive.
+
+```json
+{
+  "title": "Bridge kit",
+  "authorName": "Example Studio",
+  "description": "Wooden bridge pieces for a riverside level.",
+  "category": "3d",
+  "assetType": "asset-pack",
+  "license": "MIT",
+  "version": "1.0.0",
+  "tags": ["bridge", "wood"],
+  "cover": "cover.png",
+  "gallery": [],
+  "archive": "bridge.zip"
+}
+```
+
+Paths resolve relative to the manifest. Use up to eight tags of 30 bytes each,
+one cover, up to eight distinct gallery images and a ZIP of at most 300 MB.
+Each still PNG, JPEG or WebP may be up to 5 MB. Optional `sourceURL` and
+`documentationURL` fields accept HTTP or HTTPS links. Asset types are
+`asset-pack`, `addon` and `project-template`. Select a supported license from
+`MIT`, `Apache-2.0`, `CC0-1.0` and `CC-BY-4.0`.
+
+```sh
+adastudio store publish --manifest asset.json --dry-run --format json
+```
+
+A dry run checks local fields, paths, sizes and file signatures offline. The
+server verifies image decoding, ZIP contents and account permissions during
+upload. Only run the next command with the creator's permission and confirmed
+distribution rights. It publishes immediately.
+
+```sh
+adastudio store publish --manifest asset.json --confirm-rights --format json
+```
+
+Save `details.id` and `details.url` from the receipt.
+
+### Update the same listing
+
+To edit the description alone, put `{"description":"Now includes build instructions."}`
+in `changes.json`. To replace the ZIP, use a different version and a new archive
+path, for example `{"version":"1.0.1","archive":"bridge-1.0.1.zip"}`.
+Replace `<uuid>` with your listing ID.
+
+```sh
+adastudio store update <uuid> --manifest changes.json --dry-run --format json
+adastudio store update <uuid> --manifest changes.json --confirm-rights --format json
+```
+
+An update retains omitted fields, images and ZIP. An empty gallery explicitly
+removes gallery images. The online step checks ownership and compares the
+version with the current listing. Avoid simultaneous edits to the same asset.
+On a nonzero exit, read `diagnostics`. After a lost connection or an uncertain
+write, run `store mine` and inspect the listing before retrying to avoid
+publishing a duplicate.
+
 ## Android
 
 Standalone Studio can export AdaScript AOT and Swift AdaEngine App projects to

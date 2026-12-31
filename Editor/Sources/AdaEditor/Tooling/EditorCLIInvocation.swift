@@ -5,7 +5,7 @@ import Foundation
 struct EditorCLIInvocation: Sendable {
     enum Command: String, Sendable {
         case help, version, doctor, inspect, validate, build, export, run, test, docs, skill, projects, plugin, auth, analytics, mcp, setup, assets
-        case status, command, install
+        case status, command, install, store
         case agentResources = "agent-resources"
     }
     enum Format: String, Sendable { case text, json }
@@ -49,6 +49,7 @@ struct EditorCLIInvocation: Sendable {
         case .run: allowed = common.union(project).union(["target", "artifact", "device", "emulator", "android-sdk"])
         case .test: allowed = common.union(project).union(["filter", "swift"])
         case .docs: allowed = common.union(["version"])
+        case .store: allowed = common.union(["manifest", "output"])
         case .auth, .analytics: allowed = common
         case .skill: allowed = common.union(["client"])
         case .plugin: allowed = common.union(project).union(["version"])
@@ -58,14 +59,16 @@ struct EditorCLIInvocation: Sendable {
         case .status: allowed = common
         case .install: allowed = common.union(["destination"])
         case .command:
-            allowed = common.union(project).union(["path", "revision", "operations-file", "camera-name", "max-dimension",
-                                                    "sequence-file", "sequence-id", "profile", "name", "job-id", "time"])
+            allowed = common.union(project).union([
+                "path", "revision", "operations-file", "camera-name", "max-dimension",
+                "sequence-file", "sequence-id", "profile", "name", "job-id", "time"
+            ])
         case .projects: allowed = common.union(project).union(["template", "lint", "url", "output"])
         case .agentResources: allowed = common.union(["output"])
         }
         var parsed: [String: String] = [:]
         var index = 1
-        if [.docs, .skill, .projects, .plugin, .auth, .analytics, .mcp, .setup, .assets, .command, .install].contains(command) {
+        if [.store, .docs, .skill, .projects, .plugin, .auth, .analytics, .mcp, .setup, .assets, .command, .install].contains(command) {
             while index < words.count && !words[index].hasPrefix("--") { index += 1 }
         }
         operands = Array(words[1..<index])
@@ -79,6 +82,7 @@ struct EditorCLIInvocation: Sendable {
                 break
             }
             if ([.mcp, .setup].contains(command) && ["--dry-run", "--list"].contains(flag))
+                || (command == .store && ["--dry-run", "--confirm-rights"].contains(flag))
                 || (command == .projects && flag == "--apply") {
                 let key = String(flag.dropFirst(2))
                 guard parsed[key] == nil else { throw EditorCLIError.argument("Duplicate option '\(flag)'.") }
@@ -91,7 +95,7 @@ struct EditorCLIInvocation: Sendable {
                 continue
             }
             guard flag.hasPrefix("--"), allowed.contains(String(flag.dropFirst(2))) else {
-                throw EditorCLIError.argument("Unknown option '\(flag)' for \(command.rawValue).")
+                throw Self.unknownOption(flag, command: command)
             }
             let key = String(flag.dropFirst(2))
             guard parsed[key] == nil else { throw EditorCLIError.argument("Duplicate option '\(flag)'.") }
@@ -181,6 +185,13 @@ struct EditorCLIInvocation: Sendable {
         }
     }
 
+    private static func unknownOption(_ flag: String, command: Command) -> EditorCLIError {
+        if [.store, .auth].contains(command) {
+            return .argument("Unknown option for \(command.rawValue). See adastudio --help.")
+        }
+        return .argument("Unknown option '\(flag)' for \(command.rawValue).")
+    }
+
     static let help = """
     Ada Studio CLI
 
@@ -203,6 +214,10 @@ struct EditorCLIInvocation: Sendable {
       plugin <operation>         Manage project-local Studio Tool ZIP packages
       assets inspect|export|import
                                   Inspect or transfer Ada asset bundles
+      store mine                 List assets owned by the selected Ada Cloud account
+      store download <uuid>      --output <new.zip> (public, no login)
+      store publish              --manifest <asset.json> (--dry-run | --confirm-rights)
+      store update <uuid>        --manifest <changes.json> (--dry-run | --confirm-rights)
       auth <operation>           Use your Ada Cloud account and manage sessions
       analytics <operation>      View or change consent for usage analytics
       mcp                        Connect a stdio MCP client to the running desktop editor

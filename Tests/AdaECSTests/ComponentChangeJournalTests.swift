@@ -44,6 +44,33 @@ struct ComponentChangeJournalTests {
         #expect(changes.map(\.entity) == [entity.id])
     }
 
+    @Test func aTypeSummaryPreservesEvictedWritesAndInvalidations() {
+        let journal = ComponentChangeJournal()
+        let start = journal.observe([Pose.identifier, Unobserved.identifier])
+        let ids = Array(0..<32_769)
+        journal.record(entity: 9, component: Unobserved.identifier)
+        journal.record(entities: ids, component: Pose.identifier)
+        #expect(journal.read(after: start).changes == nil)
+        let mixed = journal.changedComponents(after: start)
+        #expect(mixed.components == [Unobserved.identifier, Pose.identifier])
+        #expect(journal.changedComponents(after: mixed.cursor).components?.isEmpty == true)
+
+        journal.record(entity: 1)
+        journal.record(entities: ids, component: Pose.identifier)
+        let structural = journal.changedComponents(after: mixed.cursor)
+        #expect(structural.components == nil)
+        journal.record(entities: ids, component: Pose.identifier)
+        let poses = journal.changedComponents(after: structural.cursor)
+        #expect(poses.components == [Pose.identifier])
+
+        journal.invalidate()
+        let reset = journal.changedComponents(after: poses.cursor)
+        #expect(reset.components == nil)
+        #expect(journal.changedComponents(after: reset.cursor).components?.isEmpty == true)
+        journal.disableSparseReads()
+        #expect(journal.changedComponents(after: reset.cursor).components == nil)
+    }
+
     @Test func aliasedAndRawStorageUseTheFullReadFallback() throws {
         let world = World()
         let entity = world.spawn { Pose(value: 0) }

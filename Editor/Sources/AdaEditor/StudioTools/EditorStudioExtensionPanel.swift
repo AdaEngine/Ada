@@ -32,6 +32,10 @@ private struct EditorStudioExtensionInstallDialog: View {
                     Text(L10n.text("Install Extension from File…")).font(.system(size: 16, weight: .semibold))
                     if let package = model.candidate?.verified {
                         Text(package.schema.name + " " + package.manifest.version).font(.system(size: 13, weight: .semibold))
+                        if package.manifest.isSpeech {
+                            Text("AdaEngine · " + package.manifest.platform.rawValue)
+                            Text(L10n.text("Offline dictation in English, Russian and Ukrainian. Audio stays on this device."))
+                        }
                         Text(L10n.text("Compare the signing key fingerprint with the publisher's release before installing."))
                         Text(package.manifest.publisherFingerprint).font(.system(size: 11))
                     }
@@ -80,7 +84,10 @@ struct EditorStudioExtensionPane: View {
                 }
                 divider
                 let enabled = model.isEnabled(item, project: project)
-                if enabled, item.schema.placement == nil {
+                if item.manifest.isSpeech {
+                    Text(L10n.text("Offline dictation in English, Russian and Ukrainian. Audio stays on this device."))
+                        .font(.system(size: 12))
+                } else if enabled, item.schema.placement == nil {
                     EditorStudioExtensionToolContent(item: item, model: model, workbench: workbench, project: project, showsTitle: false)
                 } else {
                     Text(L10n.text("Access in this project")).font(.system(size: 13, weight: .semibold))

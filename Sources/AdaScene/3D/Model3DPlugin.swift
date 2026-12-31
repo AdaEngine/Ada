@@ -367,7 +367,7 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
         if isMotion {
             let previous = item.skinningBuffer == nil ? palette : world.getResource(Skinning3DUniforms.self)?.previousBuffer(for: item.entity) ?? palette
             renderEncoder.setResourceSet(RenderResourceSet(bindings: [
-                .init(binding: 24, shaderStages: .vertex, resource: .uniformBuffer(previous, offset: 0)),
+                .init(binding: 24, shaderStages: .vertex, resource: .storageBuffer(previous)),
             ]), index: 0)
         }
         renderEncoder.setRenderPipelineState(pipeline)
@@ -377,7 +377,7 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
                     .init(binding: PBR3DUniforms.binding, shaderStages: .fragment, resource: .uniformBuffer(materialBuffer, offset: 0)),
                     .init(binding: 16, shaderStages: .fragment, resource: .texture(occlusionTexture)),
                     .init(binding: 0, shaderStages: .fragment, resource: .sampler(occlusionTexture.sampler)),
-                    .init(binding: Skinning3DUniforms.binding, shaderStages: .vertex, resource: .uniformBuffer(palette, offset: 0)),
+                    .init(binding: Skinning3DUniforms.binding, shaderStages: .vertex, resource: .storageBuffer(palette)),
                     .init(binding: 4, shaderStages: .fragment, resource: .texture(baseColorTexture)),
                     .init(binding: 5, shaderStages: .fragment, resource: .texture(metallicRoughnessTexture)),
                     .init(binding: 6, shaderStages: .fragment, resource: .texture(normalTexture)),

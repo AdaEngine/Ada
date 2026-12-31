@@ -8,6 +8,22 @@ import UIKit
 /// Native services used by the shared mobile screens.
 @MainActor
 enum MobileEditorPlatform {
+    static var prefersOpaqueControls: Bool {
+        #if os(iOS)
+        UIAccessibility.isReduceTransparencyEnabled
+        #else
+        false
+        #endif
+    }
+
+    static var chatTextScale: Double {
+        #if os(iOS)
+        return Double(UIFontMetrics(forTextStyle: .body).scaledValue(for: 14) / 14)
+        #else
+        return (try? AndroidStudioHost.call("accessibility.font-scale").text).flatMap(Double.init) ?? 1
+        #endif
+    }
+
     static var isForeground: Bool {
         #if os(iOS)
         UIApplication.shared.applicationState == .active
@@ -50,6 +66,25 @@ enum MobileEditorPlatform {
         // Android's document picker includes local files, photos and cloud providers.
         pickFiles()
         #endif
+    }
+}
+
+@MainActor
+struct MobileEditorChatTextScalingModifier: ViewModifier {
+    @State private var textScale: Double = MobileEditorPlatform.chatTextScale
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.editorAgentTextScale, textScale)
+            .task { @MainActor in
+                textScale = MobileEditorPlatform.chatTextScale
+                #if os(iOS)
+                let sizeChanges = NotificationCenter.default.notifications(named: UIContentSizeCategory.didChangeNotification)
+                for await _ in sizeChanges.map({ _ in true }) {
+                    textScale = MobileEditorPlatform.chatTextScale
+                }
+                #endif
+            }
     }
 }
 #endif

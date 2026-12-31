@@ -104,6 +104,8 @@ public struct UINativeViewDescriptor {
 
 @MainActor
 public struct UINativeModifierDescriptor {
+    // Kept on the descriptor so adding views to a catalog preserves built-in behavior.
+    var isBuiltinGeometry = false
     public let signature: UIDescriptorSignature
     public let apply: @MainActor (AnyView, UIFactoryContext) throws -> AnyView
 

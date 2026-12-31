@@ -2,10 +2,70 @@
 import AdaEngine
 @_spi(Internal) @testable import AdaRender
 import Testing
+#if DEBUG
+import Synchronization
+#endif
 
 @MainActor
 @Suite
 struct MeshVisibilityLOD3DTests {
+    #if DEBUG
+    @Test("An adjacent skin shares only immutable draw metadata within its own page")
+    func adjacentSkinsResolvePartsOnce() throws {
+        try setup()
+        let device = unsafe RenderEngine.shared.renderDevice
+        let mesh = Mesh.generateCube(renderDevice: device)
+        let world = World()
+        let common = PBRMaterial(), distinct = PBRMaterial()
+        distinct.baseColorFactor = [1, 0, 0, 1]
+        var sources = [common, common, distinct, distinct].enumerated().map { index, material in
+            source(world.spawn().id, mesh: mesh, material: material, at: [Float(index), 0, 5])
+        }
+        let page = device.createUniformBuffer(Transform3D.self, count: Skinning3DUniforms.maximumJoints, binding: Skinning3DUniforms.binding)
+        for i in sources.indices {
+            sources[i].skinningBuffer = page
+            sources[i].skinningOffset = i * 24
+        }
+        sources[3].skinningBuffer = device.createUniformBuffer(
+            Transform3D.self, count: Skinning3DUniforms.maximumJoints, binding: Skinning3DUniforms.binding
+        )
+        sources[3].skinningOffset = 0
+        let projection = Transform3D.orthographic(left: -10, right: 10, top: 10, bottom: -10, zNear: 0.1, zFar: 100)
+        let view = world.spawn().id
+        var lists = VisibleMesh3DLists(), uniforms = PBR3DUniforms()
+        uniforms.beginFrame()
+        final class Counter: Sendable { let value = Atomic<Int>(0) }
+        for pass in [-1, 0] {
+            let resolutions = Counter()
+            VisibleMesh3DLists.partResolutionObserver.withValue({
+                _ = resolutions.value.wrappingAdd(1, ordering: .relaxed)
+            }) {
+                lists.prepare(
+                    sources: sources,
+                    view: view,
+                    pass: pass,
+                    viewMatrix: .identity,
+                    projection: projection,
+                    cullingProjection: projection,
+                    settings: .init(),
+                    device: device,
+                    materials: &uniforms
+                )
+            }
+            #expect(resolutions.value.load(ordering: .relaxed) == 3, "Resolved the same skinned parts again")
+            #expect(lists.count(view: view, pass: pass).visibleMeshes == sources.count)
+            let buffer = try #require(lists.buffers(view: view, pass: pass).instances?.buffer)
+            for i in sources.indices {
+                let item = unsafe buffer.contents().load(fromByteOffset: MemoryLayout<Flat3DInstanceData>.stride * i, as: Flat3DInstanceData.self)
+                #expect(item.modelMatrix == sources[i].transform)
+                #expect(item.shadowFlags.y == -Float(sources[i].skinningOffset))
+                if i >= 2 { #expect(item.color == distinct.baseColorFactor) }
+            }
+        }
+        #expect(lists.shadowDigest(view: view, pass: 0) == nil)
+    }
+    #endif
+
     @Test("posed bounds follow palette revisions, independent instances and LOD replacement")
     func posedBoundsRevisionAndGeometryInvalidation() throws {
         try setup()
@@ -71,8 +131,17 @@ struct MeshVisibilityLOD3DTests {
         var lists = VisibleMesh3DLists(), uniforms = PBR3DUniforms()
         uniforms.beginFrame()
         func prepare(_ pass: Int) {
-            lists.prepare(sources: sources, view: view, pass: pass, viewMatrix: .identity, projection: projection,
-                          cullingProjection: projection, settings: .init(), device: device, materials: &uniforms)
+            lists.prepare(
+                sources: sources,
+                view: view,
+                pass: pass,
+                viewMatrix: .identity,
+                projection: projection,
+                cullingProjection: projection,
+                settings: .init(),
+                device: device,
+                materials: &uniforms
+            )
         }
         prepare(0)
         let items = lists.items(view: view, pass: 0)

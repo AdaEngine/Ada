@@ -127,7 +127,7 @@ struct PathTracing3DScene: Sendable {
         var textures: [PathTracingTextureInput] = []
         var textureIDs: [PathTracingTextureKey: Int] = [:]
         for source in sources {
-            guard source.morphBuffers.isEmpty else {
+            guard !source.hasMorphWeights, source.morphBuffers.isEmpty else {
                 throw PathTracing3DError.unsupported("Mesh morph targets are not supported by portable path tracing")
             }
             if source.skinningBuffer != nil && (skinning?.matrices(for: source.entity).isEmpty ?? true) {

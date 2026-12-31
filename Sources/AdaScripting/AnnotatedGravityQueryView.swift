@@ -371,18 +371,23 @@ final class AnnotatedGravityComponentView: @unchecked Sendable, AdaScriptNonSend
     }
 
     func get(_ fieldName: String) -> GSValue {
+        unsafe GSValue(value: readField(fieldName), in: virtualMachine)
+    }
+
+    @GSExportableIgnore
+    func readField(_ fieldName: String) -> gravity_value_t {
         guard lease.isActive else {
             reportDiagnostic("Component view is no longer valid")
-            return GSValue(nullIn: virtualMachine)
+            return unsafe gravity_value_from_null()
         }
         guard
             let field = access.fields[fieldName],
             let value = cursor.read(componentAt: access.componentIndex, field: field)
         else {
             reportDiagnostic("Unknown or unreadable field '\(access.alias).\(fieldName)'")
-            return GSValue(nullIn: virtualMachine)
+            return unsafe gravity_value_from_null()
         }
-        return AnnotatedGravityValueBridge.makeGravityValue(
+        return unsafe AnnotatedGravityValueBridge.makeRawValue(
             value,
             virtualMachine: virtualMachine
         )
@@ -390,6 +395,11 @@ final class AnnotatedGravityComponentView: @unchecked Sendable, AdaScriptNonSend
 
     @discardableResult
     func set(_ fieldName: String, _ value: GSValue) -> Bool {
+        unsafe writeField(fieldName, value.value)
+    }
+
+    @GSExportableIgnore
+    func writeField(_ fieldName: String, _ value: gravity_value_t) -> Bool {
         guard lease.isActive else {
             reportDiagnostic("Component view is no longer valid")
             return false
@@ -403,7 +413,7 @@ final class AnnotatedGravityComponentView: @unchecked Sendable, AdaScriptNonSend
             return false
         }
         guard
-            let fieldValue = AnnotatedGravityValueBridge.makeReflectedFieldValue(value),
+            let fieldValue = unsafe AnnotatedGravityValueBridge.makeReflectedFieldValue(value),
             cursor.write(componentAt: access.componentIndex, field: field, value: fieldValue)
         else {
             reportDiagnostic("Invalid value for '\(access.alias).\(fieldName)'")

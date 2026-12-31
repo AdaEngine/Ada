@@ -193,11 +193,27 @@ public final class UISceneInstance {
             }
             try validateContent(descriptor.signature.content, count: modifier.children.count, nodeID: node.id)
             let children = try modifier.children.map { try renderChild($0, context: context, scope: identity + "/" + modifier.id, source: source, ancestry: ancestry) }
-            var factory = try factoryContext(signature: descriptor.signature, arguments: modifier.arguments, actions: modifier.actions, context: context, children: children, nodeID: node.id)
+            // The built-in frame and offset consume numbers during layout. Resolve their
+            // initial values for validation without subscribing the whole document.
+            var arguments = modifier.arguments
+            var slots: [String: UIScriptBindingData.Slot] = [:]
+            if descriptor.isBuiltinGeometry {
+                for key in modifier.type == "frame" ? ["width", "height"] : ["x", "y"] {
+                    guard let path = arguments[key]?.binding, let slot = context.scriptNumber(path),
+                          let initial = slot.numberSnapshot else { continue }
+                    slots[key] = slot
+                    arguments[key] = .init(value: .number(initial))
+                }
+            }
+            var factory = try factoryContext(signature: descriptor.signature, arguments: arguments, actions: modifier.actions, context: context, children: children, nodeID: node.id)
             factory.resources = resources
             factory.sourceURL = source
             factory.actionSignatures = descriptor.signature.actions
-            view = try descriptor.apply(view, factory)
+            if slots.isEmpty {
+                view = try descriptor.apply(view, factory)
+            } else {
+                view = AnyView(ScriptGeometry(content: view, isFrame: modifier.type == "frame", inputs: factory, slots: slots))
+            }
         }
         return AnyView(view.modifier(UISceneIdentity(content: view, nodeID: node.id)).id(identity))
     }
@@ -305,6 +321,29 @@ public final class UISceneInstance {
             }
         }
         return UIFactoryContext(arguments: values, bindings: bindings, actions: actions, context: context, children: children)
+    }
+}
+
+@MainActor
+private struct ScriptGeometry: View {
+    let content: AnyView
+    let isFrame: Bool
+    let inputs: UIFactoryContext
+    let slots: [String: UIScriptBindingData.Slot]
+
+    private func number(_ key: String) -> Float? {
+        if let slot = slots[key] {
+            return Float(slot.lastNumber)
+        }
+        return inputs.float(key)
+    }
+
+    var body: some View {
+        if isFrame {
+            content.frame(width: number("width"), height: number("height"), alignment: inputs.alignment)
+        } else {
+            content.offset(x: number("x") ?? 0, y: number("y") ?? 0)
+        }
     }
 }
 

@@ -16,14 +16,19 @@ actor MobileEditorSessionStore {
     let workspaceURL: URL
 
     let planIdentity: String?
+    let adaIdentity: String?
 
-    init(workspaceURL: URL, planIdentity: String? = nil) {
+    init(workspaceURL: URL, planIdentity: String? = nil, adaIdentity: String? = nil) {
         self.workspaceURL = workspaceURL
         self.planIdentity = planIdentity
+        self.adaIdentity = adaIdentity
     }
 
     private func permits(_ session: EditorAgentSession) -> Bool {
-        !MobileAgentProvider.chatGPTPlan.ownsSession(session.id)
+        if MobileAgentProvider.ada.ownsSession(session.id) {
+            return adaIdentity != nil && session.agentTargetIdentity == adaIdentity
+        }
+        return !MobileAgentProvider.chatGPTPlan.ownsSession(session.id)
             || (planIdentity != nil && session.agentTargetIdentity == planIdentity)
     }
 
@@ -122,6 +127,7 @@ struct MobileEditorSessionsScreen: View {
     let workspaceURL: URL
     let provider: MobileAgentProvider
     let planIdentity: String?
+    let adaIdentity: String?
     let open: (String) -> Void
 
     var body: some View {
@@ -152,6 +158,7 @@ struct MobileEditorSessionsScreen: View {
         .background(theme.editorColors.background)
         .onAppear { reload() }
         .onChange(of: planIdentity) { _, _ in reload() }
+        .onChange(of: adaIdentity) { _, _ in reload() }
         .onDisappear { loadTask?.cancel() }
     }
 
@@ -160,7 +167,7 @@ struct MobileEditorSessionsScreen: View {
         sessions = []
         loadTask = Task { @MainActor in
             do {
-                let loaded = try await MobileEditorSessionStore(workspaceURL: workspaceURL, planIdentity: planIdentity).list()
+                let loaded = try await MobileEditorSessionStore(workspaceURL: workspaceURL, planIdentity: planIdentity, adaIdentity: adaIdentity).list()
                 try Task.checkCancellation()
                 sessions = loaded.filter { provider.ownsSession($0.id) }
                 status = sessions.isEmpty ? "No sessions yet. Your conversations will appear here after the first request." : ""
@@ -178,6 +185,7 @@ struct MobileEditorSessionDetailScreen: View {
     let workspaceURL: URL
     let sessionID: String
     let planIdentity: String?
+    let adaIdentity: String?
 
     var body: some View {
         VStack {
@@ -190,6 +198,7 @@ struct MobileEditorSessionDetailScreen: View {
         .background(theme.editorColors.background)
         .onAppear { reload() }
         .onChange(of: planIdentity) { _, _ in reload() }
+        .onChange(of: adaIdentity) { _, _ in reload() }
         .onDisappear { loadTask?.cancel() }
     }
 
@@ -199,7 +208,7 @@ struct MobileEditorSessionDetailScreen: View {
         interfaces = EditorMobileA2UIStore(shouldPersist: false)
         loadTask = Task { @MainActor in
             do {
-                let loaded = try await MobileEditorSessionStore(workspaceURL: workspaceURL, planIdentity: planIdentity).events(id: sessionID)
+                let loaded = try await MobileEditorSessionStore(workspaceURL: workspaceURL, planIdentity: planIdentity, adaIdentity: adaIdentity).events(id: sessionID)
                 try Task.checkCancellation()
                 _ = interfaces.prepare(sessionID: sessionID, projectURL: workspaceURL, events: loaded, identity: nil)
                 events = loaded

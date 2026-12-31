@@ -6,6 +6,15 @@ Paths in code spans and commands retain their original `Editor/` working-directo
 
 This inventory was originally recorded on **2026-10-04** and subsequently maintained. Implementation and test links identify existing coverage, not a validation run or platform acceptance.
 
+### Desktop dictation
+
+Both chat surfaces use `EditorAgentDictationControls`. Only a user action starts
+`EditorAgentDictation`. Keep previews outside the prompt binding and dispose of
+capture on focus, project, conversation or grant changes. The final insertion
+uses the draft's selection and Undo history. Never send or execute a transcript
+automatically. See [user instructions](../../../Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAgentInterface.md#dictate-a-prompt-offline)
+and [signed worker packaging](https://github.com/AdaEngine/TinyASR-Plugin#build).
+
 ### Git and agents
 
 Project-local AdaScript `@tool` extensions can mount right-sidebar `.ui` panels

@@ -49,6 +49,47 @@ public struct AnimatedBounds3D: Resource {
         return result
     }
 
+    /// One mesh per pose is the common case when there are no LOD alternatives.
+    /// Keep a stable part key and avoid constructing temporary arrays of meshes.
+    package mutating func bounds(mesh: Mesh, matrices: [Transform3D], revision: SkinningPoseRevision) -> AABB? {
+        guard mesh.models.count == 1, mesh.models[0].parts.count == 1 else {
+            return bounds(meshes: [mesh], matrices: matrices, revision: revision)
+        }
+        let key = ObjectIdentifier(mesh.models[0].parts[0].vertexBuffer)
+        seenPoses.insert(revision.id)
+        let prior = poses[revision.id]
+        let same = prior?.buffers.count == 1 && prior?.buffers.first == key
+        if same, let prior, prior.revision == revision, prior.matrixCount == matrices.count {
+            seen.insert(key)
+            return prior.bounds
+        }
+        let result: AABB?
+        if let boxes = cache[key]?.envelopes, boxes.count == matrices.count {
+            seen.insert(key)
+            result = projected(boxes, matrices: matrices)
+        } else {
+            result = bounds(mesh: mesh, matrices: matrices)
+        }
+        let buffers = same ? (prior?.buffers ?? [key]) : [key]
+        poses[revision.id] = PoseEntry(revision: revision, buffers: buffers, matrixCount: matrices.count, bounds: result)
+        return result
+    }
+
+    /// Accumulate corners, converting back to a center and half extents only once.
+    private func projected(_ boxes: [AABB?], matrices: [Transform3D]) -> AABB? {
+        var minimum = Vector3(Float.infinity, Float.infinity, Float.infinity)
+        var maximum = -minimum
+        var populated = false
+        for index in boxes.indices {
+            guard let box = boxes[index] else { continue }
+            let moved = MeshVisibility3DMath.transformed(box, by: matrices[index])
+            minimum = min(minimum, moved.center - moved.halfExtents)
+            maximum = max(maximum, moved.center + moved.halfExtents)
+            populated = true
+        }
+        return populated ? AABB(min: minimum, max: maximum) : nil
+    }
+
     /// Unions rest-space envelopes once across LODs, then transforms each joint only once per pose.
     public mutating func bounds(meshes: [Mesh], matrices: [Transform3D]) -> AABB? {
         let buffers = meshes.flatMap { $0.models.flatMap { $0.parts.map(\.vertexBuffer) } }
