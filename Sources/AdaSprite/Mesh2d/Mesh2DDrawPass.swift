@@ -36,7 +36,7 @@ public struct Mesh2DDrawPass: DrawPass {
             return
         }
         var part = meshComponent.part
-        guard let materialData = unsafe MaterialStorage.shared.getMaterialData(for: meshComponent.material) else {
+        guard let materialData = meshComponent.material.renderBindings() else {
             return
         }
 

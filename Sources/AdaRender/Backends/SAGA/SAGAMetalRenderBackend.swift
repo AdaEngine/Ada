@@ -95,7 +95,7 @@
             layer.contentsScale = CGFloat(view.scaleFactor)
             layer.isOpaque = view.isOpaque
             let id = try metal.addSurface(MetalPresentationSurface(layer: layer, onPresented: onPresented))
-            #if os(macOS)
+            #if os(macOS) || os(iOS)
                 let presentationMode = unsafe RenderEngine.presentationMode
                 let usesBufferedPresentation = presentationMode == .synchronized
                 let limitsQueuedPresentations = presentationMode == .synchronizedLatest

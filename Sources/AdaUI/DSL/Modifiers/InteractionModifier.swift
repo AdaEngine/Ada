@@ -1,6 +1,3 @@
-import AdaInput
-import Math
-
 extension View {
     /// Observes the start of a primary click or touch while preserving nested controls' input and focus.
     public func onPrimaryInteraction(perform action: @escaping () -> Void) -> some View {
@@ -19,7 +16,7 @@ private struct PrimaryInteractionModifier<Content: View>: ViewModifier, ViewNode
 }
 
 private final class PrimaryInteractionNode: ViewModifierNode {
-    private var action: () -> Void
+    private(set) var action: () -> Void
 
     init<Content: View>(contentNode: ViewNode, content: Content, action: @escaping () -> Void) {
         self.action = action
@@ -32,17 +29,16 @@ private final class PrimaryInteractionNode: ViewModifierNode {
             action = node.action
         }
     }
+}
 
-    override func hitTest(_ point: Point, with event: any InputEvent) -> ViewNode? {
-        guard let target = super.hitTest(point, with: event) else {
-            return nil
+extension ViewNode {
+    /// Hit testing also serves inspection and layout. Notify observers only when the
+    /// container dispatches a real press, from the innermost observer outwards.
+    func notifyPrimaryInteraction() {
+        var current: ViewNode? = self
+        while let node = current {
+            current = node.parent
+            (node as? PrimaryInteractionNode)?.action()
         }
-        // Observe before dispatch, returning the original target so text focus, buttons and drags remain intact.
-        if let mouse = event as? MouseEvent, mouse.button == .left, mouse.phase == .began {
-            action()
-        } else if let touch = event as? TouchEvent, touch.phase == .began {
-            action()
-        }
-        return target
     }
 }

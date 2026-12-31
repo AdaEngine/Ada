@@ -1,4 +1,5 @@
 @_spi(AdaEngine) import AdaEngine
+@_spi(Internal) import AdaUI
 import AdaUtils
 import Foundation
 
@@ -17,6 +18,7 @@ struct MobileEditorWorkspaceView: View {
     @Environment(\.navigationContentSideInsets) private var navigationSideInsets
     @Environment(\.navigationBarControlsAxis) private var navigationControlsAxis
     @Environment(\.deviceHinge) private var deviceHinge
+    @Environment(\.reservedRegions) private var reservedRegions
     @Environment(\.displaySafeAreaInsets) private var displaySafeAreaInsets
     @Environment(\.keyboardSafeAreaInset) private var keyboardSafeAreaInset
     @Binding var selection: MobileEditorWorkspaceTab
@@ -42,19 +44,32 @@ struct MobileEditorWorkspaceView: View {
     let topAccessory: AnyView
     let inlineComposer: AnyView
 
+    // A navigation transition moves the entire workspace. Only a physical
+    // division or a tabletop hinge depends on the window-relative position.
+    private func workspaceGeometry<Content: View>(
+        @ViewBuilder content: @escaping (Size, ViewReservedRegion?, Float) -> Content
+    ) -> GeometryReader<Content> {
+        if deviceHinge?.status == .partiallyOpen || reservedRegions.contains(where: { $0.isActive && $0.kind == .division }) {
+            return GeometryReader { proxy in
+                content(proxy.size, proxy.reservedRegions(kind: .division).first, proxy.frame(in: .global).minY)
+            }
+        }
+        return GeometryReader(projecting: { $0 }) { size in content(size, nil, 0) }
+    }
+
     var body: some View {
-        GeometryReader { geometry in
-            let contentWidth = max(0, geometry.size.width - navigationSideInsets.leading - navigationSideInsets.trailing)
-            let physicalContentHeight = geometry.size.height + keyboardSafeAreaInset
+        workspaceGeometry { size, physicalDivision, originY in
+            let contentWidth = max(0, size.width - navigationSideInsets.leading - navigationSideInsets.trailing)
+            let physicalContentHeight = size.height + keyboardSafeAreaInset
             let tabletop = deviceHinge?.status == .partiallyOpen && physicalContentHeight > contentWidth
             // The keyboard covers the game pane; it must not change the device's posture layout.
             let side = navigationControlsAxis == .vertical
             // With a horizontal fold the tab row belongs entirely to the upper pane.
             let barHeight: Float = side || tabletop || keyboardSafeAreaInset > 0 ? 0 : MobileEditorNavigation.rowHeight
             let top = navigationBarContentInset
-            let height = (tabletop ? physicalContentHeight : geometry.size.height) - top - barHeight
+            let height = (tabletop ? physicalContentHeight : size.height) - top - barHeight
             let contentSize = Size(width: contentWidth, height: max(0, height))
-            let nativeDivision = geometry.reservedRegions(kind: .division).first(where: { $0.isActive }).map { region in
+            let nativeDivision = physicalDivision.map { region in
                 ViewReservedRegion(
                     id: region.id,
                     kind: region.kind,
@@ -76,7 +91,7 @@ struct MobileEditorWorkspaceView: View {
                     kind: .division,
                     frame: Rect(
                         x: 0,
-                        y: (geometry.frame(in: .global).minY + physicalContentHeight + displaySafeAreaInsets.bottom) * 0.5 - geometry.frame(in: .global).minY - top,
+                        y: (physicalContentHeight + displaySafeAreaInsets.bottom - originY) * 0.5 - top,
                         width: contentSize.width,
                         height: 0
                     ),
@@ -103,16 +118,20 @@ struct MobileEditorWorkspaceView: View {
             let canvasVisible = editing || (layout.isExpanded && (workspace.workbench != nil || filesBesideChat || workspace.showsGame))
             let gameVisible = onDuo && selection == .build && workspace.showsGame
             let panel = canvasVisible || layout.stacked ? context : Rect(origin: .zero, size: contentSize)
+            // Only a side rail needs to extend across the physical display insets.
+            // A bottom row follows the same safe origin as the viewport.
+            let railInsets = side ? navigationSideInsets.leading + navigationSideInsets.trailing : 0
+            let panelOrigin = panel.minX + (side ? 0 : navigationSideInsets.leading)
             ZStack(anchor: .topLeading) {
-                Color.clear.frame(width: geometry.size.width, height: geometry.size.height)
+                Color.clear.frame(width: size.width, height: size.height)
                     .allowsHitTesting(false)
                 activeContent(expanded: layout.isExpanded, filesBesideChat: filesBesideChat)
                     .id("workspace-content")
                     .frame(
-                        width: panel.width + navigationSideInsets.leading + navigationSideInsets.trailing,
+                        width: panel.width + railInsets,
                         height: panel.height + (layout.stacked ? 0 : barHeight)
                     )
-                    .offset(x: panel.minX, y: panel.minY + top)
+                    .offset(x: panelOrigin, y: panel.minY + top)
                 if canvasVisible && !gameVisible {
                     scenePane(files: filesBesideChat, offersPreview: onDuo && selection == .build)
                         .frame(width: viewport.width, height: viewport.height)

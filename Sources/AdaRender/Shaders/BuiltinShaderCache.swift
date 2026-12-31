@@ -11,13 +11,57 @@
             let features: [String: Bool]
         }
 
+        private struct Link: Sendable {
+            let source: WESLHostCompiler.LinkedSource
+            let immutable: Bool
+        }
+
         // A slot stays inside the cache lock. Only the immutable snapshot crosses it.
         private final class LinkSlot {
-            var source: WESLHostCompiler.LinkedSource?
+            var link: Link?
         }
 
         private let links = Mutex(BoundedResourceCache<Variant, LinkSlot>(capacity: 96))
         private let modules = Mutex(BoundedResourceCache<Data, ShaderModule>(capacity: 96))
+        private let immutableBundle: BundleLocation?
+
+        // An installed iOS app and its bundled imports cannot change during the
+        // lifetime of the device cache. Desktop and simulator bundles can be rebuilt.
+        init() {
+            #if os(iOS) && !targetEnvironment(simulator) && !targetEnvironment(macCatalyst)
+                let location = BundleLocation(Bundle.main.bundleURL)
+                immutableBundle = ShaderModule.weslDependencies.values.allSatisfy(location.contains) ? location : nil
+            #else
+                immutableBundle = nil
+            #endif
+        }
+
+        init(immutableBundleRoot: URL) {
+            immutableBundle = BundleLocation(immutableBundleRoot)
+        }
+
+        private struct BundleLocation: Sendable {
+            let prefix: String
+            let resolvedPrefix: String
+
+            init(_ root: URL) {
+                prefix = root.path + "/"
+                resolvedPrefix = root.resolvingSymlinksInPath().standardizedFileURL.path + "/"
+            }
+
+            func contains(_ url: URL) -> Bool {
+                // An outside alias may later be retargeted. A bundled symlink may
+                // also lead to writable storage. Both paths must belong to the app.
+                // SwiftPM may spell the app directory as /var/... while
+                // Bundle.main supplies /private/var/... for the same install.
+                let path = url.path
+                guard url.isFileURL, !url.pathComponents.contains(".."),
+                      path.hasPrefix(prefix) || path.hasPrefix(resolvedPrefix) else {
+                    return false
+                }
+                return url.resolvingSymlinksInPath().standardizedFileURL.path.hasPrefix(resolvedPrefix)
+            }
+        }
 
         func linkedSource(
             at url: URL,
@@ -27,18 +71,19 @@
             let features = Dictionary(uniqueKeysWithValues: Set(defines).map { ($0, true) })
             let variant = Variant(file: url, features: features)
             // Keep file I/O and the linker outside the lock. A concurrent reload
-            // may win publication. Every subsequent lookup verifies its inputs.
-            let previous = links.withLock { $0.value(for: variant, owners: []) { nil }?.source }
-            if let previous, previous.isCurrent(
+            // may win publication. Recheck mutable inputs on every lookup.
+            let previous = links.withLock { $0.value(for: variant, owners: []) { nil }?.link }
+            if let previous, previous.immutable || previous.source.isCurrent(
                 sourceFile: url,
                 packageRoot: url.deletingLastPathComponent(),
                 features: features,
                 dependencies: ShaderModule.weslDependencies
             ) {
-                return previous
+                return previous.source
             }
             let linked = try link(url, features)
-            links.withLock { $0.value(for: variant, owners: []) { LinkSlot() }?.source = linked }
+            let entry = Link(source: linked, immutable: immutableBundle?.contains(url) == true)
+            links.withLock { $0.value(for: variant, owners: []) { LinkSlot() }?.link = entry }
             return linked
         }
 

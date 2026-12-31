@@ -16,6 +16,15 @@ struct EditorPackageConfigurationTests {
         #expect(manifest.contains(".copy(\"Assets\")"))
     }
 
+    @Test("Mobile Studio opts into ProMotion and Game Mode")
+    func studioSupportsHighRefreshRendering() throws {
+        let editorRoot = try editorPackageRoot()
+        let data = try Data(contentsOf: editorRoot.appendingPathComponent("Sources/AdaEditor/Platforms/iOS/Info.plist"))
+        let value = try #require(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        #expect(value["CADisableMinimumFrameDurationOnPhone"] as? Bool == true)
+        #expect(value["LSSupportsGameMode"] as? Bool == true)
+    }
+
     @Test("iPad app registers portable projects, Files access, resizable scenes, and a launch screen")
     func iPadBundleDeclaresDocumentRuntimeCapabilities() throws {
         let editorRoot = try editorPackageRoot()

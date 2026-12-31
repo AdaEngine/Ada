@@ -51,10 +51,18 @@ private struct MobileEditorPlaySession {
     let capture: EditorProjectPreviewCapture
 }
 
+private struct MobileWorkspaceNavigationContext<Content: View>: View {
+    @Environment(\.navigationBarControlsAxis) private var axis
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @ViewBuilder let content: (Axis, UserInterfaceSizeClass?) -> Content
+
+    var body: some View {
+        content(axis, horizontalSizeClass)
+    }
+}
+
 struct MobileEditorRootView: View {
     @Environment(\.theme) private var theme
-    @Environment(\.navigationBarControlsAxis) private var navigationBarControlsAxis
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var navigationPath: NavigationPath = NavigationPath()
     @State private var communityGame: EditorCommunityGame?
     @State private var communityControls = MobileCommunityControls()
@@ -129,12 +137,6 @@ struct MobileEditorRootView: View {
     init(notificationProjectID: UUID? = nil, onClose: (() -> Void)? = nil) {
         self.notificationProjectID = notificationProjectID
         self.onClose = onClose
-    }
-
-    private var navigationControlsLayout: AnyLayout {
-        navigationBarControlsAxis == .vertical
-            ? AnyLayout(VStackLayout(spacing: 8))
-            : AnyLayout(HStackLayout(spacing: 8))
     }
 
     private var homeContent: some View {
@@ -383,7 +385,7 @@ struct MobileEditorRootView: View {
                     }
                 }
                 .navigationBarTrailingItems {
-                    navigationControlsLayout {
+                    MobileEditorNavigationControls { _ in
                         Button { isSearchingProjects.toggle() } label: {
                             Text(isSearchingProjects ? "\u{E5CD}" : "\u{E8B6}")
                                 .font(AdaEditorMaterialSymbolFont.font(size: 23))
@@ -463,13 +465,19 @@ struct MobileEditorRootView: View {
                 .navigationTitleFont(MobileEditorFont.navigationFont(size: 18))
                 .navigationTitlePosition(workspaceTab == .build ? .leading : .center)
                 .navigationBarLeadingItems {
-                    if workspaceTab == .build { workspaceTitle(project.title) }
+                    if workspaceTab == .build {
+                        MobileWorkspaceNavigationContext { axis, sizeClass in
+                            workspaceTitle(project.title, maxWidth: axis == .horizontal && sizeClass == .compact ? 104 : 180)
+                        }
+                    }
                 }
                 .navigationBarTitleDisplayMode(.inline)
                 .navigationBarColor(.black)
                 .navigationBarTrailingItems {
                     if workspaceTab == .build {
-                        workspaceNavigation(for: id)
+                        MobileWorkspaceNavigationContext { axis, _ in
+                            workspaceNavigation(for: id, axis: axis)
+                        }
                     } else {
                         workspaceControls(for: id)
                     }
@@ -599,8 +607,8 @@ struct MobileEditorRootView: View {
     }
 
     private func workspaceControls(for id: UUID) -> some View {
-        navigationControlsLayout {
-            if navigationBarControlsAxis == .vertical {
+        MobileEditorNavigationControls { axis in
+            if axis == .vertical {
                 creditsBadge
             }
             if runningProjectID == id, !isVoicePresented {
@@ -630,7 +638,7 @@ struct MobileEditorRootView: View {
             if !isPromptPresented, !isVoicePresented {
                 MobileEditorLocalDestination(compact: true)
             }
-            if navigationBarControlsAxis == .vertical, !isPromptPresented, !isVoicePresented {
+            if axis == .vertical, !isPromptPresented, !isVoicePresented {
                 Button {
                     requestPlay(for: id)
                 } label: {
@@ -645,7 +653,7 @@ struct MobileEditorRootView: View {
         }
     }
 
-    private func workspaceTitle(_ projectTitle: String) -> some View {
+    private func workspaceTitle(_ projectTitle: String, maxWidth: Float) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             if providerModels.selectedProvider == .ada, workspaceTab == .build {
                 Text(verbatim: "Ada AI")
@@ -662,15 +670,15 @@ struct MobileEditorRootView: View {
                     .lineLimit(1)
             }
         }
-        .frame(maxWidth: navigationBarControlsAxis == .horizontal && horizontalSizeClass == .compact ? 104 : 180, alignment: .leading)
+        .frame(maxWidth: maxWidth, alignment: .leading)
         .accessibilityIdentifier("AdaUI.NavigationBar.Title")
     }
 
     @ViewBuilder
-    private func workspaceNavigation(for id: UUID) -> some View {
-        if navigationBarControlsAxis == .vertical {
+    private func workspaceNavigation(for id: UUID, axis: Axis) -> some View {
+        if axis == .vertical {
             VStack(spacing: 8) {
-                workspaceActions(for: id)
+                workspaceActions(for: id, axis: axis)
                 if runningProjectID == id, !isVoicePresented {
                     workspaceStop
                 }
@@ -693,7 +701,7 @@ struct MobileEditorRootView: View {
                         workspaceMode
                     }
                     if !isPromptPresented, !isVoicePresented {
-                        workspaceActions(for: id)
+                        workspaceActions(for: id, axis: axis)
                     }
                 }
             }
@@ -732,7 +740,7 @@ struct MobileEditorRootView: View {
         .accessibilityIdentifier("AdaEditor.Mobile.StopAgent")
     }
 
-    private func workspaceActions(for id: UUID) -> some View {
+    private func workspaceActions(for id: UUID, axis: Axis) -> some View {
         var items = [
             ContextMenuCommand(title: L10n.tr("Project settings")) {
                 navigationPath.append(MobileEditorDestination.projectSettings(id))
@@ -743,12 +751,12 @@ struct MobileEditorRootView: View {
             ContextMenuCommand(title: L10n.tr("Expand composer")) { isPromptPresented = true },
             ContextMenuCommand(title: L10n.tr("Voice")) { isVoicePresented = true }
         ]
-        if navigationBarControlsAxis != .vertical {
+        if axis != .vertical {
             items.append(ContextMenuCommand(title: L10n.tr("Run Destination"), submenu: [
                 ContextMenuCommand(title: L10n.tr("This device"), isSelected: true) {}
             ]))
         }
-        if navigationBarControlsAxis == .vertical, providerModels.selectedProvider == .ada {
+        if axis == .vertical, providerModels.selectedProvider == .ada {
             for mode in [EditorAgentChatMode.build, .plan] {
                 items.append(ContextMenuCommand(title: L10n.tr(mode.title), isSelected: nativeChatMode == mode, isEnabled: !isAgentRunning) {
                     nativeChatMode = mode

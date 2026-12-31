@@ -83,12 +83,24 @@ extension EnvironmentValues {
         resolvedNavigationBarControlsPlacement == .top ? .horizontal : .vertical
     }
 
+    // On a compact-height phone the camera inset can be as wide as a Duo
+    // control strip, but cannot accommodate both navigation and tab controls.
+    var automaticSideControlEdge: Edge? {
+        let insets = displaySafeAreaInsets
+        let heightClass = verticalSizeClass
+        guard userInterfaceIdiom == .phone, heightClass != .compact,
+              max(insets.leading, insets.trailing) >= 60 else {
+            return nil
+        }
+        return insets.leading > insets.trailing ? .leading : .trailing
+    }
+
     var resolvedNavigationBarControlsPlacement: NavigationBarControlsPlacement {
         guard navigationBarControlsPlacement == .automatic else { return navigationBarControlsPlacement }
-        // A substantial side safe area provides the system's vertical control strip.
-        // Use its actual edge rather than inferring a display from the phone's model.
-        guard userInterfaceIdiom == .phone, max(displaySafeAreaInsets.leading, displaySafeAreaInsets.trailing) >= 60 else { return .top }
-        return displaySafeAreaInsets.leading > displaySafeAreaInsets.trailing ? .leading : .trailing
+        guard let edge = automaticSideControlEdge else {
+            return .top
+        }
+        return edge == .leading ? .leading : .trailing
     }
 
     var unconsumedDisplaySideInsets: EdgeInsets {

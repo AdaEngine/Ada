@@ -1,4 +1,17 @@
 @_spi(AdaEngine) import AdaEngine
+@_spi(Internal) import AdaUI
+
+/// Keep changes to the control axis local to the toolbar. Rotating a phone
+/// should not reconstruct the library, workspace and presentation stack.
+struct MobileEditorNavigationControls<Content: View>: View {
+    @Environment(\.navigationBarControlsAxis) private var axis
+    @ViewBuilder let content: (Axis) -> Content
+
+    var body: some View {
+        let layout = axis == .vertical ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout { content(axis) }
+    }
+}
 
 /// Keep the system's rail and its reserved regions. Only a bottom bar uses the icon row.
 struct MobileEditorNavigation: TabViewStyle {
@@ -28,9 +41,9 @@ private struct MobileEditorIconRow: View {
     let style: LiquidGlassTabBarStyle
 
     var body: some View {
-        GeometryReader { geometry in
+        GeometryReader(projecting: { $0.width }) { availableWidth in
             let count = max(1, configuration.tabs.count)
-            let width = min(86, max(44, (geometry.size.width - 16) / Float(count)))
+            let width = min(86, max(44, (availableWidth - 16) / Float(count)))
             HStack(spacing: 0) {
                 ForEach(configuration.tabs) { tab in
                     MobileEditorTabButton(
@@ -40,7 +53,7 @@ private struct MobileEditorIconRow: View {
                     )
                 }
             }
-            .frame(width: geometry.size.width, height: 54)
+            .frame(width: availableWidth, height: 54)
         }
         .frame(height: keyboard > 0 ? 0 : MobileEditorNavigation.rowHeight)
         .opacity(keyboard > 0 ? 0 : 1)

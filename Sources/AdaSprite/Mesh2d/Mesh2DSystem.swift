@@ -207,9 +207,7 @@ struct MaterialMesh2dKey: Hashable {
     let vertexDescritor: VertexDescriptor
 }
 
-public class Mesh2dMaterialStorageData: MaterialStorageData {
-    var pipelines: [MaterialMesh2dKey: RenderPipeline] = [:]
-}
+public class Mesh2dMaterialStorageData: MaterialStorageData {}
 
 // TODO: Think about it, maybe we should move it to other dir.
 extension Material {
@@ -227,34 +225,8 @@ extension Material {
     ) -> RenderPipeline? {
         let materialKey = self.getMesh2dMaterialKey(for: vertexDescriptor, keys: keys)
 
-        if let data = unsafe MaterialStorage.shared.getMaterialData(for: self) as? Mesh2dMaterialStorageData {
-            if let pipeline = data.pipelines[materialKey] {
-                return pipeline
-            }
-
-            guard let (pipeline, shaderModule) = self.createPipeline(for: materialKey, device: device) else {
-                return nil
-            }
-
-            data.updateUniformBuffers(from: shaderModule)
-            data.pipelines[materialKey] = pipeline
-
-            self.update()
-
-            return pipeline
-        } else {
-            guard let (pipeline, shaderModule) = self.createPipeline(for: materialKey, device: device) else {
-                return nil
-            }
-
-            let data = Mesh2dMaterialStorageData()
-            data.updateUniformBuffers(from: shaderModule)
-            data.pipelines[materialKey] = pipeline
-            unsafe MaterialStorage.shared.setMaterialData(data, for: self)
-
-            self.update()
-
-            return pipeline
+        return materialPipeline(for: materialKey, makeStorage: Mesh2dMaterialStorageData.init) {
+            self.createPipeline(for: materialKey, device: device)
         }
     }
 

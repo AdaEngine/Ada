@@ -101,6 +101,13 @@ extension View {
         self.modifier(PaddingViewModifier(edges: .all, insets: insets, content: self))
     }
 
+    /// Constrain controls inside an edge-to-edge surface. Resolve the physical
+    /// insets in layout so rotation and keyboard updates can reuse the content.
+    @_spi(Internal)
+    public func paddingForIgnoredSafeArea(_ edges: Edge.Set) -> some View {
+        self.modifier(PaddingViewModifier(edges: edges, insets: nil, content: self))
+    }
+
     /// Adds an equal padding amount to specific edges of this view.
     /// - Parameter length: The amount, given in points, to pad this view on all edges.
     /// - Returns: A view that’s padded by the specified amount on the specified edges.
@@ -119,7 +126,7 @@ struct PaddingViewModifier<Content: View>: ViewModifier, ViewNodeBuilder {
     typealias Body = Never
 
     let edges: Edge.Set
-    let insets: EdgeInsets
+    let insets: EdgeInsets?
     let content: Content
 
     func buildViewNode(in context: BuildContext) -> ViewNode {
@@ -134,11 +141,22 @@ struct PaddingViewModifier<Content: View>: ViewModifier, ViewNodeBuilder {
 
 final class PaddingModifierViewNode: ViewModifierNode {
     private(set) var edges: Edge.Set
-    private(set) var insets: EdgeInsets
+    // A nil value is reserved for paddingForIgnoredSafeArea. Plain padding
+    // always supplies concrete values, even when its caller omitted a length.
+    private var fixedInsets: EdgeInsets?
 
-    init<Content>(edges: Edge.Set, insets: EdgeInsets, content: Content, node: ViewNode) where Content: View {
+    var insets: EdgeInsets {
+        if let fixedInsets {
+            return fixedInsets
+        }
+        var physical = environment.unconsumedDisplaySideInsets
+        physical.bottom = environment.displaySafeAreaInsets.bottom + environment.keyboardSafeAreaInset
+        return physical
+    }
+
+    init<Content>(edges: Edge.Set, insets: EdgeInsets?, content: Content, node: ViewNode) where Content: View {
         self.edges = edges
-        self.insets = insets
+        self.fixedInsets = insets
         super.init(contentNode: node, content: content)
     }
 
@@ -147,9 +165,9 @@ final class PaddingModifierViewNode: ViewModifierNode {
             super.update(from: newNode)
             return
         }
-        let paddingChanged = edges != other.edges || insets != other.insets
+        let paddingChanged = edges != other.edges || fixedInsets != other.fixedInsets
         edges = other.edges
-        insets = other.insets
+        fixedInsets = other.fixedInsets
         if paddingChanged {
             Self.recordLayoutMutationRequiringAncestorPass()
             markNeedsLayout()
@@ -160,6 +178,7 @@ final class PaddingModifierViewNode: ViewModifierNode {
     }
 
     override func sizeThatFits(_ proposal: ProposedViewSize) -> Size {
+        let insets = self.insets
         var vertical = Float.zero
         var horizontal = Float.zero
 
@@ -194,6 +213,7 @@ final class PaddingModifierViewNode: ViewModifierNode {
     }
 
     override func performLayout() {
+        let insets = self.insets
         // Child layout must be in local coordinates of this modifier node.
         var minX: Float = 0
         var maxX: Float = self.frame.width
