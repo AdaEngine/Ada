@@ -88,6 +88,34 @@ struct PlayerConnectTests {
         #expect(stops == 2)
     }
 
+    @Test @MainActor func localStopKeepsPairingAndReportsStopped() async throws {
+        let host = PlayerHost()
+        var stops = 0
+        host.onDeploy = { _ in }
+        host.onStop = { stops += 1 }
+        try host.start(name: "Ada Mirror local stop")
+        defer { host.shutdown() }
+        let port = try await listeningPort(host)
+        let client = PlayerConnection(endpoint: PlayerEndpoint(host: "127.0.0.1", port: port))
+        client.start()
+        let deadline = Task { try? await Task.sleep(for: .seconds(10)); if !Task.isCancelled { client.cancel() } }
+        defer { deadline.cancel(); client.cancel() }
+        try await client.send(PlayerMessage(.pair, text: host.code))
+        #expect(try await client.receive().kind == .paired)
+        try await client.send(PlayerMessage(.deploy, project: snapshot()))
+        #expect(try await client.receive().text == "running")
+        let pairing = try #require(host.pairingID)
+
+        await host.stopGame()
+        try #require(host.phase == .connected, "Local Stop must return to paired idle")
+        #expect(try await client.receive().text == "stopped")
+        #expect(host.pairingID == pairing)
+        #expect(stops == 1)
+
+        try await client.send(PlayerMessage(.deploy, project: snapshot("restart")))
+        #expect(try await client.receive().text == "running")
+    }
+
     @Test @MainActor func disconnectReturnsToReadyAndRetiresTheCode() async throws {
         let host = PlayerHost()
         try host.start(name: "Mirror")
@@ -112,6 +140,38 @@ struct PlayerConnectTests {
         #expect(try await stale.receive().kind == .failure)
         host.shutdown()
         #expect(host.port == nil)
+    }
+
+    @Test @MainActor func stopCancelsInFlightDeployment() async throws {
+        let host = PlayerHost()
+        var started = false
+        var finished = false
+        host.onDeploy = { _ in
+            started = true
+            try await Task.sleep(for: .milliseconds(500))
+            finished = true
+        }
+        try host.start(name: "Ada Mirror cancellation")
+        defer { host.shutdown() }
+        let port = try await listeningPort(host)
+        let client = PlayerConnection(endpoint: PlayerEndpoint(host: "127.0.0.1", port: port))
+        client.start()
+        let deadline = Task { try? await Task.sleep(for: .seconds(10)); if !Task.isCancelled { client.cancel() } }
+        defer { deadline.cancel(); client.cancel() }
+        try await client.send(PlayerMessage(.pair, text: host.code))
+        #expect(try await client.receive().kind == .paired)
+        try await client.send(PlayerMessage(.deploy, project: snapshot()))
+        for _ in 0..<100 where !started { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(started)
+
+        try await client.send(PlayerMessage(.stop))
+        try #require(try await client.receive().text == "stopped", "Studio Stop must retire the in-flight deployment")
+        #expect(host.phase == .connected)
+        #expect(!finished)
+        #expect(host.isPaired)
+        host.onDeploy = { _ in }
+        try await client.send(PlayerMessage(.deploy, project: snapshot("retry")))
+        #expect(try await client.receive().text == "running")
     }
 
     @Test @MainActor func rejectsUnpairedDeploymentAndWrongCode() async throws {

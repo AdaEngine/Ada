@@ -33,6 +33,7 @@
         private var displayTarget: EmbeddedPanelDisplayTarget?
         private var startupTask: Task<Void, Never>?
         private var updateTask: Task<Void, Never>?
+        private var shutdownTask: Task<Void, Never>?
         private var pendingContent: Content?
         private var pendingColorScheme: AdaUI.ColorScheme = .light
         private var needsResize = true
@@ -43,7 +44,7 @@
             private var hoverLayers: [UInt: (effect: UIHoverEffectLayer, content: CALayer)] = [:]
         #endif
 
-        public init(content: Content, assetBundle: Bundle? = nil) {
+        public init(content: Content, assetBundle: Bundle? = nil, monitorsGameControllers: Bool = true) {
             self.content = content
             let manager = EmbeddedPanelWindowManager()
             panelManager = manager
@@ -63,7 +64,7 @@
                 .insertResource(PrimaryWindowId(windowId: engineWindow.id))
                 .insertResource(RenderWindowScope(windowIDs: [engineWindow.id]))
                 .addPlugin(MainSchedulerPlugin())
-                .addPlugin(EmbeddedPanelPlugins(assetBundle: assetBundle))
+                .addPlugin(EmbeddedPanelPlugins(assetBundle: assetBundle, monitorsGameControllers: monitorsGameControllers))
             startupTask = Task { @MainActor [weak self] in
                 guard let self else {
                     return
@@ -145,12 +146,19 @@
             let manager = panelManager
             let panel = engineWindow
             let created = didCreateRenderWindow
-            Task { @MainActor in
+            shutdownTask = Task { @MainActor in
                 await startup?.value
                 await update?.value
                 if created { manager.removeWindow(panel, setActiveAnotherIfNeeded: false) }
                 await AssetsManager.destroyScope(worlds.executionID)
             }
+        }
+
+        /// Drains the current game surface before a native host switches presentation.
+        @_spi(AdaEngine)
+        public func stopAndWait() async {
+            stop()
+            await shutdownTask?.value
         }
 
         private func makeRoot(_ content: Content) -> EmbeddedPanelRoot<Content> {
@@ -288,9 +296,10 @@
 
     private struct EmbeddedPanelPlugins: Plugin {
         let assetBundle: Bundle?
+        let monitorsGameControllers: Bool
         func setup(in app: AppWorlds) {
             app.addPlugin(TransformPlugin())
-                .addPlugin(InputPlugin())
+                .addPlugin(InputPlugin(monitorsGameControllers: monitorsGameControllers))
                 .addPlugin(RenderWorldPlugin())
                 .addPlugin(EventsPlugin())
                 .addPlugin(CameraPlugin())

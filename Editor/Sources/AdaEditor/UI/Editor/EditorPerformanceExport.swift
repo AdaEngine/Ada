@@ -3,7 +3,7 @@ import Foundation
 #if canImport(AppKit)
     import AppKit
     import UniformTypeIdentifiers
-#elseif canImport(UIKit)
+#elseif (os(iOS) || os(visionOS))
     import UIKit
 #endif
 
@@ -23,7 +23,7 @@ enum EditorPerformanceExport {
                     completion(nil)
                 } catch { completion(error.localizedDescription) }
             }
-        #elseif canImport(UIKit)
+        #elseif (os(iOS) || os(visionOS))
             let root = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
                 .flatMap(\.windows).first(where: \.isKeyWindow)?
                 .rootViewController

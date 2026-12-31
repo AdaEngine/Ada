@@ -37,14 +37,33 @@ struct AdaPlayerApp: App {
 @Observable @MainActor
 final class AdaPlayerController {
     let host = PlayerHost()
+    @ObservationIgnored var onDeploymentChanged: (@MainActor (Session?) -> Void)?
+
     final class Session {
         let id = UUID()
-        let view: EditorAdaScriptProjectRuntimeView
+        let artifact: EditorAdaScriptProjectBuildArtifact
         let directory: URL
+        private(set) var view: EditorAdaScriptProjectRuntimeView
+        let controls: EditorGameWindowControls?
 
-        init(view: EditorAdaScriptProjectRuntimeView, directory: URL) {
-            self.view = view
+        @MainActor init(artifact: EditorAdaScriptProjectBuildArtifact, directory: URL) throws {
+            #if os(tvOS)
+            let size = artifact.window.size
+            let controls = EditorGameWindowControls(projectSize: .init(width: Float(size.width), height: Float(size.height)))
+            controls.showsSelectionIndicator = false
+            self.controls = controls
+            #else
+            self.controls = nil
+            #endif
+            view = try EditorAdaScriptProjectRuntimeView(artifact: artifact, controls: controls, showsControls: false)
+            self.artifact = artifact
             self.directory = directory
+        }
+
+        @MainActor func resetWindowRuntime(onWorldReady: (@MainActor () -> Void)? = nil) throws {
+            view = try EditorAdaScriptProjectRuntimeView(
+                artifact: artifact, controls: controls, showsControls: false, onWorldReady: onWorldReady
+            )
         }
 
         deinit {
@@ -107,15 +126,15 @@ final class AdaPlayerController {
         offline = false
         address = nil
         host.onDeploy = { [weak self] snapshot in
-            self?.stop()
             let prepared = try await Self.prepare(snapshot)
             guard let self, !Task.isCancelled else {
                 try? FileManager.default.removeItem(at: prepared.directory)
                 throw CancellationError()
             }
             do {
-                let runtime = try EditorAdaScriptProjectRuntimeView(artifact: prepared.artifact)
-                self.runtime = Session(view: runtime, directory: prepared.directory)
+                let session = try Session(artifact: prepared.artifact, directory: prepared.directory)
+                self.runtime = session
+                self.onDeploymentChanged?(session)
             } catch {
                 try? FileManager.default.removeItem(at: prepared.directory)
                 throw error
@@ -223,6 +242,7 @@ final class AdaPlayerController {
 
     func stop() {
         runtime = nil
+        onDeploymentChanged?(nil)
     }
 
     func restart() {
@@ -248,9 +268,22 @@ final class AdaPlayerController {
             var project = try ProjectSystem.loadProject(at: directory)
             #if ADA_MIRROR
             project.run.destination = .android
+            #elseif os(visionOS)
+            project.run.destination = .visionOS
             #endif
+            #if os(tvOS)
+            try EditorPlayerProjectPackager.validate(project, at: directory, platform: "tvOS")
+            #else
             try EditorPlayerProjectPackager.validate(project, at: directory, destination: project.run.destination)
-            let artifact = try EditorAdaScriptProjectBuilder().prepare(project: project, at: directory)
+            #endif
+            #if os(tvOS) || os(visionOS)
+            let allowsNativeEntryView = true
+            #else
+            let allowsNativeEntryView = false
+            #endif
+            let artifact = try EditorAdaScriptProjectBuilder().prepare(
+                project: project, at: directory, allowsNativeEntryView: allowsNativeEntryView
+            )
             return Prepared(directory: directory, artifact: artifact)
         } catch {
             try? FileManager.default.removeItem(at: directory)

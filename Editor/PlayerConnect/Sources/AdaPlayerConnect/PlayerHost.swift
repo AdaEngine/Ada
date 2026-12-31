@@ -37,6 +37,8 @@ public final class PlayerHost {
     @ObservationIgnored private var connection: PlayerConnection?
     @ObservationIgnored private var session: Task<Void, Never>?
     @ObservationIgnored private var timeout: Task<Void, Never>?
+    @ObservationIgnored private var deployment: Task<Void, Never>?
+    @ObservationIgnored private var deploymentID: UUID?
 
     public init() {}
 
@@ -55,6 +57,11 @@ public final class PlayerHost {
                     self.port = listener.port?.rawValue
                     if self.connection == nil { self.phase = .ready }
                 case .failed: self.shutdown(); self.phase = .failed
+                #if os(visionOS)
+                case .waiting(.posix(.EPERM)), .waiting(.dns(-65570)):
+                    self.shutdown()
+                    self.phase = .failed
+                #endif
                 default: break
                 }
             }
@@ -82,6 +89,7 @@ public final class PlayerHost {
     }
 
     public func disconnect() {
+        cancelDeployment()
         session?.cancel()
         session = nil
         timeout?.cancel()
@@ -98,6 +106,37 @@ public final class PlayerHost {
     public func send(_ message: PlayerMessage) async throws {
         guard isPaired, let connection else { return }
         try await connection.send(message)
+    }
+
+    /// Stops local play and keeps the editor paired. The same status is sent for a remote Stop.
+    public func stopGame() async {
+        guard phase == .running, let connection else { return }
+        do {
+            try await stopGame(on: connection)
+        } catch {
+            if self.connection === connection { disconnect() }
+        }
+    }
+
+    public func reportGameFailure(_ message: String) async {
+        guard phase == .running, let connection else { return }
+        phase = .deploymentFailed
+        onStop?()
+        do {
+            try await connection.send(PlayerMessage(.failure, text: message))
+        } catch {
+            if self.connection === connection { disconnect() }
+        }
+    }
+
+    private func stopGame(on channel: PlayerConnection) async throws {
+        let retiring = deployment
+        cancelDeployment()
+        phase = .connected
+        onStop?()
+        await retiring?.value
+        guard connection === channel else { return }
+        try await channel.send(PlayerMessage(.status, text: "stopped"))
     }
 
     #if canImport(Network)
@@ -145,26 +184,13 @@ public final class PlayerHost {
                     switch message.kind {
                     case .deploy:
                         guard let project = message.project else { throw PlayerConnectError.invalid("Missing project.") }
-                        let replacingGame = self.phase == .running
-                        do {
-                            self.phase = .loading
-                            try await Self.validate(project)
-                            try Task.checkCancellation()
-                            guard let deploy = self.onDeploy else { throw PlayerConnectError.invalid("Player runtime is unavailable.") }
-                            try await deploy(project)
-                            try Task.checkCancellation()
-                            self.phase = .running
-                            try await channel.send(PlayerMessage(.status, text: "running"))
-                        } catch {
-                            guard self.connection === channel, !Task.isCancelled else { return }
-                            if replacingGame { self.onStop?() }
-                            self.phase = .deploymentFailed
-                            try await channel.send(PlayerMessage(.failure, text: error.localizedDescription))
+                        guard self.phase != .loading, self.deployment?.isCancelled != true else {
+                            try await channel.send(PlayerMessage(.failure, text: "Wait for the current deployment to finish."))
+                            continue
                         }
+                        self.deploy(project, on: channel)
                     case .stop:
-                        self.onStop?()
-                        self.phase = .connected
-                        try await channel.send(PlayerMessage(.status, text: "stopped"))
+                        try await self.stopGame(on: channel)
                     default: throw PlayerConnectError.invalid("Unexpected player command.")
                     }
                 }
@@ -173,6 +199,47 @@ public final class PlayerHost {
                 try? await channel.send(PlayerMessage(.failure, text: error.localizedDescription))
                 guard self.connection === channel else { return }
                 self.disconnect()
+            }
+        }
+    }
+
+    private func cancelDeployment() {
+        deployment?.cancel()
+    }
+
+    private func deploy(_ project: PlayerProjectSnapshot, on channel: PlayerConnection) {
+        let replacingGame = phase == .running
+        let previousDeployment = deployment
+        cancelDeployment()
+        phase = .loading
+        let id = UUID()
+        deploymentID = id
+        deployment = Task { [weak self] in
+            defer {
+                if let self, self.deploymentID == id {
+                    self.deployment = nil
+                    self.deploymentID = nil
+                }
+            }
+            await previousDeployment?.value
+            guard !Task.isCancelled else { return }
+            do {
+                try await Self.validate(project)
+                guard let self, self.deploymentID == id, !Task.isCancelled else { return }
+                guard let install = self.onDeploy else { throw PlayerConnectError.invalid("Player runtime is unavailable.") }
+                try await install(project)
+                guard self.deploymentID == id, !Task.isCancelled else { return }
+                self.phase = .running
+                try await channel.send(PlayerMessage(.status, text: "running"))
+            } catch {
+                guard let self, self.deploymentID == id, !Task.isCancelled else { return }
+                if replacingGame { self.onStop?() }
+                self.phase = .deploymentFailed
+                do {
+                    try await channel.send(PlayerMessage(.failure, text: error.localizedDescription))
+                } catch {
+                    if self.deploymentID == id { self.disconnect() }
+                }
             }
         }
     }

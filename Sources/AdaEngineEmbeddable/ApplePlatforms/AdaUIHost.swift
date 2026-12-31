@@ -9,23 +9,26 @@
     public struct AdaUIHost<Content: AdaUI.View>: SwiftUI.UIViewRepresentable {
         private let content: Content
         private let assetBundle: Bundle?
+        private let monitorsGameControllers: Bool
         private let onError: (@MainActor (Error) -> Void)?
         private let onTextInputFocusChanged: (@MainActor (Bool) -> Void)?
 
         public init(
             assetBundle: Bundle? = nil,
+            monitorsGameControllers: Bool = true,
             onError: (@MainActor (Error) -> Void)? = nil,
             onTextInputFocusChanged: (@MainActor (Bool) -> Void)? = nil,
             @AdaUI.ViewBuilder content: () -> Content
         ) {
             self.content = content()
             self.assetBundle = assetBundle
+            self.monitorsGameControllers = monitorsGameControllers
             self.onError = onError
             self.onTextInputFocusChanged = onTextInputFocusChanged
         }
 
         public func makeUIView(context: Context) -> AdaUIHostingView<Content> {
-            let view = AdaUIHostingView(content: content, assetBundle: assetBundle)
+            let view = AdaUIHostingView(content: content, assetBundle: assetBundle, monitorsGameControllers: monitorsGameControllers)
             view.onError = onError
             view.onTextInputFocusChanged = onTextInputFocusChanged
             return view

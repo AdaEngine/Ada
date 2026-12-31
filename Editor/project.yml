@@ -11,12 +11,39 @@ options:
     iOS: "18.0"
     macOS: "15.0"
     visionOS: "26.0"
+    tvOS: "18.0"
 packages:
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     exactVersion: 2.9.6
   AdaEditor:
     path: .
+targetTemplates:
+  AdaMirror-Apple:
+    type: application
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AdaEngine
+        PRODUCT_NAME: "Ada Mirror"
+        PRODUCT_BUNDLE_IDENTIFIER: org.adaengine.player
+        MARKETING_VERSION: "1.0.1"
+        CURRENT_PROJECT_VERSION: "20261231"
+        DEVELOPMENT_TEAM: 8PYCRS3EA3
+        CODE_SIGN_STYLE: Automatic
+    dependencies:
+      - package: AdaEditor
+        product: AdaEditor
+    postBuildScripts:
+      - name: Stage Ada Mirror executable and resources
+        path: scripts/stage-apple-mirror.sh
+        shell: /bin/zsh
+        showEnvVars: false
+        inputFiles:
+          - $(BUILT_PRODUCTS_DIR)/AdaEditor
+          - $(BUILT_PRODUCTS_DIR)/AdaEditor_AdaEditor.bundle
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AdaEditor_AdaEditor.bundle
 targets:
   AdaEditor-Standalone-Release:
     type: ""
@@ -453,6 +480,29 @@ targets:
           /usr/bin/ditto "${source_resources}" "${destination_resources}"
           /usr/bin/ditto "${source_ui_resources}" "${destination_ui_resources}"
           /usr/bin/ditto "${source_a2ui_resources}" "${destination_a2ui_resources}"
+  AdaMirror-tvOS:
+    templates: [AdaMirror-Apple]
+    platform: tvOS
+    sources:
+      - path: Platforms/MirrorTVAssets.xcassets
+        buildPhase: resources
+    settings:
+      base:
+        INFOPLIST_FILE: Platforms/AdaMirror-tvOS-Info.plist
+        TARGETED_DEVICE_FAMILY: "3"
+  AdaMirror-visionOS:
+    templates: [AdaMirror-Apple]
+    platform: visionOS
+    sources:
+      - path: Platforms/VisionAssets.xcassets
+        buildPhase: resources
+        group: Assets
+      - path: Platforms/MirrorVisionLocalization
+        buildPhase: resources
+    settings:
+      base:
+        INFOPLIST_FILE: Platforms/AdaMirror-visionOS-Info.plist
+        TARGETED_DEVICE_FAMILY: "7"
   AdaPlayer-iOS:
     type: application
     platform: iOS
@@ -529,6 +579,24 @@ targets:
           /usr/bin/ditto "${source_ui_resources}" "${destination_ui_resources}"
           /usr/bin/ditto "${source_a2ui_resources}" "${destination_a2ui_resources}"
 schemes:
+  AdaMirror-visionOS:
+    build:
+      targets:
+        AdaMirror-visionOS: all
+    run:
+      config: Debug
+      executable: AdaMirror-visionOS
+    archive:
+      config: Release
+  AdaMirror-tvOS:
+    build:
+      targets:
+        AdaMirror-tvOS: all
+    run:
+      config: Debug
+      executable: AdaMirror-tvOS
+    archive:
+      config: Release
   AdaEditor-macOS:
     build:
       targets:

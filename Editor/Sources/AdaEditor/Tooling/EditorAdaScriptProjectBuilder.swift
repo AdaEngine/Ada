@@ -88,12 +88,13 @@ struct EditorAdaScriptProjectBuilder {
         at projectURL: URL,
         sourceOverrides: [String: String] = [:],
         validatesRuntime: Bool = true,
+        allowsNativeEntryView: Bool = false,
         nativeExtensions pinnedExtensions: EditorNativeExtensions.Declarations? = nil
     ) throws -> EditorAdaScriptProjectBuildArtifact {
         guard project.build.system.isAdaScript else {
             throw EditorAdaScriptProjectBuildError.notAdaScriptProject(buildSystem: project.build.system.rawValue)
         }
-        guard project.runtime.entry.view == nil else {
+        guard project.runtime.entry.view == nil || allowsNativeEntryView else {
             throw EditorAdaScriptProjectBuildError.uiViewsUnavailable
         }
         let storageIdentifier = try EditorProjectStorageIdentity.resolve(project)
@@ -200,10 +201,10 @@ struct EditorAdaScriptProjectBuilder {
         )
         let views = try AdaScriptViewScanner.declarations(in: sources)
         if let entryView = entry.view {
-            guard views.contains(where: { $0.identifier == entryView }) else {
+            let programs = try AdaScriptViewProgram.parse(sources.map { .init(path: $0.path, source: $0.source) })
+            guard programs.contains(where: { $0.schema.id == entryView }) else {
                 throw EditorAdaScriptProjectBuildError.entryViewMissing(identifier: entryView)
             }
-            try AdaScriptView.validate(sources: sources, identifier: entryView)
         }
 
         let systems = try AdaScriptSchemaParser.parseSystemCapabilities(sources: sources)

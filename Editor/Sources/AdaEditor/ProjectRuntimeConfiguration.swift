@@ -69,6 +69,7 @@ public enum AdaProjectRuntimePlatform: String, Codable, CaseIterable, Equatable,
     case iOS = "ios"
     case linux
     case macOS = "macos"
+    case tvOS = "tvos"
     case visionOS = "visionos"
     case web
     case windows
@@ -79,7 +80,9 @@ public enum AdaProjectRuntimePlatform: String, Codable, CaseIterable, Equatable,
         .macOS
         #elseif os(visionOS)
         .visionOS
-        #elseif os(iOS) || os(tvOS) || os(watchOS)
+        #elseif os(tvOS)
+        .tvOS
+        #elseif os(iOS) || os(watchOS)
         .iOS
         #elseif os(Android)
         .android

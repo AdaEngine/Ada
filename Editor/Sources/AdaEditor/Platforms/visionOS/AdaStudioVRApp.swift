@@ -7,8 +7,18 @@
     import SwiftUI
     import UniformTypeIdentifiers
 
-    @available(visionOS 26.0, *)
     @main
+    enum AdaVisionApplication {
+        @MainActor static func main() {
+            if Bundle.main.bundleIdentifier == "org.adaengine.player" || CommandLine.arguments.contains("--ada-player") {
+                MirrorVisionApp.main()
+            } else {
+                AdaStudioVRApp.main()
+            }
+        }
+    }
+
+    @available(visionOS 26.0, *)
     struct AdaStudioVRApp: SwiftUI.App {
         @SwiftUI.State private var session = EditorVRSession()
         @SwiftUI.State private var immersion: ImmersionStyle = .full

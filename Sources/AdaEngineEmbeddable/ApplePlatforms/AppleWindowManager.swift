@@ -100,7 +100,7 @@
         }
 
         func getBrightness(for screen: Screen) -> Float {
-            #if os(visionOS)
+            #if os(visionOS) || os(tvOS)
                 return 1
             #elseif canImport(UIKit)
                 return Float((screen.systemScreen as? UIScreen)?.brightness ?? 1)

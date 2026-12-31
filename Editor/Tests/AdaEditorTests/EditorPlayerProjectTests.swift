@@ -54,6 +54,34 @@ struct EditorPlayerProjectTests {
         #expect(try Data(contentsOf: artifact.assetsDirectory.appendingPathComponent("example.bin")) == Data([1, 2, 3]))
     }
 
+    @Test @MainActor func mirrorPackagesAndMountsStandaloneNativeScriptView() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = root.appendingPathComponent("Game")
+        for folder in ["Sources", "Assets"] {
+            try FileManager.default.createDirectory(at: project.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        let source = #"""
+            struct MainScreen: View {
+                var body: some View { Text("Mirror window") }
+            }
+            """#
+        try source.write(to: project.appendingPathComponent("Sources/Main.ada"), atomically: true, encoding: .utf8)
+        var settings = ProjectSystem.defaultProject(projectName: "Mirror view", buildSystem: .adaScript)
+        settings.runtime.entry = AdaProjectRuntimeEntry(view: "MainScreen")
+        try ProjectSystem.saveProject(settings, at: project)
+
+        let snapshot = try await EditorPlayerProjectPackager.prepare(at: project)
+        let installed = try snapshot.install(in: root.appendingPathComponent("Device"))
+        let received = try ProjectSystem.loadProject(at: installed)
+        let artifact = try EditorAdaScriptProjectBuilder().prepare(
+            project: received, at: installed, allowsNativeEntryView: true
+        )
+        #expect(artifact.sceneModel == nil)
+        #expect(artifact.entry.view == "MainScreen")
+        _ = try EditorAdaScriptProjectRuntimeView(artifact: artifact)
+    }
+
     #if os(Windows) || canImport(Network)
     @Test @MainActor func stopDuringDeploymentPreservesPairing() async throws {
         let project = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

@@ -22,6 +22,9 @@ import Logging
 #endif
 enum AdaApplicationEntry {
     @MainActor static func main() async throws {
+        #if os(tvOS)
+        MirrorTVApplication.run()
+        #else
         #if os(Windows) || os(Linux)
         let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
         let distribution = executable.deletingLastPathComponent()
@@ -95,6 +98,7 @@ enum AdaApplicationEntry {
             unsafe RenderEngine.presentationMode = .synchronizedLatest
         #endif
         try await AppRuntime.run(AdaEditorApp())
+        #endif
     }
 }
 
