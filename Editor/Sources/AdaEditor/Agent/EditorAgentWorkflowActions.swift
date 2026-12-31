@@ -7,7 +7,9 @@ struct EditorAgentWorkflowTurn: Sendable {
     let record: EditorAgentWorkflowRecord
 
     var modelPrompt: String {
-        guard mode == .plan else { return prompt }
+        guard mode == .plan else {
+            return prompt
+        }
         return "Review the current project and propose a revised plan for \(record.proposal.title). Wait for approval. " + prompt
     }
 
@@ -88,13 +90,19 @@ final class EditorAgentWorkflowActions {
     private let store = EditorAgentWorkflowAssets()
 
     func ownsPlay(_ recordID: String, identity: String) -> Bool {
-        guard let receipt = launchedPlay[recordID] else { return false }
+        guard let receipt = launchedPlay[recordID] else {
+            return false
+        }
         return receipt.hasStarted && receipt.id == identity
+    }
+
+    private func cancel(_ id: String, host: EditorAgentWorkflowHost) {
+        if host.owned(id) != nil { operations[id]?.task.cancel() }
     }
 
     func perform(_ action: EditorAgentWorkflowAction, id: String, host: EditorAgentWorkflowHost) {
         if case .cancel = action {
-            if host.owned(id) != nil { operations[id]?.task.cancel() }
+            cancel(id, host: host)
             return
         }
         guard host.isAvailable(), operations[id] == nil, var record = host.owned(id) else {
@@ -186,7 +194,9 @@ final class EditorAgentWorkflowActions {
             else {
                 return
             }
-            if let current = host.currentPlayIdentity(), !ownsPlay(id, identity: current) { return }
+            if let current = host.currentPlayIdentity(), !ownsPlay(id, identity: current) {
+                return
+            }
             record.manualResults[index] = result
             host.replace(record)
         case .saveFeedback:
@@ -396,14 +406,16 @@ struct EditorAgentWorkflowPresentation {
     var latestGoalID: String?
     let perform: (String, EditorAgentWorkflowAction) -> Void
 
-    func forTranscript(_ events: [EditorAgentEvent]) -> Self {
+    func forTranscript(_ transcript: EditorAgentTranscriptState) -> Self {
         var result = self
-        result.latestGoalID = events.last { $0.workflow?.proposal.kind == .goal }?.workflow?.id
+        result.latestGoalID = transcript.latestGoalID
         return result
     }
 
     func supersedes(_ record: EditorAgentWorkflowRecord) -> Bool {
-        guard let latestGoalID, record.proposal.kind == .goal, record.id != latestGoalID else { return false }
+        guard let latestGoalID, record.proposal.kind == .goal, record.id != latestGoalID else {
+            return false
+        }
         return [.pending, .blocked, .interrupted].contains(record.status)
     }
 }
