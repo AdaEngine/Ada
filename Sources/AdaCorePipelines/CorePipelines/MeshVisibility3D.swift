@@ -132,13 +132,19 @@ public struct Mesh3DRenderSource: Sendable {
 public struct ExtractedMesh3DSources: Resource {
     /// Meshes drawn by raster passes, including ``PathTracingGeometry3D/rasterOnly`` ones.
     public var meshes: [Mesh3DRenderSource] = [] {
-        didSet { transformChanges = nil }
+        didSet {
+            transformChanges = nil
+            batchRevision = nil
+        }
     }
     /// ``PathTracingGeometry3D/pathTracingOnly`` proxies, intersected by the path tracer only.
     public var pathTracingProxies: [Mesh3DRenderSource] = []
     /// Stable indices changed since the preceding extraction. Nil requires consumers
     /// to reconcile the whole source list, including its membership and material state.
     package var transformChanges: [Int]?
+    /// Consecutive plain snapshots share a token while geometry, materials and
+    /// motion state stay fixed. A nonempty change list still requires new matrices.
+    package var batchRevision: RID?
     public init() {}
 
     /// The meshes the path tracer intersects: raster meshes that are not raster-only, plus the proxies.

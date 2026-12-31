@@ -9,52 +9,61 @@
 @propertyWrapper
 @safe
 public struct UnsafeBox<T> {
+    // A component query borrows two tick pointers per mutable column and row.
+    // Only allocated values and type-erased boxes need a shared lifetime.
     @usableFromInline
-    let box: _UnsafeBox
+    let box: _UnsafeBox?
+    @usableFromInline
+    nonisolated(unsafe) let pointer: UnsafeMutablePointer<T>
 
     @inlinable
     public var wrappedValue: T {
         _read {
-            yield unsafe box.pointer.assumingMemoryBound(to: T.self).pointee
+            defer { withExtendedLifetime(self) {} }
+            yield unsafe pointer.pointee
         }
         _modify {
-            yield unsafe &box.pointer.assumingMemoryBound(to: T.self).pointee
+            defer { withExtendedLifetime(self) {} }
+            yield unsafe &pointer.pointee
         }
     }
 
     @inlinable
     public var projectedValue: UnsafeMutablePointer<T> {
-        unsafe self.box.pointer.assumingMemoryBound(to: T.self)
+        unsafe pointer
     }
 
     @inlinable
     public init(_ block: () -> T) {
-        unsafe self.box = _UnsafeBox(block())
+        unsafe self.init(_UnsafeBox(block()))
     }
 
     @inlinable
     public init(_ wrappedValue: consuming T) {
-        unsafe self.box = _UnsafeBox(wrappedValue)
+        unsafe self.init(_UnsafeBox(wrappedValue))
     }
 
     /// Keeps an allocation owner alive with this managed box. Used by ECS
     /// resource ticks so existing Ref views retain their resource allocation.
     package init(_ wrappedValue: consuming T, retaining owner: any AnyObject & Sendable) {
-        unsafe self.box = _UnsafeBox(wrappedValue, retaining: owner)
+        unsafe self.init(_UnsafeBox(wrappedValue, retaining: owner))
     }
 
     @inlinable
     public init(_ pointer: UnsafeMutablePointer<T>) {
-        unsafe self.box = _UnsafeBox(pointer)
+        unsafe self.box = nil
+        unsafe self.pointer = pointer
     }
 
+    @usableFromInline
     init(_ box: _UnsafeBox) {
         unsafe self.box = box
+        unsafe self.pointer = box.pointer.assumingMemoryBound(to: T.self)
     }
 
     @inlinable
     public func getPointer() -> UnsafeMutablePointer<T> {
-        unsafe self.box.pointer.assumingMemoryBound(to: T.self)
+        unsafe pointer
     }
 
     @inlinable
@@ -93,7 +102,7 @@ extension UnsafeBox: Hashable where T: Hashable {
 extension UnsafeBox: Codable where T: Codable {
     public init(from decoder: any Decoder) throws {
         let value = try T(from: decoder)
-        unsafe self.box = _UnsafeBox(value)
+        unsafe self.init(_UnsafeBox(value))
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -131,8 +140,7 @@ final class _UnsafeBox: @unchecked Sendable {
     init<T>(_ instance: consuming T, retaining owner: any AnyObject & Sendable) {
         unsafe pointer = .allocate(byteCount: MemoryLayout<T>.stride, alignment: MemoryLayout<T>.alignment)
         unsafe pointer.initializeMemory(as: T.self, to: instance)
-        // Capture the lease in the existing cleanup closure instead of growing
-        // every box (including component-query borrowed tick boxes).
+        // Keep the managed allocation alive through destruction of its value.
         unsafe deallocator = { pointer in
             withExtendedLifetime(owner) {
                 _ = unsafe pointer.assumingMemoryBound(to: T.self).deinitialize(count: 1)

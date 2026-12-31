@@ -13,24 +13,28 @@ import AdaUtils
 @propertyWrapper
 @safe
 public struct Ref<T>: Sendable, ChangeDetectionable {
-    nonisolated(unsafe) private let pointer: UnsafeMutablePointer<T>?
+    @usableFromInline
+    nonisolated(unsafe) let pointer: UnsafeMutablePointer<T>?
     public var changeTick: ChangeDetectionTick
 
     /// The wrapped value of the reference.
+    @inlinable
     @inline(__always)
     public var wrappedValue: T {
         _read {
             guard let pointer = unsafe self.pointer else {
                 preconditionFailure("Value \(T.self) is not stored in world.")
             }
+            defer { withExtendedLifetime(self) {} }
             yield unsafe pointer.pointee
         }
         nonmutating _modify {
             guard let pointer = unsafe self.pointer else {
                 preconditionFailure("Value \(T.self) is not stored in world.")
             }
+            // Swift can unwind an inout access after its caller changed the value.
+            defer { self.setChanged() }
             yield unsafe &pointer.pointee
-            self.setChanged()
         }
     }
 
@@ -38,6 +42,7 @@ public struct Ref<T>: Sendable, ChangeDetectionable {
     /// - Parameters:
     ///   - get: A closure that returns the component value.
     ///   - set: A closure that sets the component value.
+    @inlinable
     public init(
         pointer: UnsafeMutablePointer<T>?,
         changeTick: ChangeDetectionTick
@@ -46,6 +51,7 @@ public struct Ref<T>: Sendable, ChangeDetectionable {
         self.changeTick = changeTick
     }
 
+    @inlinable
     @inline(__always)
     public subscript<U>(dynamicMember dynamicMember: WritableKeyPath<T, U>) -> U {
         _read {

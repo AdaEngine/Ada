@@ -121,6 +121,30 @@ public struct Opaque3DInstanceBuffers: Resource {
         return Int32(index)
     }
 
+    /// Carry forward immutable attributes in draw order. Refresh both matrices
+    /// from the current extraction, even if this camera skipped the last frame.
+    mutating func updateTransforms(
+        count: Int, at matrices: (Int) -> (current: Transform3D, previous: Transform3D)
+    ) -> Bool {
+        guard frames[currentIndex].count == count else {
+            return false
+        }
+        let prior = frames[currentIndex].instances
+        beginFrame()
+        for index in 0..<count {
+            let data = prior[index], transform = matrices(index)
+            _ = append(Flat3DInstanceData(
+                modelMatrix: transform.current,
+                color: data.color,
+                material: data.material,
+                textureFlags: data.textureFlags,
+                shadowFlags: data.shadowFlags,
+                previousModelMatrix: transform.previous
+            ))
+        }
+        return true
+    }
+
     public mutating func write(to renderDevice: RenderDevice) {
         let count = frames[currentIndex].count
         guard count > 0 else {

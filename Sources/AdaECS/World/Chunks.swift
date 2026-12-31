@@ -296,6 +296,20 @@ public struct Chunk: Sendable {
             self.componentType = component
         }
 
+        func ticks(count: Int) -> ChangeTickSlices {
+            unsafe ChangeTickSlices(
+                added: UnsafeBufferPointer(start: addedTicks.getMutablePointer(at: 0, as: Tick.self), count: count),
+                changed: UnsafeBufferPointer(start: changeTicks.getMutablePointer(at: 0, as: Tick.self), count: count)
+            )
+        }
+
+        func mutableTicks() -> ChangeMutableTickSlices {
+            unsafe ChangeMutableTickSlices(
+                added: addedTicks.getMutablePointer(at: 0, as: Tick.self),
+                changed: changeTicks.getMutablePointer(at: 0, as: Tick.self)
+            )
+        }
+
         public var description: String {
             return """
                 ComponentsData(
@@ -685,20 +699,14 @@ public struct Chunk: Sendable {
         guard let componentData = self.componentsData[T.identifier], !self.isEmpty else {
             return nil
         }
-        return unsafe ChangeTickSlices(
-            added: UnsafeBufferPointer(start: componentData.addedTicks.getMutablePointer(at: 0, as: Tick.self), count: self.count),
-            changed: UnsafeBufferPointer(start: componentData.changeTicks.getMutablePointer(at: 0, as: Tick.self), count: self.count)
-        )
+        return componentData.ticks(count: count)
     }
 
     public func getMutableComponentTicksSlice<T: Component>(for _: T.Type) -> ChangeMutableTickSlices? {
         guard let componentData = self.componentsData[T.identifier], !self.isEmpty else {
             return nil
         }
-        return unsafe ChangeMutableTickSlices(
-            added: componentData.addedTicks.getMutablePointer(at: 0, as: Tick.self),
-            changed: componentData.changeTicks.getMutablePointer(at: 0, as: Tick.self)
-        )
+        return componentData.mutableTicks()
     }
 }
 

@@ -37,11 +37,11 @@ extension ChangeDetectionable {
             ) ?? false
     }
 
+    @inlinable
+    @inline(__always)
     public func setChanged() {
-        unsafe self.changeTick
-            .change?
-            .getPointer()
-            .pointee = self.changeTick.currentTick
-        self.changeTick.observedWrite?.record()
+        let tick = self.changeTick
+        unsafe tick.rawChange?.pointee = tick.currentTick
+        tick.context?.record(tick.entity)
     }
 }
