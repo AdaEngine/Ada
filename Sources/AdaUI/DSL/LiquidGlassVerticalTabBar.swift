@@ -10,9 +10,10 @@ struct LiquidGlassVerticalTabBar: View {
     private typealias ConfigurationTab = TabViewStyleConfiguration.Tab
 
     var preferredHeight: Float {
-        let barHeight: Float = tabs.isEmpty ? 0 : Float(tabs.count) * 48 + 8
+        let tabHeight = style.minimumVerticalTarget
+        let barHeight = tabs.isEmpty ? 0 : Float(tabs.count) * (tabHeight + 4) + 8
         let groupCount = (tabs.isEmpty ? 0 : 1) + floatingTabs.count
-        return barHeight + Float(floatingTabs.count) * 44 + Float(max(0, groupCount - 1)) * 12
+        return barHeight + Float(floatingTabs.count) * tabHeight + Float(max(0, groupCount - 1)) * 12
     }
 
     var body: some View {
@@ -23,7 +24,7 @@ struct LiquidGlassVerticalTabBar: View {
                 }
                 .padding(6)
                 .background(CapsuleShape().fill(style.backgroundColor))
-                .glassEffect(.regular.tint(Color.white.opacity(0.035)), in: .capsule)
+                .modifier(LiquidGlassTabMaterial(style.usesGlass, glass: .regular.tint(Color.white.opacity(0.035)), shape: CapsuleShape()))
                 .overlay {
                     CapsuleShape().stroke(style.borderColor, lineWidth: 1).allowsHitTesting(false)
                 }
@@ -44,10 +45,11 @@ struct LiquidGlassVerticalTabBar: View {
                 }
             }
             .foregroundColor(tab.isSelected ? style.selectedColor : style.unselectedColor)
-            .frame(width: 44, height: 44)
+            .frame(width: style.minimumVerticalTarget, height: style.minimumVerticalTarget)
             .background(CapsuleShape().fill(tab.isSelected ? style.borderColor.opacity(0.65) : .clear))
         }
         .buttonStyle(DefaultButtonStyle())
+        .accessibilityLabel(tab.label ?? "")
         .accessibilityIdentifier(floating ? "AdaUI.TabView.Floating.\(tab.id)" : "AdaUI.TabView.Tab.\(tab.id)")
     }
 }

@@ -4,6 +4,53 @@ import Testing
 
 @MainActor
 struct MobileChatStateTests {
+    @Test func playDiagnosticsStayInTheirWorkspaceAndClearOnRecovery() {
+        let state = MobileEditorChatState()
+        let project = UUID()
+        state.open(project)
+        state.status = "Connected"
+        state.setPlayError("Game.ada:1:73", for: project)
+        #expect(state.workspaceStatus == "Game.ada:1:73")
+        #expect(state.status == "Connected")
+        state.open(UUID())
+        #expect(state.workspaceStatus == nil)
+        #expect(state.playError(for: project) == "Game.ada:1:73")
+        state.open(project)
+        #expect(state.workspaceStatus == "Game.ada:1:73")
+        state.setPlayError(nil, for: project)
+        #expect(state.workspaceStatus == "Connected")
+        #expect(state.playError(for: project) == nil)
+        state.setPlayError("Game.ada:1:73", for: project)
+        state.begin(project)
+        #expect(state.workspaceStatus == state.status)
+    }
+
+    @Test func backgroundWorkflowSettlesOnlyInTheOriginalConversation() throws {
+        let state = MobileEditorChatState()
+        let project = UUID()
+        state.open(project)
+        state.selectProvider(.ada, for: project, adaIdentity: "one")
+        let session = state.sessionID(for: project)
+        let proposal = try #require(EditorAgentWorkflowProposal.decode(Data(
+            #"{"kind":"assets","title":"Forest","roles":[{"title":"Plant","query":"tree"}]}"#.utf8
+        )))
+        var card = EditorAgentWorkflowRecord(
+            id: "search", projectURL: FileManager.default.temporaryDirectory, sessionID: session,
+            agentIdentity: "one", revision: nil, proposal: proposal
+        )
+        card.status = .running
+        state.record(.init(id: card.id, kind: .workflow, workflow: card), for: project)
+        state.open(UUID())
+        var settled = try #require(state.workflow(card.id, for: project, session: session, owner: "one"))
+        settled.status = .interrupted
+        state.record(.init(id: card.id, kind: .workflow, workflow: settled), for: project)
+        #expect(state.events.isEmpty)
+        state.open(project)
+        #expect(state.events.first?.workflow?.status == .interrupted)
+        state.selectProvider(.ada, for: project, adaIdentity: "two")
+        #expect(state.workflow(card.id, for: project, session: session, owner: "one") == nil)
+    }
+
     @Test
     func relaunchStartsFreshAndExplicitlyResumesThePreviousSession() {
         let project = UUID()
@@ -124,4 +171,26 @@ struct MobileChatStateTests {
         #expect(state.events.map(\.id) == ["saved"])
         #expect(state.activity == .failed)
     }
+    @Test func hostedAdaConversationBelongsToTheCloudAccount() {
+        let state = MobileEditorChatState()
+        let project = UUID()
+        state.open(project)
+        state.selectProvider(.ada, for: project, adaIdentity: "server:alice")
+        let alice = state.sessionID(for: project)
+        state.record(.init(id: "alice-message", kind: .runStatus, title: "Alice's chat"), for: project)
+        state.selectProvider(.ada, for: project, adaIdentity: "server:alice")
+        #expect(state.sessionID(for: project) == alice)
+        #expect(state.events(for: project).count == 1)
+
+        state.selectProvider(.ada, for: project, adaIdentity: "server:bob")
+        let bob = state.sessionID(for: project)
+        #expect(bob != alice)
+        #expect(state.events(for: project).isEmpty)
+        var stale = EditorAgentSession(id: alice, events: [.init(kind: .runStatus, title: "Alice's chat")])
+        stale.agentTargetIdentity = "server:alice"
+        state.restoreHosted(stale, for: project, replacing: bob)
+        #expect(state.sessionID(for: project) == bob)
+        #expect(state.events(for: project).isEmpty)
+    }
+
 }

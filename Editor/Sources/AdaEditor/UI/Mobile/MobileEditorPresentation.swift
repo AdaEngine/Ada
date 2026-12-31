@@ -37,11 +37,13 @@
 
     struct MobileEditorPadShell: View {
         private let presentation = MobileEditorPresentation.shared
+        @State private var communityGame: EditorCommunityGame?
 
         var body: some View {
             let isPresented = presentation.isPresented
             ZStack {
-                MobileEditorHomeTabs(studio: ProjectOpeningView())
+                MobileEditorHomeTabs(studio: ProjectOpeningView(), playingGame: $communityGame)
+                    .modifier(MobileEditorChatTextScalingModifier())
                     .opacity(isPresented ? 0 : 1)
                     .allowsHitTesting(!isPresented)
                     .disabled(isPresented)

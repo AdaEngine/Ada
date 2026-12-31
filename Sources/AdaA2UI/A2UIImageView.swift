@@ -2,6 +2,7 @@ import AdaAssets
 import AdaRender
 import AdaUI
 import AdaUIDescription
+import AdaUtils
 import Foundation
 
 /// Catalog support for the A2UI `Image` component: project-relative PNG/GIF previews rendered
@@ -35,10 +36,15 @@ enum A2UIImageCatalog {
                 return try makeImageView(context: context, resources: resources)
             }
         )
-        guard let catalog = try? UICatalog.standard.adding(views: [descriptor]) else {
-            return .standard
+        let standard = UICatalog.standard
+        guard let button = standard.views["Button"] else {
+            return standard
         }
-        return catalog
+        let styledButton = UINativeViewDescriptor(signature: button.signature) { context in
+            AnyView(A2UIStyledButton(token: context.actions["action"], content: try button.makeView(context)))
+        }
+        let views = standard.views.values.filter { $0.signature.id != "Button" } + [descriptor, styledButton]
+        return (try? UICatalog(views: views, modifiers: Array(standard.modifiers.values))) ?? standard
     }()
 
     private static func makeImageView(context: UIFactoryContext, resources: UISceneResources) throws -> AnyView {
@@ -70,6 +76,21 @@ enum A2UIImageCatalog {
             return min(Int(requested), maximumZoom)
         }
         return max(1, min(maximumZoom, automaticZoomTargetWidth / max(width, 1)))
+    }
+}
+
+private struct A2UIStyledButton: View {
+    let token: String?
+    let content: AnyView
+    @Environment(\.a2uiPrimaryButtonAppearance) private var appearance
+
+    @ViewBuilder
+    var body: some View {
+        if let appearance, token == appearance.token {
+            content.buttonStyle(appearance.style)
+        } else {
+            content
+        }
     }
 }
 

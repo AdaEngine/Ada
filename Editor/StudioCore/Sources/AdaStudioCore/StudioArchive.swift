@@ -58,6 +58,7 @@ public enum StudioArchive {
         maximumFileBytes: Int,
         maximumFiles: Int,
         regularFilesOnly: Bool = false,
+        allowDirectoryEntries: Bool = false,
         permits: (String) -> Bool
     ) throws -> [StudioFile] {
         guard maximumBytes > 0, maximumBytes <= 128 * 1024 * 1024, maximumFileBytes > 0, maximumFileBytes <= maximumBytes,
@@ -91,9 +92,6 @@ public enum StudioArchive {
             let crc = archive.read32(cursor + 16)
             let attributes = archive.read32(cursor + 38)
             let fileType = (attributes >> 16) & 0o170000
-            if regularFilesOnly, (attributes & 0x10 != 0 || (fileType != 0 && fileType != 0o100000)) {
-                throw StudioError.invalid("Недопустимый тип файла ZIP.")
-            }
             guard let compressed = Int(exactly: archive.read32(cursor + 20)), let size = Int(exactly: archive.read32(cursor + 24)),
                 let local = Int(exactly: archive.read32(cursor + 42)), compressed <= archive.count, local <= start
             else {
@@ -111,10 +109,17 @@ public enum StudioArchive {
             guard let name = String(bytes: archive[(cursor + 46)..<(cursor + 46 + nameSize)], encoding: .utf8) else {
                 throw StudioError.invalid("Некорректное имя файла ZIP.")
             }
+            let directory = allowDirectoryEntries && name.hasSuffix("/") && size == 0
+                && (fileType == 0 || fileType == 0o040000)
+            let permittedName = directory ? String(name.dropLast()) : name
+            if regularFilesOnly, !directory,
+                (attributes & 0x10 != 0 || fileType != 0 && fileType != 0o100000 || name.hasSuffix("/")) {
+                throw StudioError.invalid("Недопустимый тип файла ZIP.")
+            }
             let localName = Int(archive.read16(local + 26))
             let payload = local + 30 + localName + Int(archive.read16(local + 28))
             total += size
-            guard permits(name), names.insert(name.lowercased()).inserted, total <= maximumBytes,
+            guard permits(permittedName), names.insert(permittedName.lowercased()).inserted, total <= maximumBytes,
                 local + 30 + localName <= start, payload + compressed <= start,
                 archive.read16(local + 8) == method, archive.read16(local + 6) == flags,
                 flags & 8 != 0 || (archive.read32(local + 18) == UInt32(compressed) && archive.read32(local + 22) == UInt32(size)),
@@ -124,7 +129,7 @@ public enum StudioArchive {
             let data = method == 0 ? packed : try inflate(packed, size: size)
             guard data.count == size else { throw StudioError.invalid("Некорректный размер файла ZIP.") }
             guard crc32(data) == crc else { throw StudioError.invalid("Ошибка контрольной суммы: \(name)") }
-            files.append(.init(path: name, data: data))
+            if !directory { files.append(.init(path: name, data: data)) }
             cursor = next
         }
         guard cursor == end else { throw StudioError.invalid("Повреждённый каталог ZIP.") }

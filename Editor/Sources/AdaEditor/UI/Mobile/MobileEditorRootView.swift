@@ -45,6 +45,7 @@ private struct MobilePlayFeedback {
 }
 
 private struct MobileEditorPlaySession {
+    let identity: String
     let projectID: UUID
     let runtime: EditorAdaScriptProjectRuntimeSession
     let capture: EditorProjectPreviewCapture
@@ -53,7 +54,10 @@ private struct MobileEditorPlaySession {
 struct MobileEditorRootView: View {
     @Environment(\.theme) private var theme
     @Environment(\.navigationBarControlsAxis) private var navigationBarControlsAxis
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var navigationPath: NavigationPath = NavigationPath()
+    @State private var communityGame: EditorCommunityGame?
+    @State private var communityControls = MobileCommunityControls()
     @State private var projects: [MobileEditorProject] = MobileAdaScriptProjectService.loadProjects()
     @State private var workspaceTab: MobileEditorWorkspaceTab = .build
     @State private var workspace = MobileEditorWorkspaceSession()
@@ -66,9 +70,20 @@ struct MobileEditorRootView: View {
     @State private var didPrepareVoiceLayoutQA = false
     @State private var cloudAgent: EditorCloudAgentService?
     @State private var cloudPermission: MobilePendingPermission?
+    @State private var cloudPermissionScope: CloudPermissionScope?
+
+    private struct CloudPermissionScope {
+        let projectID: UUID
+        let sessionID: String
+        let owner: String?
+    }
     @State private var cloudAdmitting = false
+    @State private var workflowActions = EditorAgentWorkflowActions()
+    @State private var nativeChatMode: EditorAgentChatMode = .build
+    @State private var usesChatGlass: Bool = !MobileEditorPlatform.prefersOpaqueControls
     @State private var sloppyRuntime = SloppyRuntimeHost()
     @State private var chatState = MobileEditorChatState()
+    @State private var hostedSessionStores: [UUID: EditorAgentSessionStore] = [:]
     @State private var agentOperation: MobileEditorAgentOperation?
     private var chatEvents: [EditorAgentEvent] {
         get { chatState.events }
@@ -125,9 +140,12 @@ struct MobileEditorRootView: View {
     private var homeContent: some View {
         MobileEditorHomeTabs(
             studio: studioNavigation,
+            playingGame: $communityGame,
+            controls: communityControls,
             showsTabBar: navigationPath.isEmpty,
             server: URL(string: EditorCloudAccount.shared.server)
         )
+        .modifier(MobileEditorChatTextScalingModifier())
         .mobileEditorSafeAreaContent(.bottom)
         .background(Color.black.ignoresSafeArea())
         .overlay {
@@ -154,7 +172,11 @@ struct MobileEditorRootView: View {
             #if os(Android)
             AndroidStudioHost.refreshInsets()
             AndroidRuntime.backRequested = {
-                if isPromptPresented {
+                if communityGame != nil {
+                    if !communityControls.back() {
+                        communityGame = nil
+                    }
+                } else if isPromptPresented {
                     isPromptPresented = false
                 } else if isVoicePresented {
                     isVoicePresented = false
@@ -213,7 +235,15 @@ struct MobileEditorRootView: View {
             if tab != .build { playPreparation.cancelPreview() }
         }
         .onDisappear { playPreparation.cancel() }
+        .onChange(of: mobileAdaIdentity) { _, identity in
+            cancelCloudTurnIfOwnerChanged()
+            if providerModels.selectedProvider == .ada, let id = activeChatProjectID {
+                chatState.selectProvider(.ada, for: id, adaIdentity: identity)
+                Task { @MainActor in await restoreHostedWorkflowChat(for: id) }
+            }
+        }
         .onChange(of: mobilePlanIdentity) { _, identity in
+            cancelCloudTurnIfOwnerChanged()
             if providerModels.selectedProvider == .chatGPTPlan, let id = activeChatProjectID {
                 chatState.selectProvider(.chatGPTPlan, for: id, planIdentity: identity)
             }
@@ -229,6 +259,7 @@ struct MobileEditorRootView: View {
                 pasteImages: pasteAgentImages,
                 isAgentRunning: isAgentRunning,
                 usesChatGPTPlan: providerModels.selectedProvider == .chatGPTPlan,
+                usesGlass: usesChatGlass,
                 pickFiles: pickAgentFiles,
                 pickPhotos: pickAgentPhotos,
                 submit: {
@@ -279,6 +310,8 @@ struct MobileEditorRootView: View {
                 capture: playSession?.projectID == project.id ? playSession?.capture : nil,
                 message: agentStatus,
                 isAgentRunning: isAgentRunning,
+                guidedPlay: mobileGuidedPlay(for: project.id),
+                workflowPresentation: mobileWorkflowPresentation(for: project.id),
                 submitFeedback: { image, markup, text in
                     try await submitGameFeedback(image: image, markup: markup, text: text, for: project.id)
                 }
@@ -307,6 +340,7 @@ struct MobileEditorRootView: View {
             }
         }
         .environment(\.theme, Theme.mobileStudio)
+        .modifier(MobileEditorChatTextScalingModifier())
     }
 
     private var studioNavigation: some View {
@@ -392,9 +426,10 @@ struct MobileEditorRootView: View {
                     chatEvents: chatEvents,
                     sessionID: chatState.sessionID(for: id),
                     a2uiPresentation: mobileA2UIPresentation(for: project),
+                    workflowPresentation: mobileWorkflowPresentation(for: id),
                     previousSession: chatState.previousSession,
                     resumePreviousSession: { Task { @MainActor in await resumePreviousSession(for: id) } },
-                    agentStatus: chatState.interfaces.persistenceError ?? agentStatus,
+                    agentStatus: chatState.interfaces.persistenceError ?? chatState.workspaceStatus,
                     agentActivityState: agentActivityState,
                     agentActivityID: agentActivityID,
                     preparePlay: { requestPlay(for: id) },
@@ -418,14 +453,24 @@ struct MobileEditorRootView: View {
                 .id(project.id)
                 .navigationBarContentExtendsIntoSideControls()
                 .navigationBarContentExtendsUnderNavigationBar()
-                .navigationTitle(project.title)
+                .navigationTitle(workspaceTab == .build ? "" : project.title)
                 .navigationTitleFont(MobileEditorFont.navigationFont(size: 18))
-                .navigationTitlePosition(.center)
+                .navigationTitlePosition(workspaceTab == .build ? .leading : .center)
+                .navigationBarLeadingItems {
+                    if workspaceTab == .build { workspaceTitle(project.title) }
+                }
                 .navigationBarTitleDisplayMode(.inline)
                 .navigationBarColor(.black)
                 .navigationBarTrailingItems {
-                    workspaceControls(for: id)
+                    if workspaceTab == .build {
+                        workspaceNavigation(for: id)
+                    } else {
+                        workspaceControls(for: id)
+                    }
                 }
+                .environment(\.navigationControlsUseGlass, usesChatGlass)
+                .environment(\.navigationOpaqueControlColor, theme.editorColors.surface)
+                .task { await observeWorkspaceMaterial() }
             } else {
                 Text(L10n.text("Project unavailable"))
                     .navigationTitle(L10n.text("Project"))
@@ -521,7 +566,8 @@ struct MobileEditorRootView: View {
                 MobileEditorSessionsScreen(
                     workspaceURL: directory,
                     provider: providerModels.selectedProvider,
-                    planIdentity: mobilePlanIdentity
+                    planIdentity: mobilePlanIdentity,
+                    adaIdentity: mobileAdaIdentity
                 ) { sessionID in
                     navigationPath.append(MobileEditorDestination.session(id, sessionID))
                 }
@@ -532,7 +578,12 @@ struct MobileEditorRootView: View {
             }
         case let .session(id, sessionID):
             if let directory = try? MobileAdaScriptProjectService.projectURL(for: id) {
-                MobileEditorSessionDetailScreen(workspaceURL: directory, sessionID: sessionID, planIdentity: mobilePlanIdentity)
+                MobileEditorSessionDetailScreen(
+                    workspaceURL: directory,
+                    sessionID: sessionID,
+                    planIdentity: mobilePlanIdentity,
+                    adaIdentity: mobileAdaIdentity
+                )
                     .navigationTitle(L10n.text("Conversation"))
                     .navigationTitleFont(MobileEditorFont.navigationFont(size: 18))
                     .navigationBarTitleDisplayMode(.inline)
@@ -588,6 +639,133 @@ struct MobileEditorRootView: View {
         }
     }
 
+    private func workspaceTitle(_ projectTitle: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if providerModels.selectedProvider == .ada, workspaceTab == .build {
+                Text(verbatim: "Ada AI")
+                    .font(MobileEditorFont.navigationFont(size: 15))
+                    .foregroundColor(theme.editorColors.text)
+                Text(verbatim: projectTitle)
+                    .font(.system(size: 12))
+                    .foregroundColor(theme.editorColors.muted)
+                    .lineLimit(1)
+            } else {
+                Text(verbatim: projectTitle)
+                    .font(MobileEditorFont.navigationFont(size: 17))
+                    .foregroundColor(theme.editorColors.text)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: navigationBarControlsAxis == .horizontal && horizontalSizeClass == .compact ? 104 : 180, alignment: .leading)
+        .accessibilityIdentifier("AdaUI.NavigationBar.Title")
+    }
+
+    @ViewBuilder
+    private func workspaceNavigation(for id: UUID) -> some View {
+        if navigationBarControlsAxis == .vertical {
+            VStack(spacing: 8) {
+                workspaceActions(for: id)
+                if runningProjectID == id, !isVoicePresented {
+                    workspaceStop
+                }
+                if !isPromptPresented, !isVoicePresented {
+                    MobileEditorLocalDestination(compact: true)
+                    Button { requestPlay(for: id) } label: {
+                        EditorUIDesignerSymbol(code: "\u{E037}", size: 20)
+                    }
+                    .buttonStyle(MobileEditorGlassControlStyle())
+                    .accessibilityLabel(L10n.tr("Play"))
+                    .accessibilityIdentifier("AdaEditor.Mobile.WorkspacePlay")
+                }
+            }
+        } else if (!isPromptPresented && !isVoicePresented) || (runningProjectID == id && !isVoicePresented) {
+            EditorAgentComposerSurface(cornerRadius: 28, horizontalInset: 2, topInset: 0, bottomInset: 0, usesGlass: usesChatGlass) {
+                HStack(spacing: 3) {
+                    if runningProjectID == id, !isVoicePresented {
+                        workspaceStop
+                    } else if providerModels.selectedProvider == .ada, workspaceTab == .build {
+                        workspaceMode
+                    }
+                    if !isPromptPresented, !isVoicePresented {
+                        workspaceActions(for: id)
+                    }
+                }
+            }
+        }
+    }
+
+    private var workspaceMode: some View {
+        DropDown(
+            selection: Binding(
+                get: { nativeChatMode.rawValue },
+                set: { if let mode = EditorAgentChatMode(rawValue: $0) { nativeChatMode = mode } }
+            ),
+            options: [
+                .init(label: L10n.tr("Build"), value: EditorAgentChatMode.build.rawValue),
+                .init(label: L10n.tr("Plan"), value: EditorAgentChatMode.plan.rawValue)
+            ],
+            identifier: "AdaEditor.Mobile.ChatMode"
+        ) {
+            HStack(spacing: 1) {
+                Text(L10n.tr(nativeChatMode.title)).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                EditorUIDesignerSymbol(code: "\u{E5CF}", size: 12)
+            }
+            .foregroundColor(theme.editorColors.text)
+        }
+        .buttonStyle(MobileEditorGlassControlStyle())
+        .accessibilityLabel(L10n.tr("Change Ada AI chat mode"))
+        .disabled(isAgentRunning)
+    }
+
+    private var workspaceStop: some View {
+        Button { agentOperation?.cancel() } label: {
+            EditorUIDesignerSymbol(code: "\u{E047}", size: 19)
+        }
+        .buttonStyle(MobileEditorGlassControlStyle())
+        .accessibilityLabel(L10n.tr("Stop"))
+        .accessibilityIdentifier("AdaEditor.Mobile.StopAgent")
+    }
+
+    private func workspaceActions(for id: UUID) -> some View {
+        var items = [
+            ContextMenuCommand(title: L10n.tr("Project settings")) {
+                navigationPath.append(MobileEditorDestination.projectSettings(id))
+            },
+            ContextMenuCommand(title: L10n.tr("AI credits")) {
+                navigationPath.append(MobileEditorDestination.settings)
+            },
+            ContextMenuCommand(title: L10n.tr("Expand composer")) { isPromptPresented = true },
+            ContextMenuCommand(title: L10n.tr("Voice")) { isVoicePresented = true }
+        ]
+        if navigationBarControlsAxis != .vertical {
+            items.append(ContextMenuCommand(title: L10n.tr("Run Destination"), submenu: [
+                ContextMenuCommand(title: L10n.tr("This device"), isSelected: true) {}
+            ]))
+        }
+        if navigationBarControlsAxis == .vertical, providerModels.selectedProvider == .ada {
+            for mode in [EditorAgentChatMode.build, .plan] {
+                items.append(ContextMenuCommand(title: L10n.tr(mode.title), isSelected: nativeChatMode == mode, isEnabled: !isAgentRunning) {
+                    nativeChatMode = mode
+                })
+            }
+        }
+        return ContextMenuButton(items: items) {
+            EditorUIDesignerSymbol(code: "\u{E5D4}", size: 20)
+        }
+        .buttonStyle(MobileEditorGlassControlStyle())
+        .accessibilityLabel(L10n.tr("Chat actions"))
+        .accessibilityIdentifier("AdaEditor.Mobile.WorkspaceSettings")
+    }
+
+    private func observeWorkspaceMaterial() async {
+        usesChatGlass = !MobileEditorPlatform.prefersOpaqueControls
+        #if os(iOS)
+        for await _ in NotificationCenter.default.notifications(named: UIAccessibility.reduceTransparencyStatusDidChangeNotification).map({ _ in true }) {
+            usesChatGlass = !MobileEditorPlatform.prefersOpaqueControls
+        }
+        #endif
+    }
+
     private func inlineComposer(for id: UUID) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if providerModels.selectedProvider == .chatGPTPlan {
@@ -597,6 +775,7 @@ struct MobileEditorRootView: View {
                 text: promptDraft.binding,
                 attachmentURLs: pendingPromptAttachments,
                 isWorking: isAgentRunning,
+                usesGlass: usesChatGlass,
                 removeAttachment: { url in pendingPromptAttachments.removeAll { $0 == url } },
                 pasteImages: pasteAgentImages,
                 addAttachment: {
@@ -676,13 +855,18 @@ struct MobileEditorRootView: View {
             chatState.open(project.id)
             if providerModels.selectedProvider == .chatGPTPlan {
                 chatState.selectProvider(.chatGPTPlan, for: project.id, planIdentity: mobilePlanIdentity)
+            } else if providerModels.selectedProvider == .ada {
+                chatState.selectProvider(.ada, for: project.id, adaIdentity: mobileAdaIdentity)
             }
             playSession?.capture.stop()
             playSession = nil
             prepareMobileA2UI(for: project.id)
             navigationPath.append(MobileEditorDestination.workspace(project.id))
         }
-        Task { @MainActor in await findPreviousSession(for: project.id) }
+        Task { @MainActor in
+            if providerModels.selectedProvider == .ada { await restoreHostedWorkflowChat(for: project.id) }
+            await findPreviousSession(for: project.id)
+        }
     }
 
     private func requestPlay(for id: UUID, presentsFullscreen: Bool = true) {
@@ -692,11 +876,14 @@ struct MobileEditorRootView: View {
     }
 
     @discardableResult
-    private func preparePlay(for id: UUID, presentsFullscreen: Bool = true) async -> Bool {
+    private func preparePlay(
+        for id: UUID, presentsFullscreen: Bool = true, guidedCheck: (@MainActor () -> Bool)? = nil
+    ) async -> Bool {
         let session = workspace
         func isCurrent() -> Bool {
             !Task.isCancelled && activeChatProjectID == id && workspace === session && isWorkspaceVisible(id)
                 && (presentsFullscreen || workspaceTab == .build) && MobileEditorPlatform.isForeground
+                && (guidedCheck?() ?? true)
         }
         guard isCurrent() else {
             return false
@@ -708,7 +895,9 @@ struct MobileEditorRootView: View {
         guard let project = projects.first(where: { $0.id == id }) else {
             return false
         }
-        guard workspace.saveIfNeeded() else {
+        if guidedCheck != nil {
+            guard workspace.matchesPlaySource(workspace.workbench?.activeSceneDocument) else { return false }
+        } else if !workspace.saveIfNeeded() {
             workspace.showsGame = false
             workspaceTab = .scene
             return false
@@ -726,7 +915,8 @@ struct MobileEditorRootView: View {
             let runtime = try EditorAdaScriptProjectRuntimeSession(artifact: artifact, previewCapture: capture, mobileControls: true)
             playSession?.capture.stop()
             withTransaction(Transaction()) {
-                playSession = MobileEditorPlaySession(projectID: id, runtime: runtime, capture: capture)
+                chatState.setPlayError(nil, for: id)
+                playSession = MobileEditorPlaySession(identity: EditorAgentManualPlay.started(), projectID: id, runtime: runtime, capture: capture)
                 workspace.showsGame = !presentsFullscreen
                 if presentsFullscreen {
                     presentedPlayProject = project
@@ -744,7 +934,7 @@ struct MobileEditorRootView: View {
                 playSession = nil
                 workspace.showsGame = false
                 workspaceTab = .build
-                agentStatus = error.localizedDescription
+                chatState.setPlayError(error.localizedDescription, for: id)
             }
             return false
         }
@@ -770,6 +960,14 @@ struct MobileEditorRootView: View {
         presentedPlayProject = nil
     }
 
+    private func cancelCloudTurnIfOwnerChanged() {
+        guard let scope = cloudPermissionScope, scope.owner != mobileAgentIdentity else {
+            return
+        }
+        cloudPermission = nil
+        agentOperation?.cancel()
+    }
+
     private func resolveCloudPermission(_ pending: MobilePendingPermission, choice: String) {
         guard pending.owner == conversationID, cloudPermission?.request.id == pending.request.id,
               cloudPermission?.owner == pending.owner, let service = cloudAgent else {
@@ -777,14 +975,19 @@ struct MobileEditorRootView: View {
         }
         chatState.resolvePermission(pending.request.id, choice: choice, for: pending.owner.project, sessionID: pending.owner.session)
         cloudPermission = nil
-        Task { await service.resolvePermission(requestID: pending.request.id, optionID: choice) }
+        let matches = cloudPermissionScope?.owner == mobileAgentIdentity
+            && cloudPermissionScope?.sessionID == pending.owner.session
+            && cloudPermissionScope?.projectID == pending.owner.project
+        Task { await service.resolvePermission(requestID: pending.request.id, optionID: matches ? choice : nil) }
     }
 
     private func submitPrompt(
         for id: UUID,
         a2uiSubmission: EditorAgentA2UISubmission? = nil,
         cloudAdmitted: EditorCloudAIConnection? = nil,
-        feedback: MobilePlayFeedback? = nil
+        feedback: MobilePlayFeedback? = nil,
+        workflowTurn: EditorAgentWorkflowTurn? = nil,
+        admittedMode: EditorAgentChatMode? = nil
     ) {
         var started = false
         var deferredAdmission = false
@@ -796,8 +999,14 @@ struct MobileEditorRootView: View {
                 )
             }
         }
-        let value = feedback?.text ?? a2uiSubmission?.summary ?? promptDraft.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let attachments = feedback.map { [$0.image] } ?? (a2uiSubmission == nil ? pendingPromptAttachments : [])
+        defer {
+            if !started, !deferredAdmission, let workflowTurn {
+                interruptWorkflowTurn(workflowTurn, for: id)
+            }
+        }
+        let fromComposer = a2uiSubmission == nil && workflowTurn == nil && feedback == nil
+        let value = feedback?.text ?? workflowTurn?.modelPrompt ?? a2uiSubmission?.summary ?? promptDraft.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let attachments = feedback.map { [$0.image] } ?? (fromComposer ? pendingPromptAttachments : [])
         guard activeChatProjectID == id, !value.isEmpty || !attachments.isEmpty, !isAgentRunning,
             let index = projects.firstIndex(where: { $0.id == id })
         else {
@@ -806,7 +1015,9 @@ struct MobileEditorRootView: View {
         let credentials =
             MobileSloppyCredentialStore.load() ?? MobileSloppyCredentials(model: MobileEditorProviderModelStore.cloudModel.id, provider: .ada)
         let codexCredentials = MobileCodexCredentialStore.load()
+        let requestedMode = workflowTurn?.mode ?? admittedMode ?? (feedback == nil ? nativeChatMode : .build)
         let usesPlan = credentials.provider == .chatGPTPlan
+        if workflowTurn != nil, credentials.provider != .ada { return }
         let usesCloud = credentials.provider?.usesCloudTransport == true
         let usesCodex = credentials.provider.map { $0 == .codex } ?? (codexCredentials != nil)
         guard usesCloud || (usesCodex ? codexCredentials != nil : !credentials.apiKey.isEmpty),
@@ -828,7 +1039,8 @@ struct MobileEditorRootView: View {
             }
             cloudAdmitting = true
             deferredAdmission = true
-            admitCloudPrompt(for: id, credentials: credentials, usesPlan: usesPlan, a2uiSubmission: a2uiSubmission)
+            admitCloudPrompt(for: id, credentials: credentials, usesPlan: usesPlan,
+                             a2uiSubmission: a2uiSubmission, workflowTurn: workflowTurn, requestedMode: requestedMode)
             return
         }
         let workspaceURL: URL
@@ -862,17 +1074,29 @@ struct MobileEditorRootView: View {
         } else {
             outgoingPrompt = value + "\n\nAttached files in the project:\n" + attachmentPaths.map { "- \($0)" }.joined(separator: "\n")
         }
-        let previousSessionID = chatState.sessionID(for: id)
-        chatState.selectProvider(credentials.provider ?? (usesCodex ? .codex : .api), for: id, planIdentity: planIdentity)
-        if let a2uiSubmission, usesPlan, previousSessionID != chatState.sessionID(for: id) {
-            chatState.interfaces.controller.sessions[previousSessionID]?.rejectSubmission(
-                "Reconnect the original agent and project before submitting.",
-                surfaceID: a2uiSubmission.surfaceID
+        chatState.selectProvider(
+            credentials.provider ?? (usesCodex ? .codex : .api),
+            for: id,
+            planIdentity: planIdentity,
+            adaIdentity: credentials.provider == .ada ? mobileAdaIdentity : nil
+        )
+        let currentSession = chatState.sessionID(for: id)
+        if let a2uiSubmission, a2uiSubmission.sessionID != currentSession {
+            chatState.interfaces.controller.sessions[a2uiSubmission.sessionID]?.rejectSubmission(
+                "Reconnect the original agent and project before submitting.", surfaceID: a2uiSubmission.surfaceID
             )
             return
         }
+        if let workflowTurn {
+            guard workflowTurn.record.belongs(to: workspaceURL, session: currentSession, agent: mobileAgentIdentity),
+                let current = chatState.events(for: id).last(where: { $0.workflow?.proposal.kind == .goal })?.workflow,
+                current.id == workflowTurn.recordID, current.revision == workflowTurn.record.revision,
+                workflowTurn.mode != .build || (current.status == .running && current.matchesSavedProject(workspaceURL))
+            else { return }
+        }
+        let visiblePrompt = workflowTurn?.summary ?? outgoingPrompt
         var updated = projects
-        updated[index].prompt = value
+        if workflowTurn == nil { updated[index].prompt = value }
         do {
             try MobileEditorWorkspaceSession.stageAttachments(attachments, paths: attachmentPaths, in: workspaceURL) {
                 try MobileAdaScriptProjectService.saveProjects(updated)
@@ -882,7 +1106,7 @@ struct MobileEditorRootView: View {
             agentStatus = error.localizedDescription
             return
         }
-        if a2uiSubmission == nil, feedback == nil {
+        if fromComposer {
             promptDraft.text = ""
             pendingPromptAttachments = []
         }
@@ -891,7 +1115,7 @@ struct MobileEditorRootView: View {
                 kind: .message,
                 message: EditorAgentMessage(
                     role: .user,
-                    segments: [EditorAgentMessageSegment(kind: .text, text: outgoingPrompt)]
+                    segments: [EditorAgentMessageSegment(kind: .text, text: visiblePrompt)]
                 )
             )
         )
@@ -946,12 +1170,15 @@ struct MobileEditorRootView: View {
                                 ]
                             )
                         }
+                        let startingWorkspace = workspace
+                        chatState.setPlayError(nil, for: id)
                         guard await preparePlay(for: id) else {
                             try Task.checkCancellation()
+                            guard conversationID == owner, workspace === startingWorkspace else { throw CancellationError() }
                             throw NSError(
                                 domain: "AdaEditor.MobilePlay",
                                 code: 1,
-                                userInfo: [NSLocalizedDescriptionKey: workspace.problem ?? agentStatus ?? "Play could not start."]
+                                userInfo: [NSLocalizedDescriptionKey: chatState.playError(for: id) ?? startingWorkspace.problem ?? "Play could not start."]
                             )
                         }
                     },
@@ -998,26 +1225,34 @@ struct MobileEditorRootView: View {
                         }
                     )
                     cloudAgent = service
+                    cloudPermissionScope = .init(projectID: id, sessionID: sessionID, owner: turnIdentity)
                     let project = try ProjectSystem.loadProject(at: workspaceURL)
                     let request = EditorAgentRunRequest(
                         project: project,
                         projectURL: workspaceURL,
                         session: .init(id: sessionID, events: chatState.events(for: id)),
-                        mode: .build,
+                        mode: !usesPlan ? requestedMode : .build,
                         prompt: MobileEditorAgentContext.prompt(
                             runSettings.prompt(outgoingPrompt),
-                            visiblePrompt: outgoingPrompt,
+                            visiblePrompt: visiblePrompt,
                             a2uiAction: a2uiSubmission?.event
                         ),
                         attachments: [],
                         sceneContext: nil,
                         codeSelection: nil,
                         skills: [],
-                        a2uiEnabled: true
+                        a2uiEnabled: true,
+                        workflowOwnerIdentity: turnIdentity,
+                        workflowGoalID: workflowTurn?.mode == .build ? workflowTurn?.recordID : nil,
+                        workflowsEnabled: !usesPlan
                     )
                     _ = try await service.send(
                         request,
                         onEvent: { event in
+                            if let permission = event.permission, await MainActor.run(body: { mobileAgentIdentity != turnIdentity }) {
+                                await service.resolvePermission(requestID: permission.id, optionID: nil)
+                                return
+                            }
                             await MainActor.run {
                                 chatState.record(event, for: id)
                                 if let permission = event.permission {
@@ -1037,6 +1272,7 @@ struct MobileEditorRootView: View {
                         }
                     )
                     try Task.checkCancellation()
+                    if !usesPlan, requestedMode == .plan { return .init(succeeded: true, detail: "Done") }
                     let validation = await toolService.validatePrototype()
                     return .init(succeeded: validation.ok, detail: validation.ok ? "Done" : validation.payload)
                 }
@@ -1159,7 +1395,9 @@ struct MobileEditorRootView: View {
                     workspace.refreshAfterAgentEdit()
                 }
                 if usesCloud {
-                    await finishCloudTurn(owner: owner, workspaceURL: workspaceURL, prompt: value, identity: turnIdentity)
+                    finishMobileWorkflow(workflowTurn, for: id, project: workspaceURL, session: sessionID, state: state, detail: detail)
+                    cloudPermissionScope = nil
+                    await finishCloudTurn(owner: owner, workspaceURL: workspaceURL, prompt: visiblePrompt, identity: turnIdentity)
                 } else {
                     await loadChat(for: id, sessionID: sessionID)
                 }
@@ -1168,6 +1406,8 @@ struct MobileEditorRootView: View {
                 }
                 if usesPlan, mobilePlanIdentity != planIdentity {
                     chatState.selectProvider(.chatGPTPlan, for: id, planIdentity: mobilePlanIdentity)
+                } else if credentials.provider == .ada, mobileAdaIdentity != turnIdentity {
+                    chatState.selectProvider(.ada, for: id, adaIdentity: mobileAdaIdentity)
                 }
             }
         )
@@ -1185,7 +1425,7 @@ struct MobileEditorRootView: View {
         do {
             var session = EditorAgentSession(id: owner.session, title: String(prompt.prefix(80)), events: chatState.events(for: owner.project))
             session.agentTargetIdentity = identity
-            try await EditorAgentSessionStore(projectURL: workspaceURL).saveSession(session, makeActive: true)
+            try await hostedSessionStore(for: owner.project, root: workspaceURL).saveSession(session, makeActive: true)
         } catch {
             if chatState.sessionID(for: owner.project) == owner.session {
                 chatState.setStatus(error.localizedDescription, for: owner.project)
@@ -1193,11 +1433,44 @@ struct MobileEditorRootView: View {
         }
     }
 
+
+    private func finishMobileWorkflow(
+        _ turn: EditorAgentWorkflowTurn?,
+        for id: UUID,
+        project: URL,
+        session: String,
+        state: EditorOperationActivity.State,
+        detail: String
+    ) {
+        guard let turn, turn.mode == .build, chatState.sessionID(for: id) == session,
+            var record = chatState.events(for: id).first(where: { $0.id == turn.recordID })?.workflow
+        else {
+            return
+        }
+
+        let savedRevision = EditorAgentWorkflowRecord.savedRevision(project)
+        switch state {
+        case .completed:
+            let changed = savedRevision != nil && savedRevision != record.revision
+            record.status = changed ? .completed : .blocked
+            record.error = changed ? nil : "The build outcome needs verification. Review Ada’s reply and resume the plan."
+        case .cancelled, .interrupted:
+            record.status = .interrupted
+        default:
+            record.status = .blocked
+            record.error = detail
+        }
+        record.revision = savedRevision
+        chatState.record(.init(id: record.id, kind: .workflow, workflow: record), for: id)
+    }
+
     private func admitCloudPrompt(
         for id: UUID,
         credentials: MobileSloppyCredentials,
         usesPlan: Bool,
-        a2uiSubmission: EditorAgentA2UISubmission?
+        a2uiSubmission: EditorAgentA2UISubmission?,
+        workflowTurn: EditorAgentWorkflowTurn?,
+        requestedMode: EditorAgentChatMode
     ) {
         let draft = promptDraft.text
         let attachments = pendingPromptAttachments
@@ -1208,6 +1481,7 @@ struct MobileEditorRootView: View {
             var continued = false
             defer {
                 cloudAdmitting = false
+                if !continued, let workflowTurn { interruptWorkflowTurn(workflowTurn, for: id) }
                 if !continued, let a2uiSubmission {
                     chatState.interfaces.controller.sessions[a2uiSubmission.sessionID]?.rejectSubmission(
                         "The agent could not start. Check its connection settings.",
@@ -1231,13 +1505,14 @@ struct MobileEditorRootView: View {
                     )
                 guard EditorCloudAccount.shared.accountID == cloudOwner, EditorCloudAccount.shared.server == cloudServer,
                     conversationID == owner, activeChatProjectID == id, !isAgentRunning,
-                    a2uiSubmission != nil || (promptDraft.text == draft && pendingPromptAttachments == attachments),
+                    a2uiSubmission != nil || workflowTurn != nil || (promptDraft.text == draft && pendingPromptAttachments == attachments),
                     selection.provider == credentials.provider, selection.model == credentials.model
                 else {
                     return
                 }
                 continued = true
-                submitPrompt(for: id, a2uiSubmission: a2uiSubmission, cloudAdmitted: transport)
+                submitPrompt(for: id, a2uiSubmission: a2uiSubmission, cloudAdmitted: transport,
+                             workflowTurn: workflowTurn, admittedMode: requestedMode)
             } catch {
                 guard conversationID == owner, providerModels.selectedProvider == credentials.provider,
                     EditorCloudAccount.shared.accountID == cloudOwner, EditorCloudAccount.shared.server == cloudServer
@@ -1267,7 +1542,7 @@ struct MobileEditorRootView: View {
             if credentials.provider == .chatGPTPlan {
                 return mobilePlanIdentity
             }
-            return "ada-cloud:" + EditorCloudAccount.shared.server + ":" + (EditorCloudAccount.shared.accountID ?? "signedout")
+            return mobileAdaIdentity
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
@@ -1276,6 +1551,124 @@ struct MobileEditorRootView: View {
         }
         let account = MobileCodexCredentialStore.load()?.accountID ?? ""
         return EditorAgentSceneToolService.revision(for: value + account)
+    }
+
+    private var mobileAdaIdentity: String {
+        let account = EditorCloudAccount.shared
+        return ["ada-cloud", account.server, account.accountID ?? "signedout"].joined(separator: ":")
+    }
+
+    private func restoreHostedWorkflowChat(for id: UUID) async {
+        guard providerModels.selectedProvider == .ada else { return }
+        let identity = mobileAdaIdentity
+        chatState.selectProvider(.ada, for: id, adaIdentity: identity)
+        let expected = chatState.sessionID(for: id)
+        do {
+            let directory = try MobileAdaScriptProjectService.projectURL(for: id)
+            let store = hostedSessionStore(for: id, root: directory)
+            for summary in try await store.listSessions() where MobileAgentProvider.ada.ownsSession(summary.id) {
+                let saved = try await store.loadSession(id: summary.id)
+                guard activeChatProjectID == id, mobileAgentIdentity == identity, chatState.sessionID(for: id) == expected else {
+                    return
+                }
+                if saved.agentTargetIdentity == identity {
+                    chatState.restoreHosted(saved, for: id, replacing: expected)
+                    prepareMobileA2UI(for: id)
+                    return
+                }
+            }
+        } catch {
+            if activeChatProjectID == id { agentStatus = error.localizedDescription }
+        }
+    }
+
+    private func mobileGuidedPlay(for id: UUID) -> EditorAgentWorkflowRecord? {
+        guard activeChatProjectID == id, let playSession, playSession.projectID == id,
+            let root = try? MobileAdaScriptProjectService.projectURL(for: id)
+        else { return nil }
+        let session = chatState.sessionID(for: id)
+        let identity = mobileAgentIdentity
+        return chatState.events(for: id).reversed().compactMap(\.workflow).first {
+            $0.status == .running && $0.manualPlayActive == true
+                && workflowActions.ownsPlay($0.id, identity: playSession.identity)
+                && $0.belongs(to: root, session: session, agent: identity)
+        }
+    }
+
+    private func mobileWorkflowPresentation(for id: UUID) -> EditorAgentWorkflowPresentation? {
+        guard providerModels.selectedProvider == .ada, let root = try? MobileAdaScriptProjectService.projectURL(for: id) else {
+            return nil
+        }
+        let session = chatState.sessionID(for: id)
+        let owner = mobileAgentIdentity
+        return .init(compact: true, isEnabled: !isAgentRunning && !cloudAdmitting, canRunScenario: false) { recordID, action in
+            @MainActor func current(_ key: String) -> EditorAgentWorkflowRecord? {
+                chatState.workflow(key, for: id, session: session, owner: owner)
+            }
+            let host = EditorAgentWorkflowHost(
+                project: root, sessionID: session, agentIdentity: owner, current: current,
+                replace: { record in
+                    guard current(record.id) != nil else { return }
+                    recordMobileWorkflow(record, for: id, root: root)
+                },
+                isAvailable: { !isAgentRunning && !cloudAdmitting && activeChatProjectID == id && mobileAgentIdentity == owner },
+                send: { record, text, mode in
+                    submitPrompt(for: id, workflowTurn: .init(recordID: record.id, prompt: text, mode: mode, record: record))
+                },
+                preparePlay: { key in
+                    guard let pending = current(key) else { throw EditorAgentWorkflowActions.Failure.stale }
+                    let launched = await preparePlay(for: id, guidedCheck: {
+                        guard !isAgentRunning, !cloudAdmitting, mobileAgentIdentity == owner,
+                            let latest = current(key), latest.status == .running, latest.revision == pending.revision
+                        else { return false }
+                        return pending.matchesSavedProject(root)
+                    })
+                    guard launched, playSession?.projectID == id else { throw EditorAgentWorkflowActions.Failure.stale }
+                },
+                currentPlayIdentity: {
+                    guard presentedPlayProject?.id == id, let session = playSession, session.projectID == id else { return nil }
+                    return session.identity
+                }
+            )
+            workflowActions.perform(action, id: recordID, host: host)
+        }
+    }
+
+    private func interruptWorkflowTurn(_ turn: EditorAgentWorkflowTurn, for id: UUID) {
+        let session = chatState.sessionID(for: id)
+        let owner = mobileAgentIdentity
+        guard turn.mode == .build, let root = try? MobileAdaScriptProjectService.projectURL(for: id),
+            var record = chatState.events(for: id).first(where: { $0.id == turn.recordID })?.workflow,
+            record.status == .running, record.belongs(to: root, session: session, agent: owner)
+        else { return }
+        record.status = .interrupted
+        recordMobileWorkflow(record, for: id, root: root)
+    }
+
+    private func recordMobileWorkflow(_ record: EditorAgentWorkflowRecord, for id: UUID, root: URL) {
+        let current = chatState.events(for: id).first(where: { $0.id == record.id })?.workflow
+        var updated = record
+        updated.updateSequence = (current?.updateSequence ?? 0) &+ 1
+        let event = EditorAgentEvent(id: record.id, kind: .workflow, workflow: updated)
+        chatState.record(event, for: id)
+        guard record.activeAsset == nil else { return }
+        let store = hostedSessionStore(for: id, root: root)
+        Task { @MainActor in
+            do {
+                try await store.upsertWorkflow(event, in: record.sessionID, owner: record.agentIdentity)
+            } catch {
+                if activeChatProjectID == id, chatState.sessionID(for: id) == record.sessionID {
+                    agentStatus = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func hostedSessionStore(for id: UUID, root: URL) -> EditorAgentSessionStore {
+        if let store = hostedSessionStores[id] { return store }
+        let store = EditorAgentSessionStore(projectURL: root)
+        hostedSessionStores[id] = store
+        return store
     }
 
     private func prepareMobileA2UI(for id: UUID) {
@@ -1383,9 +1776,10 @@ struct MobileEditorRootView: View {
         do {
             let directory = try MobileAdaScriptProjectService.projectURL(for: id)
             let planIdentity = mobilePlanIdentity
-            let previous = try await MobileEditorSessionStore(workspaceURL: directory, planIdentity: planIdentity).list()
+            let adaIdentity = mobileAdaIdentity
+            let previous = try await MobileEditorSessionStore(workspaceURL: directory, planIdentity: planIdentity, adaIdentity: adaIdentity).list()
                 .first { $0.id != sessionID && $0.messageCount > 0 && providerModels.selectedProvider.ownsSession($0.id) }
-            guard mobilePlanIdentity == planIdentity else {
+            guard mobilePlanIdentity == planIdentity, mobileAdaIdentity == adaIdentity else {
                 return
             }
             chatState.setPreviousSession(previous.map { .init(id: $0.id, title: $0.title) }, for: id, sessionID: sessionID)
@@ -1404,9 +1798,10 @@ struct MobileEditorRootView: View {
         do {
             let directory = try MobileAdaScriptProjectService.projectURL(for: id)
             let planIdentity = mobilePlanIdentity
-            let events = try await MobileEditorSessionStore(workspaceURL: directory, planIdentity: planIdentity).events(id: previous.id)
-            guard activeChatProjectID == id, mobilePlanIdentity == planIdentity,
-                chatState.resumePreviousSession(for: id, expectedSessionID: sessionID, events: events, planIdentity: planIdentity)
+            let adaIdentity = mobileAdaIdentity
+            let events = try await MobileEditorSessionStore(workspaceURL: directory, planIdentity: planIdentity, adaIdentity: adaIdentity).events(id: previous.id)
+            guard activeChatProjectID == id, mobilePlanIdentity == planIdentity, mobileAdaIdentity == adaIdentity,
+                chatState.resumePreviousSession(for: id, expectedSessionID: sessionID, events: events, planIdentity: planIdentity, adaIdentity: adaIdentity)
             else {
                 return
             }

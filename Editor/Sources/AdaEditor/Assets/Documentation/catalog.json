@@ -1065,13 +1065,34 @@
       },
       {
         "kind": "heading",
+        "text": "Mobile Studio",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Edit a game on your phone\n• Ada Studio Mobile for Android",
+        "level": 0,
+        "links": [
+          {
+            "title": "Edit a game on your phone",
+            "destination": "MobileWorkspace"
+          },
+          {
+            "title": "Ada Studio Mobile for Android",
+            "destination": "https://docs.adaengine.org/adaengine/studioandroidmobile/"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
         "text": "Agents and automation",
         "level": 3,
         "links": []
       },
       {
         "kind": "text",
-        "text": "• Agent Interface\n• Agent catalog\n• Genre skills for game-building agents\n• AI-assisted 3D work in Ada Studio\n• Game interfaces built by the Studio agent\n• Game development workflows in Ada Studio\n• AI-assisted pixel art in Ada Studio\n• Edit a game on your phone\n• Mobile agent feedback and reference tools\n• Mobile Studio agent settings\n• Ada AI in Cloud Pro\n• Interactive agent UI",
+        "text": "• Agent Interface\n• Agent catalog\n• Genre skills for game-building agents\n• AI-assisted 3D work in Ada Studio\n• Game interfaces built by the Studio agent\n• Game development workflows in Ada Studio\n• AI-assisted pixel art in Ada Studio\n• Mobile agent feedback and reference tools\n• Mobile Studio agent settings\n• Ada AI in Cloud Pro\n• Interactive agent UI",
         "level": 0,
         "links": [
           {
@@ -1103,10 +1124,6 @@
             "destination": "AgentPixelArt"
           },
           {
-            "title": "Edit a game on your phone",
-            "destination": "MobileWorkspace"
-          },
-          {
             "title": "Mobile agent feedback and reference tools",
             "destination": "MobileAgentTools"
           },
@@ -1132,7 +1149,7 @@
       },
       {
         "kind": "text",
-        "text": "• Build & Export settings\n• Native runtime extensions\n• Android export and run\n• Ada Studio Mobile for Android\n• Community publishing\n• Ada Studio VR",
+        "text": "• Build & Export settings\n• Native runtime extensions\n• Android export and run\n• Community publishing\n• Ada Studio VR",
         "level": 0,
         "links": [
           {
@@ -1146,10 +1163,6 @@
           {
             "title": "Android export and run",
             "destination": "https://docs.adaengine.org/adaengine/studioandroid/"
-          },
-          {
-            "title": "Ada Studio Mobile for Android",
-            "destination": "https://docs.adaengine.org/adaengine/studioandroidmobile/"
           },
           {
             "title": "Community publishing",
@@ -4617,6 +4630,35 @@
       },
       {
         "kind": "heading",
+        "text": "Play a Community game",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "With an empty project library, tap **New game** below or beside the blue play cube to create a project.\nTo play someone else's game, switch to **Community**. If the catalog is empty, tap **Refresh** next to the blue planet.\nIf a search has no matches, use **Clear search** to restore the list.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Choose a native game, open its detail page and tap **Play**. Studio checks the release and its files.\n   The loading screen shows the cover in the center and a blurred copy in the background.\n   Games without a cover use a dark background and a placeholder.\n   The download bar counts only the bytes needed for missing or damaged files. Tap **Cancel** to\n   return to the game page. If a download fails, check your connection and tap **Try again**.\n2\\. Tap the floating Ada button to open the game menu. **Settings** lets you move the button\n   to the other side and switch sound off when the game has its own audio output.\n   These settings last until you leave the game.\n3\\. **Resume** continues a solo game at the same point. **Restart** reloads the game.\n   In a connected room, the other players keep playing while the menu is open and Restart is unavailable.\n4\\. Choose **Leave game**, then **Play** on the same page. Studio still checks the release online.\n   When all cached files are valid, the game can start without showing a download bar.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Games marked **Play in browser** open outside Studio. For Android Back behavior, see\nAda Studio Mobile for Android.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Ada Studio Mobile for Android",
+            "destination": "https://docs.adaengine.org/adaengine/studioandroidmobile/"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
         "text": "Move an object and check the result",
         "level": 2,
         "links": []
@@ -4670,6 +4712,12 @@
     "section": "Editor",
     "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioMobileAgentTools.md",
     "blocks": [
+      {
+        "kind": "text",
+        "text": "To try the full loop, open a blank game and ask the agent to create a character\nthat jumps on tap or Space. Expand **Actions** to inspect the tool results.\nCheck that the scene and script appear in the changed files. Ask the agent\nto compare the character's height before and after a simulated Space press,\nthen open **Play** and tap the game yourself. If only Space works, check that\nthe same input action includes a touch binding.",
+        "level": 0,
+        "links": []
+      },
       {
         "kind": "text",
         "text": "Mobile Studio hosts SloppyRuntime in process. The host advertises editor-owned tool schemas to both API and Codex providers and dispatches them on the UI actor against the current project. These operations use the embedded Gravity language core; iOS does not need to launch `gravity-lsp` or a compiler subprocess.",
@@ -4735,6 +4783,47 @@
         "text": "Debug Simulator builds accept `--mobile-agent-tools-smoke`. This runs the real portable executor and mobile bridge against an isolated temporary project, prints a `MOBILE_AGENT_SMOKE_REPORT` JSON record, and removes the fixture. It checks provider schemas, offline references, compilation, keyboard simulation, output and rejection of broken sources without using credentials.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Chat on touch devices",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Projects with a valid entry scene open in **Scene**. Tap the sparkle icon for\n**Ada AI**. The other controls open **Files**, return to **Scene**, or start\n**Play**. On a wide screen the scene and conversation can share the workspace.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In the built-in Ada AI chat, switch between **Build** and **Plan** in the\nheader or the actions menu. Type a message and tap **Send**. Use the plus\nbutton to attach a file. To send a pasted image, first choose a provider\nand model that support image input. The actions menu opens the full\ncomposer, voice input, AI credits and project settings.\nThe controls and message list reserve separate space around the keyboard. On iOS,\nReduce Transparency replaces the glass on the controls with solid Studio surfaces.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Guided Play in Ada AI chat",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In a project conversation on iPhone, iPad, or Android, ask Ada for observable\nchecks, such as “Does restarting reset the score?” Choose **Play myself** on\nthe checklist and wait for Studio to build the saved project. If the project\nchanged since Ada proposed the checks, ask for a new checklist. After the\ngame opens in the regular Play screen, open or hide the\nchecklist as needed. Use **Works**, **Issue**, or **Unchecked** for each item\nand choose **Record playtest** to save your observations in the conversation.\nYou can close Play and continue recording from the same chat. A bounded automated\nscenario with runtime assertions is available in supported desktop AdaScript projects.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The same chat also supports a review-only **Plan** mode, interactive A2UI forms,\nand selection and confirmed import of Store packs. See\nAgent Interface for the full workflow.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Agent Interface",
+            "destination": "AgentInterface"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -5799,6 +5888,57 @@
       },
       {
         "kind": "heading",
+        "text": "Design and test a change with Ada AI",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open the same AdaScript test project on desktop or in Mobile Studio and select\n**Ada AI**. The bundled `side-scroller-3d` example is a starting point. Use a copy\nof the project so you can test both setups independently.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On phones, tap the sparkle icon to open the conversation from **Scene**.\nTap a changed file in the conversation to inspect it. A scene file opens in\nthe scene editor. Return to **Ada AI** to continue reviewing the goal.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If a test fails to start, check the message above the composer. For example,\n`Game.ada:1:73` points to line 1, column 73 of the script. Open the file, fix\nthe expression and tap **Play** again. A successful launch clears that error.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Choose **Plan** and ask “Help me add a checkpoint to the first level. Interview me\n   about what happens when I reach it, then show a plan and wait.” Fill out the\n   interactive form in the reply and submit it. The draft stays in the composer.\n2\\. Review the goal and its steps. Open **Plan details** for assumptions and work\n   outside the plan. Use **Edit plan** to change the proposal or **Run plan** to\n   start a Build turn with the project's normal agent permissions. The goal link\n   above the composer returns you to an in-progress or earlier card. If the run\n   is interrupted, review the saved changes and choose **Resume plan**.\n3\\. Ask Ada for a Store asset pack for a checkpoint marker. Search the suggested\n   role, select one or more thumbnail rows, and set a primary asset when the\n   role requests one. The eye button opens a preview. The asset actions open\n   listing details or add a note. Choose **Review import** to check your selection.\n   Confirm to download and add the files. Studio reports the committed paths.\n   **Undo import** is available while the saved project revision matches the receipt.\n4\\. Ask for a playtest of entering the checkpoint and restarting the level. Choose\n   **Play myself**, open the checklist, and record what worked or where you saw\n   an issue. On desktop, **Let Ada test** is also available for a supported\n   AdaScript scenario with runtime assertions. Read the expected and observed\n   values alongside the result.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The goal card reports build verification. Use the playtest card to record\ngameplay outcomes. The chat keeps both cards in their project conversation.\nIf a saved project changes before an action, ask Ada for a fresh card.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "See Interactive agent UI and\nMobile agent feedback and reference tools.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Interactive agent UI",
+            "destination": "A2UI"
+          },
+          {
+            "title": "Mobile agent feedback and reference tools",
+            "destination": "MobileAgentTools"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
         "text": "Check an AdaScript draft before saving",
         "level": 2,
         "links": []
@@ -6753,6 +6893,35 @@
       },
       {
         "kind": "heading",
+        "text": "Design interviews in Ada AI",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In the built-in Ada AI chat on desktop and Mobile Studio, ask for a design\ninterview when a choice affects gameplay or project scope. Ada can stream a native\nA2UI form with named fields, choices and validation. When the form is ready,\nsubmit your values in the owning conversation. You can reopen a saved conversation\nto continue answering, and an unsent composer draft is preserved.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On a phone, use the sparkle icon to return from the scene to **Ada AI**.\nYou can switch to **Files** to check an asset name before completing the form.\nFor example, enter the name of the checkpoint in the form and keep a follow-up\nquestion about its sound in the message field. The form's submit button sends\nthe checkpoint choice. Use **Send** when you want to ask the follow-up.\nIf you change accounts, return to the original account and project to submit it.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A goal, playtest checklist, or Store selection may follow as a native Studio\ncard. Review a proposed goal before starting a Build turn, or confirm a Store\nselection before downloading any files. See Agent Interface\nfor a walkthrough that starts with an interview.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Agent Interface",
+            "destination": "AgentInterface"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
         "text": "NPC configuration workflow",
         "level": 2,
         "links": []
@@ -6926,7 +7095,7 @@
       },
       {
         "kind": "text",
-        "text": "The iPhone SloppyRuntime chat streams these same native cards and advertises the\nsame action contract. Ordinary submissions preserve the composer draft and\nattachments. **Open UI Source** exports an editable `.ui` snapshot and opens its\nYAML source in the mobile file editor; the desktop **Open in UI Designer** handoff\ncontinues to use the visual designer. Applying a scene tool affects authored scene\ncontent, not an already running Play world's entities; restart Play to see it.",
+        "text": "The iPhone SloppyRuntime chat streams these same native cards and advertises the\nsame action contract. Ordinary submissions preserve the composer draft and\nattachments. The code button below the form opens its editable `.ui` snapshot.\nIts accessible label is **Open UI Source** on mobile, which opens the YAML in\nthe file editor, and **Open in UI Designer** on desktop. Applying a scene tool affects authored scene\ncontent, not an already running Play world's entities; restart Play to see it.",
         "level": 0,
         "links": []
       },

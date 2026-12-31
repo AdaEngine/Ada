@@ -37,6 +37,24 @@ public struct Core3DPlugin: Plugin, DeferredRenderSnapshotPlugin {
         return plugin
     }
 
+    #if os(Android)
+    /// Populate the device's module cache without creating pipelines or touching
+    /// the viewport world. Plugin setup still validates and loads every variant.
+    @_spi(AdaEngine)
+    @concurrent public static func prepareStudioShaders() async throws {
+        _ = try ShaderModule.createBuiltinVariant(
+            at: Flat3DPipeline.shaderPath, from: .adaModule, defines: Flat3DPipeline.defines(for: Flat3DPipeline.shaderPath)
+        )
+        for name in [
+            "clouds_march", "clouds_layer", "clouds_resolve",
+            "clouds_noise_shape", "clouds_noise_detail", "clouds_noise_weather",
+            "atmosphere_transmittance", "atmosphere_multiscatter", "atmosphere_skyview", "atmosphere_aerial"
+        ] {
+            _ = try ShaderModule.createBuiltinVariant(at: "Shaders/\(name)_3d.wesl", from: .adaModule, defines: [])
+        }
+    }
+    #endif
+
     /// Input slots of render graph.
     public enum InputNode {
         public static let view: RenderSlot.Label = "view"

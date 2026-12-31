@@ -250,7 +250,7 @@ private struct EditorToolStripButton: View {
 
 enum AdaEditorMaterialSymbolFont {
     static let codepoints: [UInt32] = [
-        0xE000, 0xE5C5, 0xE836,
+        0xE000, 0xE5C5, 0xE834, 0xE835, 0xE836,
         0xE7F4,
         0xE001,
         0xE029,
@@ -269,6 +269,7 @@ enum AdaEditorMaterialSymbolFont {
         0xE14C,
         0xE14D,
         0xE150,
+        0xE153,
         0xE14F,
         0xE15A,
         0xE15B,
@@ -278,6 +279,7 @@ enum AdaEditorMaterialSymbolFont {
         0xE166,
         0xE167,
         0xE256,
+        0xE2C1,
         0xE2C4,
         0xE258,
         0xE25A,
@@ -314,6 +316,7 @@ enum AdaEditorMaterialSymbolFont {
         0xE566,
         0xE564,
         0xE56B,
+        0xE5C8,
         0xE5CA,
         0xE5CB,
         0xE5CC,
@@ -344,6 +347,7 @@ enum AdaEditorMaterialSymbolFont {
         0xE871,
         0xE872,
         0xE873,
+        0xE879,
         0xE87B,
         0xE88E,
         0xE896,

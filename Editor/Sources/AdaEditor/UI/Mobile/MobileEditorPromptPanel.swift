@@ -14,6 +14,7 @@ struct MobileEditorPromptPanel: View {
     let pasteImages: @MainActor () -> Bool
     let isAgentRunning: Bool
     var usesChatGPTPlan = false
+    var usesGlass = true
     let pickFiles: @MainActor () -> Void
     let pickPhotos: @MainActor () -> Void
     let submit: () -> Void
@@ -43,7 +44,7 @@ struct MobileEditorPromptPanel: View {
     }
 
     private func panel(height: Float) -> some View {
-        EditorAgentComposerSurface(cornerRadius: 28, horizontalInset: 16, topInset: 8, bottomInset: 12, usesGlass: true) {
+        EditorAgentComposerSurface(cornerRadius: 28, horizontalInset: 16, topInset: 8, bottomInset: 12, usesGlass: usesGlass) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Spacer()

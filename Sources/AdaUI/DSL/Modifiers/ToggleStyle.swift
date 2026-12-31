@@ -49,6 +49,7 @@ public struct SwitchToggleStyle: ToggleStyle {
     public var offTint: Color
     public var thumbColor: Color
     public var labelColor: Color?
+    public var labelFont: Font?
     public var statusColor: Color?
     public var rowBackground: Color?
     public var rowBorder: Color?
@@ -76,12 +77,14 @@ public struct SwitchToggleStyle: ToggleStyle {
         minimumLabelControlSpacing: Float = 8,
         rowCornerRadius: Float = 7,
         rowHeight: Float = 32,
-        horizontalPadding: Float = 0
+        horizontalPadding: Float = 0,
+        labelFont: Font? = nil
     ) {
         self.tint = tint
         self.offTint = offTint
         self.thumbColor = thumbColor
         self.labelColor = labelColor
+        self.labelFont = labelFont
         self.statusColor = statusColor
         self.rowBackground = rowBackground
         self.rowBorder = rowBorder
@@ -99,7 +102,7 @@ public struct SwitchToggleStyle: ToggleStyle {
             HStack(spacing: 12) {
                 if configuration.showsLabel {
                     configuration.label
-                        .font(.system(size: 13))
+                        .font(labelFont ?? .system(size: 13))
                         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                         .padding(.trailing, minimumLabelControlSpacing)
                 }

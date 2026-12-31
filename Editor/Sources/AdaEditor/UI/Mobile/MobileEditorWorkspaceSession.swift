@@ -52,7 +52,7 @@ final class MobileEditorWorkspaceSession {
     static func projectPath(for reference: String, directory: URL, assets: URL? = nil) -> String? {
         let root = directory.standardizedFileURL.resolvingSymlinksInPath()
         let url: URL
-        if reference.hasPrefix("/") {
+        if EditorHostTools.isAbsolutePath(reference) {
             url = URL(fileURLWithPath: reference)
         } else if reference.hasPrefix("@res://"), let assets {
             url = assets.appendingPathComponent(String(reference.dropFirst("@res://".count)))

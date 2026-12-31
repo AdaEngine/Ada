@@ -64,7 +64,15 @@ enum MobileAdaScriptProjectService {
     }
 
     static func build(at directory: URL) async throws -> EditorAdaScriptProjectBuildArtifact {
-        try await EditorMobileAgentToolService(projectURL: directory).buildForPlay()
+        let artifact = try await EditorMobileAgentToolService(projectURL: directory).buildForPlay()
+        #if os(Android)
+        // Play can start from chat before a scene canvas has mounted. Join the
+        // same preparation inside the cancellable build, before creating a world.
+        try Task.checkCancellation()
+        await AndroidStudioScenePreparation.pending(for: artifact)?.value
+        try Task.checkCancellation()
+        #endif
+        return artifact
     }
 
     static func buildForAgent(using service: EditorMobileAgentToolService) async -> SloppyBuildResult {

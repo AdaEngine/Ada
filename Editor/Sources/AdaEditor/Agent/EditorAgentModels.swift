@@ -175,6 +175,7 @@ struct EditorAgentMessage: Codable, Equatable, Identifiable, Sendable {
 enum EditorAgentEventKind: String, Codable, Equatable, Sendable {
     case message
     case runStatus
+    case workflow
     case toolCall
     case toolResult
     case permission
@@ -256,6 +257,7 @@ struct EditorAgentEvent: Codable, Equatable, Identifiable, Sendable {
     var configuration: EditorAgentSessionConfiguration?
     var toolCall: EditorAgentToolCall?
     var permission: EditorAgentPermissionRequest?
+    var workflow: EditorAgentWorkflowRecord?
 
     init(
         id: String = UUID().uuidString,
@@ -268,7 +270,8 @@ struct EditorAgentEvent: Codable, Equatable, Identifiable, Sendable {
         isDelta: Bool? = nil,
         configuration: EditorAgentSessionConfiguration? = nil,
         toolCall: EditorAgentToolCall? = nil,
-        permission: EditorAgentPermissionRequest? = nil
+        permission: EditorAgentPermissionRequest? = nil,
+        workflow: EditorAgentWorkflowRecord? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -281,6 +284,7 @@ struct EditorAgentEvent: Codable, Equatable, Identifiable, Sendable {
         self.configuration = configuration
         self.toolCall = toolCall
         self.permission = permission
+        self.workflow = workflow
     }
 }
 
