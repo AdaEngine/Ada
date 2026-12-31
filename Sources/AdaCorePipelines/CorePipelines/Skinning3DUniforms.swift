@@ -15,8 +15,8 @@ public struct SkinningPoseRevision: Sendable, Equatable {
 
 /// Reused, frame-buffered joint palettes shared by the main and shadow passes.
 public struct Skinning3DUniforms: Resource {
-    // 16 KiB fits WebGPU's guaranteed uniform-binding limit, and allows several
-    // full humanoid rigs to share a page without reducing their bone count.
+    // Per-rig import limit. Vertex shaders read the palettes as read-only storage,
+    // so the number of joints per draw is independent of the limit for one rig.
     public static let maximumJoints = 256
     public static let binding = 14
     private struct Entry {
@@ -27,7 +27,8 @@ public struct Skinning3DUniforms: Resource {
         var revision: SkinningPoseRevision?
         var uploaded: [SkinningPoseRevision?]
         var previousUploaded: [SkinningPoseRevision?]
-        var isPacked = false
+        var page: Int?
+        var offset = 0
     }
     private var entries: [Entity.ID: Entry] = [:]
     private var frame = 0
@@ -35,15 +36,32 @@ public struct Skinning3DUniforms: Resource {
     private let bufferCount: Int
     private var upload = [Transform3D](repeating: .identity, count: maximumJoints)
     private struct PackedPage {
-        var current: [Transform3D] = Array(repeating: .identity, count: maximumJoints)
-        var previous: [Transform3D] = Array(repeating: .identity, count: maximumJoints)
+        var current: [Transform3D]
+        var previous: [Transform3D]
         var buffers: [(any UniformBuffer)?]
         var previousBuffers: [(any UniformBuffer)?]
         var used = 0
+        var reuseHistory = true
+
+        init(capacity: Int, bufferCount: Int) {
+            current = Array(repeating: .identity, count: capacity)
+            previous = Array(repeating: .identity, count: capacity)
+            buffers = Array(repeating: nil, count: bufferCount + 1)
+            previousBuffers = Array(repeating: nil, count: bufferCount)
+        }
+
+        mutating func beginFrame() {
+            swap(&current, &previous)
+            used = 0
+            reuseHistory = true
+        }
     }
     private var packedPages: [PackedPage] = []
     private var packedPage = 0
-    private var packedOffsets: [Entity.ID: Int] = [:]
+    // A current palette can also be read by the next frame's motion pass.
+    // Keep that extra reader out of the slot selected for this frame's write.
+    private var packedIndex = 0
+    private var historyIndex: Int { packedIndex == 0 ? bufferCount : packedIndex - 1 }
     public private(set) var identityBuffer: (any UniformBuffer)?
 
     public init() {
@@ -56,9 +74,21 @@ public struct Skinning3DUniforms: Resource {
         }
         frame &+= 1
         currentIndex = (currentIndex + 1) % bufferCount
-        for index in packedPages.indices { packedPages[index].used = 0 }
+        // Keep small scenes at 16 KiB. Once a frame fills more than two such
+        // pages, pack up to 256 KiB per draw. Hysteresis avoids reallocating at
+        // the boundary. The first write after a resize reconstructs exact motion
+        // history from the individual entries, including unmoved page-zero slots.
+        let joints = packedPages.reduce(0) { $0 + $1.used }
+        let capacity = packedPages.first?.current.count ?? Self.maximumJoints
+        if capacity == Self.maximumJoints && joints > Self.maximumJoints * 2 {
+            packedPages = [PackedPage(capacity: 4096, bufferCount: bufferCount)]
+        } else if capacity > Self.maximumJoints && joints <= Self.maximumJoints {
+            packedPages.removeAll()
+        } else {
+            for index in packedPages.indices { packedPages[index].beginFrame() }
+        }
         packedPage = 0
-        packedOffsets.removeAll(keepingCapacity: true)
+        packedIndex = (packedIndex + 1) % (bufferCount + 1)
         if identityBuffer == nil {
             identityBuffer = device.createUniformBuffer(Transform3D.self, count: Self.maximumJoints, binding: Self.binding)
             identityBuffer?.setElements(&upload)
@@ -69,18 +99,29 @@ public struct Skinning3DUniforms: Resource {
         guard let entry = entries[entity], entry.frame == frame else {
             return nil
         }
+        if let page = entry.page {
+            return packedPages[page].buffers[packedIndex]
+        }
         return entry.buffers[currentIndex]
     }
 
     /// Current CPU palette, also used by portable world-space ray geometry preparation.
     func matrices(for entity: Entity.ID) -> [Transform3D] {
-        guard let entry = entries[entity], entry.frame == frame else { return [] }
+        guard let entry = entries[entity], entry.frame == frame else {
+            return []
+        }
         return entry.matrices
     }
 
     public func previousBuffer(for entity: Entity.ID) -> (any UniformBuffer)? {
         guard let entry = entries[entity], entry.frame == frame else {
             return nil
+        }
+        if let page = entry.page {
+            if packedPages[page].reuseHistory {
+                return packedPages[page].buffers[historyIndex]
+            }
+            return packedPages[page].previousBuffers[currentIndex]
         }
         return entry.previousBuffers[currentIndex]
     }
@@ -90,49 +131,77 @@ public struct Skinning3DUniforms: Resource {
     }
 
     /// Joint base within a shared palette page. Non-packed entities use zero.
-    public func packedOffset(for entity: Entity.ID) -> Int { packedOffsets[entity] ?? 0 }
+    public func packedOffset(for entity: Entity.ID) -> Int {
+        guard let entry = entries[entity], entry.frame == frame else {
+            return 0
+        }
+        return entry.offset
+    }
 
-    /// Packs exact current and previous poses into a shared uniform binding.
+    /// Packs exact current and previous poses into a shared storage binding.
     /// Call finishPackedWrites once after all poses have been extracted.
-    public mutating func writePacked(_ matrices: [Transform3D], for entity: Entity.ID,
-        device: RenderDevice, revision: SkinningPoseRevision?) -> (any UniformBuffer)? {
-        guard !matrices.isEmpty, matrices.count <= Self.maximumJoints else { return nil }
-        if packedPages.indices.contains(packedPage), packedPages[packedPage].used + matrices.count > Self.maximumJoints {
+    public mutating func writePacked(
+        _ matrices: [Transform3D],
+        for entity: Entity.ID,
+        device: RenderDevice,
+        revision: SkinningPoseRevision?
+    ) -> (any UniformBuffer)? {
+        guard !matrices.isEmpty, matrices.count <= Self.maximumJoints else {
+            return nil
+        }
+        let capacity = packedPages.first?.current.count ?? Self.maximumJoints
+        if packedPages.indices.contains(packedPage), packedPages[packedPage].used + matrices.count > capacity {
             packedPage += 1
         }
         if !packedPages.indices.contains(packedPage) {
-            packedPages.append(PackedPage(buffers: Array(repeating: nil, count: bufferCount),
-                                          previousBuffers: Array(repeating: nil, count: bufferCount)))
+            packedPages.append(PackedPage(capacity: capacity, bufferCount: bufferCount))
         }
-        if packedPages[packedPage].buffers[currentIndex] == nil {
-            packedPages[packedPage].buffers[currentIndex] = device.createUniformBuffer(Transform3D.self, count: Self.maximumJoints, binding: Self.binding)
-            packedPages[packedPage].previousBuffers[currentIndex] = device.createUniformBuffer(Transform3D.self, count: Self.maximumJoints, binding: 24)
+        if packedPages[packedPage].buffers[packedIndex] == nil {
+            packedPages[packedPage].buffers[packedIndex] = device.createUniformBuffer(
+                Transform3D.self, count: capacity, binding: Self.binding
+            )
         }
         let base = packedPages[packedPage].used
-        let previous: [Transform3D]
-        if let old = entries[entity], old.matrices.count == matrices.count, old.revision?.id == revision?.id { previous = old.matrices }
-        else { previous = matrices }
-        for index in matrices.indices {
-            packedPages[packedPage].current[base + index] = matrices[index]
-            packedPages[packedPage].previous[base + index] = previous[index]
+        let old = entries[entity]
+        let compatible = old?.matrices.count == matrices.count && old?.revision?.id == revision?.id
+        if !compatible || old?.page != packedPage || old?.offset != base || old?.frame != (frame &- 1)
+            || packedPages[packedPage].buffers[historyIndex] == nil {
+            // One remapped slot switches the entire batch to a shared fallback.
+            // beginFrame already retained the prior CPU bytes for unchanged slots.
+            packedPages[packedPage].reuseHistory = false
+            let previous = compatible ? old?.matrices ?? matrices : matrices
+            packedPages[packedPage].previous.replaceSubrange(base ..< base + previous.count, with: previous)
+            if packedPages[packedPage].previousBuffers[currentIndex] == nil {
+                packedPages[packedPage].previousBuffers[currentIndex] = device.createUniformBuffer(
+                    Transform3D.self, count: capacity, binding: 24
+                )
+            }
         }
+        packedPages[packedPage].current.replaceSubrange(base ..< base + matrices.count, with: matrices)
         packedPages[packedPage].used += matrices.count
-        packedOffsets[entity] = base
-        entries[entity] = Entry(buffers: packedPages[packedPage].buffers, frame: frame,
-                               previousBuffers: packedPages[packedPage].previousBuffers, matrices: matrices, revision: revision,
-                               // Packed uploads belong to the page. Individual
-                               // revision arrays are created only if it leaves it.
-                               uploaded: [], previousUploaded: [], isPacked: true)
-        return packedPages[packedPage].buffers[currentIndex]
+        entries[entity] = Entry(
+            buffers: [],
+            frame: frame,
+            previousBuffers: [],
+            matrices: matrices,
+            revision: revision,
+            uploaded: [],
+            previousUploaded: [],
+            page: packedPage,
+            offset: base
+        )
+        return packedPages[packedPage].buffers[packedIndex]
     }
 
-    /// Upload each shared page once; all main, shadow and motion draws reuse it.
+    /// Main and shadow passes share the current page. Stable motion history is already resident.
     public mutating func finishPackedWrites() {
         for index in packedPages.indices where packedPages[index].used > 0 {
-            let current = packedPages[index].buffers[currentIndex]
-            let previous = packedPages[index].previousBuffers[currentIndex]
+            let current = packedPages[index].buffers[packedIndex]
             current?.setElements(&packedPages[index].current)
-            previous?.setElements(&packedPages[index].previous)
+            if !packedPages[index].reuseHistory {
+                let previous = packedPages[index].previousBuffers[currentIndex]
+                previous?.setElements(&packedPages[index].previous)
+            }
         }
     }
 
@@ -141,7 +210,6 @@ public struct Skinning3DUniforms: Resource {
         guard !matrices.isEmpty, matrices.count <= Self.maximumJoints else {
             return nil
         }
-        packedOffsets.removeValue(forKey: entity)
         var entry =
             entries[entity]
             ?? Entry(
@@ -153,14 +221,15 @@ public struct Skinning3DUniforms: Resource {
                 uploaded: Array(repeating: nil, count: bufferCount),
                 previousUploaded: Array(repeating: nil, count: bufferCount)
             )
-        if entry.isPacked {
+        if entry.page != nil {
             // Leaving a batch must never write an individual pose into a page
             // that still belongs to other instances.
             entry.buffers = Array(repeating: nil, count: bufferCount)
             entry.previousBuffers = Array(repeating: nil, count: bufferCount)
             entry.uploaded = Array(repeating: nil, count: bufferCount)
             entry.previousUploaded = Array(repeating: nil, count: bufferCount)
-            entry.isPacked = false
+            entry.page = nil
+            entry.offset = 0
         }
         if entry.previousBuffers[currentIndex] == nil {
             entry.previousBuffers[currentIndex] = device.createUniformBuffer(Transform3D.self, count: Self.maximumJoints, binding: 24)

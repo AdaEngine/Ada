@@ -11,6 +11,8 @@ struct VolumetricFog3DUniform {
     sunRadiance: vec4f,
     medium: vec4f,
     march: vec4f,
+    shadowViewProjection3: mat4x4f,
+    cascadeStarts: vec4f,
 }
 
 @group(0) @binding(0) var positionImage: texture_2d<f32>;
@@ -26,14 +28,17 @@ fn henyeyGreenstein(cosine: f32, g: f32) -> f32 {
 }
 
 fn cascadeIndex(viewDepth: f32) -> i32 {
-    let candidate = select(select(2, 1, viewDepth <= fog.cascadeSplits.y), 0, viewDepth <= fog.cascadeSplits.x);
+    let starts = fog.cascadeStarts;
+    let distant = select(3, 2, viewDepth <= starts.w);
+    let candidate = select(select(distant, 1, viewDepth <= starts.z), 0, viewDepth <= starts.y);
     return min(candidate, i32(fog.cascadeSplits.w) - 1);
 }
 
 fn cascadeTransform(cascade: i32) -> mat4x4f {
     if cascade == 0 { return fog.shadowViewProjection0; }
     if cascade == 1 { return fog.shadowViewProjection1; }
-    return fog.shadowViewProjection2;
+    if cascade == 2 { return fog.shadowViewProjection2; }
+    return fog.shadowViewProjection3;
 }
 
 fn loadNearestShadow(image: texture_2d<f32>, uv: vec2f) -> f32 {

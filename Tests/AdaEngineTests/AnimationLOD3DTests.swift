@@ -7,6 +7,69 @@ import Testing
 
 @Suite
 struct AnimationLOD3DTests {
+    @MainActor
+    @Test("Independent clip rows preserve clocks, poses, clean joints and per-entity changes")
+    func independentClipRowsMatchSinglePlayers() async throws {
+        if unsafe RenderEngine.shared == nil {
+            unsafe RenderEngine.configurations.preferredBackend = .headless
+            try RenderEngine.setupRenderEngine()
+        }
+        let app = AppWorlds(main: World())
+        app.addPlugin(MainSchedulerPlugin())
+            .addPlugin(TransformPlugin())
+            .addPlugin(RenderWorldPlugin())
+            .addPlugin(Model3DPlugin())
+        try await app.build()
+        let pose = SkeletalJointPose()
+        let rig = try SkeletalRig(nodes: [
+            .init(parentIndex: nil, restPose: pose, restMatrix: .identity),
+            .init(parentIndex: 0, restPose: pose, restMatrix: .identity)
+        ])
+        let track = try SkeletalAnimationTrack(
+            nodeIndex: 1,
+            path: .translation,
+            interpolation: .linear,
+            times: [0, 1],
+            values: [.zero, [1, 0, 0, 0]]
+        )
+        var roots: [Entity] = []
+        var joints: [Entity] = []
+        var references: [SkeletalAnimationPlayer] = []
+        for i in 0..<137 {
+            var player = try SkeletalAnimationPlayer(rig: rig, clips: [.init(name: "Run", tracks: [track])])
+            try player.play("Run", transitionDuration: 0, startTime: Double(i) / 100)
+            player.speed = i.isMultiple(of: 3) ? 0.75 : 1
+            let root = app.main.spawn { Transform() }
+            root.components[ModelAnimation3DComponent.self] = ModelAnimation3DComponent(player: player)
+            let joint = app.main.spawn { Transform() }
+            joint.components[ModelNode3DComponent.self] = ModelNode3DComponent(modelRoot: root.id, nodeIndex: 1)
+            let fixed = app.main.spawn { Transform() }
+            fixed.components[ModelNode3DComponent.self] = ModelNode3DComponent(modelRoot: root.id, nodeIndex: 0)
+            root.addChild(fixed)
+            fixed.addChild(joint)
+            roots.append(root)
+            joints.append(joint)
+            references.append(player)
+        }
+        await app.main.runScheduler(.preUpdate, deltaTime: 0)
+        await app.main.runScheduler(.postUpdate, deltaTime: 0)
+        app.main.clearTrackers()
+        let journal = app.main.componentChanges
+        let cursor = journal.observe([Transform.identifier])
+        await app.main.runScheduler(.postUpdate, deltaTime: 0.125)
+        let changes = try #require(journal.read(after: cursor).changes)
+        #expect(changes.count == joints.count)
+        #expect(Set(changes.map(\.entity)) == Set(joints.map(\.id)))
+        for i in roots.indices {
+            references[i].advance(by: 0.125)
+            let actual = try #require(roots[i].components[ModelAnimation3DComponent.self]).player
+            #expect(actual.instanceID == references[i].instanceID)
+            #expect(actual.time == references[i].time)
+            #expect(actual.globalTransforms == references[i].globalTransforms)
+            #expect(joints[i].components[GlobalTransform.self]?.matrix == references[i].globalTransforms[1])
+        }
+    }
+
     @Test
     func movingTheCameraAndModelTogetherDoesNotBecomeOffscreenAtTheWorldOrigin() throws {
         let pose = SkeletalJointPose()

@@ -6,6 +6,40 @@ import Testing
 @MainActor
 @Suite
 struct SkeletalModel3DTests {
+    @Test("Non-indexed glTF triangles supply finite flat normals for the material pipeline")
+    func triangleNormalsForMissingGLTFAttribute() async throws {
+        _ = try await makeApp()
+        // Two faces of opposite winding and an isolated triangle of zero area.
+        let points: [Float] = [
+            0, 0, 0, 2, 0, 0, 0, 3, 0,
+            0, 0, 0, 0, 3, 0, 2, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0
+        ]
+        let buffer = points.withUnsafeBytes { Data($0) }
+        let source = """
+        {
+          "asset":{"version":"2.0"},
+          "buffers":[{"uri":"data:application/octet-stream;base64,\(buffer.base64EncodedString())","byteLength":\(buffer.count)}],
+          "bufferViews":[{"buffer":0,"byteLength":\(buffer.count)}],
+          "accessors":[{"bufferView":0,"componentType":5126,"count":9,"type":"VEC3","min":[0,0,0],"max":[2,3,0]}],
+          "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],
+          "nodes":[{"mesh":0}],"scenes":[{"nodes":[0]}],"scene":0
+        }
+        """
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".gltf")
+        try Data(source.utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = try await ModelAsset3D(gltfAt: url, loader: NativeGLTFLoader())
+        let part = try #require(model.meshes.first?.models.first?.parts.first)
+        let normals = try #require(part.meshDescriptor.normals?.elements, "The material vertex layout is missing face normals")
+        #expect(part.vertexDescriptor.attributes.containsAttribute(by: MeshDescriptor.normals.id.name))
+        #expect(part.meshDescriptor.indicies == Array(UInt32(0)..<9))
+        #expect(normals.count == 9)
+        #expect(normals.prefix(3).allSatisfy { $0 == Vector3(0, 0, 1) })
+        #expect(normals.dropFirst(3).prefix(3).allSatisfy { $0 == Vector3(0, 0, -1) })
+        #expect(normals.suffix(3).allSatisfy { $0.length.isFinite && $0.length > 0 })
+    }
+
     @Test("paused models retain authored node edits while another instance resumes its pose")
     func pausedNodeEditsAndIndependentPoseUpdates() async throws {
         let app = try await makeApp()
@@ -71,8 +105,10 @@ struct SkeletalModel3DTests {
         let secondMesh = try #require(skinnedMeshes(second).first)
         let renderWorld = try #require(app.getSubworldBuilder(by: .renderWorld)?.main)
         renderWorld.insertResource(MainWorld(world: app.main))
+        // The next frame reads the packed page as its motion history.
+        let pageCount = max(1, unsafe RenderEngine.configurations.maxFramesInFlight) + 1
         var buffers: [ObjectIdentifier] = []
-        for _ in 0 ..< 4 {
+        for _ in 0 ... pageCount {
             await renderWorld.runScheduler(.extract)
             let items = try VisibleMesh3D.capture(from: renderWorld).items
             #expect(items.count == 1)
@@ -87,8 +123,8 @@ struct SkeletalModel3DTests {
             #expect(items.allSatisfy { $0.castShadows })
             buffers.append(ObjectIdentifier(firstBuffer))
         }
-        #expect(buffers[0] == buffers[3])
-        #expect(buffers[0] != buffers[1])
+        #expect(Set(buffers.prefix(pageCount)).count == pageCount)
+        #expect(buffers[0] == buffers[pageCount])
     }
 
     @Test("packed palettes preserve exact independent poses and their history after reordering")

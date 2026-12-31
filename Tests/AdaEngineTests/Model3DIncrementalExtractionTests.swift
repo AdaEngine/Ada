@@ -7,6 +7,74 @@ import Testing
 @MainActor
 @Suite("Incremental mesh extraction")
 struct Model3DIncrementalExtractionTests {
+    @Test("Pose changes preserve immutable geometry, refresh bounds and fall back on membership edits")
+    func skinnedPoseReusesGeometry() async throws {
+        let (app, render) = try await makeApp()
+        let plain = cube()
+        var descriptor = try #require(plain.models.first?.parts.first?.meshDescriptor)
+        let count = descriptor.positions.elements.count
+        descriptor[MeshDescriptor.jointIndices] = MeshBuffer(Array(repeating: Vector4.zero, count: count))
+        descriptor[MeshDescriptor.jointWeights] = MeshBuffer(Array(repeating: Vector4(1, 0, 0, 0), count: count))
+        let mesh = Mesh.generate(from: [descriptor], renderDevice: unsafe RenderEngine.shared.renderDevice)
+        let material = PBRMaterial()
+        let animated = app.main.spawn {
+            Mesh3DComponent(mesh: mesh, materials: [material])
+            GlobalTransform(matrix: .identity)
+        }
+        let other = app.main.spawn {
+            Mesh3DComponent(mesh: plain, materials: [material])
+            GlobalTransform(matrix: .identity)
+        }
+        let skin = GLTFImportResult.Skin(name: nil, joints: [1], skeletonRootIndex: nil, inverseBindMatrices: [.identity])
+        var binding = SkinnedMesh3DComponent(modelRoot: animated.id, meshNodeIndex: 0, skin: skin)
+        let rig = try SkeletalRig(nodes: [
+            .init(parentIndex: nil, restPose: nil, restMatrix: .identity),
+            .init(parentIndex: nil, restPose: nil, restMatrix: Transform3D(translation: [2, 0, 0]))
+        ])
+        let player = try SkeletalAnimationPlayer(rig: rig, clips: [])
+        animated.components[SkinnedMesh3DComponent.self] = binding
+        await render.runScheduler(.extract)
+        let builds = try #require(render.getResource(Model3DExtractionCache.self)).geometryBuildCount
+        binding.updateMatrices(using: player)
+        animated.components[SkinnedMesh3DComponent.self] = binding
+        animated.components[GlobalTransform.self] = GlobalTransform(matrix: Transform3D(translation: [1, 0, 0]))
+        other.components[GlobalTransform.self] = GlobalTransform(matrix: Transform3D(translation: [-1, 0, 0]))
+        await render.runScheduler(.extract)
+        let moved = try sources(render)
+        let extracted = try #require(moved.first { $0.entity == animated.id })
+        #expect(extracted.previousTransform.origin.x == 0 && extracted.transform.origin.x == 1)
+        #expect(extracted.skinningBuffer != nil)
+        #expect(try #require(extracted.bounds).min.x == 2.5)
+        #expect(moved.first { $0.entity == other.id }?.transform.origin.x == -1)
+        let updated = try #require(render.getResource(Model3DExtractionCache.self)).geometryBuildCount
+        #expect(updated == builds, "A new pose rebuilt unchanged mesh geometry")
+        await render.runScheduler(.extract)
+        #expect(try sources(render).first { $0.entity == animated.id }?.previousTransform.origin.x == 1)
+        // A forest with 2,000 rigs publishes more global transforms than the
+        // journal can retain. Poses still read every current transform directly.
+        func updateManyTransforms() {
+            for x in 0..<32_769 {
+                app.main.insert(GlobalTransform(matrix: Transform3D(translation: [Float(x), 0, 0])), for: other.id)
+            }
+        }
+        updateManyTransforms()
+        await render.runScheduler(.extract)
+        let retained = try #require(render.getResource(Model3DExtractionCache.self)).geometryBuildCount
+        #expect(retained == builds, "Transform overflow rebuilt unchanged skinned geometry")
+        #expect(try sources(render).first { $0.entity == other.id }?.transform.origin.x == 32_768)
+
+        // A membership edit may already have left the ring when extraction runs.
+        animated.components[SkinnedMesh3DComponent.self] = nil
+        updateManyTransforms()
+        await render.runScheduler(.extract)
+        let unskinned = try #require(try sources(render).first { $0.entity == animated.id })
+        #expect(unskinned.skinningBuffer == nil)
+        #expect(try #require(unskinned.bounds).min.x == 0.5)
+        other.components[Visibility.self] = .hidden
+        await render.runScheduler(.extract)
+        #expect(try sources(render).map(\.entity) == [animated.id])
+    }
+
     @Test("Render nodes release geometry snapshots so moving one mesh keeps the source buffer")
     func renderNodesDoNotRetainSourceArray() async throws {
         let (app, render) = try await makeApp(core3D: true)

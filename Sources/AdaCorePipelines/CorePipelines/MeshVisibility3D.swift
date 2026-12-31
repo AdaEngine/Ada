@@ -77,8 +77,10 @@ public struct Mesh3DRenderSource: Sendable {
     public var skinningBuffer: (any UniformBuffer)?
     /// First joint of this instance inside a packed GPU palette.
     public var skinningOffset: Int
-    /// Morph weight buffers by mesh part (see ``morphKey(model:part:)``); empty for a mesh without morph weights.
+    /// Morph history buffers by part (see ``morphKey(model:part:)``); empty when no part moved away from its rest shape.
     public var morphBuffers: [UInt64: any UniformBuffer]
+    /// Remains true at zero weights, so a supported path cannot change just because a morph starts.
+    package var hasMorphWeights = false
     package var decals: [Decal3DPartKey: Decal3DDraw] = [:]
 
     /// The key of a mesh part in ``morphBuffers``.
