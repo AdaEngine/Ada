@@ -34,7 +34,8 @@
         "Editor/Sources/*",
         "Editor/Tests/*",
         "Editor/Package.*",
-        "Editor/project.yml"
+        "Editor/project.yml",
+        "Editor/scripts/build-ipad-tinyasr.sh"
       ]
     },
     "web": {
@@ -64,6 +65,10 @@
         "Package.swift",
         "Package.resolved",
         "Editor/Package.*",
+        "Editor/scripts/build-ipad-tinyasr.sh",
+        "Editor/Sources/AdaEditor/StudioTools/EditorTinyASR*",
+        "Editor/Sources/AdaEditor/UI/Mobile/MobileEditorVoice*",
+        "Editor/Sources/AdaEditor/UI/Mobile/MobileEditorPromptDictation.swift",
         "Plugins/*",
         "Tools/ada-toolchain.json"
       ]

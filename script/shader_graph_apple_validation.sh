@@ -109,6 +109,13 @@ PY
     build_args=(-project Editor/AdaEditor.xcodeproj -scheme AdaEditor-iPadOS
       -configuration Debug -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/ipad-build"
       CODE_SIGNING_ALLOWED=NO build)
+    if [[ "${ADA_VALIDATE_TINYASR:-false}" == true ]]; then
+      rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+      framework="$(bash Editor/scripts/build-ipad-tinyasr.sh --prepare | tail -n 1)"
+      [[ -d "Editor/$framework" && "$framework" == */CTinyASR.xcframework ]]
+      export ADA_STUDIO_TINYASR_XCFRAMEWORK="$framework"
+      build_args+=("ADA_STUDIO_TINYASR_XCFRAMEWORK=$framework" STRIP_INSTALLED_PRODUCT=NO)
+    fi
     build_status=0
     xcodebuild "${build_args[@]}" || build_status=$?
     # Xcode can abort while inserting package references during a cold resolution.
