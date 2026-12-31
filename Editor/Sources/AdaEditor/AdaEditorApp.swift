@@ -46,7 +46,11 @@ enum AdaApplicationEntry {
             return
         }
         #endif
-        #if os(Windows)
+        #if os(Linux)
+        if try EditorLinuxCloudAuthentication.receiveLaunchCallback(CommandLine.arguments) {
+            return
+        }
+        #elseif os(Windows)
         if try EditorWindowsCloudAuthentication.receiveLaunchCallback(CommandLine.arguments) {
             return
         }

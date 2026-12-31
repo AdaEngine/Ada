@@ -101,6 +101,8 @@ and press **Shift+F10**. In the hierarchy, **F2** renames the focused entity.
 See the [Agent Interface guide](doc:StudioAgentInterface) for the conversation
 layout, keyboard controls and [offline prompt dictation](doc:StudioAgentInterface#Dictate-a-prompt-offline)
 with the optional TinyASR extension on Windows and Linux.
+To download, publish or update a package, see
+[Ada Asset Store in the terminal](doc:StudioCLI#Use-Ada-Asset-Store-from-the-terminal).
 
 Set launch arguments and environment variables for a local ACP agent in [Agent Settings](doc:StudioAgentCatalog#ACP-connection-arguments-and-environment).
 

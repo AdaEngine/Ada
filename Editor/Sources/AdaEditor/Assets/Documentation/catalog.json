@@ -217,7 +217,7 @@
       },
       {
         "kind": "text",
-        "text": "See the Agent Interface guide for the conversation\nlayout, keyboard controls and offline prompt dictation\nwith the optional TinyASR extension on Windows and Linux.",
+        "text": "See the Agent Interface guide for the conversation\nlayout, keyboard controls and offline prompt dictation\nwith the optional TinyASR extension on Windows and Linux.\nTo download, publish or update a package, see\nAda Asset Store in the terminal.",
         "level": 0,
         "links": [
           {
@@ -227,6 +227,10 @@
           {
             "title": "offline prompt dictation",
             "destination": "AgentInterface"
+          },
+          {
+            "title": "Ada Asset Store in the terminal",
+            "destination": "CLI"
           }
         ]
       },
@@ -8582,6 +8586,131 @@
       {
         "kind": "text",
         "text": "To add a terminal command, create a user-managed symlink to the bundled\n`adastudio` executable. Studio does not change PATH or install files automatically.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Use Ada Asset Store from the terminal",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use a Studio desktop build that lists `store` in `adastudio --help`. All commands\nbelow work outside a project. A public download needs no account. For example,\ndownload the TinyASR speech models\nto a new file in the current directory.",
+        "level": 0,
+        "links": [
+          {
+            "title": "TinyASR speech models",
+            "destination": "https://store.adaengine.org/store/assets/cfed3106-ce90-4723-8b35-c767d35c0d9a"
+          }
+        ]
+      },
+      {
+        "kind": "code",
+        "text": "adastudio store download cfed3106-ce90-4723-8b35-c767d35c0d9a --output ./voice.zip --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Check `details.path`, `details.bytes` and `details.sha256`. Compare the digest to\nthe publisher's release before using the package. Studio leaves an existing\ndestination untouched and never runs or extracts the ZIP. A download does\nnot install a plugin or enable speech input.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Sign in and find your listings",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "adastudio auth login\nadastudio auth status --format json\nadastudio store mine --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Complete the first sign-in in your browser. Later agent commands use the selected\nStudio account. Keep passwords, browser cookies and tokens out of commands and\nmanifests. Windows uses Credential Manager and macOS uses Keychain. Linux\nrequires a desktop browser, xdg-utils, an unlocked Secret Service and\n`secret-tool` from libsecret. Allow the browser to open the Ada Studio callback.\nIf another app handles `adaeditor` links, check your desktop URL associations.\nA headless agent can use an existing unlocked session. Public downloads and\nlocal validation also work without signing in.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Read the listing ID, title, version and public URL from each item in `entries`.\nUse `auth accounts` and `auth switch <account-id>` to change the active account.\nThe CLI pairs the production and test Cloud servers with their respective stores.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Publish a free ZIP",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Put `cover.png`, `bridge.zip` and the following `asset.json` in one directory.\nChoose a license that applies to all content you distribute and include any\nrequired notices in the archive.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "{\n  \"title\": \"Bridge kit\",\n  \"authorName\": \"Example Studio\",\n  \"description\": \"Wooden bridge pieces for a riverside level.\",\n  \"category\": \"3d\",\n  \"assetType\": \"asset-pack\",\n  \"license\": \"MIT\",\n  \"version\": \"1.0.0\",\n  \"tags\": [\"bridge\", \"wood\"],\n  \"cover\": \"cover.png\",\n  \"gallery\": [],\n  \"archive\": \"bridge.zip\"\n}",
+        "language": "json",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Paths resolve relative to the manifest. Use up to eight tags of 30 bytes each,\none cover, up to eight distinct gallery images and a ZIP of at most 300 MB.\nEach still PNG, JPEG or WebP may be up to 5 MB. Optional `sourceURL` and\n`documentationURL` fields accept HTTP or HTTPS links. Asset types are\n`asset-pack`, `addon` and `project-template`. Select a supported license from\n`MIT`, `Apache-2.0`, `CC0-1.0` and `CC-BY-4.0`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "adastudio store publish --manifest asset.json --dry-run --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A dry run checks local fields, paths, sizes and file signatures offline. The\nserver verifies image decoding, ZIP contents and account permissions during\nupload. Only run the next command with the creator's permission and confirmed\ndistribution rights. It publishes immediately.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "adastudio store publish --manifest asset.json --confirm-rights --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Save `details.id` and `details.url` from the receipt.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Update the same listing",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To edit the description alone, put `{\"description\":\"Now includes build instructions.\"}`\nin `changes.json`. To replace the ZIP, use a different version and a new archive\npath, for example `{\"version\":\"1.0.1\",\"archive\":\"bridge-1.0.1.zip\"}`.\nReplace `<uuid>` with your listing ID.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "adastudio store update <uuid> --manifest changes.json --dry-run --format json\nadastudio store update <uuid> --manifest changes.json --confirm-rights --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "An update retains omitted fields, images and ZIP. An empty gallery explicitly\nremoves gallery images. The online step checks ownership and compares the\nversion with the current listing. Avoid simultaneous edits to the same asset.\nOn a nonzero exit, read `diagnostics`. After a lost connection or an uncertain\nwrite, run `store mine` and inspect the listing before retrying to avoid\npublishing a duplicate.",
         "level": 0,
         "links": []
       },
