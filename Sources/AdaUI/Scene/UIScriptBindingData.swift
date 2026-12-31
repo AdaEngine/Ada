@@ -128,9 +128,10 @@ final class UIScriptBindingData {
                 }
                 if slot.value != value {
                     let textUpdate = slot.value.string != nil && value.string != nil
+                    let numberUpdate = slot.value.number?.isFinite == true && value.number?.isFinite == true
                     slot.value = value
-                    if textUpdate {
-                        context.scriptTextChanged()
+                    if textUpdate || numberUpdate {
+                        context.scriptValueChanged()
                     } else {
                         context.invalidate()
                     }
@@ -157,11 +158,17 @@ final class UIScriptBindingData {
     @Observable
     final class Slot {
         @ObservationIgnored private(set) var hasString = false
+        @ObservationIgnored private(set) var numberSnapshot: Double?
+        private(set) var lastNumber: Double = 0
         // Keep mounted labels readable if a script temporarily fails validation.
         private(set) var lastText = ""
         var value: UIValue = .null {
             didSet {
                 hasString = value.string != nil
+                numberSnapshot = value.number
+                if let number = numberSnapshot, number.isFinite {
+                    lastNumber = number
+                }
                 if let text = value.string {
                     lastText = text
                 }
