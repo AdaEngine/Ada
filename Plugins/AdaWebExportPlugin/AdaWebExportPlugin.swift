@@ -617,6 +617,7 @@ struct AdaWebExportPlugin: CommandPlugin {
                 case "Shaders/particles_3d.wesl":
                     [["PARTICLE_INDIRECT"], ["PARTICLE_INDIRECT", "PARTICLE_REFLECTION_RESPONSE"]]
                 case "Shaders/screen_space_reflection.wesl": [["ADA_PROCEDURAL_COMPOSITE"]]
+                case "Shaders/path_tracing_3d.wesl": [["ADA_PATH_TRACING_WAVELET"]]
                 case "Shaders/directional_shadow_3d.wesl", "Shaders/motion_3d.wesl": [["ADA_MORPH"]]
                 case "Shaders/meshlet_map_3d.wesl": [["MAP_RESPONSE"], ["MAP_SURFACE"], ["MAP_RESPONSE", "MAP_SURFACE"]]
                 default: []

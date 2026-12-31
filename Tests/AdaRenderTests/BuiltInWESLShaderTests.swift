@@ -89,9 +89,26 @@
                 featureSets: Self.flat3DFeatureSets
             ),
             Expectation(
+                path: "Sources/AdaCorePipelines/Assets/Shaders/ssao_3d.wesl",
+                entryPoints: ["ssao_vertex": "vertex", "ssao_fragment": "fragment"],
+                uniformBytes: [4: 96]
+            ),
+            Expectation(
+                path: "Sources/AdaCorePipelines/Assets/Shaders/screen_space_reflection.wesl",
+                entryPoints: ["ssr_vertex": "vertex", "ssr_fragment": "fragment"],
+                uniformBytes: [4: 624],
+                featureSets: [[], ["ADA_CORTAO_BENT_NORMALS"]]
+            ),
+            Expectation(
                 path: "Sources/AdaCorePipelines/Assets/Shaders/path_tracing_3d.wesl",
                 entryPoints: ["path_vertex": "vertex", "path_fragment": "fragment"],
                 uniformBytes: [4: 496]
+            ),
+            Expectation(
+                path: "Sources/AdaCorePipelines/Assets/Shaders/path_tracing_3d.wesl",
+                entryPoints: ["path_vertex": "vertex", "filter_fragment": "fragment"],
+                uniformBytes: [4: 496],
+                featureSets: [["ADA_PATH_TRACING_WAVELET"]]
             ),
             Expectation(
                 path: "Sources/AdaCorePipelines/Assets/Shaders/particles_3d.wesl",
