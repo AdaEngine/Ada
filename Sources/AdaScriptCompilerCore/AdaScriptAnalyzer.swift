@@ -217,11 +217,12 @@ private extension ModuleAnalyzer {
             inferredTypes[parameter.name] = type
         }
 
+        let tool = owner?.syntax.annotations.first { $0.name == "tool" }
         var index = bodyRange.lowerBound
         while index < bodyRange.upperBound {
             let token = document.tokens[index]
             if token.text == "var" || token.text == "const" {
-                index = analyzeLocalBinding(
+                let end = analyzeLocalBinding(
                     at: index,
                     upperBound: bodyRange.upperBound,
                     document: document,
@@ -229,6 +230,16 @@ private extension ModuleAnalyzer {
                     inferredTypes: &inferredTypes,
                     issues: &issues
                 )
+                // A tool often stores a job ticket directly in a local initializer. Check its calls too.
+                if tool != nil {
+                    for position in index..<end where document.tokens[position].text == "." {
+                        analyzeMemberAccess(at: position, upperBound: end, document: document, scope: scope, issues: &issues)
+                        if position + 2 < end, document.tokens[position + 2].text == "(" {
+                            analyzeCall(at: position + 1, upperBound: end, document: document, scope: scope, tool: tool, issues: &issues)
+                        }
+                    }
+                }
+                index = end
                 continue
             }
             if token.text == "for", inferLoopBinding(at: index, upperBound: bodyRange.upperBound, tokens: document.tokens, scope: &scope, inferredTypes: &inferredTypes) {
@@ -258,7 +269,7 @@ private extension ModuleAnalyzer {
                 analyzeMemberAccess(at: index, upperBound: bodyRange.upperBound, document: document, scope: scope, issues: &issues)
             }
             if token.kind == .identifier, index + 1 < bodyRange.upperBound, document.tokens[index + 1].text == "(" {
-                analyzeCall(at: index, upperBound: bodyRange.upperBound, document: document, scope: scope, issues: &issues)
+                analyzeCall(at: index, upperBound: bodyRange.upperBound, document: document, scope: scope, tool: tool, issues: &issues)
             }
             index += 1
         }
@@ -342,6 +353,7 @@ private extension ModuleAnalyzer {
         upperBound: Int,
         document: AdaScriptParsedDocument,
         scope: [String: Binding],
+        tool: AdaScriptAnnotationSyntax? = nil,
         issues: inout [AdaScriptTypeIssue],
         nativeOnly: Bool = false
     ) {
@@ -359,6 +371,14 @@ private extension ModuleAnalyzer {
             return
         }
         let arguments = splitTopLevel((index + 2)..<close, separator: ",", tokens: document.tokens)
+        if let tool, tool.isDesktopTool, index >= 2, document.tokens[index - 1].text == "." {
+            let receiver = assignmentReceiverRange(endingBefore: index - 1, lowerBound: 0, tokens: document.tokens)
+            let type = resolveExpressionType(receiver, tokens: document.tokens, scope: scope)
+            let method = document.tokens[index]
+            if let message = AdaScriptSystemOperation.issue(on: type, name: method.text, count: arguments.count, tool: tool) {
+                issues.append(.init(kind: .argumentType, message: message, path: document.syntax.path, range: method.range, isRequired: true))
+            }
+        }
         let isNativeCall: Bool
         if index >= 2, document.tokens[index - 1].text == "." {
             let receiver = assignmentReceiverRange(endingBefore: index - 1, lowerBound: 0, tokens: document.tokens)
@@ -515,7 +535,7 @@ private extension ModuleAnalyzer {
         }
         if annotations.contains("tool"), offset == 0,
            function.name == "activate" || function.parameters.first?.name == "editor" {
-            return .named("$AdaEditorToolContext")
+            return .named(owner.syntax.annotations.contains(where: \.isDesktopTool) ? "$AdaDesktopToolContext" : "$AdaEditorToolContext")
         }
         if annotations.contains("scriptable"), ["destroy", "fixedUpdate", "ready", "update"].contains(function.name), offset == 0 {
             return .named("$AdaScriptableContext")

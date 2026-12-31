@@ -1,0 +1,72 @@
+format: ada.ui
+schemaVersion: 1
+inputs:
+  - {name: model, type: string, defaultValue: local-writer}
+  - {name: prompt, type: string, defaultValue: ''}
+  - {name: answer, type: string, defaultValue: ''}
+  - {name: filename, type: string, defaultValue: answer.txt}
+  - {name: status, type: string, defaultValue: 'Only the prompt and model name are sent to 127.0.0.1:1234.'}
+  - {name: receiving, type: bool, defaultValue: false}
+  - {name: canSave, type: bool, defaultValue: false}
+  - {name: generateLabel, type: string, defaultValue: Generate}
+actions:
+  - {name: generate}
+  - {name: cancel}
+  - {name: save}
+  - {name: openNote}
+root:
+  id: chat-notes
+  type: ScrollView
+  children:
+    - id: content
+      type: VStack
+      arguments: {alignment: {value: leading}, spacing: {value: 10}}
+      children:
+        - id: model-row
+          type: HStack
+          arguments: {spacing: {value: 12}}
+          children:
+            - {id: model-label, type: Text, arguments: {text: {value: Local model}}}
+            - {id: model, type: TextField, arguments: {text: {binding: model}}}
+        - {id: prompt-label, type: Text, arguments: {text: {value: Prompt}}}
+        - id: prompt
+          type: TextField
+          arguments: {text: {binding: prompt}, placeholder: {value: Ask your local model}}
+        - id: status
+          type: Text
+          arguments: {text: {binding: status}}
+          modifiers:
+            - {id: status-lines, type: lineLimit, arguments: {value: {value: 6}}}
+        - id: generation
+          type: HStack
+          children:
+            - {id: align-action, type: Spacer}
+            - id: state
+              type: If
+              arguments: {condition: {binding: receiving}}
+              children:
+                - {id: cancel, type: Button, arguments: {title: {value: Cancel}}, actions: {action: cancel}}
+                - {id: generate, type: Button, arguments: {title: {binding: generateLabel}}, actions: {action: generate}}
+        - id: answer
+          type: Text
+          arguments: {text: {binding: answer}}
+          modifiers:
+            - {id: answer-lines, type: lineLimit, arguments: {value: {value: 4096}}}
+        - id: name-row
+          type: HStack
+          arguments: {spacing: {value: 12}}
+          children:
+            - {id: filename-label, type: Text, arguments: {text: {value: File name}}}
+            - {id: filename, type: TextField, arguments: {text: {binding: filename}}}
+        - id: file-controls
+          type: HStack
+          arguments: {spacing: {value: 8}}
+          modifiers:
+            - {id: wait-for-answer, type: disabled, arguments: {value: {binding: receiving}}}
+          children:
+            - id: save-ready
+              type: If
+              arguments: {condition: {binding: canSave}}
+              children:
+                - {id: save, type: Button, arguments: {title: {value: Save}}, actions: {action: save}}
+            - {id: open, type: Button, arguments: {title: {value: Open}}, actions: {action: openNote}}

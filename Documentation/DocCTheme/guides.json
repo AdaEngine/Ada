@@ -102,6 +102,10 @@
     "topic": "StudioInteractionFlows",
     "offline": "StudioInteractionFlows"
   },
+  "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioSystemPlugins.md": {
+    "topic": "StudioSystemPlugins",
+    "offline": "StudioSystemPlugins"
+  },
   "Editor/Documentation/StudioTools.md": {
     "topic": "StudioTools",
     "offline": "StudioTools"

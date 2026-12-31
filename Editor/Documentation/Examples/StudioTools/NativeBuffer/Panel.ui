@@ -1,0 +1,19 @@
+format: ada.ui
+schemaVersion: 1
+inputs:
+  - {name: status, type: string, defaultValue: Ready}
+actions:
+  - {name: verify}
+  - {name: retain}
+  - {name: dispose}
+root:
+  id: native-buffer
+  type: VStack
+  arguments:
+    spacing: {value: 8}
+  children:
+    - {id: title, type: Text, arguments: {text: {value: '8 bytes · offset 4 · 00 80 FE FF'}}}
+    - {id: check, type: Button, arguments: {title: {value: Verify native buffer}}, actions: {action: verify}}
+    - {id: allocate, type: Button, arguments: {title: {value: Keep a buffer}}, actions: {action: retain}}
+    - {id: release, type: Button, arguments: {title: {value: Release buffer}}, actions: {action: dispose}}
+    - {id: result, type: Text, arguments: {text: {binding: status}}}

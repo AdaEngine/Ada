@@ -66,8 +66,20 @@ final class EditorAgentDictation {
 
     init() {
         let saved = UserDefaults.standard.string(forKey: Self.preference)
-        language = saved.flatMap { EditorSpeechExtension.languages.contains($0) ? $0 : nil }
+        language = saved.flatMap { EditorSystemManifest.validID($0) ? $0 : nil }
             ?? (EditorLocalization.shared.language == .russian ? "ru" : "en")
+    }
+
+    func languages(in project: URL?) -> [String] {
+        if let project, let item = extensions.speechRelease(in: project) {
+            return item.manifest.system?.speech?.languages ?? EditorSpeechExtension.languages
+        }
+        return [language]
+    }
+
+    func language(in project: URL?) -> String {
+        let options = languages(in: project)
+        return options.contains(language) ? language : options.first ?? language
     }
 
     func start(_ model: EditorAgentViewModel, window: UIWindow? = UIWindowManager.shared?.activeWindow) {
@@ -98,7 +110,6 @@ final class EditorAgentDictation {
         model.dismissCompletions()
         model.dismissPromptSuggestions()
         let store = EditorStudioExtensionStore.shared
-        let language = language
         task = Task { [weak model, weak window] in
             defer { if generation == id { reset() } }
             do {
@@ -109,12 +120,14 @@ final class EditorAgentDictation {
                 }
                 guard let item = extensions.speechRelease(in: project) else {
                     needsPackage = !extensions.inventory.contains { $0.manifest.isSpeech }
-                    message = needsPackage ? "Install TinyASR to dictate." : "Enable TinyASR in Studio Tools for this project."
+                    message = needsPackage ? "Install a speech provider to dictate." : "Select a speech provider in Studio Tools."
                     return
                 }
+                let language = self.language(in: project)
+                self.language = language
                 let canRecord: @MainActor @Sendable () -> Bool = { [weak model, weak window, self] in
                     generation == id && window?.isActive == true && model?.activeSessionID == session
-                        && model?.projectURL == project && model?.isSending == false
+                        && model?.projectURL == project && model?.isSending == false && model?.prompt.utf8.elementsEqual(edit.draft.utf8) == true
                         && extensions.speechRelease(in: project)?.grant == item.grant
                 }
                 monitor = Task {
@@ -126,17 +139,22 @@ final class EditorAgentDictation {
                         try? await Task.sleep(for: .milliseconds(120))
                     }
                 }
-                let text = try await store.withWorker(for: item) { [self] executable in
-                    try Task.checkCancellation()
-                    guard await canRecord() else { throw CancellationError() }
-                    return try await recognize(
-                        executable: executable,
-                        language: language,
-                        edit: edit,
-                        item: item,
-                        id: id,
-                        canRecord: canRecord
-                    )
+                let text: String
+                if item.manifest.system != nil {
+                    let recognizer = try await EditorSystemSpeech.open(item, model: extensions, project: project, language: language, canRecord: canRecord)
+                    text = try await recognize(session: recognizer, edit: edit, item: item, id: id, canRecord: canRecord)
+                } else {
+                    text = try await store.withWorker(for: item) { [self] executable in
+                        try Task.checkCancellation()
+                        guard await canRecord() else { throw CancellationError() }
+                        let legacy = try await EditorSpeechProvider(executable: executable).open(language: language)
+                        do {
+                            return try await recognize(session: legacy.session, edit: edit, item: item, id: id, canRecord: canRecord)
+                        } catch {
+                            await legacy.worker.stop()
+                            throw error
+                        }
+                    }
                 }
                 guard try await store.isActive(item), generation == id, window?.isActive == true,
                       extensions.speechRelease(in: project)?.grant == item.grant,
@@ -196,15 +214,12 @@ final class EditorAgentDictation {
     }
 
     private func recognize(
-        executable: URL,
-        language: String,
+        session: SpeechRecognitionSession,
         edit: EditorSpeechInsertion,
         item: EditorStudioExtensionStore.InventoryItem,
         id: UUID,
         canRecord: @MainActor @Sendable () -> Bool
     ) async throws -> String {
-        let provider = EditorSpeechProvider(executable: executable)
-        let (session, worker) = try await provider.open(language: language)
         do {
             guard try await EditorStudioExtensionStore.shared.isActive(item), canRecord() else {
                 throw CancellationError()
@@ -245,7 +260,6 @@ final class EditorAgentDictation {
                 capture = nil
             }
             await session.cancel()
-            await worker.stop()
             throw error
         }
     }
@@ -258,12 +272,12 @@ final class EditorAgentDictation {
             return "Check the microphone and the system input device."
         }
         if let failure = error as? EditorSpeechWorker.Failure, case .launch = failure {
-            return "Cannot launch TinyASR. Check execution permissions."
+            return "Cannot launch the speech provider. Check execution permissions."
         }
         if error as? SpeechRecognitionError == .invalidAudio {
             return "Audio was interrupted. Try again."
         }
-        return "Dictation failed. Check TinyASR and try again."
+        return "Dictation failed. Check the speech provider and try again."
     }
 }
 #endif

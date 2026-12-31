@@ -1,0 +1,13 @@
+{
+  "version": 3,
+  "id": "sample.chat-notes",
+  "actions": [],
+  "system": {
+    "entry": "Sources/Chat.ada",
+    "kind": "panel",
+    "roots": [{"id": "notes", "kind": "folder", "access": ["read", "write"]}],
+    "endpoints": [
+      {"id": "chat", "method": "POST", "operation": "postJSON", "url": "http://127.0.0.1:1234/v1/chat/completions"}
+    ]
+  }
+}

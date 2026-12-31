@@ -1,0 +1,39 @@
+format: ada.ui
+schemaVersion: 1
+inputs:
+  - {name: status, type: string, defaultValue: Ready}
+  - {name: output, type: string, defaultValue: ''}
+  - {name: diagnostic, type: string, defaultValue: ''}
+actions:
+  - {name: describe}
+  - {name: interactive}
+  - {name: tcp}
+  - {name: udp}
+  - {name: web}
+  - {name: listen}
+  - {name: bindPort}
+  - {name: cancel}
+  - {name: both}
+  - {name: timeout}
+  - {name: denied}
+  - {name: hold}
+  - {name: stop}
+  - {name: wrongDirection}
+  - {name: missing}
+root:
+  id: system-probe
+  type: VStack
+  arguments:
+    spacing: {value: 8}
+  children:
+    - {id: describe, type: Button, arguments: {title: {value: Run command}}, actions: {action: describe}}
+    - {id: interactive, type: Button, arguments: {title: {value: Send to stdin}}, actions: {action: interactive}}
+    - {id: tcp, type: Button, arguments: {title: {value: Test TCP}}, actions: {action: tcp}}
+    - {id: udp, type: Button, arguments: {title: {value: Test UDP}}, actions: {action: udp}}
+    - {id: web, type: Button, arguments: {title: {value: Test WebSocket}}, actions: {action: web}}
+    - {id: listen, type: Button, arguments: {title: {value: Listen on TCP}}, actions: {action: listen}}
+    - {id: bindPort, type: Button, arguments: {title: {value: Bind UDP}}, actions: {action: bindPort}}
+    - {id: cancel, type: Button, arguments: {title: {value: Cancel}}, actions: {action: cancel}}
+    - {id: result, type: Text, arguments: {text: {binding: status}}}
+    - {id: output, type: Text, arguments: {text: {binding: output}}}
+    - {id: diagnostic, type: Text, arguments: {text: {binding: diagnostic}}}

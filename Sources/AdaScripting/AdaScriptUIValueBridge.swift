@@ -2,7 +2,7 @@ import AdaUI
 import Foundation
 import Gravity
 
-private protocol AdaScriptDetachedValue {
+protocol AdaScriptDetachedValue {
     static var null: Self { get }
     static func bool(_ value: Bool) -> Self
     static func integer(_ value: Int64) -> Self
@@ -15,7 +15,7 @@ private protocol AdaScriptDetachedValue {
 }
 
 extension UIValue: AdaScriptDetachedValue {
-    fileprivate static func integer(_ value: Int64) -> Self {
+    static func integer(_ value: Int64) -> Self {
         .number(Double(value))
     }
 }
@@ -75,16 +75,23 @@ enum AdaScriptUIValueBridge {
         return try detached.map { try JSONEncoder().encode($0) }
     }
 
-    private static func detachedValue<Value: AdaScriptDetachedValue>(
-        _ value: GSValue, maximumNodes: Int, maximumStringBytes: Int
+    static func detachedValue<Value: AdaScriptDetachedValue>(
+        _ value: GSValue,
+        maximumNodes: Int,
+        maximumStringBytes: Int,
+        opaque: ((gravity_value_t, inout Int) -> Value?)? = nil
     ) -> Value? {
         var nodes = maximumNodes
         var bytes = maximumStringBytes
-        return unsafe detach(value.value, depth: 0, nodes: &nodes, bytes: &bytes)
+        return unsafe detach(value.value, depth: 0, nodes: &nodes, bytes: &bytes, opaque: opaque)
     }
 
     private static func detach<Value: AdaScriptDetachedValue>(
-        _ value: gravity_value_t, depth: Int, nodes: inout Int, bytes: inout Int
+        _ value: gravity_value_t,
+        depth: Int,
+        nodes: inout Int,
+        bytes: inout Int,
+        opaque: ((gravity_value_t, inout Int) -> Value?)?
     ) -> Value? {
         guard depth < 64, nodes > 0 else {
             return nil
@@ -120,7 +127,7 @@ enum AdaScriptUIValueBridge {
             }
             for index in 0..<count {
                 guard let child: Value = unsafe detach(
-                    gravity_list_get_value_at_index(value, Int32(index)), depth: depth + 1, nodes: &nodes, bytes: &bytes
+                    gravity_list_get_value_at_index(value, Int32(index)), depth: depth + 1, nodes: &nodes, bytes: &bytes, opaque: opaque
                 ) else {
                     return nil
                 }
@@ -153,15 +160,15 @@ enum AdaScriptUIValueBridge {
             }
             var result: [String: Value] = [:]
             for (key, value) in inventory.entries {
-                let keyValue: Value? = unsafe detach(key, depth: depth + 1, nodes: &nodes, bytes: &bytes)
+                let keyValue: Value? = unsafe detach(key, depth: depth + 1, nodes: &nodes, bytes: &bytes, opaque: opaque)
                 guard let key = keyValue?.string,
-                    let value: Value = unsafe detach(value, depth: depth + 1, nodes: &nodes, bytes: &bytes) else {
+                    let value: Value = unsafe detach(value, depth: depth + 1, nodes: &nodes, bytes: &bytes, opaque: opaque) else {
                     return nil
                 }
                 result[key] = value
             }
             return .object(result)
         }
-        return nil
+        return opaque?(value, &bytes)
     }
 }

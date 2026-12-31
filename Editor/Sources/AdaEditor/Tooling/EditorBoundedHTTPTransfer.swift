@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -6,6 +7,7 @@ import Synchronization
 
 /// Streams bounded HTTP bodies. The mutex synchronizes cancellation from the calling task.
 final class EditorBoundedHTTPTransfer: NSObject, URLSessionDataDelegate, Sendable {
+    typealias ChunkConsumer = @Sendable (Data) async throws -> Void
     typealias ResponsePolicy = @Sendable (HTTPURLResponse) throws -> Void
     typealias RedirectPolicy = @Sendable (HTTPURLResponse, URLRequest) throws -> URLRequest
 
@@ -25,6 +27,7 @@ final class EditorBoundedHTTPTransfer: NSObject, URLSessionDataDelegate, Sendabl
     private let followRedirects: Bool
     private let responsePolicy: ResponsePolicy?
     private let redirectPolicy: RedirectPolicy?
+    private let consumer: ChunkConsumer?
     private let output: FileHandle?
     private let progress: (@Sendable (Int64, Int64?) -> Void)?
 
@@ -32,6 +35,7 @@ final class EditorBoundedHTTPTransfer: NSObject, URLSessionDataDelegate, Sendabl
         maximumBytes: Int,
         followRedirects: Bool,
         output: FileHandle?,
+        consumer: ChunkConsumer?,
         progress: (@Sendable (Int64, Int64?) -> Void)?,
         responsePolicy: ResponsePolicy?,
         redirectPolicy: RedirectPolicy?
@@ -41,6 +45,7 @@ final class EditorBoundedHTTPTransfer: NSObject, URLSessionDataDelegate, Sendabl
         self.responsePolicy = responsePolicy
         self.redirectPolicy = redirectPolicy
         self.output = output
+        self.consumer = consumer
         self.progress = progress
     }
 
@@ -50,6 +55,7 @@ final class EditorBoundedHTTPTransfer: NSObject, URLSessionDataDelegate, Sendabl
         maximumBytes: Int,
         followRedirects: Bool = true,
         output: FileHandle? = nil,
+        consumer: ChunkConsumer? = nil,
         progress: (@Sendable (Int64, Int64?) -> Void)? = nil,
         responsePolicy: ResponsePolicy? = nil,
         redirectPolicy: RedirectPolicy? = nil
@@ -58,6 +64,7 @@ final class EditorBoundedHTTPTransfer: NSObject, URLSessionDataDelegate, Sendabl
             maximumBytes: maximumBytes,
             followRedirects: followRedirects,
             output: output,
+            consumer: consumer,
             progress: progress,
             responsePolicy: responsePolicy,
             redirectPolicy: redirectPolicy
@@ -139,7 +146,7 @@ final class EditorBoundedHTTPTransfer: NSObject, URLSessionDataDelegate, Sendabl
                 return nil
             }
             do {
-                if let output { try output.write(contentsOf: data) } else { state.data.append(data) }
+                if let output { try output.write(contentsOf: data) } else if consumer == nil { state.data.append(data) }
                 state.receivedBytes += data.count
                 let total = state.response?.expectedContentLength
                 return (Int64(state.receivedBytes), total.flatMap { $0 > 0 ? $0 : nil })
@@ -148,7 +155,28 @@ final class EditorBoundedHTTPTransfer: NSObject, URLSessionDataDelegate, Sendabl
                 return nil
             }
         }
-        if let update { progress?(update.0, update.1) } else { dataTask.cancel() }
+        guard let update else {
+            dataTask.cancel()
+            return
+        }
+        // The session owns a serial background delegate queue. Wait here only,
+        // outside the state lock, to avoid accumulating unbounded VM deliveries.
+        if let consumer {
+            let acknowledged = DispatchSemaphore(value: 0)
+            let delivery = Task {
+                defer { acknowledged.signal() }
+                do { try await consumer(data) } catch { state.withLock { $0.failure = error } }
+            }
+            if acknowledged.wait(timeout: .now() + 15) == .timedOut {
+                delivery.cancel()
+                state.withLock { $0.failure = URLError(.timedOut) }
+            }
+            if state.withLock({ $0.failure != nil || $0.cancelled }) {
+                dataTask.cancel()
+                return
+            }
+        }
+        progress?(update.0, update.1)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {

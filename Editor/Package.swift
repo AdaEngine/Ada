@@ -112,6 +112,19 @@ let package = Package(
         .package(url: "https://github.com/alex-pinkus/tree-sitter-swift", branch: "with-generated-files"),
     ] + sloppyRuntimePackage + gravityAOTPackage + lorePackage + previewPackage,
     targets: [
+        .target(
+            name: "CStudioSystem",
+            linkerSettings: [
+                .linkedLibrary("ntdll", .when(platforms: [.windows])),
+                .linkedLibrary("ws2_32", .when(platforms: [.windows])),
+                .linkedLibrary("secur32", .when(platforms: [.windows])),
+                .linkedLibrary("crypt32", .when(platforms: [.windows])),
+                .linkedLibrary("bcrypt", .when(platforms: [.windows])),
+                .linkedLibrary("curl", .when(platforms: [.linux, .macOS])),
+                .linkedLibrary("dl", .when(platforms: [.linux])),
+                .linkedFramework("Security", .when(platforms: [.macOS]))
+            ]
+        ),
         .target(name: "CEditorTerminal", linkerSettings: [.linkedLibrary("util", .when(platforms: [.linux]))]),
         .target(name: "CAndroidStudio", dependencies: [
             .product(name: "CAndroid", package: "AdaEngine", condition: .when(platforms: [.android]))
@@ -149,6 +162,7 @@ let package = Package(
         makeEditorTarget(
             name: "AdaEditor",
             dependencies: [
+                .target(name: "CStudioSystem", condition: .when(platforms: [.macOS, .windows, .linux])),
                 .product(name: "AdaStudioCore", package: "AdaEngine"),
                 .product(name: "AdaDebugging", package: "AdaDebugging"),
                 .product(name: "AdaPlayerConnect", package: "AdaPlayerConnect"),

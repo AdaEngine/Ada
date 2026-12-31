@@ -38,8 +38,9 @@ struct GravityDocumentAnalyzer {
         let typeRegions = syntax.outline.types.map { typeRegion(for: $0, inferredTypes: sharedInferredTypes) }
         let symbols = globalSymbols(syntax.outline, typeRegions: typeRegions)
         let parsedImports = (diagnostics: syntax.importDiagnostics.map { GravityDiagnostic(message: $0.message, range: $0.range.gravityRange) }, imports: syntax.imports.map(\.gravityImport))
+        let systemPlugin = typeRegions.contains { $0.annotationSyntaxes.contains(where: \.isDesktopTool) }
         let typeDiagnostics = sharedAnalysis.typeIssues
-            .filter { _ in projectTypeChecking == .strict || syntax.isStrict }
+            .filter { _ in projectTypeChecking == .strict || syntax.isStrict || systemPlugin }
             .map(gravityDiagnostic)
         let globals = Set(symbols.filter { [.variable, .constant].contains($0.kind) }.map(\.name))
         let capabilityDiagnostics = GravityCapabilityAnalyzer.diagnostics(regions: typeRegions, globals: globals, syntax: syntax)

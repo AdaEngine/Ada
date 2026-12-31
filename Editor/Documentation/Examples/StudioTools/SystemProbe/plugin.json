@@ -1,0 +1,27 @@
+{
+  "version": 3,
+  "id": "sample.system-probe",
+  "actions": [],
+  "system": {
+    "kind": "panel",
+    "entry": "Sources/SystemProbe.ada",
+    "programs": [
+      {
+        "id": "probe",
+        "arguments": [
+          ["--describe", "Мост с пробелами", "", "a\"b\\"],
+          ["--both"], ["--echo"], ["--timeout"], ["--hold"]
+        ],
+        "timeoutSeconds": 3,
+        "maximumInputBytes": 16384
+      }
+    ],
+    "peers": [
+      {"id": "tcp", "transport": "tcp", "direction": "connect", "host": "127.0.0.1", "port": 39051},
+      {"id": "udp", "transport": "udp", "direction": "connect", "host": "127.0.0.1", "port": 39052},
+      {"id": "web", "transport": "ws", "direction": "connect", "host": "127.0.0.1", "port": 39053, "path": "/echo"},
+      {"id": "listener", "transport": "tcp", "direction": "listen", "host": "127.0.0.1", "port": 39054},
+      {"id": "bound", "transport": "udp", "direction": "bind", "host": "127.0.0.1", "port": 39055}
+    ]
+  }
+}

@@ -35,7 +35,9 @@ struct EditorStudioToolsSettings: View {
                                 .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
                                 .accessibilityIdentifier("studio.tools.revoke." + definition.schema.id)
                         } else {
-                            Button(L10n.text("Enable…")) { host.enable(definition.schema.id, presentation: .settings) }
+                            Button(host.accessSuspended(definition) ? L10n.text("Review Access…") : L10n.text("Enable…")) {
+                                host.enable(definition.schema.id, presentation: .settings)
+                            }
                                 .disabled(host.unavailabilityReason(definition) != nil)
                                 .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
                                 .accessibilityIdentifier("studio.tools.enable." + definition.schema.id)
@@ -43,10 +45,24 @@ struct EditorStudioToolsSettings: View {
                     }
                     Text("\(definition.schema.id) · \(definition.schema.version)")
                         .font(.system(size: 11)).foregroundColor(theme.editorColors.muted)
-                    Text(host.isAuthorized(definition) ? L10n.text("Access allowed") : L10n.text("Access not allowed"))
-                        .font(.system(size: 12))
-                    ForEach(definition.schema.permissions, id: \.rawValue) { permission in
-                        Text(L10n.tr(permission.studioAccessTitle)).font(.system(size: 12)).foregroundColor(theme.editorColors.muted)
+                    if host.accessSuspended(definition) {
+                        Text(L10n.text("Access suspended")).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.editorColors.controlWarning)
+                        Text(L10n.text("Plugin access changed. Review access again.")).font(.system(size: 12))
+                    } else {
+                        Text(host.isAuthorized(definition) ? L10n.text("Access allowed") : L10n.text("Access not allowed"))
+                            .font(.system(size: 12)).foregroundColor(host.isAuthorized(definition) ? theme.editorColors.controlPositive : theme.editorColors.muted)
+                    }
+                    if let system = definition.manifest?.system {
+                        EditorSystemAccessView(host: host, manifest: system, selections: host.systemGrant(definition.schema.id)?.selections ?? [:])
+                        if system.kind == .service && host.enabledIDs.contains(definition.schema.id) {
+                            Button(L10n.text("Run Plugin")) { host.runService(definition) }
+                                .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: false))
+                                .accessibilityIdentifier("studio.tools.run." + definition.schema.id)
+                        }
+                    } else {
+                        ForEach(definition.schema.permissions, id: \.rawValue) { permission in
+                            Text(L10n.tr(permission.studioAccessTitle)).font(.system(size: 12)).foregroundColor(theme.editorColors.muted)
+                        }
                     }
                     if let manifest = definition.manifest {
                         if host.enabledIDs.contains(definition.schema.id), !manifest.actions.isEmpty {

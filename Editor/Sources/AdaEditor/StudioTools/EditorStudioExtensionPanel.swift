@@ -32,7 +32,13 @@ private struct EditorStudioExtensionInstallDialog: View {
                     Text(L10n.text("Install Extension from File…")).font(.system(size: 16, weight: .semibold))
                     if let package = model.candidate?.verified {
                         Text(package.schema.name + " " + package.manifest.version).font(.system(size: 13, weight: .semibold))
-                        if package.manifest.isSpeech {
+                        if let system = package.manifest.system {
+                            Text(package.manifest.extensionID + " · " + package.manifest.platform.rawValue).font(.system(size: 12))
+                            ScrollView(.vertical, showsIndicators: true) {
+                                EditorSystemAccessView(host: nil, manifest: system, selections: [:]).padding(4)
+                            }
+                            .frame(height: min(240, max(64, geometry.size.height - 310)))
+                        } else if package.manifest.isSpeech {
                             Text("AdaEngine · " + package.manifest.platform.rawValue)
                             Text(L10n.text("Offline dictation in English, Russian and Ukrainian. Audio stays on this device."))
                         }
@@ -84,7 +90,13 @@ struct EditorStudioExtensionPane: View {
                 }
                 divider
                 let enabled = model.isEnabled(item, project: project)
-                if item.manifest.isSpeech {
+                if let system = item.manifest.system {
+                    EditorSystemExtensionReview(item: item, model: model, project: project, manifest: system)
+                        .id(item.release + ":" + project.path)
+                    if enabled, system.kind != .speech, item.schema.placement == nil {
+                        EditorStudioExtensionToolContent(item: item, model: model, workbench: workbench, project: project, showsTitle: false)
+                    }
+                } else if item.manifest.isSpeech {
                     Text(L10n.text("Offline dictation in English, Russian and Ukrainian. Audio stays on this device."))
                         .font(.system(size: 12))
                 } else if enabled, item.schema.placement == nil {
@@ -104,7 +116,7 @@ struct EditorStudioExtensionPane: View {
                     Button(L10n.text("Disable Extension")) { model.revoke(item, project: project) }
                         .font(.system(size: 12))
                         .accessibilityIdentifier("studio.tools.extension.disable")
-                } else {
+                } else if item.manifest.system == nil {
                     Button(L10n.text("Allow and Enable")) { model.enable(item, project: project) }
                         .font(.system(size: 12))
                         .buttonStyle(EditorStudioPluginButtonStyle(theme: theme, primary: true))
@@ -152,7 +164,10 @@ struct EditorStudioExtensionToolContent: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        if model.isEnabled(item, project: project), let asset = workbench.animationAssetDocument {
+        if item.manifest.system != nil, model.isEnabled(item, project: project) {
+            EditorSystemExtensionMount(item: item, model: model, workbench: workbench, project: project, showsTitle: showsTitle)
+                .id(item.release + ":" + project.path + ":" + (model.systemGrant(item, project: project)?.generation.uuidString ?? ""))
+        } else if model.isEnabled(item, project: project), let asset = workbench.animationAssetDocument {
             EditorStudioExtensionPanelMount(
                 item: item,
                 model: model,

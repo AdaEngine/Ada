@@ -48,6 +48,16 @@ final class AdaScriptCommunityBudget: @unchecked Sendable {
     }
 
     @GSExportableIgnore
+    static func installForTool(in vm: GravityVirtualMachine) throws -> AdaScriptCommunityBudget {
+        let budget = try install(in: vm, policy: .init(maximumCheckpoints: 20_000, maximumCallbackSeconds: 0.05))
+        // Gravity registers its optional OS classes for each new VM. Clear them before even the first import.
+        for name in ["File", "ENV", "input"] {
+            vm.setValue(GSValue(nullIn: vm), forKey: name)
+        }
+        return budget
+    }
+
+    @GSExportableIgnore
     static func install(in vm: GravityVirtualMachine, policy: AdaScriptCommunityPolicy, restrictsRuntime: Bool = true) throws -> AdaScriptCommunityBudget {
         let budget = AdaScriptCommunityBudget()
         budget.policy = policy

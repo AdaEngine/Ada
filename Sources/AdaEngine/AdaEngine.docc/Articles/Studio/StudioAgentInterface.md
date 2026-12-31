@@ -26,15 +26,18 @@ On Windows x64 and Linux x64 you can dictate into the Agent workspace or Agent C
 sidebar. Typing works without an extension. Installing TinyASR adds a local speech
 recognizer to Studio. It does not add models or microphone access to exported games.
 
-1. In a project conversation, click the microphone beside Send. If TinyASR is missing,
-   choose **Download ZIP** or use a signed package supplied with your Studio build.
-   Keep the archive intact. Its name ends in `windows-x64.zip` or `linux-x64.zip`.
+1. Obtain the signed ZIP for your operating system from a reviewed speech provider.
+   For [TinyASR](https://github.com/AdaEngine/TinyASR-Plugin), use the archive for
+   Windows x64 or Linux x64. Keep the ZIP intact. The microphone menu also opens
+   the installer and Studio Tools.
 2. Choose **File → Install Extension from File…**. Select the ZIP. Check the platform,
    version and signing fingerprint against the publisher's release notes. The worker
    runs native code under your account. Choose **Trust Publisher and Install** only
    for a trusted release.
-3. In **Studio Tools**, select **TinyASR → Allow and Enable** for the current project.
-   Repeat this step in other projects and after a release changes.
+3. In **Studio Tools**, select **TinyASR → Allow and use for dictation** for this
+   project. Choose **Use for dictation** to switch to another enabled provider.
+   Earlier protocol 4 releases use **Allow and Enable**. Review each new release
+   and repeat the choice for other projects.
 4. Type “Add a bridge.” and keep your scene reference attached. Put the caret after
    the period. Select **EN**, **RU** or **UK** for English, Russian or Ukrainian.
    Studio remembers your choice. Click the microphone and wait for **Recording**.
@@ -61,6 +64,11 @@ If the picker is missing on Linux, install Zenity and reopen it. The extension f
 must allow execution. If recording fails, check system microphone access and the
 default input device. If no words appear, check the selected language and retry.
 Silence or an interrupted take leaves your original text intact.
+
+To build a provider or a model client, see [Desktop system plugins](doc:StudioSystemPlugins).
+The bundled skills `ada-plugin-authoring`, `ada-studio-panels`,
+`ada-studio-system-plugins` and `ada-studio-native-extensions` cover package
+selection, panel bindings, resource grants and signed releases respectively.
 
 ## Dictate on iPad
 

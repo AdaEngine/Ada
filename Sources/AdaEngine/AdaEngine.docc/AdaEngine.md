@@ -65,6 +65,7 @@ For more details and guides, check out the tutorials below.
 - <doc:StudioWindowsPerformance>
 - <doc:SceneViewQuality>
 - <doc:StudioTools>
+- <doc:StudioSystemPlugins>
 - <doc:StudioTweaks>
 
 ### Scenes, animation and gameplay
