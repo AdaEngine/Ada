@@ -8,6 +8,11 @@ import UIKit
 @MainActor
 @Observable
 final class MobileEditorVoiceSession: NSObject, AVSpeechSynthesizerDelegate {
+    #if os(iOS) && canImport(CTinyASR)
+    private static weak var speaker: MobileEditorVoiceSession?
+    static func endPlayback() { speaker?.stopSpeaking() }
+    #endif
+
     let dictation = MobileEditorPromptDictation()
     private(set) var isSpeaking = false
     private(set) var errorMessage: String?
@@ -26,7 +31,21 @@ final class MobileEditorVoiceSession: NSObject, AVSpeechSynthesizerDelegate {
         dictation.start(initialText: initialText, onTranscript: onTranscript)
     }
 
+    #if os(iOS) && canImport(CTinyASR)
+    func listenOffline(_ models: EditorTinyASRModels, language: String, onFinal: @escaping @MainActor (String) -> Void) {
+        stopSpeaking()
+        errorMessage = nil
+        dictation.startTinyASR(models, language: language, onFinal: onFinal)
+    }
+    #endif
+
     func speak(_ text: String) {
+        #if os(iOS) && canImport(CTinyASR)
+        guard !MobileEditorVoiceInput.shared.capturing else {
+            return
+        }
+        Self.endPlayback()
+        #endif
         dictation.stop()
         stopSpeaking()
         do {
@@ -36,6 +55,9 @@ final class MobileEditorVoiceSession: NSObject, AVSpeechSynthesizerDelegate {
             let utterance = AVSpeechUtterance(string: text)
             // Let the system choose a voice appropriate to the response language.
             utterance.voice = AVSpeechSynthesisVoice(language: language(for: text))
+            #if os(iOS) && canImport(CTinyASR)
+            Self.speaker = self
+            #endif
             isSpeaking = true
             synthesizer.speak(utterance)
             backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
@@ -70,6 +92,9 @@ final class MobileEditorVoiceSession: NSObject, AVSpeechSynthesizerDelegate {
             return
         }
         isSpeaking = false
+        #if os(iOS) && canImport(CTinyASR)
+        if Self.speaker === self { Self.speaker = nil }
+        #endif
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         if let backgroundObserver { NotificationCenter.default.removeObserver(backgroundObserver) }
         if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }

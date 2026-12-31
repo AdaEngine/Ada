@@ -22,6 +22,9 @@ struct EditorAgentSidebar: View {
     var onOpenChangedFile: ((String) -> Void)?
     var showsSessionHistory = true
 
+    #if os(iOS) && canImport(CTinyASR)
+    @State private var showsPadVoice = false
+    #endif
     @State private var showsContextPicker = false
     @State private var contextSearchText = ""
     @State private var completionAnchor = EditorAgentCompletionAnchor()
@@ -56,12 +59,39 @@ struct EditorAgentSidebar: View {
         .overlay {
             adaEditorPanelBorder(theme: theme, cornerRadius: metrics.panelsRoundedCorner)
         }
+        #if os(iOS) && canImport(CTinyASR)
+        .fullScreenCover(isPresented: $showsPadVoice, transition: .opacity) {
+            MobileEditorVoicePanel(
+                text: Binding(get: { viewModel.prompt }, set: { viewModel.prompt = $0 }),
+                events: viewModel.activeSession?.events ?? [],
+                isAgentRunning: viewModel.isSending,
+                agentStatus: viewModel.statusMessage,
+                agentActivity: viewModel.activityState,
+                draftID: { (viewModel.projectURL?.path ?? "") + "/" + (viewModel.activeSessionID ?? "") },
+                submit: {
+                    guard viewModel.canSend, viewModel.activeSession != nil, viewModel.projectURL != nil else {
+                        return false
+                    }
+                    viewModel.sendPrompt()
+                    return true
+                },
+                openKeyboard: {
+                    showsPadVoice = false
+                    promptFocusRequest &+= 1
+                }
+            )
+            .mobileEditorSafeAreaContent()
+        }
+        #endif
         .onAppear { viewModel.panelDidAppear() }
         .onDisappear { viewModel.panelDidDisappear() }
         .onChange(of: viewModel.isDictating) { _, active in
             if active { showsContextPicker = false }
         }
         .onChange(of: viewModel.activeSessionID) { _, _ in
+            #if os(iOS) && canImport(CTinyASR)
+            showsPadVoice = false
+            #endif
             showsContextPicker = false
             contextSearchText = ""
         }
@@ -520,7 +550,17 @@ struct EditorAgentSidebar: View {
             .frame(minWidth: 0, maxWidth: .infinity)
             .frame(height: 34)
             .disabled(viewModel.isDictating)
-            #if os(Windows) || os(Linux)
+            #if os(iOS) && canImport(CTinyASR)
+            if MobileEditorVoiceInput.isPad && !viewModel.isSending {
+                Button(action: { showsPadVoice = true }) {
+                    Text("\u{E029}").font(AdaEditorMaterialSymbolFont.font(size: 22))
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(DefaultButtonStyle())
+                .accessibilityLabel(L10n.tr("Dictate a prompt"))
+                .accessibilityIdentifier("AdaEditor.Agent.VoiceMode")
+            }
+            #elseif os(Windows) || os(Linux)
             if !viewModel.isSending {
                 EditorAgentDictationControls(model: viewModel)
                     .onChange(of: viewModel.dictation.focusRevision) { _, _ in promptFocusRequest &+= 1 }

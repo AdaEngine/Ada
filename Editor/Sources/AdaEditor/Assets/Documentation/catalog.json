@@ -217,7 +217,7 @@
       },
       {
         "kind": "text",
-        "text": "See the Agent Interface guide for the conversation\nlayout, keyboard controls and offline prompt dictation\nwith the optional TinyASR extension on Windows and Linux.\nTo download, publish or update a package, see\nAda Asset Store in the terminal.",
+        "text": "See the Agent Interface guide for the conversation\nlayout, keyboard controls and offline prompt dictation\nwith the optional TinyASR extension on Windows and Linux.\nOn iPad, choose TinyASR or Apple Speech.\nTo download, publish or update a package, see\nAda Asset Store in the terminal.",
         "level": 0,
         "links": [
           {
@@ -226,6 +226,10 @@
           },
           {
             "title": "offline prompt dictation",
+            "destination": "AgentInterface"
+          },
+          {
+            "title": "choose TinyASR or Apple Speech",
             "destination": "AgentInterface"
           },
           {
@@ -5948,6 +5952,41 @@
       {
         "kind": "text",
         "text": "If the picker is missing on Linux, install Zenity and reopen it. The extension folder\nmust allow execution. If recording fails, check system microphone access and the\ndefault input device. If no words appear, check the selected language and retry.\nSilence or an interrupted take leaves your original text intact.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Dictate on iPad",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In an Ada Studio iPad build with TinyASR, open **Voice with Ada** from the\nmicrophone button in the chat or workspace. **TinyASR** is selected on first\nuse. Choose English, Russian or Ukrainian. Tap **Download** to fetch the\noffline model pack\nfrom Ada Asset Store. One download of about 36 MB includes all three languages\nand the Silero voice activity model. The microphone stays off during transfer.\nYou can cancel, retry or choose **Apple Speech** without downloading this pack.",
+        "level": 0,
+        "links": [
+          {
+            "title": "offline model pack",
+            "destination": "https://store.adaengine.org/store/assets/cfed3106-ce90-4723-8b35-c767d35c0d9a"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Choose **English**, tap the bubble and allow microphone access.\n2\\. Say “Add a bridge” and check the preview. Tap **Done** to append the final words\n   to your draft, or **Cancel** to discard this take.\n3\\. Tap the keyboard to edit the draft. Add where the bridge should go, then\n   send the prompt when you are ready.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "TinyASR processes microphone audio locally. You can dictate offline after the\ndownload. Sending the prompt to an online agent still requires a connection.\nStudio checks the models again before recognition. In the provider menu, choose\n**Remove offline models** to reclaim storage. The next offline take requires\nanother download.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Apple Speech** uses the system language and may require a connection and\nSpeech Recognition permission. Choosing it does not delete the TinyASR pack.\nThe iPad build includes the recognition library. Only model data and notices\ncome from the Store. Use the separate desktop extension on Windows or Linux.",
         "level": 0,
         "links": []
       },

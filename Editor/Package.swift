@@ -213,6 +213,14 @@ let package = Package(
 )
 
 #if os(macOS)
+// Only the dedicated Studio archive invocation opts into the static runtime.
+// Ada Mirror stages the same SwiftPM executable from its own dependency graph.
+if let path = ProcessInfo.processInfo.environment["ADA_STUDIO_TINYASR_XCFRAMEWORK"], !path.isEmpty {
+    package.targets.append(.binaryTarget(name: "CTinyASR", path: path))
+    package.targets.first { $0.name == "AdaEditor" }?.dependencies.append(
+        .target(name: "CTinyASR", condition: .when(platforms: [.iOS]))
+    )
+}
 if isStudioInteractionHost {
     package.products.removeAll { $0.name == "AdaEditor" }
     package.products.append(.executable(name: "adastudio-flow", targets: ["StudioInteractionHost"]))

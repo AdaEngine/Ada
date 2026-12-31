@@ -62,6 +62,33 @@ must allow execution. If recording fails, check system microphone access and the
 default input device. If no words appear, check the selected language and retry.
 Silence or an interrupted take leaves your original text intact.
 
+## Dictate on iPad
+
+In an Ada Studio iPad build with TinyASR, open **Voice with Ada** from the
+microphone button in the chat or workspace. **TinyASR** is selected on first
+use. Choose English, Russian or Ukrainian. Tap **Download** to fetch the
+[offline model pack](https://store.adaengine.org/store/assets/cfed3106-ce90-4723-8b35-c767d35c0d9a)
+from Ada Asset Store. One download of about 36 MB includes all three languages
+and the Silero voice activity model. The microphone stays off during transfer.
+You can cancel, retry or choose **Apple Speech** without downloading this pack.
+
+1. Choose **English**, tap the bubble and allow microphone access.
+2. Say “Add a bridge” and check the preview. Tap **Done** to append the final words
+   to your draft, or **Cancel** to discard this take.
+3. Tap the keyboard to edit the draft. Add where the bridge should go, then
+   send the prompt when you are ready.
+
+TinyASR processes microphone audio locally. You can dictate offline after the
+download. Sending the prompt to an online agent still requires a connection.
+Studio checks the models again before recognition. In the provider menu, choose
+**Remove offline models** to reclaim storage. The next offline take requires
+another download.
+
+**Apple Speech** uses the system language and may require a connection and
+Speech Recognition permission. Choosing it does not delete the TinyASR pack.
+The iPad build includes the recognition library. Only model data and notices
+come from the Store. Use the separate desktop extension on Windows or Linux.
+
 ## Design and test a change with Ada AI
 
 Open the same AdaScript test project on desktop or in Mobile Studio and select
