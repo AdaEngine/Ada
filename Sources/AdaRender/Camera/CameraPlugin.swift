@@ -294,7 +294,7 @@ func ConfigurateRenderViewTarget(
         if case let .texture(asset) = camera.renderTarget { renderViewTarget.outputTexture = asset.asset }
 
         renderViewTarget.pixelPerfect = pixelPerfect
-        let upscaling = unsafe RenderEngine.configurations.upscaling
+        let upscaling = unsafe camera.wrappedValue.resolvedUpscaling(default: RenderEngine.configurations.upscaling)
         let viewportSize = pixelPerfect?.resolution ?? resolveRenderSize(
             outputSize: outputSize,
             mode: camera.rasterizationRateMap != nil ? .disabled : camera.temporalUpscaling.map { .spatial(renderScale: $0.renderScale) } ?? upscaling,

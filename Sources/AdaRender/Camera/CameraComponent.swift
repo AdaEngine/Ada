@@ -139,6 +139,17 @@ public struct Camera: Sendable {
     @_spi(Internal)
     public var renderTarget: RenderTarget
 
+    // Set on the host's UI camera only. A game or camera effect can render in
+    // the same process with a different spatial upscaling preference.
+    package var usesNativeWindowResolution = false
+
+    package func resolvedUpscaling(default mode: RenderUpscalingMode) -> RenderUpscalingMode {
+        if usesNativeWindowResolution, case .window = renderTarget {
+            return .disabled
+        }
+        return mode
+    }
+
     /// The computed data for the camera.
     @_spi(Internal)
     @NoExport

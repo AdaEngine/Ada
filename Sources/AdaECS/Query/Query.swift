@@ -248,6 +248,11 @@ public struct FilterQueryIterator<
     @usableFromInline
     var needsUpdateData = true
 
+    // Both the end of a chunk and the end of its archetype advance the
+    // cursor. Recreate fetch state only once, when a live chunk follows.
+    @usableFromInline
+    var needsStateRefresh = false
+
     // Observed Ref fetches bind the IDs next to a column. If a callback swaps,
     // appends or migrates rows the component addresses are stable, but the ID
     // array has changed. Rebind before constructing the next observed reference.
@@ -256,23 +261,24 @@ public struct FilterQueryIterator<
 
     @usableFromInline
     init(state: QueryState) {
+        let world: World = state.world
         self.count = state.archetypeIndecies.count
         self.state = state
         self.cursor = Cursor()
-        self.archetypes = state.world.storageArchetypes
+        self.archetypes = world.storageArchetypes
 
-        self.states = B.initState(world: state.world)
+        self.states = B.initState(world: world)
         self.fetches = B.initFetches(
-            world: state.world,
+            world: world,
             states: self.states,
             lastTick: state.lastTick
         )
-        self.filterState = F._initState(world: state.world)
+        self.filterState = F._initState(world: world)
         self.filterFetch = F._initFetch(
-            world: state.world,
+            world: world,
             state: filterState,
             lastTick: state.lastTick,
-            currentTick: state.world.currentTick
+            currentTick: world.currentTick
         )
         self.requiresRowEvaluation = F.requiresRowEvaluation
         self.requiresEntity = B.requiresEntity
@@ -306,7 +312,7 @@ public struct FilterQueryIterator<
                 cursor.currentChunkIndex = 0
                 cursor.currentRow = 0
                 needsUpdateData = true
-                updateStates()
+                needsStateRefresh = true
                 continue
             }
 
@@ -315,7 +321,7 @@ public struct FilterQueryIterator<
                 cursor.currentChunkIndex += 1
                 cursor.currentRow = 0
                 needsUpdateData = true
-                updateStates()
+                needsStateRefresh = true
                 continue
             }
 
@@ -323,6 +329,10 @@ public struct FilterQueryIterator<
                 needsUpdateData = true
             }
             if needsUpdateData {
+                if needsStateRefresh {
+                    updateStates()
+                    needsStateRefresh = false
+                }
                 setChunkData(
                     chunk: chunks[chunkIndex],
                     archetype: archetypes.archetypes[archetypeIndex]
@@ -395,18 +405,19 @@ public struct FilterQueryIterator<
 
     @usableFromInline
     mutating func updateStates() {
-        states = B.initState(world: state.world)
+        let world: World = state.world
+        states = B.initState(world: world)
         fetches = B.initFetches(
-            world: state.world,
+            world: world,
             states: states,
             lastTick: state.lastTick
         )
-        filterState = F._initState(world: state.world)
+        filterState = F._initState(world: world)
         filterFetch = F._initFetch(
-            world: state.world,
+            world: world,
             state: filterState,
             lastTick: state.lastTick,
-            currentTick: state.world.currentTick
+            currentTick: world.currentTick
         )
     }
 }

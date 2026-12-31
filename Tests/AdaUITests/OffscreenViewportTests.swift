@@ -413,6 +413,29 @@ struct OffscreenViewportTests {
     }
 
     @Test
+    func viewportTextureKeepsTheWholeWindowClipAndTouchAreaAtTripleScale() throws {
+        let delegate = MockViewportDelegate()
+        delegate.renderTexture = Texture2D.whiteTexture
+        let tester = ViewTester {
+            OffscreenViewportView(delegate: delegate)
+                .environment(\.scaleFactor, 3)
+        }
+        .setSize(Size(width: 402, height: 752))
+        .performLayout()
+        #expect(delegate.lastSize == SizeInt(width: 1206, height: 2256))
+        #expect(delegate.lastScaleFactor == 3)
+
+        let context = UIGraphicsContext()
+        tester.containerView.viewTree.rootNode.draw(with: context)
+        guard case let .pushClipRect(clip) = try #require(context.getDrawCommands().first) else {
+            Issue.record("Expected a viewport clip.")
+            return
+        }
+        #expect(clip == Rect(x: 0, y: 0, width: 1206, height: 2256))
+        #expect(tester.click(at: Point(400, 750)) != nil)
+    }
+
+    @Test
     func renderTexture_isClippedToViewportBounds() {
         let delegate = MockViewportDelegate()
         delegate.renderTexture = Texture2D.whiteTexture

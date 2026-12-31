@@ -1248,6 +1248,7 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
     // The runtime owns its delegate for exactly the VM lifetime; this is not a callback back-reference.
     // swiftlint:disable:next weak_delegate
     private let delegate: AnnotatedGravityRuntimeDelegate
+    private let reportDiagnostic: @Sendable (String) -> Void
     private let runtimeComponents: [RuntimeComponentDescriptor]
     private let virtualMachine: GravityVirtualMachine
     private let taskRuntime: AdaScriptTaskRuntime
@@ -1287,6 +1288,11 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
         }
         let delegate = AnnotatedGravityRuntimeDelegate(module: module, sourcesByPath: guardedSources)
         self.delegate = delegate
+        // The VM owns its script bridges. Binding the runtime's instance
+        // method here would keep that same runtime alive through the VM.
+        self.reportDiagnostic = { [delegate] message in
+            AdaScriptRuntimeCoordinator.lock.withLock { delegate.append(message) }
+        }
         self.runtimeComponents = runtimeComponents
         self.nativeExtensions = nativeExtensions
 
@@ -1649,15 +1655,15 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
                 result[descriptor.name] = descriptor
                 result[descriptor.stableID] = descriptor
             },
-            reportDiagnostic: appendDiagnostic
+            reportDiagnostic: reportDiagnostic
         )
         return AdaScriptTestWorld.make(
             world: world,
-            exclusive: AnnotatedGravityExclusiveAccess(world: world, payloads: payloads, iterators: [], reportDiagnostic: appendDiagnostic),
+            exclusive: AnnotatedGravityExclusiveAccess(world: world, payloads: payloads, iterators: [], reportDiagnostic: reportDiagnostic),
             virtualMachine: virtualMachine,
             installer: installer,
             startupSystems: startupSystems,
-            reportDiagnostic: appendDiagnostic
+            reportDiagnostic: reportDiagnostic
         )
     }
 
@@ -1779,7 +1785,7 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
     func makeQueryBridge(_ query: PreparedAnnotatedQuery) -> AnnotatedGravityQueryBridge {
         AnnotatedGravityQueryBridge.make(
             query: query,
-            reportDiagnostic: appendDiagnostic,
+            reportDiagnostic: reportDiagnostic,
             virtualMachine: virtualMachine
         )
     }
@@ -1800,7 +1806,7 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
                 AnnotatedGravityResourceView.make(
                     parameter: parameter,
                     fields: fields,
-                    reportDiagnostic: appendDiagnostic,
+                    reportDiagnostic: reportDiagnostic,
                     virtualMachine: virtualMachine
                 )
             )
@@ -1808,7 +1814,7 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
             return .multiplayer(
                 AdaScriptMultiplayerAPI.make(
                     runtime: parameter.projectedValue,
-                    reportDiagnostic: appendDiagnostic
+                    reportDiagnostic: reportDiagnostic
                 )
             )
         }
@@ -1840,13 +1846,13 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
                 commands: commands,
                 navigator: world.getResource(SceneNavigator.self),
                 runtimeComponents: runtimeComponents,
-                reportDiagnostic: appendDiagnostic
+                reportDiagnostic: reportDiagnostic
             ),
             dynamicAccess: dynamicComponents.isEmpty ? nil : AnnotatedGravityDynamicAccess(
                 world: world,
                 components: dynamicComponents,
                 virtualMachine: virtualMachine,
-                reportDiagnostic: appendDiagnostic
+                reportDiagnostic: reportDiagnostic
             ),
             exclusiveAccess: isExclusiveWorld ? AnnotatedGravityExclusiveAccess(
                 world: world,
@@ -1855,12 +1861,12 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
                         result[descriptor.name] = descriptor
                         result[descriptor.stableID] = descriptor
                     },
-                    reportDiagnostic: appendDiagnostic
+                    reportDiagnostic: reportDiagnostic
                 ),
                 iterators: iterators,
-                reportDiagnostic: appendDiagnostic
+                reportDiagnostic: reportDiagnostic
             ) : nil,
-            reportDiagnostic: appendDiagnostic
+            reportDiagnostic: reportDiagnostic
         )
     }
 
@@ -1877,7 +1883,7 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
             }
             return (
                 propertyName: plan.propertyName,
-                writer: AnnotatedGravityEventWriter(eventName: plan.eventName, sender: sender, reportDiagnostic: appendDiagnostic)
+                writer: AnnotatedGravityEventWriter(eventName: plan.eventName, sender: sender, reportDiagnostic: reportDiagnostic)
             )
         }
         return AnnotatedEventBindings(readers: readers, writers: writers)
@@ -1892,6 +1898,6 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
     }
 
     func appendDiagnostic(_ message: String) {
-        AdaScriptRuntimeCoordinator.lock.withLock { delegate.append(message) }
+        reportDiagnostic(message)
     }
 }

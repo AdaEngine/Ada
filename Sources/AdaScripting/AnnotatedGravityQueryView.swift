@@ -21,7 +21,8 @@ final class AnnotatedGravityQueryBridge: @unchecked Sendable, AdaScriptNonSendab
     private var fallbackRow: GSValue?
     private let componentAccesses: [AnnotatedComponentAccess]
     private let slots: AdaScriptQuerySlots
-    private let virtualMachine: GravityVirtualMachine
+    // Like a GSValue, this bridge is accessed by its owning VM.
+    private unowned let virtualMachine: GravityVirtualMachine
     private var nextIteratorID = 0
     private var primary: Iteration?
     private var iterations: [Int: Iteration] = [:]
@@ -208,7 +209,7 @@ final class AnnotatedGravityQueryRow: @unchecked Sendable, AdaScriptNonSendableB
     private let componentViews: [String: AnnotatedGravityComponentView]
     private let cursor: DynamicQueryCursor
     private let reportDiagnostic: @Sendable (String) -> Void
-    private let virtualMachine: GravityVirtualMachine
+    private unowned let virtualMachine: GravityVirtualMachine
     private let lease: AnnotatedGravityQueryLease
 
     @GSExportableIgnore
@@ -316,7 +317,7 @@ final class AnnotatedGravityComponentView: @unchecked Sendable, AdaScriptNonSend
     private let access: AnnotatedComponentAccess
     private let cursor: DynamicQueryCursor
     private let reportDiagnostic: @Sendable (String) -> Void
-    private let virtualMachine: GravityVirtualMachine
+    private unowned let virtualMachine: GravityVirtualMachine
     private let lease: AnnotatedGravityQueryLease
 
     @GSExportableIgnore

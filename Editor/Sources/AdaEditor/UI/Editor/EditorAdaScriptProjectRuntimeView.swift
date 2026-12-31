@@ -30,6 +30,19 @@ struct EditorAdaScriptProjectRuntimeView: View {
     private let directories: ProjectDirectories
     private let diagnosticsSession: GameDiagnosticsSession?
     private let openPerformance: ((String) -> Void)?
+    #if os(iOS)
+    private var playback: SceneViewPerspectivePlayback?
+
+    func fullScreenPlayback(for idiom: UserInterfaceIdiom) -> Self {
+        var game = self
+        game.playback = MobileEditorFramePacingPlugin.playback(
+            for: idiom,
+            uses3D: artifact.plugins.contains(.core3D),
+            rendering: artifact.plugins.rendering
+        )
+        return game
+    }
+    #endif
 
     var diagnostics: [String] { (scriptPlugin?.diagnostics ?? []) + objectCatalog.diagnostics }
 
@@ -153,6 +166,9 @@ struct EditorAdaScriptProjectRuntimeView: View {
         isImmersive: Bool = false,
         onInitialScenePrepared: (@MainActor @Sendable (World, EditorSceneRuntimeLoadResult) -> Void)? = nil
     ) {
+        #if os(iOS)
+        if let playback, !isImmersive { app.insertResource(playback) }
+        #endif
         diagnosticsSession?.attach(to: app)
         performanceSession.attach(app, title: artifact.report.entryDescription)
         app.addPlugin(TransformPlugin())

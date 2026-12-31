@@ -6,7 +6,8 @@ final class AnnotatedGravityResourceView: @unchecked Sendable, AdaScriptNonSenda
     private let fields: [String: ReflectedComponentField]
     private let parameter: DynamicResource
     private let reportDiagnostic: @Sendable (String) -> Void
-    private let virtualMachine: GravityVirtualMachine
+    // Like a GSValue, this bridge is accessed by its owning VM.
+    private unowned let virtualMachine: GravityVirtualMachine
     private var isActive = true
 
     @GSExportableIgnore
