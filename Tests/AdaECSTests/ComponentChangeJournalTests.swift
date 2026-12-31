@@ -1,4 +1,5 @@
 @testable import AdaECS
+import Synchronization
 import Testing
 
 @Suite("Component change journal")
@@ -11,6 +12,35 @@ struct ComponentChangeJournalTests {
     @Component
     struct Unobserved {
         var value: Int
+    }
+
+    @Component
+    struct TrackedWriter: JournaledQueryWriter {
+        static let accessReads = Mutex(0)
+
+        static var access: SystemAccessSet {
+            accessReads.withLock { $0 += 1 }
+            return Ref<Pose>.access
+        }
+    }
+
+    @Component
+    struct UntrackedWriter {
+        static var access: SystemAccessSet { Ref<Pose>.access }
+    }
+
+    @Test func journaledWritersSkipAccessChecksButUnknownWritesStillInvalidate() {
+        let world = World()
+        let cursor = world.componentChanges.observe([Pose.identifier])
+        let before = TrackedWriter.accessReads.withLock { $0 }
+        world.checkQueryWriter(TrackedWriter.self)
+        let after = TrackedWriter.accessReads.withLock { $0 }
+        #expect(after == before, "Rebuilt access metadata for a journaled query writer")
+        world.checkQueryWriter(Pose.self)
+        #expect(world.componentChanges.read(after: cursor).changes?.isEmpty == true)
+
+        world.checkQueryWriter(UntrackedWriter.self)
+        #expect(world.componentChanges.read(after: cursor).changes == nil)
     }
 
     @Test func sameTickWritesAndMembershipChanges() throws {
