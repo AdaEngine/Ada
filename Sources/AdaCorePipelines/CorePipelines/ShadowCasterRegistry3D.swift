@@ -53,7 +53,7 @@ public struct ShadowCasterRegistry3D: Resource {
                 .init(binding: 15, shaderStages: .fragment, resource: .uniformBuffer(material, offset: 0)),
                 .init(binding: 4, shaderStages: .fragment, resource: .texture(texture)),
                 .init(binding: 7, shaderStages: .fragment, resource: .sampler(texture.sampler)),
-                .init(binding: Skinning3DUniforms.binding, shaderStages: .vertex, resource: .uniformBuffer(palette, offset: 0)),
+                .init(binding: Skinning3DUniforms.binding, shaderStages: .vertex, resource: .storageBuffer(palette)),
             ])
         }
     }
@@ -107,7 +107,7 @@ public struct ShadowCasterRegistry3D: Resource {
                 .init(binding: 15, shaderStages: .fragment, resource: .uniformBuffer(material, offset: 0)),
                 .init(binding: 4, shaderStages: .fragment, resource: .texture(Texture2D.whiteTexture)),
                 .init(binding: 7, shaderStages: .fragment, resource: .sampler(Texture2D.whiteTexture.sampler)),
-                .init(binding: Skinning3DUniforms.binding, shaderStages: .vertex, resource: .uniformBuffer(palette, offset: 0)),
+                .init(binding: Skinning3DUniforms.binding, shaderStages: .vertex, resource: .storageBuffer(palette)),
             ])
         }
     }
@@ -234,7 +234,9 @@ public struct ShadowCasterRegistry3D: Resource {
         // Both shadow nodes update with the same extracted sources in one frame.
         let state = (frame: materials.frame, enabled: isEnabled, palette: identityPalette.map { ObjectIdentifier($0) })
         let previous = updated
-        if let previous, previous == state { return }
+        if let previous, previous == state {
+            return
+        }
         let canUsePreviousSources = hasPreviousTransformChanges
         hasPreviousTransformChanges = transformChanges != nil
         updated = state
@@ -308,7 +310,9 @@ public struct ShadowCasterRegistry3D: Resource {
                         materials.write(material: material, descriptor: descriptor, device: device)
                         guard let buffer = materials.buffer(for: material) else { continue }
                         if buildsClusters, maximum == 0, let geometry = clusterGeometry(
-                            part: parts[partIndex], material: pbr, transform: transform,
+                            part: parts[partIndex],
+                            material: pbr,
+                            transform: transform,
                             isSingleton: placement < 0 && !sources[sourceIndex].forceVisible && bounds != nil
                         ) {
                             let record = Flat3DInstanceData(
@@ -543,7 +547,9 @@ public struct ShadowCasterRegistry3D: Resource {
 
     /// Encodes the pending geometry copies. Call before culling or drawing on the same command buffer.
     public mutating func flushCopies(on command: CommandBuffer) {
-        guard !copies.isEmpty else { return }
+        guard !copies.isEmpty else {
+            return
+        }
         let blit = command.beginBlitPass(BlitPassDescriptor(label: "Shadow Geometry Pool"))
         for copy in copies {
             blit.copyBufferToBuffer(source: copy.source, sourceOffset: 0, destination: copy.destination, destinationOffset: copy.destinationOffset, size: copy.size)
@@ -554,7 +560,9 @@ public struct ShadowCasterRegistry3D: Resource {
 
     /// Pool buffers of a draw group.
     func buffers(for group: Group) -> (vertex: any VertexBuffer, index: any IndexBuffer)? {
-        guard let vertex = pools[group.key.pool].vertex, let index = pools[group.key.pool].index else { return nil }
+        guard let vertex = pools[group.key.pool].vertex, let index = pools[group.key.pool].index else {
+            return nil
+        }
         return (vertex, index)
     }
 
@@ -562,17 +570,23 @@ public struct ShadowCasterRegistry3D: Resource {
 
     /// Whether every part of `source` can be drawn by the GPU path with exactly the CPU path's result.
     static func isEligible(_ source: borrowing Mesh3DRenderSource, supportsDistanceCulling: Bool = false) -> Bool {
-        guard source.skinningBuffer == nil, source.morphBuffers.isEmpty, source.alternatives.isEmpty else { return false }
+        guard source.skinningBuffer == nil, source.morphBuffers.isEmpty, source.alternatives.isEmpty else {
+            return false
+        }
         // A finite maximum distance fades the caster per view when distance culling is on.
         if !supportsDistanceCulling, finiteDistance(source) != nil {
             return false
         }
         for model in source.mesh.models {
             for part in model.parts {
-                guard source.materials.indices.contains(part.materialIndex) else { return false }
+                guard source.materials.indices.contains(part.materialIndex) else {
+                    return false
+                }
                 if let pbr = source.materials[part.materialIndex] as? PBRMaterial {
                     if pbr.effectiveAlphaMode == .blend { continue }
-                    if pbr.effectiveAlphaMode == .mask && pbr.graphMaterial != nil { return false }
+                    if pbr.effectiveAlphaMode == .mask && pbr.graphMaterial != nil {
+                        return false
+                    }
                 }
                 var layouts = part.vertexDescriptor.layouts
                 let stride = layouts[0].stride
@@ -616,7 +630,9 @@ public struct ShadowCasterRegistry3D: Resource {
         clusterParts = []
         cpuSourceIndices = []
         cpuSourceSlots = [:]
-        guard !input.casters.isEmpty || !groups.isEmpty || !clusterInput.clusters.isEmpty else { return }
+        guard !input.casters.isEmpty || !groups.isEmpty || !clusterInput.clusters.isEmpty else {
+            return
+        }
         clusterInput = GPUShadowClusterInput()
         isClusterInputValid = false
         clusterSnapshots = []
@@ -629,7 +645,9 @@ public struct ShadowCasterRegistry3D: Resource {
     }
 
     private mutating func pool(for descriptor: VertexDescriptor) -> Int {
-        if let index = poolIndex[descriptor] { return index }
+        if let index = poolIndex[descriptor] {
+            return index
+        }
         let index = pools.count
         var layouts = descriptor.layouts
         pools.append(Pool(descriptor: descriptor, stride: layouts[0].stride))
@@ -678,7 +696,9 @@ public struct ShadowCasterRegistry3D: Resource {
                 vertexBytes = (vertexBytes + pool.stride - 1) / pool.stride * pool.stride + part.vertexBytes
                 indexBytes += part.indexBytes
             }
-            guard vertexBytes <= poolByteLimit, indexBytes <= poolByteLimit else { return nil }
+            guard vertexBytes <= poolByteLimit, indexBytes <= poolByteLimit else {
+                return nil
+            }
         }
         var rebuilt = false
         for index in pools.indices {

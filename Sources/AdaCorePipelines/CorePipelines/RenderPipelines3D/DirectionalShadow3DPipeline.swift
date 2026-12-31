@@ -17,6 +17,9 @@ public struct Shadow3DConfiguration: Hashable, Sendable {
 public struct DirectionalShadow3DPipeline: RenderPipelineConfigurator {
     public typealias Configuration = Shadow3DConfiguration
 
+    // Both the shadow atlas and the occlusion prepass sample a single scalar depth.
+    static let mapFormat: PixelFormat = .r32f
+
     private let shader: AssetHandle<ShaderModule>
     private let variants = PBR3DShaderVariants()
 
@@ -70,7 +73,7 @@ public struct DirectionalShadow3DPipeline: RenderPipelineConfigurator {
             isDepthWriteEnabled: true,
             depthCompareOperator: .less
         )
-        descriptor.colorAttachments = [RenderPipelineColorAttachmentDescriptor(format: .rgba_32f)]
+        descriptor.colorAttachments = [RenderPipelineColorAttachmentDescriptor(format: Self.mapFormat)]
         return descriptor
     }
 }

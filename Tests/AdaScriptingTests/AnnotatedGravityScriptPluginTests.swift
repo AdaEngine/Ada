@@ -2,9 +2,99 @@
 import AdaECS
 @testable import AdaScripting
 import Testing
+#if DEBUG
+@_spi(Internal) import Gravity
+import Synchronization
+#endif
 
 @Suite("Annotation-driven Gravity scripts", .serialized)
 struct AnnotatedAdaScriptPluginTests {
+    #if DEBUG
+    @Test("Scalar query work does not allocate wrappers per operation")
+    @MainActor
+    func scalarQueryWrapperCount() async throws {
+        AnnotatedPosition.registerComponent()
+        let plugin = try AdaScriptPlugin(source: """
+        @access(write: [AnnotatedPosition])
+        @system(scheduler: "update", id: "annotated.boxing")
+        class Arithmetic {
+            @query(AnnotatedPosition) var rows;
+            func update(context) {
+                for (var row in rows) {
+                    var i = 0;
+                    while (i < 128) {
+                        row.annotatedPosition.value = row.annotatedPosition.value + 1;
+                        i = i + 1;
+                    }
+                }
+            }
+        }
+        """, name: "QueryBoxing")
+        let world = World(name: "Wrapper count")
+        world.insertResource(DeltaTime(deltaTime: 1))
+        let entity = world.spawn { AnnotatedPosition(value: 2) }
+        plugin.setup(in: AppWorlds(main: world))
+        await world.runScheduler(.update)
+
+        final class Counter: Sendable {
+            let count = Atomic<Int>(0)
+        }
+        let counter = Counter()
+        await GSValue.creationObserver.withValue({
+            _ = counter.count.wrappingAdd(1, ordering: .relaxed)
+        }) {
+            await world.runScheduler(.update)
+        }
+        let allocations = counter.count.load(ordering: .relaxed)
+        #expect(plugin.diagnostics.isEmpty)
+        #expect(world.get(AnnotatedPosition.self, from: entity.id)?.value == 258)
+        // The VM still boxes the context, iterator and exported class instances.
+        #expect(allocations > 0)
+        #expect(allocations < 128, "Scalar queries boxed temporary values for each operation")
+    }
+    #endif
+
+    @Test("Script query fields stay live across repeated reads, writes and independent VMs")
+    @MainActor
+    func repeatedQueryFieldAccess() async throws {
+        AnnotatedPosition.registerComponent()
+        AnnotatedVelocity.registerComponent()
+        func scene(_ start: Double) throws -> (World, Entity, AdaScriptPlugin) {
+            let plugin = try AdaScriptPlugin(source: """
+            @access(write: [AnnotatedPosition], read: [AnnotatedVelocity])
+            @system(scheduler: "update", id: "annotated.fields")
+            class FieldSystem {
+                @query(AnnotatedPosition, AnnotatedVelocity) var rows;
+                func update(context) {
+                    for (var row in rows) {
+                        var p = row.annotatedPosition;
+                        row.annotatedPosition.value = p.value + row.annotatedVelocity.value;
+                        row.annotatedPosition.value = p.value + 1;
+                    }
+                }
+            }
+            """, name: "LiveFieldAccess")
+            let world = World(name: "Field test")
+            world.insertResource(DeltaTime(deltaTime: 1))
+            let entity = world.spawn {
+                AnnotatedPosition(value: start)
+                AnnotatedVelocity(value: 2)
+            }
+            plugin.setup(in: AppWorlds(main: world))
+            return (world, entity, plugin)
+        }
+        let a = try scene(2)
+        let b = try scene(-10)
+        for _ in 0..<3 {
+            await a.0.runScheduler(.update)
+            await b.0.runScheduler(.update)
+        }
+        #expect(a.2.diagnostics.isEmpty)
+        #expect(b.2.diagnostics.isEmpty)
+        #expect(a.0.get(AnnotatedPosition.self, from: a.1.id)?.value == 11)
+        #expect(b.0.get(AnnotatedPosition.self, from: b.1.id)?.value == -1)
+    }
+
     @Test("Rejects legacy main manifests")
     func rejectsMainFunction() {
         #expect(throws: AdaScriptError.self) {

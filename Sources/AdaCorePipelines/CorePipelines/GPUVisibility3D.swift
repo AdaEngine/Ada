@@ -47,7 +47,9 @@ public struct GPUVisibility3DState: Resource {
             return nil
         }
         if entry.color?.size != size {
-            entry.color = RenderTexture(size: size, scaleFactor: 1, format: .rgba_32f, debugLabel: "Occlusion Depth")
+            entry.color = RenderTexture(
+                size: size, scaleFactor: 1, format: DirectionalShadow3DPipeline.mapFormat, debugLabel: "Occlusion Depth"
+            )
             entry.depth = RenderTexture(size: size, scaleFactor: 1, format: .depth_32f_stencil8, debugLabel: "Occlusion Z")
         }
         guard let color = entry.color, let depth = entry.depth else {
@@ -97,7 +99,7 @@ public struct GPUVisibility3DState: Resource {
                     .init(binding: 15, shaderStages: .fragment, resource: .uniformBuffer(material, offset: 0)),
                     .init(binding: 4, shaderStages: .fragment, resource: .texture(base)),
                     .init(binding: 7, shaderStages: .fragment, resource: .sampler(base.sampler)),
-                    .init(binding: Skinning3DUniforms.binding, shaderStages: .vertex, resource: .uniformBuffer(item.skinningBuffer ?? identityPalette, offset: 0)),
+                    .init(binding: Skinning3DUniforms.binding, shaderStages: .vertex, resource: .storageBuffer(item.skinningBuffer ?? identityPalette)),
                 ]),
                 index: 0
             )

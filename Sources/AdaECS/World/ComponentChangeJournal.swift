@@ -15,6 +15,10 @@ package final class ComponentChangeJournal: Sendable {
         var components: Set<ComponentId> = []
         var changes: [Change] = []
         var sequence: UInt64 = 0
+        // Kept independently of the bounded entity history for readers that
+        // re-read whole columns and only need to detect unrelated writes.
+        var latest: [ComponentId: UInt64] = [:]
+        var membership: UInt64?
     }
 
     private static let capacity = 32_768
@@ -51,6 +55,24 @@ package final class ComponentChangeJournal: Sendable {
                 return
             }
             Self.append(Change(entity: entity, component: component), to: &state)
+            if let component { state.latest[component] = state.sequence }
+        }
+    }
+
+    /// Publish an ordered set of writes after a column traversal, under one journal lock.
+    @usableFromInline
+    func record(entities: [Entity.ID], component: ComponentId) {
+        guard !entities.isEmpty, active.load(ordering: .acquiring) else {
+            return
+        }
+        state.withLock { state in
+            guard state.components.contains(component) else {
+                return
+            }
+            for entity in entities {
+                Self.append(Change(entity: entity, component: component), to: &state)
+            }
+            state.latest[component] = state.sequence
         }
     }
 
@@ -74,6 +96,7 @@ package final class ComponentChangeJournal: Sendable {
             state.changes.append(change)
         }
         state.sequence &+= 1
+        if change.component == nil { state.membership = state.sequence }
     }
 
     func invalidate() {
@@ -84,6 +107,27 @@ package final class ComponentChangeJournal: Sendable {
             $0.changes.removeAll(keepingCapacity: true)
             // Start a fresh ring at slot zero without reusing any previous cursor.
             $0.sequence &+= UInt64(Self.capacity) - $0.sequence % UInt64(Self.capacity)
+            $0.latest.removeAll(keepingCapacity: true)
+            $0.membership = $0.sequence
+        }
+    }
+
+    /// Return the types written since an observed cursor, even when the per-entity
+    /// history has wrapped. A structural edit or untracked access requires a full read.
+    package func changedComponents(after cursor: UInt64) -> (cursor: UInt64, components: Set<ComponentId>?) {
+        state.withLock { state in
+            let count = state.sequence &- cursor
+            guard !untrackedAccess.load(ordering: .acquiring) else {
+                return (state.sequence, nil)
+            }
+            if let membership = state.membership, state.sequence &- membership < count {
+                return (state.sequence, nil)
+            }
+            var components: Set<ComponentId> = []
+            for (component, last) in state.latest where state.sequence &- last < count {
+                components.insert(component)
+            }
+            return (state.sequence, components)
         }
     }
 

@@ -214,13 +214,13 @@ extension Render3DGPUTests {
                     let light: Entity
                 }
 
-                private static func animatedFixture(cache: Bool) async throws -> AnimatedFixture {
+                private static func animatedFixture(cache: Bool, cascades: Int) async throws -> AnimatedFixture {
                     let scene = try await MeshletBaselineFixtures.empty(size: [144, 96], shadows: true)
                     let world = try #require(scene.app.getSubworldBuilder(by: .renderWorld)?.main)
                     if cache { world.insertResource(StudioShadowCache()) }
                     var environment = try #require(scene.camera.components[Environment3D.self])
                     environment.localShadows = .init(maximumLights: 1, resolution: 128)
-                    environment.shadowCascadeCount = 2
+                    environment.shadowCascadeCount = cascades
                     environment.shadows.resolution = 256
                     environment.meshVisibility.lod = false
                     scene.camera.components[Environment3D.self] = environment
@@ -357,9 +357,31 @@ extension Render3DGPUTests {
                 }
 
                 @Test(.enabled(if: GoldenFrame.activeBackend == .saga))
-                func editShadowCacheMatchesFullDrawOnTheFirstChangedFrame() async throws {
-                    let cached = try await Self.animatedFixture(cache: true)
-                    let reference = try await Self.animatedFixture(cache: false)
+                func removingLastMovingCasterDiscardsCachedDraws() async throws {
+                    let fixture = try await Self.animatedFixture(cache: true, cascades: 4)
+                    try Self.setJoint(.zero, on: fixture.caster)
+                    try await Self.completeFrame(fixture.scene, frames: 4)
+
+                    let view = fixture.scene.camera.id
+                    let movingPasses = [201, 203, 205, 207]
+                    let previous = try #require(fixture.world.getResource(VisibleMesh3DLists.self))
+                    let hadDraws = movingPasses.contains { !previous.items(view: view, pass: $0).isEmpty }
+                    try #require(hadDraws)
+
+                    fixture.scene.app.main.removeEntity(fixture.caster)
+                    try await Self.completeFrame(fixture.scene)
+                    let current = try #require(fixture.world.getResource(VisibleMesh3DLists.self))
+                    for pass in movingPasses {
+                        let cleared = current.items(view: view, pass: pass).isEmpty
+                        #expect(cleared, "Obsolete moving shadow draws in pass \(pass)")
+                        #expect(current.count(view: view, pass: pass).visibleMeshes == 0)
+                    }
+                }
+
+                @Test(.enabled(if: GoldenFrame.activeBackend == .saga), arguments: [2, 4])
+                func editShadowCacheMatchesFullDrawOnTheFirstChangedFrame(cascades: Int) async throws {
+                    let cached = try await Self.animatedFixture(cache: true, cascades: cascades)
+                    let reference = try await Self.animatedFixture(cache: false, cascades: cascades)
                     for fixture in [cached, reference] {
                         try Self.setJoint(.zero, on: fixture.caster)
                         try await Self.completeFrame(fixture.scene, frames: 4)

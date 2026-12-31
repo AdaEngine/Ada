@@ -105,12 +105,31 @@ public struct SkeletalAnimationPlayer: Sendable {
 
     /// Advances playback and transitions independently from the visual pose sampling rate.
     public mutating func advance(by deltaTime: Double, evaluatePose: Bool, finalizeModifiers: Bool = true) {
+        if advanceClock(by: deltaTime), evaluatePose {
+            evaluate(finalizeModifiers: finalizeModifiers)
+        }
+    }
+
+    /// Samples and solves the scene-bound pose together. Pausing the clock still allows external targets to move.
+    package mutating func advance(
+        by deltaTime: Double,
+        modifierInputs: [String: AnimationPoseModifierInput],
+        rigInputs: [String: AnimationRigControlInput]
+    ) {
+        if advanceClock(by: deltaTime) {
+            evaluate(modifierInputs: modifierInputs, rigInputs: rigInputs)
+        } else {
+            finalizePoseModifiers(inputs: modifierInputs, rigInputs: rigInputs)
+        }
+    }
+
+    private mutating func advanceClock(by deltaTime: Double) -> Bool {
         guard isPlaying, deltaTime.isFinite, deltaTime >= 0, speed.isFinite else {
-            return
+            return false
         }
         let nextTime = time + deltaTime * speed
         guard nextTime.isFinite else {
-            return
+            return false
         }
         let previousTime = time
         time = nextTime
@@ -134,7 +153,7 @@ public struct SkeletalAnimationPlayer: Sendable {
             pendingGraphEvents.append(contentsOf: crossings.events)
             droppedGraphEventCount += min(Int.max / 2 - droppedGraphEventCount, crossings.dropped)
         }
-        if evaluatePose { evaluate(finalizeModifiers: finalizeModifiers) }
+        return true
     }
 
     /// Installs a validated graph atomically. Invalid edits leave current playback unchanged.
@@ -216,6 +235,13 @@ public struct SkeletalAnimationPlayer: Sendable {
     /// Call after updating model-space targets, including while playback is paused.
     public mutating func finalizePoseModifiers(inputs: [String: AnimationPoseModifierInput] = [:], rigInputs: [String: AnimationRigControlInput] = [:]) {
         for index in poses.indices { poses[index] = basePoses[index] }
+        applyPoseModifiers(inputs: inputs, rigInputs: rigInputs)
+    }
+
+    private mutating func applyPoseModifiers(
+        inputs: [String: AnimationPoseModifierInput],
+        rigInputs: [String: AnimationRigControlInput]
+    ) {
         rebuildTransforms()
         let rig = self.rig
         poseModifierState?.apply(
@@ -266,7 +292,11 @@ public struct SkeletalAnimationPlayer: Sendable {
         captureBasePose(finalizeModifiers: finalizeModifiers)
     }
 
-    private mutating func evaluate(finalizeModifiers: Bool = true) {
+    private mutating func evaluate(
+        finalizeModifiers: Bool = true,
+        modifierInputs: [String: AnimationPoseModifierInput] = [:],
+        rigInputs: [String: AnimationRigControlInput] = [:]
+    ) {
         for index in rig.nodes.indices {
             poses[index] = rig.nodes[index].restPose ?? SkeletalJointPose()
             if let rest = rig.nodes[index].morphRestWeights {
@@ -319,13 +349,23 @@ public struct SkeletalAnimationPlayer: Sendable {
             transitionMorphSource.removeAll(keepingCapacity: true)
             transitionDuration = 0
         }
-        captureBasePose(finalizeModifiers: finalizeModifiers)
+        captureBasePose(finalizeModifiers: finalizeModifiers, modifierInputs: modifierInputs, rigInputs: rigInputs)
     }
 
-    private mutating func captureBasePose(finalizeModifiers: Bool) {
+    private mutating func captureBasePose(
+        finalizeModifiers: Bool,
+        modifierInputs: [String: AnimationPoseModifierInput] = [:],
+        rigInputs: [String: AnimationRigControlInput] = [:]
+    ) {
         for index in poses.indices { basePoses[index] = poses[index] }
         basePoseGeneration &+= 1
-        if finalizeModifiers { finalizePoseModifiers() } else { rebuildTransforms() }
+        if finalizeModifiers {
+            // Sampling just produced this base pose. Only re-solving a presented
+            // pose (for example, on pause) needs to restore the saved copy.
+            applyPoseModifiers(inputs: modifierInputs, rigInputs: rigInputs)
+        } else {
+            rebuildTransforms()
+        }
     }
 
     private mutating func rebuildTransforms() {

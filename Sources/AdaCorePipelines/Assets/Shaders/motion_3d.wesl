@@ -50,12 +50,12 @@ struct TemporalUniform {
 }
 
 struct SkinningUniform {
-    matrices: array<mat4x4f, 256>,
+    matrices: array<mat4x4f>,
 }
 
-@group(0) @binding(14) var<uniform> skinning: SkinningUniform;
+@group(0) @binding(14) var<storage, read> skinning: SkinningUniform;
 @group(0) @binding(23) var<uniform> temporal: TemporalUniform;
-@group(0) @binding(24) var<uniform> previousSkinning: SkinningUniform;
+@group(0) @binding(24) var<storage, read> previousSkinning: SkinningUniform;
 
 @vertex
 fn motion_vertex(input: MotionInput) -> MotionVertex {

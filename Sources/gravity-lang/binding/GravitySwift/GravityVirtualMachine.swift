@@ -33,6 +33,8 @@ public final class GravityVirtualMachine {
     var queryIterator: GravityQueryIteratorBindings?
     private let delegateStorage: UnsafeMutablePointer<gravity_delegate_t>
 
+    let borrowedProperties: (any GravityBorrowedPropertyDelegate.Type)?
+
     public init(settings: Settings, delegate: GravityVirtualMachineDelegate) {
         var vmDelegate = gravity_delegate_t()
         vmDelegate.disable_gccheck_1 = settings.disableGarbageCollectorCheck
@@ -63,6 +65,7 @@ public final class GravityVirtualMachine {
         self.delegateStorage = delegatePointer
         self.vmPtr = gravity_vm_new(delegatePointer)
         self.delegate = delegate
+        self.borrowedProperties = type(of: delegate) as? any GravityBorrowedPropertyDelegate.Type
 
         Self.register(self)
 
@@ -151,10 +154,16 @@ public final class GravityVirtualMachine {
     /// Object references are excluded: a Swift array cannot root them during list allocation.
     @_spi(Internal)
     public func makeScalarList(_ values: [gravity_value_t]) -> GSValue {
+        GSValue(value: makeScalarListValue(values), in: self)
+    }
+
+    /// The caller must root the result in the current VM before any further VM allocation.
+    @_spi(Internal)
+    public func makeScalarListValue(_ values: [gravity_value_t]) -> gravity_value_t {
         precondition(values.allSatisfy { !gravity_value_isobject($0) }, "Scalar lists cannot contain VM objects")
         let list = gravity_list_new(vmPtr, UInt32(values.count))
         for value in values { gravity_list_push_value(list, value) }
-        return GSValue(value: gravity_value_from_object(list), in: self)
+        return gravity_value_from_object(list)
     }
 
     /// Get virtual machine execution time

@@ -429,7 +429,7 @@ function EnvironmentFields({
               <option
                 key={size}
                 value={size}
-                disabled={size > 2048 && shadows.cascadeCount === 3}
+                disabled={size > 2048 && shadows.cascadeCount >= 3}
               >
                 {t("{0} px", size)}
               </option>

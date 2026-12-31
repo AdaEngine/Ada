@@ -129,11 +129,11 @@ public struct DirectionalShadow3DRenderNode: RenderNode {
         }
 
         var submitted: CommandBuffer?
-        query.forEach { entity, camera, viewUniform, source in
-            guard entity == view else {
-                return
+
+        func encodeView(_ camera: Camera, _ viewUniform: GlobalViewUniform, _ source: ExtractedCameraSource) {
+            for index in 0 ..< ShadowSettings3D.maximumCascadeCount {
+                statistics.record(Visibility3DCount(), view: source.entityId, pass: index)
             }
-            for index in 0 ..< 3 { statistics.record(Visibility3DCount(), view: source.entityId, pass: index) }
             let settings = environments.environments[source.entityId]?.shadows ?? ShadowSettings3D()
             guard
                 settings.isEnabled,
@@ -142,6 +142,7 @@ public struct DirectionalShadow3DRenderNode: RenderNode {
                 !candidates.meshes.isEmpty
             else {
                 shadow.isEnabled = false
+                releaseUnusedCascades(view: source.entityId, keeping: 0)
                 scratch.preparedCascades.removeValue(forKey: source.entityId)
                 #if os(Windows)
                 scratch.cascadeCameras.removeValue(forKey: source.entityId)
@@ -150,18 +151,22 @@ public struct DirectionalShadow3DRenderNode: RenderNode {
                 return
             }
 
-            let count = min(max(settings.cascadeCount, 1), 3)
-            // Three horizontal tiles must fit WebGPU's guaranteed 8192-pixel limit.
-            let tileResolution = min(max(settings.resolution, 256), count == 3 ? 2048 : 4096)
-            prepareTexturesIfNeeded(count: count, resolution: tileResolution)
+            let count = ShadowSettings3D.clampedCascadeCount(settings.cascadeCount)
+            let tileResolution = settings.tileResolution
+            if prepareTexturesIfNeeded(count: count, resolution: tileResolution) {
+                scratch.preparedCascades.removeValue(forKey: source.entityId)
+                scratch.shadowMapCache.discard(view: source.entityId)
+            }
             guard
                 let colorTexture = shadow.colorTexture,
                 let depthTexture = shadow.depthTexture
             else {
                 shadow.isEnabled = false
+                releaseUnusedCascades(view: source.entityId, keeping: 0)
                 return
             }
 
+            releaseUnusedCascades(view: source.entityId, keeping: count)
             let far = min(light.shadowDistance, camera.projection.far)
             let cascades: [ShadowCascade3D]
             if count == 1 {
@@ -189,7 +194,13 @@ public struct DirectionalShadow3DRenderNode: RenderNode {
             shadow.viewProjection = cascades[0].viewProjection
             shadow.viewProjection1 = cascades.count > 1 ? cascades[1].viewProjection : .identity
             shadow.viewProjection2 = cascades.count > 2 ? cascades[2].viewProjection : .identity
-            shadow.cascadeSplits = Vector4(cascades[0].farDepth, cascades.count > 1 ? cascades[1].farDepth : far, far, Float(count))
+            shadow.viewProjection3 = cascades.count > 3 ? cascades[3].viewProjection : .identity
+            let limit = cascades[count - 1].farDepth
+            let second = count > 1 ? cascades[1].farDepth : limit
+            shadow.cascadeSplits = Vector4(cascades[0].farDepth, second, limit, Float(count))
+            // The first blend must stay inside the fitted overlap. Existing modes start their fade at zero.
+            let start: Float = count == 4 ? DirectionalShadow3DMath.clippedNear(camera.projection.near) : 0
+            shadow.cascadeStarts = Vector4(start, cascades[0].farDepth, second, count > 2 ? cascades[2].farDepth : limit)
             shadow.blendFraction = finiteRenderValue(settings.blendFraction, fallback: 0.1, range: 0 ... 0.25)
             shadow.isEnabled = true
             if context.world.getResource(StudioShadowCache.self) != nil, ShadowMapCache3D.supports(colorTexture),
@@ -303,7 +314,8 @@ public struct DirectionalShadow3DRenderNode: RenderNode {
                     scratch.preparedCascades[source.entityId, default: [:]][cascadeIndex] = prepared
                 }
                 // The second set of buffers is only written for moving casters.
-                let movingPass = cascadeIndex + 3
+                // Keep moving lists disjoint from all stable lists, even after changing cascade count.
+                let movingPass = cascadeIndex + ShadowSettings3D.maximumCascadeCount
                 if !movingSources.isEmpty {
                     lists.prepare(
                         sources: movingSources,
@@ -384,10 +396,31 @@ public struct DirectionalShadow3DRenderNode: RenderNode {
             submitted = commandBuffer
         }
 
+        query.forEach { entity, camera, viewUniform, source in
+            if entity == view {
+                encodeView(camera, viewUniform, source)
+            }
+        }
+
         if let submitted {
             if let metrics { await metrics.commit(submitted) } else { submitted.commit() }
         }
         return []
+    }
+
+    private static func cachedPass(for index: Int) -> Int { 200 + 2 * index }
+
+    /// The camera, local-light faces, direct casters and cached layers share a list store.
+    /// A smaller atlas no longer visits the retired passes to overwrite their entries.
+    private func releaseUnusedCascades(view: Entity.ID, keeping count: Int) {
+        let maximum = ShadowSettings3D.maximumCascadeCount
+        for index in count ..< maximum {
+            lists.discard(view: view, pass: index)
+            lists.discard(view: view, pass: index + maximum)
+            let first = Self.cachedPass(for: index)
+            lists.discard(view: view, pass: first)
+            lists.discard(view: view, pass: first + 1)
+        }
     }
 
     private func encodeCachedCascades(
@@ -406,7 +439,7 @@ public struct DirectionalShadow3DRenderNode: RenderNode {
         let tiles = cascades.indices.map { index in
             let projection = cascades[index].viewProjection
             let rect = Rect(x: Float(index * resolution), y: 0, width: Float(resolution), height: Float(resolution))
-            let firstList = 200 + 2 * index
+            let firstList = Self.cachedPass(for: index)
             let key = layers.preparationKey(uniform: uniform, lightProjection: projection, settings: visibility)
             let prepared = scratch.shadowMapCache.preparedDigest(view: view, tile: index, key: key, output: color, light: nil)
             let pair = lists.prepareShadowCacheLayers(
@@ -474,16 +507,20 @@ public struct DirectionalShadow3DRenderNode: RenderNode {
         return update.command
     }
 
-    private func prepareTexturesIfNeeded(count: Int, resolution: Int) {
+    /// Returns true if cached tiles now refer to a different atlas.
+    private func prepareTexturesIfNeeded(count: Int, resolution: Int) -> Bool {
         let size = SizeInt(
             width: resolution * count,
             height: resolution
         )
-        if shadow.colorTexture?.size != size {
+        let replaceColor = shadow.colorTexture?.size != size
+            || shadow.colorTexture?.pixelFormat != DirectionalShadow3DPipeline.mapFormat
+        let replaceDepth = shadow.depthTexture?.size != size
+        if replaceColor {
             shadow.colorTexture = RenderTexture(
                 size: size,
                 scaleFactor: 1,
-                format: .rgba_32f,
+                format: DirectionalShadow3DPipeline.mapFormat,
                 debugLabel: "Directional Shadow 3D Map",
                 samplerDescription: SamplerDescriptor(
                     minFilter: .nearest,
@@ -492,7 +529,7 @@ public struct DirectionalShadow3DRenderNode: RenderNode {
                 )
             )
         }
-        if shadow.depthTexture?.size != size {
+        if replaceDepth {
             shadow.depthTexture = RenderTexture(
                 size: size,
                 scaleFactor: 1,
@@ -500,5 +537,6 @@ public struct DirectionalShadow3DRenderNode: RenderNode {
                 debugLabel: "Directional Shadow 3D Depth"
             )
         }
+        return replaceColor || replaceDepth
     }
 }

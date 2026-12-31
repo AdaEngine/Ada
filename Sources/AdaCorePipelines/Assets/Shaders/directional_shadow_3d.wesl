@@ -47,11 +47,11 @@ struct ShadowView {
 }
 
 struct SkinningUniform {
-    matrices: array<mat4x4f, 256>,
+    matrices: array<mat4x4f>,
 }
 
 @group(0) @binding(2) var<uniform> shadowView: ShadowView;
-@group(0) @binding(14) var<uniform> skinning: SkinningUniform;
+@group(0) @binding(14) var<storage, read> skinning: SkinningUniform;
 
 fn skinTransform(input: ShadowInput) -> mat4x4f {
     let jointBase = i32(max(0.0, -input.flags.y));

@@ -1,4 +1,9 @@
+import AdaAnimation
 import AdaEngine
+@testable import AdaScene
+#if DEBUG
+import Synchronization
+#endif
 @_spi(Internal) @testable import AdaApp
 @_spi(Internal) @testable import AdaRender
 import Testing
@@ -6,6 +11,75 @@ import Testing
 @MainActor
 @Suite("Model3D render item extraction")
 struct Model3DRenderItemsExtractionTests {
+    #if DEBUG && canImport(Dispatch) && !os(WASI)
+    @Test("Colocated palettes keep per-owner poses and ordered changes without intermediate snapshots")
+    func independentSkinRowsMatchOwners() async throws {
+        try Self.setupHeadlessRenderEngineIfNeeded()
+        let app = AppWorlds(main: World())
+        app.addPlugin(MainSchedulerPlugin()).addPlugin(TransformPlugin()).addPlugin(RenderWorldPlugin()).addPlugin(Model3DPlugin())
+        try await app.build()
+        let pose = SkeletalJointPose()
+        let rig = try SkeletalRig(nodes: [
+            .init(parentIndex: nil, restPose: pose, restMatrix: .identity),
+            .init(parentIndex: 0, restPose: pose, restMatrix: .identity)
+        ])
+        let track = try SkeletalAnimationTrack(
+            nodeIndex: 1,
+            path: .translation,
+            interpolation: .linear,
+            times: [0, 1],
+            values: [.zero, [1, 0, 0, 0]]
+        )
+        let skin = GLTFImportResult.Skin(name: nil, joints: [1], skeletonRootIndex: nil, inverseBindMatrices: [.identity])
+        var roots: [Entity] = []
+        for i in 0..<137 {
+            var player = try SkeletalAnimationPlayer(rig: rig, clips: [.init(name: "Run", tracks: [track])])
+            try player.play("Run", transitionDuration: 0, startTime: Double(i) / 100)
+            let root = app.main.spawn { Transform() }
+            root.components[ModelAnimation3DComponent.self] = ModelAnimation3DComponent(player: player)
+            root.components[SkinnedMesh3DComponent.self] = SkinnedMesh3DComponent(modelRoot: root.id, meshNodeIndex: 0, skin: skin)
+            roots.append(root)
+        }
+        // Removing the last consumer leaves an empty matching archetype in the world.
+        let joint = app.main.spawn { Transform() }
+        joint.components[ModelNode3DComponent.self] = ModelNode3DComponent(modelRoot: roots[0].id, nodeIndex: 1)
+        await app.main.runScheduler(.preUpdate, deltaTime: 0)
+        await app.main.runScheduler(.postUpdate, deltaTime: 0)
+        joint.components.remove(ModelNode3DComponent.self)
+        await app.main.runScheduler(.preUpdate, deltaTime: 0)
+        let journal = app.main.componentChanges
+        let cursor = journal.observe([SkinnedMesh3DComponent.identifier])
+        final class Counter: Sendable { let value = Atomic<Int>(0) }
+        let snapshots = Counter()
+        await SkeletalAnimation3DSystem.poseSnapshotObserver.withValue({
+            _ = snapshots.value.wrappingAdd(1, ordering: .relaxed)
+        }) {
+            await app.main.runScheduler(.postUpdate, deltaTime: 0.125)
+        }
+        #expect(snapshots.value.load(ordering: .relaxed) == 0, "Copied poses without a node consumer")
+        let changes = try #require(journal.read(after: cursor).changes)
+        #expect(changes.map(\.entity) == roots.map(\.id))
+        for (i, root) in roots.enumerated() {
+            let player = try #require(root.components[ModelAnimation3DComponent.self]).player
+            let palette = try #require(root.components[SkinnedMesh3DComponent.self])
+            #expect(player.time == Double(i) / 100 + 0.125)
+            #expect(palette.matrices == [player.globalTransforms[1]])
+        }
+        // A single skin owned by another root must invalidate the join before any clock advances.
+        roots[0].components[SkinnedMesh3DComponent.self] = SkinnedMesh3DComponent(
+            modelRoot: roots[1].id, meshNodeIndex: 0, skin: skin
+        )
+        await app.main.runScheduler(.postUpdate, deltaTime: 0.125)
+        let owner = try #require(roots[1].components[ModelAnimation3DComponent.self]).player
+        #expect(abs(owner.time - 0.26) < 1e-10)
+        #expect(roots[0].components[SkinnedMesh3DComponent.self]?.matrices == [owner.globalTransforms[1]])
+        let frozen = try #require(roots[2].components[SkinnedMesh3DComponent.self])
+        roots[2].components[ModelAnimation3DComponent.self]?.player.isPlaying = false
+        await app.main.runScheduler(.postUpdate, deltaTime: 0.125)
+        #expect(roots[2].components[SkinnedMesh3DComponent.self]?.poseGeneration == frozen.poseGeneration)
+    }
+    #endif
+
     @Test("hierarchy visibility updates after ancestor edits and reparenting")
     func hierarchyVisibilityUpdatesAcrossExtractions() async throws {
         try Self.setupHeadlessRenderEngineIfNeeded()

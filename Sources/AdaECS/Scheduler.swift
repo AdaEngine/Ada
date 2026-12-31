@@ -267,6 +267,10 @@ public struct DefaultSchedulerRunner: Sendable {
 
 /// A scheduler that runs systems in a specific order.
 public struct Scheduler: Sendable {
+    // A scheduler can be executed as a saved value after the world's graph
+    // has changed. Child tasks inherit the graph that is actually running.
+    @TaskLocal package static var executingGraph: SystemsGraph?
+
     public typealias RunnerBlock = (any System) -> Void
 
     private static func defaultGraphExecutor() -> any SystemsGraphExecutor {
@@ -344,7 +348,9 @@ public struct Scheduler: Sendable {
         world.insertResource(DeltaTime(deltaTime: deltaTime))
         world.insertResource(ElapsedTime(elapsedTime: elapsedTime))
 
-        await executor.execute(graph, world: world, scheduler: name)
+        await Self.$executingGraph.withValue(graph) {
+            await executor.execute(graph, world: world, scheduler: name)
+        }
         self.graphExecutor = executor
     }
 }

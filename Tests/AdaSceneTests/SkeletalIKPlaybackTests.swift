@@ -61,6 +61,41 @@ struct SkeletalIKPlaybackTests {
     }
 
     @Test
+    func activeBoundClipBuildsOnePoseForTheMarkerAndSkin() async throws {
+        let world = World()
+        let app = AppWorlds(main: world)
+        app.addPlugin(TransformPlugin()).addPlugin(Model3DPlugin())
+        let fixture = try makeInstance(world: world, namespace: "active", withLOD: false)
+        var animation = try #require(fixture.root.components[ModelAnimation3DComponent.self])
+        let rig = animation.player.rig
+        let rest = try #require(rig.nodes[0].restPose)
+        let track = try SkeletalAnimationTrack(
+            nodeIndex: 0,
+            path: .translation,
+            interpolation: .linear,
+            times: [0, 1],
+            values: [Vector4(rest.translation, 0), Vector4(0.5, 0, 0, 0)]
+        )
+        var player = try SkeletalAnimationPlayer(rig: rig, clips: [.init(name: "Approach", tracks: [track])])
+        try player.setPoseModifiers(animation.player.poseModifiers, binding: .init(rig: rig, sourceAsset: "Robot.glb"))
+        try player.play("Approach", transitionDuration: 0)
+        animation.player = player
+        fixture.root.components[ModelAnimation3DComponent.self] = animation
+        fixture.marker.components[Transform.self]?.position = [10, 3, 0]
+        try await app.build()
+        let previousGeneration = try #require(fixture.root.components[ModelAnimation3DComponent.self]?.player.poseGeneration)
+
+        await world.runScheduler(.postUpdate, deltaTime: 0.25)
+        let updated = try #require(fixture.root.components[ModelAnimation3DComponent.self]?.player)
+        let node = try #require(fixture.end.components[GlobalTransform.self])
+        let skin = try #require(fixture.mesh.components[SkinnedMesh3DComponent.self])
+        #expect(updated.time == 0.25)
+        #expect(updated.poseGeneration == previousGeneration + 1)
+        #expect((node.matrix.origin - Vector3(10, 3, 0)).length < 0.001)
+        #expect((skin.matrices[0].origin - updated.globalTransforms[2].origin).length < 0.0001)
+    }
+
+    @Test
     func fullBodyRigResolvesExternalMarkerAndPublishesTheSameSkinAndNodePose() async throws {
         let world = World()
         let app = AppWorlds(main: world)

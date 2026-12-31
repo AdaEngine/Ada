@@ -85,7 +85,7 @@
             Expectation(
                 path: "Sources/AdaCorePipelines/Assets/Shaders/flat3d.wesl",
                 entryPoints: ["flat3d_vertex": "vertex", "flat3d_fragment": "fragment"],
-                uniformBytes: [1: 272, 15: 656],
+                uniformBytes: [1: 352, 15: 656],
                 featureSets: Self.flat3DFeatureSets
             ),
             Expectation(

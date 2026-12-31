@@ -104,13 +104,21 @@ extension Render3DGPUTests {
         @Test("Removing the roof lets a sun patch appear within 30 frames")
         func removingTheRoofLightsTheRoom() async throws {
             let room = try await DynamicGlobalIllumination.room()
-            try room.setMethod(.dynamic)
-            try Self.setSun(room, intensity: 3)
+            // Start the sun only once the roof exists in the distance field. Otherwise the
+            // white walls can retain light from the partly built room in the closed sample.
+            try Self.darken(room)
             _ = try await room.settle()
-            let closed = Self.average(try await room.render(frames: 4))
+            let field = try #require(room.snapshot)
+            try #require(field.representedMeshes > 0 && field.pendingMeshes == 0 && field.excludedMeshes == 0)
+            try Self.setSun(room, intensity: 3)
+            let before = try await room.render(frames: 34)
+            let closed = Self.average(before)
             room.ceiling.components[Transform.self] = Transform(position: [200, 0, 0])
-            let opened = Self.average(try await room.render(frames: 30))
-            try DynamicGlobalIllumination.save(try await room.render(frames: 1), "gi-sun-roof-removed")
+            let after = try await room.render(frames: 30)
+            let opened = Self.average(after)
+            try DynamicGlobalIllumination.save(before, "gi-sun-roof-closed")
+            try DynamicGlobalIllumination.save(after, "gi-sun-roof-removed")
+            #expect(opened - closed > 0.05, "Removing the roof must visibly light the floor")
             #expect(opened >= closed * 3, "closed \(closed) opened \(opened)")
         }
 
@@ -306,6 +314,8 @@ extension Render3DGPUTests {
                 Transform(position: [1.5, 0, 1.5])
             }
             try Self.darken(room)
+            // This linear room has no tone mapper. Keep both patches below white in the 8-bit readback.
+            try room.scene.configure { $0.postProcess.exposureEV = -2 }
             _ = try await room.settle()
             let before = try await room.render(frames: 30)
             light.components[Transform.self] = Transform(position: [-1.5, 0, 1.5])
@@ -313,8 +323,20 @@ extension Render3DGPUTests {
             try DynamicGlobalIllumination.save(after, "gi-bounce-moved-light")
             let left: Pixel = (x: 120, y: 240)
             let right: Pixel = (x: 520, y: 240)
+            for image in [before, after] {
+                for patch in [left, right] {
+                    var peak: Float = 0
+                    for y in -4...4 {
+                        for x in -4...4 {
+                            peak = max(peak, image.getPixel(x: patch.x + x, y: patch.y + y).green)
+                        }
+                    }
+                    #expect(peak < 1, "The light balance is not measurable when the sample clips.")
+                }
+            }
             let beforeBalance = Self.green(before, left) / max(Self.green(before, right), 1.0e-6)
             let afterBalance = Self.green(after, left) / max(Self.green(after, right), 1.0e-6)
+            #expect(min(beforeBalance, afterBalance) < 1 && max(beforeBalance, afterBalance) > 1)
             #expect(afterBalance >= beforeBalance * 2 || beforeBalance >= afterBalance * 2, "before \(beforeBalance) after \(afterBalance)")
         }
 
@@ -476,6 +498,7 @@ extension Render3DGPUTests {
             /// The light the cache stores on the far wall where the panel lies, and beside it.
             func stored(panel: Bool) async throws -> (covered: Float, beside: Float) {
                 let room = try await DynamicGlobalIllumination.room()
+                try room.synchronizeMeshFields(extraMeshes: 1)
                 if panel {
                     let pale = PBRMaterial()
                     pale.baseColorFactor = [0.9, 0.9, 0.9, 1]
